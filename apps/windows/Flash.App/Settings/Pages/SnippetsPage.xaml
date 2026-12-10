@@ -1,0 +1,7 @@
+<UserControl
+    x:Class="Flash.App.Settings.Pages.SnippetsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Filled in code from the page model; every row takes its look from SettingsStyles. -->
+    <StackPanel x:Name="Body" />
+</UserControl>

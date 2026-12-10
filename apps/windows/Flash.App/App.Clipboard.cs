@@ -1,0 +1,103 @@
+using Flash.App.Platform;
+using Flash.Kit.Clipboard;
+using Flash.Kit.Settings;
+using Flash.Kit.Support;
+
+namespace Flash.App;
+
+/// <summary>The clipboard watcher: updates on the clipboard thread, copies to the core on the capture worker.</summary>
+public partial class App
+{
+    private ClipboardWatcher? _watcher;
+    private WorkerThread? _capture;
+    private volatile WatcherState _clipState = WatcherState.NotStarted;
+    private volatile int _clipError;
+
+    // After the paste service, on the same thread: the watcher skips the paste service's own writes.
+    private void StartWatcher(Win32ClipboardIo io)
+    {
+        if (_paste is not { } paste || _clipboard is not { } clipboard)
+        {
+            return;
+        }
+        _capture = new WorkerThread("capture");
+        var processor = new CaptureProcessor((content, source) => _core?.ClipboardChanged(content, source), _timing.Line);
+        var capture = _capture;
+        var queue = new CaptureQueue(run =>
+        {
+            if (!capture.Post(run))
+            {
+                AppLog.Info("capture dropped: the worker stopped");
+            }
+        }, processor.Process);
+        var watcher = new ClipboardWatcher(io, () => paste.Ids, paste.Own, new SourceIdentity(new SourceAppResolver()), clipboard, queue.Submit);
+        _watcher = watcher;
+        var ignored = IgnoredApps();
+        var off = Program.Switches.WatchersOff && _timing.IsOn;
+        var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        _ = clipboard.Post(() =>
+        {
+            watcher.SetIgnored(ignored);
+            if (off)
+            {
+                watcher.SwitchedOff();
+            }
+            else if (clipboard.StartListener() is var error and not 0)
+            {
+                watcher.Failed(error);
+                AppLog.Error($"clipboard listener not added error={error}");
+            }
+            else if (watcher.Start() == WatcherState.On)
+            {
+                clipboard.Updated = watcher.OnUpdate;
+            }
+            _clipState = watcher.State;
+            _clipError = watcher.Error;
+            _ = ui.TryEnqueue(() =>
+            {
+                _model.ClipboardError = watcher.State is WatcherState.ListenerFailed or WatcherState.NoAccess
+                    ? ClipboardScope.OffLine(watcher.State, watcher.Error)
+                    : null;
+                _window?.StatusChanged();
+            });
+        });
+    }
+
+    private IReadOnlyList<string> IgnoredApps() =>
+        ReadSetting("clipboard.ignored_apps") is { } value && Toml.StringArray(value) is { } list ? list : [];
+
+    private void OnClipboardSettingsChanged()
+    {
+        var ignored = IgnoredApps();
+        _ = _clipboard?.Post(() => _watcher?.SetIgnored(ignored));
+    }
+
+    // Queued behind any update already waiting, so the capture it runs is the newest copy.
+    private void CheckClipboardNow() => _ = _clipboard?.Post(() => _watcher?.CheckNow());
+
+    private string ClipboardStateLine() => ClipboardScope.StateLine(_clipState, _clipError);
+
+    // The scope's line with no rows: the watcher's off reason, else "no history yet".
+    internal string ScopeEmptyLine() => ClipboardScope.OffLine(_clipState, _clipError) ?? ClipboardScope.EmptyLine;
+
+    // A clip row's icon: its stored thumbnail, or the app it came from.
+    private string? RowIconFile(string key)
+    {
+        if (ClipboardScope.IsThumbnailKey(key))
+        {
+            var path = Path.Combine(_paths.Data, key.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(path) ? path : null;
+        }
+        if (_iconFiles.GetValueOrDefault(key) is { } file)
+        {
+            return file;
+        }
+        return ClipboardScope.AppIdForExe(key, _catalog?.Entries) is { } id ? _iconFiles.GetValueOrDefault(id) : null;
+    }
+
+    private void StopCapture()
+    {
+        _capture?.Dispose();
+        _capture = null;
+    }
+}

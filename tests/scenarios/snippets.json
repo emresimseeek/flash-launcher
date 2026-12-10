@@ -1,0 +1,193 @@
+{"format": 1, "area": "snippets", "scenarios": [
+  {"name": "snippets.expand_off", "review": true,
+   "doc": "While snippets.expand is false every key answers none, a keyword included; switching it back on expands the next keyword.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "setting_set", "key": "snippets.expand", "value": "false"},
+    {"op": "key", "kind": "other", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "@@mail", "expect": {"last": "none", "others": "none"}},
+    {"op": "setting_set", "key": "snippets.expand", "value": "true"},
+    {"op": "key", "kind": "other", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "@@mail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "someone@example.com"}, "others": "none"}}
+  ]},
+  {"name": "snippets.expand_type", "review": true,
+   "doc": "Typing a keyword expands it on its last key: erase the keyword, type the text.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "keys", "text": "@@mail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "someone@example.com"}, "others": "none"}}
+  ]},
+  {"name": "snippets.expand_paste_over_threshold", "review": true,
+   "doc": "A text longer than snippets.paste_threshold is pasted, not typed; raising the threshold types it.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Long", "keyword": "@@long", "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+    {"op": "keys", "text": "@@long", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "paste", "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, "others": "none"}},
+    {"op": "setting_set", "key": "snippets.paste_threshold", "value": "200"},
+    {"op": "key", "kind": "other", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "@@long", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, "others": "none"}}
+  ]},
+  {"name": "snippets.echo_is_ignored", "review": true,
+   "doc": "After a Type-mode expansion the app's own backspaces and typed text come back through the key monitor and never expand again; the next real keyword does.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "@@mail me"},
+    {"op": "keys", "text": "@@mail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "@@mail me"}, "others": "none"}},
+    {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "@@mail me", "expect": {"last": "none", "others": "none"}},
+    {"op": "key", "kind": "other", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "@@mail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "@@mail me"}, "others": "none"}}
+  ]},
+  {"name": "snippets.echo_paste_mode", "review": true,
+   "doc": "In Paste mode only the app's backspaces echo; they never expand, and the next keyword does.",
+   "steps": [
+    {"op": "start"},
+    {"op": "setting_set", "key": "snippets.paste_threshold", "value": "1"},
+    {"op": "snippet_add", "name": "Sig", "keyword": "@@sig", "text": "Regards"},
+    {"op": "keys", "text": "@@sig", "expect": {"last": {"kind": "expand", "erase": 5, "cursor_back": 0, "mode": "paste", "text": "Regards"}, "others": "none"}},
+    {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}}, {"op": "key", "kind": "backspace", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "@@sig", "expect": {"last": {"kind": "expand", "erase": 5, "cursor_back": 0, "mode": "paste", "text": "Regards"}, "others": "none"}}
+  ]},
+  {"name": "snippets.backspace_and_reset", "review": true,
+   "doc": "Backspace edits the typed word; any other key and Enter end the word.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "keys", "text": "@@mx", "expect": {"last": "none", "others": "none"}},
+    {"op": "key", "kind": "backspace", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "ail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "someone@example.com"}, "others": "none"}},
+    {"op": "keys", "text": "@@ma", "expect": {"last": "none", "others": "none"}},
+    {"op": "key", "kind": "other", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "il", "expect": {"last": "none", "others": "none"}},
+    {"op": "keys", "text": "@@ma", "expect": {"last": "none", "others": "none"}},
+    {"op": "key", "kind": "enter", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "il", "expect": {"last": "none", "others": "none"}}
+  ]},
+  {"name": "snippets.root_row_actions", "review": true,
+   "doc": "A snippet's root row pastes its text on Primary and copies it on Alternate; PASTE_TEXT stays for snippets only.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail signature", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "search", "text": "mail signature", "blocks": 1, "expect": {"rows": [{"title": "Mail signature", "kind": "snippet", "plugin": 4}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "paste_text", "arg": "someone@example.com"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "copy_text", "arg": "someone@example.com"}}}
+  ]},
+  {"name": "snippets.update_remove", "review": true,
+   "doc": "An updated keyword replaces the old one; a removed snippet expands no more and updating it is NOT_FOUND.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com", "as": "m"},
+    {"op": "snippet_update", "id": "$m", "name": "Mail", "keyword": "@@em", "text": "someone@example.com"},
+    {"op": "keys", "text": "@@mail", "expect": {"last": "none", "others": "none"}},
+    {"op": "key", "kind": "other", "expect": {"decision": "none"}},
+    {"op": "keys", "text": "@@em", "expect": {"last": {"kind": "expand", "erase": 4, "cursor_back": 0, "mode": "type", "text": "someone@example.com"}, "others": "none"}},
+    {"op": "snippet_remove", "id": "$m"},
+    {"op": "keys", "text": "@@em", "expect": {"last": "none", "others": "none"}},
+    {"op": "snippet_update", "id": "$m", "name": "Mail", "keyword": "@@em", "text": "x", "expect": {"status": "not_found"}}
+  ]},
+  {"name": "snippets.keyword_conflict", "review": true,
+   "doc": "A keyword that is the start of a stored one, equal to it, inside it, or that it is the start of, is INVALID_ARGUMENT and the list is unchanged (flash.h flash_snippet_add, keyword.rs).",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "snippet_add", "name": "A", "keyword": "@@ma", "text": "x", "expect": {"status": "invalid_argument"}},
+    {"op": "snippet_add", "name": "B", "keyword": "@@mail", "text": "x", "expect": {"status": "invalid_argument"}},
+    {"op": "snippet_add", "name": "C", "keyword": "@mai", "text": "x", "expect": {"status": "invalid_argument"}},
+    {"op": "snippet_add", "name": "D", "keyword": "@@mailx", "text": "x", "expect": {"status": "invalid_argument"}},
+    {"op": "snippet_list", "expect": {"keywords": ["@@mail"]}}
+  ]},
+  {"name": "snippets.suffix_allowed_longer_wins", "review": true,
+   "doc": "A proper suffix is not a conflict; when both complete on the same key the longer keyword expands.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "snippet_add", "name": "Ail", "keyword": "ail", "text": "short"},
+    {"op": "keys", "text": "@@mail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "someone@example.com"}, "others": "none"}}
+  ]},
+  {"name": "snippets.restart_keeps_snippets", "review": true,
+   "doc": "Snippets survive a restart and each still expands.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "One", "keyword": "@@one", "text": "first"},
+    {"op": "snippet_add", "name": "Two", "keyword": "@@two", "text": "second"},
+    {"op": "snippet_add", "name": "Three", "keyword": "@@three", "text": "third"},
+    {"op": "restart"},
+    {"op": "snippet_list", "expect": {"keywords": ["@@one", "@@two", "@@three"]}},
+    {"op": "keys", "text": "@@one", "expect": {"last": {"kind": "expand", "erase": 5, "cursor_back": 0, "mode": "type", "text": "first"}, "others": "none"}},
+    {"op": "keys", "text": "@@two", "expect": {"last": {"kind": "expand", "erase": 5, "cursor_back": 0, "mode": "type", "text": "second"}, "others": "none"}},
+    {"op": "keys", "text": "@@three", "expect": {"last": {"kind": "expand", "erase": 7, "cursor_back": 0, "mode": "type", "text": "third"}, "others": "none"}}
+  ]},
+  {"name": "snippets.bad_utf8_text", "review": true,
+   "doc": "Snippet text that is not UTF-8 is INVALID_ARGUMENT (raw).",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_add", "name": "Bad", "keyword": "@@bad", "text": {"hex": "ff"}, "expect": {"status": "invalid_argument"}}
+  ]},
+  {"name": "snippets.template_dates", "review": true,
+   "doc": "Date placeholders format with built-in English words, Turkish locale words, offsets, and UTC offsets.",
+   "steps": [
+    {"op": "start", "snippet_templates": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "set_clock", "at_ms": 4102444800000},
+    {"op": "snippet_render", "text": "{date} | {time} | {datetime} | {day}", "words": "builtin",
+     "expect": {"text": "1 Jan 2100 | 00:00 | 1 Jan 2100 00:00 | Friday", "cursor_at": 46, "mode": "type"}},
+    {"op": "snippet_render", "text": "{date format=\"yyyy-MM-dd\" offset=\"+1M +2d\"}", "utc_offset_s": 10800, "words": "builtin",
+     "expect": {"text": "2100-02-03", "cursor_at": 10, "mode": "type"}},
+    {"op": "snippet_render", "text": "{date} / {day}", "words": "date_words_tr.txt",
+     "expect": {"text": "1 Oca 2100 / Cuma", "cursor_at": 17, "mode": "type"}}
+  ]},
+  {"name": "snippets.template_clipboard", "review": true,
+   "doc": "Clipboard placeholders read text history by recency offset, respect unrecorded, and apply modifiers.",
+   "steps": [
+    {"op": "start", "snippet_templates": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "copy", "kind": "text", "text": "older"},
+    {"op": "copy", "kind": "text", "text": "  Ayşe  "},
+    {"op": "flush"},
+    {"op": "snippet_render", "text": "Hi {clipboard | trim} / {clipboard offset=1 | uppercase}",
+     "expect": {"text": "Hi Ayşe / OLDER", "cursor_at": 16, "mode": "type"}},
+    {"op": "snippet_render", "text": "[{clipboard}][{clipboard offset=1}][{clipboard offset=2}]", "unrecorded": true,
+     "expect": {"text": "[][  Ayşe  ][older]", "cursor_at": 20, "mode": "type"}}
+  ]},
+  {"name": "snippets.template_cursor_and_uuid", "review": true,
+   "doc": "Cursor reports a UTF-8 byte offset, nested snippet drops its cursor, and UUID is deterministic for a fixed key.",
+   "steps": [
+    {"op": "start", "snippet_templates": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "snippet_add", "name": "Sig", "keyword": ";sig", "text": "Best {cursor}regards"},
+    {"op": "snippet_render", "text": "Ayşe ({cursor}) {snippet name=\"Sig\"}",
+     "expect": {"text": "Ayşe () Best regards", "cursor_at": 7, "mode": "type"}},
+    {"op": "snippet_render", "text": "{uuid}",
+     "expect": {"text": "D5250CA4-4674-44BA-8B83-C8C452A7F7C1", "cursor_at": 36, "mode": "type"}}
+  ]},
+  {"name": "snippets.template_key_path", "review": true,
+   "doc": "With snippet_templates on, template snippets expand as expand_template and swallow echo until other; without the bit they expand as plain text.",
+   "steps": [
+    {"op": "start", "snippet_templates": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "snippet_add", "name": "Date", "keyword": ";dt", "text": "On {date}"},
+    {"op": "snippet_add", "name": "Plain", "keyword": ";pl", "text": "plain text"},
+    {"op": "keys", "text": ";dt", "expect": {"last": {"kind": "expand_template", "erase": 3, "text": "On {date}"}, "others": "none"}},
+    {"op": "keys", "text": "swallowed ;pl", "expect": {"last": "none", "others": "none"}},
+    {"op": "key", "kind": "other", "expect": {"decision": "none"}},
+    {"op": "keys", "text": ";pl", "expect": {"last": {"kind": "expand", "erase": 3, "cursor_back": 0, "mode": "type", "text": "plain text"}, "others": "none"}},
+    {"op": "free"},
+    {"op": "start"},
+    {"op": "keys", "text": ";dt", "expect": {"last": {"kind": "expand", "erase": 3, "cursor_back": 0, "mode": "type", "text": "On {date}"}, "others": "none"}}
+  ]},
+  {"name": "snippets.template_picks", "review": true,
+   "doc": "Template snippets activate as paste_snippet on Primary and copy_snippet on Alternate when snippet_templates is enabled.",
+   "steps": [
+    {"op": "start", "snippet_templates": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "snippet_add", "name": "Today Note", "keyword": ";dt", "text": "On {date}"},
+    {"op": "search", "text": "Today Note", "blocks": 1, "expect": {"rows": [{"title": "Today Note", "kind": "snippet"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "paste_snippet", "arg": "On {date}"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "copy_snippet", "arg": "On {date}"}}}
+  ]},
+  {"name": "snippets.template_render_refusals", "review": true,
+   "doc": "snippet_render refuses cores without snippet_templates and out-of-range utc_offset_s.",
+   "steps": [
+    {"op": "start"},
+    {"op": "snippet_render", "text": "{date}", "expect": {"status": "invalid_argument"}},
+    {"op": "free"},
+    {"op": "start", "snippet_templates": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "snippet_render", "text": "{date}", "utc_offset_s": 86400, "expect": {"status": "invalid_argument"}}
+  ]}
+]}

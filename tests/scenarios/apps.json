@@ -1,0 +1,73 @@
+{"format": 1, "area": "apps", "scenarios": [
+  {"name": "apps.sync_search_activate", "review": true,
+   "doc": "A synced app is found by a prefix and Primary opens its launch path.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "saf", "blocks": 1, "expect": {"top": "Safari", "rows": [{"title": "Safari", "kind": "app", "plugin": 1, "matches": [[0, 3]]}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_app", "arg": "/Applications/Safari.app"}}}
+  ]},
+  {"name": "apps.alt_name_match", "review": true,
+   "doc": "An alternative name finds its app (the title stays the app's name).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "saat", "blocks": 1, "expect": {"top": "Clock"}}
+  ]},
+  {"name": "apps.turkish_folding", "review": true,
+   "doc": "Turkish letters fold both ways: an ASCII query finds the dotless-i alt name and a dotted capital İ finds it too (values from the current matcher).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "sistem ayarlari", "blocks": 1, "expect": {"rows": [{"title": "Sistem Ayarları", "matches": [[0, 15]]}]}},
+    {"op": "search", "text": "SİSTEM", "blocks": 1, "expect": {"rows": [{"title": "Sistem Ayarları", "matches": [[0, 6]]}]}}
+  ]},
+  {"name": "apps.changed_add_remove", "review": true,
+   "doc": "apps_changed adds and removes one app and each change makes the shown results stale.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "fig", "blocks": 1, "expect": {"absent": ["Figma"]}},
+    {"op": "mark"},
+    {"op": "apps_changed", "added": [{"stable_id": "com.figma.Desktop", "name": "Figma", "launch": "/Applications/Figma.app"}]},
+    {"op": "wait_event", "kind": "results_stale"},
+    {"op": "search", "text": "fig", "blocks": 1, "expect": {"top": "Figma"}},
+    {"op": "apps_changed", "removed": ["com.figma.Desktop"]},
+    {"op": "wait_event", "kind": "results_stale"},
+    {"op": "search", "text": "fig", "blocks": 1, "expect": {"absent": ["Figma"]}}
+  ]},
+  {"name": "apps.resync_drops_missing", "review": true,
+   "doc": "A full sync replaces the installed apps: an app missing from it is gone.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "slack", "blocks": 1, "expect": {"top": "Slack"}},
+    {"op": "apps_sync", "apps": [{"stable_id": "com.apple.Safari", "name": "Safari", "launch": "/Applications/Safari.app"}]},
+    {"op": "search", "text": "slack", "blocks": 1, "expect": {"absent": ["Slack"]}}
+  ]},
+  {"name": "apps.activate_removed_item", "review": true,
+   "doc": "A row whose app left the data after it was shown is NOT_FOUND (flash.h flash_activate).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "safari", "blocks": 1, "as": "q", "expect": {"top": "Safari"}},
+    {"op": "apps_changed", "removed": ["com.apple.Safari"]},
+    {"op": "activate", "query": "q", "row": 0, "expect": {"status": "not_found"}}
+  ]},
+  {"name": "apps.sync_invalid_record", "review": true,
+   "doc": "A sync with an empty stable_id is INVALID_ARGUMENT and applies nothing.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "apps_sync", "apps": [{"stable_id": "", "name": "Nameless", "launch": "/x"}, {"stable_id": "com.x", "name": "Xylo", "launch": "/x"}], "expect": {"status": "invalid_argument"}},
+    {"op": "search", "text": "safari", "blocks": 1, "expect": {"top": "Safari"}},
+    {"op": "search", "text": "xylo", "blocks": 1, "expect": {"absent": ["Xylo"]}}
+  ]},
+  {"name": "apps.word_whole_word_rule", "review": true,
+   "doc": "\"word\" ranks Microsoft Word, a whole-word match, above WordPad (the whole-word rule).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "word", "blocks": 1, "expect": {"titles": ["Microsoft Word", "WordPad"]}}
+  ]}
+]}

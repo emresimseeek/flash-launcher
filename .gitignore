@@ -1,0 +1,20 @@
+target/
+docs/
+.build/
+bin/
+obj/
+*.log
+.DS_Store
+core/target/
+apps/mac/FlashCore/Artifacts/
+.swiftpm/
+TestResults/
+.vs/
+*.user
+tests/budgets/baseline.local.toml
+# Windows app package output (the MSIX tooling writes these beside the project).
+AppPackages/
+BundleArtifacts/
+node_modules/
+# The SDK's documentation is published with the code, unlike the local planning folder above.
+!sdk/docs/

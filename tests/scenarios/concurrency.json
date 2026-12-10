@@ -1,0 +1,132 @@
+{"format": 1, "area": "concurrency", "scenarios": [
+  {"name": "concurrency.search_and_type_two_threads", "review": true,
+   "doc": "Searches on one thread and typing on another never block each other or mix up results: every call is OK, every keyword expands, and the newest query delivers last.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "snippet_add", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "parallel", "repeat": 200, "threads": [
+      [{"op": "search", "text": "s${rep}"}],
+      [{"op": "keys", "text": "@@mail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "someone@example.com"}, "others": "none"}}, {"op": "key", "kind": "other"}]
+    ], "expect": {"all_ok": true, "final_block_is_newest": true}}
+  ]},
+  {"name": "concurrency.copies_while_searching", "review": true,
+   "doc": "Copies on one thread and clipboard searches on another all succeed and every copy is stored.",
+   "steps": [
+    {"op": "start"},
+    {"op": "parallel", "repeat": 100, "threads": [
+      [{"op": "copy", "kind": "text", "text": "copied item ${rep}"}],
+      [{"op": "search", "text": "item", "scope": "clipboard"}]
+    ], "expect": {"all_ok": true}},
+    {"op": "flush"},
+    {"op": "clip_clear", "mode": "all", "expect": {"removed": 100}}
+  ]},
+  {"name": "concurrency.reenter_from_results", "review": true,
+   "doc": "Inside a RESULTS callback the app may search, activate, read settings, flush, read the shortcut counts and the index status (flash.h: allowed inside the event callback) (raw core).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "on_next_event", "kind": "results", "calls": [
+      {"op": "search", "text": "sa"},
+      {"op": "activate"},
+      {"op": "setting_get", "key": "core.learning"},
+      {"op": "flush", "timeout_ms": 1000},
+      {"op": "shortcuts_dangling"},
+      {"op": "index_status"}
+    ]},
+    {"op": "search", "text": "saf", "blocks": 1},
+    {"op": "wait_hook", "expect": {"statuses": ["ok", "ok", "ok", "ok", "ok", "ok"]}}
+  ]},
+  {"name": "concurrency.reenter_from_settings_event", "review": true,
+   "doc": "Inside a SETTINGS_CHANGED callback the app may read that section and set another key; the second change arrives as its own event afterwards (raw core).",
+   "steps": [
+    {"op": "start"},
+    {"op": "mark"},
+    {"op": "on_next_event", "kind": "settings_changed", "calls": [
+      {"op": "setting_get", "key": "snippets.paste_threshold"},
+      {"op": "setting_set", "key": "core.learning", "value": "false"}
+    ]},
+    {"op": "setting_set", "key": "snippets.paste_threshold", "value": "150"},
+    {"op": "wait_hook", "expect": {"statuses": ["ok", "ok"]}},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "snippets"}, "as": "first"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "core"}, "as": "second"},
+    {"op": "expect_order", "events": ["first", "second"]},
+    {"op": "setting_get", "key": "core.learning", "expect": {"value": "false"}}
+  ]},
+  {"name": "concurrency.two_cores_side_by_side", "review": true,
+   "doc": "Two cores on two data folders share nothing, and freeing one leaves the other working.",
+   "steps": [
+    {"op": "start"},
+    {"op": "start", "core": "b"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "snippet_add", "core": "b", "name": "Mail", "keyword": "@@mail", "text": "someone@example.com"},
+    {"op": "search", "text": "safari", "blocks": 1, "expect": {"top": "Safari"}},
+    {"op": "search", "core": "b", "text": "safari", "blocks": 1, "expect": {"absent": ["Safari"]}},
+    {"op": "snippet_list", "expect": {"keywords": []}},
+    {"op": "snippet_list", "core": "b", "expect": {"keywords": ["@@mail"]}},
+    {"op": "free"},
+    {"op": "keys", "core": "b", "text": "@@mail", "expect": {"last": {"kind": "expand", "erase": 6, "cursor_back": 0, "mode": "type", "text": "someone@example.com"}, "others": "none"}},
+    {"op": "flush", "core": "b"}
+  ]},
+  {"name": "concurrency.conflicting_snippets_race", "review": true,
+   "doc": "Two threads add keyword pairs that conflict (one is the start of the other): exactly one of each pair wins, and no stored keyword is the start of another (keyword.rs).",
+   "steps": [
+    {"op": "start"},
+    {"op": "parallel", "repeat": 50, "threads": [
+      [{"op": "snippet_add", "label": "a", "name": "A ${rep}", "keyword": "@@k${rep};", "text": "a"}],
+      [{"op": "snippet_add", "label": "b", "name": "B ${rep}", "keyword": "@@k${rep};x", "text": "b"}]
+    ], "expect": {"ok_total": {"labels": ["a", "b"], "count": 50}}},
+    {"op": "snippet_list", "expect": {"count": 50}}
+  ]},
+  {"name": "concurrency.alias_collision_race", "review": true,
+   "doc": "Two threads add the same aliases for different apps: exactly one of each wins and each alias names one item.",
+   "steps": [
+    {"op": "start"},
+    {"op": "parallel", "repeat": 50, "threads": [
+      [{"op": "alias_add", "label": "a", "item_key": "apps:com.apple.Safari", "alias": "z${rep}"}],
+      [{"op": "alias_add", "label": "b", "item_key": "apps:com.tinyspeck.slackmacgap", "alias": "z${rep}"}]
+    ], "expect": {"ok_total": {"labels": ["a", "b"], "count": 50}}},
+    {"op": "alias_list", "expect": {"count": 50}}
+  ]},
+  {"name": "concurrency.settings_sets_serialised", "review": true,
+   "doc": "Setting sets from two threads are serialised: all succeed, the last value of each wins and the file still parses (flash.h flash_setting_set).",
+   "steps": [
+    {"op": "start"},
+    {"op": "parallel", "repeat": 20, "threads": [
+      [{"op": "setting_set", "key": "snippets.paste_threshold", "value": "2${rep}"}],
+      [{"op": "setting_set", "key": "clipboard.ignored_apps", "value": "[\"app${rep}\"]"}]
+    ], "expect": {"all_ok": true}},
+    {"op": "setting_get", "key": "snippets.paste_threshold", "expect": {"value": "219"}},
+    {"op": "setting_get", "key": "clipboard.ignored_apps", "expect": {"value": "[\"app19\"]"}},
+    {"op": "restart"},
+    {"op": "setting_get", "key": "snippets.paste_threshold", "expect": {"value": "219"}}
+  ]},
+  {"name": "concurrency.writers_race_searches", "review": true,
+   "doc": "App changes, file batches, scans and searches race; every call is OK except an activate that loses to a newer search, which is OK or NOT_FOUND (an outcome set); afterwards the apps thread's last change holds, and a full rescan finds the files on disk (the racing scans read race.txt from disk, so the file batches have no single last state). A flush after the ready event waits until the new index is published, so a ready event from a racing scan cannot satisfy the wait early.",
+   "tree": {"files": ["seed.txt"]},
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "sa", "blocks": 1, "as": "target"},
+    {"op": "write_file", "path": "${root}/race.txt", "text": ""},
+    {"op": "parallel", "repeat": 10, "threads": [
+      [{"op": "apps_sync", "fixture": "apps-small"},
+       {"op": "apps_changed", "added": [{"stable_id": "com.figma.Desktop", "name": "Figma", "launch": "/Applications/Figma.app"}]},
+       {"op": "apps_changed", "removed": ["com.figma.Desktop"]}],
+      [{"op": "search", "text": "fig"},
+       {"op": "files_changed", "changes": [{"kind": "created", "path": "${root}/race.txt"}]},
+       {"op": "files_changed", "changes": [{"kind": "removed", "path": "${root}/race.txt"}]}],
+      [{"op": "index_scan"},
+       {"op": "activate", "label": "act", "query": "target", "row": 0}]
+    ], "expect": {"allowed_statuses": {"act": ["ok", "not_found"]}}},
+    {"op": "flush"},
+    {"op": "remove_path", "path": "${root}/race.txt"},
+    {"op": "mark"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "flush"},
+    {"op": "search", "text": "fig", "blocks": 2, "expect": {"absent": ["Figma"]}},
+    {"op": "search", "text": "race.txt", "scope": "files", "blocks": 1, "expect": {"absent": ["race.txt"]}},
+    {"op": "search", "text": "seed.txt", "scope": "files", "blocks": 1, "expect": {"top": "seed.txt"}}
+  ]}
+]}

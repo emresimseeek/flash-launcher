@@ -1,0 +1,37 @@
+[
+  {
+    "method": "GET",
+    "url": "https://translate.google.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&hl=en&dt=t&dt=ld&dt=qca&dt=rm&ie=UTF-8&oe=UTF-8&q=g%C3%BCnayd%C4%B1n%2C%20nas%C4%B1ls%C4%B1n",
+    "status": 200,
+    "headers": { "content-type": "application/json; charset=utf-8" },
+    "body": "[[[\"good morning, how are you\",\"günaydın, nasılsın\",null,null,10]],null,\"tr\",null,null,null,null,[]]"
+  },
+  {
+    "method": "GET",
+    "url": "https://translate.google.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&hl=en&dt=t&dt=ld&dt=qca&dt=rm&ie=UTF-8&oe=UTF-8&q=*a*%20%5Bb%5D(c)%0Aline%202",
+    "status": 200,
+    "headers": { "content-type": "application/json; charset=utf-8" },
+    "body": "[[[\"*a* [b](c)\\n\",\"*a* [b](c)\\n\",null,null,10],[\"line 2\",\"line 2\",null,null,10]],null,\"de\",null,null,null,null,[]]"
+  },
+  {
+    "method": "GET",
+    "url": "https://translate.google.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&hl=en&dt=t&dt=ld&dt=qca&dt=rm&ie=UTF-8&oe=UTF-8&q=sel-not-editable",
+    "status": 200,
+    "headers": { "content-type": "application/json; charset=utf-8" },
+    "body": "[[[\"translated selection\",\"sel-not-editable\",null,null,10]],null,\"es\",null,null,null,null,[]]"
+  },
+  {
+    "method": "GET",
+    "url": "https://translate.google.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&hl=en&dt=t&dt=ld&dt=qca&dt=rm&ie=UTF-8&oe=UTF-8&q=privacyprobe-source-marker",
+    "status": 200,
+    "headers": { "content-type": "application/json; charset=utf-8" },
+    "body": "[[[\"privacyprobe-target-marker\",\"privacyprobe-source-marker\",null,null,10]],null,\"tr\",null,null,null,null,[]]"
+  },
+  {
+    "method": "POST",
+    "url": "https://translation.googleapis.com/language/translate/v2",
+    "status": 200,
+    "headers": { "content-type": "application/json; charset=utf-8" },
+    "body": "{\"data\":{\"translations\":[{\"translatedText\":\"good morning from key\",\"detectedSourceLanguage\":\"tr\"}]}}"
+  }
+]

@@ -1,0 +1,130 @@
+[
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 14,
+    "totalMs": 14
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 18,
+    "totalMs": 18
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 16,
+    "totalMs": 16
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 20,
+    "totalMs": 20
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 15,
+    "totalMs": 15
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 19,
+    "totalMs": 19
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 17,
+    "totalMs": 17
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=0",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 21,
+    "totalMs": 21
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=100000",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=1.0"]],
+    "firstByteMs": 15,
+    "totalMs": 25
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=10000000",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 15,
+    "totalMs": 1015
+  },
+  {
+    "method": "POST",
+    "url": "https://speed.cloudflare.com/__up",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 12,
+    "totalMs": 13
+  },
+  {
+    "method": "POST",
+    "url": "https://speed.cloudflare.com/__up",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 1002,
+    "totalMs": 1003
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=100000",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=1.0"]],
+    "firstByteMs": 15,
+    "totalMs": 19
+  },
+  {
+    "method": "GET",
+    "url": "https://speed.cloudflare.com/__down?bytes=25000000",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 15,
+    "totalMs": 1015
+  },
+  {
+    "method": "POST",
+    "url": "https://speed.cloudflare.com/__up",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 6,
+    "totalMs": 7
+  },
+  {
+    "method": "POST",
+    "url": "https://speed.cloudflare.com/__up",
+    "status": 200,
+    "headers": [["Server-Timing", "cfRequestDuration;dur=2.0"]],
+    "firstByteMs": 1002,
+    "totalMs": 1003
+  }
+]

@@ -1,0 +1,31 @@
+{
+  "id": "flash/speed-test",
+  "name": "Speed Test",
+  "version": "1.0.0",
+  "description": "Measure your internet download, upload and latency with Cloudflare's speed test servers. Uses data on your plan.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "speedtest",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "run",
+      "title": "Speed Test",
+      "subtitle": "Measure download, upload, and latency via Cloudflare",
+      "mode": "view"
+    },
+    {
+      "id": "quick-hud",
+      "title": "Quick Speed Test HUD",
+      "subtitle": "Show last measured speed or run a quick Cloudflare check in a HUD",
+      "keyword": "stnow",
+      "mode": "noView"
+    }
+  ],
+  "permissions": {
+    "network": ["speed.cloudflare.com"],
+    "measure": true
+  }
+}

@@ -1,0 +1,140 @@
+<Window
+    x:Class="Flash.App.Display.TeleprompterHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Floating Teleprompter">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.teleprompter"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="MetaText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.teleprompter.meta"
+                Text="00:10 · 56 px/s"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <Border Grid.Column="1" />
+            <Button
+                x:Name="PlayPauseButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.teleprompter.play"
+                AutomationProperties.Name="Play or Pause Teleprompter"
+                Content="Play"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="SlowerButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="flash.teleprompter.slower"
+                AutomationProperties.Name="Decrease Scroll Speed"
+                Content="-"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="FasterButton"
+                Grid.Column="4"
+                AutomationProperties.AutomationId="flash.teleprompter.faster"
+                AutomationProperties.Name="Increase Scroll Speed"
+                Content="+"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="FontSmallerButton"
+                Grid.Column="5"
+                AutomationProperties.AutomationId="flash.teleprompter.font-down"
+                AutomationProperties.Name="Decrease Font Size"
+                Content="A-"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="FontLargerButton"
+                Grid.Column="6"
+                AutomationProperties.AutomationId="flash.teleprompter.font-up"
+                AutomationProperties.Name="Increase Font Size"
+                Content="A+"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ResetButton"
+                Grid.Column="7"
+                AutomationProperties.AutomationId="flash.teleprompter.reset"
+                AutomationProperties.Name="Reset Teleprompter to Top"
+                Content="Reset"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="PasteButton"
+                Grid.Column="8"
+                AutomationProperties.AutomationId="flash.teleprompter.paste"
+                AutomationProperties.Name="Paste Script from Clipboard"
+                Content="Paste Script"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="9"
+                AutomationProperties.AutomationId="flash.teleprompter.hide"
+                AutomationProperties.Name="Hide Teleprompter"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <ScrollViewer
+                x:Name="ScriptScroller"
+                VerticalScrollBarVisibility="Hidden"
+                HorizontalScrollBarVisibility="Disabled"
+                ZoomMode="Disabled">
+                <TextBlock
+                    x:Name="ScriptTextBlock"
+                    AutomationProperties.AutomationId="flash.teleprompter.script"
+                    TextWrapping="Wrap"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+            </ScrollViewer>
+            <Border
+                x:Name="FocusGuideLine"
+                VerticalAlignment="Top"
+                IsHitTestVisible="False"
+                Background="{ThemeResource FlashAccentFillBrush}" />
+        </Grid>
+
+        <Grid
+            x:Name="ProgressTrack"
+            Grid.Row="2"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Border
+                x:Name="ProgressFill"
+                HorizontalAlignment="Left"
+                Background="{ThemeResource FlashAccentFillBrush}" />
+        </Grid>
+    </launcher:PartGrid>
+</Window>

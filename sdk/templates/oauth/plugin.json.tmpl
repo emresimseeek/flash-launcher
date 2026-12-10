@@ -1,0 +1,23 @@
+{
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "description": "Authenticated API plugin using Flash OAuth and ctx.auth.token().",
+  "author": "{{author}}",
+  "api": "{{api}}",
+{{keyword_line}}  "runtime": "node",
+  "main": "main.ts",
+  "oauth": {
+    "registration": "custom",
+    "required": false,
+    "scopes": ["read"],
+    "custom": {
+      "authorize": "https://auth.example.com/oauth/authorize",
+      "token": "https://auth.example.com/oauth/token",
+      "clientId": "replace-with-your-client-id"
+    }
+  },
+  "permissions": {
+    "network": ["auth.example.com", "api.example.com"]
+  }
+}

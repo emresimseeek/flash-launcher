@@ -1,0 +1,37 @@
+{
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name-specializations" : [
+            {
+              "value" : "layer-kor-light-rows.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "layer-kor-rows.svg"
+            }
+          ],
+          "name" : "rows"
+        },
+        {
+          "image-name-specializations" : [
+            {
+              "value" : "layer-kor-light-background.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "layer-kor-background.svg"
+            }
+          ],
+          "name" : "background"
+        }
+      ]
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}

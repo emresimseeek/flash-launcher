@@ -1,0 +1,22 @@
+[
+  {"stable_id": "com.apple.Safari", "name": "Safari", "launch": "/Applications/Safari.app", "reveal_path": "/Applications/Safari.app"},
+  {"stable_id": "com.tinyspeck.slackmacgap", "name": "Slack", "launch": "/Applications/Slack.app", "reveal_path": "/Applications/Slack.app"},
+  {"stable_id": "com.google.Chrome", "name": "Google Chrome", "launch": "/Applications/Google Chrome.app", "reveal_path": "/Applications/Google Chrome.app"},
+  {"stable_id": "com.microsoft.VSCode", "name": "Visual Studio Code", "alt_names": ["Code"], "launch": "/Applications/Visual Studio Code.app", "reveal_path": "/Applications/Visual Studio Code.app"},
+  {"stable_id": "com.apple.Terminal", "name": "Terminal", "launch": "/System/Applications/Utilities/Terminal.app", "reveal_path": "/System/Applications/Utilities/Terminal.app"},
+  {"stable_id": "org.mozilla.firefox", "name": "Firefox", "launch": "/Applications/Firefox.app", "reveal_path": "/Applications/Firefox.app"},
+  {"stable_id": "com.spotify.client", "name": "Spotify", "launch": "/Applications/Spotify.app", "reveal_path": "/Applications/Spotify.app"},
+  {"stable_id": "com.apple.Notes", "name": "Notes", "alt_names": ["Notlar"], "launch": "/System/Applications/Notes.app", "reveal_path": "/System/Applications/Notes.app"},
+  {"stable_id": "com.apple.mail", "name": "Mail", "alt_names": ["Posta"], "launch": "/System/Applications/Mail.app", "reveal_path": "/System/Applications/Mail.app"},
+  {"stable_id": "com.apple.calculator", "name": "Calculator", "alt_names": ["Hesap Makinesi"], "launch": "/System/Applications/Calculator.app", "reveal_path": "/System/Applications/Calculator.app"},
+  {"stable_id": "com.apple.systempreferences", "name": "Sistem Ayarları", "alt_names": ["System Settings"], "launch": "/System/Applications/System Settings.app", "reveal_path": "/System/Applications/System Settings.app"},
+  {"stable_id": "ru.keepcoder.Telegram", "name": "Telegram", "launch": "/Applications/Telegram.app", "reveal_path": "/Applications/Telegram.app"},
+  {"stable_id": "com.apple.iCal", "name": "Calendar", "alt_names": ["Takvim"], "launch": "/System/Applications/Calendar.app", "reveal_path": "/System/Applications/Calendar.app"},
+  {"stable_id": "com.apple.clock", "name": "Clock", "alt_names": ["Saat"], "launch": "/System/Applications/Clock.app", "reveal_path": "/System/Applications/Clock.app"},
+  {"stable_id": "Microsoft.Office.WINWORD", "name": "Microsoft Word", "alt_names": ["winword"], "launch": "/Applications/Microsoft Word.app", "reveal_path": "/Applications/Microsoft Word.app"},
+  {"stable_id": "Microsoft.WordPad", "name": "WordPad", "launch": "C:\\Program Files\\Windows NT\\Accessories\\wordpad.exe", "reveal_path": "C:\\Program Files\\Windows NT\\Accessories\\wordpad.exe"},
+  {"stable_id": "com.apple.DigitalColorMeter", "name": "Digital Color Meter", "launch": "/System/Applications/Utilities/Digital Color Meter.app", "reveal_path": "/System/Applications/Utilities/Digital Color Meter.app"},
+  {"stable_id": "com.apple.Photos", "name": "Photos", "launch": "/System/Applications/Photos.app", "reveal_path": "/System/Applications/Photos.app"},
+  {"stable_id": "com.apple.MobileSMS", "name": "Messages", "launch": "/System/Applications/Messages.app", "reveal_path": "/System/Applications/Messages.app"},
+  {"stable_id": "com.apple.Safari.Technology", "name": "Safari Technology Preview", "launch": "/Applications/Safari Technology Preview.app", "reveal_path": "/Applications/Safari Technology Preview.app"}
+]

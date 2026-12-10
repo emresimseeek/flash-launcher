@@ -1,0 +1,95 @@
+{"format": 1, "area": "reminders", "scenarios": [
+  {"name": "reminders.overdue_first", "review": true,
+   "doc": "Search Reminders sorts overdue items before dated upcoming items (all-day before timed) and puts undated items last in feed order.",
+   "steps": [
+    {"op": "start", "reminders": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "reminders.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "reminders"}},
+    {"op": "reminders_set", "today": 20500, "now_minute": 720, "default_list": "Personal", "records": [
+      ["n.1", "No date newest", "Personal", null, null, false],
+      ["t.2", "Later today", "Work", 20500, 1020, false],
+      ["t.0", "Today all day", "Work", 20500, null, false],
+      ["o.0", "Today missed", "Work", 20500, 600, false],
+      ["o.1", "Yesterday missed", "Groceries", 20499, null, false],
+      ["n.2", "No date older", "Personal", null, null, false]
+    ]},
+    {"op": "search", "scope": "reminders", "text": "", "blocks": 1, "expect": {
+      "count": 6,
+      "rows": [
+        {"title": "Yesterday missed", "subtitle": "Groceries \u00b7 Overdue", "kind": "reminder", "icon_key": "reminders.open"},
+        {"title": "Today missed", "subtitle": "Work \u00b7 Overdue \u00b7 10:00", "kind": "reminder", "icon_key": "reminders.open"},
+        {"title": "Today all day", "subtitle": "Work \u00b7 Today", "kind": "reminder", "icon_key": "reminders.open"},
+        {"title": "Later today", "subtitle": "Work \u00b7 Today 17:00", "kind": "reminder", "icon_key": "reminders.open"},
+        {"title": "No date newest", "subtitle": "Personal", "kind": "reminder", "icon_key": "reminders.open"},
+        {"title": "No date older", "subtitle": "Personal", "kind": "reminder", "icon_key": "reminders.open"}
+      ]
+    }}
+   ]},
+  {"name": "reminders.add_row_ends_the_list", "review": true,
+   "doc": "Typing in Search Reminders ends the list with Add Reminder showing the default list and activating it returns add_reminder.",
+   "steps": [
+    {"op": "start", "reminders": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "reminders.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "reminders"}},
+    {"op": "reminders_set", "today": 20500, "now_minute": 720, "default_list": "Inbox", "records": [
+      ["r.1", "Buy milk", "Groceries", null, null, false]
+    ]},
+    {"op": "search", "scope": "reminders", "text": "milk", "blocks": 1, "as": "s", "expect": {
+      "count": 2,
+      "rows": [
+        {"title": "Buy milk", "subtitle": "Groceries", "kind": "reminder", "icon_key": "reminders.open"},
+        {"title": "Add Reminder \u201cmilk\u201d", "subtitle": "Inbox", "kind": "command", "icon_key": "reminders.add"}
+      ]
+    }},
+    {"op": "activate", "query": "s", "row": 1, "pick": "primary", "expect": {"action": {"kind": "add_reminder", "arg": "milk"}}}
+   ]},
+  {"name": "reminders.add_scope_has_one_row", "review": true,
+   "doc": "Add Reminder scope returns empty for an empty query and only the Add Reminder row naming the default list when typed.",
+   "steps": [
+    {"op": "start", "reminders": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "reminders.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "reminders"}},
+    {"op": "reminders_set", "today": 20500, "now_minute": 720, "default_list": "Work", "records": []},
+    {"op": "search", "scope": "reminder_add", "text": "", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "scope": "reminder_add", "text": "  call alex  ", "blocks": 1, "as": "a", "expect": {
+      "count": 1,
+      "rows": [
+        {"title": "Add Reminder \u201ccall alex\u201d", "subtitle": "Work", "kind": "command", "icon_key": "reminders.add"}
+      ]
+    }},
+    {"op": "activate", "query": "a", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "add_reminder", "arg": "call alex"}}}
+   ]},
+  {"name": "reminders.complete_and_reopen_answer_their_kinds", "review": true,
+   "doc": "Open reminder rows answer complete_reminder on primary and copy_text on alternate, while session-completed rows show Completed and reopen_reminder.",
+   "steps": [
+    {"op": "start", "reminders": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "reminders.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "reminders"}},
+    {"op": "reminders_set", "today": 20500, "now_minute": 720, "default_list": "Home", "records": [
+      ["r.1", "Task one", "Work", 20500, 900, false],
+      ["r.2", "Task two", "Home", 20501, null, true]
+    ]},
+    {"op": "search", "scope": "reminders", "text": "", "blocks": 1, "as": "r", "expect": {
+      "count": 2,
+      "rows": [
+        {"title": "Task one", "subtitle": "Work \u00b7 Today 15:00", "kind": "reminder", "icon_key": "reminders.open"},
+        {"title": "Task two", "subtitle": "Home \u00b7 Completed", "kind": "reminder", "icon_key": "reminders.completed"}
+      ]
+    }},
+    {"op": "activate", "query": "r", "row": 0, "pick": "primary", "expect": {"action": {"kind": "complete_reminder", "arg": "r.1"}}},
+    {"op": "activate", "query": "r", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "copy_text", "arg": "Task one"}}},
+    {"op": "activate", "query": "r", "row": 1, "pick": "primary", "expect": {"action": {"kind": "reopen_reminder", "arg": "r.2"}}}
+   ]},
+  {"name": "reminders.need_their_flag", "review": true,
+   "doc": "Without the Reminders feature bit in flags2, Reminders commands stay absent and both Reminders scopes fail with invalid_argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "scope": "root", "text": "reminders", "blocks": 1, "expect": {"absent": ["Search Reminders", "Add Reminder"]}},
+    {"op": "search", "scope": "reminders", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "reminder_add", "text": "x", "expect": {"status": "invalid_argument"}}
+   ]}
+]}

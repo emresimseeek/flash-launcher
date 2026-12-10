@@ -1,0 +1,4 @@
+module CFlash {
+    header "flash.h"
+    export *
+}

@@ -1,0 +1,29 @@
+{"format": 1, "area": "scripts", "scenarios": [
+  {"name": "scripts.install_and_search", "review": true,
+   "doc": "Installing a script folder lists it READY with the scripts flag, and the root finds Hello of kind script on every OS.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_list", "expect": {"plugins": []}},
+    {"op": "scripts_install", "fixture": "hello"},
+    {"op": "plugin_list", "expect": {"plugins": [["scripts/hello", "ready", ["scripts"]]]}},
+    {"op": "search", "text": "hello", "blocks": 1, "expect": {"rows": [{"title": "Hello", "kind": "script"}]}}
+  ]},
+  {"name": "scripts.slug_collision_refused", "review": true,
+   "doc": "A second script folder with the same slug is INVALID_ARGUMENT; the first stays.",
+   "steps": [
+    {"op": "start"},
+    {"op": "scripts_install", "fixture": "hello"},
+    {"op": "scripts_install", "fixture": "dup/hello", "expect": {"status": "invalid_argument"}},
+    {"op": "plugin_list", "expect": {"plugins": [["scripts/hello", "ready", ["scripts"]]]}}
+  ]},
+  {"name": "scripts.off_and_remove", "review": true,
+   "doc": "Turning a script folder off lists it OFF; removing it drops it from the list.",
+   "steps": [
+    {"op": "start"},
+    {"op": "scripts_install", "fixture": "hello"},
+    {"op": "plugin_set_enabled", "key": "scripts/hello", "value": "0"},
+    {"op": "plugin_list", "expect": {"plugins": [["scripts/hello", "off", ["scripts"]]]}},
+    {"op": "plugin_remove", "key": "scripts/hello"},
+    {"op": "plugin_list", "expect": {"plugins": []}}
+  ]}
+]}

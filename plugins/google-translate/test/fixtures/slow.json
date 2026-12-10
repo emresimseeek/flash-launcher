@@ -1,0 +1,10 @@
+[
+  {
+    "method": "GET",
+    "url": "https://translate.google.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=en&hl=en&dt=t&dt=ld&dt=qca&dt=rm&ie=UTF-8&oe=UTF-8&q=slow%20check",
+    "status": 200,
+    "headers": { "content-type": "application/json; charset=utf-8" },
+    "delayMs": 2000,
+    "body": "[[[\"slow reply ok\",\"slow check\",null,null,10]],null,\"fr\",null,null,null,null,[]]"
+  }
+]

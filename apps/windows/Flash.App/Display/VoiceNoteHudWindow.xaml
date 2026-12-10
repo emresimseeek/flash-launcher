@@ -1,0 +1,157 @@
+<Window
+    x:Class="Flash.App.Display.VoiceNoteHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Voice Note">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.voice-note"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.voice-note.status"
+                Text="Voice Note"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.voice-note.hide"
+                AutomationProperties.Name="Hide Voice Note"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Border
+            x:Name="LiveCapsule"
+            Grid.Row="1"
+            Background="{ThemeResource FlashBgCardBrush}">
+            <Grid x:Name="CapsuleGrid">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="LiveStateText"
+                    Grid.Column="0"
+                    AutomationProperties.AutomationId="flash.voice-note.state"
+                    Text="Ready - Windows Speech Recognition (online dictation)"
+                    VerticalAlignment="Center"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashAccentTextBrush}" />
+                <Button
+                    x:Name="DictateButton"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="flash.voice-note.dictate"
+                    Content="Start Dictation"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </Grid>
+        </Border>
+
+        <Border
+            x:Name="DraftCard"
+            Grid.Row="2"
+            Background="{ThemeResource FlashBgCardBrush}">
+            <TextBlock
+                x:Name="DraftText"
+                AutomationProperties.AutomationId="flash.voice-note.draft"
+                Text="Press Space or click Start Dictation to speak..."
+                TextWrapping="Wrap"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+        </Border>
+
+        <StackPanel
+            x:Name="ActionBar"
+            Grid.Row="3"
+            Orientation="Horizontal">
+            <Button
+                x:Name="CopyDraftButton"
+                AutomationProperties.AutomationId="flash.voice-note.copy"
+                Content="Copy Text"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="SaveNoteButton"
+                AutomationProperties.AutomationId="flash.voice-note.save"
+                Content="Save Note"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ExportMdButton"
+                AutomationProperties.AutomationId="flash.voice-note.export"
+                Content="Export .md"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ClearAllButton"
+                AutomationProperties.AutomationId="flash.voice-note.clear"
+                Content="Clear All"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="BannerRow"
+            Grid.Row="4"
+            Orientation="Horizontal"
+            Visibility="Collapsed">
+            <TextBlock
+                x:Name="BannerText"
+                AutomationProperties.AutomationId="flash.voice-note.banner"
+                Text=""
+                TextWrapping="Wrap"
+                VerticalAlignment="Center"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <Button
+                x:Name="PrivacySettingsButton"
+                AutomationProperties.AutomationId="flash.voice-note.privacy"
+                Content="Speech Privacy Settings"
+                Visibility="Collapsed"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <ScrollViewer
+            x:Name="NotesScroll"
+            Grid.Row="5"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                x:Name="NotesPanel"
+                AutomationProperties.AutomationId="flash.voice-note.list"
+                Orientation="Vertical" />
+        </ScrollViewer>
+    </launcher:PartGrid>
+</Window>

@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "description": "Shared status-line priority order (Mac order: action before open) and shared error texts checked by both Mac and Windows logic tests.",
+  "priority": [
+    {
+      "name": "none_set",
+      "expected": null
+    },
+    {
+      "name": "start_beats_all",
+      "start_error": "start failed",
+      "hotkey_error": "hotkey taken",
+      "action_error": "action failed",
+      "open_error": "open failed",
+      "command_hotkey_failures": 2,
+      "background_error": "bg error",
+      "expected": "start failed"
+    },
+    {
+      "name": "hotkey_beats_action",
+      "hotkey_error": "hotkey taken",
+      "action_error": "action failed",
+      "open_error": "open failed",
+      "command_hotkey_failures": 2,
+      "background_error": "bg error",
+      "expected": "hotkey taken"
+    },
+    {
+      "name": "action_beats_open",
+      "action_error": "action failed",
+      "open_error": "open failed",
+      "command_hotkey_failures": 2,
+      "background_error": "bg error",
+      "expected": "action failed"
+    },
+    {
+      "name": "open_beats_command_hotkeys",
+      "open_error": "open failed",
+      "command_hotkey_failures": 2,
+      "background_error": "bg error",
+      "expected": "open failed"
+    },
+    {
+      "name": "command_hotkeys_beats_background",
+      "command_hotkey_failures": 1,
+      "background_error": "bg error",
+      "expected": "1 shortcut could not be registered"
+    },
+    {
+      "name": "command_hotkeys_plural",
+      "command_hotkey_failures": 3,
+      "expected": "3 shortcuts could not be registered"
+    },
+    {
+      "name": "background_only",
+      "background_error": "bg error",
+      "expected": "bg error"
+    }
+  ],
+  "texts": {
+    "version_mismatch": "Flash and its core do not match; reinstall Flash",
+    "app_could_not_open": "That app could not be opened",
+    "app_gone": "That app is no longer there",
+    "no_results": "No results",
+    "shortcut_item_gone": "That shortcut's item is gone",
+    "database_too_new": "Flash could not start: flash.db was written by a newer Flash; it was left untouched",
+    "data_folder_not_writable_template": "Flash could not start: the data folder {data_folder} is not writable",
+    "core_failed_template": "Flash could not start: {message}",
+    "background_error_template": "Flash had a problem: {message}"
+  }
+}

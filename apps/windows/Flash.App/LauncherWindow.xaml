@@ -1,0 +1,409 @@
+<Window
+    x:Class="Flash.App.LauncherWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher">
+    <launcher:PanelRoot x:Name="Panel" AutomationProperties.AutomationId="flash.panel">
+        <!-- Shown only in high contrast or when the acrylic is not drawn: an opaque brush would hide the
+             material. -->
+        <Border x:Name="WindowSurface" Background="{ThemeResource FlashBgWindowBrush}" Visibility="Collapsed" />
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <launcher:PartGrid
+                x:Name="SearchRow"
+                AutomationProperties.AutomationId="flash.search"
+                Height="{StaticResource FlashLauncherSearchHeight}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="{StaticResource FlashLauncherContentInset}" />
+                <!-- The slot is the part: a mark's own bounds are its drawn rows, not its token size. -->
+                <launcher:PartGrid
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="flash.search.mark"
+                    VerticalAlignment="Center"
+                    Width="{StaticResource FlashLauncherSearchIconSize}"
+                    Height="{StaticResource FlashLauncherSearchIconSize}">
+                    <!-- Fills the slot, so the part's bounds are the slot and not only the drawn rows. -->
+                    <Border />
+                    <ContentControl
+                        IsTabStop="False"
+                        Foreground="{ThemeResource FlashTextTertiaryBrush}"
+                        Template="{StaticResource FlashMarkTemplate}" />
+                </launcher:PartGrid>
+                <Border x:Name="MarkToField" Grid.Column="2" />
+                <!-- Narrator reads the selected row's title from here; it draws nothing and has no size of
+                     its own. -->
+                <TextBlock
+                    x:Name="LiveRegion"
+                    Grid.Column="3"
+                    Foreground="{x:Null}"
+                    AutomationProperties.LiveSetting="Polite"
+                    IsHitTestVisible="False" />
+                <!-- Live plugin values get their own region, so an update never overwrites the selected title
+                     above; it draws nothing either. -->
+                <TextBlock
+                    x:Name="MetricLiveRegion"
+                    Grid.Column="3"
+                    AutomationProperties.AutomationId="flash.plugin.live"
+                    Foreground="{x:Null}"
+                    AutomationProperties.LiveSetting="Polite"
+                    IsHitTestVisible="False" />
+                <!-- The look is App.xaml's TextBox style: no fill, border or clear button in any state. -->
+                <TextBox
+                    x:Name="Query"
+                    Grid.Column="3"
+                    AutomationProperties.AutomationId="flash.query"
+                    AutomationProperties.Name="Search for apps and commands"
+                    PlaceholderText="Search for apps and commands…"
+                    VerticalAlignment="Center"
+                    Padding="0"
+                    BorderThickness="0"
+                    Height="{StaticResource FlashLauncherSearchFieldHeight}"
+                    MinHeight="{StaticResource FlashLauncherSearchFieldHeight}"
+                    CornerRadius="{StaticResource FlashRadiusControl}"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeSearch}"
+                    FontWeight="{StaticResource FlashFontWeightRegular}"
+                    Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                    SelectionHighlightColor="{ThemeResource FlashFillSelectedBrush}"
+                    IsSpellCheckEnabled="False"
+                    IsTextPredictionEnabled="False"
+                    UseSystemFocusVisuals="False"
+                    ContextFlyout="{x:Null}"
+                    SelectionFlyout="{x:Null}" />
+                <!-- A multiline plugin's name, where the field was: its text is typed in the surface below,
+                     which a one-line field could not hold. -->
+                <TextBlock
+                    x:Name="SurfaceTitle"
+                    Grid.Column="3"
+                    AutomationProperties.AutomationId="flash.query.title"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeSearch}"
+                    FontWeight="{StaticResource FlashFontWeightRegular}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                    TextTrimming="CharacterEllipsis"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed" />
+                <!-- The shortcut the empty root query offers next: Tab opens the clipboard history. A panel
+                     has no automation peer, so the part grid around it carries the id and the bounds. -->
+                <launcher:PartGrid
+                    x:Name="SearchHint"
+                    Grid.Column="4"
+                    AutomationProperties.AutomationId="flash.search.hint"
+                    AutomationProperties.Name="Clipboard, Tab"
+                    VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock
+                        Text="Clipboard"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeFooter}"
+                        FontWeight="{StaticResource FlashFontWeightRegular}"
+                        Foreground="{ThemeResource FlashTextTertiaryBrush}"
+                        VerticalAlignment="Center" />
+                    <Border x:Name="HintToKeycap" />
+                    <launcher:PartGrid
+                        x:Name="HintTabCap"
+                        Height="{StaticResource FlashLauncherKeycapHeight}"
+                        MinWidth="{StaticResource FlashLauncherKeycapMinWidth}"
+                        Background="{ThemeResource FlashFillKeycapBrush}"
+                        BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                        CornerRadius="{StaticResource FlashRadiusKeycap}"
+                        VerticalAlignment="Center">
+                        <TextBlock
+                            Text="Tab"
+                            FontSize="{StaticResource FlashFontSizeKeycap}"
+                            FontWeight="{StaticResource FlashFontWeightMedium}"
+                            Foreground="{ThemeResource FlashTextOnControlSecondaryBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </launcher:PartGrid>
+                </StackPanel>
+                </launcher:PartGrid>
+                <Border Grid.Column="5" Width="{StaticResource FlashLauncherContentInset}" />
+            </launcher:PartGrid>
+
+            <launcher:PartGrid
+                x:Name="DividerTop"
+                Grid.Row="1"
+                AutomationProperties.AutomationId="flash.divider.top"
+                Height="{StaticResource FlashLauncherDividerWidth}"
+                Background="{ThemeResource FlashStrokeDividerBrush}"
+                Visibility="Collapsed" />
+
+            <StackPanel x:Name="ListArea" Grid.Row="2" Visibility="Collapsed">
+                <Border Height="{StaticResource FlashLauncherListTopPadding}" />
+                <Grid x:Name="HeaderRow" Height="{StaticResource FlashLauncherSectionHeaderHeight}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="{StaticResource FlashLauncherContentInset}" />
+                    <!-- The header's slot is the part: the row's full height from the content inset, which a
+                         text element's own bounds (one line of text) are not. -->
+                    <launcher:PartGrid
+                        x:Name="HeaderPart"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="flash.header"
+                        AutomationProperties.Name="Results">
+                        <Border />
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource FlashSpaceXs}" VerticalAlignment="Center">
+                            <!-- A pushed list page's way back to the page under it; Esc and Backspace do the same. -->
+                            <Viewbox
+                                x:Name="HeaderBack"
+                                AutomationProperties.AutomationId="flash.header.back"
+                                AutomationProperties.Name="Back"
+                                Tapped="OnHeaderBackTapped"
+                                Width="{StaticResource FlashFontSizeSectionHeader}"
+                                Height="{StaticResource FlashFontSizeSectionHeader}"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                                <SymbolIcon Symbol="Back" Style="{ThemeResource RowGlyph}" />
+                            </Viewbox>
+                            <TextBlock
+                                x:Name="Header"
+                                Text="Results"
+                                FontFamily="{StaticResource FlashFontFamilyUi}"
+                                FontSize="{StaticResource FlashFontSizeSectionHeader}"
+                                FontWeight="{StaticResource FlashFontWeightMedium}"
+                                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </launcher:PartGrid>
+                    <Border x:Name="PluginFilterSlot" Grid.Column="2" VerticalAlignment="Center" />
+                    <Border Grid.Column="3" Width="{StaticResource FlashLauncherContentInset}" />
+                </Grid>
+                <!-- A plugin list's hero banner: above the rows, which then leave the hero row out. -->
+                <Border x:Name="PluginHeroSlot" Visibility="Collapsed" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ListView
+                        x:Name="Results"
+                        Grid.Column="0"
+                        AutomationProperties.AutomationId="flash.results"
+                        SelectionMode="Single"
+                        IsTabStop="False"
+                        AllowFocusOnInteraction="False"
+                        IsItemClickEnabled="True"
+                        Padding="0"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                        ItemContainerStyle="{StaticResource RowStyle}"
+                        ItemTemplate="{StaticResource RowTemplate}" />
+                    <Border x:Name="PluginEmptySlot" Grid.Column="0" />
+                    <Border x:Name="PluginSplitSlot" Grid.Column="1" />
+                </Grid>
+                <Grid x:Name="StatusRow" Height="{StaticResource FlashLauncherRowHeight}" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="{StaticResource FlashLauncherTitleInset}" />
+                    <!-- Two lines for the two tones, so each keeps a theme-tracked brush; one is shown. -->
+                    <TextBlock
+                        x:Name="Status"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="flash.status"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        FontWeight="{StaticResource FlashFontWeightRegular}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="StatusDanger"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="flash.status"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        FontWeight="{StaticResource FlashFontWeightRegular}"
+                        Foreground="{ThemeResource FlashStatusDangerBrush}"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Center" />
+                </Grid>
+                <Border x:Name="ListBottom" />
+            </StackPanel>
+
+            <Border x:Name="PluginSurface" Grid.Row="2" Visibility="Collapsed" />
+            <Border x:Name="PluginToastSlot" Grid.Row="2" VerticalAlignment="Bottom" />
+
+            <launcher:PartGrid
+                x:Name="DividerBottom"
+                Grid.Row="3"
+                AutomationProperties.AutomationId="flash.divider.bottom"
+                Height="{StaticResource FlashLauncherDividerWidth}"
+                Background="{ThemeResource FlashStrokeDividerBrush}"
+                Visibility="Collapsed" />
+
+            <launcher:PartGrid
+                x:Name="Footer"
+                Grid.Row="4"
+                AutomationProperties.AutomationId="flash.footer"
+                Height="{StaticResource FlashLauncherFooterHeight}"
+                Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="{StaticResource FlashLauncherContentInset}" />
+                <!-- The slot is the part: a mark's own bounds are its drawn rows, not its token size. -->
+                <launcher:PartGrid
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="flash.footer.mark"
+                    VerticalAlignment="Center"
+                    Width="{StaticResource FlashLauncherFooterMarkSize}"
+                    Height="{StaticResource FlashLauncherFooterMarkSize}">
+                    <!-- Fills the slot, so the part's bounds are the slot and not only the drawn rows. -->
+                    <Border />
+                    <ContentControl
+                        IsTabStop="False"
+                        Foreground="{ThemeResource FlashAccentFillBrush}"
+                        Template="{StaticResource FlashMarkTemplate}" />
+                </launcher:PartGrid>
+                <Button
+                    x:Name="Primary"
+                    Grid.Column="3"
+                    AutomationProperties.AutomationId="flash.footer.primary"
+                    Style="{StaticResource FooterButtonStyle}"
+                    VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock
+                            x:Name="PrimaryLabel"
+                            FontSize="{StaticResource FlashFontSizeFooter}"
+                            FontWeight="{StaticResource FlashFontWeightMedium}"
+                            VerticalAlignment="Center" />
+                        <Border x:Name="LabelToKeycap" />
+                        <launcher:PartGrid
+                            x:Name="Keycap"
+                            AutomationProperties.AutomationId="flash.footer.keycap"
+                            Height="{StaticResource FlashLauncherKeycapHeight}"
+                            MinWidth="{StaticResource FlashLauncherKeycapMinWidth}"
+                            Background="{ThemeResource FlashFillKeycapBrush}"
+                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                            CornerRadius="{StaticResource FlashRadiusKeycap}"
+                            VerticalAlignment="Center">
+                            <TextBlock
+                                Text="↵"
+                                FontSize="{StaticResource FlashFontSizeKeycap}"
+                                FontWeight="{StaticResource FlashFontWeightMedium}"
+                                Foreground="{ThemeResource FlashTextOnControlSecondaryBrush}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                        </launcher:PartGrid>
+                    </StackPanel>
+                </Button>
+                <!-- What Ctrl+Enter does on the row, where its list names it: words and keycaps, not a button.
+                     The part grid carries the id and bounds, which a panel has no peer for. -->
+                <Border x:Name="AlternateGap" Grid.Column="4" />
+                <launcher:PartGrid
+                    x:Name="Alternate"
+                    Grid.Column="5"
+                    AutomationProperties.AutomationId="flash.footer.alternate"
+                    Visibility="Collapsed"
+                    VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock
+                        x:Name="AlternateLabel"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeFooter}"
+                        FontWeight="{StaticResource FlashFontWeightRegular}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                        VerticalAlignment="Center" />
+                    <Border x:Name="AlternateToKeycap" />
+                    <StackPanel x:Name="AlternateCaps" Orientation="Horizontal" VerticalAlignment="Center" />
+                </StackPanel>
+                </launcher:PartGrid>
+                <Border x:Name="SeparatorGapLeft" Grid.Column="6" />
+                <!-- A part grid, not a border: a border has no automation peer, so its bounds could not be read. -->
+                <launcher:PartGrid
+                    x:Name="FooterSeparator"
+                    Grid.Column="7"
+                    AutomationProperties.AutomationId="flash.footer.separator"
+                    Width="{StaticResource FlashLauncherDividerWidth}"
+                    Height="{StaticResource FlashSpaceL}"
+                    Background="{ThemeResource FlashStrokeDividerBrush}"
+                    VerticalAlignment="Center" />
+                <Border x:Name="SeparatorGapRight" Grid.Column="8" />
+                <Button
+                    x:Name="ActionsButton"
+                    Grid.Column="9"
+                    AutomationProperties.AutomationId="flash.footer.actions"
+                    AutomationProperties.Name="Actions, Control K"
+                    Style="{StaticResource FooterButtonStyle}"
+                    VerticalAlignment="Center">
+                    <StackPanel x:Name="ActionsContent" Orientation="Horizontal">
+                        <TextBlock
+                            Text="Actions"
+                            FontSize="{StaticResource FlashFontSizeFooter}"
+                            FontWeight="{StaticResource FlashFontWeightRegular}"
+                            Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                            VerticalAlignment="Center" />
+                        <Border x:Name="ActionsToKeycap" />
+                        <launcher:PartGrid
+                            x:Name="ActionsCtrlCap"
+                            Height="{StaticResource FlashLauncherKeycapHeight}"
+                            MinWidth="{StaticResource FlashLauncherKeycapMinWidth}"
+                            Background="{ThemeResource FlashFillKeycapBrush}"
+                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                            CornerRadius="{StaticResource FlashRadiusKeycap}"
+                            VerticalAlignment="Center">
+                            <TextBlock
+                                Text="Ctrl"
+                                FontSize="{StaticResource FlashFontSizeKeycap}"
+                                FontWeight="{StaticResource FlashFontWeightMedium}"
+                                Foreground="{ThemeResource FlashTextOnControlSecondaryBrush}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                        </launcher:PartGrid>
+                        <Border x:Name="KeycapToKeycap" />
+                        <launcher:PartGrid
+                            x:Name="ActionsKCap"
+                            Height="{StaticResource FlashLauncherKeycapHeight}"
+                            MinWidth="{StaticResource FlashLauncherKeycapMinWidth}"
+                            Background="{ThemeResource FlashFillKeycapBrush}"
+                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                            CornerRadius="{StaticResource FlashRadiusKeycap}"
+                            VerticalAlignment="Center">
+                            <TextBlock
+                                Text="K"
+                                FontSize="{StaticResource FlashFontSizeKeycap}"
+                                FontWeight="{StaticResource FlashFontWeightMedium}"
+                                Foreground="{ThemeResource FlashTextOnControlSecondaryBrush}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                        </launcher:PartGrid>
+                    </StackPanel>
+                </Button>
+                <Border Grid.Column="10" Width="{StaticResource FlashLauncherContentInset}" />
+            </launcher:PartGrid>
+        </Grid>
+        <!-- The actions panel's host: placed at the root's top left, so its offsets are from the window's. -->
+        <Popup x:Name="ActionsPopup" HorizontalAlignment="Left" VerticalAlignment="Top" />
+    </launcher:PanelRoot>
+</Window>

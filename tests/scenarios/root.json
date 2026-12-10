@@ -1,0 +1,76 @@
+{"format": 1, "area": "root", "scenarios": [
+  {"name": "root.sources_off", "review": true,
+   "doc": "Switching off a root source omits its rows in root search while keeping its own scope and listing its off state in root_sources.",
+   "steps": [
+    {"op": "start"},
+    {"op": "root_sources", "expect": {"sources": [
+      ["quicklinks", "Quicklinks", false],
+      ["calculator", "Calculator", false],
+      ["snippets", "Snippets", false],
+      ["files", "Files", false],
+      ["plugins", "Plugins", false]
+    ]}},
+    {"op": "search", "text": "2+2", "blocks": 1, "expect": {"rows": [{"title": "4", "kind": "calc"}]}},
+    {"op": "setting_set", "key": "root.sources_off", "value": "[\"calculator\"]"},
+    {"op": "root_sources", "expect": {"sources": [
+      ["quicklinks", "Quicklinks", false],
+      ["calculator", "Calculator", true],
+      ["snippets", "Snippets", false],
+      ["files", "Files", false],
+      ["plugins", "Plugins", false]
+    ]}},
+    {"op": "search", "text": "2+2", "blocks": 1, "expect": {"count": 0}},
+    {"op": "setting_set", "key": "root.sources_off", "value": "[\"apps\"]", "expect": {"status": "invalid_argument"}},
+    {"op": "setting_set", "key": "root.sources_off", "value": "[\"commands\"]", "expect": {"status": "invalid_argument"}}
+  ]},
+  {"name": "root.high_sensitivity", "review": true,
+   "doc": "High root sensitivity drops fuzzy and typo matches while keeping contiguous, word-start and exact alias matches.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "apps": [
+      {"stable_id": "com.google.Chrome", "name": "Google Chrome", "launch": "com.google.Chrome"}
+    ]},
+    {"op": "search", "text": "gchr", "blocks": 1, "expect": {"rows": [{"title": "Google Chrome", "kind": "app"}]}},
+    {"op": "setting_set", "key": "root.sensitivity", "value": "\"high\""},
+    {"op": "search", "text": "gchr", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "text": "chorme", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "text": "gc", "blocks": 1, "expect": {"rows": [{"title": "Google Chrome", "kind": "app"}]}},
+    {"op": "search", "text": "chrom", "blocks": 1, "expect": {"rows": [{"title": "Google Chrome", "kind": "app"}]}}
+  ]},
+  {"name": "root.disable_and_enable", "review": true,
+   "doc": "Disabling an item removes it from root search and the empty window while keeping its exact alias; enabling restores it.",
+   "steps": [
+    {"op": "start", "row_controls": true},
+    {"op": "apps_sync", "apps": [
+      {"stable_id": "com.apple.Safari", "name": "Safari", "launch": "com.apple.Safari"},
+      {"stable_id": "com.apple.Mail", "name": "Mail", "launch": "com.apple.Mail"}
+    ]},
+    {"op": "alias_add", "item_key": "apps:com.apple.Safari", "alias": "saf"},
+    {"op": "pin_set", "item_key": "apps:com.apple.Safari"},
+    {"op": "item_disable", "item_key": "apps:com.apple.Safari"},
+    {"op": "disabled_list", "expect": {"disabled_entries": [["apps:com.apple.Safari", false]]}},
+    {"op": "search", "text": "safari", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "text": "saf", "blocks": 1, "expect": {"rows": [{"title": "Safari", "kind": "app"}]}},
+    {"op": "home", "expect": {"sections": {"flash_rows": 1, "pinned": 0, "suggested": 0}}},
+    {"op": "item_enable", "item_key": "apps:com.apple.Safari"},
+    {"op": "disabled_list", "expect": {"disabled_entries": []}},
+    {"op": "item_enable", "item_key": "apps:com.apple.Safari", "expect": {"status": "not_found"}},
+    {"op": "search", "text": "safari", "blocks": 1, "expect": {"rows": [{"title": "Safari", "kind": "app"}]}},
+    {"op": "home", "expect": {"sections": {"flash_rows": 0, "pinned": 1, "suggested": 0}}}
+  ]},
+  {"name": "root.forget_one_item", "review": true,
+   "doc": "Forgetting one item's ranking resets its learned place while leaving other learned items intact.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "apps": [
+      {"stable_id": "com.apple.Safari", "name": "Safari", "launch": "com.apple.Safari"},
+      {"stable_id": "com.slack.Slack", "name": "Slack", "launch": "com.slack.Slack"}
+    ]},
+    {"op": "search", "text": "s", "blocks": 1, "as": "s1"},
+    {"op": "activate", "query": "s1", "title": "Safari"},
+    {"op": "search", "text": "s", "blocks": 1, "expect": {"top": "Safari"}},
+    {"op": "ranking_forget", "item_key": "apps:com.apple.Safari"},
+    {"op": "flush"},
+    {"op": "search", "text": "s", "blocks": 1, "expect": {"top": "Slack"}}
+  ]}
+]}

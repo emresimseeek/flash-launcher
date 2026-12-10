@@ -1,0 +1,726 @@
+# Core-level cases v1 for the calculator, system commands, quicklinks and aliases,
+# run by core/flash-core/tests/commands.rs through Core::new with the whole apps.toml corpus synced.
+# Same rule as cases-v1.toml: never edited to make code pass. Every case waits for owner review.
+#
+# Each case names the first row's title and kind (app, command, calc, quicklink), plus its accessory
+# when one is expected. `not_kind` says only what the first row must not be. `top_windows` replaces
+# `top` on Windows, where system commands carry the Windows titles.
+
+[setup]
+decimal_separator = "."
+aliases = [
+    { item_key = "apps:com.tinyspeck.slackmacgap", alias = "chat" },
+    { item_key = "quicklinks:2", alias = "wiki" },
+    { item_key = "apps:Microsoft.Office.OUTLOOK", alias = "mail" },
+]
+
+[[setup.quicklink]]
+name = "gh"
+url_template = "https://github.com/search?q={query}"
+
+[[setup.quicklink]]
+name = "Search Wikipedia"
+url_template = "https://en.wikipedia.org/w/index.php?search={query}"
+
+[[case]]
+query = "5/2"
+top = "2.5"
+kind = "calc"
+review = true
+
+[[case]]
+query = "50 + 10%"
+top = "55"
+kind = "calc"
+review = true
+
+[[case]]
+query = "lock"
+top = "Lock Screen"
+top_windows = "Lock"
+kind = "command"
+review = true
+
+[[case]]
+query = "sleep"
+top = "Sleep"
+kind = "command"
+review = true
+
+[[case]]
+query = "empty trash"
+top = "Empty Trash"
+top_windows = "Empty Recycle Bin"
+kind = "command"
+review = true
+
+[[case]]
+query = "chat"
+top = "Slack"
+kind = "app"
+review = true
+
+# An exact alias beats an app whose name is exactly the query.
+[[case]]
+query = "mail"
+top = "Microsoft Outlook"
+kind = "app"
+review = true
+
+[[case]]
+query = "gh rust"
+top = "gh"
+kind = "quicklink"
+accessory = "rust"
+review = true
+
+[[case]]
+query = "wiki istanbul"
+top = "Search Wikipedia"
+kind = "quicklink"
+accessory = "istanbul"
+review = true
+
+[[case]]
+query = "wikipedia"
+top = "Search Wikipedia"
+kind = "quicklink"
+review = true
+
+[[case]]
+query = "7-zip"
+top = "7-Zip"
+kind = "app"
+review = true
+
+[[case]]
+query = "notepad++"
+top = "Notepad++"
+kind = "app"
+review = true
+
+[[case]]
+query = "c"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "1234567*10"
+top = "12,345,670"
+kind = "calc"
+review = true
+
+[[case]]
+query = "gh Rust Lang"
+top = "gh"
+kind = "quicklink"
+accessory = "Rust Lang"
+review = true
+
+[[case]]
+query = "1password"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "12×7"
+top = "84"
+kind = "calc"
+review = true
+
+[[case]]
+query = "84÷4"
+top = "21"
+kind = "calc"
+review = true
+
+[[case]]
+query = "12x7"
+top = "84"
+kind = "calc"
+review = true
+
+[[case]]
+query = "search files"
+top = "Search Files"
+kind = "command"
+review = true
+
+[[case]]
+query = "find files"
+top = "Search Files"
+kind = "command"
+review = true
+
+[[case]]
+query = "vol"
+media_commands = true
+top = "Volume Up"
+second = "Volume Down"
+kind = "command"
+review = true
+
+[[case]]
+query = "mute"
+media_commands = true
+top = "Toggle Mute"
+kind = "command"
+review = true
+
+[[case]]
+query = "play"
+media_commands = true
+top = "Play/Pause"
+kind = "command"
+review = true
+
+[[case]]
+query = "desk"
+app_commands = true
+top = "Show Desktop"
+kind = "command"
+review = true
+
+[[case]]
+query = "hidden"
+hidden_files_command = true
+top = "Toggle Hidden Files"
+top_windows = "Toggle Hidden Items"
+kind = "command"
+review = true
+
+[[case]]
+query = "quit all"
+app_commands = true
+top = "Quit All Apps"
+top_windows = "Close All Apps"
+kind = "command"
+review = true
+
+[[case]]
+query = "bluetooth"
+settings_panes = true
+top = "Bluetooth"
+kind = "settings_pane"
+review = true
+
+[[case]]
+query = "wifi"
+settings_panes = true
+top = "Wi-Fi"
+kind = "settings_pane"
+review = true
+
+[[case]]
+query = "displ"
+settings_panes = true
+top = "Displays"
+top_windows = "Display"
+kind = "settings_pane"
+review = true
+
+[[case]]
+query = "energy saver"
+settings_panes = true
+mac_only = true
+top = "Battery"
+kind = "settings_pane"
+review = true
+
+[[case]]
+query = "dark mode"
+settings_panes = true
+top = "Appearance"
+top_windows = "Colors"
+kind = "settings_pane"
+review = true
+
+[[case]]
+query = "lock screen"
+settings_panes = true
+mac_only = true
+top = "Lock Screen"
+kind = "command"
+review = true
+
+[[case]]
+query = "volume"
+settings_panes = true
+media_commands = true
+top = "Volume Up"
+kind = "command"
+review = true
+
+[[case]]
+query = "left half"
+windows = true
+top = "Left Half"
+kind = "command"
+review = true
+
+[[case]]
+query = "max"
+windows = true
+top = "Maximize"
+kind = "command"
+review = true
+
+[[case]]
+query = "third"
+windows = true
+top = "Last Third"
+second = "First Third"
+kind = "command"
+review = true
+
+[[case]]
+query = "next disp"
+windows = true
+top = "Next Display"
+kind = "command"
+review = true
+
+[[case]]
+query = "restore"
+windows = true
+top = "Restore"
+kind = "command"
+review = true
+
+[[case]]
+query = "l"
+mac_only = true
+top = "Linear"
+kind = "app"
+review = true
+
+[[case]]
+query = "appearance"
+settings_panes = true
+mac_only = true
+top = "Appearance"
+kind = "settings_pane"
+review = true
+
+[[case]]
+query = "time machine"
+settings_panes = true
+mac_only = true
+top = "Time Machine"
+kind = "app"
+present = "Time Machine"
+present_kind = "settings_pane"
+review = true
+
+[[case]]
+query = "camera"
+settings_panes = true
+windows_only = true
+top = "Camera"
+kind = "app"
+present = ["Camera Privacy", "Camera settings"]
+present_kind = "settings_pane"
+review = true
+
+[[case]]
+query = "kill"
+processes = true
+top = "Kill Process"
+kind = "command"
+review = true
+
+[[case]]
+query = "port"
+processes = true
+top = "Kill Process"
+kind = "command"
+review = true
+
+[[case]]
+query = "output"
+audio_devices = true
+top = "Switch Audio Output"
+kind = "command"
+review = true
+
+[[case]]
+query = "speakers"
+audio_devices = true
+top = "Switch Audio Output"
+kind = "command"
+review = true
+
+[[case]]
+query = "microphone"
+audio_devices = true
+top = "Switch Audio Input"
+kind = "command"
+review = true
+
+[[case]]
+query = "input"
+audio_devices = true
+top = "Switch Audio Input"
+kind = "command"
+review = true
+
+[[case]]
+query = "timer 10m tea"
+timers = true
+top = "Start Timer for 10 min: tea"
+kind = "timer"
+review = true
+
+[[case]]
+query = "timer"
+timers = true
+top = "Timers"
+kind = "command"
+review = true
+
+[[case]]
+query = "pomodoro"
+timers = true
+top = "Start Pomodoro"
+kind = "timer"
+review = true
+
+[[case]]
+query = "keep awake 2h"
+timers = true
+top = "Keep Awake for 2 h"
+kind = "timer"
+review = true
+
+[[case]]
+query = "10m"
+timers = true
+not_kind = "timer"
+review = true
+
+[[case]]
+query = "selected"
+selected_text = true
+top = "Selected Text"
+kind = "command"
+review = true
+
+[[case]]
+query = "change case"
+selected_text = true
+top = "Selected Text"
+kind = "command"
+review = true
+
+[[case]]
+query = "word count"
+selected_text = true
+top = "Selected Text"
+kind = "command"
+review = true
+
+[[case]]
+query = "5 km in mi"
+top = "3.10685596119 mi"
+kind = "calc"
+review = true
+
+[[case]]
+query = "0xff"
+top = "255"
+kind = "calc"
+review = true
+
+[[case]]
+query = "255 in hex"
+top = "0xFF"
+kind = "calc"
+review = true
+
+[[case]]
+query = "15% of 85"
+top = "12.75"
+kind = "calc"
+review = true
+
+[[case]]
+query = "5 GB in MB"
+top = "5,000 MB"
+kind = "calc"
+review = true
+
+[[case]]
+query = "100 f to c"
+top = "37.7777777778 °C"
+kind = "calc"
+review = true
+
+[[case]]
+query = "34x998"
+top = "33,932"
+kind = "calc"
+review = true
+
+[[case]]
+query = "3d"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "7 days to die"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "1 password"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "4k"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "10x"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "x86"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "switch win"
+open_windows = true
+top = "Switch Windows"
+kind = "command"
+review = true
+
+[[case]]
+query = "windows"
+open_windows = true
+top = "Switch Windows"
+kind = "command"
+review = true
+
+[[case]]
+query = "format json"
+selected_text = true
+top = "Selected Text"
+kind = "command"
+review = true
+
+[[case]]
+query = "menu"
+menu_items = true
+top = "Search Menu Items"
+kind = "command"
+review = true
+
+[[case]]
+query = "menu bar"
+menu_items = true
+top = "Search Menu Items"
+kind = "command"
+review = true
+
+[[case]]
+query = "time in Tokyo"
+clock_ms = 1796103120000
+time_zone = "Europe/Istanbul"
+hour_cycle = 24
+top = "14:32, Tue 1 Dec (UTC+9)"
+kind = "calc"
+review = true
+
+[[case]]
+query = "time in amsterdam"
+clock_ms = 1796103120000
+time_zone = "Europe/Istanbul"
+hour_cycle = 24
+top = "06:32, Tue 1 Dec (UTC+1)"
+kind = "calc"
+review = true
+
+[[case]]
+query = "time in germany"
+clock_ms = 1796103120000
+time_zone = "Europe/Istanbul"
+hour_cycle = 24
+top = "06:32, Tue 1 Dec (UTC+1)"
+kind = "calc"
+review = true
+
+[[case]]
+query = "5pm ldn in sf"
+clock_ms = 1796103120000
+time_zone = "Europe/Istanbul"
+hour_cycle = 24
+top = "09:00, Tue 1 Dec (UTC-8)"
+kind = "calc"
+review = true
+
+[[case]]
+query = "days until 2026-12-25"
+clock_ms = 1796103120000
+time_zone = "Europe/Istanbul"
+hour_cycle = 24
+top = "24 days"
+kind = "calc"
+review = true
+
+[[case]]
+query = "today + 30 days"
+clock_ms = 1796103120000
+time_zone = "Europe/Istanbul"
+hour_cycle = 24
+top = "Thursday, 31 December 2026"
+kind = "calc"
+review = true
+
+[[case]]
+query = "week number"
+clock_ms = 1796103120000
+time_zone = "Europe/Istanbul"
+hour_cycle = 24
+top = "Week 49"
+kind = "calc"
+review = true
+
+[[case]]
+query = "time"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "now"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "today"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "tomorrow"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "time machine"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "unix"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "days gone"
+not_kind = "calc"
+review = true
+
+[[case]]
+query = "dark"
+dark_mode_command = true
+top = "Toggle Dark Mode"
+kind = "command"
+review = true
+
+[[case]]
+query = "appearance"
+dark_mode_command = true
+top = "Toggle Dark Mode"
+kind = "command"
+review = true
+
+[[case]]
+query = "paste latest"
+screenshots = true
+top = "Paste Latest Screenshot"
+kind = "command"
+review = true
+
+[[case]]
+query = "screensh"
+screenshots = true
+present = "Search Screenshots"
+present_kind = "command"
+review = true
+
+[[case]]
+query = "contacts"
+contacts = true
+mac_only = true
+second = "Search Contacts"
+present = "Search Contacts"
+present_kind = "command"
+review = true
+
+[[case]]
+query = "address book"
+contacts = true
+mac_only = true
+top = "Search Contacts"
+kind = "command"
+review = true
+
+[[case]]
+query = "reminders"
+reminders = true
+mac_only = true
+second = "Search Reminders"
+present = "Search Reminders"
+present_kind = "command"
+review = true
+
+[[case]]
+query = "add reminder"
+reminders = true
+mac_only = true
+top = "Add Reminder"
+kind = "command"
+review = true
+
+[[case]]
+query = "remind me"
+reminders = true
+mac_only = true
+top = "Add Reminder"
+kind = "command"
+review = true
+
+[[case]]
+query = "apple notes"
+app_notes = true
+mac_only = true
+top = "Search Apple Notes"
+kind = "command"
+review = true
+
+[[case]]
+query = "create apple note"
+app_notes = true
+mac_only = true
+top = "Create Apple Note"
+kind = "command"
+review = true
+
+[[case]]
+query = "new note"
+app_notes = true
+top = "Create Apple Note"
+top_windows = "Create Note"
+kind = "command"
+review = true
+
+[[case]]
+query = "emoji"
+emoji = true
+top = "Search Emoji"
+kind = "command"
+review = true

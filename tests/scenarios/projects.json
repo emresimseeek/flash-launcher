@@ -1,0 +1,24 @@
+{"format": 1, "area": "projects", "scenarios": [
+  {"name": "projects.off_without_flag", "review": true,
+   "doc": "Without the integrations flag, both commands are absent from command_list, both scopes return zero rows, and activating projects.search is not found.",
+   "steps": [
+    {"op": "start"},
+    {"op": "setting_set", "key": "projects.enabled", "value": "true"},
+    {"op": "setting_set", "key": "obsidian.enabled", "value": "true"},
+    {"op": "command_list", "expect": {"count": 15}},
+    {"op": "search", "scope": "projects", "text": "", "blocks": 1, "expect": {"titles": []}},
+    {"op": "search", "scope": "obsidian", "text": "", "blocks": 1, "expect": {"titles": []}},
+    {"op": "hotkey_set", "item_key": "commands:projects.search", "combo": "alt+shift+KeyP"},
+    {"op": "hotkey_fired", "combo": "alt+shift+KeyP", "expect": {"status": "not_found"}}
+  ]},
+  {"name": "projects.on_without_a_source", "review": true,
+   "doc": "With the integrations flag on, an empty integration home, and both switches on, no app record names a source so both commands stay absent and both scopes list nothing.",
+   "steps": [
+    {"op": "start", "integrations": true, "integration_home": "${root}${sep}int_home"},
+    {"op": "setting_set", "key": "projects.enabled", "value": "true"},
+    {"op": "setting_set", "key": "obsidian.enabled", "value": "true"},
+    {"op": "command_list", "expect": {"count": 15}},
+    {"op": "search", "scope": "projects", "text": "", "blocks": 1, "expect": {"titles": []}},
+    {"op": "search", "scope": "obsidian", "text": "", "blocks": 1, "expect": {"titles": []}}
+  ]}
+]}

@@ -1,0 +1,841 @@
+using Flash.Core;
+using Flash.Kit.Launcher;
+
+namespace Flash.Kit.Support;
+
+/// <summary>The core calls the app makes; production adapts <see cref="Core"/>, the tests fake it.</summary>
+public interface ICoreClient
+{
+    /// <summary>Replaces the installed apps.</summary>
+    void AppsSync(IReadOnlyList<AppRecord> apps);
+
+    /// <summary>Adds or updates and removes apps, atomically.</summary>
+    void AppsChanged(IReadOnlyList<AppRecord> added, IReadOnlyList<string> removed);
+
+    /// <summary>Queues a search; the block arrives later as an event.</summary>
+    ulong Search(string text, SearchScope scope = SearchScope.Root);
+
+    /// <summary>The action for one row of a delivered block, for the pick asked.</summary>
+    FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary);
+
+    /// <summary>The empty window's block, built now on the caller's thread; the caller disposes it.</summary>
+    (IRowBlock Block, HomeSections Sections) Home(uint suggestionLimit, bool whatsNew);
+
+    /// <summary>The item key of a shown row; records nothing.</summary>
+    string RowItemKey(ulong queryNo, ulong blockNo, uint row);
+
+    /// <summary>A shown row's action list in display order, resolved like <see cref="RowItemKey"/>; records nothing.</summary>
+    IReadOnlyList<RowAction> RowActions(ulong queryNo, ulong blockNo, uint row);
+
+    /// <summary>Every built-in command in the core's order; it changes no search state.</summary>
+    IReadOnlyList<CommandEntry> CommandList();
+
+    /// <summary>Pins an item at a position (the end when <see cref="uint.MaxValue"/>).</summary>
+    void SetPin(string itemKey, uint position = uint.MaxValue);
+
+    /// <summary>Unpins an item.</summary>
+    void RemovePin(string itemKey);
+
+    /// <summary>The pins in order.</summary>
+    IReadOnlyList<string> Pins();
+
+    /// <summary>Never suggests the item again.</summary>
+    void HideSuggestion(string itemKey);
+
+    /// <summary>Lets every hidden item be suggested again.</summary>
+    void UnhideAllSuggestions();
+
+    /// <summary>The command hotkeys.</summary>
+    IReadOnlyList<(string Combo, string ItemKey)> Hotkeys();
+
+    /// <summary>Binds a combo to an item.</summary>
+    void SetHotkey(string combo, string itemKey);
+
+    /// <summary>Removes an item's hotkey.</summary>
+    void RemoveHotkey(string itemKey);
+
+    /// <summary>The action a fired command hotkey asks for.</summary>
+    FlashAction HotkeyFired(string combo);
+
+    /// <summary>The aliases.</summary>
+    IReadOnlyList<(string Alias, string ItemKey)> Aliases();
+
+    /// <summary>Adds an alias.</summary>
+    void AddAlias(string alias, string itemKey);
+
+    /// <summary>Removes an alias.</summary>
+    void RemoveAlias(string alias);
+
+    /// <summary>How many aliases and hotkeys point at missing items.</summary>
+    DanglingShortcuts GetDanglingShortcuts();
+
+    /// <summary>The quicklinks.</summary>
+    IReadOnlyList<Quicklink> Quicklinks();
+
+    /// <summary>Adds a quicklink and returns its id.</summary>
+    long AddQuicklink(string name, string urlTemplate);
+
+    /// <summary>Changes a quicklink.</summary>
+    void UpdateQuicklink(long id, string name, string urlTemplate);
+
+    /// <summary>Removes a quicklink.</summary>
+    void RemoveQuicklink(long id);
+
+    /// <summary>One setting's value as text.</summary>
+    string GetSetting(string key);
+
+    /// <summary>Writes one setting through the core.</summary>
+    void SetSetting(string key, string value);
+
+    /// <summary>Every setting the core knows.</summary>
+    IReadOnlyList<SettingDescriptor> SettingDescriptors();
+
+    /// <summary>Forgets what was learned from use.</summary>
+    void ClearLearnedHistory();
+
+    /// <summary>A copy was seen; called off the UI thread.</summary>
+    void ClipboardChanged(ClipContent content, string? sourceApp);
+
+    /// <summary>One clip by id.</summary>
+    Clip Clip(string id);
+
+    /// <summary>Deletes one clip.</summary>
+    void DeleteClip(string id);
+
+    /// <summary>Clears clips and returns how many went.</summary>
+    ulong ClearClips(ClipClear mode);
+
+    /// <summary>The snippets.</summary>
+    IReadOnlyList<Snippet> GetSnippets();
+
+    /// <summary>Adds a snippet and returns its id.</summary>
+    long AddSnippet(string name, string keyword, string text);
+
+    /// <summary>Changes a snippet.</summary>
+    void UpdateSnippet(long id, string name, string keyword, string text);
+
+    /// <summary>Removes a snippet.</summary>
+    void RemoveSnippet(long id);
+
+    /// <summary>One typed key; called from one thread only.</summary>
+    KeyDecision KeyTyped(KeyEvent key);
+
+    /// <summary>Asks for a walk of the file roots and returns at once; the newest request wins.</summary>
+    void ScanFiles();
+
+    /// <summary>Queues one batch of file changes; returns how many the core skipped as not UTF-8.</summary>
+    int FilesChanged(IReadOnlyList<FileChange> changes, ulong cursor);
+
+    /// <summary>The file index's state and counts.</summary>
+    IndexStatus GetIndexStatus();
+
+    /// <summary>Disables an item so root search and home omit it.</summary>
+    void DisableItem(string itemKey);
+
+    /// <summary>Resets learned ranking for one item.</summary>
+    void ForgetRanking(string itemKey);
+
+    /// <summary>Pins or unpins a clip in clipboard history.</summary>
+    void SetClipPinned(string id, bool pinned);
+
+    /// <summary>Deletes one calculator history entry by item key.</summary>
+    void DeleteCalcHistoryEntry(string itemKey);
+
+    /// <summary>Clears calculator history and returns the removed count.</summary>
+    ulong ClearCalcHistory();
+
+    /// <summary>Every eligible fallback entry in shown order, followed by hidden entries.</summary>
+    IReadOnlyList<FallbackEntry> FallbackList();
+
+    /// <summary>Moves, removes, or adds back one fallback entry.</summary>
+    void EditFallback(string itemKey, FallbackEdit edit, uint position = uint.MaxValue);
+
+    /// <summary>Formats a <c>flash://item/...</c> link for a linkable item.</summary>
+    string LinkFor(string itemKey);
+
+    /// <summary>Parses and validates a <c>flash://</c> link.</summary>
+    FlashLink ParseLink(string url);
+
+    /// <summary>Renders a snippet template with OS facts.</summary>
+    RenderedSnippet RenderSnippet(string text, SnippetRenderRequest request = default);
+
+    /// <summary>Argument declarations for a snippet, quicklink, or command item.</summary>
+    IReadOnlyList<ArgumentSpec> ItemArguments(string itemKey);
+
+    /// <summary>Renders a quicklink by id with OS facts and argument values.</summary>
+    RenderedQuicklink RenderQuicklink(long id, SnippetRenderRequest request = default);
+
+    /// <summary>Queues a plugin-scoped search for <paramref name="plugin"/>.</summary>
+    ulong SearchPlugin(string text, string plugin) => Search(text, SearchScope.Plugin);
+
+    /// <summary>Queues a plugin-scoped search with optional header filter and pagination cursor.</summary>
+    ulong SearchPlugin(string text, string plugin, string filter, string cursor) => SearchPlugin(text, plugin);
+
+    /// <summary>Queues a search of the pushed list page on top of <paramref name="plugin"/>'s page stack.</summary>
+    ulong SearchPluginPage(string text, string plugin, string filter, string cursor) => Search(text, SearchScope.PluginPage);
+
+    /// <summary>Tells the core which scope the panel shows; the store loads its catalog when it is entered.</summary>
+    void ScopeShown(SearchScope scope)
+    {
+    }
+
+    /// <summary>Reads the compiled split-view detail document for a plugin row.</summary>
+    IReadOnlyList<DocRun> PluginRowDetail(ulong queryNo, ulong blockNo, uint row) => [];
+
+    /// <summary>Activates a V3 plugin row action by its 0-based action index.</summary>
+    FlashAction ActivatePluginAction(ulong queryNo, ulong blockNo, uint row, uint actionIndex) =>
+        new(FlashActionKind.None, "");
+
+    /// <summary>Reads layout metadata and records for a plugin result block.</summary>
+    (BlockLayoutInfo Info, IReadOnlyList<LayoutRecord> Records) BlockLayout(ulong queryNo, ulong blockNo) =>
+        (new(BlockLayoutKind.List, 0, 0, 0, false), []);
+
+    /// <summary>Resolves and verifies a plugin image reference; the default refuses every reference.</summary>
+    ImageOpenResult ImageOpen(string plugin, string imageRef) =>
+        new(ImageOpenState.Refused, PluginImageType.None, 0, "");
+
+    /// <summary>Reads metadata and compiled content for a pushed plugin page.</summary>
+    PagePayload PageGet(string plugin, uint pageNo) =>
+        new(new(PageKind.List, pageNo, 0, false, 0), [], []);
+
+    /// <summary>Lists page-level actions for a pushed plugin page.</summary>
+    IReadOnlyList<RowAction> PageActions(string plugin, uint pageNo) => [];
+
+    /// <summary>Activates a page-level action on a pushed plugin page.</summary>
+    FlashAction PageActivate(string plugin, uint pageNo, uint pick) => new(FlashActionKind.None, "");
+
+    /// <summary>Closes <paramref name="pageNo"/> and every page above it (0 closes all), returning the new top.</summary>
+    uint PageClose(string plugin, uint pageNo) => 0;
+
+    /// <summary>Reads current state records for a pushed plugin form page.</summary>
+    IReadOnlyList<PageStateRecord> PageState(string plugin, uint pageNo) => [];
+
+    /// <summary>Validates and submits a pushed plugin form page.</summary>
+    void FormSubmit(string plugin, uint pageNo, IReadOnlyDictionary<string, string> values)
+    {
+    }
+
+    /// <summary>Reads compiled help markdown for an installed plugin.</summary>
+    IReadOnlyList<DocRun> PluginHelp(string plugin) => [];
+
+    /// <summary>Lists installed plugins and their states.</summary>
+    IReadOnlyList<InstalledPlugin> Plugins() => [];
+
+    /// <summary>Enables or disables an installed plugin.</summary>
+    void SetPluginEnabled(string id, bool enabled)
+    {
+    }
+
+    /// <summary>Removes an installed plugin.</summary>
+    void RemovePlugin(string id)
+    {
+    }
+
+    /// <summary>Inspects a plugin folder and returns trust review items.</summary>
+    IReadOnlyList<PluginReviewItem> ReviewPlugin(string folder) => [];
+
+    /// <summary>Approves and installs or updates a reviewed plugin folder.</summary>
+    void ApprovePlugin(string folder, string hash)
+    {
+    }
+
+    /// <summary>Lists declared settings for an installed plugin.</summary>
+    IReadOnlyList<PluginSetting> PluginSettings(string id) => [];
+
+    /// <summary>Writes a non-secret plugin setting (TOML fragment or empty to reset).</summary>
+    void SetPluginSetting(string id, string key, string value)
+    {
+    }
+
+    /// <summary>Provides a secret plugin setting value in RAM.</summary>
+    void ProvidePluginSecret(string id, string key, string value)
+    {
+    }
+
+    /// <summary>Returns typed Store detail/permission/source lines for <paramref name="itemKey"/>.</summary>
+    IReadOnlyList<StoreDetailLine> StoreDetail(string itemKey) => [];
+
+    /// <summary>Prepares a Store publish draft for <paramref name="folder"/> (off-UI).</summary>
+    void StorePublishPrepare(string folder)
+    {
+    }
+
+    /// <summary>Reads the current OAuth grant snapshot for <paramref name="plugin"/>.</summary>
+    OAuthGrantRecord PluginOAuth(string plugin) => new();
+
+    /// <summary>Queues an OAuth sign-in flow for <paramref name="plugin"/>.</summary>
+    void SignInPlugin(string plugin)
+    {
+    }
+
+    /// <summary>Cancels sign-in or revokes the OAuth grant for <paramref name="plugin"/>.</summary>
+    void SignOutPlugin(string plugin)
+    {
+    }
+
+    /// <summary>Reads the current tray/menu items for <paramref name="plugin"/>.</summary>
+    IReadOnlyList<PluginMenuItem> PluginMenu(string plugin) => [];
+
+    /// <summary>Activates a record of <paramref name="plugin"/>'s menu snapshot.</summary>
+    FlashAction ActivatePluginMenuItem(string plugin, uint snapshot, uint index) => new(FlashActionKind.None, "");
+
+    /// <summary>Notes that <paramref name="plugin"/>'s menu was opened (triggers throttled refresh).</summary>
+    void PluginMenuOpened(string plugin)
+    {
+    }
+
+    /// <summary>Turns <paramref name="plugin"/>'s menu/tray item on or off (off-UI).</summary>
+    void SetPluginMenuEnabled(string plugin, bool enabled)
+    {
+    }
+
+    /// <summary>Creates a new plugin from <paramref name="templateId"/> and <paramref name="name"/> (off-UI).</summary>
+    FlashAction CreatePlugin(string templateId, string name) => new(FlashActionKind.None, "");
+}
+
+/// <summary>The real core behind <see cref="ICoreClient"/>.</summary>
+public sealed class CoreClient(Core.Core core) : ICoreClient
+{
+    /// <inheritdoc />
+    public void AppsSync(IReadOnlyList<AppRecord> apps) => core.AppsSync(apps);
+
+    /// <inheritdoc />
+    public void AppsChanged(IReadOnlyList<AppRecord> added, IReadOnlyList<string> removed) => core.AppsChanged(added, removed);
+
+    /// <inheritdoc />
+    public ulong Search(string text, SearchScope scope = SearchScope.Root) => core.Search(text, scope);
+
+    /// <inheritdoc />
+    public FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary) => core.Activate(queryNo, blockNo, row, pick);
+
+    /// <inheritdoc />
+    public (IRowBlock Block, HomeSections Sections) Home(uint suggestionLimit, bool whatsNew)
+    {
+        var (block, sections) = core.Home(suggestionLimit, whatsNew);
+        return (new CoreRowBlock(block), sections);
+    }
+
+    /// <inheritdoc />
+    public string RowItemKey(ulong queryNo, ulong blockNo, uint row) => core.RowItemKey(queryNo, blockNo, row);
+
+    /// <inheritdoc />
+    public IReadOnlyList<RowAction> RowActions(ulong queryNo, ulong blockNo, uint row) => core.RowActions(queryNo, blockNo, row);
+
+    /// <inheritdoc />
+    public IReadOnlyList<CommandEntry> CommandList() => core.CommandList();
+
+    /// <inheritdoc />
+    public void SetPin(string itemKey, uint position = uint.MaxValue) => core.SetPin(itemKey, position);
+
+    /// <inheritdoc />
+    public void RemovePin(string itemKey) => core.RemovePin(itemKey);
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Pins() => core.Pins();
+
+    /// <inheritdoc />
+    public void HideSuggestion(string itemKey) => core.HideSuggestion(itemKey);
+
+    /// <inheritdoc />
+    public void UnhideAllSuggestions() => core.UnhideAllSuggestions();
+
+    /// <inheritdoc />
+    public IReadOnlyList<(string Combo, string ItemKey)> Hotkeys() => core.Hotkeys();
+
+    /// <inheritdoc />
+    public void SetHotkey(string combo, string itemKey) => core.SetHotkey(combo, itemKey);
+
+    /// <inheritdoc />
+    public void RemoveHotkey(string itemKey) => core.RemoveHotkey(itemKey);
+
+    /// <inheritdoc />
+    public FlashAction HotkeyFired(string combo) => core.HotkeyFired(combo);
+
+    /// <inheritdoc />
+    public IReadOnlyList<(string Alias, string ItemKey)> Aliases() => core.Aliases();
+
+    /// <inheritdoc />
+    public void AddAlias(string alias, string itemKey) => core.AddAlias(alias, itemKey);
+
+    /// <inheritdoc />
+    public void RemoveAlias(string alias) => core.RemoveAlias(alias);
+
+    /// <inheritdoc />
+    public DanglingShortcuts GetDanglingShortcuts() => core.GetDanglingShortcuts();
+
+    /// <inheritdoc />
+    public IReadOnlyList<Quicklink> Quicklinks() => core.Quicklinks();
+
+    /// <inheritdoc />
+    public long AddQuicklink(string name, string urlTemplate) => core.AddQuicklink(name, urlTemplate);
+
+    /// <inheritdoc />
+    public void UpdateQuicklink(long id, string name, string urlTemplate) => core.UpdateQuicklink(id, name, urlTemplate);
+
+    /// <inheritdoc />
+    public void RemoveQuicklink(long id) => core.RemoveQuicklink(id);
+
+    /// <inheritdoc />
+    public string GetSetting(string key) => core.GetSetting(key);
+
+    /// <inheritdoc />
+    public void SetSetting(string key, string value) => core.SetSetting(key, value);
+
+    /// <inheritdoc />
+    public IReadOnlyList<SettingDescriptor> SettingDescriptors() => core.SettingDescriptors();
+
+    /// <inheritdoc />
+    public void ClearLearnedHistory() => core.ClearLearnedHistory();
+
+    /// <inheritdoc />
+    public void ClipboardChanged(ClipContent content, string? sourceApp) => core.ClipboardChanged(content, sourceApp);
+
+    /// <inheritdoc />
+    public Clip Clip(string id) => core.Clip(id);
+
+    /// <inheritdoc />
+    public void DeleteClip(string id) => core.DeleteClip(id);
+
+    /// <inheritdoc />
+    public ulong ClearClips(ClipClear mode) => core.ClearClips(mode);
+
+    /// <inheritdoc />
+    public IReadOnlyList<Snippet> GetSnippets() => core.GetSnippets();
+
+    /// <inheritdoc />
+    public long AddSnippet(string name, string keyword, string text) => core.AddSnippet(name, keyword, text);
+
+    /// <inheritdoc />
+    public void UpdateSnippet(long id, string name, string keyword, string text) => core.UpdateSnippet(id, name, keyword, text);
+
+    /// <inheritdoc />
+    public void RemoveSnippet(long id) => core.RemoveSnippet(id);
+
+    /// <inheritdoc />
+    public KeyDecision KeyTyped(KeyEvent key) => core.KeyTyped(key);
+
+    /// <inheritdoc />
+    public void ScanFiles() => core.ScanFiles();
+
+    /// <inheritdoc />
+    public int FilesChanged(IReadOnlyList<FileChange> changes, ulong cursor) =>
+        core.FilesChanged(changes is FileChange[] array ? array : [.. changes], cursor);
+
+    /// <inheritdoc />
+    public IndexStatus GetIndexStatus() => core.GetIndexStatus();
+
+    /// <inheritdoc />
+    public void DisableItem(string itemKey) => core.DisableItem(itemKey);
+
+    /// <inheritdoc />
+    public void ForgetRanking(string itemKey) => core.ForgetRanking(itemKey);
+
+    /// <inheritdoc />
+    public void SetClipPinned(string id, bool pinned) => core.SetClipPinned(id, pinned);
+
+    /// <inheritdoc />
+    public void DeleteCalcHistoryEntry(string itemKey) => core.DeleteCalcHistoryEntry(itemKey);
+
+    /// <inheritdoc />
+    public ulong ClearCalcHistory() => core.ClearCalcHistory();
+
+    /// <inheritdoc />
+    public IReadOnlyList<FallbackEntry> FallbackList() => core.FallbackList();
+
+    /// <inheritdoc />
+    public void EditFallback(string itemKey, FallbackEdit edit, uint position = uint.MaxValue) =>
+        core.EditFallback(itemKey, edit, position);
+
+    /// <inheritdoc />
+    public string LinkFor(string itemKey) => core.LinkFor(itemKey);
+
+    /// <inheritdoc />
+    public FlashLink ParseLink(string url) => core.ParseLink(url);
+
+    /// <inheritdoc />
+    public RenderedSnippet RenderSnippet(string text, SnippetRenderRequest request = default) =>
+        core.RenderSnippet(text, request);
+
+    /// <inheritdoc />
+    public IReadOnlyList<ArgumentSpec> ItemArguments(string itemKey) => core.ItemArguments(itemKey);
+
+    /// <inheritdoc />
+    public RenderedQuicklink RenderQuicklink(long id, SnippetRenderRequest request = default) =>
+        core.RenderQuicklink(id, request);
+
+    /// <inheritdoc />
+    public ulong SearchPlugin(string text, string plugin) => core.Search(text, SearchScope.Plugin, plugin: plugin);
+
+    /// <inheritdoc />
+    public ulong SearchPlugin(string text, string plugin, string filter, string cursor) =>
+        core.Search(text, SearchScope.Plugin, plugin: plugin, filter: filter, cursor: cursor);
+
+    /// <inheritdoc />
+    public ulong SearchPluginPage(string text, string plugin, string filter, string cursor) =>
+        core.Search(text, SearchScope.PluginPage, plugin: plugin, filter: filter, cursor: cursor);
+
+    /// <inheritdoc />
+    public void ScopeShown(SearchScope scope) => core.ScopeShown(scope);
+
+    /// <inheritdoc />
+    public IReadOnlyList<DocRun> PluginRowDetail(ulong queryNo, ulong blockNo, uint row) =>
+        core.PluginRowDetail(queryNo, blockNo, row);
+
+    /// <inheritdoc />
+    public FlashAction ActivatePluginAction(ulong queryNo, ulong blockNo, uint row, uint actionIndex) =>
+        core.ActivatePluginAction(queryNo, blockNo, row, actionIndex);
+
+    /// <inheritdoc />
+    public (BlockLayoutInfo Info, IReadOnlyList<LayoutRecord> Records) BlockLayout(ulong queryNo, ulong blockNo) =>
+        core.BlockLayout(queryNo, blockNo);
+
+    /// <inheritdoc />
+    public ImageOpenResult ImageOpen(string plugin, string imageRef) => core.ImageOpen(plugin, imageRef);
+
+    /// <inheritdoc />
+    public PagePayload PageGet(string plugin, uint pageNo) => core.PageGet(plugin, pageNo);
+
+    /// <inheritdoc />
+    public IReadOnlyList<RowAction> PageActions(string plugin, uint pageNo) => core.PageActions(plugin, pageNo);
+
+    /// <inheritdoc />
+    public FlashAction PageActivate(string plugin, uint pageNo, uint pick) => core.PageActivate(plugin, pageNo, pick);
+
+    /// <inheritdoc />
+    public uint PageClose(string plugin, uint pageNo) => core.PageClose(plugin, pageNo);
+
+    /// <inheritdoc />
+    public IReadOnlyList<PageStateRecord> PageState(string plugin, uint pageNo) => core.PageState(plugin, pageNo);
+
+    /// <inheritdoc />
+    public void FormSubmit(string plugin, uint pageNo, IReadOnlyDictionary<string, string> values) =>
+        core.FormSubmit(plugin, pageNo, values);
+
+    /// <inheritdoc />
+    public IReadOnlyList<DocRun> PluginHelp(string plugin) => core.PluginHelp(plugin);
+
+    /// <inheritdoc />
+    public IReadOnlyList<InstalledPlugin> Plugins() => core.Plugins();
+
+    /// <inheritdoc />
+    public void SetPluginEnabled(string id, bool enabled) => core.SetPluginEnabled(id, enabled);
+
+    /// <inheritdoc />
+    public void RemovePlugin(string id) => core.RemovePlugin(id);
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginReviewItem> ReviewPlugin(string folder) => core.ReviewPlugin(folder);
+
+    /// <inheritdoc />
+    public void ApprovePlugin(string folder, string hash) => core.ApprovePlugin(folder, hash);
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginSetting> PluginSettings(string id) => core.PluginSettings(id);
+
+    /// <inheritdoc />
+    public void SetPluginSetting(string id, string key, string value) => core.SetPluginSetting(id, key, value);
+
+    /// <inheritdoc />
+    public void ProvidePluginSecret(string id, string key, string value) => core.ProvidePluginSecret(id, key, value);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoreDetailLine> StoreDetail(string itemKey) => core.StoreDetail(itemKey);
+
+    /// <inheritdoc />
+    public void StorePublishPrepare(string folder) => core.StorePublishPrepare(folder);
+
+    /// <inheritdoc />
+    public OAuthGrantRecord PluginOAuth(string plugin) => core.PluginOAuth(plugin);
+
+    /// <inheritdoc />
+    public void SignInPlugin(string plugin) => core.SignInPlugin(plugin);
+
+    /// <inheritdoc />
+    public void SignOutPlugin(string plugin) => core.SignOutPlugin(plugin);
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginMenuItem> PluginMenu(string plugin) => core.PluginMenu(plugin);
+
+    /// <inheritdoc />
+    public FlashAction ActivatePluginMenuItem(string plugin, uint snapshot, uint index) =>
+        core.ActivatePluginMenuItem(plugin, snapshot, index);
+
+    /// <inheritdoc />
+    public void PluginMenuOpened(string plugin) => core.PluginMenuOpened(plugin);
+
+    /// <inheritdoc />
+    public void SetPluginMenuEnabled(string plugin, bool enabled) => core.SetPluginMenuEnabled(plugin, enabled);
+
+    /// <inheritdoc />
+    public FlashAction CreatePlugin(string templateId, string name) => core.CreatePlugin(templateId, name);
+}
+
+/// <summary>
+/// The client when the core did not start: searches and the home return nothing, reads are empty and
+/// every write is refused, so the field still takes text while the status line explains.
+/// </summary>
+public sealed class NoCoreClient : ICoreClient
+{
+    private static FlashException Missing() => new(FlashErrorKind.Internal, "the core is not running", "");
+
+    /// <inheritdoc />
+    public void AppsSync(IReadOnlyList<AppRecord> apps)
+    {
+    }
+
+    /// <inheritdoc />
+    public void AppsChanged(IReadOnlyList<AppRecord> added, IReadOnlyList<string> removed)
+    {
+    }
+
+    /// <inheritdoc />
+    public ulong Search(string text, SearchScope scope = SearchScope.Root) => 0;
+
+    /// <inheritdoc />
+    public FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary) => new(FlashActionKind.None, "");
+
+    /// <inheritdoc />
+    public (IRowBlock Block, HomeSections Sections) Home(uint suggestionLimit, bool whatsNew) => throw Missing();
+
+    /// <inheritdoc />
+    public string RowItemKey(ulong queryNo, ulong blockNo, uint row) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<RowAction> RowActions(ulong queryNo, ulong blockNo, uint row) => [];
+
+    /// <inheritdoc />
+    public IReadOnlyList<CommandEntry> CommandList() => [];
+
+    /// <inheritdoc />
+    public void SetPin(string itemKey, uint position = uint.MaxValue) => throw Missing();
+
+    /// <inheritdoc />
+    public void RemovePin(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Pins() => [];
+
+    /// <inheritdoc />
+    public void HideSuggestion(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public void UnhideAllSuggestions() => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<(string Combo, string ItemKey)> Hotkeys() => [];
+
+    /// <inheritdoc />
+    public void SetHotkey(string combo, string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public void RemoveHotkey(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public FlashAction HotkeyFired(string combo) => new(FlashActionKind.None, "");
+
+    /// <inheritdoc />
+    public IReadOnlyList<(string Alias, string ItemKey)> Aliases() => [];
+
+    /// <inheritdoc />
+    public void AddAlias(string alias, string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public void RemoveAlias(string alias) => throw Missing();
+
+    /// <inheritdoc />
+    public DanglingShortcuts GetDanglingShortcuts() => default;
+
+    /// <inheritdoc />
+    public IReadOnlyList<Quicklink> Quicklinks() => [];
+
+    /// <inheritdoc />
+    public long AddQuicklink(string name, string urlTemplate) => throw Missing();
+
+    /// <inheritdoc />
+    public void UpdateQuicklink(long id, string name, string urlTemplate) => throw Missing();
+
+    /// <inheritdoc />
+    public void RemoveQuicklink(long id) => throw Missing();
+
+    /// <inheritdoc />
+    public string GetSetting(string key) => throw Missing();
+
+    /// <inheritdoc />
+    public void SetSetting(string key, string value) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<SettingDescriptor> SettingDescriptors() => [];
+
+    /// <inheritdoc />
+    public void ClearLearnedHistory() => throw Missing();
+
+    /// <inheritdoc />
+    public void ClipboardChanged(ClipContent content, string? sourceApp)
+    {
+    }
+
+    /// <inheritdoc />
+    public Clip Clip(string id) => throw Missing();
+
+    /// <inheritdoc />
+    public void DeleteClip(string id) => throw Missing();
+
+    /// <inheritdoc />
+    public ulong ClearClips(ClipClear mode) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<Snippet> GetSnippets() => [];
+
+    /// <inheritdoc />
+    public long AddSnippet(string name, string keyword, string text) => throw Missing();
+
+    /// <inheritdoc />
+    public void UpdateSnippet(long id, string name, string keyword, string text) => throw Missing();
+
+    /// <inheritdoc />
+    public void RemoveSnippet(long id) => throw Missing();
+
+    /// <inheritdoc />
+    public KeyDecision KeyTyped(KeyEvent key) => default;
+
+    /// <inheritdoc />
+    public void ScanFiles() => throw Missing();
+
+    /// <inheritdoc />
+    public int FilesChanged(IReadOnlyList<FileChange> changes, ulong cursor) => throw Missing();
+
+    /// <inheritdoc />
+    public IndexStatus GetIndexStatus() => throw Missing();
+
+    /// <inheritdoc />
+    public void DisableItem(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public void ForgetRanking(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public void SetClipPinned(string id, bool pinned) => throw Missing();
+
+    /// <inheritdoc />
+    public void DeleteCalcHistoryEntry(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public ulong ClearCalcHistory() => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<FallbackEntry> FallbackList() => [];
+
+    /// <inheritdoc />
+    public void EditFallback(string itemKey, FallbackEdit edit, uint position = uint.MaxValue) => throw Missing();
+
+    /// <inheritdoc />
+    public string LinkFor(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public FlashLink ParseLink(string url) => throw Missing();
+
+    /// <inheritdoc />
+    public RenderedSnippet RenderSnippet(string text, SnippetRenderRequest request = default) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<ArgumentSpec> ItemArguments(string itemKey) => [];
+
+    /// <inheritdoc />
+    public RenderedQuicklink RenderQuicklink(long id, SnippetRenderRequest request = default) => throw Missing();
+
+    /// <inheritdoc />
+    public ulong SearchPlugin(string text, string plugin) => 0;
+
+    /// <inheritdoc />
+    public ulong SearchPlugin(string text, string plugin, string filter, string cursor) => 0;
+
+    /// <inheritdoc />
+    public ulong SearchPluginPage(string text, string plugin, string filter, string cursor) => 0;
+
+    /// <inheritdoc />
+    public IReadOnlyList<DocRun> PluginRowDetail(ulong queryNo, ulong blockNo, uint row) => [];
+
+    /// <inheritdoc />
+    public FlashAction ActivatePluginAction(ulong queryNo, ulong blockNo, uint row, uint actionIndex) => throw Missing();
+
+    /// <inheritdoc />
+    public (BlockLayoutInfo Info, IReadOnlyList<LayoutRecord> Records) BlockLayout(ulong queryNo, ulong blockNo) =>
+        (new(BlockLayoutKind.List, 0, 0, 0, false), []);
+
+    /// <inheritdoc />
+    public PagePayload PageGet(string plugin, uint pageNo) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<RowAction> PageActions(string plugin, uint pageNo) => [];
+
+    /// <inheritdoc />
+    public FlashAction PageActivate(string plugin, uint pageNo, uint pick) => throw Missing();
+
+    /// <inheritdoc />
+    public uint PageClose(string plugin, uint pageNo) => 0;
+
+    /// <inheritdoc />
+    public IReadOnlyList<PageStateRecord> PageState(string plugin, uint pageNo) => [];
+
+    /// <inheritdoc />
+    public void FormSubmit(string plugin, uint pageNo, IReadOnlyDictionary<string, string> values) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<DocRun> PluginHelp(string plugin) => [];
+
+    /// <inheritdoc />
+    public IReadOnlyList<InstalledPlugin> Plugins() => [];
+
+    /// <inheritdoc />
+    public void SetPluginEnabled(string id, bool enabled) => throw Missing();
+
+    /// <inheritdoc />
+    public void RemovePlugin(string id) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginReviewItem> ReviewPlugin(string folder) => throw Missing();
+
+    /// <inheritdoc />
+    public void ApprovePlugin(string folder, string hash) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginSetting> PluginSettings(string id) => [];
+
+    /// <inheritdoc />
+    public void SetPluginSetting(string id, string key, string value) => throw Missing();
+
+    /// <inheritdoc />
+    public void ProvidePluginSecret(string id, string key, string value) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoreDetailLine> StoreDetail(string itemKey) => [];
+
+    /// <inheritdoc />
+    public void StorePublishPrepare(string folder) => throw Missing();
+
+    /// <inheritdoc />
+    public OAuthGrantRecord PluginOAuth(string plugin) => new();
+
+    /// <inheritdoc />
+    public void SignInPlugin(string plugin) => throw Missing();
+
+    /// <inheritdoc />
+    public void SignOutPlugin(string plugin) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginMenuItem> PluginMenu(string plugin) => [];
+
+    /// <inheritdoc />
+    public FlashAction ActivatePluginMenuItem(string plugin, uint snapshot, uint index) => throw Missing();
+
+    /// <inheritdoc />
+    public void PluginMenuOpened(string plugin)
+    {
+    }
+
+    /// <inheritdoc />
+    public void SetPluginMenuEnabled(string plugin, bool enabled) => throw Missing();
+
+    /// <inheritdoc />
+    public FlashAction CreatePlugin(string templateId, string name) => throw Missing();
+}

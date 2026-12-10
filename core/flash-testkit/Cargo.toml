@@ -1,0 +1,13 @@
+[package]
+name = "flash-testkit"
+description = "Scratch folders for tests: removed on drop, stale ones swept (dev-only, never shipped)."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,62 @@
+[package]
+name = "flash-plugin-host"
+description = "The plugin process host: spawn, the per-plugin threads, the supervisor, deadlines, crash policy, Node discovery, the embedded runner and the OS calls."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+blake3.workspace = true
+flash-plugin-check.workspace = true
+flash-plugin-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# Test-only: the in-memory fakes, the writer pad hook and the OS calls only tests make. Only
+# `--all-features` runs turn it on; release-deps-check fails when a shipped tree carries it.
+test-hooks = []
+
+[dev-dependencies]
+flash-testkit.workspace = true
+
+# A protocol-speaking plugin without Node, one mode per test case.
+[[bin]]
+name = "flash-plugin-fixture"
+path = "fixture/main.rs"
+test = false
+
+# A zero-dependency short-lived program fixture for runner tests.
+[[bin]]
+name = "flash-program-fixture"
+path = "fixture/program.rs"
+test = false
+
+[[test]]
+name = "host"
+required-features = ["test-hooks"]
+
+[lints]
+workspace = true
+
+[[test]]
+name = "node"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "proc"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "sigpipe"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "devkit"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "program"
+required-features = ["test-hooks"]

@@ -1,0 +1,37 @@
+{"format": 1, "area": "menu_items", "scenarios": [
+  {"name": "menu_items.path_finds_its_item", "review": true,
+   "doc": "Searching a menu path and item name in the menu_items scope puts that item first.",
+   "steps": [
+    {"op": "start", "menu_items": true},
+    {"op": "menu_items_set", "icon_key": "com.apple.TextEdit", "records": [
+      ["m0", "Edit", null, "", 1],
+      ["m1", "Find", 0, "", 1],
+      ["m2", "Find…", 1, "⌘F", 0],
+      ["m3", "Select All", 0, "⌘A", 0]
+    ]},
+    {"op": "search", "scope": "menu_items", "text": "edit find", "blocks": 1, "expect": {"top": "Find…"}}
+  ]},
+  {"name": "menu_items.submenu_is_no_row", "review": true,
+   "doc": "Submenu nodes act only as path steps and disabled leaf items are omitted.",
+   "steps": [
+    {"op": "start", "menu_items": true},
+    {"op": "menu_items_set", "icon_key": "com.apple.TextEdit", "records": [
+      ["m0", "File", null, "", 1],
+      ["m1", "Share", 0, "", 1],
+      ["m2", "Mail", 1, "", 0],
+      ["m3", "Revert", 0, "", 4]
+    ]},
+    {"op": "search", "scope": "menu_items", "text": "", "blocks": 1, "expect": {"count": 1, "top": "Mail"}}
+  ]},
+  {"name": "menu_items.press_answers_its_kind", "review": true,
+   "doc": "Primary pick on a menu item row returns press_menu_item with the item's opaque token.",
+   "steps": [
+    {"op": "start", "menu_items": true},
+    {"op": "menu_items_set", "icon_key": "com.apple.TextEdit", "records": [
+      ["m0", "Edit", null, "", 1],
+      ["m1", "Select All", 0, "⌘A", 0]
+    ]},
+    {"op": "search", "scope": "menu_items", "text": "select", "blocks": 1, "expect": {"top": "Select All"}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "press_menu_item", "arg": "m1"}}}
+  ]}
+]}

@@ -1,0 +1,124 @@
+using Flash.App.FileShelf;
+using Flash.Kit.Actions;
+using Flash.Kit.Audio;
+using Flash.Kit.Display;
+using Flash.Kit.FocusDim;
+using Flash.Kit.Support;
+
+namespace Flash.App;
+
+public partial class App
+{
+    void IActionPerformers.RunHostTool(string name)
+    {
+        switch (name)
+        {
+            case "screen_recorder":
+                RunScreenRecorderAction(ScreenRecorderActionKind.ToggleHud);
+                break;
+            case "screen_ruler":
+                OpenScreenRuler();
+                break;
+            case "screen_draw":
+                RunScreenDrawAction();
+                break;
+            case "pin_overlay":
+                ((IActionHost)this).ShowScope(Flash.Core.SearchScope.Screenshots, openPanel: true);
+                break;
+            case "scroll_stitcher":
+                RunScrollStitcherAction(ScrollStitcherActionKind.ToggleHud);
+                break;
+            case "camera_mirror":
+                RunCameraMirrorAction(CameraMirrorActionKind.ToggleHud);
+                break;
+            case "file_shelf":
+                _fileShelf ??= new FileShelfController(
+                    Appearance,
+                    text => ((IActionPerformers)this).CopyText(text, _ => { }),
+                    path => ((IActionPerformers)this).RevealFile(path));
+                _fileShelf.Toggle();
+                break;
+            case "audio_mixer":
+                RunAudioMixerAction(AudioMixerActionKind.ToggleHud);
+                break;
+            case "monitor_brightness":
+                RunMonitorBrightnessAction(MonitorBrightnessActionKind.ToggleHud);
+                break;
+            case "night_dim":
+                RunNightDimAction(NightDimActionKind.Toggle);
+                break;
+            case "bluetooth_hud":
+                RunBluetoothHudAction(BluetoothHudActionKind.ToggleHud);
+                break;
+            case "battery_health":
+                RunBatteryHealthAction(BatteryHealthActionKind.ToggleHud);
+                break;
+            case "video_tools":
+                RunVideoToolsAction(VideoToolsActionKind.ToggleHud);
+                break;
+            case "cursor_spotlight":
+                RunCursorSpotlightAction(CursorSpotlightActionKind.Toggle);
+                break;
+            case "key_visualizer":
+                RunKeyVisualizerAction(KeyVisualizerActionKind.Toggle);
+                break;
+            case "teleprompter":
+                RunTeleprompterAction(TeleprompterActionKind.ToggleHud);
+                break;
+            case "ambient_noise":
+                RunAmbientNoiseAction(AmbientNoiseActionKind.OpenMixer);
+                break;
+            case "world_clock":
+                RunWorldClockAction(WorldClockActionKind.ToggleStrip);
+                break;
+            case "quick_checklist":
+                RunQuickChecklistAction(QuickChecklistActionKind.ToggleHud);
+                break;
+            case "auto_theme":
+                RunAutoThemeAction(AutoThemeActionKind.OpenHud);
+                break;
+            case "visual_switcher":
+                RunVisualSwitcherAction(VisualSwitcherActionKind.ToggleOverlay);
+                break;
+            case "file_locksmith":
+                RunFileLocksmithAction(FileLocksmithActionKind.ToggleHud);
+                break;
+            case "menubar_organizer":
+                RunTrayOrganizerAction(TrayOrganizerActionKind.ToggleHud);
+                break;
+            case "menubar_monitor":
+                ToggleTrayMonitor();
+                break;
+            case "voice_note":
+                RunVoiceNoteAction(VoiceNoteActionKind.ToggleHud);
+                break;
+            case "read_aloud":
+                _ = SpeakSelectedRowText();
+                break;
+            case "snap_zones":
+                OpenSnapZones();
+                break;
+            case "focus_dim":
+                RunFocusDimAction(FocusDimActionKind.Toggle);
+                break;
+            case "break_curtain":
+                RunBreakCurtainAction(BreakCurtainActionKind.StartCalmBreak);
+                break;
+            case "floating_timer":
+                RunFloatingTimerAction(FloatingTimerActionKind.ToggleHud);
+                break;
+            case "display_inspector":
+                RunDisplayInspectorAction(DisplayInspectorActionKind.ToggleHud);
+                break;
+            case "mic_mute":
+                ToggleMicMute();
+                break;
+            case "color_loupe":
+                RunColorLoupeAction(ColorLoupeActionKind.Toggle);
+                break;
+            default:
+                AppLog.Info("flash command not known");
+                break;
+        }
+    }
+}

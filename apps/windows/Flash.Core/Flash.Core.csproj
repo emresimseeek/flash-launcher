@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Flash.Core</RootNamespace>
+    <!-- Runs the trimming and NativeAOT analyzers now; the real AOT publish can only be proven on Windows. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Flash.Bridge.Tests" />
+  </ItemGroup>
+</Project>

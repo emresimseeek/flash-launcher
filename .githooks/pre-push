@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# The local gate: nothing reaches GitHub unless `just check` is green. A green `just check` on
+# a clean tree stamps that tree's id, so pushing content that already passed does not run the
+# gate a second time. A tag is a release: it also needs the real-app suite to have passed on
+# exactly this tree (the stamp `cargo xtask ui-suite --pass` writes), never a reused run, and
+# otherwise runs `just release-check`.
+set -euo pipefail
+
+zero="0000000000000000000000000000000000000000"
+head="$(git rev-parse HEAD)"
+release=no
+# The gate checks the working tree, so a pushed commit other than HEAD would go out unchecked. An
+# annotated tag arrives as its tag object, so each sha is compared as the commit it names.
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+    if [ "$local_sha" != "$zero" ] && [ "$(git rev-parse --verify --quiet "$local_sha^{commit}")" != "$head" ]; then
+        echo "pre-push: $local_sha is not HEAD; check out that branch and push from it" >&2
+        exit 1
+    fi
+    case "$remote_ref" in
+        refs/tags/*) release=yes ;;
+    esac
+done
+
+stamp="$(git rev-parse --path-format=absolute --git-path flash-check-pass)"
+ui_stamp="$(git rev-parse --path-format=absolute --git-path flash-check-ui-pass)"
+if [ -z "$(git status --porcelain)" ] && [ -f "$stamp" ]; then
+    tree="$(git rev-parse 'HEAD^{tree}')"
+    if [ "$(cat "$stamp")" = "$tree" ]; then
+        if [ "$release" = no ]; then
+            echo "already checked: $tree"
+            exit 0
+        fi
+        if [ -f "$ui_stamp" ] && [ "$(cat "$ui_stamp")" = "$tree" ]; then
+            echo "already checked with the real-app suite: $tree"
+            exit 0
+        fi
+    fi
+fi
+if [ "$release" = yes ]; then
+    exec just release-check
+fi
+exec just check

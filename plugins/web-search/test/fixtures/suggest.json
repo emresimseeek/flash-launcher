@@ -1,0 +1,29 @@
+[
+  {
+    "method": "GET",
+    "url": "https://suggestqueries.google.com/complete/search?client=firefox&q=weather",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": "[\"weather\",[\"weather\",\"weather istanbul\",\"weather forecast\",\"weather radar\",\"weather com\",\"weather tomorrow\",\"weather underground\",\"weather this week\",\"weather hourly\",\"weather 10 day\"],[],{\"google:suggestsubtypes\":[[512],[512]]}]"
+  },
+  {
+    "method": "GET",
+    "url": "https://duckduckgo.com/ac/?q=rust&type=list",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": "[\"rust\",[\"rust\",\"rust lang\",\"rustlings\",\"rust book\"]]"
+  },
+  {
+    "method": "GET",
+    "url": "https://suggestqueries.google.com/complete/search?client=firefox&q=%C3%A7ay%20%26%20%C3%BCnl%C3%BC",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": "[\"çay & ünlü\",[\"çay & ünlü\",\"çay tarifi\"]]"
+  }
+]

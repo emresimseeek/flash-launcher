@@ -1,0 +1,192 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Its own copy of the tokens: a merged dictionary resolves its static references inside itself. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///Design/FlashTokens.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <!-- Plugin metrics (dashboard cards and the hero) and the swatch and glyph grid cells. A metric's tone
+         paints its value, bar and line with the row badges' tone tokens; each tone is a style so the brushes
+         stay theme resources and follow a theme or contrast switch, which a brush read once from code would
+         not. A selected card's value takes the selection's text colour instead, which every theme pairs
+         with the selection fill. -->
+
+    <Style x:Key="PluginMetricValueStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading2}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricValueSelectedStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
+    </Style>
+    <!-- A line on a selected card under high contrast, where the tone colours sit on the selection fill
+         and nearly vanish; and a reading's icon at rest and on a selected card, with its subtitle's colours. -->
+    <Style x:Key="PluginMetricLineSelectedStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashTextOnSelectionBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginMetricIconStyle" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricIconSelectedStyle" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnSelectionSecondaryBrush}" />
+    </Style>
+    <!-- A row's semantic icon left of a card's title: its metric's tone, or the subtitle's colours without
+         one. The font is the icon element's default, the system icon font. -->
+    <Style x:Key="PluginRowIconStyle" TargetType="FontIcon">
+        <Setter Property="FontSize" Value="{StaticResource FlashLauncherFooterMarkSize}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="PluginRowIconSelectedStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnSelectionSecondaryBrush}" />
+    </Style>
+    <Style x:Key="PluginRowIconNeutralStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeNeutralFgBrush}" />
+    </Style>
+    <Style x:Key="PluginRowIconAccentStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeAccentFgBrush}" />
+    </Style>
+    <Style x:Key="PluginRowIconSuccessStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeSuccessFgBrush}" />
+    </Style>
+    <Style x:Key="PluginRowIconWarningStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeWarningFgBrush}" />
+    </Style>
+    <Style x:Key="PluginRowIconDangerStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeDangerFgBrush}" />
+    </Style>
+    <Style x:Key="PluginRowIconPurpleStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgePurpleFgBrush}" />
+    </Style>
+    <Style x:Key="PluginRowIconOrangeStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeOrangeFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricValueNeutralStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeNeutralFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricBarNeutralStyle" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeNeutralFgBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeNeutralBgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricLineNeutralStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashBadgeNeutralFgBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginMetricValueAccentStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeAccentFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricBarAccentStyle" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeAccentFgBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeAccentBgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricLineAccentStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashBadgeAccentFgBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginMetricValueSuccessStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeSuccessFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricBarSuccessStyle" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeSuccessFgBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeSuccessBgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricLineSuccessStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashBadgeSuccessFgBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginMetricValueWarningStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeWarningFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricBarWarningStyle" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeWarningFgBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeWarningBgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricLineWarningStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashBadgeWarningFgBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginMetricValueDangerStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeDangerFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricBarDangerStyle" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeDangerFgBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeDangerBgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricLineDangerStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashBadgeDangerFgBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginMetricValuePurpleStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgePurpleFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricBarPurpleStyle" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgePurpleFgBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBadgePurpleBgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricLinePurpleStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashBadgePurpleFgBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginMetricValueOrangeStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginMetricValueStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeOrangeFgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricBarOrangeStyle" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeOrangeFgBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeOrangeBgBrush}" />
+    </Style>
+    <Style x:Key="PluginMetricLineOrangeStyle" TargetType="Polyline">
+        <Setter Property="Stroke" Value="{ThemeResource FlashBadgeOrangeFgBrush}" />
+        <Setter Property="StrokeThickness" Value="{StaticResource FlashLauncherFocusRingWidth}" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <Style x:Key="PluginGridSubtitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="PluginGridSubtitleSelectedStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginGridSubtitleStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnSelectionSecondaryBrush}" />
+    </Style>
+
+    <!-- A swatch card keeps only its border from a style: its fill is the plugin's colour, set in code. -->
+    <Style x:Key="PluginGridSwatchCardStyle" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusRow}" />
+    </Style>
+    <Style x:Key="PluginGridSwatchCardSelectedStyle" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusRow}" />
+    </Style>
+    <Style x:Key="PluginGridSwatchWellStyle" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
+    </Style>
+    <!-- The core picks white or black ink against the swatch; these two tokens are pure white and black in
+         the light and dark themes, which is what it measured against. -->
+    <Style x:Key="PluginGridTitleLightInkStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashQrBackgroundBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="PluginGridTitleDarkInkStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginGridTitleLightInkStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashQrModuleBrush}" />
+    </Style>
+    <Style x:Key="PluginGridGlyphStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FlashEmojiGlyphSize}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextLineBounds" Value="Tight" />
+    </Style>
+</ResourceDictionary>

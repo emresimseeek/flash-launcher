@@ -1,0 +1,32 @@
+{
+  "id": "flash/color-palette",
+  "name": "Color Palette Studio",
+  "version": "1.0.0",
+  "description": "Offline 11-step color scale generator and color harmony studio with CSS, Tailwind, and SVG export.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "palette",
+  "instant": true,
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "palette-scale",
+      "title": "Color Scale Studio",
+      "subtitle": "Generate 50 to 950 CSS and Tailwind color scales with OKLCH values and WCAG contrast badges",
+      "mode": "view",
+      "window": "studio",
+      "fallback": true
+    },
+    {
+      "id": "palette-harmony",
+      "title": "Color Harmony & Saved Palettes",
+      "subtitle": "Explore Complementary, Analogous, Triadic, Split, and Tetradic palettes and export SVG swatches",
+      "keyword": "harmony",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {}
+}

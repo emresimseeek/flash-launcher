@@ -1,0 +1,6 @@
+{"format": 1, "area": "bad", "scenarios": [
+  {"name": "bad.duplicate_in_expect", "doc": "A duplicate key inside expect.", "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "saf", "blocks": 1, "expect": {"top": "Safari", "top": "Slack"}}
+  ]}
+]}

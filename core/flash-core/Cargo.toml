@@ -1,0 +1,50 @@
+[package]
+name = "flash-core"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+autobenches = false
+
+[dependencies]
+flash-search.workspace = true
+flash-store.workspace = true
+flash-index.workspace = true
+arc-swap.workspace = true
+bytemuck.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+notify.workspace = true
+notify-debouncer-full.workspace = true
+toml_edit = { workspace = true, features = ["serde"] }
+serde.workspace = true
+percent-encoding.workspace = true
+blake3.workspace = true
+flash-plugin-check.workspace = true
+flash-plugin-host.workspace = true
+flash-plugin-protocol.workspace = true
+flash-plugin-scaffold.workspace = true
+flash-plugin-capabilities.workspace = true
+flash-pages.workspace = true
+flash-http.workspace = true
+flash-types = { workspace = true, features = ["signed-index"] }
+ring.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+jiff.workspace = true
+jiff-tzdb.workspace = true
+same-file.workspace = true
+
+[dev-dependencies]
+flash-http = { path = "../flash-http", features = ["test-hooks"] }
+flash-testkit.workspace = true
+criterion.workspace = true
+toml_edit = { workspace = true, features = ["serde"] }
+
+[[bench]]
+name = "all"
+harness = false
+
+[lints]
+workspace = true

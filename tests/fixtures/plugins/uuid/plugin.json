@@ -1,0 +1,32 @@
+{
+  "id": "flash/uuid",
+  "name": "UUID",
+  "version": "1.0.0",
+  "description": "New UUIDs and ULID-style ids, made offline.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "uuid",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "browse",
+      "title": "UUID",
+      "subtitle": "Generate UUIDs and ULID-style ids offline",
+      "mode": "view"
+    },
+    {
+      "id": "copy-uuid",
+      "title": "Copy New UUID",
+      "subtitle": "Generate a v4 UUID and copy it to the clipboard",
+      "mode": "noView"
+    },
+    {
+      "id": "copy-ulid",
+      "title": "Copy New ULID",
+      "subtitle": "Generate a ULID-style id and copy it to the clipboard",
+      "mode": "noView"
+    }
+  ]
+}

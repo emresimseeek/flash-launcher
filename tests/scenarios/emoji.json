@@ -1,0 +1,58 @@
+{"format": 1, "area": "emoji", "scenarios": [
+  {"name": "emoji.search_en_tr_and_skin_tone", "review": true,
+   "doc": "Search Emoji matches English names, Turkish keywords (with or without diacritics), applies UTS 51 Fitzpatrick skin tone modifiers stripping FE0F on bases, and preserves non-toned glyphs.",
+   "steps": [
+    {"op": "start", "emoji": true},
+    {"op": "search", "scope": "emoji", "text": "fire", "blocks": 1, "as": "en", "expect": {
+      "rows": [
+        {"title": "\ud83d\udd25", "subtitle": "fire", "accessory": "Travel & Places", "kind": "emoji"}
+      ]
+    }},
+    {"op": "search", "scope": "emoji", "text": "ate\u015f", "blocks": 1, "expect": {
+      "rows": [
+        {"title": "\ud83d\udd25", "subtitle": "fire", "kind": "emoji"}
+      ]
+    }},
+    {"op": "search", "scope": "emoji", "text": "ates", "blocks": 1, "expect": {
+      "rows": [
+        {"title": "\ud83d\udd25", "subtitle": "fire", "kind": "emoji"}
+      ]
+    }},
+    {"op": "search", "scope": "emoji", "text": "kahve", "blocks": 1, "expect": {
+      "rows": [
+        {"title": "\u2615", "subtitle": "hot beverage", "kind": "emoji"}
+      ]
+    }},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "emoji.skin_tone", "value": "\"medium\""},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "emoji"}},
+    {"op": "search", "scope": "emoji", "text": "victory hand", "blocks": 1, "as": "v", "expect": {
+      "rows": [
+        {"title": "\u270c\ud83c\udffd", "subtitle": "victory hand", "kind": "emoji"}
+      ]
+    }},
+    {"op": "activate", "query": "v", "row": 0, "pick": "primary", "expect": {"action": {"kind": "paste_text", "arg": "\u270c\ud83c\udffd"}}},
+    {"op": "activate", "query": "v", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "copy_text", "arg": "\u270c\ud83c\udffd"}}},
+    {"op": "activate", "query": "v", "row": 0, "pick": "action3", "expect": {"action": {"kind": "copy_text", "arg": "victory hand"}}}
+   ]},
+  {"name": "emoji.empty_browse_and_actions", "review": true,
+   "doc": "Empty query in Scope::Emoji lists default browse order first, lifts frequently picked emojis to the top, and exposes Paste Emoji, Copy Emoji, and Copy Name row actions.",
+   "steps": [
+    {"op": "start", "emoji": true},
+    {"op": "search", "scope": "emoji", "text": "rocket", "blocks": 1, "as": "r"},
+    {"op": "row_actions", "query": "r", "row": 0, "expect": {"actions": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [1, 2, 67, 3, 0]]}},
+    {"op": "activate", "query": "r", "row": 0, "pick": "primary", "expect": {"action": {"kind": "paste_text", "arg": "\ud83d\ude80"}}},
+    {"op": "search", "scope": "emoji", "text": "", "blocks": 1, "as": "browse", "expect": {
+      "rows": [
+        {"title": "\ud83d\ude80", "subtitle": "rocket", "kind": "emoji"}
+      ]
+    }}
+   ]},
+  {"name": "emoji.needs_its_flag", "review": true,
+   "doc": "Without the emoji feature bit, Search Emoji stays out of commands and Scope::Emoji fails with invalid_argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "scope": "root", "text": "Search Emoji", "blocks": 1, "expect": {"absent": ["Search Emoji"]}},
+    {"op": "search", "scope": "emoji", "text": "fire", "expect": {"status": "invalid_argument"}}
+   ]}
+]}

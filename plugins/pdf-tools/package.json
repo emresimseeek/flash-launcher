@@ -1,0 +1,11 @@
+{
+  "name": "flash-plugin-pdf-tools",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#flash": "./flash/index.d.ts",
+    "#flash/*": "./flash/*.mts"
+  }
+}

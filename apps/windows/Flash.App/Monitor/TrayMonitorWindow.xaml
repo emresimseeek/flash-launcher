@@ -1,0 +1,46 @@
+<Window
+    x:Class="Flash.App.SystemMonitor.TrayMonitorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Mini System Monitor">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.tray-monitor"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid
+            x:Name="TitleBarArea"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="MetricsText"
+                AutomationProperties.AutomationId="flash.tray-monitor.metrics"
+                Text="CPU 0% · RAM 0%"
+                TextTrimming="CharacterEllipsis"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="ModeButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.tray-monitor.mode"
+                AutomationProperties.Name="Cycle Monitor Mode"
+                Content="Mode"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CloseButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.tray-monitor.close"
+                AutomationProperties.Name="Hide Mini System Monitor"
+                Content="X"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+    </launcher:PartGrid>
+</Window>

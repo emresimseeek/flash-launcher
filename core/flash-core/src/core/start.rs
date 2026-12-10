@@ -1,0 +1,572 @@
+//! Core start-up: opening the store, wiring plugins and starting background threads.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::{Arc, Mutex};
+
+use tracing::{info, warn};
+
+use super::builders::{attach_rates_settings, init_cloud_and_sync};
+use super::builtins::build_default_plugins;
+pub(super) use super::builtins::{Builtins, RuntimeParts};
+use super::personal::PersonalFlags;
+use super::seed::WEB_SEARCHES;
+use super::{Core, CoreConfig, Workers, db_dir, plugins_api};
+use crate::clock::{CoreClock, civil_date, days};
+use crate::dangling::Dangling;
+use crate::error::Error;
+use crate::image_text::ImageTextLane;
+use crate::notice::Notice;
+use crate::plugin::Plugin;
+use crate::plugins::clipboard::{CLIPBOARD_SCHEMA, ClipAttach};
+use crate::plugins::external::ExternalDeps;
+use crate::plugins::files::{self, IndexerConfig};
+use crate::program_runs::ProgramRuns;
+use crate::ranking::Ranking;
+use crate::root::RootRulesHolder;
+use crate::search::{self, SearchStart, Shared};
+use crate::settings::{SettingsService, SettingsStart};
+use crate::shortcuts::Shortcuts;
+use crate::sync::lock;
+use crate::watch;
+use crate::writer::{self, WriterHandle};
+
+/// File name of `path` for messages and logs; never the full path.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+}
+
+// What opening flash.db found that the user or the log should hear about.
+fn report_open(started: &flash_store::Started, search: &Shared, id: u64) {
+    if let Some(moved) = &started.moved_aside {
+        let file = file_name(moved);
+        warn!(target: "flash::core", core_id = id, file = %file, "flash.db was damaged and moved aside");
+        search.post(Notice::Error(Error::DatabaseMovedAside { file }));
+    }
+    let skipped = started.skipped;
+    if skipped.any() {
+        // Counts only: no ids, hashes or text.
+        warn!(
+            target: "flash::core",
+            core_id = id,
+            snippets = skipped.snippets,
+            quicklinks = skipped.quicklinks,
+            clips = skipped.clips,
+            ranking = skipped.ranking,
+            window_commands = skipped.window_commands,
+            window_layouts = skipped.window_layouts,
+            "unreadable database rows skipped"
+        );
+        search.post(Notice::Error(Error::RowsSkipped {
+            snippets: skipped.snippets,
+            quicklinks: skipped.quicklinks,
+            clips: skipped.clips,
+            ranking: skipped.ranking,
+            window_commands: skipped.window_commands,
+            window_layouts: skipped.window_layouts,
+        }));
+    }
+    let (frecency, picks) = started.pruned;
+    if frecency + picks > 0 {
+        info!(target: "flash::core", core_id = id, frecency, picks, "old ranking rows pruned");
+    }
+}
+
+/// Opens flash.db in the `db` folder of `data_dir`, creating both folders first.
+fn open_store(data_dir: &Path, now_ms: i64) -> Result<flash_store::Started, Error> {
+    std::fs::create_dir_all(data_dir).map_err(|source| Error::Io {
+        context: "creating the data folder",
+        source,
+    })?;
+    let db = db_dir(data_dir);
+    std::fs::create_dir_all(&db).map_err(|source| Error::Io {
+        context: "creating the database folder",
+        source,
+    })?;
+    Ok(flash_store::start(
+        &db,
+        civil_date(now_ms),
+        days(now_ms),
+        flash_search::PRUNE_AFTER_DAYS,
+    )?)
+}
+
+impl Core {
+    /// Creates a core with the built-in plugins: opens and migrates flash.db, loads the ranking
+    /// mirror and the settings, then starts the search thread, the writer and the config watcher.
+    ///
+    /// A database written by a newer flash fails with [`Error::DatabaseTooNew`] and is not
+    /// touched. A failure leaves no thread running.
+    pub fn new(config: CoreConfig) -> Result<Core, Error> {
+        Self::with_external(config, ExternalDeps::production())
+    }
+
+    /// [`Core::new`] with the local plugins read and run by `external`: tests and benches pass a
+    /// fake host so no process starts.
+    pub fn with_external(mut config: CoreConfig, external: ExternalDeps) -> Result<Core, Error> {
+        config.validate()?;
+        let clock = config
+            .clock
+            .get_or_insert_with(|| Arc::new(CoreClock::system()))
+            .clone();
+        let (plugins, builtins) = build_default_plugins(&config, external, &clock);
+        Self::with_registry(config, plugins, builtins)
+    }
+
+    pub(super) fn with_registry(
+        config: CoreConfig,
+        plugins: Vec<Arc<dyn Plugin>>,
+        mut builtins: Builtins,
+    ) -> Result<Core, Error> {
+        config.validate()?;
+        let seed_web_searches = config.seed_web_searches;
+        let (id, search, workers, is_closing, program_runs) = builtins.take_runtime();
+        let clock = config
+            .clock
+            .clone()
+            .unwrap_or_else(|| Arc::new(CoreClock::system()));
+        let plugins: Arc<[Arc<dyn Plugin>]> = plugins.into();
+        let key_listeners: Arc<[Arc<dyn Plugin>]> =
+            plugins.iter().filter(|p| p.hears_keys()).cloned().collect();
+
+        // Everything below up to the thread starts runs on the caller's thread, so start-up
+        // problems are queued as notices before the thread that fires them exists.
+        let now = clock.now_ms();
+        // Open, prune and load share one corruption path, because damage in a table page only
+        // shows up once rows are read.
+        let started = open_store(&config.data_dir, now)?;
+        report_open(&started, &search, id);
+        let ranking = Arc::new(Ranking::from_rows(started.rows));
+        builtins.load(
+            (started.quicklinks, started.next_quicklink_id),
+            (started.snippets, started.next_snippet_id),
+            (started.window_commands, started.next_window_command_id),
+            (started.window_layouts, started.next_window_layout_id),
+            id,
+        );
+        let clip_rows = started.clips;
+        let timer_rows = (started.timers, started.next_timer_id);
+        let shell_history = started.shell_history;
+        if let Some(external) = &builtins.external {
+            external
+                .command_meta()
+                .load_initial(started.plugin_command_meta);
+        }
+        let shortcuts = Arc::new(Shortcuts::new());
+        let dangling = Arc::new(Dangling::new(&plugins, &shortcuts, &search));
+        let root_rules = Arc::new(RootRulesHolder::new(Arc::clone(&plugins), id));
+        if let Some(fallbacks) = &builtins.fallbacks {
+            fallbacks.attach_root_rules(Arc::clone(&root_rules));
+            if let Some(external) = &builtins.external {
+                fallbacks.attach_external(Arc::clone(external));
+            }
+        }
+        builtins.small_wins.attach_shortcuts(Arc::clone(&shortcuts));
+        let developer_mode = plugins_api::developer_mode_hook(
+            config.developer_mode.clone(),
+            builtins.external.as_ref(),
+            builtins.commands.as_ref(),
+            builtins.calendar.as_ref(),
+        );
+        let settings = Arc::new(SettingsService::start(SettingsStart {
+            dir: &config.data_dir,
+            plugins: Arc::clone(&plugins),
+            shared: Arc::clone(&search),
+            developer_mode: developer_mode.clone(),
+            shortcuts: Arc::clone(&shortcuts),
+            dangling: Arc::clone(&dangling),
+            root_rules: Arc::clone(&root_rules),
+            core_id: id,
+        })?);
+        if let Some(hook) = &developer_mode {
+            hook(settings.developer_mode());
+        }
+        builtins.apply_start_settings(&settings);
+
+        let core = build_core(
+            id,
+            config,
+            workers,
+            is_closing,
+            search,
+            program_runs,
+            plugins,
+            key_listeners,
+            clock,
+            ranking,
+            settings,
+            shortcuts,
+            dangling,
+            root_rules,
+            builtins,
+        );
+        core.attach_external();
+        let seed = seed_web_searches && !started.quicklink_seeds.iter().any(|s| s == WEB_SEARCHES);
+        core.start_threads(started.writer, clip_rows, timer_rows, shell_history, seed)?;
+        info!(target: "flash::core", core_id = core.id, "core created");
+        Ok(core)
+    }
+
+    fn start_threads(
+        &self,
+        store: flash_store::WriterConn,
+        clip_rows: Vec<flash_store::ClipRow>,
+        timer_rows: (Vec<flash_store::TimerRow>, i64),
+        shell_history: Vec<flash_store::ShellHistoryRow>,
+        seed: bool,
+    ) -> Result<(), Error> {
+        let search_thread = search::spawn(SearchStart {
+            shared: Arc::clone(&self.search),
+            plugins: Arc::clone(&self.plugins),
+            ranking: Arc::clone(&self.ranking),
+            shortcuts: Arc::clone(&self.shortcuts),
+            root_rules: Arc::clone(&self.root_rules),
+            passwords: self.passwords.clone(),
+            events: self.events.clone(),
+            core_id: self.id,
+        })
+        .map_err(|source| Error::Io {
+            context: "starting the search thread",
+            source,
+        })?;
+        *lock(&self.search_thread) = Some(search_thread);
+        let writer = writer::spawn(
+            store,
+            Arc::clone(&self.search),
+            self.id,
+            self.data_dir.clone(),
+        )
+        .map_err(|source| Error::Io {
+            context: "starting the writer thread",
+            source,
+        })?;
+        let writer_handle = writer.0.clone();
+        *lock(&self.writer) = Some(writer);
+        if let Some(ts) = &self.timer_state {
+            ts.attach_writer(writer_handle.clone());
+            ts.load(timer_rows.0, timer_rows.1);
+        }
+        if let Some(shell) = &self.shell {
+            shell.attach(shell_history, writer_handle.clone());
+        }
+        if let Some(passwords) = &self.passwords {
+            let writer_for_pw = writer_handle.clone();
+            passwords.attach(
+                Arc::clone(&self.ranking),
+                Arc::clone(&self.dangling),
+                Arc::new(move |ops| {
+                    for op in ops {
+                        writer_for_pw.send(op);
+                    }
+                }),
+            );
+        }
+        self.attach_sync(writer_handle.clone());
+        if let Some(store) = &self.store {
+            store
+                .runtime()
+                .attach_settings(Arc::downgrade(&self.settings));
+            if let Some(commands) = &self.commands {
+                store.runtime().attach_commands(Arc::downgrade(commands));
+            }
+            if let Some(cloud) = &self.cloud {
+                let cloud = Arc::clone(cloud);
+                store
+                    .runtime()
+                    .attach_proxy_resolver(Arc::new(move |host: &str| {
+                        cloud.proxy_choice_for(host)
+                    }));
+            }
+            store.runtime().start_if_installed();
+        }
+        self.start_with_writer(clip_rows, writer_handle, seed)?;
+        self.attach_core_caps();
+        self.start_watcher();
+        Ok(())
+    }
+
+    fn start_watcher(&self) {
+        match watch::start(&self.data_dir, Arc::clone(&self.settings), self.id) {
+            Ok(watcher) => *lock(&self.watcher) = Some(watcher),
+            Err(err) => {
+                // Not fatal: settings still work through the API, only hand edits wait
+                // for the next start.
+                warn!(target: "flash::core", core_id = self.id, "config.toml is not watched; hand edits apply at the next start");
+                self.search.post(Notice::Error(Error::Io {
+                    context: "watching config.toml",
+                    source: std::io::Error::other(err),
+                }));
+            }
+        }
+    }
+
+    // Everything that needs the writer: the seed worker, the clipboard and the file indexer.
+    fn start_with_writer(
+        &self,
+        clip_rows: Vec<flash_store::ClipRow>,
+        writer: WriterHandle,
+        seed: bool,
+    ) -> Result<(), Error> {
+        if seed {
+            self.start_seed(writer.clone())?;
+        }
+        self.attach_clipboard(clip_rows, writer.clone())?;
+        self.attach_image_text(writer.clone());
+        self.attach_calendar(writer.clone());
+        self.attach_calc_history(writer.clone());
+        self.attach_web_history(writer.clone());
+        self.start_indexer(writer)
+    }
+
+    // After the writer, so a rename's ranking writes always have a writer to go to.
+    fn start_indexer(&self, writer: WriterHandle) -> Result<(), Error> {
+        let Some(files) = &self.files else {
+            return Ok(());
+        };
+        // Weak: the tracker holds the plugins, and so this hook, itself.
+        let dangling = Arc::downgrade(&self.dangling);
+        let _ = files.shared().on_published.set(Box::new(move || {
+            if let Some(dangling) = dangling.upgrade() {
+                dangling.recount_if_files_targeted();
+            }
+        }));
+        let started = files::spawn(IndexerConfig {
+            dir: files::index_dir(&self.data_dir),
+            files: Arc::clone(files.shared()),
+            search: Arc::clone(&self.search),
+            ranking: Arc::clone(&self.ranking),
+            writer,
+            core_id: self.id,
+        })
+        .map_err(|source| Error::Io {
+            context: "starting the indexer thread",
+            source,
+        })?;
+        files.attach_indexer(started.0.clone());
+        *lock(&self.indexer) = Some(started);
+        Ok(())
+    }
+
+    // Before `new` returns, so no app call can reach the plugin unattached.
+    fn attach_clipboard(
+        &self,
+        rows: Vec<flash_store::ClipRow>,
+        writer: WriterHandle,
+    ) -> Result<(), Error> {
+        let Some(clipboard) = &self.clipboard else {
+            return Ok(());
+        };
+        let search_reader = flash_store::open_reader(&db_dir(&self.data_dir))?;
+        let newest_use = search_reader.newest_clip_use()?;
+        // One run-time warn per core for an unreadable row, whichever reader meets it.
+        let app_reader = flash_store::open_reader(&db_dir(&self.data_dir))?
+            .sharing_warnings_with(&search_reader);
+        clipboard.attach(ClipAttach {
+            rows,
+            newest_use,
+            search_reader,
+            app_reader,
+            writer,
+            clock: Arc::clone(&self.clock),
+            shared: Arc::clone(&self.search),
+            data_dir: self.data_dir.clone(),
+            settings: self
+                .settings
+                .snapshot()
+                .section(CLIPBOARD_SCHEMA.section)
+                .cloned(),
+        });
+        Ok(())
+    }
+
+    fn attach_calc_history(&self, writer: WriterHandle) {
+        let Some(calc_history) = &self.calc_history else {
+            return;
+        };
+        calc_history.attach(writer, db_dir(&self.data_dir));
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "internal constructor assembling Core struct literal from start()"
+)]
+fn build_core(
+    id: u64,
+    config: CoreConfig,
+    workers: Arc<Mutex<Workers>>,
+    is_closing: Arc<AtomicBool>,
+    search: Arc<Shared>,
+    program_runs: Arc<ProgramRuns>,
+    plugins: Arc<[Arc<dyn Plugin>]>,
+    key_listeners: Arc<[Arc<dyn Plugin>]>,
+    clock: Arc<CoreClock>,
+    ranking: Arc<Ranking>,
+    settings: Arc<SettingsService>,
+    shortcuts: Arc<Shortcuts>,
+    dangling: Arc<Dangling>,
+    root_rules: Arc<RootRulesHolder>,
+    builtins: Builtins,
+) -> Core {
+    let (cloud, sync) = init_cloud_and_sync(&config, &clock, &settings);
+    let calendar = builtins.calendar.unwrap_or_else(|| {
+        crate::calendar::CalendarService::new(
+            db_dir(&config.data_dir),
+            Arc::clone(&clock),
+            config.host_services.clone(),
+        )
+    });
+    let oauth = super::plugins_api::init_oauth(
+        &config,
+        &clock,
+        &search,
+        builtins.external.as_ref(),
+        Some(&calendar),
+    );
+    let personal_flags = PersonalFlags::from_config(&config);
+    let host_services = config.host_services;
+    attach_rates_settings(builtins.rates.as_ref(), &settings);
+    let image_text = builtins
+        .image_text
+        .unwrap_or_else(|| ImageTextLane::new(Arc::clone(&search), false, false));
+    Core {
+        id,
+        data_dir: config.data_dir,
+        box_helper: config.box_helper,
+        host_services,
+        cloud,
+        rates: builtins.rates,
+        events: config.events,
+        workers,
+        is_closing,
+        search,
+        program_runs,
+        plugins,
+        key_listeners,
+        clock,
+        ranking,
+        settings,
+        shortcuts,
+        dangling,
+        root_rules,
+        row_controls: config.row_controls,
+        tertiary_key: config.tertiary_key,
+        link_entries: config.link_entries,
+        query_history: crate::history::QueryHistory::default(),
+        apps: builtins.apps,
+        commands: builtins.commands,
+        quicklinks: builtins.quicklinks,
+        calculator: builtins.calculator,
+        calc_history: builtins.calc_history,
+        calc_history_enabled: config.calc_history,
+        web_history: builtins.web_history,
+        web_panel_enabled: config.web_panel,
+        plugin_oauth_enabled: config.plugin_oauth,
+        oauth,
+        screenshots: builtins.screenshots,
+        screenshots_enabled: config.screenshots,
+        personal: builtins.personal,
+        personal_flags,
+        emoji_enabled: config.emoji,
+        small_wins_enabled: config.small_wins,
+        pack16_a: builtins.pack16_a,
+        pack16_b: builtins.pack16_b,
+        pack16_c: builtins.pack16_c,
+        pack16_d: builtins.pack16_d,
+        pack16_e: builtins.pack16_e,
+        pack16_f: builtins.pack16_f,
+        pack16_g: builtins.pack16_g,
+        pack36_a: builtins.pack36_a,
+        pack36_b: builtins.pack36_b,
+        pack36_c: builtins.pack36_c,
+        pack30_a: builtins.pack30_a,
+        pack36_d: builtins.pack36_d,
+        pack36_e: builtins.pack36_e,
+        pack30_b: builtins.pack30_b,
+        pack36_f: builtins.pack36_f,
+        pack30_c: builtins.pack30_c,
+        pack30_d: builtins.pack30_d,
+        calendar,
+        calendar_enabled: config.calendar,
+        image_text,
+        clipboard: builtins.clipboard,
+        snippets: builtins.snippets,
+        files: builtins.files,
+        fallbacks: builtins.fallbacks,
+        external: builtins.external,
+        apple_shortcuts: builtins.apple_shortcuts,
+        processes: builtins.processes,
+        audio: builtins.audio,
+        timer_state: builtins.timer_state,
+        processes_enabled: config.processes,
+        audio_devices_enabled: config.audio_devices,
+        timers_enabled: config.timers,
+        text: builtins.text,
+        text_input: builtins.text_input,
+        selected_text: config.selected_text,
+        color_picker_enabled: config.color_picker,
+        windows: builtins.windows,
+        open_windows: builtins.open_windows,
+        open_windows_enabled: config.open_windows,
+        snippet_templates: config.snippet_templates,
+        random: builtins.random,
+        menu_items: builtins.menu_items,
+        menu_items_enabled: config.menu_items,
+        projects: builtins.projects,
+        obsidian: builtins.obsidian,
+        browser_history: builtins.browser_history,
+        bookmarks: builtins.bookmarks,
+        browser_tabs: builtins.browser_tabs,
+        browser_tabs_enabled: config.browser_tabs,
+        shell: builtins.shell,
+        terminal_resolver: builtins.terminal_resolver,
+        packages: builtins.packages,
+        monitor: builtins.monitor,
+        ip_addresses: builtins.ip_addresses,
+        bluetooth: builtins.bluetooth,
+        wifi: builtins.wifi,
+        store: builtins.store,
+        shell_enabled: config.shell,
+        terminals_enabled: config.terminals,
+        packages_enabled: config.packages,
+        monitor_enabled: config.monitor,
+        ip_addresses_enabled: config.ip_addresses,
+        bluetooth_enabled: config.bluetooth,
+        wifi_enabled: config.wifi,
+        store_enabled: config.store,
+        plugin_secrets_enabled: config.plugin_secrets,
+        plugin_views_enabled: config.plugin_views,
+        plugin_core_caps_enabled: config.plugin_core_caps,
+        plugin_commands_enabled: config.plugin_commands,
+        plugin_rich_ui_enabled: config.plugin_rich_ui,
+        plugin_visuals_enabled: config.plugin_visuals,
+        front_app: builtins.front_app,
+        file_selection: builtins.file_selection,
+        file_selection_enabled: config.file_selection,
+        plugin_menu_bar_enabled: config.plugin_menu_bar,
+        create_plugin_enabled: config.create_plugin,
+        integrations_enabled: config.integrations,
+        home_dir: std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from),
+        front_tab: builtins.front_tab,
+        front_tab_enabled: config.front_tab,
+        now_playing: builtins.now_playing,
+        now_playing_enabled: config.now_playing,
+        shown_scope: AtomicU32::new(crate::abi::Scope::Root as u32),
+        passwords: builtins.passwords,
+        onepassword_enabled: config.onepassword,
+        bitwarden_enabled: config.bitwarden,
+        text_records_enabled: config.text_records,
+        arguments_enabled: config.arguments,
+        clip_tools_enabled: config.clip_tools,
+        sync_enabled_flag: config.sync,
+        sync,
+        search_thread: Mutex::new(None),
+        writer: Mutex::new(None),
+        indexer: Mutex::new(None),
+        watcher: Mutex::new(None),
+    }
+}

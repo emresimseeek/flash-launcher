@@ -1,0 +1,25 @@
+[package]
+name = "xtask"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cbindgen.workspace = true
+# The protocol types, check rules, and schema generator, for `cargo xtask protocol`.
+flash-plugin-check.workspace = true
+flash-plugin-protocol = { workspace = true, features = ["schema"] }
+flash-search.workspace = true
+schemars.workspace = true
+csbindgen.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+flash-testkit.workspace = true

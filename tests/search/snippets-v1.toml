@@ -1,0 +1,148 @@
+# Snippet cases v1, run by core/flash-core/tests/snippets.rs through Core::new.
+# Same rule as cases-v1.toml: never edited to make code pass. Cases with review = true wait for the
+# owner's review; the owner's own "@@mail" case does not.
+#
+# Every [[snippet]] is added in file order. A [[stream]] case types `typed` one key at a time:
+# "\b" is Backspace, "\n" is Enter, "\u001B" is Other, and every other scalar is Char. `fires`
+# lists the keywords that expand, in order; `modes` ("type" / "paste") runs parallel to it. With
+# `echo`, the runner feeds the app's own synthetic keys back after each expansion and none of them
+# may expand: "full" sends `erase` backspaces and, in Type mode, the text's scalars; "text_only"
+# sends only the text (an app whose filter dropped the backspaces).
+# A [[root]] case searches `query` with the whole apps.toml corpus synced and names the title that
+# must be row 0, of record kind `kind`. ("sig" is not a case: the corpus app Signal ranks above the
+# Signature snippet, a shorter title in the same tier, and a query is never picked to fit.)
+
+[[snippet]]
+name = "Mail address"
+keyword = "@@mail"
+text = "someone@example.com"
+
+[[snippet]]
+name = "Signature"
+keyword = ";sig"
+text = "Best regards,\nAlex"
+
+[[snippet]]
+name = "Team signature"
+keyword = "x;sig"
+text = "Kind regards from the x team"
+
+[[snippet]]
+name = "Tea order"
+keyword = ";çay"
+text = "Bir çay lütfen"
+
+[[snippet]]
+name = "Loop"
+keyword = ";loop"
+text = "a;loop"
+
+[[snippet]]
+name = "Long reply"
+keyword = ";long"
+text = "This snippet is deliberately long so that the app pastes it instead of typing it, one hundred twenty chars.xxxxxxxxxxxxx"
+
+[[snippet]]
+name = "Two lines"
+keyword = ";two"
+text = "line one\nline two"
+
+[[stream]]
+typed = "@@mail"
+fires = ["@@mail"]
+modes = ["type"]
+review = false
+
+[[stream]]
+typed = "hi @@mail"
+fires = ["@@mail"]
+review = true
+
+[[stream]]
+typed = "@@MAIL"
+fires = []
+review = true
+
+[[stream]]
+typed = "@@maxx\b\bil"
+fires = ["@@mail"]
+review = true
+
+[[stream]]
+typed = "@@ma\u001Bil"
+fires = []
+review = true
+
+[[stream]]
+typed = "@@ma\nil"
+fires = []
+review = true
+
+[[stream]]
+typed = "@@mail@@mail"
+fires = ["@@mail", "@@mail"]
+echo = "full"
+review = true
+
+[[stream]]
+typed = "x;sig"
+fires = ["x;sig"]
+modes = ["type"]
+review = true
+
+[[stream]]
+typed = "y;sig"
+fires = [";sig"]
+modes = ["paste"]
+review = true
+
+[[stream]]
+typed = ";çay"
+fires = [";çay"]
+review = true
+
+[[stream]]
+typed = ";cay"
+fires = []
+review = true
+
+[[stream]]
+typed = ";long"
+fires = [";long"]
+modes = ["paste"]
+review = true
+
+[[stream]]
+typed = ";two"
+fires = [";two"]
+modes = ["paste"]
+review = true
+
+[[stream]]
+typed = ";loop"
+fires = [";loop"]
+echo = "full"
+review = true
+
+[[stream]]
+typed = ";loop"
+fires = [";loop"]
+echo = "text_only"
+review = true
+
+[[stream]]
+typed = "the meeting notes are in the shared folder, please send the review tomorrow @@mail"
+fires = ["@@mail"]
+review = true
+
+[[root]]
+query = "mail address"
+top = "Mail address"
+kind = "snippet"
+review = true
+
+[[root]]
+query = "@@mail"
+top = "Mail address"
+kind = "snippet"
+review = true

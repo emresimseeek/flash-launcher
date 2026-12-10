@@ -1,0 +1,15 @@
+CreateXmlReader
+IXmlReader
+XmlNodeType
+XmlReaderProperty
+DtdProcessing
+SHCreateStreamOnFileEx
+IStream
+STGM
+FindFirstFileExW
+FindNextFileW
+FindClose
+GetVolumePathNameW
+GetDriveTypeW
+WIN32_FIND_DATAW
+GetLongPathNameW

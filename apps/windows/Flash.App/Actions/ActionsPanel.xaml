@@ -1,0 +1,75 @@
+<UserControl
+    x:Class="Flash.App.Actions.ActionsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher">
+    <!-- Border has no automation peer and is sealed: the part grid around it carries the id and bounds. -->
+    <launcher:PartGrid AutomationProperties.AutomationId="flash.actions">
+    <Border
+        x:Name="Frame"
+        Background="{ThemeResource FlashBgElevatedBrush}"
+        BorderBrush="{ThemeResource FlashStrokeOverlayBrush}"
+        CornerRadius="{StaticResource FlashRadiusPopover}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock
+                x:Name="Header"
+                AutomationProperties.AutomationId="flash.actions.header"
+                Height="{StaticResource FlashLauncherSectionHeaderHeight}"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeSectionHeader}"
+                FontWeight="{StaticResource FlashFontWeightMedium}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                TextTrimming="CharacterEllipsis" />
+            <ListView
+                x:Name="Items"
+                Grid.Row="1"
+                AutomationProperties.Name="Actions"
+                SelectionMode="Single"
+                IsItemClickEnabled="True"
+                AllowFocusOnInteraction="False"
+                ItemContainerStyle="{StaticResource ActionItemStyle}"
+                ItemTemplate="{StaticResource ActionItemTemplate}">
+                <!-- Every show refills the list, and the default add and entrance transitions faded the
+                     items in for about half a second after the panel was drawn. -->
+                <ListView.ItemContainerTransitions>
+                    <TransitionCollection />
+                </ListView.ItemContainerTransitions>
+            </ListView>
+            <Border
+                Grid.Row="2"
+                Height="{StaticResource FlashLauncherDividerWidth}"
+                Background="{ThemeResource FlashStrokeDividerBrush}" />
+            <!-- The filter field is the whole row; its name is the text it shows. -->
+            <launcher:PartGrid
+                x:Name="FilterRow"
+                Grid.Row="3"
+                AutomationProperties.AutomationId="flash.actions.query"
+                Height="{StaticResource FlashActionsFilterHeight}">
+                <!-- Fills the row, so the part's bounds are the row and not only the drawn text. -->
+                <Border />
+                <TextBlock
+                    x:Name="Filter"
+                    AutomationProperties.AccessibilityView="Raw"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                    VerticalAlignment="Center" />
+                <TextBlock
+                    x:Name="Placeholder"
+                    Text="Search for actions…"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextTertiaryBrush}"
+                    VerticalAlignment="Center"
+                    IsHitTestVisible="False" />
+            </launcher:PartGrid>
+        </Grid>
+    </Border>
+    </launcher:PartGrid>
+</UserControl>

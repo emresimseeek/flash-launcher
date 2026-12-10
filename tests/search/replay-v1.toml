@@ -1,0 +1,144 @@
+# Ranking replay v1: picks over time on a fixed fake clock, replayed by
+# core/flash-core/tests/replay.rs over the whole apps.toml corpus.
+#
+# Steps:
+#   pick = { query, title, times }   search, activate the row with this title (Primary), `times` times
+#   advance_days = n                 move the fake clock
+#   restart = true                   flush, drop the core, new core on the same folder, re-sync the corpus
+#   expect = { query, top }          the first row; or `order = [...]` for the first rows,
+#                                    or `baseline = true`: the same first title as a core with no picks
+#
+# Scenarios are never edited to make code pass. New ones carry `review = true` until the owner
+# has looked at them.
+
+[[scenario]]
+name = "slack for s"
+review = true
+start_ms = 1767225600000 # 2026-01-01T00:00:00Z
+
+[[scenario.step]]
+pick = { query = "safari", title = "Safari", times = 20 }
+
+# Frecency at work: without ranking data "s" starts with Siri and Safari is not in the first
+# three, so this intermediate check keeps the last "s" expectation from being met by the
+# baseline alone.
+[[scenario.step]]
+expect = { query = "s", top = "Safari" }
+
+[[scenario.step]]
+pick = { query = "s", title = "Slack", times = 3 }
+
+[[scenario.step]]
+expect = { query = "s", top = "Slack" }
+
+# "sa" and "saf" are other queries: the picks for "s" must not follow them there, so the frecent
+# Safari leads them. Without ranking data "sa" starts with Clock (its alt name "Saat").
+[[scenario.step]]
+expect = { query = "sa", top = "Safari" }
+
+# Holds at baseline too (Safari is the only app matching "saf"); kept as a no-regression check
+# that the "s" picks never add a row to a longer query.
+[[scenario.step]]
+expect = { query = "saf", top = "Safari" }
+
+[[scenario]]
+name = "frecency orders a tier"
+review = true
+start_ms = 1767225600000
+
+# Without ranking data "cal" starts with calibre (the shortest Prefix title), with Calendar and
+# Calculator after it, so Calculator on top below is the picks' doing.
+[[scenario.step]]
+expect = { query = "cal", baseline = true }
+
+[[scenario.step]]
+pick = { query = "calculator", title = "Calculator", times = 5 }
+
+[[scenario.step]]
+expect = { query = "cal", top = "Calculator" }
+
+[[scenario]]
+name = "decay, old habit loses"
+review = true
+start_ms = 1767225600000
+
+[[scenario.step]]
+pick = { query = "notes", title = "Notes", times = 10 }
+
+[[scenario.step]]
+advance_days = 120
+
+[[scenario.step]]
+pick = { query = "notepad", title = "Notepad", times = 1 }
+
+# 10 uses four half-lives ago are worth 10/16 of one use; the single fresh use wins.
+[[scenario.step]]
+expect = { query = "note", top = "Notepad" }
+
+[[scenario]]
+name = "decay, old habit holds"
+review = true
+start_ms = 1767225600000
+
+[[scenario.step]]
+pick = { query = "notes", title = "Notes", times = 10 }
+
+[[scenario.step]]
+advance_days = 60
+
+[[scenario.step]]
+pick = { query = "notepad", title = "Notepad", times = 1 }
+
+# Holds at baseline too (Notes is shorter than Notepad), on purpose: this is the counterpart of
+# "old habit loses". 10 uses two half-lives ago are still worth 10/4, so the fresh single use of
+# Notepad must not take "note"; a decay that ran too fast would fail here.
+[[scenario.step]]
+expect = { query = "note", top = "Notes" }
+
+[[scenario]]
+name = "picks never cross tiers"
+review = true
+start_ms = 1767225600000
+
+[[scenario.step]]
+pick = { query = "code", title = "Xcode", times = 5 }
+
+# Holds at baseline too, on purpose: Visual Studio Code's alt name "Code" is Exact for "code"
+# and Xcode is only Substring, so five picks and their frecency must not lift Xcode over it.
+[[scenario.step]]
+expect = { query = "code", top = "Visual Studio Code" }
+
+[[scenario]]
+name = "survives restart"
+review = true
+start_ms = 1767225600000
+
+[[scenario.step]]
+pick = { query = "safari", title = "Safari", times = 20 }
+
+[[scenario.step]]
+pick = { query = "s", title = "Slack", times = 3 }
+
+[[scenario.step]]
+restart = true
+
+[[scenario.step]]
+expect = { query = "s", top = "Slack" }
+
+[[scenario]]
+name = "forgotten after 300 days"
+review = true
+start_ms = 1767225600000
+
+[[scenario.step]]
+pick = { query = "s", title = "Slack", times = 1 }
+
+[[scenario.step]]
+advance_days = 301
+
+[[scenario.step]]
+restart = true
+
+# The start-up prune deleted the pick and the frecency row, so "s" is what a fresh core shows.
+[[scenario.step]]
+expect = { query = "s", baseline = true }

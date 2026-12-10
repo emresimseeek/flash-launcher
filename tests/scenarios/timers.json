@@ -1,0 +1,33 @@
+{"format": 1, "area": "timers", "scenarios": [
+  {"name": "timers.start_from_query", "review": true,
+   "doc": "Typing timer 10m tea in root starts a 10-minute timer and returns timers_changed; timer_list reports it.",
+   "steps": [
+    {"op": "start", "timers": true},
+    {"op": "set_clock", "plus_ms": 0},
+    {"op": "search", "text": "timer 10m tea", "blocks": 1, "expect": {"top": "Start Timer for 10 min: tea"}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "timers_changed", "arg": ""}}},
+    {"op": "timer_list", "expect": {"timers": [[1, 1, "10m"]]}}
+  ]},
+  {"name": "timers.pomodoro_skip_moves_the_phase", "review": true,
+   "doc": "Starting a pomodoro and skipping it moves from focus (25m) to short break (5m).",
+   "steps": [
+    {"op": "start", "timers": true},
+    {"op": "set_clock", "plus_ms": 0},
+    {"op": "search", "text": "pomodoro", "blocks": 1, "expect": {"top": "Start Pomodoro"}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "timers_changed", "arg": ""}}},
+    {"op": "timer_list", "expect": {"timers": [[2, 1, "25m"]]}},
+    {"op": "timer_edit", "id": 1, "edit": "skip"},
+    {"op": "timer_list", "expect": {"timers": [[2, 1, "5m"]]}}
+  ]},
+  {"name": "timers.keep_awake_ends_at_its_time", "review": true,
+   "doc": "Keep awake with a duration appears in timer_list and disappears once the clock passes its end.",
+   "steps": [
+    {"op": "start", "timers": true},
+    {"op": "set_clock", "plus_ms": 0},
+    {"op": "search", "text": "keep awake 1h", "blocks": 1, "expect": {"top": "Keep Awake for 1 h"}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "timers_changed", "arg": ""}}},
+    {"op": "timer_list", "expect": {"timers": [[3, 1, "1h"]]}},
+    {"op": "set_clock", "plus_ms": 3600001},
+    {"op": "timer_list", "expect": {"timers": []}}
+  ]}
+]}

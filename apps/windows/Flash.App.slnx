@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="Flash.Core/Flash.Core.csproj" />
+  <Project Path="Flash.Kit/Flash.Kit.csproj" />
+  <Project Path="Flash.App/Flash.App.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="Flash.Kit.Tests/Flash.Kit.Tests.csproj" />
+  <Project Path="Flash.UiTests/Flash.UiTests.csproj" />
+</Solution>

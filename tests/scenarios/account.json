@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "area": "account",
+  "scenarios": [
+    {
+      "name": "account.fresh_signed_out",
+      "review": true,
+      "doc": "A fresh core with host services starts signed out with no active server.",
+      "steps": [
+        {"op": "start", "host_services": true},
+        {"op": "account_get", "expect": {"account_state": "signed_out", "account_reason": "none", "account_flags": []}}
+      ]
+    },
+    {
+      "name": "account.without_host_services",
+      "review": true,
+      "doc": "Without host services, account_get returns NOT_FOUND.",
+      "steps": [
+        {"op": "start"},
+        {"op": "account_get", "expect": {"status": "not_found"}}
+      ]
+    },
+    {
+      "name": "account.sign_in_without_origin",
+      "review": true,
+      "doc": "Signing in with no configured origin returns NOT_FOUND.",
+      "steps": [
+        {"op": "start", "host_services": true},
+        {"op": "account_sign_in", "expect": {"status": "not_found"}}
+      ]
+    },
+    {
+      "name": "account.sign_out_when_signed_out",
+      "review": true,
+      "doc": "Signing out while already signed out succeeds and makes no host service calls.",
+      "steps": [
+        {"op": "start", "host_services": true},
+        {"op": "account_sign_out", "expect": {"status": "ok", "host_calls": 0}}
+      ]
+    },
+    {
+      "name": "account.marker_without_secret",
+      "review": true,
+      "doc": "A session marker without a stored secret clears the marker and publishes signed out.",
+      "config_toml": "[core]\ndeveloper_mode = true\n\n[cloud]\norigin = \"http://localhost:8080\"\n",
+      "steps": [
+        {"op": "write_file", "path": "${data}/cloud/session.json", "text": "{\"v\":1,\"api_origin\":\"http://localhost:8080\",\"notified_recovery_at\":0,\"notified_recovery_due_at\":0}"},
+        {"op": "start", "host_services": true},
+        {"op": "wait_event", "kind": "account_changed"},
+        {"op": "account_get", "expect": {"account_state": "signed_out", "account_reason": "none", "account_flags": ["server", "development_server"], "missing": ["${data}/cloud/session.json"]}}
+      ]
+    },
+    {
+      "name": "account.marker_with_corrupt_secret",
+      "review": true,
+      "doc": "A session marker with an unparseable secret deletes both and reports secret_store.",
+      "config_toml": "[core]\ndeveloper_mode = true\n\n[cloud]\norigin = \"http://localhost:8080\"\n",
+      "steps": [
+        {"op": "write_file", "path": "${data}/cloud/session.json", "text": "{\"v\":1,\"api_origin\":\"http://localhost:8080\",\"notified_recovery_at\":0,\"notified_recovery_due_at\":0}"},
+        {"op": "host_secret_put", "key": "cloud-session http://localhost:8080", "value": "not-valid-json"},
+        {"op": "start", "host_services": true},
+        {"op": "wait_event", "kind": "account_changed"},
+        {"op": "account_get", "expect": {"account_state": "signed_out", "account_reason": "secret_store", "account_flags": ["server", "development_server"], "missing": ["${data}/cloud/session.json"]}}
+      ]
+    }
+  ]
+}

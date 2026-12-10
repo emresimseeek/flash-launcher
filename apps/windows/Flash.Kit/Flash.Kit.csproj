@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Every decision of the Windows app, with no XAML, so the logic tests run it without a window. -->
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <RootNamespace>Flash.Kit</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Flash.Kit.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Flash.Core/Flash.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The design tokens are linked, never copied, so the token check guards the only copy. -->
+    <Compile Include="../../../design/generated/FlashTokens.cs" Link="Design/FlashTokens.cs" />
+  </ItemGroup>
+</Project>

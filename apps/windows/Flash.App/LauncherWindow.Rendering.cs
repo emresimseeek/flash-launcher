@@ -1,0 +1,691 @@
+using Flash.Core;
+using Flash.Design;
+using Flash.Kit.Actions;
+using Flash.Kit.App;
+using Flash.Kit.Icons;
+using Flash.Kit.Launcher;
+using Flash.Kit.Plugins;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Win32;
+
+namespace Flash.App;
+
+public sealed partial class LauncherWindow
+{
+    // A list index to its block row: the home's headers and hint have none.
+    private int RowAt(int index)
+    {
+        if (index < 0 || index >= _items.Count)
+        {
+            return -1;
+        }
+        return _items[index].RowIndex;
+    }
+
+    private int ListIndexOf(int row) =>
+        _session is { IsHome: true } s ? HomeLayout.ListIndexOf(s.HomeItems, row)
+        : _session is { InPluginScope: true } ps && (ps.PluginItems.Count > 0 || ps.PluginHeroRow >= 0) ? PluginRichUiState.ListIndexOf(ps.PluginItems, row)
+        : row;
+
+    // What the panel will show now, which fixes its height.
+    private PanelContent ContentNow()
+    {
+        if (_session is null)
+        {
+            return new PanelContent.SearchOnly();
+        }
+        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow())
+        {
+            return new PanelContent.Rows((int)FlashTokens.Launcher.MaxVisibleRows);
+        }
+        var view = _session.View;
+        var empty = _session.Text.Trim().Length == 0;
+        if (view == SessionView.Home)
+        {
+            var home = HomeLayout.Content(_session.HomeItems);
+            return home with { Status = _model?.Current is not null };
+        }
+        if (view == SessionView.Rows)
+        {
+            // A dashboard's cards are taller than rows, so it takes the full panel like a page does; a
+            // banner over a list or agenda takes its row slots above the rows it leaves.
+            return _session.InPluginScope && _session.LayoutInfo.Kind == BlockLayoutKind.Dashboard
+                ? new PanelContent.Rows((int)FlashTokens.Launcher.MaxVisibleRows)
+                : new PanelContent.Rows(PluginHero.PanelRows(_session.Block!.Count, HasBanner()));
+        }
+        if (view is SessionView.NoResults or SessionView.ScopeEmpty || (empty && !_session.InClipboardScope && _model?.Current is not null))
+        {
+            return new PanelContent.Message();
+        }
+        return new PanelContent.SearchOnly();
+    }
+
+    private void Render()
+    {
+        // A hide that leaves the home is followed by the home prefetch in a later turn: drawing the empty
+        // state in between shrank the hidden window, emptied the list, then grew and refilled both again,
+        // and the next show paid for that churn with a late first frame. The show itself still renders.
+        if (_session is null || (_keepingHome && _session.PrefetchHome && AfterReset is not null))
+        {
+            return;
+        }
+        var view = _session.View;
+        var empty = _session.Text.Trim().Length == 0;
+        var home = view == SessionView.Home;
+        var scope = _session.InScope;
+        if (_session.ScopeEntries != _scopeEntries)
+        {
+            _scopeEntries = _session.ScopeEntries;
+            // Entering a scope or popping back from an instant scope keeps the search box synced to the session text.
+            if (Query.Text != _session.Text)
+            {
+                ShowQueryText(_session.Text);
+            }
+            if (_session.Scope == SearchScope.Store)
+            {
+                _store?.Enter();
+            }
+        }
+        Query.PlaceholderText = _session.InClipboardScope
+            ? Flash.Kit.Clipboard.ClipboardScope.Placeholder
+            : _session.InPluginScope
+                ? $"Search {_session.PluginId}…"
+                : _rootPlaceholder;
+        Header.Text = _session.InClipboardScope
+            ? Flash.Kit.Clipboard.ClipboardScope.Header
+            : _session.InPluginScope
+                ? _session.PluginId
+                : _rootHeader;
+        // The part carries the header's id and is what a screen reader names, so it follows the text.
+        AutomationProperties.SetName(HeaderPart, Header.Text);
+        // A document drawn over a list page has its own back control; one back glyph at a time.
+        HeaderBack.Visibility = _session.InPluginPageScope && _pluginPage is not { IsOpen: true }
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        var multiline = MultilineNow();
+        var multilineAppeared = SetMultilineUp(multiline);
+
+        if (_pluginPage is { IsOpen: true } openPage)
+        {
+            // The list's banner, footer and split pane stay alive under a surface that hides the list.
+            _richUiHost.Clear();
+            PluginSurface.Child = _pluginHost.Root;
+            _pluginHost.RenderPage(
+                openPage,
+                pick =>
+                {
+                    if (openPage.ActivateAction(pick) is { } action)
+                    {
+                        _onPluginAction?.Invoke(action);
+                    }
+                },
+                () => _ = _pageNavigator?.Escape());
+            PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+            ListArea.Visibility = Visibility.Collapsed;
+            PluginSurface.Visibility = Visibility.Visible;
+            DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
+            ShowSearchHint();
+            ShowFooterWords(openPage.Actions);
+            var pageContent = ContentNow();
+            if (pageContent != _content)
+            {
+                _content = pageContent;
+                Apply();
+            }
+            return;
+        }
+
+        if (_store is not null && _session.Scope == SearchScope.Store)
+        {
+            _richUiHost.Clear();
+            if (_session.Block is { } storeBlock && _shown.NeedsRefill(storeBlock))
+            {
+                _store.UpdateFromBlock(storeBlock, _session.Text, row =>
+                    _itemKeyOf?.Invoke(storeBlock.QueryNo, storeBlock.BlockNo, (uint)row) ?? "");
+            }
+            PluginSurface.Child = _storeHost.Root;
+            _storeHost.Render(_store, (idx, pick) =>
+            {
+                _session.Select(idx);
+                _session.Activate(pick);
+            });
+            PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+            ListArea.Visibility = Visibility.Collapsed;
+            PluginSurface.Visibility = Visibility.Visible;
+            DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
+            ShowSearchHint();
+            ShowFooterWords(_session.SelectedActions());
+            var storeContent = ContentNow();
+            if (storeContent != _content)
+            {
+                _content = storeContent;
+                Apply();
+            }
+            return;
+        }
+        if (_store is { IsDetailOpen: true } && _session.Scope != SearchScope.Store)
+        {
+            _store.Reset();
+        }
+
+        if (multiline)
+        {
+            RenderMultiline(multilineAppeared);
+            return;
+        }
+
+        var usePluginLayout = view == SessionView.Rows
+            && _session.InPluginScope
+            && _session.LayoutInfo.Kind is BlockLayoutKind.Grid or BlockLayoutKind.Dashboard or BlockLayoutKind.Agenda;
+        void PickRow(int idx)
+        {
+            _session.Select(idx);
+            _session.Activate(Pick.Primary);
+        }
+        if (usePluginLayout)
+        {
+            _richUiHost.Clear();
+            // The banner has one parent at a time: the agenda takes it from the list's slot.
+            PluginHeroSlot.Child = null;
+            PluginHeroSlot.Visibility = Visibility.Collapsed;
+            if (_session.LayoutInfo.Kind is BlockLayoutKind.Grid or BlockLayoutKind.Dashboard)
+            {
+                _heroBanner.Clear();
+                PluginSurface.Child = _gridHost.Root;
+                _gridHost.Show(_session, PickRow);
+            }
+            else
+            {
+                _gridHost.Reset();
+                PluginSurface.Child = _pluginHost.Root;
+                _pluginHost.RenderBlockLayout(_session, _heroBanner, PickRow);
+            }
+            PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+            ListArea.Visibility = Visibility.Collapsed;
+            PluginSurface.Visibility = Visibility.Visible;
+            DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
+            ShowSearchHint();
+            ShowFooterWords(_session.SelectedActions());
+            var layoutContent = ContentNow();
+            if (layoutContent != _content)
+            {
+                _content = layoutContent;
+                Apply();
+            }
+            return;
+        }
+
+        PluginSurface.Visibility = Visibility.Collapsed;
+        _pluginHost.Clear();
+        _gridHost.Reset();
+        var listHero = ListHero() && _heroBanner.Show(_session, PickRow);
+        if (!listHero)
+        {
+            _heroBanner.Clear();
+        }
+        PluginHeroSlot.Child = listHero ? _heroBanner.Root : null;
+        PluginHeroSlot.Visibility = listHero ? Visibility.Visible : Visibility.Collapsed;
+
+        var hasCustomEmpty = view == SessionView.ScopeEmpty
+            && _session.InPluginScope
+            && _session.RichUi.EmptyState is not null;
+        var status = view == SessionView.NoResults ? AppModel.NoResults
+            : view == SessionView.ScopeEmpty && !hasCustomEmpty ? new StatusLine(ScopeEmptyLine(), StatusTone.Secondary)
+            : (view == SessionView.SearchOnly || home) && empty && !scope ? _model?.Current : null;
+        var rows = view == SessionView.Rows || home;
+        var any = rows || status is not null || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter);
+        DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = ListArea.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        HeaderRow.Visibility = view == SessionView.Rows || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        Results.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
+        StatusRow.Visibility = status is null ? Visibility.Collapsed : Visibility.Visible;
+        if (status is not null)
+        {
+            var danger = status.Tone == StatusTone.Danger;
+            Status.Text = danger ? "" : status.Text;
+            StatusDanger.Text = danger ? status.Text : "";
+            Status.Visibility = danger ? Visibility.Collapsed : Visibility.Visible;
+            StatusDanger.Visibility = danger ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (rows && _session.Block is { } block)
+        {
+            if (_shown.NeedsRefill(block))
+            {
+                // One collection for the life of the window, replaced in bulk with a single Reset
+                // notification so keystrokes never trigger per-row layout churn or object boxing.
+                // With a hero the items leave its row out, even when that leaves none.
+                var hasPluginSections = _session.InPluginScope && (_session.PluginItems.Count > 0 || listHero);
+                _items.ReplaceAll(home
+                    ? _session.HomeItems.Select(item => new DisplayLine(ItemFor(item)))
+                    : hasPluginSections
+                        ? _session.PluginItems.Select(item => new DisplayLine(PluginItemFor(item)))
+                        : Enumerable.Range(0, block.Count).Select(i => new DisplayLine(i)));
+                Results.Height = home
+                    ? HomeLayout.ListHeight(HomeLayout.Content(_session.HomeItems))
+                    : hasPluginSections
+                        ? PluginSectionListHeight(_session.PluginItems, listHero ? PluginHero.ListRowsBelow : FlashTokens.Launcher.MaxVisibleRows)
+                        : Math.Min(block.Count, FlashTokens.Launcher.MaxVisibleRows) * FlashTokens.Launcher.RowHeight;
+                if (_timing.IsOn)
+                {
+                    var stamp = new RowsStamp(block.QueryNo, _textStamp);
+                    CompositionTarget.Rendered += stamp.Handler(_timing);
+                }
+            }
+            _echo = true;
+            Results.SelectedIndex = ListIndexOf(_session.Selection);
+            _echo = false;
+            // With the hero selected no list row is, and there is nothing to bring into view.
+            if (Results.SelectedItem is { } selectedItem)
+            {
+                Results.ScrollIntoView(selectedItem);
+            }
+        }
+        else
+        {
+            _shown.Clear();
+            _items.ClearAll();
+        }
+        if (_session.InPluginScope)
+        {
+            _richUiHost.Apply(_session.RichUi, _session.Block?.Count ?? 0, _session.SplitDetailRuns, _session.PendingPluginFilter);
+        }
+        else
+        {
+            _richUiHost.Clear();
+        }
+        ShowSearchHint();
+        ShowFooterWords(rows ? _session.SelectedActions() : []);
+        var content = ContentNow();
+        var preset = _session.ActiveWindowPreset;
+        if (content != _content || preset != _windowPreset)
+        {
+            _content = content;
+            Apply();
+        }
+    }
+
+    // Tab opens the clipboard history only from the empty root query, so the hint shows only there.
+    private void ShowSearchHint() =>
+        SearchHint.Visibility = _session is { InClipboardScope: false } && !_multilineUp && Query.Text.Length == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    // A plugin list that asks for multiline input is drawn as the multiline surface, unless a pushed document
+    // covers it. An empty block keeps it too: the plugin answered, only with no result yet. While an input method
+    // composes, the field it composes in stays.
+    private bool MultilineNow()
+    {
+        if (_session is not { } session)
+        {
+            return false;
+        }
+        var pageOpen = _pluginPage is { IsOpen: true };
+        var wanted = MultilineSurfaceModel.Applies(session.InPluginScope, pageOpen, session.Block is not null, session.LayoutInfo);
+        return MultilineSurfaceModel.Shown(wanted, _multilineUp, session.Composing, pageOpen);
+    }
+
+    // The one-line field keeps only the first line of a multi-line text. What it shows is remembered, so its change
+    // event, raised later, does not search that line in place of the session's whole text.
+    private void ShowQueryText(string text)
+    {
+        Query.Text = text;
+        Query.SelectionStart = Query.Text.Length;
+        _queryEcho.Wrote(text, Query.Text);
+    }
+
+    // The search field gives way to the plugin's name while the surface's own field takes the text, and comes
+    // back with that text when the surface goes. True when the surface has just appeared.
+    private bool SetMultilineUp(bool up)
+    {
+        if (up == _multilineUp)
+        {
+            return false;
+        }
+        _multilineUp = up;
+        Query.Visibility = up ? Visibility.Collapsed : Visibility.Visible;
+        SurfaceTitle.Visibility = up ? Visibility.Visible : Visibility.Collapsed;
+        if (up)
+        {
+            return true;
+        }
+        var hadFocus = _multiline.HasFocusWithin();
+        if (_session is { } session && Query.Text != session.Text)
+        {
+            // The session keeps the whole text: a pushed document or a block that stops asking for the surface
+            // leaves the scope as it was, and the surface takes the text back whole when it returns.
+            ShowQueryText(session.Text);
+        }
+        if (hadFocus)
+        {
+            _ = Query.Focus(FocusState.Programmatic);
+        }
+        return false;
+    }
+
+    private void RenderMultiline(bool appeared)
+    {
+        var session = _session!;
+        _richUiHost.Clear();
+        _heroBanner.Clear();
+        PluginHeroSlot.Child = null;
+        PluginHeroSlot.Visibility = Visibility.Collapsed;
+        _gridHost.Reset();
+        _pluginHost.Clear();
+        SurfaceTitle.Text = session.PluginTitle;
+        _multiline.NameFor(session.PluginTitle);
+        // The field takes the session's text when it appears and when the scope starts again; otherwise it leads.
+        var sync = appeared || _multilineEntries != session.ScopeEntries;
+        _multilineEntries = session.ScopeEntries;
+        _multiline.Show(MultilineSurfaceModel.From(session.AnsweredText, session.Block, session.RichUi, session.PendingPluginFilter), session.Text, sync);
+        // Set only when it changes: setting a border's child again takes the field out of the tree and back, and
+        // the field loses the focus with it.
+        if (!ReferenceEquals(PluginSurface.Child, _multiline.Root))
+        {
+            PluginSurface.Child = _multiline.Root;
+        }
+        PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+        ListArea.Visibility = Visibility.Collapsed;
+        PluginSurface.Visibility = Visibility.Visible;
+        DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
+        ShowSearchHint();
+        ShowFooterWords(session.SelectedActions());
+        var content = ContentNow();
+        if (content != _content || session.ActiveWindowPreset != _windowPreset)
+        {
+            _content = content;
+            Apply();
+        }
+        if (appeared && !_multiline.FocusEditor())
+        {
+            // The search field it replaces had the focus and is now collapsed; the new field may not be loaded yet.
+            _multiline.FocusSoon();
+        }
+    }
+
+    private IReadOnlyList<string> _alternateCaps = [];
+
+    // The core's words for Enter and Ctrl+Enter on the selected row; a row it names nothing for shows no
+    // primary action, as before its block arrived.
+    private void ShowFooterWords(IReadOnlyList<RowAction> actions)
+    {
+        var words = FooterWords.From(actions, actions.Any(a => a.NamesFrontApp) ? FrontAppName() : null);
+        Primary.Visibility = words.Enter is null ? Visibility.Collapsed : Visibility.Visible;
+        PrimaryLabel.Text = words.Enter ?? "";
+        var alternate = words.Alternate is not null && words.Enter is not null;
+        Alternate.Visibility = AlternateGap.Visibility = alternate ? Visibility.Visible : Visibility.Collapsed;
+        AlternateLabel.Text = words.Alternate ?? "";
+        AutomationProperties.SetName(Alternate, words.Alternate is null ? "" : $"{words.Alternate}, {words.AlternateSpoken}");
+        if (!_alternateCaps.SequenceEqual(words.AlternateKeycaps))
+        {
+            _alternateCaps = words.AlternateKeycaps;
+            AlternateCaps.Children.Clear();
+            AlternateCaps.Children.Add(Flash.App.Settings.SettingsUi.Keycaps(words.AlternateKeycaps));
+        }
+    }
+
+    private uint _frontProcess;
+    private bool _frontNameRead;
+    private string? _frontName;
+
+    /// <summary>The name of an app's process, or null; the app reads it from the catalog.</summary>
+    internal Func<uint, string?>? NameOfProcess { get; set; }
+
+    /// <summary>The app that was in front when the launcher showed, by name, or null. Read once per show
+    /// and only when an entry may name it, so a show costs no process lookup.</summary>
+    internal string? FrontAppName()
+    {
+        if (!_frontNameRead)
+        {
+            _frontNameRead = true;
+            _frontName = _frontProcess == 0 ? null : NameOfProcess?.Invoke(_frontProcess);
+        }
+        return _frontName;
+    }
+
+    // Only the window's process is kept: its name is read when an entry needs it.
+    private unsafe void RememberFront()
+    {
+        _frontNameRead = false;
+        _frontName = null;
+        _frontProcess = 0;
+        var front = PInvoke.GetForegroundWindow();
+        if (front.IsNull)
+        {
+            return;
+        }
+        uint process = 0;
+        _ = PInvoke.GetWindowThreadProcessId(front, &process);
+        _frontProcess = process == (uint)Environment.ProcessId ? 0 : process;
+    }
+
+    private static int ItemFor(HomeItem item) => item.Line switch
+    {
+        HomeLine.PinnedHeader => PinnedHeaderItem,
+        HomeLine.SuggestedHeader => SuggestedHeaderItem,
+        HomeLine.Hint => HintItem,
+        _ => item.Row,
+    };
+
+    private static int PluginItemFor(PluginListItem item) =>
+        item.IsHeader ? PluginSectionHeaderBase - item.SectionIndex : item.Row;
+
+    // A plugin list or agenda with a hero is shown as rows below its banner.
+    private bool HasBanner() =>
+        _session is { InPluginScope: true, View: SessionView.Rows, PluginHeroRow: >= 0 } s
+            && s.LayoutInfo.Kind is BlockLayoutKind.List or BlockLayoutKind.Agenda;
+
+    private bool ListHero() => HasBanner() && _session!.LayoutInfo.Kind == BlockLayoutKind.List;
+
+    private static double PluginSectionListHeight(IReadOnlyList<PluginListItem> items, double maxRows)
+    {
+        var headers = 0;
+        var rows = 0;
+        foreach (var item in items)
+        {
+            if (item.IsHeader)
+            {
+                headers++;
+            }
+            else
+            {
+                rows++;
+            }
+        }
+        var gaps = headers - (items.Count > 0 && items[0].IsHeader ? 1 : 0);
+        return (headers * FlashTokens.Launcher.SectionHeaderHeight)
+            + (Math.Max(gaps, 0) * FlashTokens.Launcher.SectionGap)
+            + (Math.Min(rows, maxRows) * FlashTokens.Launcher.RowHeight);
+    }
+
+    // A header or the hint in a row container: not selectable, not hit, its own height and text.
+    private void FillLine(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, Grid row, int item, int listIndex)
+    {
+        var pluginSection = item <= PluginSectionHeaderBase;
+        var header = pluginSection || item is PinnedHeaderItem or SuggestedHeaderItem;
+        var height = header ? FlashTokens.Launcher.SectionHeaderHeight : FlashTokens.Launcher.RowHeight;
+        // A header that is not the first line has the section gap above it.
+        var gap = header && listIndex > 0 ? FlashTokens.Launcher.SectionGap : 0;
+        container.Margin = new Thickness(FlashTokens.Launcher.RowInset, gap, FlashTokens.Launcher.RowInset, 0);
+        container.Height = height;
+        container.MinHeight = height;
+        container.IsHitTestVisible = false;
+        row.Height = height;
+        var text = pluginSection
+            ? PluginSectionTitle(PluginSectionHeaderBase - item)
+            : item switch
+            {
+                PinnedHeaderItem => HomeLayout.PinnedTitle,
+                SuggestedHeaderItem => HomeLayout.SuggestedTitle,
+                _ => HomeLayout.ColdStartHint,
+            };
+        AutomationProperties.SetName(container, text);
+        row.Children[0].SetValue(FrameworkElement.WidthProperty, LauncherLayout.RowIconLeft);
+        row.Children[2].SetValue(FrameworkElement.WidthProperty, LauncherLayout.RowIconToTitle);
+        row.Children[1].SetValue(Image.SourceProperty, null);
+        row.Children[1].Visibility = header ? Visibility.Collapsed : Visibility.Visible;
+        row.Children[3].Visibility = Visibility.Collapsed;
+        row.Children[6].Visibility = Visibility.Collapsed;
+        row.Children[10].Visibility = Visibility.Collapsed;
+        if (row.Children[8] is TextBlock title)
+        {
+            title.Text = header ? text : "";
+            title.Visibility = header ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetAutomationId(
+                title,
+                pluginSection
+                    ? $"flash.header.plugin.{PluginSectionHeaderBase - item}"
+                    : item == PinnedHeaderItem ? "flash.header.pinned" : "flash.header.suggested");
+        }
+        if (row.Children[9] is TextBlock hint)
+        {
+            hint.Text = header ? "" : text;
+            hint.Visibility = header ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    private string PluginSectionTitle(int sectionIndex) =>
+        _session is { RichUi.Sections: { } sections } && sectionIndex >= 0 && sectionIndex < sections.Count
+            ? sections[sectionIndex].Title
+            : "";
+
+    // Only realized rows copy their strings out of the block.
+    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue || args.Item is not DisplayLine displayLine || _session?.Block is not { } block || displayLine.RowIndex >= block.Count)
+        {
+            return;
+        }
+        var index = displayLine.RowIndex;
+        // Pattern checks only: an explicit cast here threw InvalidCastException under NativeAOT.
+        if (args.ItemContainer is not { } container)
+        {
+            return;
+        }
+        if (index < 0)
+        {
+            if (container.ContentTemplateRoot is Grid line && line.Children.Count == RowParts)
+            {
+                FillLine(container, line, index, args.ItemIndex);
+            }
+            args.Handled = true;
+            return;
+        }
+        var record = block.Record(index);
+        container.Margin = new Thickness(FlashTokens.Launcher.RowInset, 0, FlashTokens.Launcher.RowInset, 0);
+        container.Height = FlashTokens.Launcher.RowHeight;
+        container.MinHeight = FlashTokens.Launcher.RowHeight;
+        container.IsHitTestVisible = true;
+        AutomationProperties.SetName(container, record.Title);
+        if (container.ContentTemplateRoot is Grid row && row.Children.Count == RowParts)
+        {
+            row.Height = FlashTokens.Launcher.RowHeight;
+            row.Children[1].Visibility = Visibility.Visible;
+            row.Children[3].Visibility = Visibility.Visible;
+            row.Children[6].Visibility = Visibility.Visible;
+            row.Children[8].Visibility = Visibility.Collapsed;
+            row.Children[9].Visibility = Visibility.Collapsed;
+            row.Children[0].SetValue(FrameworkElement.WidthProperty, LauncherLayout.RowIconLeft);
+            row.Children[2].SetValue(FrameworkElement.WidthProperty, LauncherLayout.RowIconToTitle);
+            row.Children[7].SetValue(FrameworkElement.WidthProperty, LauncherLayout.RowKindRight);
+            // Set through the property, not a pattern on Image: the template's Image never surfaced as
+            // that type under NativeAOT (nothing else constructs one), so the check was always false and
+            // no row ever got its icon.
+            // A row with an icon file (an app, a clip's thumbnail or source app) draws it; any other draws
+            // its symbol in the same box.
+            var icon = Icon(record.IconKey);
+            var symbol = icon is null && RowGlyphs.For(record.Kind, record.IconKey) is { } name ? SymbolNames.Of(name) : null;
+            row.Children[1].SetValue(Image.SourceProperty, icon);
+            row.Children[10].Visibility = symbol is null ? Visibility.Collapsed : Visibility.Visible;
+            if (symbol is { } glyph && row.Children[10] is Viewbox { Child: SymbolIcon symbolIcon })
+            {
+                symbolIcon.Symbol = glyph;
+            }
+            if (row.Children[3] is TextBlock title)
+            {
+                // The runs a recycled row already has are reused: a new run per piece on every
+                // keystroke left native text objects behind until the next collection.
+                var pieces = TitleRuns.Split(record.Title, record.Matches);
+                var inlines = title.Inlines;
+                while (inlines.Count > pieces.Count)
+                {
+                    inlines.RemoveAt(inlines.Count - 1);
+                }
+                for (var i = 0; i < pieces.Count; i++)
+                {
+                    if (i >= inlines.Count || inlines[i] is not Run piece)
+                    {
+                        piece = new Run();
+                        inlines.Add(piece);
+                    }
+                    piece.Text = pieces[i].Text;
+                    if (pieces[i].Matched)
+                    {
+                        piece.FontWeight = new Windows.UI.Text.FontWeight(FlashTokens.Font.Weight.Match);
+                    }
+                    else
+                    {
+                        piece.ClearValue(TextElement.FontWeightProperty);
+                    }
+                }
+            }
+            if (row.Children[6] is TextBlock kind)
+            {
+                if (_session is { InPluginScope: true } ps
+                    && ps.RichUi.BadgesByRow.TryGetValue(index, out var badges)
+                    && badges.Count > 0)
+                {
+                    kind.Text = string.Join(" · ", badges.Select(b => b.Text));
+                }
+                else
+                {
+                    kind.Text = SearchSession.KindLabel(record.Kind);
+                }
+            }
+        }
+        args.Handled = true;
+    }
+
+    // A file not written yet leaves the slot empty at its token size; the next fill finds it.
+    private BitmapImage? Icon(string key)
+    {
+        if (_iconFor(key) is not { } path)
+        {
+            return null;
+        }
+        var scale = Panel.XamlRoot?.RasterizationScale ?? 1.0;
+        return _iconImages.Get(path, p =>
+        {
+            var image = new BitmapImage
+            {
+                DecodePixelWidth = (int)Math.Ceiling(FlashTokens.Launcher.RowIconSize * scale),
+                UriSource = new Uri(p),
+            };
+            image.ImageFailed += (_, _) => _timing.Line("icon-image failed");
+            return image;
+        });
+    }
+
+    /// <summary>An icon file was redrawn under the same name: its decoded copy is stale.</summary>
+    internal void ForgetIcon(string path) => _iconImages.Forget(path);
+
+    // The selected title goes to the live region so Narrator reads keyboard moves without focus there.
+    private void Announce()
+    {
+        if (_session?.Block is not { Count: > 0 } block)
+        {
+            return;
+        }
+        LiveRegion.Text = block.Record(_session.Selection).Title;
+        if (FrameworkElementAutomationPeer.FromElement(LiveRegion) is { } peer)
+        {
+            peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+    }
+}

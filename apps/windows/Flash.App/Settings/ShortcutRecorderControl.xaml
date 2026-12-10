@@ -1,0 +1,14 @@
+<UserControl
+    x:Class="Flash.App.Settings.ShortcutRecorderControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Button
+        x:Name="Face"
+        Style="{StaticResource SettingsSecondaryButton}"
+        MinWidth="{StaticResource FlashSettingsControlMinWidth}">
+        <Grid>
+            <StackPanel x:Name="Caps" Orientation="Horizontal" />
+            <TextBlock x:Name="Prompt" Style="{StaticResource SettingsNote}" Visibility="Collapsed" VerticalAlignment="Center" />
+        </Grid>
+    </Button>
+</UserControl>

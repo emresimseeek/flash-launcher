@@ -1,0 +1,26 @@
+[package]
+name = "flash-index"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+flash-search.workspace = true
+thiserror.workspace = true
+memmap2.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+flash-testkit.workspace = true
+criterion.workspace = true
+toml_edit = { workspace = true, features = ["serde"] }
+serde.workspace = true
+
+[[bench]]
+name = "index"
+harness = false
+
+[lints]
+workspace = true

@@ -1,0 +1,432 @@
+# Search quality cases v1. Each case names the title that must come first, or none = true.
+# Never edit a case to make a matcher pass. The first 42 were set when the matcher was chosen;
+# cases marked review = true wait for owner review.
+
+[[case]]
+query = "saf"
+top = "Safari"
+kind = "prefix"
+review = false
+
+[[case]]
+query = "slack"
+top = "Slack"
+kind = "exact"
+review = false
+
+[[case]]
+query = "mail"
+top = "Mail"
+kind = "exact"
+review = false
+
+[[case]]
+query = "notes"
+top = "Notes"
+kind = "exact"
+review = false
+
+[[case]]
+query = "noti"
+top = "Notion"
+kind = "prefix"
+review = false
+
+[[case]]
+query = "term"
+top = "Terminal"
+kind = "prefix"
+review = false
+
+[[case]]
+query = "edge"
+top = "Microsoft Edge"
+kind = "word_start"
+review = false
+
+[[case]]
+query = "shell"
+top = "PowerShell"
+kind = "word_start"
+review = false
+
+[[case]]
+query = "pass"
+top = "1Password"
+kind = "word_start"
+review = false
+
+[[case]]
+query = "gc"
+top = "Google Chrome"
+kind = "acronym"
+review = false
+
+[[case]]
+query = "vsc"
+top = "Visual Studio Code"
+kind = "acronym"
+review = false
+
+[[case]]
+query = "ij"
+top = "IntelliJ IDEA"
+kind = "acronym"
+review = false
+
+[[case]]
+query = "code"
+top = "Visual Studio Code"
+kind = "exact"
+review = false
+
+[[case]]
+query = "xco"
+top = "Xcode"
+kind = "prefix"
+review = false
+
+[[case]]
+query = "google chr"
+top = "Google Chrome"
+kind = "prefix"
+review = false
+
+[[case]]
+query = "chr google"
+top = "Google Chrome"
+kind = "word_start"
+review = false
+
+[[case]]
+query = "studio code"
+top = "Visual Studio Code"
+kind = "word_start"
+review = false
+
+[[case]]
+query = "act mon"
+top = "Activity Monitor"
+kind = "word_start"
+review = false
+
+[[case]]
+query = "shop"
+top = "Adobe Photoshop"
+kind = "substring"
+review = false
+
+[[case]]
+query = "vscode"
+top = "Visual Studio Code"
+kind = "fuzzy"
+review = false
+
+[[case]]
+query = "tmach"
+top = "Time Machine"
+kind = "fuzzy"
+review = false
+
+[[case]]
+query = "chorme"
+top = "Google Chrome"
+kind = "typo"
+review = false
+
+[[case]]
+query = "slakc"
+top = "Slack"
+kind = "typo"
+review = false
+
+[[case]]
+query = "telegarm"
+top = "Telegram"
+kind = "typo"
+review = false
+
+[[case]]
+query = "slq"
+none = true
+kind = "no_typo"
+review = false
+
+[[case]]
+query = "zzqx"
+none = true
+kind = "none"
+review = false
+
+[[case]]
+query = "msedge"
+top = "Microsoft Edge"
+kind = "exact"
+review = false
+
+[[case]]
+query = "explorer"
+top = "File Explorer"
+kind = "exact"
+review = false
+
+[[case]]
+query = "notepad++"
+top = "Notepad++"
+kind = "literal"
+review = false
+
+[[case]]
+query = "fotograf"
+top = "Photos"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "muzik"
+top = "Music"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "MÜZİK"
+top = "Music"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "İNTELLİJ"
+top = "IntelliJ IDEA"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "anımsat"
+top = "Reminders"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "animsat"
+top = "Reminders"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "ayarlari"
+top = "System Settings"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "hesap"
+top = "Calculator"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "onizleme"
+top = "Preview"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "etkinlik"
+top = "Activity Monitor"
+kind = "turkish"
+review = false
+
+[[case]]
+query = "creme"
+top = "Crème Café"
+kind = "nfd"
+review = false
+
+[[case]]
+query = "crème"
+top = "Crème Café"
+kind = "nfd"
+review = false
+
+[[case]]
+query = "微信"
+top = "WeChat"
+kind = "unicode"
+review = false
+
+# Additions pending owner review.
+
+[[case]]
+query = "SAFARI"
+top = "Safari"
+kind = "exact"
+review = true
+
+[[case]]
+query = "  slack  "
+top = "Slack"
+kind = "exact"
+review = true
+
+[[case]]
+query = "disc"
+top = "Discord"
+kind = "prefix"
+review = true
+
+[[case]]
+query = "word"
+top = "Microsoft Word"
+kind = "whole_word"
+review = false
+
+[[case]]
+query = "qtp"
+top = "QuickTime Player"
+kind = "acronym"
+review = true
+
+[[case]]
+query = "disk ut"
+top = "Disk Utility"
+kind = "prefix"
+review = true
+
+[[case]]
+query = "util disk"
+top = "Disk Utility"
+kind = "word_start"
+review = true
+
+[[case]]
+query = "sozluk"
+top = "Dictionary"
+kind = "turkish"
+review = true
+
+[[case]]
+query = "kişiler"
+top = "Contacts"
+kind = "turkish"
+review = true
+
+[[case]]
+query = "kisiler"
+top = "Contacts"
+kind = "turkish"
+review = true
+
+[[case]]
+query = "görüntü"
+top = "Image Capture"
+kind = "turkish"
+review = true
+
+[[case]]
+query = "gorunt"
+top = "Image Capture"
+kind = "turkish"
+review = true
+
+[[case]]
+query = "davinci"
+top = "DaVinci Resolve"
+kind = "prefix"
+review = true
+
+[[case]]
+query = "resolve"
+top = "DaVinci Resolve"
+kind = "word_start"
+review = true
+
+[[case]]
+query = "pycharm"
+top = "PyCharm"
+kind = "exact"
+review = true
+
+[[case]]
+query = "charm"
+top = "Character Map"
+kind = "prefix"
+review = true
+
+[[case]]
+query = "lightrom"
+top = "Adobe Lightroom"
+kind = "fuzzy"
+review = true
+
+[[case]]
+query = "spotfy"
+top = "Spotify"
+kind = "fuzzy"
+review = true
+
+[[case]]
+query = "fierfox"
+top = "Firefox"
+kind = "typo"
+review = true
+
+[[case]]
+query = "7z"
+top = "7-Zip"
+kind = "acronym"
+review = true
+
+[[case]]
+query = "7-zip"
+top = "7-Zip"
+kind = "exact"
+review = true
+
+[[case]]
+query = "zip"
+top = "7-Zip"
+kind = "word_start"
+review = true
+
+[[case]]
+query = "!^bar"
+none = true
+kind = "literal"
+review = true
+
+[[case]]
+query = "regedit"
+top = "Registry Editor"
+kind = "exact"
+review = true
+
+[[case]]
+query = "remote desk"
+top = "Remote Desktop Connection"
+kind = "prefix"
+review = true
+
+[[case]]
+query = "gimp"
+top = "GIMP"
+kind = "exact"
+review = true
+
+[[case]]
+query = "wez"
+top = "WezTerm"
+kind = "prefix"
+review = true
+
+[[case]]
+query = "itrm"
+top = "iTerm"
+kind = "fuzzy"
+review = true
+
+[[case]]
+query = "ТЕЛЕГРАМ"
+none = true
+kind = "unicode"
+review = true
+

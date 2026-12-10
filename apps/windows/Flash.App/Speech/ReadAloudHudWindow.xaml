@@ -1,0 +1,55 @@
+<Window
+    x:Class="Flash.App.Speech.ReadAloudHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Read Aloud">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.read-aloud"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid
+            x:Name="TitleBarArea"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="StatusText"
+                AutomationProperties.AutomationId="flash.read-aloud.status"
+                Text="Reading"
+                TextTrimming="CharacterEllipsis"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="RateButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.read-aloud.rate"
+                AutomationProperties.Name="Cycle Speaking Speed"
+                Content="1x"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="PauseButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.read-aloud.pause"
+                AutomationProperties.Name="Pause or Resume Speech"
+                Content="Pause"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="StopButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="flash.read-aloud.stop"
+                AutomationProperties.Name="Stop Speech"
+                Content="Stop"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+    </launcher:PartGrid>
+</Window>

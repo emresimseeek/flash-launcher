@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"start","method":"start","params":{"api":"1.0","flash":"0.13.0","os":"macos","dataDir":"/Users/me/Library/Application Support/flash/plugins/data/kenny_gh-search","settings":{},"loadingMs":50}}

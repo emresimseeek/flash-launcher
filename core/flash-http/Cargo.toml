@@ -1,0 +1,32 @@
+[package]
+name = "flash-http"
+description = "Pure-Rust HTTPS client for Flash plugins and cloud calls: strict host/URL/address policy, own redirect loop, and size caps."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Test-only resolver override, connector, and loopback TLS helpers; banned from shipped trees.
+test-hooks = ["dep:ring", "dep:rustls"]
+
+[dependencies]
+flash-plugin-protocol.workspace = true
+http.workspace = true
+ring = { workspace = true, optional = true }
+thiserror.workspace = true
+ureq.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+
+[dev-dependencies]
+criterion.workspace = true
+ring.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[[bench]]
+name = "http_policy"
+harness = false
+
+[lints]
+workspace = true

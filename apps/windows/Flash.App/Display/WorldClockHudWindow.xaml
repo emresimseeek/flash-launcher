@@ -1,0 +1,120 @@
+<Window
+    x:Class="Flash.App.Display.WorldClockHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="World Clock Strip">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.world-clock"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="PresetBadgeText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.world-clock.preset-label"
+                Text="Global Remote"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <TextBlock
+                x:Name="OverlapBadgeText"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.world-clock.overlap"
+                Text=""
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashAccentTextBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="FormatButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.world-clock.format"
+                AutomationProperties.Name="Toggle 12h or 24h Clock"
+                Content="24h"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="PresetButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="flash.world-clock.preset"
+                AutomationProperties.Name="Cycle Team Timezone Preset"
+                Content="Preset"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CopyButton"
+                Grid.Column="4"
+                AutomationProperties.AutomationId="flash.world-clock.copy"
+                AutomationProperties.Name="Copy Team Times"
+                Content="Copy Times"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="5"
+                AutomationProperties.AutomationId="flash.world-clock.hide"
+                AutomationProperties.Name="Hide World Clock Strip"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Grid
+            x:Name="CitiesGrid"
+            Grid.Row="1" />
+
+        <Grid
+            x:Name="ScrubBar"
+            Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="ScrubOffsetText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.world-clock.offset"
+                Text="Now"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <Slider
+                x:Name="ScrubSlider"
+                Grid.Column="1"
+                Minimum="-720"
+                Maximum="720"
+                StepFrequency="15"
+                AutomationProperties.Name="Meeting Time Scrubber" />
+            <Button
+                x:Name="NowButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.world-clock.now"
+                AutomationProperties.Name="Reset Scrubber to Now"
+                Content="Now"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+    </launcher:PartGrid>
+</Window>

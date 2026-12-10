@@ -1,0 +1,162 @@
+[
+  {
+    "name": "single_part_short_page_down_clamps",
+    "parts": [3],
+    "visible_rows": 8,
+    "selection": 0,
+    "key": "page_down",
+    "expect": 2
+  },
+  {
+    "name": "single_part_short_page_up_clamps",
+    "parts": [3],
+    "visible_rows": 8,
+    "selection": 2,
+    "key": "page_up",
+    "expect": 0
+  },
+  {
+    "name": "single_part_page_down_at_end_stays",
+    "parts": [3],
+    "visible_rows": 8,
+    "selection": 2,
+    "key": "page_down",
+    "expect": 2
+  },
+  {
+    "name": "single_part_page_up_at_top_stays",
+    "parts": [3],
+    "visible_rows": 8,
+    "selection": 0,
+    "key": "page_up",
+    "expect": 0
+  },
+  {
+    "name": "single_part_section_down_moves_to_last",
+    "parts": [3],
+    "visible_rows": 8,
+    "selection": 0,
+    "key": "section_down",
+    "expect": 2
+  },
+  {
+    "name": "single_part_section_up_from_middle_moves_to_start",
+    "parts": [3],
+    "visible_rows": 8,
+    "selection": 2,
+    "key": "section_up",
+    "expect": 0
+  },
+  {
+    "name": "single_part_section_up_at_zero_stays",
+    "parts": [3],
+    "visible_rows": 8,
+    "selection": 0,
+    "key": "section_up",
+    "expect": 0
+  },
+  {
+    "name": "page_down_ends_exactly_on_last_row",
+    "parts": [9],
+    "visible_rows": 8,
+    "selection": 0,
+    "key": "page_down",
+    "expect": 8
+  },
+  {
+    "name": "page_up_from_last_lands_on_zero",
+    "parts": [9],
+    "visible_rows": 8,
+    "selection": 8,
+    "key": "page_up",
+    "expect": 0
+  },
+  {
+    "name": "multi_page_steps_by_visible_rows",
+    "parts": [12, 8, 4],
+    "visible_rows": 8,
+    "selection": 2,
+    "key": "page_down",
+    "expect": 10
+  },
+  {
+    "name": "multi_page_up_steps_by_visible_rows",
+    "parts": [12, 8, 4],
+    "visible_rows": 8,
+    "selection": 15,
+    "key": "page_up",
+    "expect": 7
+  },
+  {
+    "name": "three_parts_empty_middle_section_down_skips_empty",
+    "parts": [4, 0, 3],
+    "visible_rows": 8,
+    "selection": 1,
+    "key": "section_down",
+    "expect": 4
+  },
+  {
+    "name": "three_parts_empty_middle_section_down_in_last_moves_to_end",
+    "parts": [4, 0, 3],
+    "visible_rows": 8,
+    "selection": 4,
+    "key": "section_down",
+    "expect": 6
+  },
+  {
+    "name": "three_parts_empty_middle_section_up_from_inside_part_goes_to_part_start",
+    "parts": [4, 0, 3],
+    "visible_rows": 8,
+    "selection": 6,
+    "key": "section_up",
+    "expect": 4
+  },
+  {
+    "name": "three_parts_empty_middle_section_up_from_part_start_skips_empty",
+    "parts": [4, 0, 3],
+    "visible_rows": 8,
+    "selection": 4,
+    "key": "section_up",
+    "expect": 0
+  },
+  {
+    "name": "three_parts_section_down_steps_through_all",
+    "parts": [3, 5, 2],
+    "visible_rows": 8,
+    "selection": 0,
+    "key": "section_down",
+    "expect": 3
+  },
+  {
+    "name": "three_parts_section_down_second_to_third",
+    "parts": [3, 5, 2],
+    "visible_rows": 8,
+    "selection": 5,
+    "key": "section_down",
+    "expect": 8
+  },
+  {
+    "name": "three_parts_section_up_from_second_start_goes_to_first",
+    "parts": [3, 5, 2],
+    "visible_rows": 8,
+    "selection": 3,
+    "key": "section_up",
+    "expect": 0
+  },
+  {
+    "name": "leading_empty_parts_ignored",
+    "parts": [0, 3, 2],
+    "visible_rows": 8,
+    "selection": 0,
+    "key": "section_down",
+    "expect": 3
+  },
+  {
+    "name": "trailing_empty_parts_ignored",
+    "parts": [3, 2, 0],
+    "visible_rows": 8,
+    "selection": 3,
+    "key": "section_down",
+    "expect": 4
+  }
+]

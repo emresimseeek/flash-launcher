@@ -1,0 +1,28 @@
+{"format": 1, "area": "keys", "scenarios": [
+  {"name": "keys.query_history", "review": true,
+   "doc": "Activating root search results records trimmed queries newest-first and deduplicated, skips home and scope picks, respects core.learning, and clears on ranking_clear.",
+   "steps": [
+    {"op": "start", "tertiary_key": true, "clip_actions": true},
+    {"op": "apps_sync", "apps": [
+      {"stable_id": "com.example.Safari", "name": "Safari", "launch": "/Applications/Safari.app"},
+      {"stable_id": "com.example.Notes", "name": "Notes", "launch": "/Applications/Notes.app"}
+    ]},
+    {"op": "query_history", "expect": {"texts": []}},
+    {"op": "search", "text": "  Saf  ", "blocks": 1, "expect": {"top": "Safari"}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_app"}}},
+    {"op": "search", "text": "Not", "blocks": 1, "expect": {"top": "Notes"}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_app"}}},
+    {"op": "search", "text": "Saf", "blocks": 1, "expect": {"top": "Safari"}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_app"}}},
+    {"op": "query_history", "expect": {"texts": ["Saf", "Not"]}},
+    {"op": "home"},
+    {"op": "activate", "row": 0},
+    {"op": "query_history", "expect": {"texts": ["Saf", "Not"]}},
+    {"op": "setting_set", "key": "core.learning", "value": "false"},
+    {"op": "search", "text": "Notes", "blocks": 1, "expect": {"top": "Notes"}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_app"}}},
+    {"op": "query_history", "expect": {"texts": ["Saf", "Not"]}},
+    {"op": "ranking_clear"},
+    {"op": "query_history", "expect": {"texts": []}}
+   ]}
+]}

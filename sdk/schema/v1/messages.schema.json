@@ -1,0 +1,5178 @@
+{
+  "$defs": {
+    "Action": {
+      "description": "What a row's action does, tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "Opens an http, https or mailto URL of at most 8 KiB.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "openUrl",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "target": {
+              "$ref": "#/$defs/OpenUrlTarget",
+              "description": "Where the URL opens (`\"browser\"` by default, or `\"panel\"` for Flash's web panel)."
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            },
+            "url": {
+              "description": "The URL.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Opens an absolute path of at most 4096 bytes.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "openFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path.",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Shows a path in Finder or File Explorer (absolute for local plugins, relative files path\nfor box plugins).",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "revealFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path.",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Copies an image file (PNG, GIF or JPEG) to the clipboard.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "copyImage",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path (absolute for local plugins, relative files path for box plugins).",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Copies a file reference to the clipboard.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "copyFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path (absolute for local plugins, relative files path for box plugins).",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Copies at most 256 KiB of text.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "copyText",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "description": "The text.",
+              "type": "string"
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Pastes at most 256 KiB of text into the front app.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "pasteText",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "description": "The text.",
+              "type": "string"
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Replaces the search text in the plugin's scope (at most 1024 bytes) and searches it.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "setQuery",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "description": "The text.",
+              "type": "string"
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Asks the plugin to perform it (`action`); the panel stays.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "data": {
+              "description": "Any JSON of at most 4 KiB serialized, sent back in `action`."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "1-128 bytes, sent back in `action`.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "run",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Opens Flash's Settings window at this plugin's own page.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "openSettings",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Pushes a page onto the plugin's page stack; the panel stays open.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "push",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            },
+            "view": {
+              "$ref": "#/$defs/Page",
+              "description": "The page to push."
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "view"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Opens the system save dialog for a file and marks the saved copy as downloaded.",
+          "properties": {
+            "confirm": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ActionConfirm"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional confirmation dialog shown before performing the action."
+            },
+            "destructive": {
+              "description": "Marks the action as one that destroys something.",
+              "type": "boolean"
+            },
+            "icon": {
+              "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "saveFile",
+              "type": "string"
+            },
+            "name": {
+              "description": "Suggested file name (1-255 bytes, no path separators, control chars, or leading dot).",
+              "type": "string"
+            },
+            "path": {
+              "description": "Source file reference (files path, or absolute path for a local plugin).",
+              "type": "string"
+            },
+            "section": {
+              "description": "Optional section heading in the Actions panel (at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shortcut": {
+              "description": "Optional custom shortcut string, e.g. `\"cmd+shift+c\"` or `\"ctrl+alt+1\"` (core strips reserved keys).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Cut at 4 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "path",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ActionConfirm": {
+      "description": "Confirmation prompt shown before executing a destructive or sensitive action.",
+      "properties": {
+        "message": {
+          "description": "Optional explanatory body (at most 256 bytes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "primary": {
+          "description": "Optional confirm button label (at most 64 bytes; defaults to action title).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Confirmation heading (1-128 bytes).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "ActionId": {
+      "pattern": "^a[1-9][0-9]*$",
+      "type": "string"
+    },
+    "ActionOrigin": {
+      "description": "Where an `action` request originated.",
+      "oneOf": [
+        {
+          "const": "scope",
+          "description": "A row or pushed page in the launcher scope (default when omitted).",
+          "type": "string"
+        },
+        {
+          "const": "menu",
+          "description": "An item in the plugin's menu-bar or tray menu.",
+          "type": "string"
+        }
+      ]
+    },
+    "ActionParams": {
+      "description": "`action`'s params: which row, page, or menu item's `run` action to perform.",
+      "properties": {
+        "action": {
+          "description": "The `run` action's id.",
+          "type": "string"
+        },
+        "command": {
+          "description": "Optional command id when triggered inside a declared command scope.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {
+          "description": "The `run` action's data, when it had any."
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActionOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the action came from (`\"scope\"` when omitted, or `\"menu\"`)."
+        },
+        "row": {
+          "description": "The row's id (empty for a page's or menu item's action).",
+          "type": "string"
+        },
+        "view": {
+          "description": "The page's id when triggered from a pushed page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "ActionResponse": {
+      "description": "A response to an action.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ActionId",
+          "description": "The action id, echoed."
+        },
+        "jsonrpc": {
+          "$ref": "#/$defs/JsonRpc",
+          "description": "`\"2.0\"`."
+        },
+        "result": {
+          "$ref": "#/$defs/ActionResult",
+          "description": "What Flash does next."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "ActionResult": {
+      "description": "The result of an action.",
+      "properties": {
+        "hud": {
+          "description": "Optional brief floating HUD text shown even if the panel hides.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "Optional single-line status message shown after `then` is performed (at most 512 bytes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refresh": {
+          "description": "Asks Flash to query the plugin's current text again.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "then": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FollowUp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Performed only while the plugin's scope is shown."
+        }
+      },
+      "type": "object"
+    },
+    "AttachmentEntry": {
+      "description": "One attachment listed on a reading page.",
+      "properties": {
+        "name": {
+          "description": "Display file name (1-255 bytes, no path separators or control characters).",
+          "type": "string"
+        },
+        "path": {
+          "description": "File reference in the plugin's files folder (or absolute path for a local plugin).",
+          "type": "string"
+        },
+        "sizeBytes": {
+          "description": "Optional byte size for display.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "BackdropToken": {
+      "description": "Semantic backdrop token for a plugin block.",
+      "oneOf": [
+        {
+          "const": "default",
+          "description": "Standard launcher surface (default).",
+          "type": "string"
+        },
+        {
+          "const": "clear-day",
+          "description": "Clear daytime sky gradient tint.",
+          "type": "string"
+        },
+        {
+          "const": "clear-night",
+          "description": "Clear nighttime deep indigo tint.",
+          "type": "string"
+        },
+        {
+          "const": "cloudy",
+          "description": "Overcast slate tint.",
+          "type": "string"
+        },
+        {
+          "const": "rain",
+          "description": "Rainy blue-slate tint.",
+          "type": "string"
+        },
+        {
+          "const": "snow",
+          "description": "Cold icy snow tint.",
+          "type": "string"
+        },
+        {
+          "const": "storm",
+          "description": "Storm dark violet-slate tint.",
+          "type": "string"
+        },
+        {
+          "const": "studio",
+          "description": "Neutral high-contrast studio canvas tint.",
+          "type": "string"
+        },
+        {
+          "const": "accent",
+          "description": "Subtle brand accent tint.",
+          "type": "string"
+        }
+      ]
+    },
+    "BadgeTone": {
+      "description": "Semantic colour tone for a row badge pill (mapped to design tokens).",
+      "oneOf": [
+        {
+          "const": "neutral",
+          "description": "Neutral muted pill (default).",
+          "type": "string"
+        },
+        {
+          "const": "accent",
+          "description": "Primary brand accent pill.",
+          "type": "string"
+        },
+        {
+          "const": "success",
+          "description": "Positive / active / passing pill.",
+          "type": "string"
+        },
+        {
+          "const": "warning",
+          "description": "Caution / pending pill.",
+          "type": "string"
+        },
+        {
+          "const": "danger",
+          "description": "Destructive / error / alert pill.",
+          "type": "string"
+        },
+        {
+          "const": "purple",
+          "description": "Purple category pill.",
+          "type": "string"
+        },
+        {
+          "const": "orange",
+          "description": "Orange category pill.",
+          "type": "string"
+        }
+      ]
+    },
+    "BlockProgress": {
+      "description": "Block-level live progress bar.",
+      "properties": {
+        "label": {
+          "description": "Optional short status label (at most 64 bytes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permille": {
+          "description": "Completion in permille (`0..=1000`).",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tone": {
+          "$ref": "#/$defs/BadgeTone",
+          "default": "neutral",
+          "description": "Semantic colour tone."
+        }
+      },
+      "required": [
+        "permille"
+      ],
+      "type": "object"
+    },
+    "CancelParams": {
+      "description": "`cancel`'s params.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RequestId",
+          "description": "The request to give up; it still gets its one response."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "CapCancelParams": {
+      "description": "Params of a plugin-to-Flash `cancel` notification for an in-flight capability request.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CapId",
+          "description": "The capability request id to cancel."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "CapId": {
+      "pattern": "^c[1-9][0-9]*$",
+      "type": "string"
+    },
+    "CommandRunParams": {
+      "description": "`command` JSON-RPC request params sent from Flash to a plugin for `noView` / scheduled runs.",
+      "properties": {
+        "args": {
+          "description": "Positional inline argument values (at most 3).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "description": "Target command id from `manifest.commands`.",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/CommandTrigger",
+          "default": "user",
+          "description": "Invocation trigger (`\"user\"`, `\"interval\"`, or `\"launch\"`)."
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    "CommandTrigger": {
+      "description": "Why a `command` RPC request was triggered on a `noView` / scheduled command.",
+      "oneOf": [
+        {
+          "const": "user",
+          "description": "Activated directly by the user in the launcher or via hotkey/deeplink.",
+          "type": "string"
+        },
+        {
+          "const": "interval",
+          "description": "Fired by the command's periodic background `intervalMinutes` schedule.",
+          "type": "string"
+        },
+        {
+          "const": "launch",
+          "description": "Invoked via `ctx.launchCommand`.",
+          "type": "string"
+        }
+      ]
+    },
+    "EmptyParams": {
+      "description": "Params with no members, `{}`.",
+      "type": "object"
+    },
+    "EmptyView": {
+      "description": "Rich empty state shown when a query or list page returns zero rows.",
+      "properties": {
+        "description": {
+          "description": "Optional supporting explanation (at most 256 bytes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "description": "Optional semantic token icon name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Heading shown in the empty state (1-128 bytes).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "EnvInfo": {
+      "description": "Live host environment snapshot delivered in `start.env` and `envChanged` notifications.\nRequires no manifest permission.",
+      "properties": {
+        "hourCycle": {
+          "description": "Active clock hour cycle (`\"12h\"` or `\"24h\"`).",
+          "type": "string"
+        },
+        "locale": {
+          "description": "Active BCP-47 locale tag (for example `\"en-US\"` or `\"tr-TR\"`).",
+          "type": "string"
+        },
+        "theme": {
+          "description": "Active UI theme (`\"dark\"` or `\"light\"`).",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "Active IANA timezone identifier (for example `\"Europe/Istanbul\"` or `\"UTC\"`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "theme",
+        "locale",
+        "timezone",
+        "hourCycle"
+      ],
+      "type": "object"
+    },
+    "ErrorObject": {
+      "description": "The `error` member of an error response.",
+      "properties": {
+        "code": {
+          "description": "One of [`error_code`]'s values.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "data": {
+          "description": "Anything more; ignored by Flash."
+        },
+        "message": {
+          "description": "Kept only in the plugin's own log, cut at 4 KiB.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "ErrorResponse": {
+      "description": "An error response to any request.",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ErrorObject",
+          "description": "What went wrong."
+        },
+        "id": {
+          "$ref": "#/$defs/RequestId",
+          "description": "The request's id, echoed."
+        },
+        "jsonrpc": {
+          "$ref": "#/$defs/JsonRpc",
+          "description": "`\"2.0\"`."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "type": "object"
+    },
+    "Field": {
+      "description": "One field of a form page, tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "Single-line text input.",
+          "properties": {
+            "default": {
+              "description": "Default text value.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Unique field id (`[A-Za-z0-9_.-]`, 1-64 bytes).",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text under the field (at most 512 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "text",
+              "type": "string"
+            },
+            "maxChars": {
+              "description": "Maximum characters (1-1024, default 256).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "placeholder": {
+              "description": "Placeholder text (at most 128 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "default": false,
+              "description": "Whether a non-empty value is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label (1-128 bytes).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Multi-line text input.",
+          "properties": {
+            "default": {
+              "description": "Default text value.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "textArea",
+              "type": "string"
+            },
+            "maxChars": {
+              "description": "Maximum characters (1-100000, default 10000).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "placeholder": {
+              "description": "Placeholder text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "default": false,
+              "description": "Whether a non-empty value is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Finite numeric input.",
+          "properties": {
+            "default": {
+              "description": "Default finite number.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "number",
+              "type": "string"
+            },
+            "placeholder": {
+              "description": "Placeholder text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "default": false,
+              "description": "Whether a number is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Boolean toggle switch.",
+          "properties": {
+            "default": {
+              "default": false,
+              "description": "Default boolean value (default `false`).",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "toggle",
+              "type": "string"
+            },
+            "label": {
+              "description": "Optional inline label next to the checkbox/switch (at most 128 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Single-choice selector.",
+          "properties": {
+            "choices": {
+              "description": "Available options (1-256).",
+              "items": {
+                "$ref": "#/$defs/FieldChoice"
+              },
+              "type": "array"
+            },
+            "default": {
+              "description": "Default selected choice value.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "choice",
+              "type": "string"
+            },
+            "required": {
+              "default": false,
+              "description": "Whether a choice is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "choices"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Multi-choice tag selector.",
+          "properties": {
+            "choices": {
+              "description": "Available options (1-256).",
+              "items": {
+                "$ref": "#/$defs/FieldChoice"
+              },
+              "type": "array"
+            },
+            "default": {
+              "description": "Default selected values.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "tags",
+              "type": "string"
+            },
+            "required": {
+              "default": false,
+              "description": "Whether at least one tag is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "choices"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Date or date-time picker.",
+          "properties": {
+            "default": {
+              "description": "Default `\"YYYY-MM-DD\"` or RFC 3339 instant.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "date",
+              "type": "string"
+            },
+            "required": {
+              "default": false,
+              "description": "Whether a date is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            },
+            "withTime": {
+              "default": false,
+              "description": "Include time of day (default `false`).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Email recipients token field.",
+          "properties": {
+            "default": {
+              "description": "Default recipients.",
+              "items": {
+                "$ref": "#/$defs/Recipient"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "recipients",
+              "type": "string"
+            },
+            "maxCount": {
+              "description": "Maximum recipients (1-100, default 50).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "required": {
+              "default": false,
+              "description": "Whether at least one recipient is required.",
+              "type": "boolean"
+            },
+            "suggest": {
+              "default": false,
+              "description": "Whether the plugin answers `suggest` requests for this field.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "User-picked file attachments strip.",
+          "properties": {
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "attachments",
+              "type": "string"
+            },
+            "maxBytes": {
+              "description": "Maximum bytes per file / submit (1 to 25 MiB, default 25 MiB).",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "maxCount": {
+              "description": "Maximum number of attachments (1-10, default 10).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "required": {
+              "default": false,
+              "description": "Whether at least one file is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Plain explanatory text block (no submitted value).",
+          "properties": {
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "description",
+              "type": "string"
+            },
+            "text": {
+              "description": "Plain text (1-4096 bytes).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Masked secret input (never logged or saved in form drafts).",
+          "properties": {
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "password",
+              "type": "string"
+            },
+            "maxChars": {
+              "description": "Optional maximum characters (1-1024).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "placeholder": {
+              "description": "Optional placeholder.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "required": {
+              "default": false,
+              "description": "Whether a non-empty value is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "File or directory picker field (read-only `att:N` handles for Box plugins).",
+          "properties": {
+            "allowMultiple": {
+              "default": false,
+              "description": "Allow selecting multiple items (up to 10).",
+              "type": "boolean"
+            },
+            "canChooseDirectories": {
+              "default": false,
+              "description": "Allow choosing directories (local plugins only).",
+              "type": "boolean"
+            },
+            "canChooseFiles": {
+              "default": true,
+              "description": "Allow choosing files (default `true`).",
+              "type": "boolean"
+            },
+            "extensions": {
+              "description": "Optional allowed file extensions (without leading dot, at most 16).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "id": {
+              "description": "Unique field id.",
+              "type": "string"
+            },
+            "info": {
+              "description": "Optional help text.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "filePicker",
+              "type": "string"
+            },
+            "required": {
+              "default": false,
+              "description": "Whether at least one selection is required.",
+              "type": "boolean"
+            },
+            "title": {
+              "description": "Field label.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FieldChoice": {
+      "description": "One choice in a `choice` or `tags` form field.",
+      "properties": {
+        "title": {
+          "description": "Display label (1-128 bytes).",
+          "type": "string"
+        },
+        "value": {
+          "description": "Wire value (1-128 bytes, unique within the field).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "title"
+      ],
+      "type": "object"
+    },
+    "FilterOption": {
+      "description": "One selectable option inside a list header filter dropdown.",
+      "properties": {
+        "title": {
+          "description": "Visible label shown in the dropdown (1-128 bytes).",
+          "type": "string"
+        },
+        "value": {
+          "description": "Wire value echoed back in `query.filter` (1-128 bytes).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "title"
+      ],
+      "type": "object"
+    },
+    "FilterStyle": {
+      "description": "Visual presentation style for a list header filter.",
+      "oneOf": [
+        {
+          "const": "dropdown",
+          "description": "Standard popup/dropdown selector (default).",
+          "type": "string"
+        },
+        {
+          "const": "tabs",
+          "description": "Segmented tab strip (`LAYOUT_FLAG_FILTER_TABS`).",
+          "type": "string"
+        }
+      ]
+    },
+    "FlashNotification": {
+      "description": "The notifications Flash sends; never answered.",
+      "oneOf": [
+        {
+          "description": "Give up a request; its response still follows.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "cancel",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/CancelParams",
+              "description": "Which request."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The settings changed; sent when the plugin declared `handlesSettingsChanged: true`.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "settingsChanged",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/SettingsParams",
+              "description": "The new values."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Host environment (`theme`, `locale`, `timezone`, `hourCycle`) changed while running.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "envChanged",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/EnvInfo",
+              "description": "Updated environment snapshot."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Exit now; stdin closes right after.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "shutdown",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/EmptyParams",
+              "description": "`{}`."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Deliver or clear invoke-time selection/clipboard input.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "input",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/InputParams",
+              "description": "`{ source, text, editable? }` to set, `{}` to clear."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FollowUp": {
+      "oneOf": [
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "openUrl",
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/$defs/OpenUrlTarget",
+              "description": "Where the URL opens (`\"browser\"` by default, or `\"panel\"` for Flash's web panel)."
+            },
+            "url": {
+              "description": "The URL.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "openFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "revealFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "copyImage",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "copyFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "The path.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "copyText",
+              "type": "string"
+            },
+            "text": {
+              "description": "The text.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "pasteText",
+              "type": "string"
+            },
+            "text": {
+              "description": "The text.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "As the action of the same kind.",
+          "properties": {
+            "kind": {
+              "const": "setQuery",
+              "type": "string"
+            },
+            "text": {
+              "description": "The text.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Opens Flash's Settings window at this plugin's own page.",
+          "properties": {
+            "kind": {
+              "const": "openSettings",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Pushes a page onto the plugin's page stack.",
+          "properties": {
+            "kind": {
+              "const": "push",
+              "type": "string"
+            },
+            "view": {
+              "$ref": "#/$defs/Page",
+              "description": "The page to push."
+            }
+          },
+          "required": [
+            "kind",
+            "view"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Replaces the top page on the stack, or pushes when the stack is empty.",
+          "properties": {
+            "kind": {
+              "const": "replace",
+              "type": "string"
+            },
+            "view": {
+              "$ref": "#/$defs/Page",
+              "description": "The replacement page."
+            }
+          },
+          "required": [
+            "kind",
+            "view"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Closes the top page on the stack.",
+          "properties": {
+            "kind": {
+              "const": "pop",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Closes every page on the stack, returning to the scope's own rows.",
+          "properties": {
+            "kind": {
+              "const": "popToRoot",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Hides the launcher panel.",
+          "properties": {
+            "kind": {
+              "const": "close",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "GaugeScale": {
+      "description": "Scale curve for a [`RowVisual::Gauge`].",
+      "oneOf": [
+        {
+          "const": "linear",
+          "description": "Linear `0..=max` mapping.",
+          "type": "string"
+        },
+        {
+          "const": "speedMbps",
+          "description": "Piecewise-linear Mbps speedometer ticks (`0, 5, 10, 50, 100, 250, 500, 750, 1000`).",
+          "type": "string"
+        }
+      ]
+    },
+    "GridAspect": {
+      "description": "Aspect ratio of a grid cell.",
+      "oneOf": [
+        {
+          "const": "1",
+          "description": "Square (1:1).",
+          "type": "string"
+        },
+        {
+          "const": "3/2",
+          "description": "Landscape 3:2.",
+          "type": "string"
+        },
+        {
+          "const": "2/3",
+          "description": "Portrait 2:3.",
+          "type": "string"
+        },
+        {
+          "const": "4/3",
+          "description": "Landscape 4:3.",
+          "type": "string"
+        },
+        {
+          "const": "3/4",
+          "description": "Portrait 3:4.",
+          "type": "string"
+        },
+        {
+          "const": "16/9",
+          "description": "Widescreen 16:9.",
+          "type": "string"
+        },
+        {
+          "const": "9/16",
+          "description": "Vertical 9:16.",
+          "type": "string"
+        }
+      ]
+    },
+    "GridCellStyle": {
+      "description": "How a plugin scope or list page draws its grid cells.",
+      "oneOf": [
+        {
+          "const": "image",
+          "description": "Image cells (default; uses `Row.image`).",
+          "type": "string"
+        },
+        {
+          "const": "swatch",
+          "description": "Color swatch tiles (uses canonical `#RRGGBB` from `Row.color`).",
+          "type": "string"
+        },
+        {
+          "const": "glyph",
+          "description": "Large typography glyph tiles (uses `Row.glyph`).",
+          "type": "string"
+        }
+      ]
+    },
+    "GridFit": {
+      "description": "How an image fits inside a grid cell.",
+      "oneOf": [
+        {
+          "const": "contain",
+          "description": "Fit the whole image inside the cell without cropping.",
+          "type": "string"
+        },
+        {
+          "const": "fill",
+          "description": "Fill the cell, cropping edges if needed.",
+          "type": "string"
+        }
+      ]
+    },
+    "HeaderEntry": {
+      "description": "One header entry at the top of a reading page (From, To, Date, Subject).",
+      "properties": {
+        "label": {
+          "description": "Header label (1-64 bytes).",
+          "type": "string"
+        },
+        "text": {
+          "description": "Header value (at most 1 KiB).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "text"
+      ],
+      "type": "object"
+    },
+    "HudParams": {
+      "description": "`hud` notification params: brief floating HUD shown even after the launcher hides.",
+      "properties": {
+        "icon": {
+          "description": "Optional semantic token icon name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Short confirmation text (1-128 bytes).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "InputParams": {
+      "description": "`input` notification params: `{ source, text, editable? }` to set, or `{}` to clear.",
+      "properties": {
+        "editable": {
+          "description": "Set to `Some(false)` only when the app knows the source cannot take a paste.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InputSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Source of the text; absent on clear."
+        },
+        "text": {
+          "description": "UTF-8 text up to 256 KiB; absent on clear.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "InputSource": {
+      "description": "Where invoke-time input text came from.",
+      "oneOf": [
+        {
+          "const": "selection",
+          "description": "Selected text in the frontmost application.",
+          "type": "string"
+        },
+        {
+          "const": "clipboard",
+          "description": "Newest text entry in Flash's clipboard history.",
+          "type": "string"
+        }
+      ]
+    },
+    "JsonRpc": {
+      "description": "The `jsonrpc` member: always `\"2.0\"`.",
+      "oneOf": [
+        {
+          "const": "2.0",
+          "description": "JSON-RPC 2.0.",
+          "type": "string"
+        }
+      ]
+    },
+    "Layout": {
+      "description": "How a plugin scope or list page draws its rows.",
+      "oneOf": [
+        {
+          "description": "Standard vertical list (with optional split-view detail pane).",
+          "properties": {
+            "kind": {
+              "const": "list",
+              "type": "string"
+            },
+            "splitView": {
+              "description": "When true, renders the selected row's `detail` markdown/metadata in a right split pane.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Multi-column image, color swatch, or glyph grid.",
+          "properties": {
+            "aspect": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GridAspect"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cell aspect ratio (default `\"1\"`)."
+            },
+            "cellStyle": {
+              "$ref": "#/$defs/GridCellStyle",
+              "description": "Cell presentation mode (`\"image\"`, `\"swatch\"`, or `\"glyph\"`)."
+            },
+            "columns": {
+              "description": "Number of columns (1-12; default 5).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "fit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GridFit"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Image fit mode (default `\"contain\"`)."
+            },
+            "kind": {
+              "const": "grid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Day-grouped agenda list.",
+          "properties": {
+            "days": {
+              "description": "Number of days from `from` (1-14; default 7).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "from": {
+              "description": "Optional starting date `\"YYYY-MM-DD\"` to include empty days.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "agenda",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "KPI metric dashboard with optional hero card and equal-width metric cards.",
+          "properties": {
+            "columns": {
+              "description": "Number of equal-width card columns (2-6; default 3).",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "dashboard",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ListFilter": {
+      "description": "Dropdown or segmented-tab filter configuration shown in the plugin search header.",
+      "properties": {
+        "options": {
+          "description": "Selectable options (1-64).",
+          "items": {
+            "$ref": "#/$defs/FilterOption"
+          },
+          "type": "array"
+        },
+        "placeholder": {
+          "description": "Optional placeholder or accessibility label (at most 64 bytes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selected": {
+          "description": "Currently selected option `value`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/FilterStyle",
+          "description": "Presentation style (`\"dropdown\"` or `\"tabs\"`)."
+        }
+      },
+      "required": [
+        "options"
+      ],
+      "type": "object"
+    },
+    "LoadingParams": {
+      "description": "`loading`'s params.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RequestId",
+          "description": "A query (`u64`) or menu-bar (`\"m<n>\"`) request in flight; its wait grows to the loading cap."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "LogLevel": {
+      "description": "A `log` message's level.",
+      "oneOf": [
+        {
+          "const": "debug",
+          "description": "Debug.",
+          "type": "string"
+        },
+        {
+          "const": "info",
+          "description": "Info.",
+          "type": "string"
+        },
+        {
+          "const": "warn",
+          "description": "Warning.",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "Error.",
+          "type": "string"
+        }
+      ]
+    },
+    "LogParams": {
+      "description": "`log`'s params.",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/LogLevel",
+          "description": "How serious."
+        },
+        "message": {
+          "description": "The text, kept only in the plugin's own log in developer mode.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "message"
+      ],
+      "type": "object"
+    },
+    "MenuAction": {
+      "description": "Action attached to a menu item. `pasteText` is intentionally absent because a menu has no\nchosen target application.",
+      "oneOf": [
+        {
+          "description": "Open an `http:`, `https:` or `mailto:` URL.",
+          "properties": {
+            "kind": {
+              "const": "openUrl",
+              "type": "string"
+            },
+            "url": {
+              "description": "Destination URL.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Open a local file (refused for sandboxed box plugins).",
+          "properties": {
+            "kind": {
+              "const": "openFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute file path.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Reveal a file in the OS file manager.",
+          "properties": {
+            "kind": {
+              "const": "revealFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path (local) or relative files-dir path (box).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Copy plain text to the clipboard.",
+          "properties": {
+            "kind": {
+              "const": "copyText",
+              "type": "string"
+            },
+            "text": {
+              "description": "UTF-8 text up to 256 KiB.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Copy an image file to the clipboard.",
+          "properties": {
+            "kind": {
+              "const": "copyImage",
+              "type": "string"
+            },
+            "path": {
+              "description": "Image path (absolute for local, relative for box).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Copy a file reference to the clipboard.",
+          "properties": {
+            "kind": {
+              "const": "copyFile",
+              "type": "string"
+            },
+            "path": {
+              "description": "File path (absolute for local, relative for box).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Open the plugin's scope with the given search text.",
+          "properties": {
+            "kind": {
+              "const": "setQuery",
+              "type": "string"
+            },
+            "text": {
+              "description": "Search text up to 1024 bytes.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Call the plugin's `menuAction` handler.",
+          "properties": {
+            "data": {
+              "description": "Optional JSON payload up to 4 KiB serialized."
+            },
+            "id": {
+              "description": "Action identifier, 1-128 bytes.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "run",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MenuBarParams": {
+      "description": "`menuBar`'s params.",
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/MenuReason",
+          "description": "Why Flash asked for a fresh menu."
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "MenuBarResponse": {
+      "description": "A response to a `menuBar` request.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MenuId",
+          "description": "The menu request id, echoed."
+        },
+        "jsonrpc": {
+          "$ref": "#/$defs/JsonRpc",
+          "description": "`\"2.0\"`."
+        },
+        "result": {
+          "$ref": "#/$defs/MenuBarResult",
+          "description": "The menu bar status and items."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "MenuBarResult": {
+      "description": "Raw `menuBar` reply on the wire.",
+      "properties": {
+        "hidden": {
+          "description": "When true, hides the status item until the next non-hidden reply.",
+          "type": "boolean"
+        },
+        "items": {
+          "description": "Top-level menu items.",
+          "items": {
+            "$ref": "#/$defs/MenuItem"
+          },
+          "type": "array"
+        },
+        "title": {
+          "description": "Short status text beside the menu-bar icon, cut to 64 bytes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tooltip": {
+          "description": "Hover tooltip (and tray label on Windows), cut to 256 bytes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MenuId": {
+      "pattern": "^m[1-9][0-9]*$",
+      "type": "string"
+    },
+    "MenuItem": {
+      "description": "One raw menu item on the wire.",
+      "oneOf": [
+        {
+          "description": "A clickable (or disabled when `action` is absent) menu item.",
+          "properties": {
+            "action": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MenuAction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Action performed on click; absent renders the item disabled."
+            },
+            "checked": {
+              "description": "Displays a checkmark when true.",
+              "type": "boolean"
+            },
+            "disabled": {
+              "description": "Disables the item when true.",
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "item",
+              "type": "string"
+            },
+            "subtitle": {
+              "description": "Optional subtitle, cut to 256 bytes.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Item title, cut to 256 bytes.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A non-interactive section header.",
+          "properties": {
+            "kind": {
+              "const": "section",
+              "type": "string"
+            },
+            "title": {
+              "description": "Section title, cut to 256 bytes.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A visual separator line.",
+          "properties": {
+            "kind": {
+              "const": "separator",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A submenu one level deep; nested submenus inside it are dropped.",
+          "properties": {
+            "items": {
+              "description": "Child items (decoded leniently).",
+              "items": {
+                "$ref": "#/$defs/MenuItem"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "submenu",
+              "type": "string"
+            },
+            "title": {
+              "description": "Submenu title, cut to 256 bytes.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MenuReason": {
+      "description": "Why Flash asked the plugin for a fresh menu-bar item.",
+      "oneOf": [
+        {
+          "const": "interval",
+          "description": "Scheduled interval elapsed.",
+          "type": "string"
+        },
+        {
+          "const": "open",
+          "description": "The user opened the menu or the plugin's scope.",
+          "type": "string"
+        },
+        {
+          "const": "enable",
+          "description": "The user turned the menu-bar item on with no stored snapshot.",
+          "type": "string"
+        },
+        {
+          "const": "action",
+          "description": "A menu `run` action replied with `refresh: true`.",
+          "type": "string"
+        },
+        {
+          "const": "reload",
+          "description": "A hot reload updated a Create Plugin folder.",
+          "type": "string"
+        },
+        {
+          "const": "retry",
+          "description": "Automatic single retry after a timeout or error reply.",
+          "type": "string"
+        }
+      ]
+    },
+    "MetadataEntry": {
+      "description": "One label/value entry at the top of a detail page.",
+      "properties": {
+        "label": {
+          "description": "Label (1-64 bytes).",
+          "type": "string"
+        },
+        "text": {
+          "description": "Display text (at most 1 KiB).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "Optional clickable URL (`http`, `https`, or `mailto`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    },
+    "OpenUrlTarget": {
+      "description": "Where `openUrl` opens its address.",
+      "oneOf": [
+        {
+          "const": "browser",
+          "description": "Open in the system's default browser (the default when omitted).",
+          "type": "string"
+        },
+        {
+          "const": "panel",
+          "description": "Open inside Flash's web panel (falls back to browser when the app has not adopted it).",
+          "type": "string"
+        }
+      ]
+    },
+    "Os": {
+      "description": "The OS a plugin runs on, sent in `start`.",
+      "oneOf": [
+        {
+          "const": "macos",
+          "description": "macOS.",
+          "type": "string"
+        },
+        {
+          "const": "windows",
+          "description": "Windows.",
+          "type": "string"
+        }
+      ]
+    },
+    "Page": {
+      "description": "A page pushed onto a plugin's page stack, tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "Static sub-list with optional layout and title filtering.",
+          "properties": {
+            "actions": {
+              "description": "Optional page-level actions (at most 8).",
+              "items": {
+                "$ref": "#/$defs/Action"
+              },
+              "type": "array"
+            },
+            "backdrop": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BackdropToken"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional semantic backdrop token."
+            },
+            "dynamic": {
+              "description": "When true, typing inside this list page sends live `query` RPCs (`view: id`).",
+              "type": "boolean"
+            },
+            "emptyView": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EmptyView"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional rich empty state."
+            },
+            "filter": {
+              "default": true,
+              "description": "Whether typed text filters the rows by title (default `true`).",
+              "type": "boolean"
+            },
+            "filterOptions": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ListFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional header filter dropdown."
+            },
+            "filters": {
+              "description": "Optional multi-filter header groups (up to 4).",
+              "items": {
+                "$ref": "#/$defs/ListFilter"
+              },
+              "type": "array"
+            },
+            "hero": {
+              "description": "Optional row id promoted to the top Hero header.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Page identifier echoed in `action` (1-128 bytes, no control chars).",
+              "type": "string"
+            },
+            "kind": {
+              "const": "list",
+              "type": "string"
+            },
+            "layout": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Layout"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional layout (`list`, `grid`, or `agenda`)."
+            },
+            "multiline": {
+              "description": "Requests multiline query input (up to 16 KiB).",
+              "type": "boolean"
+            },
+            "pagination": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Pagination"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional cursor pagination metadata."
+            },
+            "progress": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BlockProgress"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional block-level progress bar."
+            },
+            "rows": {
+              "description": "Static rows (at most 500).",
+              "items": {
+                "$ref": "#/$defs/Row"
+              },
+              "type": "array"
+            },
+            "title": {
+              "description": "Optional page title (at most 256 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "window": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WindowPreset"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional responsive window size preset (`default`, `studio`, or `browser`)."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "rows"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Markdown detail page with optional metadata pairs.",
+          "properties": {
+            "actions": {
+              "description": "Optional page-level actions.",
+              "items": {
+                "$ref": "#/$defs/Action"
+              },
+              "type": "array"
+            },
+            "id": {
+              "description": "Page identifier.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "detail",
+              "type": "string"
+            },
+            "markdown": {
+              "description": "`CommonMark` document text.",
+              "type": "string"
+            },
+            "metadata": {
+              "description": "Optional metadata pairs (at most 32).",
+              "items": {
+                "$ref": "#/$defs/MetadataEntry"
+              },
+              "type": "array"
+            },
+            "title": {
+              "description": "Optional page title.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "window": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WindowPreset"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional responsive window size preset (`default`, `studio`, or `browser`)."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "markdown"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Read-only mail reading page compiled from HTML in the core.",
+          "properties": {
+            "actions": {
+              "description": "Optional page-level actions.",
+              "items": {
+                "$ref": "#/$defs/Action"
+              },
+              "type": "array"
+            },
+            "attachments": {
+              "description": "Optional attachments list (at most 32).",
+              "items": {
+                "$ref": "#/$defs/AttachmentEntry"
+              },
+              "type": "array"
+            },
+            "headers": {
+              "description": "Optional message headers (From, To, Date, Subject; at most 32).",
+              "items": {
+                "$ref": "#/$defs/HeaderEntry"
+              },
+              "type": "array"
+            },
+            "html": {
+              "description": "Raw HTML body compiled into safe document runs.",
+              "type": "string"
+            },
+            "id": {
+              "description": "Page identifier.",
+              "type": "string"
+            },
+            "images": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Content-ID (`cid:`) image references (at most 64).",
+              "type": "object"
+            },
+            "kind": {
+              "const": "reading",
+              "type": "string"
+            },
+            "title": {
+              "description": "Optional page title.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "html"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Interactive data-entry form.",
+          "properties": {
+            "actions": {
+              "description": "Optional page-level actions (reached via Actions menu).",
+              "items": {
+                "$ref": "#/$defs/Action"
+              },
+              "type": "array"
+            },
+            "fields": {
+              "description": "Form fields (1-64).",
+              "items": {
+                "$ref": "#/$defs/Field"
+              },
+              "type": "array"
+            },
+            "id": {
+              "description": "Page identifier echoed in `submit` and `suggest`.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "form",
+              "type": "string"
+            },
+            "submitTitle": {
+              "description": "Submit button title (default `\"Submit\"`, at most 64 bytes).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "description": "Optional page title.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "fields"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Pagination": {
+      "description": "Cursor-based pagination metadata for a query or list page reply.",
+      "properties": {
+        "cursor": {
+          "description": "Opaque pagination token echoed back in `query.cursor` (at most 256 bytes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hasMore": {
+          "default": false,
+          "description": "True when more rows can be loaded by sending `cursor` in the next query.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "PluginNotification": {
+      "description": "The notifications a plugin sends; never answered.",
+      "oneOf": [
+        {
+          "description": "A query takes longer; its wait grows to the loading cap.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "loading",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/LoadingParams",
+              "description": "Which query."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A line for the plugin's own log.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "log",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/LogParams",
+              "description": "Level and text."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Preliminary rows for an in-flight query.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "update",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/UpdateParams",
+              "description": "Query id and rows."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Cancel an in-flight plugin-originated capability request.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "cancel",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/CapCancelParams",
+              "description": "Capability request id."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Show or update a non-blocking launcher toast.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "toast",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/ToastParams",
+              "description": "Toast parameters."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Show a brief floating HUD.",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "hud",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/HudParams",
+              "description": "HUD parameters."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "params"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "QueryParams": {
+      "description": "`query`'s params.",
+      "properties": {
+        "args": {
+          "description": "Optional positional inline argument values passed when opening this command.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "description": "Optional command id when the plugin declares `commands[]`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cursor": {
+          "description": "Optional cursor token when loading the next page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "filter": {
+          "description": "Optional selected header dropdown filter value.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The search text, at most 1024 bytes, or 16 KiB once this scope's reply asked for\n`multiline` input; may be empty.",
+          "type": "string"
+        },
+        "view": {
+          "description": "Optional dynamic `Page::List` page id when querying a pushed list page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "QueryResponse": {
+      "description": "A response to a query.",
+      "properties": {
+        "id": {
+          "description": "The query number, echoed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "jsonrpc": {
+          "$ref": "#/$defs/JsonRpc",
+          "description": "`\"2.0\"`."
+        },
+        "result": {
+          "$ref": "#/$defs/QueryResult",
+          "description": "The rows."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "QueryResult": {
+      "description": "The result of a query.",
+      "properties": {
+        "backdrop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BackdropToken"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional semantic backdrop token."
+        },
+        "emptyView": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmptyView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional rich empty state shown when `rows` is empty."
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional header filter dropdown."
+        },
+        "filters": {
+          "description": "Optional multi-filter header groups (up to 4).",
+          "items": {
+            "$ref": "#/$defs/ListFilter"
+          },
+          "type": "array"
+        },
+        "hero": {
+          "description": "Optional row id promoted to the top Hero header.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Layout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional view layout (`list`, `grid`, or `agenda`)."
+        },
+        "multiline": {
+          "description": "Requests multiline query input (up to 16 KiB).",
+          "type": "boolean"
+        },
+        "pagination": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pagination"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional cursor pagination metadata."
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlockProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional block-level progress bar."
+        },
+        "rows": {
+          "description": "At most 500 are kept, in this order.",
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowPreset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional responsive window size preset (`default`, `studio`, or `browser`)."
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
+    "Recipient": {
+      "description": "One email recipient token.",
+      "properties": {
+        "address": {
+          "description": "ASCII email address validated by [`valid_address`].",
+          "type": "string"
+        },
+        "name": {
+          "description": "Optional display name (at most 128 bytes, no control characters or line breaks).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "type": "object"
+    },
+    "Request": {
+      "description": "The requests Flash sends; each gets exactly one response.",
+      "oneOf": [
+        {
+          "description": "The first message of every process.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/StartId",
+              "description": "`\"start\"`."
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "start",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/StartParams",
+              "description": "What the plugin needs to know."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "id",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Rows for a text.",
+          "properties": {
+            "id": {
+              "description": "The query number.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "query",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/QueryParams",
+              "description": "The text."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "id",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Perform a row or page's `run` action.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/ActionId",
+              "description": "`\"a<n>\"`."
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "action",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/ActionParams",
+              "description": "The row/view and the action."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "id",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Submit a form page's values.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/SubmitId",
+              "description": "`\"f<n>\"`."
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "submit",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/SubmitParams",
+              "description": "The form id and values."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "id",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Ask for recipient suggestions while typing in a `recipients` field.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/SuggestId",
+              "description": "`\"g<n>\"`."
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "suggest",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/SuggestParams",
+              "description": "The form id, field id, and typed text."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "id",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Ask the plugin for its menu-bar / tray item.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/MenuId",
+              "description": "`\"m<n>\"`."
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "menuBar",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/MenuBarParams",
+              "description": "Why Flash asked for a fresh menu."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "id",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Invoke a `noView` or scheduled plugin command.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/ActionId",
+              "description": "`\"a<n>\"`."
+            },
+            "jsonrpc": {
+              "$ref": "#/$defs/JsonRpc",
+              "description": "`\"2.0\"`."
+            },
+            "method": {
+              "const": "command",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/$defs/CommandRunParams",
+              "description": "Target command, positional args, and trigger source."
+            }
+          },
+          "required": [
+            "method",
+            "jsonrpc",
+            "id",
+            "params"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RequestId": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "Response": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StartResponse",
+          "description": "To `start`."
+        },
+        {
+          "$ref": "#/$defs/QueryResponse",
+          "description": "To a query."
+        },
+        {
+          "$ref": "#/$defs/ActionResponse",
+          "description": "To an action."
+        },
+        {
+          "$ref": "#/$defs/SubmitResponse",
+          "description": "To a form submit."
+        },
+        {
+          "$ref": "#/$defs/SuggestResponse",
+          "description": "To a recipient suggest request."
+        },
+        {
+          "$ref": "#/$defs/MenuBarResponse",
+          "description": "To a `menuBar` request."
+        },
+        {
+          "$ref": "#/$defs/ErrorResponse",
+          "description": "To any request."
+        }
+      ],
+      "description": "Every response a plugin sends. The shapes overlap (`{\"result\":{}}` answers both `start` and an\naction), so Flash decodes a response by the kind of the request its id names, never by shape."
+    },
+    "Row": {
+      "description": "One row of a reply.",
+      "properties": {
+        "accessory": {
+          "description": "Shown at the right; cut at 4 KiB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actions": {
+          "description": "At most 20 are kept: Enter runs the first, the primary modifier with Enter the second.",
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array"
+        },
+        "allDay": {
+          "description": "Marks a date-time `start` as an all-day entry on its local date.",
+          "type": "boolean"
+        },
+        "badges": {
+          "description": "Optional semantic badge pills (at most 4).",
+          "items": {
+            "$ref": "#/$defs/RowBadge"
+          },
+          "type": "array"
+        },
+        "cell": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowCell"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional explicit Bento dashboard grid cell placement."
+        },
+        "color": {
+          "description": "Optional swatch hex colour (`#RGB` or `#RRGGBB`) for swatch grid cells.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowDetail"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional split-view detail body rendered lazily on selection."
+        },
+        "disclosure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowDisclosure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional tree disclosure state."
+        },
+        "end": {
+          "description": "Optional agenda end in the same form as `start`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "glyph": {
+          "description": "Optional large symbol/grapheme for glyph grid cells.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "description": "Optional semantic token icon name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "1-512 bytes, unique in the reply, no control character; the same in every reply for the\nsame item.",
+          "type": "string"
+        },
+        "image": {
+          "description": "Optional image reference (files path, local absolute path, or declared-host https URL).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "indent": {
+          "description": "Optional tree indentation level (0..=8).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowMetric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional KPI metric payload for dashboard cards or hero rows."
+        },
+        "section": {
+          "description": "Optional section heading grouping consecutive rows.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "description": "Optional agenda start (RFC 3339 date-time with offset/Z, or `\"YYYY-MM-DD\"` for all day).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subtitle": {
+          "description": "Cut at 4 KiB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Not empty; cut at 4 KiB.",
+          "type": "string"
+        },
+        "visual": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowVisual"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional composable native visual primitive."
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "RowBadge": {
+      "description": "One semantic badge pill shown on a plugin row (at most 4 per row).",
+      "properties": {
+        "icon": {
+          "description": "Optional semantic token icon name (1-48 ASCII `[a-z0-9._-]`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "Short label (1-32 bytes).",
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/BadgeTone",
+          "description": "Semantic colour tone (default `\"neutral\"`)."
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "RowCell": {
+      "description": "Explicit Bento dashboard grid cell placement.",
+      "properties": {
+        "h": {
+          "description": "Row unit span (`1..=8`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "w": {
+          "description": "Column span (`1..=columns`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "description": "Zero-based column offset (`0..columns`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "y": {
+          "description": "Zero-based row unit offset (`0..32`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "RowDetail": {
+      "description": "Markdown + metadata detail rendered lazily in a split-view right pane when a row is selected.",
+      "properties": {
+        "markdown": {
+          "description": "`CommonMark` body rendered in the split-view pane.",
+          "type": "string"
+        },
+        "metadata": {
+          "description": "Optional label/value metadata pairs (at most 32).",
+          "items": {
+            "$ref": "#/$defs/MetadataEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "markdown"
+      ],
+      "type": "object"
+    },
+    "RowDisclosure": {
+      "description": "Tree disclosure state for hierarchical inspector rows.",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "Leaf node (no chevron).",
+          "type": "string"
+        },
+        {
+          "const": "collapsed",
+          "description": "Expandable parent currently collapsed.",
+          "type": "string"
+        },
+        {
+          "const": "expanded",
+          "description": "Expandable parent currently expanded.",
+          "type": "string"
+        }
+      ]
+    },
+    "RowMetric": {
+      "description": "Primary KPI metric payload attached to a row on a dashboard or hero.",
+      "properties": {
+        "progress": {
+          "description": "Optional completion or gauge ratio in `0.0..=1.0`, normalized to `0..=1000` permille in core.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "series": {
+          "description": "Optional numeric trend series (at most 32 finite points, normalized to `0..=1000` in core).",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "tone": {
+          "$ref": "#/$defs/BadgeTone",
+          "description": "Semantic colour tone (default `\"neutral\"`)."
+        },
+        "value": {
+          "description": "Primary formatted metric value (1-64 bytes, e.g. `\"412.6 Mbps\"`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "RowVisual": {
+      "description": "Composable native visual primitive attached to a plugin row.",
+      "oneOf": [
+        {
+          "description": "Radial speedometer / numeric gauge (`speed-test`, resource meters).",
+          "properties": {
+            "kind": {
+              "const": "gauge",
+              "type": "string"
+            },
+            "label": {
+              "description": "Optional secondary label under the reading.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "max": {
+              "description": "Upper bound for `linear` scale (default `100.0`).",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "scale": {
+              "$ref": "#/$defs/GaugeScale",
+              "default": "linear",
+              "description": "Scale curve (`\"linear\"` or `\"speedMbps\"`)."
+            },
+            "tone": {
+              "$ref": "#/$defs/BadgeTone",
+              "default": "neutral",
+              "description": "Semantic colour tone."
+            },
+            "unit": {
+              "description": "Optional unit text (e.g. `\"Mbps\"`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "value": {
+              "description": "Current numeric reading.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Positioned min..max capsule range bar (e.g. daily temperature range).",
+          "properties": {
+            "domainMax": {
+              "description": "Domain maximum.",
+              "format": "double",
+              "type": "number"
+            },
+            "domainMin": {
+              "description": "Domain minimum.",
+              "format": "double",
+              "type": "number"
+            },
+            "high": {
+              "description": "Upper value inside `[domainMin, domainMax]`.",
+              "format": "double",
+              "type": "number"
+            },
+            "highLabel": {
+              "description": "Optional right label (e.g. `\"21°\"`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "range",
+              "type": "string"
+            },
+            "low": {
+              "description": "Lower value inside `[domainMin, domainMax]`.",
+              "format": "double",
+              "type": "number"
+            },
+            "lowLabel": {
+              "description": "Optional left label (e.g. `\"12°\"`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tone": {
+              "$ref": "#/$defs/BadgeTone",
+              "default": "neutral",
+              "description": "Semantic colour tone."
+            }
+          },
+          "required": [
+            "kind",
+            "low",
+            "high",
+            "domainMin",
+            "domainMax"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "360-degree directional compass (e.g. wind direction).",
+          "properties": {
+            "degrees": {
+              "description": "Bearing in degrees (`0` = North, clockwise).",
+              "format": "double",
+              "type": "number"
+            },
+            "kind": {
+              "const": "compass",
+              "type": "string"
+            },
+            "label": {
+              "description": "Optional primary label (defaults to 16-point cardinal direction).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sublabel": {
+              "description": "Optional secondary reading (e.g. `\"18 km/h\"`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tone": {
+              "$ref": "#/$defs/BadgeTone",
+              "default": "neutral",
+              "description": "Semantic colour tone."
+            }
+          },
+          "required": [
+            "kind",
+            "degrees"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Semicircular progress arc (e.g. sunrise/sunset, UV index, humidity).",
+          "properties": {
+            "kind": {
+              "const": "arc",
+              "type": "string"
+            },
+            "label": {
+              "description": "Optional center/caption label.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "max": {
+              "description": "Maximum domain value.",
+              "format": "double",
+              "type": "number"
+            },
+            "min": {
+              "description": "Minimum domain value.",
+              "format": "double",
+              "type": "number"
+            },
+            "tone": {
+              "$ref": "#/$defs/BadgeTone",
+              "default": "neutral",
+              "description": "Semantic colour tone."
+            },
+            "value": {
+              "description": "Current value.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "value",
+            "min",
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Horizontal scrollable strip of compact label/icon/value tiles (at most 24).",
+          "properties": {
+            "items": {
+              "description": "Strip items in display order.",
+              "items": {
+                "$ref": "#/$defs/StripItem"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "strip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Live WCAG 2.1 contrast preview card (ratio and AA/AAA badges computed in core).",
+          "properties": {
+            "background": {
+              "description": "Background `#RGB` or `#RRGGBB` hex colour.",
+              "type": "string"
+            },
+            "foreground": {
+              "description": "Foreground `#RGB` or `#RRGGBB` hex colour.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "contrast",
+              "type": "string"
+            },
+            "sample": {
+              "description": "Optional short preview sample string (default `\"Aa\"`).",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "foreground",
+            "background"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Image or sanitized inline SVG preview canvas with optional transparency checkerboard.",
+          "properties": {
+            "caption": {
+              "description": "Optional caption below the canvas.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "checkerboard": {
+              "default": false,
+              "description": "Draw a transparency checkerboard behind the image.",
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "image",
+              "type": "string"
+            },
+            "src": {
+              "description": "Verified image reference (`plugin_image_open`) or inline `<svg ...>` markup.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "src"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Horizontal progress timeline with start and end labels.",
+          "properties": {
+            "endLabel": {
+              "description": "End endpoint label.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "timeline",
+              "type": "string"
+            },
+            "progress": {
+              "description": "Normalized progress (`0.0..=1.0`).",
+              "format": "double",
+              "type": "number"
+            },
+            "startLabel": {
+              "description": "Start endpoint label.",
+              "type": "string"
+            },
+            "tone": {
+              "$ref": "#/$defs/BadgeTone",
+              "default": "neutral",
+              "description": "Semantic colour tone."
+            }
+          },
+          "required": [
+            "kind",
+            "startLabel",
+            "endLabel",
+            "progress"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Host-ticked live countdown (zero plugin update budget spent on ticks).",
+          "properties": {
+            "kind": {
+              "const": "countdown",
+              "type": "string"
+            },
+            "label": {
+              "description": "Optional short label.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "targetEpochMs": {
+              "description": "Target Unix epoch timestamp in milliseconds.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "tone": {
+              "$ref": "#/$defs/BadgeTone",
+              "default": "neutral",
+              "description": "Semantic colour tone."
+            },
+            "totalMs": {
+              "description": "Optional total duration in milliseconds for progress bar fill.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "targetEpochMs"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Host-native document / PDF page preview (`PDFKit` / `Windows.Data.Pdf`).",
+          "properties": {
+            "caption": {
+              "description": "Optional caption.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "documentPage",
+              "type": "string"
+            },
+            "page": {
+              "description": "1-based page number to preview.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "description": "Absolute file path (or relative files path for box plugins).",
+              "type": "string"
+            },
+            "totalPages": {
+              "description": "Total page count in the document.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "page",
+            "totalPages"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SettingsParams": {
+      "description": "`settingsChanged`'s params.",
+      "properties": {
+        "settings": {
+          "additionalProperties": true,
+          "description": "Every setting's current value.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "type": "object"
+    },
+    "StartId": {
+      "description": "The id of `start`: always `\"start\"`.",
+      "oneOf": [
+        {
+          "const": "start",
+          "description": "The one `start` of a process.",
+          "type": "string"
+        }
+      ]
+    },
+    "StartParams": {
+      "description": "`start`'s params.",
+      "properties": {
+        "actions": {
+          "description": "Action kinds this Flash performs for this plugin under its host policy.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "api": {
+          "description": "The plugin API Flash speaks, `\"1.0\"`.",
+          "type": "string"
+        },
+        "dataDir": {
+          "description": "The plugin's own writable folder, which is also its working directory.",
+          "type": "string"
+        },
+        "env": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Live host environment snapshot (`theme`, `locale`, `timezone`, `hourCycle`)."
+        },
+        "flash": {
+          "description": "Flash's build version.",
+          "type": "string"
+        },
+        "loadingMs": {
+          "description": "After this many milliseconds unsettled, the TS runner sends `loading` for a query itself.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "os": {
+          "$ref": "#/$defs/Os",
+          "description": "The OS."
+        },
+        "settings": {
+          "additionalProperties": true,
+          "description": "The plugin's settings.",
+          "type": "object"
+        },
+        "views": {
+          "description": "View layouts and page kinds this Flash draws (empty when plugin views are disabled).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "api",
+        "flash",
+        "os",
+        "dataDir",
+        "settings",
+        "loadingMs"
+      ],
+      "type": "object"
+    },
+    "StartResponse": {
+      "description": "A response to `start`.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/StartId",
+          "description": "`\"start\"`."
+        },
+        "jsonrpc": {
+          "$ref": "#/$defs/JsonRpc",
+          "description": "`\"2.0\"`."
+        },
+        "result": {
+          "$ref": "#/$defs/StartResult",
+          "description": "`{}`."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "StartResult": {
+      "description": "The reply to `start`; unknown members are ignored.",
+      "properties": {
+        "handlesSettingsChanged": {
+          "description": "True when the plugin handles `settingsChanged` notifications without restarting.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "StripItem": {
+      "description": "One item in a horizontal strip primitive (e.g. hourly weather forecast).",
+      "properties": {
+        "icon": {
+          "description": "Optional semantic icon token name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Short top label (e.g. `\"Now\"`, `\"14:00\"`).",
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/BadgeTone",
+          "default": "neutral",
+          "description": "Optional semantic tone."
+        },
+        "value": {
+          "description": "Short bottom value (e.g. `\"18°\"`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "SubmitId": {
+      "pattern": "^f[1-9][0-9]*$",
+      "type": "string"
+    },
+    "SubmitParams": {
+      "description": "`submit`'s params: validated form values for a pushed form page.",
+      "properties": {
+        "values": {
+          "additionalProperties": true,
+          "description": "Field id -> typed value (`description` fields omitted).",
+          "type": "object"
+        },
+        "view": {
+          "description": "The form page's id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "view",
+        "values"
+      ],
+      "type": "object"
+    },
+    "SubmitResponse": {
+      "description": "A response to a form submit.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SubmitId",
+          "description": "The submit id, echoed."
+        },
+        "jsonrpc": {
+          "$ref": "#/$defs/JsonRpc",
+          "description": "`\"2.0\"`."
+        },
+        "result": {
+          "$ref": "#/$defs/SubmitResult",
+          "description": "Follow-up, message, or field errors."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "SubmitResult": {
+      "description": "`submit`'s result.",
+      "properties": {
+        "errors": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Per-field validation errors returned by the plugin (field id -> single-line message).",
+          "type": "object"
+        },
+        "hud": {
+          "description": "Optional brief floating HUD text shown after `then`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "Optional single-line status message shown after `then`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "then": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FollowUp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Follow-up action to perform."
+        }
+      },
+      "type": "object"
+    },
+    "SuggestId": {
+      "pattern": "^g[1-9][0-9]*$",
+      "type": "string"
+    },
+    "SuggestItem": {
+      "description": "One suggestion item answered by `suggest`.",
+      "properties": {
+        "title": {
+          "description": "Display title (1-256 bytes).",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Recipient",
+          "description": "Recipient value to insert."
+        }
+      },
+      "required": [
+        "title",
+        "value"
+      ],
+      "type": "object"
+    },
+    "SuggestParams": {
+      "description": "`suggest`'s params: live recipient suggestions for a `recipients` field.",
+      "properties": {
+        "field": {
+          "description": "The recipients field's id.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Current token text being typed (0-256 bytes).",
+          "type": "string"
+        },
+        "view": {
+          "description": "The form page's id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "view",
+        "field",
+        "text"
+      ],
+      "type": "object"
+    },
+    "SuggestResponse": {
+      "description": "A response to a recipient suggest request.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SuggestId",
+          "description": "The suggest id, echoed."
+        },
+        "jsonrpc": {
+          "$ref": "#/$defs/JsonRpc",
+          "description": "`\"2.0\"`."
+        },
+        "result": {
+          "$ref": "#/$defs/SuggestResult",
+          "description": "Suggestion items."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "SuggestResult": {
+      "description": "`suggest`'s result.",
+      "properties": {
+        "items": {
+          "default": [],
+          "description": "Up to 20 suggestions.",
+          "items": {
+            "$ref": "#/$defs/SuggestItem"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ToastParams": {
+      "description": "`toast` notification params: non-blocking launcher toast that can be updated in place by `id`.",
+      "properties": {
+        "id": {
+          "description": "Optional client id so a subsequent `toast` updates the existing toast (e.g. `animated` -> `success`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "Optional secondary line (at most 256 bytes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/ToastStyle",
+          "description": "Visual style (`\"success\"`, `\"failure\"`, or `\"animated\"`)."
+        },
+        "title": {
+          "description": "Short heading (1-128 bytes).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "ToastStyle": {
+      "description": "Visual style of a live plugin toast notification.",
+      "oneOf": [
+        {
+          "const": "success",
+          "description": "Green / completed toast (default).",
+          "type": "string"
+        },
+        {
+          "const": "failure",
+          "description": "Red / error toast.",
+          "type": "string"
+        },
+        {
+          "const": "animated",
+          "description": "In-progress spinner toast (updatable via matching `id`).",
+          "type": "string"
+        }
+      ]
+    },
+    "UpdateParams": {
+      "description": "`update`'s params: stale-then-fresh rows published while a query is in flight.",
+      "properties": {
+        "backdrop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BackdropToken"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional semantic backdrop token."
+        },
+        "empty_view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmptyView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional rich empty state."
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional header filter dropdown."
+        },
+        "filters": {
+          "description": "Optional multi-filter header groups (up to 4).",
+          "items": {
+            "$ref": "#/$defs/ListFilter"
+          },
+          "type": "array"
+        },
+        "hero": {
+          "description": "Optional row id promoted to the top Hero header.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The in-flight query id.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Layout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional view layout for the updated rows."
+        },
+        "multiline": {
+          "description": "Requests multiline query input (up to 16 KiB).",
+          "type": "boolean"
+        },
+        "pagination": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pagination"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional cursor pagination metadata."
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlockProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional block-level progress bar."
+        },
+        "rows": {
+          "description": "Preliminary rows to display while the final response is still pending.",
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowPreset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional responsive window size preset (`default`, `studio`, or `browser`)."
+        }
+      },
+      "required": [
+        "id",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "WindowPreset": {
+      "description": "Responsive launcher window preset a plugin or command may request.\n\nHosts size the window proportionally to the active display work area without manual resizing.",
+      "oneOf": [
+        {
+          "const": "default",
+          "description": "Standard monitor-responsive launcher size.",
+          "type": "string"
+        },
+        {
+          "const": "studio",
+          "description": "Wider studio preset for visual editors, inspectors, and document tools.",
+          "type": "string"
+        },
+        {
+          "const": "browser",
+          "description": "Largest browser preset for embedded web/mini-browser surfaces.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Request",
+      "description": "Flash to plugin, answered."
+    },
+    {
+      "$ref": "#/$defs/FlashNotification",
+      "description": "Flash to plugin, never answered."
+    },
+    {
+      "$ref": "#/$defs/PluginNotification",
+      "description": "Plugin to Flash, never answered."
+    },
+    {
+      "$ref": "#/$defs/Response",
+      "description": "Plugin to Flash, one per request."
+    }
+  ],
+  "description": "Every v1 message, the root of the messages schema.",
+  "title": "Message"
+}

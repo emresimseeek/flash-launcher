@@ -1,0 +1,109 @@
+<Window
+    x:Class="Flash.App.Display.QuickChecklistHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Quick Checklist">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.quick-checklist"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.quick-checklist.header"
+                Text="Checklist · 0/0"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="ClearDoneButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.quick-checklist.clear-done"
+                AutomationProperties.Name="Clear Completed Tasks"
+                Content="Clear Done"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CopyMdButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.quick-checklist.copy-md"
+                AutomationProperties.Name="Copy Checklist as Markdown"
+                Content="Copy MD"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="flash.quick-checklist.hide"
+                AutomationProperties.Name="Hide Quick Checklist"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Grid
+            x:Name="ProgressTrack"
+            Grid.Row="1"
+            Background="{ThemeResource FlashBgCardBrush}">
+            <Border
+                x:Name="ProgressFill"
+                HorizontalAlignment="Left"
+                Background="{ThemeResource FlashAccentFillBrush}" />
+        </Grid>
+
+        <Grid
+            x:Name="InputBar"
+            Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="NewItemBox"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.quick-checklist.input"
+                AutomationProperties.Name="New Checklist Task"
+                PlaceholderText="Add a task and press Enter..."
+                MaxLength="160"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="AddButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.quick-checklist.add"
+                AutomationProperties.Name="Add Task"
+                Content="Add"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <ScrollViewer
+            Grid.Row="3"
+            VerticalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Disabled">
+            <StackPanel
+                x:Name="ItemsPanel"
+                Orientation="Vertical" />
+        </ScrollViewer>
+    </launcher:PartGrid>
+</Window>

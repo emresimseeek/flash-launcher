@@ -1,0 +1,376 @@
+using Flash.Core;
+using Flash.Kit.HotKey;
+using Flash.Kit.Support;
+
+namespace Flash.Kit.Settings.Pages;
+
+/// <summary>One item of the Commands page: a built-in command, or another item with an alias or a hotkey.</summary>
+public sealed record CommandRow(string ItemKey, string Title, bool Missing, IReadOnlyList<string> Aliases, Combo? Hotkey, string? HotkeyStatus);
+
+/// <summary>Commands: every built-in command in the core's order and under its titles, then every other item
+/// that has an alias or a hotkey, joined by item key.</summary>
+public sealed class CommandsPageModel(ICoreClient core, SettingsServices services) : PageModel(core), ISettingsTargetPage
+{
+    /// <summary>The rows.</summary>
+    public IReadOnlyList<CommandRow> Rows { get; private set; } = [];
+
+    /// <summary>"N shortcuts point at items that are not installed", or null.</summary>
+    public string? DanglingLine { get; private set; }
+
+    /// <summary>The item a row action asked to edit, until the page opened its editor.</summary>
+    public SettingsTarget? PendingFocus { get; private set; }
+
+    /// <summary>Opens the page at an item; an item with no alias or hotkey yet gets a row of its own.</summary>
+    public void Focus(SettingsTarget target)
+    {
+        PendingFocus = target;
+        Reload();
+    }
+
+    /// <summary>The pending item, once; the page opens its editor.</summary>
+    public SettingsTarget? TakeFocus()
+    {
+        var target = PendingFocus;
+        PendingFocus = null;
+        return target;
+    }
+
+    /// <inheritdoc />
+    public override void Reload()
+    {
+        try
+        {
+            var aliases = Core.Aliases();
+            var hotkeys = Core.Hotkeys();
+            var commands = Core.CommandList();
+            var registrations = services.CommandHotkeys();
+            var titles = commands.ToDictionary(c => c.ItemKey, c => c.Title, StringComparer.Ordinal);
+            var keys = commands.Select(c => c.ItemKey)
+                .Concat(aliases.Select(a => a.ItemKey))
+                .Concat(hotkeys.Select(h => h.ItemKey));
+            if (PendingFocus is { } focus)
+            {
+                keys = keys.Append(focus.ItemKey);
+            }
+            Rows = keys.Distinct(StringComparer.Ordinal)
+                .Select(key =>
+                {
+                    var title = titles.GetValueOrDefault(key) ?? services.TitleOf(key);
+                    var combo = hotkeys.Where(h => h.ItemKey == key).Select(h => Combo.Parse(h.Combo)).FirstOrDefault();
+                    return new CommandRow(key, title ?? key, title is null,
+                        aliases.Where(a => a.ItemKey == key).Select(a => a.Alias).ToList(), combo,
+                        registrations?.StateOf(key)?.StatusText);
+                })
+                .ToList();
+            var dangling = Core.GetDanglingShortcuts();
+            var total = dangling.Aliases + dangling.Hotkeys;
+            DanglingLine = total == 0 ? null : $"{total} shortcuts point at items that are not installed";
+        }
+        catch (FlashException e)
+        {
+            AppLog.Warn($"commands not read kind={e.Kind}");
+        }
+        RaiseChanged();
+    }
+
+    /// <summary>Adds an alias to a row.</summary>
+    public bool AddAlias(string itemKey, string alias) => Write(itemKey + ".alias", () => Core.AddAlias(alias, itemKey));
+
+    /// <summary>Removes an alias.</summary>
+    public bool RemoveAlias(string itemKey, string alias) => Write(itemKey + ".alias", () => Core.RemoveAlias(alias));
+
+    /// <summary>Binds a recorded combo to a row, after the recorder's checks and a trial registration.</summary>
+    public string? SetHotkey(string itemKey, Combo combo)
+    {
+        var control = itemKey + ".hotkey";
+        if (services.RecorderRefusal(combo) is { } refusal)
+        {
+            SetError(control, refusal);
+            RaiseChanged();
+            return refusal;
+        }
+        if (services.TrialRegister(combo) is var error and not 0)
+        {
+            var line = error == HotKeyCenter.ErrorHotkeyAlreadyRegistered ? "Used by another app" : $"could not be registered (error {error})";
+            SetError(control, line);
+            RaiseChanged();
+            return line;
+        }
+        _ = Write(control, () => Core.SetHotkey(combo.Canonical, itemKey));
+        return ErrorOf(control);
+    }
+
+    /// <summary>Removes a row's hotkey.</summary>
+    public void RemoveHotkey(string itemKey) => Write(itemKey + ".hotkey", () => Core.RemoveHotkey(itemKey));
+}
+
+/// <summary>Quicklinks: the list with add, edit and remove.</summary>
+public sealed class QuicklinksPageModel(ICoreClient core) : PageModel(core), ISettingsTargetPage
+{
+    /// <summary>The control the sheet's errors are keyed by.</summary>
+    public const string SheetControl = "sheet";
+
+    /// <summary>The hint under the URL field.</summary>
+    public const string UrlHint = "Use {query} where the search text goes";
+
+    /// <summary>The quicklinks.</summary>
+    public IReadOnlyList<Quicklink> Links { get; private set; } = [];
+
+    /// <inheritdoc />
+    public override void Reload()
+    {
+        try
+        {
+            Links = Core.Quicklinks();
+        }
+        catch (FlashException e)
+        {
+            AppLog.Warn($"quicklinks not read kind={e.Kind}");
+        }
+        RaiseChanged();
+    }
+
+    /// <summary>Adds a quicklink; false keeps the sheet open with the core's line.</summary>
+    public bool Add(string name, string url) => Write(SheetControl, () => Core.AddQuicklink(name, url));
+
+    /// <summary>Changes a quicklink.</summary>
+    public bool Update(long id, string name, string url) => Write(SheetControl, () => Core.UpdateQuicklink(id, name, url));
+
+    /// <summary>Removes a quicklink.</summary>
+    public bool Remove(long id) => Write("list", () => Core.RemoveQuicklink(id));
+
+    /// <summary>A sheet opened afresh shows no old line.</summary>
+    public void ClearSheetError() => SetError(SheetControl, null);
+
+    /// <summary>The quicklink a row action asked to edit, until the page opened its editor.</summary>
+    public long? PendingEdit { get; private set; }
+
+    /// <summary>Opens the page at a quicklink's editor.</summary>
+    public void Focus(SettingsTarget target)
+    {
+        PendingEdit = target.QuicklinkId;
+        RaiseChanged();
+    }
+
+    /// <summary>The pending quicklink, once; the page opens its editor.</summary>
+    public Quicklink? TakeEdit()
+    {
+        var id = PendingEdit;
+        PendingEdit = null;
+        return id is { } wanted ? Links.FirstOrDefault(l => l.Id == wanted) : null;
+    }
+}
+
+/// <summary>Clipboard: the watcher's state, clearing history, and the ignored apps.</summary>
+public sealed class ClipboardPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
+{
+    /// <summary>The clear question.</summary>
+    public const string ClearQuestion = "Clear clipboard history? This removes every item Flash kept.";
+    /// <summary>The line under the ignored list.</summary>
+    public const string IgnoredNote = "Copies from these apps never enter clipboard history.";
+
+    /// <summary>The watcher's state line.</summary>
+    public string State => services.ClipboardState();
+
+    /// <summary>"Cleared N items" after a clear, else null.</summary>
+    public string? ClearedLine { get; private set; }
+
+    /// <summary>The ignored identities (an AUMID, or a lowercase exe name).</summary>
+    public IReadOnlyList<string> Ignored { get; private set; } = [];
+
+    /// <inheritdoc />
+    public override void Reload()
+    {
+        Ignored = Read("clipboard.ignored_apps") is { } v && Toml.StringArray(v) is { } list ? list : [];
+        RaiseChanged();
+    }
+
+    /// <summary>Clears every clip (after the user confirmed) and shows the count.</summary>
+    public void Clear()
+    {
+        ulong count = 0;
+        if (Write("clear", () => count = Core.ClearClips(ClipClear.All)))
+        {
+            ClearedLine = $"Cleared {count} items";
+            RaiseChanged();
+        }
+    }
+
+    /// <summary>Adds an identity; exe names are kept lowercase, as the watcher compares them.</summary>
+    public void AddIgnored(string identity)
+    {
+        var id = identity.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? identity.ToLowerInvariant() : identity;
+        if (Ignored.Contains(id, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        _ = Write("ignored", () => Core.SetSetting("clipboard.ignored_apps", Toml.Array(Ignored.Append(id))));
+    }
+
+    /// <summary>Removes an identity.</summary>
+    public void RemoveIgnored(int index)
+    {
+        if (index < 0 || index >= Ignored.Count)
+        {
+            return;
+        }
+        var kept = Ignored.Where((_, i) => i != index).ToList();
+        _ = Write("ignored", () => Core.SetSetting("clipboard.ignored_apps", Toml.Array(kept)));
+    }
+}
+
+/// <summary>Snippets: the searchable table and the editor; the core's own message wins on save.</summary>
+public sealed class SnippetsPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
+{
+    /// <summary>The control the editor's errors are keyed by.</summary>
+    public const string SheetControl = "sheet";
+    /// <summary>The caption of a snippet the core does not expand.</summary>
+    public const string DisabledCaption = "Not expanding: keyword clashes with an older snippet";
+
+    private IReadOnlyList<Snippet> _all = [];
+
+    /// <summary>The search text.</summary>
+    public string Filter { get; private set; } = "";
+
+    /// <summary>The snippets the search keeps.</summary>
+    public IReadOnlyList<Snippet> Visible { get; private set; } = [];
+
+    /// <summary>"N snippets".</summary>
+    public string CountLine => _all.Count == 1 ? "1 snippet" : $"{_all.Count} snippets";
+
+    /// <summary>The watcher's state line.</summary>
+    public string State => services.SnippetsState(_all.Count);
+
+    /// <summary>Whether keywords expand as they are typed (the core's <c>snippets.expand</c>).</summary>
+    public bool ExpandOn { get; private set; } = true;
+
+    /// <summary>Turns expansion on or off; the core's settings event then starts or stops the watcher.</summary>
+    public void SetExpand(bool on) => Write("expand", () => Core.SetSetting("snippets.expand", on ? "true" : "false"));
+
+    /// <summary>The first line of a snippet's text, for the table.</summary>
+    public static string FirstLine(string text) => text.Split('\n')[0].TrimEnd('\r');
+
+    /// <summary>The delete question.</summary>
+    public static string DeleteQuestion(string name) => $"Delete the snippet {name}?";
+
+    /// <inheritdoc />
+    public override void Reload()
+    {
+        try
+        {
+            _all = Core.GetSnippets();
+        }
+        catch (FlashException e)
+        {
+            AppLog.Warn($"snippets not read kind={e.Kind}");
+        }
+        ExpandOn = Read("snippets.expand") is not { } expand || Toml.Bool(expand) != false;
+        Apply();
+        RaiseChanged();
+    }
+
+    /// <summary>Narrows the table to names, keywords and texts that contain <paramref name="text"/>.</summary>
+    public void Search(string text)
+    {
+        Filter = text;
+        Apply();
+        RaiseChanged();
+    }
+
+    /// <summary>Adds a snippet; false keeps the editor open with the core's line.</summary>
+    public bool Add(string name, string keyword, string text) => Written(Write(SheetControl, () => Core.AddSnippet(name, keyword, text)));
+
+    /// <summary>Changes a snippet.</summary>
+    public bool Update(long id, string name, string keyword, string text) => Written(Write(SheetControl, () => Core.UpdateSnippet(id, name, keyword, text)));
+
+    /// <summary>Removes a snippet (after the user confirmed).</summary>
+    public bool Remove(long id) => Written(Write("list", () => Core.RemoveSnippet(id)));
+
+    private bool Written(bool ok)
+    {
+        if (ok)
+        {
+            services.SnippetsWritten();
+        }
+        return ok;
+    }
+
+    /// <summary>A sheet opened afresh shows no old line.</summary>
+    public void ClearSheetError() => SetError(SheetControl, null);
+
+    private void Apply()
+    {
+        var f = Filter.Trim();
+        Visible = f.Length == 0
+            ? _all
+            : _all.Where(s => s.Name.Contains(f, StringComparison.OrdinalIgnoreCase)
+                || s.Keyword.Contains(f, StringComparison.OrdinalIgnoreCase)
+                || s.Text.Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+}
+
+/// <summary>Advanced: learning, the calculator's separator, developer mode and the folders.</summary>
+public sealed class AdvancedPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
+{
+    /// <summary>The line when the settings file has no handler and the chooser failed too.</summary>
+    public const string ConfigOpenFailedText = "Flash could not open the settings file";
+
+    /// <summary>Whether Flash learns from what is opened.</summary>
+    public bool Learning { get; private set; } = true;
+
+    /// <summary>"auto", "." or ",".</summary>
+    public string DecimalSeparator { get; private set; } = "auto";
+
+    /// <summary>Developer mode.</summary>
+    public bool DeveloperMode { get; private set; }
+
+    /// <inheritdoc />
+    public override void Reload()
+    {
+        Learning = Read("core.learning") is not { } l || Toml.Bool(l) != false;
+        DecimalSeparator = Read("calculator.decimal_separator") is { } d && Toml.String(d) is { } dv ? dv : "auto";
+        DeveloperMode = Read("core.developer_mode") is { } m && Toml.Bool(m) == true;
+        RaiseChanged();
+    }
+
+    /// <summary>Turns learning on or off.</summary>
+    public void SetLearning(bool on) => Write("learning", () => Core.SetSetting("core.learning", on ? "true" : "false"));
+
+    /// <summary>Sets the separator.</summary>
+    public void SetDecimalSeparator(string value) => Write("separator", () => Core.SetSetting("calculator.decimal_separator", Toml.Quote(value)));
+
+    /// <summary>Turns developer mode on or off.</summary>
+    public void SetDeveloperMode(bool on) => Write("developer", () => Core.SetSetting("core.developer_mode", on ? "true" : "false"));
+
+    /// <summary>Opens the log folder.</summary>
+    public void OpenLogFolder()
+    {
+        if (services.Paths is { } p)
+        {
+            Directory.CreateDirectory(p.Logs);
+            _ = services.Shell?.Open(p.Logs);
+        }
+    }
+
+    /// <summary>Opens the data folder that holds config.toml.</summary>
+    public void OpenSettingsFolder()
+    {
+        if (services.Paths is { } p)
+        {
+            _ = services.Shell?.Open(p.Data);
+        }
+    }
+
+    /// <summary>Opens config.toml; without a handler for .toml the chooser opens instead.</summary>
+    public void OpenConfig()
+    {
+        if (services.Paths is not { } p || services.Shell is not { } shell)
+        {
+            return;
+        }
+        var file = Path.Combine(p.Data, "config.toml");
+        var opened = shell.Open(file) || shell.OpenWith(file);
+        SetError("config", opened ? null : ConfigOpenFailedText);
+        RaiseChanged();
+    }
+}

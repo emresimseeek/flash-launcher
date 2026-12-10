@@ -1,0 +1,167 @@
+<Window
+    x:Class="Flash.App.Display.ScreenRecorderHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="GIF Screen Recorder">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.screen-recorder"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.screen-recorder.status"
+                Text="GIF Recorder: Ready"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.screen-recorder.hide"
+                AutomationProperties.Name="Hide GIF Recorder"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Border
+            x:Name="RecCapsule"
+            Grid.Row="1"
+            Background="{ThemeResource FlashBgCardBrush}">
+            <TextBlock
+                x:Name="RecCapsuleText"
+                AutomationProperties.AutomationId="flash.screen-recorder.rec"
+                Text="Ready - 10 fps - Max 30s"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashAccentTextBrush}" />
+        </Border>
+
+        <StackPanel
+            x:Name="RegionSection"
+            Grid.Row="2"
+            Orientation="Vertical">
+            <TextBlock
+                Text="Capture Region"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <StackPanel
+                x:Name="RegionBar"
+                Orientation="Horizontal">
+                <Button
+                    x:Name="RegionActiveButton"
+                    Content="Active Window"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="RegionPrimaryButton"
+                    Content="Primary"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Region960Button"
+                    Content="960x540"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Region640Button"
+                    Content="640x480"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel
+            x:Name="FpsSection"
+            Grid.Row="3"
+            Orientation="Vertical">
+            <TextBlock
+                Text="Frame Rate &amp; Max Duration"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <StackPanel
+                x:Name="FpsBar"
+                Orientation="Horizontal">
+                <Button x:Name="Fps5Button" Content="5 fps" FontFamily="{StaticResource FlashFontFamilyUi}" FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button x:Name="Fps10Button" Content="10 fps" FontFamily="{StaticResource FlashFontFamilyUi}" FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button x:Name="Fps15Button" Content="15 fps" FontFamily="{StaticResource FlashFontFamilyUi}" FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button x:Name="Dur15Button" Content="15s" FontFamily="{StaticResource FlashFontFamilyUi}" FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button x:Name="Dur30Button" Content="30s" FontFamily="{StaticResource FlashFontFamilyUi}" FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button x:Name="Dur60Button" Content="60s" FontFamily="{StaticResource FlashFontFamilyUi}" FontSize="{StaticResource FlashFontSizeBody}" />
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel
+            x:Name="OptionsBar"
+            Grid.Row="4"
+            Orientation="Horizontal">
+            <Button
+                x:Name="CountdownButton"
+                AutomationProperties.AutomationId="flash.screen-recorder.countdown"
+                Content="3s Countdown: On"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="ActionBar"
+            Grid.Row="5"
+            Orientation="Horizontal">
+            <Button
+                x:Name="RecordButton"
+                AutomationProperties.AutomationId="flash.screen-recorder.record"
+                Content="Start Recording"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="RevealButton"
+                AutomationProperties.AutomationId="flash.screen-recorder.reveal"
+                Content="Reveal GIF"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CopyPathButton"
+                AutomationProperties.AutomationId="flash.screen-recorder.copy-path"
+                Content="Copy File Path"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <TextBlock
+            x:Name="FeedbackText"
+            Grid.Row="6"
+            AutomationProperties.AutomationId="flash.screen-recorder.feedback"
+            Text=""
+            TextWrapping="Wrap"
+            FontFamily="{StaticResource FlashFontFamilyUi}"
+            FontSize="{StaticResource FlashFontSizeBody}"
+            Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+    </launcher:PartGrid>
+</Window>

@@ -1,0 +1,28 @@
+package flash:plugin@1.0.0;
+
+interface host {
+    record reply {
+        %result: string,
+        body: option<list<u8>>,
+    }
+
+    record failure {
+        code: s32,
+        message: string,
+    }
+
+    call: async func(req-id: string, method: string, params: string, body: option<list<u8>>) -> result<reply, failure>;
+    log: func(level: u8, message: string);
+    sleep: async func(req-id: string, ms: u32) -> result<_, failure>;
+    loading: func(id: string);
+    update: func(id: u64, payload: string);
+}
+
+world plugin {
+    import host;
+
+    use host.{failure};
+
+    export dispatch: async func(method: string, id: string, params: string) -> result<string, failure>;
+    export notify: async func(method: string, params: string);
+}

@@ -1,0 +1,36 @@
+{
+  "id": "flash/pdf-tools",
+  "name": "PDF Tools",
+  "version": "1.0.0",
+  "description": "Inspect, merge, split, rotate, extract text from, and edit metadata of PDFs completely offline.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "pdf",
+  "window": "browser",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "browse",
+      "title": "PDF Studio",
+      "subtitle": "Open, view, rotate, reorder, merge, split, watermark, and edit PDFs offline",
+      "mode": "view",
+      "window": "browser"
+    },
+    {
+      "id": "merge",
+      "title": "Merge PDFs",
+      "subtitle": "Combine multiple PDF documents into one offline",
+      "mode": "view",
+      "window": "browser"
+    },
+    {
+      "id": "split",
+      "title": "Split / Extract PDF Pages",
+      "subtitle": "Extract page ranges or split pages into individual PDFs offline",
+      "mode": "view",
+      "window": "browser"
+    }
+  ]
+}

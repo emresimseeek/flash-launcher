@@ -1,0 +1,36 @@
+[package]
+name = "flash-search"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+autobenches = false
+
+[dependencies]
+frizbee.workspace = true
+unicode-normalization.workspace = true
+thiserror.workspace = true
+nucleo-matcher = { workspace = true, optional = true }
+
+[features]
+# Comparison matcher only: on for tests and benches, never in release builds.
+nucleo = ["dep:nucleo-matcher"]
+
+[dev-dependencies]
+criterion.workspace = true
+flash-testkit = { path = "../flash-testkit" }
+toml_edit = { workspace = true, features = ["serde"] }
+serde.workspace = true
+
+[[bench]]
+name = "all"
+harness = false
+
+[[bench]]
+name = "compare"
+harness = false
+required-features = ["nucleo"]
+
+[lints]
+workspace = true

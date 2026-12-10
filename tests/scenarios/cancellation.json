@@ -1,0 +1,36 @@
+{"format": 1, "area": "cancellation", "scenarios": [
+  {"name": "cancellation.superseded_query", "review": true,
+   "doc": "A query replaced at once by a newer one gets at most one block, never after the newer one's, and the newer block is the last (an outcome set); activating the old query is NOT_FOUND.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "s", "superseded": true, "as": "q1"},
+    {"op": "search", "text": "sa", "blocks": 1, "as": "q2", "expect": {"contains": ["Safari"]}},
+    {"op": "activate", "query": "q1", "row": 0, "expect": {"status": "not_found"}},
+    {"op": "flush"}
+  ]},
+  {"name": "cancellation.stale_query_and_block", "review": true,
+   "doc": "An older query, block 0, a block the query never delivered are NOT_FOUND; a row past the block is INVALID_ARGUMENT.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "saf", "blocks": 1, "as": "old"},
+    {"op": "search", "text": "sla", "blocks": 1, "as": "new"},
+    {"op": "activate", "query": "old", "row": 0, "expect": {"status": "not_found"}},
+    {"op": "activate", "query": "new", "block": "zero", "row": 0, "expect": {"status": "not_found"}},
+    {"op": "activate", "query": "new", "block": "past_last", "row": 0, "expect": {"status": "not_found"}},
+    {"op": "activate", "query": "new", "row": 999, "expect": {"status": "invalid_argument"}},
+    {"op": "activate", "query": "new", "row": 0, "expect": {"action": {"kind": "open_app"}}}
+  ]},
+  {"name": "cancellation.two_phase_superseded", "review": true,
+   "doc": "A two-block clipboard query replaced by a root query sends no clipboard block after the root block; the root block is the last.",
+   "steps": [
+    {"op": "start"},
+    {"op": "copy", "kind": "text", "text": "alpha one"},
+    {"op": "flush"},
+    {"op": "search", "text": "alpha", "scope": "clipboard", "superseded": true},
+    {"op": "search", "text": "zq", "blocks": 1},
+    {"op": "flush"},
+    {"op": "search", "text": "zq", "blocks": 1}
+  ]}
+]}

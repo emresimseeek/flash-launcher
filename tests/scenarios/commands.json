@@ -1,0 +1,235 @@
+{"format": 1, "area": "commands", "scenarios": [
+  {"name": "commands.system_lock", "review": true,
+   "doc": "\"lock\" finds the lock command (titled per OS, so matched by kind and plugin) and Primary asks the app to lock.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "lock", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "lock"}}}
+  ]},
+  {"name": "quicklinks.add_search_open", "review": true,
+   "doc": "A quicklink keyword followed by text opens its URL with the text percent-encoded into {query}.",
+   "steps": [
+    {"op": "start"},
+    {"op": "quicklink_add", "name": "gh", "url_template": "https://github.com/search?q={query}", "as": "gh"},
+    {"op": "search", "text": "gh rust lang", "blocks": 1, "expect": {"rows": [{"kind": "quicklink", "plugin": 7}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_url", "arg": "https://github.com/search?q=rust%20lang"}}}
+  ]},
+  {"name": "quicklinks.update_then_remove", "review": true,
+   "doc": "An update changes the URL the row opens; a removal takes the row away, and updating the removed id is NOT_FOUND.",
+   "steps": [
+    {"op": "start"},
+    {"op": "quicklink_add", "name": "gh", "url_template": "https://github.com/search?q={query}", "as": "gh"},
+    {"op": "quicklink_update", "id": "$gh", "name": "gh", "url_template": "https://example.com/?s={query}"},
+    {"op": "search", "text": "gh kiwi", "blocks": 1, "expect": {"rows": [{"kind": "quicklink"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_url", "arg": "https://example.com/?s=kiwi"}}},
+    {"op": "quicklink_remove", "id": "$gh"},
+    {"op": "quicklink_list", "expect": {"names": []}},
+    {"op": "search", "text": "gh kiwi", "blocks": 1, "expect": {"absent_kinds": ["quicklink"]}},
+    {"op": "quicklink_update", "id": "$gh", "name": "gh", "url_template": "https://x/{query}", "expect": {"status": "not_found"}}
+  ]},
+  {"name": "quicklinks.invalid_template", "review": true,
+   "doc": "An empty name or an empty template is INVALID_ARGUMENT and the list is unchanged (flash.h flash_quicklink_add).",
+   "steps": [
+    {"op": "start"},
+    {"op": "quicklink_add", "name": "gh", "url_template": "https://github.com/search?q={query}"},
+    {"op": "quicklink_add", "name": "", "url_template": "https://x/{query}", "expect": {"status": "invalid_argument"}},
+    {"op": "quicklink_add", "name": "x", "url_template": "", "expect": {"status": "invalid_argument"}},
+    {"op": "quicklink_list", "expect": {"names": ["gh"]}}
+  ]},
+  {"name": "quicklinks.remove_cleans_shortcuts", "review": true,
+   "doc": "Removing a quicklink removes its alias and hotkey from config.toml.",
+   "steps": [
+    {"op": "start"},
+    {"op": "quicklink_add", "name": "gh", "url_template": "https://github.com/search?q={query}", "as": "gh"},
+    {"op": "alias_add", "item_key": "quicklinks:$gh", "alias": "g"},
+    {"op": "hotkey_set", "item_key": "quicklinks:$gh", "combo": "cmd+shift+KeyG"},
+    {"op": "alias_list", "expect": {"alias_pairs": [["g", "quicklinks:$gh"]]}},
+    {"op": "quicklink_remove", "id": "$gh"},
+    {"op": "alias_list", "expect": {"alias_pairs": []}},
+    {"op": "hotkey_list", "expect": {"hotkey_pairs": []}}
+  ]},
+  {"name": "aliases.add_and_search", "review": true,
+   "doc": "An alias puts its item first for exactly that text.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "alias_add", "item_key": "apps:com.google.Chrome", "alias": "ch"},
+    {"op": "search", "text": "ch", "blocks": 1, "expect": {"top": "Google Chrome"}}
+  ]},
+  {"name": "aliases.collision_rejected", "review": true,
+   "doc": "Aliases fold case and marks, so \"CH\" and \"çh\" collide with \"ch\" and are INVALID_ARGUMENT.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "alias_add", "item_key": "apps:com.google.Chrome", "alias": "ch"},
+    {"op": "alias_add", "item_key": "apps:com.apple.Safari", "alias": "CH", "expect": {"status": "invalid_argument"}},
+    {"op": "alias_add", "item_key": "apps:com.apple.Safari", "alias": "çh", "expect": {"status": "invalid_argument"}},
+    {"op": "alias_list", "expect": {"alias_pairs": [["ch", "apps:com.google.Chrome"]]}}
+  ]},
+  {"name": "hotkeys.set_fire_remove", "review": true,
+   "doc": "A hotkey is listed in canonical modifier order (ctrl, alt, shift, cmd), fires its item's Primary, and after removal or for an unknown combo is NOT_FOUND (hotkey.rs).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "hotkey_set", "item_key": "apps:com.apple.Safari", "combo": "cmd+shift+KeyS"},
+    {"op": "hotkey_list", "expect": {"hotkey_pairs": [["shift+cmd+KeyS", "apps:com.apple.Safari"]]}},
+    {"op": "hotkey_fired", "combo": "cmd+shift+KeyS", "expect": {"action": {"kind": "open_app", "arg": "/Applications/Safari.app"}}},
+    {"op": "hotkey_remove", "item_key": "apps:com.apple.Safari"},
+    {"op": "hotkey_fired", "combo": "cmd+shift+KeyS", "expect": {"status": "not_found"}},
+    {"op": "hotkey_fired", "combo": "ctrl+alt+KeyQ", "expect": {"status": "not_found"}}
+  ]},
+  {"name": "hotkeys.fired_file_uses_primary", "review": true,
+   "doc": "A hotkey on a file fires the file's Primary, OPEN_FILE, never REVEAL_FILE (flash_hotkey_fired always uses Primary).",
+   "tree": {"files": ["notes.txt"]},
+   "steps": [
+    {"op": "start"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "hotkey_set", "item_key": "files:${root}/notes.txt", "combo": "cmd+shift+KeyN"},
+    {"op": "hotkey_fired", "combo": "cmd+shift+KeyN", "expect": {"action": {"kind": "open_file", "arg": "${root}/notes.txt"}}}
+  ]},
+  {"name": "commands.clipboard_history_shows_list", "review": true,
+   "doc": "The Clipboard History command is the only producer of SHOW_LIST, with arg \"clipboard\".",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "clipboard", "blocks": 1, "expect": {"rows": [{"title": "Clipboard History", "kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "show_list", "arg": "clipboard"}}}
+  ]},
+  {"name": "commands.sleep_and_empty_trash", "review": true,
+   "doc": "\"sleep\" and \"empty\" find their commands, whose Primary names the system action (commands.rs).",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "sleep", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "sleep"}}},
+    {"op": "search", "text": "empty", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "empty_trash"}}}
+  ]},
+  {"name": "hotkeys.canonical_and_refusals", "review": true,
+   "doc": "The flash.h rules of flash_hotkey_set and flash_hotkey_fired: W3C codes only, a modifier unless it is an F key, never the launcher combo, never a combo another item has.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "hotkey_set", "item_key": "apps:com.apple.Safari", "combo": "cmd+shift+s", "expect": {"status": "invalid_argument"}},
+    {"op": "hotkey_set", "item_key": "apps:com.apple.Safari", "combo": "KeyA", "expect": {"status": "invalid_argument"}},
+    {"op": "hotkey_set", "item_key": "apps:com.apple.Safari", "combo": "F5"},
+    {"op": "setting_get", "key": "commands.launcher_hotkey", "as": "launcher"},
+    {"op": "hotkey_set", "item_key": "apps:com.tinyspeck.slackmacgap", "combo": "alt+Space", "expect": {"status": "invalid_argument"}},
+    {"op": "hotkey_fired", "combo": "alt+Space", "expect": {"status": "not_found"}},
+    {"op": "hotkey_set", "item_key": "apps:com.tinyspeck.slackmacgap", "combo": "F5", "expect": {"status": "invalid_argument"}},
+    {"op": "hotkey_list", "expect": {"hotkey_pairs": [["F5", "apps:com.apple.Safari"]]}}
+  ]},
+  {"name": "hotkeys.fired_counts_as_use", "review": true,
+   "doc": "A fired hotkey counts as a use of its item for ranking (flash.h flash_hotkey_fired): three firings lift Safari Technology Preview over Safari, which tie in the prefix tier for \"saf\" and led before (values from apps-small).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "saf", "blocks": 1, "expect": {"titles": ["Safari", "Safari Technology Preview"]}},
+    {"op": "hotkey_set", "item_key": "apps:com.apple.Safari.Technology", "combo": "cmd+shift+KeyF"},
+    {"op": "hotkey_fired", "combo": "cmd+shift+KeyF", "expect": {"action": {"kind": "open_app"}}},
+    {"op": "hotkey_fired", "combo": "cmd+shift+KeyF", "expect": {"action": {"kind": "open_app"}}},
+    {"op": "hotkey_fired", "combo": "cmd+shift+KeyF", "expect": {"action": {"kind": "open_app"}}},
+    {"op": "flush"},
+    {"op": "search", "text": "saf", "blocks": 1, "expect": {"titles": ["Safari Technology Preview", "Safari"]}}
+  ]},
+  {"name": "quicklinks.remove_with_broken_config", "review": true,
+   "doc": "With config.toml broken, a quicklink removal still succeeds but cannot clean its alias: one error event, and once the file is fixed the alias counts as dangling (core.rs remove_item_shortcuts).",
+   "steps": [
+    {"op": "start"},
+    {"op": "quicklink_add", "name": "gh", "url_template": "https://github.com/search?q={query}", "as": "gh"},
+    {"op": "alias_add", "item_key": "quicklinks:$gh", "alias": "g"},
+    {"op": "config_file", "as": "good"},
+    {"op": "shortcuts_dangling", "expect": {"aliases": 0, "hotkeys": 0}},
+    {"op": "write_config", "toml": "[commands\nbroken"},
+    {"op": "wait_event", "kind": "error", "match": {"status": "config_invalid"}},
+    {"op": "mark"},
+    {"op": "quicklink_remove", "id": "$gh"},
+    {"op": "wait_event", "kind": "error"},
+    {"op": "config_settle", "toml": "[commands]\naliases = { \"quicklinks:$gh\" = [\"g\"] }\n[core]\nlearning = false\n", "section": "core"},
+    {"op": "shortcuts_dangling", "expect": {"aliases": 1, "hotkeys": 0}}
+  ]},
+  {"name": "commands.flash_rows_are_flash_commands", "review": true,
+   "doc": "Flash's own rows are commands whose action is flash_command with the command's name; the app runs them itself.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "flash settings", "blocks": 1, "expect": {"top": "Flash Settings", "rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "flash_command", "arg": "settings"}}},
+    {"op": "search", "text": "quit flash", "blocks": 1, "expect": {"top": "Quit Flash"}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "flash_command", "arg": "quit"}}},
+    {"op": "search", "text": "reload apps", "blocks": 1, "expect": {"top": "Reload Apps"}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "flash_command", "arg": "reload_apps"}}},
+    {"op": "search", "text": "what's new", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5, "accessory": "Release notes"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "flash_command", "arg": "whats_new"}}}
+  ]},
+  {"name": "commands.new_system_rows", "review": true,
+   "doc": "Restart, shut down, log out, the screen saver, sleeping the displays and ejecting every disk are system commands the app runs by name.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "restart", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "restart"}}},
+    {"op": "search", "text": "shut down", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "shut_down"}}},
+    {"op": "search", "text": "log out", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "log_out"}}},
+    {"op": "search", "text": "screen saver", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "screen_saver"}}},
+    {"op": "search", "text": "sleep displays", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "sleep_displays"}}},
+    {"op": "search", "text": "eject all disks", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "eject_all"}}}
+  ]},
+  {"name": "commands.search_files_opens_the_files_list", "review": true,
+   "doc": "The Search Files row answers its title and its other name, and Enter shows the files list.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "search files", "blocks": 1, "expect": {"top": "Search Files", "rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "show_list", "arg": "files"}}},
+    {"op": "search", "text": "find files", "blocks": 1, "expect": {"top": "Search Files"}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "show_list", "arg": "files"}}}
+  ]},
+  {"name": "commands.new_rows_need_their_flags", "review": true,
+   "doc": "Media, app and hidden-files system commands stay absent unless their opt-in config flags are set.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "volume up", "blocks": 1, "expect": {"absent_kinds": ["command"]}},
+    {"op": "search", "text": "show desktop", "blocks": 1, "expect": {"absent_kinds": ["command"]}},
+    {"op": "search", "text": "toggle hidden files", "blocks": 1, "expect": {"absent_kinds": ["command"]}},
+    {"op": "free"},
+    {"op": "start", "media_commands": true, "app_commands": true, "hidden_files_command": true},
+    {"op": "command_list", "expect": {"count": 25}},
+    {"op": "search", "text": "show desktop", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "search", "text": "toggle hidden files", "blocks": 1, "expect": {"rows": [{"kind": "command", "plugin": 5}]}}
+  ]},
+  {"name": "commands.volume_up_names_its_system_command", "review": true,
+   "doc": "With media_commands enabled, searching for vol finds Volume Up and activating it returns system volume_up.",
+   "steps": [
+    {"op": "start", "media_commands": true},
+    {"op": "search", "text": "vol", "blocks": 1, "expect": {"top": "Volume Up", "rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "volume_up"}}}
+  ]},
+  {"name": "commands.settings_panes", "review": true,
+   "doc": "With settings_panes enabled, searching for bluet finds Bluetooth and activating it returns open_url; without the bit no settings_pane row appears.",
+   "steps": [
+    {"op": "start", "settings_panes": true},
+    {"op": "search", "text": "bluet", "blocks": 1, "expect": {"top": "Bluetooth", "rows": [{"kind": "settings_pane", "plugin": 11}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_url"}}},
+    {"op": "free"},
+    {"op": "start"},
+    {"op": "search", "text": "bluet", "blocks": 1, "expect": {"absent_kinds": ["settings_pane"]}}
+  ]},
+  {"name": "commands.dark_mode_needs_its_flag", "review": true,
+   "doc": "Toggle Dark Mode stays absent from search and command_list unless dark_mode_command is set.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "toggle dark mode", "blocks": 1, "expect": {"absent_kinds": ["command"]}},
+    {"op": "free"},
+    {"op": "start", "dark_mode_command": true},
+    {"op": "search", "text": "toggle dark mode", "blocks": 1, "expect": {"top": "Toggle Dark Mode", "rows": [{"kind": "command", "plugin": 5}]}}
+  ]},
+  {"name": "commands.dark_mode_names_its_system_command", "review": true,
+   "doc": "With dark_mode_command enabled, searching for dark mode finds Toggle Dark Mode and activating it returns system toggle_dark_mode.",
+   "steps": [
+    {"op": "start", "dark_mode_command": true},
+    {"op": "search", "text": "dark mode", "blocks": 1, "expect": {"top": "Toggle Dark Mode", "rows": [{"kind": "command", "plugin": 5}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "system", "arg": "toggle_dark_mode"}}}
+  ]}
+]}

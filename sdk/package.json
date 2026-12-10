@@ -1,0 +1,14 @@
+{
+  "name": "@flash/plugin-sdk",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "The TypeScript SDK for Flash plugins: the protocol types, the runner and its tests.",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

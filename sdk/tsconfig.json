@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "target": "esnext",
+    "lib": ["esnext", "dom"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": false,
+    "types": []
+  },
+  "include": [
+    "types/**/*.d.ts",
+    "types/**/*.mts",
+    "runner/**/*.mts",
+    "test/**/*.mts",
+    "test-harness/**/*.mts",
+    "schema/v1/*.ts",
+    "../core/flash-plugin-host/tests/fixtures/**/*.mts"
+  ]
+}

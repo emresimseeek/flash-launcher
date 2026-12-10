@@ -1,0 +1,190 @@
+<Window
+    x:Class="Flash.App.Display.VideoToolsHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Video Tools">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.video-tools"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.video-tools.status"
+                Text="Video Tools"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.video-tools.hide"
+                AutomationProperties.Name="Hide Video Tools"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Grid
+            x:Name="InputRow"
+            Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="InputLabelText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.video-tools.input"
+                Text="No video selected"
+                TextTrimming="CharacterEllipsis"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="BrowseButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.video-tools.browse"
+                Content="Choose Video..."
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <StackPanel
+            x:Name="ModeBar"
+            Grid.Row="2"
+            Orientation="Horizontal">
+            <Button
+                x:Name="CompressModeButton"
+                AutomationProperties.AutomationId="flash.video-tools.mode-compress"
+                Content="Compress"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="TrimModeButton"
+                AutomationProperties.AutomationId="flash.video-tools.mode-trim"
+                Content="Trim"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="AudioModeButton"
+                AutomationProperties.AutomationId="flash.video-tools.mode-audio"
+                Content="Audio .m4a"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <Grid
+            x:Name="PresetRow"
+            Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Grid.Column="0"
+                Text="Preset"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <ComboBox
+                x:Name="PresetPicker"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.video-tools.preset"
+                AutomationProperties.Name="Compression Preset"
+                HorizontalAlignment="Stretch" />
+        </Grid>
+
+        <Grid
+            x:Name="TrimRow"
+            Grid.Row="4"
+            Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="TrimStartBox"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.video-tools.trim-start"
+                Header="Start (sec)"
+                Text="0" />
+            <TextBox
+                x:Name="TrimEndBox"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.video-tools.trim-end"
+                Header="End (sec)"
+                Text="0" />
+        </Grid>
+
+        <StackPanel
+            x:Name="ProgressPanel"
+            Grid.Row="5"
+            Orientation="Vertical">
+            <ProgressBar
+                x:Name="ExportProgressBar"
+                AutomationProperties.AutomationId="flash.video-tools.progress"
+                Minimum="0"
+                Maximum="100"
+                Value="0" />
+            <TextBlock
+                x:Name="FeedbackText"
+                AutomationProperties.AutomationId="flash.video-tools.feedback"
+                Text=""
+                TextWrapping="Wrap"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="ActionBar"
+            Grid.Row="6"
+            Orientation="Horizontal">
+            <Button
+                x:Name="ExportButton"
+                AutomationProperties.AutomationId="flash.video-tools.export"
+                Content="Export"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CancelButton"
+                AutomationProperties.AutomationId="flash.video-tools.cancel"
+                Content="Cancel"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="RevealButton"
+                AutomationProperties.AutomationId="flash.video-tools.reveal"
+                Content="Reveal Output"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+    </launcher:PartGrid>
+</Window>

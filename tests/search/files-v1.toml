@@ -1,0 +1,416 @@
+# File quality set v1: a tree of realistic names under one temp root and the
+# queries that must find them, run by core/flash-core/tests/files.rs through the real core.
+# [[file]] entries are paths relative to the root; folders are implied by the paths, `dir = true`
+# makes an empty folder and `symlink_to` makes a link to another relative path.
+# Cases are never edited to make code pass. `review = true` waits for the owner's look; the agent
+# wrote every case but the owner's "bdgt" one.
+
+[[file]]
+path = "Documents/budget-2026.xlsx"
+[[file]]
+path = "Documents/archive/budget-2025-draft.docx"
+[[file]]
+path = "Documents/archive/budget-2024.xlsx"
+[[file]]
+path = "Documents/archive/2023/tax-return-2023.pdf"
+[[file]]
+path = "Documents/archive/2023/receipts/coffee-receipt.jpg"
+[[file]]
+path = "Documents/bridget-letter.md"
+[[file]]
+path = "Documents/Çağrı Notları.txt"
+[[file]]
+path = "Documents/Résumé 2026.pdf"
+[[file]]
+path = "Documents/meeting-notes.md"
+[[file]]
+path = "Documents/project-plan.docx"
+[[file]]
+path = "Documents/insurance-policy.pdf"
+[[file]]
+path = "Documents/lease-agreement.pdf"
+[[file]]
+path = "Documents/passport-scan.png"
+[[file]]
+path = "Documents/invoices/invoice-001.pdf"
+[[file]]
+path = "Documents/invoices/invoice-002.pdf"
+[[file]]
+path = "Documents/invoices/invoice-003.pdf"
+[[file]]
+path = "Documents/invoices/2025/invoice-2025-11.pdf"
+[[file]]
+path = "Documents/invoices/2025/invoice-2025-12.pdf"
+[[file]]
+path = "Documents/letters/thank-you.docx"
+[[file]]
+path = "Documents/letters/complaint-draft.docx"
+[[file]]
+path = "Documents/Ödev/fizik-ödevi.pdf"
+[[file]]
+path = "Documents/Ödev/matematik.docx"
+[[file]]
+path = "Documents/notes/todo.txt"
+[[file]]
+path = "Documents/notes/ideas.md"
+[[file]]
+path = "Documents/notes/books-to-read.md"
+[[file]]
+path = "Documents/notes/deep/deeper/README.md"
+[[file]]
+path = "Documents/contracts/freelance-contract.pdf"
+[[file]]
+path = "Documents/contracts/nda-signed.pdf"
+[[file]]
+path = "Desktop/screenshot-2026-11-01.png"
+[[file]]
+path = "Desktop/screenshot-2026-11-02.png"
+[[file]]
+path = "Desktop/todo-today.txt"
+[[file]]
+path = "Desktop/wallpaper.jpg"
+[[file]]
+path = "Desktop/quick-notes.md"
+[[file]]
+path = "Downloads/flash-installer.dmg"
+[[file]]
+path = "Downloads/report-q3.pdf"
+[[file]]
+path = "Downloads/photo-export.zip"
+[[file]]
+path = "Downloads/podcast-episode-12.mp3"
+[[file]]
+path = "Downloads/bank-statement-october.pdf"
+[[file]]
+path = "Downloads/conference-badge.pdf"
+[[file]]
+path = "Downloads/rust-book.epub"
+[[file]]
+path = "Downloads/font-pack.zip"
+[[file]]
+path = "Pictures/holiday/beach-01.jpg"
+[[file]]
+path = "Pictures/holiday/beach-02.jpg"
+[[file]]
+path = "Pictures/holiday/sunset.jpg"
+[[file]]
+path = "Pictures/family/birthday-cake.jpg"
+[[file]]
+path = "Pictures/family/wedding-2019.jpg"
+[[file]]
+path = "Pictures/screens/login-mockup.png"
+[[file]]
+path = "Pictures/İstanbul/galata.jpg"
+[[file]]
+path = "Pictures/İstanbul/boğaz.jpg"
+[[file]]
+path = "Music/playlist-running.m3u"
+[[file]]
+path = "Music/Müzik/şarkı-listesi.txt"
+[[file]]
+path = "Music/albums/live-recording.flac"
+[[file]]
+path = "Music/albums/demo-track.wav"
+[[file]]
+path = "Movies/trip-video.mov"
+[[file]]
+path = "Movies/tutorials/editing-basics.mp4"
+[[file]]
+path = "Presentations/quarterly-review.key"
+[[file]]
+path = "Presentations/Deck.key/Index.apb"
+[[file]]
+path = "Presentations/Deck.key/Data/image1.png"
+[[file]]
+path = "Presentations/pitch.pptx"
+[[file]]
+path = "Presentations/workshop-slides.pdf"
+[[file]]
+path = "projects/flash/budget-notes.md"
+[[file]]
+path = "projects/flash/README.md"
+[[file]]
+path = "projects/flash/Cargo.toml"
+[[file]]
+path = "projects/flash/justfile"
+[[file]]
+path = "projects/flash/core/flash-index/src/lib.rs"
+[[file]]
+path = "projects/flash/core/flash-index/src/walk.rs"
+[[file]]
+path = "projects/flash/core/flash-search/src/rank.rs"
+[[file]]
+path = "projects/flash/docs/design-notes.md"
+[[file]]
+path = "projects/flash/target/debug/flash-ffi.d"
+[[file]]
+path = "projects/flash/.git/config"
+[[file]]
+path = "projects/app/package.json"
+[[file]]
+path = "projects/app/src/index.ts"
+[[file]]
+path = "projects/app/src/components/Button.tsx"
+[[file]]
+path = "projects/app/src/components/Modal.tsx"
+[[file]]
+path = "projects/app/node_modules/budget-2026.xlsx"
+[[file]]
+path = "projects/app/node_modules/left-pad/index.js"
+[[file]]
+path = "projects/app/node_modules/zebra-only/zebra-unique.js"
+[[file]]
+path = "projects/website/index.html"
+[[file]]
+path = "projects/website/styles.css"
+[[file]]
+path = "projects/website/assets/logo.svg"
+[[file]]
+path = "projects/website/assets/hero-image.webp"
+[[file]]
+path = "projects/scripts/backup.sh"
+[[file]]
+path = "projects/scripts/deploy.py"
+[[file]]
+path = "projects/scripts/cleanup-old-logs.sh"
+[[file]]
+path = "projects/notes/architecture.md"
+[[file]]
+path = "projects/dotnet/bin/Debug/app.dll"
+[[file]]
+path = "projects/dotnet/obj/project.assets.json"
+[[file]]
+path = "projects/dotnet/Program.cs"
+[[file]]
+path = "work/clients/acme/proposal.docx"
+[[file]]
+path = "work/clients/acme/budget-acme.xlsx"
+[[file]]
+path = "work/clients/globex/kickoff-notes.md"
+[[file]]
+path = "work/timesheets/2026-10.xlsx"
+[[file]]
+path = "work/timesheets/2026-11.xlsx"
+[[file]]
+path = "work/onboarding/checklist.pdf"
+[[file]]
+path = "work/hr/vacation-request.pdf"
+[[file]]
+path = "Library/Caches/budget-cache.db"
+[[file]]
+path = ".hidden/budget-2026.xlsx"
+[[file]]
+path = ".hidden/quokka-secret.txt"
+[[file]]
+path = ".config/app/settings.json"
+[[file]]
+path = ".Trash/old-budget.xlsx"
+[[file]]
+path = "README.md"
+[[file]]
+path = ".profile"
+[[file]]
+path = "notes.txt"
+[[file]]
+path = "Recipes/lentil-soup.md"
+[[file]]
+path = "Recipes/banana-bread.md"
+[[file]]
+path = "Recipes/Börek tarifi.txt"
+[[file]]
+path = "Health/blood-test-2026.pdf"
+[[file]]
+path = "Health/vaccination-card.pdf"
+[[file]]
+path = "Travel/tickets/flight-ist-ams.pdf"
+[[file]]
+path = "Travel/tickets/train-berlin.pdf"
+[[file]]
+path = "Travel/itinerary.md"
+[[file]]
+path = "Travel/hotel-booking.pdf"
+[[file]]
+path = "Archive"
+dir = true
+[[file]]
+path = "Archive/2019/old-photos.zip"
+[[file]]
+path = "Archive/2020/backup-2020.tar"
+[[file]]
+path = "Archive/2021/thesis-final.pdf"
+[[file]]
+path = "Archive/2022/taxes-2022.pdf"
+[[file]]
+path = "School/semester-1/lecture-notes.pdf"
+[[file]]
+path = "School/semester-1/assignment-1.docx"
+[[file]]
+path = "School/semester-2/project-report.pdf"
+[[file]]
+path = "Games/saves/save-001.dat"
+[[file]]
+path = "Games/screenshots/boss-fight.png"
+[[file]]
+path = "Taxes/2025/income-summary.pdf"
+[[file]]
+path = "Taxes/2025/deductions.xlsx"
+[[file]]
+path = "Taxes/2024/income-summary.pdf"
+[[file]]
+path = "link-to-projects"
+symlink_to = "projects"
+[[file]]
+path = "Music/spotfy"
+
+# The owner's case.
+[[case]]
+query = "bdgt"
+top = "budget-2026.xlsx"
+kind = "file"
+scope = "files"
+review = false
+
+# Root file rows need a contiguous or word-start match; the fuzzy match stays in the files
+# scope, where the user asked for files.
+[[case]]
+query = "bdgt"
+scope = "root"
+none = true
+review = true
+
+[[case]]
+query = "bd"
+scope = "root"
+none = true
+review = true
+
+[[case]]
+query = "budget 2026"
+top = "budget-2026.xlsx"
+kind = "file"
+scope = "files"
+review = true
+
+[[case]]
+query = "readme"
+top = "README.md"
+kind = "file"
+scope = "files"
+parent = "home"
+review = true
+
+[[case]]
+query = "cagri"
+top = "Çağrı Notları.txt"
+kind = "file"
+scope = "files"
+review = true
+
+[[case]]
+query = "projects/bdgt"
+top = "budget-notes.md"
+kind = "file"
+scope = "files"
+review = true
+
+[[case]]
+query = "invoices"
+top = "invoices"
+kind = "dir"
+scope = "files"
+review = true
+
+[[case]]
+query = "index.apb"
+scope = "files"
+none = true
+review = true
+
+[[case]]
+query = "deck"
+top = "Deck.key"
+kind = "file"
+scope = "files"
+review = true
+
+# "budgte" alone is a fuzzy (not typo) match of budget-notes.md, which this corpus needs, so it
+# would always lead. "2026" keeps the typo tier the only way to the file.
+[[case]]
+query = "budgte 2026"
+top = "budget-2026.xlsx"
+kind = "file"
+scope = "files"
+review = true
+
+[[case]]
+query = "zebra-unique"
+scope = "files"
+none = true
+review = true
+
+[[case]]
+query = "quokka"
+scope = "files"
+none = true
+review = true
+
+# Three files are named budget-2026.xlsx (Documents/, node_modules/, .hidden/): the top one must be
+# the indexed one, not only one with that title.
+[[case]]
+query = "bdgt"
+top = "budget-2026.xlsx"
+kind = "file"
+scope = "files"
+parent = "Documents"
+review = true
+
+[[case]]
+query = "bdgt"
+scope = "root"
+none = true
+review = true
+
+[[case]]
+query = "quokka"
+scope = "root"
+none = true
+review = true
+
+# Root blocks with the fallback section: Results, then Files, then `Use "x" with...`.
+# A file whose exact name an app matches only one typo away: the app leads, the file follows in Files.
+[[case]]
+query = "spotfy"
+scope = "root"
+fallbacks = true
+rows = [["apps", "Spotify"], ["files", "spotfy"]]
+sections = [1, 1, 2]
+review = true
+
+# A query only the seeded web search matches by prefix; the section lists the default order.
+[[case]]
+query = "google s"
+scope = "root"
+fallbacks = true
+seed_web_searches = true
+rows = [["quicklinks", "Google Search"]]
+fallback_rows = [["fallbacks", "Search Files"], ["fallbacks", "Clipboard History"], ["fallbacks", "Google Search"], ["fallbacks", "DuckDuckGo Search"]]
+review = true
+
+# Fuzzy file names stay in the files scope; the section opens it with the text.
+[[case]]
+query = "bdgt"
+scope = "root"
+none = true
+fallbacks = true
+fallback_rows = [["fallbacks", "Search Files"]]
+review = true
+
+# Nothing matches: the block is the section alone, Search Files first.
+[[case]]
+query = "xqzvjk"
+scope = "root"
+fallbacks = true
+seed_web_searches = true
+sections = [0, 0, 4]
+rows = [["fallbacks", "Search Files"]]
+review = true

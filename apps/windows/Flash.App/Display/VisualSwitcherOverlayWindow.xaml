@@ -1,0 +1,61 @@
+<Window
+    x:Class="Flash.App.Display.VisualSwitcherOverlayWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Visual Window Switcher">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.visual-switcher"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="SearchBox"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.visual-switcher.search"
+                PlaceholderText="Filter windows (Turkish-aware)..."
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <TextBlock
+                x:Name="CountBadgeText"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.visual-switcher.count"
+                Text="0 windows"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="CloseButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.visual-switcher.close"
+                AutomationProperties.Name="Close Visual Window Switcher"
+                Content="Close"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <ScrollViewer
+            x:Name="CardsScroll"
+            Grid.Row="1"
+            VerticalScrollBarVisibility="Auto">
+            <Grid
+                x:Name="CardsGrid"
+                AutomationProperties.AutomationId="flash.visual-switcher.grid" />
+        </ScrollViewer>
+    </launcher:PartGrid>
+</Window>

@@ -1,0 +1,17 @@
+GetThreadTimes
+GetCurrentThread
+RegisterHotKey
+UnregisterHotKey
+MapVirtualKeyExW
+GetKeyboardLayout
+ProcessIdToSessionId
+CredReadW
+CredWriteW
+CredDeleteW
+CredEnumerateW
+CredFree
+CREDENTIALW
+CRED_FLAGS
+CRED_TYPE
+CRED_PERSIST
+WIN32_ERROR

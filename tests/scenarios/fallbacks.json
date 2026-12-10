@@ -1,0 +1,97 @@
+{"format": 1, "area": "fallbacks", "scenarios": [
+  {"name": "fallbacks.zero_results_only_the_section", "review": true,
+   "doc": "With the fallbacks flag, a query nothing matches delivers only the fallback section; row 0 is Search Files and hands it the text.",
+   "steps": [
+    {"op": "start", "fallbacks": true},
+    {"op": "search", "text": "qz", "blocks": 1, "expect": {"count": 2, "sections": [0, 0, 2]}},
+    {"op": "row_item_key", "row": 0, "expect": {"key": "fallbacks:commands:files.search"}},
+    {"op": "row_item_key", "row": 1, "expect": {"key": "fallbacks:commands:clipboard.history"}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "search_list", "arg": "files\nqz"}}},
+    {"op": "activate", "row": 1, "expect": {"action": {"kind": "search_list", "arg": "clipboard\nqz"}}}
+  ]},
+  {"name": "fallbacks.last_after_files", "review": true,
+   "doc": "A root query with file rows ends both of its blocks with the fallback section, after the Results and Files parts.",
+   "tree": {"files": ["Documents/budget-2026.xlsx", "Documents/budget-notes.md", "Documents/letter.md"]},
+   "steps": [
+    {"op": "start", "fallbacks": true},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "search", "text": "budget", "blocks": 2, "expect": {"sections": [0, 2, 2], "first": {"count": 2}}},
+    {"op": "row_item_key", "row": 2, "expect": {"key": "fallbacks:commands:files.search"}},
+    {"op": "row_item_key", "row": 3, "expect": {"key": "fallbacks:commands:clipboard.history"}}
+  ]},
+  {"name": "fallbacks.order_and_hidden", "review": true,
+   "doc": "[fallbacks] order puts its entries first, hidden leaves its entries out; an entry in both lists is shown, and a key naming no quicklink is ignored.",
+   "steps": [
+    {"op": "start", "fallbacks": true},
+    {"op": "quicklink_add", "name": "Alpha", "url_template": "https://a.test/?q={query}"},
+    {"op": "quicklink_add", "name": "Beta", "url_template": "https://b.test/?q={query}"},
+    {"op": "setting_set", "key": "fallbacks.order", "value": "[\"quicklinks:2\", \"quicklinks:99\", \"commands:clipboard.history\"]"},
+    {"op": "setting_set", "key": "fallbacks.hidden", "value": "[\"commands:files.search\", \"commands:clipboard.history\"]"},
+    {"op": "fallback_list", "expect": {"fallback_entries": [["quicklinks:2", false], ["commands:clipboard.history", false], ["quicklinks:1", false], ["commands:files.search", true]]}},
+    {"op": "search", "text": "qz", "blocks": 1, "expect": {"titles": ["Beta", "Clipboard History", "Alpha"], "sections": [0, 0, 3]}}
+  ]},
+  {"name": "fallbacks.whole_query_quicklink", "review": true,
+   "doc": "A {query} quicklink in the section gets the whole text; the quicklink the first word names keeps its keyword row with the rest of the text and gets no fallback row.",
+   "steps": [
+    {"op": "start", "fallbacks": true},
+    {"op": "quicklink_add", "name": "gh", "url_template": "https://github.com/search?q={query}"},
+    {"op": "quicklink_add", "name": "Web", "url_template": "https://web.test/?q={query}"},
+    {"op": "search", "text": "gh rust", "blocks": 1, "expect": {"sections": [1, 0, 3]}},
+    {"op": "activate", "title": "Web", "expect": {"action": {"kind": "open_url", "arg": "https://web.test/?q=gh%20rust"}}},
+    {"op": "activate", "title": "gh", "expect": {"action": {"kind": "open_url", "arg": "https://github.com/search?q=rust"}}}
+  ]},
+  {"name": "fallbacks.search_files_carries_text", "review": true,
+   "doc": "Search Files hands the typed text, trimmed at both ends, to the files scope with both picks.",
+   "steps": [
+    {"op": "start", "fallbacks": true},
+    {"op": "search", "text": "  report q3 ", "blocks": 1},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "search_list", "arg": "files\nreport q3"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "search_list", "arg": "files\nreport q3"}}}
+  ]},
+  {"name": "fallbacks.off_without_the_flag", "review": true,
+   "doc": "A core started without the flag puts no fallback row into a block, while its fallback list still works.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "qz", "blocks": 1, "expect": {"count": 0, "sections": [0, 0, 0]}},
+    {"op": "fallback_list", "expect": {"fallback_entries": [["commands:files.search", false], ["commands:clipboard.history", false]]}}
+  ]},
+  {"name": "fallbacks.list_export", "review": true,
+   "doc": "The fallback list holds Search Files, Clipboard History and every {query} quicklink at once after its add; a quicklink without {query} is not offered, and hidden entries come last, flagged.",
+   "steps": [
+    {"op": "start", "fallbacks": true},
+    {"op": "quicklink_add", "name": "Docs", "url_template": "https://docs.test/"},
+    {"op": "quicklink_add", "name": "Web", "url_template": "https://web.test/?q={query}"},
+    {"op": "fallback_list", "expect": {"fallback_entries": [["commands:files.search", false], ["commands:clipboard.history", false], ["quicklinks:2", false]]}},
+    {"op": "setting_set", "key": "fallbacks.hidden", "value": "[\"commands:files.search\"]"},
+    {"op": "fallback_list", "expect": {"fallback_entries": [["commands:clipboard.history", false], ["quicklinks:2", false], ["commands:files.search", true]]}}
+  ]},
+  {"name": "fallbacks.edit_moves_removes_and_adds", "review": true,
+   "doc": "A fallback edit moves a shown entry and writes the shortest order, removes one into hidden and adds it back at its default place; a key no entry has is not found.",
+   "steps": [
+    {"op": "start", "fallbacks": true},
+    {"op": "quicklink_add", "name": "Web", "url_template": "https://web.test/?q={query}"},
+    {"op": "fallback_edit", "item_key": "quicklinks:1", "edit": "move", "position": 0},
+    {"op": "setting_get", "key": "fallbacks.order", "expect": {"value": "[\"quicklinks:1\"]"}},
+    {"op": "fallback_edit", "item_key": "commands:files.search", "edit": "remove"},
+    {"op": "fallback_list", "expect": {"fallback_entries": [["quicklinks:1", false], ["commands:clipboard.history", false], ["commands:files.search", true]]}},
+    {"op": "fallback_edit", "item_key": "commands:files.search", "edit": "add"},
+    {"op": "fallback_edit", "item_key": "quicklinks:1", "edit": "move"},
+    {"op": "setting_get", "key": "fallbacks.order", "expect": {"value": "[]"}},
+    {"op": "setting_get", "key": "fallbacks.hidden", "expect": {"value": "[]"}},
+    {"op": "fallback_list", "expect": {"fallback_entries": [["commands:files.search", false], ["commands:clipboard.history", false], ["quicklinks:1", false]]}},
+    {"op": "fallback_edit", "item_key": "quicklinks:9", "edit": "add", "expect": {"status": "not_found"}}
+  ]},
+  {"name": "fallbacks.seeded_once", "review": true,
+   "doc": "The seed flag adds Google Search and DuckDuckGo Search once per database; a seeded quicklink the user removed stays removed across restarts.",
+   "steps": [
+    {"op": "start", "seed_web_searches": true},
+    {"op": "free"},
+    {"op": "start", "seed_web_searches": true},
+    {"op": "quicklink_list", "expect": {"names": ["Google Search", "DuckDuckGo Search"]}},
+    {"op": "quicklink_remove", "id": 1},
+    {"op": "restart"},
+    {"op": "quicklink_list", "expect": {"names": ["DuckDuckGo Search"]}}
+  ]}
+]}

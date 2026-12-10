@@ -1,0 +1,23 @@
+{"format": 1, "area": "processes", "scenarios": [
+  {"name": "processes.port_finds_its_listener", "review": true,
+   "doc": "Searching a port in the processes scope puts the listening process first ahead of a pid that merely contains those digits.",
+   "steps": [
+    {"op": "start", "processes": true},
+    {"op": "processes_set", "records": [
+      [13000, 1000, "other", [], 524288000],
+      [500, 2000, "dev-server", [3000], 52428800]
+    ]},
+    {"op": "search", "scope": "processes", "text": "3000", "blocks": 1, "expect": {"top": "dev-server"}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "quit_process", "arg": "500.2000"}}}
+  ]},
+  {"name": "processes.force_quit_answers_its_kind", "review": true,
+   "doc": "Alternate pick on a process row returns force_quit_process with the pid.start_us identity.",
+   "steps": [
+    {"op": "start", "processes": true},
+    {"op": "processes_set", "records": [
+      [42, 9999, "node", [3000, 5173], 327155712]
+    ]},
+    {"op": "search", "scope": "processes", "text": "", "blocks": 1, "expect": {"top": "node"}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "force_quit_process", "arg": "42.9999"}}}
+  ]}
+]}

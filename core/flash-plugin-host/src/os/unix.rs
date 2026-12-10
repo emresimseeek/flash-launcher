@@ -1,0 +1,111 @@
+//! unix: each plugin leads its own process group, so one signal ends it and every descendant that
+//! stayed in the group.
+
+use std::io;
+use std::os::raw::c_int;
+use std::os::unix::process::CommandExt;
+use std::process::{Child, ChildStdin, Command};
+
+use crate::api::BoxConfinement;
+
+// `sys/signal.h` and `sys/errno.h`; the same values on macOS and Linux.
+const SIGKILL: c_int = 9;
+const ESRCH: i32 = 3;
+#[cfg(target_os = "macos")]
+const F_SETNOSIGPIPE: c_int = 73;
+
+// Declared here rather than through the libc crate: two calls do not justify a dependency.
+unsafe extern "C" {
+    fn kill(pid: i32, sig: c_int) -> c_int;
+    fn setsid() -> i32;
+    // Variadic, as in `sys/fcntl.h`: Apple arm64 passes variadic arguments on the stack, so a
+    // fixed declaration would hand the flag over in a register fcntl never reads.
+    #[cfg(target_os = "macos")]
+    fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
+}
+
+/// The process group to kill: the plugin's pid, since it leads its own group.
+#[derive(Debug)]
+pub struct KillTarget {
+    pgid: i32,
+}
+
+/// Makes the child lead a new session and process group (`pgid == pid`) with no controlling
+/// terminal, so interactive shells never enable job control and every descendant stays in the
+/// group that [`KillTarget::kill_tree`] terminates.
+pub fn prepare(command: &mut Command) {
+    // SAFETY: `setsid` is async-signal-safe (POSIX signal-safety) and takes no pointers; the
+    // freshly forked child has a unique pid and is not a process group leader, so `setsid` puts
+    // it in its own session and process group (`pgid == pid`) without a controlling tty.
+    unsafe {
+        command.pre_exec(|| {
+            if setsid() == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+/// The kill target of a child started from a prepared command.
+pub fn contain(child: &Child) -> io::Result<KillTarget> {
+    let pgid = i32::try_from(child.id()).map_err(|_| io::Error::other("pid out of range"))?;
+    Ok(KillTarget { pgid })
+}
+
+/// As [`contain`]: on macOS the box helper is confined by the App Sandbox its signature carries, and
+/// the Linux gate ships no box helper.
+pub fn contain_box(child: &Child, confinement: BoxConfinement) -> io::Result<KillTarget> {
+    let _ = confinement;
+    contain(child)
+}
+
+impl KillTarget {
+    /// SIGKILL to the whole group. A group that is already gone is fine. Never called once the
+    /// leader is reaped, so the pgid cannot name a reused process.
+    pub fn kill_tree(&self) -> io::Result<()> {
+        if self.pgid <= 1 {
+            return Ok(());
+        }
+        // SAFETY: no pointers; a negative pid addresses the group this child leads.
+        let status = unsafe { kill(-self.pgid, SIGKILL) };
+        if status == 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() == Some(ESRCH) {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
+
+    /// The group id, for tests.
+    #[must_use]
+    pub fn pgid(&self) -> i32 {
+        self.pgid
+    }
+}
+
+/// Stops a write into `stdin` after the plugin died from raising SIGPIPE; the write fails with
+/// EPIPE instead.
+#[cfg(target_os = "macos")]
+pub fn guard_sigpipe(stdin: &ChildStdin) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let fd = stdin.as_raw_fd();
+    // SAFETY: `fd` is the open write end owned by `stdin` for the whole call; F_SETNOSIGPIPE takes
+    // one int argument and touches no memory.
+    let status = unsafe { fcntl(fd, F_SETNOSIGPIPE, 1 as c_int) };
+    if status == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+/// Linux has no per-descriptor guard, and no Flash app links the core there.
+#[cfg(not(target_os = "macos"))]
+pub fn guard_sigpipe(stdin: &ChildStdin) -> io::Result<()> {
+    let _ = stdin;
+    Ok(())
+}

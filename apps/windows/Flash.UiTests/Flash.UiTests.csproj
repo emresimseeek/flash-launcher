@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The real-app suite: drives the registered package from outside through SendInput and UI
+         Automation. It runs on the JIT; only the app under test is NativeAOT. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The helper instances get their snippet through the real core before launch. -->
+    <FlashNativeDir>$(MSBuildThisFileDirectory)../../../core/target/x86_64-pc-windows-msvc/release/</FlashNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Flash.Kit/Flash.Kit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(FlashNativeDir)flash_ffi.dll" Link="flash_ffi.dll" CopyToOutputDirectory="Always" Condition="Exists('$(FlashNativeDir)flash_ffi.dll')" />
+  </ItemGroup>
+</Project>

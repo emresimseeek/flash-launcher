@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Conventional commits: the first line feeds the changelog, so it must parse.
+set -euo pipefail
+
+pattern='^((feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\([a-z0-9._/-]+\))?!?: .+|Merge .+|(fixup|squash)! .+)$'
+first_line=$(head -n 1 "$1")
+
+if [[ ! $first_line =~ $pattern ]]; then
+    echo "commit-msg: the first line must be a conventional commit, for example:" >&2
+    echo "  feat(core): add the result block builder" >&2
+    echo "  fix: free stale result blocks" >&2
+    echo "types: feat fix perf refactor docs test build ci chore style revert; optional (scope) and !" >&2
+    exit 1
+fi

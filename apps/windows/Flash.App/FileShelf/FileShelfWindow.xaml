@@ -1,0 +1,109 @@
+<Window
+    x:Class="Flash.App.FileShelf.FileShelfWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="File Shelf">
+    <launcher:PartGrid
+        x:Name="Root"
+        AllowDrop="True"
+        AutomationProperties.AutomationId="flash.file-shelf"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="TitleBarArea"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="TitleText"
+                AutomationProperties.AutomationId="flash.file-shelf.title"
+                Text="File Shelf"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <TextBlock
+                x:Name="SummaryText"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.file-shelf.summary"
+                Text="Empty"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="CloseButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.file-shelf.close"
+                AutomationProperties.Name="Hide File Shelf"
+                Content="X"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Grid x:Name="BodyArea" Grid.Row="1">
+            <ListView
+                x:Name="ItemsList"
+                AutomationProperties.AutomationId="flash.file-shelf.list"
+                SelectionMode="Extended"
+                CanDragItems="True"
+                IsItemClickEnabled="False"
+                Visibility="Collapsed" />
+            <TextBlock
+                x:Name="EmptyHint"
+                AutomationProperties.AutomationId="flash.file-shelf.empty"
+                Text="Drop files here or use Add to File Shelf"
+                TextWrapping="Wrap"
+                TextAlignment="Center"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+        </Grid>
+
+        <Grid
+            x:Name="FooterArea"
+            Grid.Row="2"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button
+                x:Name="CopyPathsButton"
+                AutomationProperties.AutomationId="flash.file-shelf.copy-paths"
+                AutomationProperties.Name="Copy Paths"
+                Content="Copy Paths"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="RevealButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.file-shelf.reveal"
+                AutomationProperties.Name="Reveal in Explorer"
+                Content="Reveal"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ClearButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="flash.file-shelf.clear"
+                AutomationProperties.Name="Clear File Shelf"
+                Content="Clear"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+    </launcher:PartGrid>
+</Window>

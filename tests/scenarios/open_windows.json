@@ -1,0 +1,35 @@
+{"format": 1, "area": "open_windows", "scenarios": [
+  {"name": "open_windows.title_finds_its_window", "review": true,
+   "doc": "Searching part of a window title in the open_windows scope puts that window first ahead of an app-name match.",
+   "steps": [
+    {"op": "start", "open_windows": true},
+    {"op": "open_windows_set", "records": [
+      ["w1", "Release Notes", "Safari", "com.apple.Safari", 92],
+      ["w2", "Budget 2026", "Numbers", "com.apple.iWork.Numbers", 92]
+    ]},
+    {"op": "search", "scope": "open_windows", "text": "budget", "blocks": 1, "expect": {"top": "Budget 2026"}}
+  ]},
+  {"name": "open_windows.minimized_lists_no_minimize", "review": true,
+   "doc": "A minimized window omits Minimize Window and Enter Full Screen from its row actions while keeping Close Window and Hide Application (macOS) or Maximize and Close (Windows).",
+   "steps": [
+    {"op": "start", "open_windows": true},
+    {"op": "open_windows_set", "records": [
+      ["w1", "Draft", "TextEdit", "com.apple.TextEdit", 125]
+    ]},
+    {"op": "search", "scope": "open_windows", "text": "", "blocks": 1},
+    {"op": "row_actions", "title": "Draft", "expect": {"actions": {
+      "macos": [[1, 0, 1, 0, 0], [38, 0, 87, 3, 0], [17, 0, 72, 9, 0]],
+      "windows": [[1, 0, 1, 0, 0], [37, 0, 77, 3, 0], [38, 0, 87, 3, 0]]
+    }}}
+  ]},
+  {"name": "open_windows.focus_answers_its_kind", "review": true,
+   "doc": "Primary pick on an open window row returns focus_window with the window's opaque token.",
+   "steps": [
+    {"op": "start", "open_windows": true},
+    {"op": "open_windows_set", "records": [
+      ["w7", "Inbox", "Mail", "com.apple.mail", 92]
+    ]},
+    {"op": "search", "scope": "open_windows", "text": "", "blocks": 1, "expect": {"top": "Inbox"}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "focus_window", "arg": "w7"}}}
+  ]}
+]}

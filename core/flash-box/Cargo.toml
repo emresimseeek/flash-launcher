@@ -1,0 +1,29 @@
+[package]
+name = "flash-box"
+description = "Sandboxed WebAssembly plugin helper: compiles components against the import allowlist and runs precompiled code with memory and CPU caps."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Test-only watchdog wakeup counters and sandbox probe binary; banned from shipped trees.
+test-hooks = []
+
+[[bin]]
+name = "flash-box"
+path = "src/main.rs"
+
+[dependencies]
+flash-plugin-protocol.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+flash-testkit.workspace = true
+
+[lints]
+workspace = true

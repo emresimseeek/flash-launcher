@@ -1,0 +1,24 @@
+{
+  "id": "flash/symbols",
+  "name": "Unicode Symbols",
+  "version": "1.0.0",
+  "description": "Search, copy, and paste Unicode symbols, arrows, math, currency, and keyboard keys offline.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "sym",
+  "instant": true,
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "browse",
+      "title": "Unicode Symbols",
+      "subtitle": "Search and copy arrows, math, currency, and keyboard symbols",
+      "mode": "view"
+    }
+  ],
+  "permissions": {
+    "input": ["selection"]
+  }
+}

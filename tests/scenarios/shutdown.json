@@ -1,0 +1,96 @@
+{"format": 1, "area": "shutdown", "scenarios": [
+  {"name": "shutdown.free_commits_queued_writes", "review": true,
+   "doc": "Picks queued without a flush are committed by free within the writer's cap.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "s", "blocks": 1}, {"op": "activate", "title": "Slack"},
+    {"op": "search", "text": "s", "blocks": 1}, {"op": "activate", "title": "Slack"},
+    {"op": "search", "text": "s", "blocks": 1}, {"op": "activate", "title": "Slack"},
+    {"op": "search", "text": "s", "blocks": 1}, {"op": "activate", "title": "Slack"},
+    {"op": "search", "text": "s", "blocks": 1}, {"op": "activate", "title": "Slack"},
+    {"op": "free"},
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "s", "blocks": 1, "expect": {"top": "Slack"}}
+  ]},
+  {"name": "shutdown.free_applies_queued_file_batches", "review": true,
+   "doc": "File batches queued without a flush still apply within the cap when the core is freed (flash.h flash_core_free).",
+   "tree": {"files": ["seed.txt"]},
+   "steps": [
+    {"op": "start"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "write_file", "path": "${root}/aa-one.txt", "text": ""},
+    {"op": "write_file", "path": "${root}/bb-two.txt", "text": ""},
+    {"op": "write_file", "path": "${root}/cc-three.txt", "text": ""},
+    {"op": "files_changed", "changes": [{"kind": "created", "path": "${root}/aa-one.txt"}], "cursor": 5},
+    {"op": "files_changed", "changes": [{"kind": "created", "path": "${root}/bb-two.txt"}], "cursor": 6},
+    {"op": "files_changed", "changes": [{"kind": "created", "path": "${root}/cc-three.txt"}], "cursor": 7},
+    {"op": "free"},
+    {"op": "start"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "index_status", "expect": {"cursor": 7, "entries": 4}},
+    {"op": "search", "text": "aa-one", "scope": "files", "blocks": 1, "expect": {"top": "aa-one.txt"}},
+    {"op": "search", "text": "bb-two", "scope": "files", "blocks": 1, "expect": {"top": "bb-two.txt"}},
+    {"op": "search", "text": "cc-three", "scope": "files", "blocks": 1, "expect": {"top": "cc-three.txt"}}
+  ]},
+  {"name": "shutdown.free_commits_queued_clips", "review": true,
+   "doc": "Copies queued without a flush are stored when the core is freed.",
+   "steps": [
+    {"op": "start"},
+    {"op": "set_clock", "plus_ms": 1000}, {"op": "copy", "kind": "text", "text": "queued one"},
+    {"op": "set_clock", "plus_ms": 2000}, {"op": "copy", "kind": "text", "text": "queued two"},
+    {"op": "set_clock", "plus_ms": 3000}, {"op": "copy", "kind": "text", "text": "queued three"},
+    {"op": "free"},
+    {"op": "start"},
+    {"op": "search", "text": "", "scope": "clipboard", "blocks": 1, "expect": {"titles": ["queued three", "queued two", "queued one"], "count": 3}}
+  ]},
+  {"name": "shutdown.free_during_scan", "review": true,
+   "doc": "Freeing during a scan returns quickly and no callback runs after it; once its load is reported, the next start finds an empty or a ready index (an outcome set; never one left loading), and a scan then finishes (raw core).",
+   "tree": {"generate": {"dirs": 200, "files_per_dir": 50}},
+   "steps": [
+    {"op": "start"},
+    {"op": "index_scan"},
+    {"op": "free"},
+    {"op": "mark"},
+    {"op": "start"},
+    {"op": "wait_event", "kind": "index_progress"},
+    {"op": "index_status", "expect": {"state_any": ["empty", "ready"]}},
+    {"op": "mark"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}, "timeout_ms": 30000},
+    {"op": "index_status", "expect": {"state": "ready", "entries": 10200}}
+  ]},
+  {"name": "shutdown.keys_and_calls_during_free", "review": true,
+   "doc": "While free waits for a callback, search, keys, scans and flushes from the callback are refused with CANCELLED while setting_get still reads the settings (as flash.h states): the only path flash.h allows for \"keys during close\" (raw core).",
+   "steps": [
+    {"op": "start"},
+    {"op": "on_next_event", "kind": "results", "then_free": true, "calls": [
+      {"op": "poll_search_until_cancelled"},
+      {"op": "key", "ch": "a"},
+      {"op": "index_scan"},
+      {"op": "flush", "timeout_ms": 1000},
+      {"op": "setting_get", "key": "core.learning"}
+    ]},
+    {"op": "wait_hook", "expect": {"statuses": ["cancelled", "cancelled", "cancelled", "cancelled", "ok"]}}
+  ]},
+  {"name": "shutdown.flush_timeout_during_scan", "review": true,
+   "doc": "A 1 ms flush during a scan is OK or TIMEOUT (an outcome set); a long flush waits for the scan.",
+   "tree": {"generate": {"dirs": 200, "files_per_dir": 50}},
+   "steps": [
+    {"op": "start"},
+    {"op": "index_scan"},
+    {"op": "flush", "timeout_ms": 1, "expect": {"status_any": ["ok", "timeout"]}},
+    {"op": "flush", "timeout_ms": 60000},
+    {"op": "index_status", "expect": {"state": "ready"}}
+  ]},
+  {"name": "shutdown.no_event_after_free", "review": true,
+   "doc": "A search freed before its block arrives sends nothing after free returns (raw core).",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "safari", "superseded": true},
+    {"op": "free"}
+  ]}
+]}

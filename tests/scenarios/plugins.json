@@ -1,0 +1,98 @@
+{"format": 1, "area": "plugins", "scenarios": [
+  {"name": "plugins.valid_installs_ready", "review": true,
+   "doc": "Installing a valid folder lists it READY with no flag, and the root finds its entry row by name.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_list", "expect": {"plugins": []}},
+    {"op": "plugin_install", "fixture": "valid"},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/valid", "ready", []]]}},
+    {"op": "search", "text": "valid", "blocks": 1, "expect": {"rows": [{"title": "Valid", "kind": "plugin"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "open_plugin", "arg": "scen/valid\n"}}}
+  ]},
+  {"name": "plugins.broken_json_is_refused", "review": true,
+   "doc": "A plugin.json that is not JSON is INVALID_ARGUMENT and installs nothing.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "broken", "expect": {"status": "invalid_argument"}},
+    {"op": "plugin_list", "expect": {"plugins": []}}
+  ]},
+  {"name": "plugins.bad_id_is_refused", "review": true,
+   "doc": "An id that is not author/name is INVALID_ARGUMENT.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "badid", "expect": {"status": "invalid_argument"}},
+    {"op": "plugin_list", "expect": {"plugins": []}}
+  ]},
+  {"name": "plugins.duplicate_id_is_refused", "review": true,
+   "doc": "A second folder with an installed plugin's id is INVALID_ARGUMENT; the first stays.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "valid"},
+    {"op": "plugin_install", "fixture": "dup", "expect": {"status": "invalid_argument"}},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/valid", "ready", []]]}}
+  ]},
+  {"name": "plugins.newer_api_is_refused", "review": true,
+   "doc": "A plugin that needs plugin API 9.0 is INVALID_ARGUMENT.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "newapi", "expect": {"status": "invalid_argument"}},
+    {"op": "plugin_list", "expect": {"plugins": []}}
+  ]},
+  {"name": "plugins.exec_without_this_os_lists_no_build", "review": true,
+   "doc": "An exec plugin that names no program for this OS installs and lists NO_BUILD_FOR_OS.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "execnone"},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/execnone", "no_build_for_os", []]]}}
+  ]},
+  {"name": "plugins.off_then_on", "review": true,
+   "doc": "Turning a plugin off lists it OFF; on again lists it READY; any value but 0 or 1 is INVALID_ARGUMENT and an unknown id NOT_FOUND.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "valid"},
+    {"op": "plugin_set_enabled", "key": "scen/valid", "value": "0"},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/valid", "off", []]]}},
+    {"op": "plugin_set_enabled", "key": "scen/valid", "value": "1"},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/valid", "ready", []]]}},
+    {"op": "plugin_set_enabled", "key": "scen/valid", "value": "2", "expect": {"status": "invalid_argument"}},
+    {"op": "plugin_set_enabled", "key": "scen/none", "value": "1", "expect": {"status": "not_found"}}
+  ]},
+  {"name": "plugins.remove", "review": true,
+   "doc": "Removing a plugin drops it from the list; removing it again is NOT_FOUND.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "valid"},
+    {"op": "plugin_remove", "key": "scen/valid"},
+    {"op": "plugin_list", "expect": {"plugins": []}},
+    {"op": "plugin_remove", "key": "scen/valid", "expect": {"status": "not_found"}}
+  ]},
+  {"name": "plugins.scope_of_an_off_plugin_is_empty", "review": true,
+   "doc": "A plugin-scope search of a plugin that is off answers one empty block; an empty plugin id is INVALID_ARGUMENT.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install", "fixture": "valid"},
+    {"op": "plugin_set_enabled", "key": "scen/valid", "value": "0"},
+    {"op": "search", "text": "x", "scope": "plugin", "plugin": "scen/valid", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "text": "x", "scope": "plugin", "plugin": "", "expect": {"status": "invalid_argument"}}
+  ]},
+  {"name": "plugins.box_valid_installs_ready", "review": true,
+   "doc": "Installing a valid box folder without a helper lists it NO_BOX with the box flag, toggles off/on, and removes cleanly.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install_box", "fixture": "boxvalid"},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/boxvalid", "no_box", ["box"]]]}},
+    {"op": "plugin_set_enabled", "key": "scen/boxvalid", "value": "0"},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/boxvalid", "off", ["box"]]]}},
+    {"op": "plugin_set_enabled", "key": "scen/boxvalid", "value": "1"},
+    {"op": "plugin_list", "expect": {"plugins": [["scen/boxvalid", "no_box", ["box"]]]}},
+    {"op": "plugin_remove", "key": "scen/boxvalid"},
+    {"op": "plugin_list", "expect": {"plugins": []}}
+  ]},
+  {"name": "plugins.box_rejects_local_manifest", "review": true,
+   "doc": "A box install refuses a manifest that sets runtime/main and leaves nothing installed.",
+   "steps": [
+    {"op": "start"},
+    {"op": "plugin_install_box", "fixture": "boxbad", "expect": {"status": "invalid_argument"}},
+    {"op": "plugin_list", "expect": {"plugins": []}}
+  ]}
+]}

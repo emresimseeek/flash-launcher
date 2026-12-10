@@ -1,0 +1,24 @@
+# Tests named `heavy_*` (the 1M-entry index tests from 0.7 on) form the `heavy` group. `just fast`
+# leaves the group out with `not group(=heavy)`; `just check` runs everything. One at a time,
+# because two of them together can exhaust memory and skew each other's timing.
+#
+# Tests that start a plugin process are named `node_*` (they run Node) or `proc_*` (only the exec
+# fixture) and form the `node` group: one at a time, so no plugin process skews another's deadlines,
+# and only in `just check`.
+[test-groups]
+heavy = { max-threads = 1 }
+node = { max-threads = 1 }
+
+# First match wins per setting, so this comes before the group overrides. The two p99 measurements
+# take every test slot: a `heavy_*` test beside them would skew their timing.
+[[profile.default.overrides]]
+filter = 'test(/(^|::)(node_keystroke_p99|proc_twenty_stalled_want_p99)$/)'
+threads-required = "num-test-threads"
+
+[[profile.default.overrides]]
+filter = 'test(/(^|::)(node|proc)_/)'
+test-group = 'node'
+
+[[profile.default.overrides]]
+filter = 'test(/(^|::)heavy_/)'
+test-group = 'heavy'

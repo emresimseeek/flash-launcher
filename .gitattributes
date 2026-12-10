@@ -1,0 +1,3 @@
+# Every text file is stored and checked out with LF, as .editorconfig asks, also on Windows
+# checkouts where core.autocrlf would otherwise write CRLF and fail the format checks.
+* text=auto eol=lf

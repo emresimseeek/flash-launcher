@@ -1,0 +1,11 @@
+{"format": 1, "area": "lookups", "scenarios": [
+  {"name": "lookups.retired_noop_and_scopes", "review": true,
+   "doc": "Retired built-in lookups keep Bridge v1 exports as safe no-ops and refuse lookup scopes.",
+   "steps": [
+    {"op": "start", "lookups": true},
+    {"op": "lookup_answer", "kind": "translate", "status": "ok", "source": "hello", "result": "merhaba", "term": "", "from_name": "English", "to_name": "Turkish"},
+    {"op": "lookup_clear"},
+    {"op": "search", "scope": "translate", "text": "hello", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "define", "text": "hello", "expect": {"status": "invalid_argument"}}
+   ]}
+]}

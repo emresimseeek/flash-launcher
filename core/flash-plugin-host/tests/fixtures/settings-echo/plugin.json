@@ -1,0 +1,28 @@
+{
+  "id": "flash/settings-echo",
+  "name": "Settings Echo",
+  "version": "1.0.0",
+  "author": "Flash",
+  "description": "Echoes its current plugin settings.",
+  "api": "1.0",
+  "keyword": "echo",
+  "runtime": "node",
+  "main": "main.mjs",
+  "settings": [
+    {
+      "key": "greeting",
+      "type": "text",
+      "title": "Greeting",
+      "required": true,
+      "description": "Word shown before the mode",
+      "placeholder": "hello"
+    },
+    {
+      "key": "mode",
+      "type": "choice",
+      "title": "Mode",
+      "default": "short",
+      "choices": ["short", "long"]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+<Window
+    x:Class="Flash.App.SnapZones.SnapZonesWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Custom Snap Zones">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.snap-zones"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Canvas
+            x:Name="ZonesCanvas"
+            AutomationProperties.AutomationId="flash.snap-zones.canvas"
+            Background="{ThemeResource FlashBgWindowBrush}" />
+
+        <Border
+            x:Name="HeaderPill"
+            AutomationProperties.AutomationId="flash.snap-zones.header"
+            Background="{ThemeResource FlashBgWindowBrush}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top">
+            <TextBlock
+                x:Name="HintText"
+                AutomationProperties.AutomationId="flash.snap-zones.hint"
+                Text="Press 1-9 or click a snap zone · Esc cancels"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+        </Border>
+    </launcher:PartGrid>
+</Window>

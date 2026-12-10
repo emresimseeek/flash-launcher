@@ -1,0 +1,49 @@
+{"format": 1, "area": "contacts", "scenarios": [
+  {"name": "contacts.scope_finds_by_company", "review": true,
+   "doc": "Enabling Contacts and loading records lets Contacts search match company names, formatted phone digits, and formatted contact rows.",
+   "steps": [
+    {"op": "start", "contacts": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "contacts.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "contacts"}},
+    {"op": "contacts_set", "records": [
+      ["c1.e0", "Ada Lovelace", "Analytical", "Ada", "ada@example.com", "Work", "email"],
+      ["c1.p0", "Ada Lovelace", "Analytical", "Ada", "+1 (555) 123-4567", "Mobile", "phone"]
+    ]},
+    {"op": "search", "scope": "contacts", "text": "analytical", "blocks": 1, "expect": {
+      "count": 2,
+      "rows": [
+        {"title": "Ada Lovelace", "subtitle": "ada@example.com \u00b7 Work", "kind": "contact", "icon_key": "contacts.email"},
+        {"title": "Ada Lovelace", "subtitle": "+1 (555) 123-4567 \u00b7 Mobile", "kind": "contact", "icon_key": "contacts.phone"}
+      ]
+    }},
+    {"op": "search", "scope": "contacts", "text": "555123", "blocks": 1, "expect": {
+      "count": 1,
+      "rows": [
+        {"title": "Ada Lovelace", "subtitle": "+1 (555) 123-4567 \u00b7 Mobile", "kind": "contact", "icon_key": "contacts.phone"}
+      ]
+    }}
+   ]},
+  {"name": "contacts.email_row_actions", "review": true,
+   "doc": "Primary, alternate, and third pick on an email contact copy the address, compose a mailto URL, or launch FaceTime.",
+   "steps": [
+    {"op": "start", "contacts": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "contacts.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "contacts"}},
+    {"op": "contacts_set", "records": [
+      ["c1.e0", "Ada Lovelace", "Analytical", "Ada", "ada@example.com", "Work", "email"]
+    ]},
+    {"op": "search", "scope": "contacts", "text": "ada", "blocks": 1, "as": "c"},
+    {"op": "activate", "query": "c", "row": 0, "pick": "primary", "expect": {"action": {"kind": "copy_text", "arg": "ada@example.com"}}},
+    {"op": "activate", "query": "c", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "open_url", "arg": "mailto:ada@example.com"}}},
+    {"op": "activate", "query": "c", "row": 0, "pick": "action3", "expect": {"action": {"kind": "open_url", "arg": "facetime:ada@example.com"}}}
+   ]},
+  {"name": "contacts.needs_its_flag", "review": true,
+   "doc": "Without the Contacts feature bit, Search Contacts does not appear on root and searching Contacts returns invalid_argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "scope": "root", "text": "search contacts", "blocks": 1, "expect": {"absent": ["Search Contacts"]}},
+    {"op": "search", "scope": "contacts", "text": "", "expect": {"status": "invalid_argument"}}
+   ]}
+]}

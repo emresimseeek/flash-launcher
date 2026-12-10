@@ -1,0 +1,97 @@
+{"format": 1, "area": "small_wins", "scenarios": [
+  {"name": "small_wins.bangs_prefix_suffix_and_override", "review": true,
+   "doc": "Prefix and suffix !bang syntax encode queries per RFC 3986, autocomplete on ! and !g, support !archive paywall removal, and let matching Quicklinks override built-in bangs.",
+   "steps": [
+    {"op": "start", "small_wins": true},
+    {"op": "search", "scope": "root", "text": "!gh rustlings", "blocks": 1, "as": "prefix", "expect": {
+      "rows": [
+        {"title": "GitHub", "kind": "bang", "accessory": "!gh", "subtitle": "https://github.com/search?q=rustlings", "icon_key": "https://github.com/search?q=rustlings"}
+      ]
+    }},
+    {"op": "activate", "query": "prefix", "row": 0, "expect": {
+      "action": {"kind": "open_url", "arg": "https://github.com/search?q=rustlings"}
+    }},
+    {"op": "search", "scope": "root", "text": "çay & #1 !tr", "blocks": 1, "as": "suffix", "expect": {
+      "rows": [
+        {"title": "Translate to Turkish", "kind": "bang", "accessory": "!tr"}
+      ]
+    }},
+    {"op": "activate", "query": "suffix", "row": 0, "expect": {
+      "action": {"kind": "open_url", "arg": "https://translate.google.com/?sl=auto&tl=tr&text=%C3%A7ay%20%26%20%231"}
+    }},
+    {"op": "search", "scope": "root", "text": "https://example.com/post !archive", "blocks": 1, "as": "paywall", "expect": {
+      "rows": [
+        {"title": "Open Without Paywall", "kind": "bang", "accessory": "!archive", "subtitle": "https://archive.today/newest/https%3A%2F%2Fexample.com%2Fpost"}
+      ]
+    }},
+    {"op": "activate", "query": "paywall", "row": 0, "expect": {
+      "action": {"kind": "open_url", "arg": "https://archive.today/newest/https%3A%2F%2Fexample.com%2Fpost"}
+    }},
+    {"op": "search", "scope": "root", "text": "!g", "blocks": 1, "expect": {
+      "top": "Google",
+      "contains": ["GitHub"]
+    }},
+    {"op": "search", "scope": "root", "text": "!", "blocks": 1, "expect": {
+      "contains": ["Google", "Open Without Paywall"]
+    }},
+    {"op": "quicklink_add", "name": "!g", "url_template": "https://kagi.com/search?q={query}"},
+    {"op": "wait_event", "kind": "results_stale"},
+    {"op": "search", "scope": "root", "text": "!g privacy", "blocks": 1, "as": "overridden", "expect": {
+      "rows": [
+        {"title": "!g", "kind": "bang", "accessory": "!g", "subtitle": "https://kagi.com/search?q=privacy", "icon_key": "https://kagi.com/search?q=privacy"}
+      ]
+    }},
+    {"op": "activate", "query": "overridden", "row": 0, "expect": {
+      "action": {"kind": "open_url", "arg": "https://kagi.com/search?q=privacy"}
+    }}
+  ]},
+  {"name": "small_wins.clean_keyboard_command", "review": true,
+   "doc": "Clean Keyboard appears when small_wins is enabled and activates ActionKind::CleanKeyboard.",
+   "steps": [
+    {"op": "start", "small_wins": true},
+    {"op": "search", "scope": "root", "text": "Clean Keyboard", "blocks": 1, "as": "cmd", "expect": {
+      "top": "Clean Keyboard",
+      "rows": [{"title": "Clean Keyboard", "kind": "command"}]
+    }},
+    {"op": "activate", "query": "cmd", "row": 0, "expect": {
+      "action": {"kind": "clean_keyboard", "arg": ""}
+    }}
+  ]},
+  {"name": "small_wins.downloads_and_recent_scopes", "review": true,
+   "doc": "Search Downloads and Recent Files commands are present with small_wins, RecentFiles lists indexed files sorted by recency and opens/reveals like Files, and Downloads returns ok.",
+   "tree": {"files": ["Downloads/report.pdf", "Documents/notes.txt"]},
+   "steps": [
+    {"op": "start", "small_wins": true},
+    {"op": "search", "scope": "root", "text": "Search Downloads", "blocks": 1, "as": "dl_cmd", "expect": {"top": "Search Downloads"}},
+    {"op": "activate", "query": "dl_cmd", "row": 0, "expect": {"action": {"kind": "show_list", "arg": "downloads"}}},
+    {"op": "search", "scope": "root", "text": "Recent Files", "blocks": 1, "as": "recent_cmd", "expect": {"top": "Recent Files"}},
+    {"op": "activate", "query": "recent_cmd", "row": 0, "expect": {"action": {"kind": "show_list", "arg": "recent_files"}}},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "search", "scope": "recent_files", "text": "", "blocks": 1, "expect": {
+      "contains": ["report.pdf", "notes.txt"]
+    }},
+    {"op": "search", "scope": "recent_files", "text": "report", "blocks": 1, "as": "filtered", "expect": {
+      "top": "report.pdf",
+      "rows": [{"title": "report.pdf", "kind": "file", "subtitle": "${root}${sep}Downloads"}]
+    }},
+    {"op": "activate", "query": "filtered", "row": 0, "expect": {
+      "action": {"kind": "open_file", "arg": "${root}${sep}Downloads${sep}report.pdf"}
+    }},
+    {"op": "activate", "query": "filtered", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "reveal_file", "arg": "${root}${sep}Downloads${sep}report.pdf"}
+    }},
+    {"op": "search", "scope": "downloads", "text": "", "blocks": 1, "expect": {"status": "ok"}}
+  ]},
+  {"name": "small_wins.needs_its_flag", "review": true,
+   "doc": "Without small_wins, bangs do not fire, the three commands stay absent, and Downloads/RecentFiles scopes fail with invalid_argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "scope": "root", "text": "!gh rust", "blocks": 1, "expect": {"absent": ["GitHub"]}},
+    {"op": "search", "scope": "root", "text": "Clean Keyboard", "blocks": 1, "expect": {"absent": ["Clean Keyboard"]}},
+    {"op": "search", "scope": "root", "text": "Search Downloads", "blocks": 1, "expect": {"absent": ["Search Downloads"]}},
+    {"op": "search", "scope": "root", "text": "Recent Files", "blocks": 1, "expect": {"absent": ["Recent Files"]}},
+    {"op": "search", "scope": "downloads", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "recent_files", "text": "", "expect": {"status": "invalid_argument"}}
+  ]}
+]}

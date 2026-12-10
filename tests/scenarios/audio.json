@@ -1,0 +1,25 @@
+{"format": 1, "area": "audio", "scenarios": [
+  {"name": "audio.current_output_leads", "review": true,
+   "doc": "The default output device leads the audio_output scope and activates with set_audio_device.",
+   "steps": [
+    {"op": "start", "audio_devices": true},
+    {"op": "audio_devices_set", "records": [
+      ["uid-a", "Alpha USB", 1, 2, 0],
+      ["uid-z", "Zeta AirPods", 3, 3, 1]
+    ]},
+    {"op": "search", "scope": "audio_output", "text": "", "blocks": 1, "expect": {"titles": ["Zeta AirPods", "Alpha USB"]}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "set_audio_device", "arg": "output\nuid-z"}}}
+  ]},
+  {"name": "audio.input_scope_lists_inputs_only", "review": true,
+   "doc": "The audio_input scope lists only input-capable devices and activates with the input direction.",
+   "steps": [
+    {"op": "start", "audio_devices": true},
+    {"op": "audio_devices_set", "records": [
+      ["uid-spk", "Speakers", 1, 1, 1],
+      ["uid-mic", "Studio Mic", 2, 2, 2],
+      ["uid-air", "AirPods", 3, 3, 0]
+    ]},
+    {"op": "search", "scope": "audio_input", "text": "", "blocks": 1, "expect": {"titles": ["Studio Mic", "AirPods"]}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"action": {"kind": "set_audio_device", "arg": "input\nuid-mic"}}}
+  ]}
+]}

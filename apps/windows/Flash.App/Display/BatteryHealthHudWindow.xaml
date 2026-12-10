@@ -1,0 +1,237 @@
+<Window
+    x:Class="Flash.App.Display.BatteryHealthHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Battery Health">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.battery-health"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.battery-health.status"
+                Text="Battery Health"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="RefreshButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.battery-health.refresh"
+                Content="Refresh"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.battery-health.hide"
+                AutomationProperties.Name="Hide Battery Health"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <StackPanel
+            x:Name="ChargePanel"
+            Grid.Row="1"
+            Orientation="Vertical">
+            <TextBlock
+                x:Name="ChargePercentText"
+                AutomationProperties.AutomationId="flash.battery-health.percent"
+                Text="--"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+            <ProgressBar
+                x:Name="ChargeBar"
+                AutomationProperties.AutomationId="flash.battery-health.bar"
+                Minimum="0"
+                Maximum="100"
+                Value="0" />
+        </StackPanel>
+
+        <Border
+            x:Name="AlertBanner"
+            Grid.Row="2"
+            Visibility="Collapsed"
+            Background="{ThemeResource FlashBgCardBrush}">
+            <TextBlock
+                x:Name="AlertBannerText"
+                AutomationProperties.AutomationId="flash.battery-health.alert"
+                Text="Target Reached - Unplug to preserve battery"
+                TextWrapping="Wrap"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashAccentTextBrush}" />
+        </Border>
+
+        <Grid
+            x:Name="MetricsGrid"
+            Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border
+                x:Name="HealthCard"
+                Grid.Row="0"
+                Grid.Column="0"
+                Background="{ThemeResource FlashBgCardBrush}">
+                <StackPanel Orientation="Vertical">
+                    <TextBlock
+                        Text="Health"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+                    <TextBlock
+                        x:Name="HealthValueText"
+                        AutomationProperties.AutomationId="flash.battery-health.condition"
+                        Text="--"
+                        Typography.NumeralAlignment="Tabular"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                x:Name="CapacityCard"
+                Grid.Row="0"
+                Grid.Column="1"
+                Background="{ThemeResource FlashBgCardBrush}">
+                <StackPanel Orientation="Vertical">
+                    <TextBlock
+                        Text="Capacity"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+                    <TextBlock
+                        x:Name="CapacityValueText"
+                        AutomationProperties.AutomationId="flash.battery-health.capacity"
+                        Text="--"
+                        Typography.NumeralAlignment="Tabular"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                x:Name="PowerCard"
+                Grid.Row="1"
+                Grid.Column="0"
+                Background="{ThemeResource FlashBgCardBrush}">
+                <StackPanel Orientation="Vertical">
+                    <TextBlock
+                        Text="Power"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+                    <TextBlock
+                        x:Name="PowerValueText"
+                        AutomationProperties.AutomationId="flash.battery-health.watts"
+                        Text="--"
+                        Typography.NumeralAlignment="Tabular"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                x:Name="TimeCard"
+                Grid.Row="1"
+                Grid.Column="1"
+                Background="{ThemeResource FlashBgCardBrush}">
+                <StackPanel Orientation="Vertical">
+                    <TextBlock
+                        Text="Remaining"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+                    <TextBlock
+                        x:Name="TimeValueText"
+                        AutomationProperties.AutomationId="flash.battery-health.time"
+                        Text="--"
+                        Typography.NumeralAlignment="Tabular"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <StackPanel
+            x:Name="TargetSection"
+            Grid.Row="4"
+            Orientation="Vertical">
+            <TextBlock
+                Text="Charge Target Alert"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <StackPanel
+                x:Name="TargetBar"
+                Orientation="Horizontal">
+                <Button
+                    x:Name="TargetOffButton"
+                    AutomationProperties.AutomationId="flash.battery-health.target-off"
+                    Content="Off"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Target75Button"
+                    AutomationProperties.AutomationId="flash.battery-health.target-75"
+                    Content="75%"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Target80Button"
+                    AutomationProperties.AutomationId="flash.battery-health.target-80"
+                    Content="80%"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Target85Button"
+                    AutomationProperties.AutomationId="flash.battery-health.target-85"
+                    Content="85%"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Target90Button"
+                    AutomationProperties.AutomationId="flash.battery-health.target-90"
+                    Content="90%"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </StackPanel>
+        </StackPanel>
+    </launcher:PartGrid>
+</Window>

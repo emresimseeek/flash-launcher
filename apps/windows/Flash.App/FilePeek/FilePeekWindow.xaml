@@ -1,0 +1,136 @@
+<Window
+    x:Class="Flash.App.FilePeek.FilePeekWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="File Peek">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.file-peek"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="TitleBarArea"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="FileNameText"
+                AutomationProperties.AutomationId="flash.file-peek.title"
+                Text="File Peek"
+                TextTrimming="CharacterEllipsis"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <TextBlock
+                x:Name="SummaryText"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.file-peek.summary"
+                Text=""
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <StackPanel
+                x:Name="ToolbarButtons"
+                Grid.Column="2"
+                Orientation="Horizontal"
+                VerticalAlignment="Center">
+                <Button
+                    x:Name="OpenButton"
+                    AutomationProperties.AutomationId="flash.file-peek.open"
+                    AutomationProperties.Name="Launch File"
+                    Content="Launch"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="RevealButton"
+                    AutomationProperties.AutomationId="flash.file-peek.reveal"
+                    AutomationProperties.Name="Show in Explorer"
+                    Content="Show"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="CopyPathButton"
+                    AutomationProperties.AutomationId="flash.file-peek.copy-path"
+                    AutomationProperties.Name="Path to Clipboard"
+                    Content="Path"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="CloseButton"
+                    AutomationProperties.AutomationId="flash.file-peek.close"
+                    AutomationProperties.Name="Close File Peek"
+                    Content="X"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid x:Name="BodyArea" Grid.Row="1">
+            <Image
+                x:Name="PreviewImage"
+                AutomationProperties.AutomationId="flash.file-peek.image"
+                Stretch="Uniform"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Visibility="Collapsed" />
+
+            <ScrollViewer
+                x:Name="TextScroll"
+                AutomationProperties.AutomationId="flash.file-peek.text-scroll"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto"
+                Visibility="Collapsed">
+                <TextBlock
+                    x:Name="TextPreview"
+                    AutomationProperties.AutomationId="flash.file-peek.text"
+                    IsTextSelectionEnabled="True"
+                    TextWrapping="NoWrap"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+            </ScrollViewer>
+
+            <ScrollViewer
+                x:Name="InfoScroll"
+                AutomationProperties.AutomationId="flash.file-peek.info-scroll"
+                VerticalScrollBarVisibility="Auto"
+                Visibility="Collapsed">
+                <StackPanel x:Name="InfoStack" Orientation="Vertical">
+                    <TextBlock
+                        x:Name="NoticeText"
+                        AutomationProperties.AutomationId="flash.file-peek.notice"
+                        TextWrapping="Wrap"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                    <TextBlock
+                        x:Name="MetadataText"
+                        AutomationProperties.AutomationId="flash.file-peek.metadata"
+                        TextWrapping="Wrap"
+                        IsTextSelectionEnabled="True"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+                    <TextBlock
+                        x:Name="FolderEntriesText"
+                        AutomationProperties.AutomationId="flash.file-peek.folder-entries"
+                        TextWrapping="Wrap"
+                        IsTextSelectionEnabled="True"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeBody}"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </launcher:PartGrid>
+</Window>

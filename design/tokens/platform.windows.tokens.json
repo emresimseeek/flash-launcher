@@ -1,0 +1,25 @@
+{
+  "$description": "Values that follow Windows 11 rules. platform.mac.tokens.json must define the same tokens.",
+  "radius": {
+    "$type": "dimension",
+    "window": { "$value": "8px", "$description": "Windows 11 rounds top-level windows itself (OverlayCornerRadius)." },
+    "popover": { "$value": "8px", "$description": "OverlayCornerRadius." },
+    "row": { "$value": "6px", "$description": "Selected and hovered row fill." },
+    "control": { "$value": "4px", "$description": "ControlCornerRadius." },
+    "keycap": { "$value": "4px" }
+  },
+  "launcher": {
+    "rowKeycapWidth": { "$type": "dimension", "$value": "20px", "$description": "A result row's digit keycap and its column; the bare digit's width until the Windows app shows Ctrl with the digit." },
+    "tintOpacity": { "$type": "number", "$value": 0, "$description": "0: the Windows panel draws no tint layer of its own; its acrylic controller tints with color.bg.window at the controller default, which the docs do not state." }
+  },
+  "icon": {
+    "rasterSize": { "$type": "number", "$value": 48, "$description": "Icon raster request size in physical pixels (not epx): the shell renders app icons at this size or larger." }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "ui": { "$value": ["Segoe UI Variable", "Segoe UI"], "$description": "The system font; nothing is bundled." },
+      "mono": { "$value": ["Cascadia Mono", "Consolas"], "$description": "Monospaced font for shell command output lines." }
+    }
+  }
+}

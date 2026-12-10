@@ -1,0 +1,112 @@
+<Window
+    x:Class="Flash.App.Display.MonitorBrightnessHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Monitor Brightness">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.monitor-brightness"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.monitor-brightness.status"
+                Text="Monitor Brightness"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="RefreshButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.monitor-brightness.refresh"
+                Content="Refresh"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.monitor-brightness.hide"
+                AutomationProperties.Name="Hide Monitor Brightness"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <StackPanel
+            x:Name="ToolbarRow"
+            Grid.Row="1"
+            Orientation="Horizontal">
+            <Button
+                x:Name="SyncAllButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.sync"
+                Content="Sync All: Off"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ResetButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.reset"
+                Content="Reset 100%"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="PresetBar"
+            Grid.Row="2"
+            Orientation="Horizontal">
+            <Button
+                x:Name="DayButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.day"
+                Content="Day 100%"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="StudioButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.studio"
+                Content="Studio 80%"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="EveningButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.evening"
+                Content="Evening 60%"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="NightButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.night"
+                Content="Night 35%"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <ScrollViewer
+            x:Name="DisplaysScroll"
+            Grid.Row="3"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                x:Name="DisplaysPanel"
+                AutomationProperties.AutomationId="flash.monitor-brightness.list"
+                Orientation="Vertical" />
+        </ScrollViewer>
+    </launcher:PartGrid>
+</Window>

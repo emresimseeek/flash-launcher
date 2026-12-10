@@ -1,0 +1,64 @@
+{
+  "id": "flash/web-search",
+  "name": "Web Search",
+  "version": "1.0.0",
+  "description": "Search Google or DuckDuckGo with live suggestions.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "web",
+  "instant": true,
+  "window": "browser",
+  "runtime": "node",
+  "main": "main.ts",
+  "icon": "icon.png",
+  "commands": [
+    {
+      "id": "search",
+      "title": "Web Search",
+      "subtitle": "Search Google or DuckDuckGo with live suggestions",
+      "mode": "view",
+      "fallback": true
+    },
+    {
+      "id": "google",
+      "title": "Search Google",
+      "subtitle": "Search Google with live autocomplete suggestions",
+      "keyword": "gg",
+      "mode": "view"
+    },
+    {
+      "id": "ddg",
+      "title": "Search DuckDuckGo",
+      "subtitle": "Search DuckDuckGo privately with live suggestions",
+      "keyword": "ddg",
+      "mode": "view"
+    }
+  ],
+  "permissions": {
+    "network": ["suggestqueries.google.com", "duckduckgo.com"]
+  },
+  "settings": [
+    {
+      "key": "engine",
+      "type": "choice",
+      "title": "Search engine",
+      "default": "Google",
+      "choices": ["Google", "DuckDuckGo"]
+    },
+    {
+      "key": "suggestions",
+      "type": "toggle",
+      "title": "Show suggestions",
+      "description": "Fetch live query suggestions while typing.",
+      "default": true
+    },
+    {
+      "key": "opensIn",
+      "type": "choice",
+      "title": "Opens in",
+      "description": "Choose whether Enter opens search results inside Flash or in your browser.",
+      "default": "Flash",
+      "choices": ["Flash", "Browser"]
+    }
+  ]
+}

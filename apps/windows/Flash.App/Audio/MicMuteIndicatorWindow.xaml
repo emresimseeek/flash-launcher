@@ -1,0 +1,37 @@
+<Window
+    x:Class="Flash.App.Audio.MicMuteIndicatorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Microphone Status">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.mic-mute"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid
+            x:Name="TitleBarArea"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button
+                x:Name="StatusButton"
+                AutomationProperties.AutomationId="flash.mic-mute.status"
+                AutomationProperties.Name="Toggle Microphone Mute"
+                Content="MIC MUTED"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="CloseButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.mic-mute.close"
+                AutomationProperties.Name="Hide Microphone Indicator"
+                Content="X"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+    </launcher:PartGrid>
+</Window>

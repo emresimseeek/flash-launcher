@@ -1,0 +1,196 @@
+<Window
+    x:Class="Flash.App.Display.AutoThemeHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Auto Theme">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.auto-theme"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="StatusBadgeText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.auto-theme.status"
+                Text="Auto Theme · Off"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.auto-theme.hide"
+                AutomationProperties.Name="Hide Auto Theme"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <StackPanel
+            x:Name="SolarSummaryPanel"
+            Grid.Row="1"
+            Orientation="Vertical">
+            <TextBlock
+                x:Name="SunTimesText"
+                AutomationProperties.AutomationId="flash.auto-theme.sun"
+                Text="Sunrise 06:00 · Sunset 19:00"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashAccentTextBrush}" />
+            <TextBlock
+                x:Name="NextTransitionText"
+                AutomationProperties.AutomationId="flash.auto-theme.next"
+                Text="Schedule Off"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="ModeBar"
+            Grid.Row="2"
+            Orientation="Horizontal">
+            <Button
+                x:Name="SolarModeButton"
+                AutomationProperties.AutomationId="flash.auto-theme.mode-solar"
+                Content="Solar"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="FixedModeButton"
+                AutomationProperties.AutomationId="flash.auto-theme.mode-fixed"
+                Content="Fixed"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="OffModeButton"
+                AutomationProperties.AutomationId="flash.auto-theme.mode-off"
+                Content="Off"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <Grid
+            x:Name="CityRow"
+            Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Grid.Column="0"
+                Text="City"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <ComboBox
+                x:Name="CityPicker"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.auto-theme.city"
+                AutomationProperties.Name="Solar City"
+                HorizontalAlignment="Stretch" />
+        </Grid>
+
+        <StackPanel
+            x:Name="WallpaperPanel"
+            Grid.Row="4"
+            Orientation="Vertical">
+            <Grid x:Name="LightWallRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="LightWallStatus"
+                    Grid.Column="0"
+                    Text="Light Wallpaper: None"
+                    TextTrimming="CharacterEllipsis"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <Button
+                    x:Name="PickLightWallButton"
+                    Grid.Column="1"
+                    Content="Light Image"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="ClearLightWallButton"
+                    Grid.Column="2"
+                    Content="Clear"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </Grid>
+            <Grid x:Name="DarkWallRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="DarkWallStatus"
+                    Grid.Column="0"
+                    Text="Dark Wallpaper: None"
+                    TextTrimming="CharacterEllipsis"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <Button
+                    x:Name="PickDarkWallButton"
+                    Grid.Column="1"
+                    Content="Dark Image"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="ClearDarkWallButton"
+                    Grid.Column="2"
+                    Content="Clear"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </Grid>
+        </StackPanel>
+
+        <StackPanel
+            x:Name="ApplyBar"
+            Grid.Row="5"
+            Orientation="Horizontal"
+            VerticalAlignment="Bottom">
+            <Button
+                x:Name="ApplyLightButton"
+                AutomationProperties.AutomationId="flash.auto-theme.apply-light"
+                Content="Apply Light Now"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ApplyDarkButton"
+                AutomationProperties.AutomationId="flash.auto-theme.apply-dark"
+                Content="Apply Dark Now"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+    </launcher:PartGrid>
+</Window>

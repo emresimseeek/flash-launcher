@@ -1,0 +1,55 @@
+# Dependency updates twice a month: minor + patch grouped into one PR per ecosystem,
+# majors as their own PRs. Security updates are not grouped and still open immediately.
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/core"
+    commit-message:
+      prefix: "chore(deps)"
+    schedule:
+      interval: "cron"
+      cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Istanbul"
+    groups:
+      cargo-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "swift"
+    directory: "/apps/mac/FlashCore"
+    commit-message:
+      prefix: "chore(deps)"
+    schedule:
+      interval: "cron"
+      cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Istanbul"
+    groups:
+      swift-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "nuget"
+    directory: "/apps/windows"
+    commit-message:
+      prefix: "build(deps)"
+    schedule:
+      interval: "cron"
+      cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Istanbul"
+    groups:
+      nuget-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/sdk"
+    commit-message:
+      prefix: "chore(deps)"
+    schedule:
+      interval: "cron"
+      cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Istanbul"
+    groups:
+      sdk-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

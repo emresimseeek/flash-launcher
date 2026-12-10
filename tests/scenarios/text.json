@@ -1,0 +1,244 @@
+{"format": 1, "area": "text", "scenarios": [
+  {"name": "text.actions_list", "review": true,
+   "doc": "Opening the text scope with an input lists transforms first and counts last with previews.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "hello world", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "", "blocks": 1, "expect": {
+      "rows": [
+        {"title": "UPPER CASE", "subtitle": "HELLO WORLD", "kind": "text_action"},
+        {"title": "lower case", "subtitle": "hello world", "kind": "text_action"},
+        {"title": "Title Case", "subtitle": "Hello World", "kind": "text_action"}
+      ],
+      "count": 17
+    }}
+  ]},
+  {"name": "text.filter_by_title", "review": true,
+   "doc": "Typing in the text scope filters actions by title and alt names.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "hello world", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "snake", "blocks": 1, "expect": {
+      "rows": [{"title": "snake_case", "subtitle": "hello_world", "kind": "text_action"}]
+    }},
+    {"op": "search", "scope": "text", "text": "caps", "blocks": 1, "expect": {
+      "rows": [{"title": "UPPER CASE", "subtitle": "HELLO WORLD", "kind": "text_action"}]
+    }}
+  ]},
+  {"name": "text.replace_and_copy", "review": true,
+   "doc": "Primary on a transform returns paste_text and Alternate returns copy_text with the exact result.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "hello world", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "snake", "blocks": 1, "expect": {
+      "rows": [{"title": "snake_case"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "hello_world"}
+    }},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "hello_world"}
+    }}
+  ]},
+  {"name": "text.counts_copy", "review": true,
+   "doc": "Count rows carry singular/plural titles and both Primary and Alternate copy the plain digits.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "hello world", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "word count", "blocks": 1, "expect": {
+      "rows": [{"title": "2 Words", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "copy_text", "arg": "2"}
+    }},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "2"}
+    }}
+  ]},
+  {"name": "text.clear_then_not_found", "review": true,
+   "doc": "Clearing the text input empties the text scope and rejects activation of earlier blocks.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "hello", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "upper", "blocks": 1, "expect": {"count": 1}},
+    {"op": "text_input_clear"},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {"status": "not_found"}},
+    {"op": "search", "scope": "text", "text": "", "blocks": 1, "expect": {"count": 0}}
+  ]},
+  {"name": "text.too_long_refused", "review": true,
+   "doc": "An input over 1 MiB is refused with invalid_argument and leaves any held input unchanged.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "keep", "source": "selection"},
+    {"op": "text_input_set", "text": {"repeat": "a", "times": 1048577}, "source": "selection",
+     "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "text", "text": "upper", "blocks": 1, "expect": {
+      "rows": [{"title": "UPPER CASE", "subtitle": "KEEP"}]
+    }}
+  ]},
+  {"name": "text.clipboard_history_source", "review": true,
+   "doc": "The clipboard_history source loads the newest text clip from history and returns not_found when none exists.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "", "source": "clipboard_history", "expect": {"status": "not_found"}},
+    {"op": "copy", "kind": "text", "text": "from history"},
+    {"op": "flush"},
+    {"op": "text_input_set", "text": "", "source": "clipboard_history"},
+    {"op": "search", "scope": "text", "text": "upper", "blocks": 1, "expect": {
+      "rows": [{"title": "UPPER CASE", "subtitle": "FROM HISTORY"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "FROM HISTORY"}
+    }}
+  ]},
+  {"name": "text.turkish_rows", "review": true,
+   "doc": "The turkish flag adds the four Turkish case rows and maps dotted/dotless i.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "istanbul", "source": "selection", "turkish": true},
+    {"op": "search", "scope": "text", "text": "", "blocks": 1, "expect": {"count": 21}},
+    {"op": "search", "scope": "text", "text": "turkish", "blocks": 1, "expect": {
+      "rows": [
+        {"title": "UPPER CASE (Turkish)", "subtitle": "İSTANBUL"}
+      ]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "İSTANBUL"}
+    }}
+  ]},
+  {"name": "text.off_without_the_bit", "review": true,
+   "doc": "Without selected_text enabled, text_input_set and text-scope search are invalid_argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "text_input_set", "text": "hello", "source": "selection", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "text", "text": "", "expect": {"status": "invalid_argument"}}
+  ]},
+  {"name": "text.fallbacks_take_the_input", "review": true,
+   "doc": "With fallbacks on, a text-scope block ends with the fallback rows carrying the trimmed input.",
+   "steps": [
+    {"op": "start", "selected_text": true, "fallbacks": true},
+    {"op": "text_input_set", "text": "  hello world  ", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "", "blocks": 1, "expect": {
+      "sections": [17, 0, 2]
+    }},
+    {"op": "activate", "row": 17, "pick": "primary", "expect": {
+      "action": {"kind": "search_list", "arg": "files\nhello world"}
+    }}
+  ]},
+  {"name": "text.not_editable_copies", "review": true,
+   "doc": "The not_editable flag swaps Primary to copy_text and Alternate to paste_text on transforms.",
+   "steps": [
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "hello", "source": "selection", "not_editable": true},
+    {"op": "search", "scope": "text", "text": "upper", "blocks": 1, "expect": {"count": 1}},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "copy_text", "arg": "HELLO"}
+    }},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "paste_text", "arg": "HELLO"}
+    }}
+  ]},
+  {"name": "text.dev_json", "review": true,
+   "doc": "With dev_tools enabled, valid JSON offers Format JSON and Minify JSON with one-line previews and full results.",
+   "steps": [
+    {"op": "start", "selected_text": true, "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "text_input_set", "text": "{\"a\":1,\"b\":[true]}", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "format json", "blocks": 1, "expect": {
+      "rows": [{"title": "Format JSON", "subtitle": "{ \"a\": 1, \"b\": [true] }", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "{\n  \"a\": 1,\n  \"b\": [\n    true\n  ]\n}"}
+    }},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "{\n  \"a\": 1,\n  \"b\": [\n    true\n  ]\n}"}
+    }},
+    {"op": "text_input_set", "text": "{ \"a\" : 1 , \"b\" : [ 1 , 2 ] }", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "minify json", "blocks": 1, "expect": {
+      "rows": [{"title": "Minify JSON", "subtitle": "{ \"a\": 1, \"b\": [1, 2] }", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "{\"a\":1,\"b\":[1,2]}"}
+    }}
+  ]},
+  {"name": "text.dev_base64_url", "review": true,
+   "doc": "Base64 and URL encode/decode transform text and keep plus literal on URL decode.",
+   "steps": [
+    {"op": "start", "selected_text": true, "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "text_input_set", "text": "foobar", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "encode base64", "blocks": 1, "expect": {
+      "rows": [{"title": "Encode Base64", "subtitle": "Zm9vYmFy", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "Zm9vYmFy"}
+    }},
+    {"op": "text_input_set", "text": "Zm9vYmFy", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "decode base64", "blocks": 1, "expect": {
+      "rows": [{"title": "Decode Base64", "subtitle": "foobar", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "foobar"}
+    }},
+    {"op": "text_input_set", "text": "a b&c=é/~", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "url encode", "blocks": 1, "expect": {
+      "rows": [{"title": "URL Encode", "subtitle": "a%20b%26c%3D%C3%A9%2F~", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "a%20b%26c%3D%C3%A9%2F~"}
+    }},
+    {"op": "text_input_set", "text": "a%20b%2Bc+d", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "url decode", "blocks": 1, "expect": {
+      "rows": [{"title": "URL Decode", "subtitle": "a b+c+d", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "paste_text", "arg": "a b+c+d"}
+    }}
+  ]},
+  {"name": "text.dev_jwt", "review": true,
+   "doc": "Decode JWT previews alg, UTC expiry and unchecked-signature notice and always copies formatted JSON.",
+   "steps": [
+    {"op": "start", "selected_text": true, "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "set_clock", "plus_ms": 0},
+    {"op": "text_input_set", "text": "Bearer eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "decode jwt", "blocks": 1, "expect": {
+      "rows": [{"title": "Decode JWT", "subtitle": "HS256 · exp 2011-03-22 18:43 UTC, expired · signature not checked · { \"iss\": \"joe\", \"exp\": 1300819380, \"http://example.c…", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "copy_text", "arg": "{\n  \"header\": {\n    \"typ\": \"JWT\",\n    \"alg\": \"HS256\"\n  },\n  \"payload\": {\n    \"iss\": \"joe\",\n    \"exp\": 1300819380,\n    \"http://example.com/is_root\": true\n  }\n}"}
+    }},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "{\n  \"header\": {\n    \"typ\": \"JWT\",\n    \"alg\": \"HS256\"\n  },\n  \"payload\": {\n    \"iss\": \"joe\",\n    \"exp\": 1300819380,\n    \"http://example.com/is_root\": true\n  }\n}"}
+    }}
+  ]},
+  {"name": "text.dev_hashes", "review": true,
+   "doc": "MD5, SHA-1, SHA-256, SHA-384 and SHA-512 preview their digests and always copy.",
+   "steps": [
+    {"op": "start", "selected_text": true, "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "text_input_set", "text": "abc", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "md5", "blocks": 1, "expect": {
+      "rows": [{"title": "MD5 Hash", "subtitle": "900150983cd24fb0d6963f7d28e17f72", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "copy_text", "arg": "900150983cd24fb0d6963f7d28e17f72"}
+    }},
+    {"op": "search", "scope": "text", "text": "sha-256", "blocks": 1, "expect": {
+      "rows": [{"title": "SHA-256 Hash", "subtitle": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "kind": "text_action"}]
+    }},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
+    }}
+  ]},
+  {"name": "text.dev_left_out", "review": true,
+   "doc": "Plain prose omits JSON, Base64/URL decode, and JWT rows, and dev entries stay absent without dev_tools.",
+   "steps": [
+    {"op": "start", "selected_text": true, "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "text_input_set", "text": "hello world", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "", "blocks": 1, "expect": {"count": 24}},
+    {"op": "search", "scope": "text", "text": "format json", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "scope": "text", "text": "decode jwt", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "scope": "text", "text": "unescape url", "blocks": 1, "expect": {"count": 0}},
+    {"op": "free"},
+    {"op": "start", "selected_text": true},
+    {"op": "text_input_set", "text": "{\"a\":1}", "source": "selection"},
+    {"op": "search", "scope": "text", "text": "", "blocks": 1, "expect": {"count": 17}}
+  ]}
+]}

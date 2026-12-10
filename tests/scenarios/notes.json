@@ -1,0 +1,120 @@
+{"format": 1, "area": "notes", "scenarios": [
+  {"name": "notes.scopes_and_commands", "review": true,
+   "doc": "With the notes flag enabled, root search exposes Flash Notes, Open Floating Notes, and Flash Tasks; Scope::FlashNotes browses empty actions, creates notes from the tail row, searches them, pins, copies, and deletes.",
+   "steps": [
+    {"op": "start", "notes": true},
+    {"op": "search", "scope": "root", "text": "Flash Notes", "blocks": 1, "as": "cmd_notes", "expect": {
+      "contains": ["Flash Notes"]
+    }},
+    {"op": "activate", "query": "cmd_notes", "title": "Flash Notes", "pick": "primary", "expect": {
+      "action": {"kind": "show_list", "arg": "flash_notes"}
+    }},
+    {"op": "search", "scope": "root", "text": "Open Floating Notes", "blocks": 1, "as": "cmd_win", "expect": {
+      "contains": ["Open Floating Notes"]
+    }},
+    {"op": "activate", "query": "cmd_win", "title": "Open Floating Notes", "pick": "primary", "expect": {
+      "action": {"kind": "open_flash_notes_window", "arg": ""}
+    }},
+    {"op": "search", "scope": "root", "text": "Flash Tasks", "blocks": 1, "as": "cmd_tasks", "expect": {
+      "contains": ["Flash Tasks"]
+    }},
+    {"op": "activate", "query": "cmd_tasks", "title": "Flash Tasks", "pick": "primary", "expect": {
+      "action": {"kind": "show_list", "arg": "flash_tasks"}
+    }},
+    {"op": "search", "scope": "flash_notes", "text": "", "blocks": 1, "as": "empty_notes", "expect": {
+      "titles": ["New Note\u2026", "Open Floating Notes"]
+    }},
+    {"op": "activate", "query": "empty_notes", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "open_flash_notes_window", "arg": "new"}
+    }},
+    {"op": "search", "scope": "flash_notes", "text": "Sprint Roadmap", "blocks": 1, "as": "create_q", "expect": {
+      "rows": [
+        {"title": "New Note \u201cSprint Roadmap\u201d", "kind": "flash_note", "icon_key": "notes.new"}
+      ]
+    }},
+    {"op": "activate", "query": "create_q", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "open_flash_notes_window"},
+      "arg_as": "note_id"
+    }},
+    {"op": "search", "scope": "flash_notes", "text": "roadmap", "blocks": 1, "as": "found_q", "expect": {
+      "rows": [
+        {"title": "Sprint Roadmap", "kind": "flash_note", "icon_key": "notes.note"},
+        {"title": "New Note \u201croadmap\u201d", "kind": "flash_note", "icon_key": "notes.new"}
+      ]
+    }},
+    {"op": "activate", "query": "found_q", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "open_flash_notes_window", "arg": "$note_id"}
+    }},
+    {"op": "activate", "query": "found_q", "row": 0, "pick": "action3", "expect": {
+      "action": {"kind": "none"}
+    }},
+    {"op": "search", "scope": "flash_notes", "text": "", "blocks": 1, "as": "pinned_q", "expect": {
+      "rows": [
+        {"title": "New Note\u2026", "kind": "flash_note"},
+        {"title": "Open Floating Notes", "kind": "flash_note"},
+        {"title": "Sprint Roadmap", "kind": "flash_note", "accessory": "Pinned", "icon_key": "notes.pinned"}
+      ]
+    }},
+    {"op": "activate", "query": "pinned_q", "row": 2, "pick": "action4", "expect": {
+      "action": {"kind": "none"}
+    }},
+    {"op": "search", "scope": "flash_notes", "text": "", "blocks": 1, "expect": {
+      "titles": ["New Note\u2026", "Open Floating Notes"]
+    }}
+   ]},
+  {"name": "notes.tasks_quick_add_and_actions", "review": true,
+   "doc": "Scope::FlashTasks offers row-0 quick-add with priority and due parsing, lists active tasks in browse mode, toggles completion, sets priority, opens the window, and deletes.",
+   "steps": [
+    {"op": "start", "notes": true},
+    {"op": "search", "scope": "flash_tasks", "text": "", "blocks": 1, "as": "empty_t", "expect": {
+      "titles": ["Open Tasks Window"]
+    }},
+    {"op": "activate", "query": "empty_t", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "open_flash_notes_window", "arg": "tab:tasks"}
+    }},
+    {"op": "search", "scope": "flash_tasks", "text": "buy milk !high 2026-05-01", "blocks": 1, "as": "add_t", "expect": {
+      "rows": [
+        {"title": "Add Task \u201cbuy milk\u201d", "accessory": "High \u00b7 2026-05-01", "kind": "flash_task", "icon_key": "tasks.add"}
+      ]
+    }},
+    {"op": "activate", "query": "add_t", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "quick_add_flash_task"}
+    }},
+    {"op": "search", "scope": "flash_tasks", "text": "", "blocks": 1, "as": "list_t", "expect": {
+      "rows": [
+        {"title": "\u25cb buy milk", "accessory": "High \u00b7 2026-05-01", "kind": "flash_task", "icon_key": "tasks.open"},
+        {"title": "Open Tasks Window", "kind": "flash_task", "icon_key": "tasks.window"}
+      ]
+    }},
+    {"op": "activate", "query": "list_t", "row": 0, "pick": "action7", "expect": {
+      "action": {"kind": "copy_text", "arg": "buy milk"}
+    }},
+    {"op": "activate", "query": "list_t", "row": 0, "pick": "primary", "expect": {
+      "action": {"kind": "none"}
+    }},
+    {"op": "search", "scope": "flash_tasks", "text": "", "blocks": 1, "expect": {
+      "titles": ["Open Tasks Window"]
+    }},
+    {"op": "search", "scope": "flash_tasks", "text": "milk", "blocks": 1, "as": "done_t", "expect": {
+      "rows": [
+        {"title": "Add Task \u201cmilk\u201d", "kind": "flash_task"},
+        {"title": "\u2713 buy milk", "subtitle": "Completed", "kind": "flash_task", "icon_key": "tasks.done"}
+      ]
+    }},
+    {"op": "activate", "query": "done_t", "row": 1, "pick": "action8", "expect": {
+      "action": {"kind": "none"}
+    }},
+    {"op": "search", "scope": "flash_tasks", "text": "milk", "blocks": 1, "expect": {
+      "titles": ["Add Task \u201cmilk\u201d"]
+    }}
+   ]},
+  {"name": "notes.needs_its_flag", "review": true,
+   "doc": "Without the notes feature bit, Flash Notes and Flash Tasks stay out of commands and both scopes fail with invalid_argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "scope": "root", "text": "Flash Notes", "blocks": 1, "expect": {"absent": ["Flash Notes", "Open Floating Notes"]}},
+    {"op": "search", "scope": "root", "text": "Flash Tasks", "blocks": 1, "expect": {"absent": ["Flash Tasks"]}},
+    {"op": "search", "scope": "flash_notes", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "flash_tasks", "text": "", "expect": {"status": "invalid_argument"}}
+   ]}
+]}

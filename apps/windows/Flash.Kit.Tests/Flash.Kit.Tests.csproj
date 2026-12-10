@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are stand-alone executables. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <IsPackable>false</IsPackable>
+    <!-- Kept on so IDE0005 (unused usings) runs; test methods need no XML docs. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Default for IDE runs; the just recipes pass the cargo target dir (CARGO_TARGET_DIR aware). -->
+    <FlashNativeDir>$(MSBuildThisFileDirectory)../../../core/target/x86_64-pc-windows-msvc/release/</FlashNativeDir>
+    <!-- The app's manifest reader is compiled in here, so CsWin32 builds its XmlLite calls from the app's
+         own CsWin32 settings (its NativeMethods.json, linked below), and they run as they do in the app. -->
+    <CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <!-- Kit's own generated PInvoke class is visible here through InternalsVisibleTo; the compiler takes
+         this project's, which is the one that holds the XmlLite calls. -->
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+    <!-- The linked TokenColor.cs leaves out its WinUI brush, which this project cannot compile. -->
+    <DefineConstants>$(DefineConstants);FLASH_COLOR_ONLY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Flash.Kit/Flash.Kit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The app's one colour conversion needs no window, so its test compiles the file itself: the app
+         project is a WinUI executable that this project cannot reference. -->
+    <Compile Include="../Flash.App/Look/TokenColor.cs" Link="Linked/TokenColor.cs" />
+    <!-- The manifest rules live in Kit, the XmlLite parser they run on in the app (COM stays there); the
+         tests run the rules on that same parser. -->
+    <Compile Include="../Flash.App/Platform/XmlLiteManifest.cs" Link="Linked/XmlLiteManifest.cs" />
+    <!-- The watch path's OS pieces run here on real scratch folders: the listing, the volume checks, the
+         long-name lookup and the file system watcher factory, as the app compiles them. -->
+    <Compile Include="../Flash.App/Platform/VolumeInfo.cs" Link="Linked/VolumeInfo.cs" />
+    <Compile Include="../Flash.App/Platform/LongNames.cs" Link="Linked/LongNames.cs" />
+    <Compile Include="../Flash.App/Platform/FolderWatchers.cs" Link="Linked/FolderWatchers.cs" />
+    <AdditionalFiles Include="../Flash.App/NativeMethods.json" Link="NativeMethods.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The real Rust library; always copied, since a library from another target dir can be older
+         yet still the one under test. -->
+    <None Include="$(FlashNativeDir)flash_ffi.dll" Link="flash_ffi.dll" CopyToOutputDirectory="Always" Condition="Exists('$(FlashNativeDir)flash_ffi.dll')" />
+  </ItemGroup>
+</Project>

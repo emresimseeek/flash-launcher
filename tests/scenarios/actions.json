@@ -1,0 +1,136 @@
+{"format": 1, "area": "actions", "scenarios": [
+  {"name": "actions.app_row_in_search", "review": true,
+   "doc": "An app found by typing offers Open (Enter), reveal (primary+Enter), Pin (primary+Shift+P), Add Alias, Set Hotkey and Copy Name (primary+Shift+C); each entry is [kind, pick, key, modifiers, flags], so no per-OS word is compared.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "safari", "blocks": 1},
+    {"op": "row_actions", "title": "Safari", "expect": {"actions": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0]]}}
+  ]},
+  {"name": "actions.pinned_and_suggested_apps", "review": true,
+   "doc": "In the empty window a pinned app offers Unpin and the two moves (primary+Alt+Up/Down) last; a suggested app offers Pin and Remove from Suggestions (primary+Shift+H) and no moves.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "slack", "blocks": 1},
+    {"op": "activate", "title": "Slack"},
+    {"op": "pin_set", "item_key": "apps:com.apple.Safari"},
+    {"op": "home", "expect": {"sections": {"flash_rows": 0, "pinned": 1, "suggested": 1}, "count": 2}},
+    {"op": "row_item_key", "row": 0, "expect": {"key": "apps:com.apple.Safari"}},
+    {"op": "row_actions", "row": 0, "expect": {"actions": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [3, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0], [5, 0, 3, 5, 0], [6, 0, 4, 5, 0]]}},
+    {"op": "row_actions", "row": 1, "expect": {"actions": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [2, 0, 80, 3, 0], [4, 0, 72, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0]]}},
+    {"op": "pin_remove", "item_key": "apps:com.apple.Safari"},
+    {"op": "row_actions", "row": 0, "expect": {"actions": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0], [5, 0, 3, 5, 0], [6, 0, 4, 5, 0]]}}
+  ]},
+  {"name": "actions.whats_new_in_the_flash_section", "review": true,
+   "doc": "The release-notes row at the top of the empty window offers only reading it (Enter) and Dismiss; the cold-start settings row beside it and the release notes found by typing are commands like any other.",
+   "steps": [
+    {"op": "start"},
+    {"op": "home", "whats_new": true, "expect": {"sections": {"flash_rows": 2, "pinned": 0, "suggested": 0}}},
+    {"op": "row_item_key", "row": 0, "expect": {"key": "commands:flash.whats_new"}},
+    {"op": "row_actions", "row": 0, "expect": {"actions": [[1, 0, 1, 0, 0], [12, 0, 0, 0, 0]]}},
+    {"op": "row_item_key", "row": 1, "expect": {"key": "commands:flash.settings"}},
+    {"op": "row_actions", "row": 1, "expect": {"actions": [[1, 0, 1, 0, 0], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0]]}},
+    {"op": "search", "text": "what's new in flash", "blocks": 1},
+    {"op": "row_item_key", "row": 0, "expect": {"key": "commands:flash.whats_new"}},
+    {"op": "row_actions", "row": 0, "expect": {"actions": [[1, 0, 1, 0, 0], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0]]}}
+  ]},
+  {"name": "actions.calc_row", "review": true,
+   "doc": "A calculator row offers Copy (Enter) and Paste (primary+Enter), and nothing to pin.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "2+2", "blocks": 1, "expect": {"rows": [{"title": "4", "kind": "calc"}]}},
+    {"op": "row_actions", "title": "4", "expect": {"actions": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0]]}}
+  ]},
+  {"name": "actions.clip_row", "review": true,
+   "doc": "A clip offers Paste (Enter, may name the front app), Copy (primary+Enter) and Delete (primary+Backspace).",
+   "steps": [
+    {"op": "start"},
+    {"op": "copy", "kind": "text", "text": "action clip"},
+    {"op": "flush"},
+    {"op": "search", "text": "", "scope": "clipboard", "blocks": 1, "expect": {"top": "action clip"}},
+    {"op": "row_actions", "row": 0, "expect": {"actions": [[1, 0, 1, 0, 1], [1, 1, 1, 1, 0], [11, 0, 2, 1, 2]]}}
+  ]},
+  {"name": "actions.app_without_reveal_path", "review": true,
+   "doc": "An app with no file to show (a packaged app) lists no reveal entry, and its alternate pick opens it as Enter does.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "apps": [{"stable_id": "com.example.Packaged", "name": "Packaged Tool", "launch": "com.example.Packaged", "reveal_path": ""}]},
+    {"op": "search", "text": "packaged tool", "blocks": 1},
+    {"op": "row_actions", "title": "Packaged Tool", "expect": {"actions": [[1, 0, 1, 0, 0], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0]]}},
+    {"op": "activate", "title": "Packaged Tool", "pick": "alternate", "expect": {"action": {"kind": "open_app", "arg": "com.example.Packaged"}}}
+  ]},
+  {"name": "actions.app_alternate_reveals", "review": true,
+   "doc": "The alternate pick on an app with a file answers reveal_file with that file, the text passed through unchanged.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "safari", "blocks": 1},
+    {"op": "activate", "title": "Safari", "pick": "alternate", "expect": {"action": {"kind": "reveal_file", "arg": "/Applications/Safari.app"}}}
+  ]},
+  {"name": "actions.row_action_shortcuts", "review": true,
+   "doc": "The row-action shortcut list, read before any search, holds the shortcuts both systems' lists share: primary+Enter, primary+Shift+P, primary+Shift+H, primary+Shift+C and primary+Alt+Up/Down; each system's own extras are not pinned.",
+   "steps": [
+    {"op": "start"},
+    {"op": "row_action_shortcuts", "expect": {"shortcuts": [[1, 1], [80, 3], [72, 3], [67, 3], [3, 5], [4, 5]]}}
+  ]},
+  {"name": "actions.stale_query_and_row_past_the_block", "review": true,
+   "doc": "A row's actions resolve as its item key does: an older query is not found, a row past the block is an invalid argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "safari", "blocks": 1, "as": "old"},
+    {"op": "search", "text": "slack", "blocks": 1},
+    {"op": "row_actions", "query": "$old", "row": 0, "expect": {"status": "not_found"}},
+    {"op": "row_actions", "row": 99, "expect": {"status": "invalid_argument"}}
+  ]},
+  {"name": "actions.command_list", "review": true,
+   "doc": "The command list holds every built-in command in table order, whatever was searched, and leaves the shown block resolvable.",
+   "steps": [
+    {"op": "start"},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "safari", "blocks": 1},
+    {"op": "command_list", "expect": {"count": 15, "keys": ["commands:system.lock", "commands:system.sleep", "commands:system.empty_trash", "commands:clipboard.history", "commands:system.restart", "commands:system.shut_down", "commands:system.log_out", "commands:system.screen_saver", "commands:system.sleep_displays", "commands:system.eject_all", "commands:flash.settings", "commands:flash.whats_new", "commands:flash.quit", "commands:flash.reload_apps", "commands:files.search"]}},
+    {"op": "row_item_key", "title": "Safari", "expect": {"key": "apps:com.apple.Safari"}}
+  ]},
+  {"name": "actions.app_row_lists_app_actions", "review": true,
+   "doc": "With app_actions enabled, an app with a file lists the per-OS running, id, path and uninstall entries in table order.",
+   "steps": [
+    {"op": "start", "app_actions": true},
+    {"op": "apps_sync", "fixture": "apps-small"},
+    {"op": "search", "text": "safari", "blocks": 1},
+    {"op": "row_actions", "title": "Safari", "expect": {"actions": {
+      "macos": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [15, 0, 81, 10, 4], [17, 0, 72, 9, 4], [18, 0, 82, 1, 4], [16, 0, 81, 14, 6], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0], [20, 0, 0, 0, 0], [19, 0, 67, 5, 0], [21, 0, 73, 5, 0], [23, 0, 0, 0, 0]],
+      "windows": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [22, 0, 1, 3, 0], [15, 0, 81, 1, 4], [17, 0, 0, 0, 4], [18, 0, 82, 1, 4], [16, 0, 81, 3, 6], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0], [19, 0, 0, 0, 0], [23, 0, 0, 0, 0]]
+    }}}
+  ]},
+  {"name": "actions.app_without_file_lists_no_path_entries", "review": true,
+   "doc": "With app_actions enabled, an app without a reveal_path drops every file-based entry while keeping the running and identity entries.",
+   "steps": [
+    {"op": "start", "app_actions": true},
+    {"op": "apps_sync", "apps": [{"stable_id": "com.example.Packaged", "name": "Packaged Tool", "launch": "com.example.Packaged", "reveal_path": ""}]},
+    {"op": "search", "text": "packaged tool", "blocks": 1},
+    {"op": "row_actions", "title": "Packaged Tool", "expect": {"actions": {
+      "macos": [[1, 0, 1, 0, 0], [15, 0, 81, 10, 4], [17, 0, 72, 9, 4], [18, 0, 82, 1, 4], [16, 0, 81, 14, 6], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0], [20, 0, 0, 0, 0]],
+      "windows": [[1, 0, 1, 0, 0], [22, 0, 1, 3, 0], [15, 0, 81, 1, 4], [17, 0, 0, 0, 4], [18, 0, 82, 1, 4], [16, 0, 81, 3, 6], [2, 0, 80, 3, 0], [7, 0, 0, 0, 0], [8, 0, 0, 0, 0], [10, 0, 67, 3, 0], [23, 0, 0, 0, 0]]
+    }}}
+  ]},
+  {"name": "actions.file_row_lists_file_actions", "review": true,
+   "doc": "With file_actions enabled, a file lists the extended file actions without Open in Terminal, while a folder also includes Open in Terminal.",
+   "tree": {"files": ["notes.txt", "docs/inner.txt"]},
+   "steps": [
+    {"op": "start", "file_actions": true},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "search", "text": "notes.txt", "scope": "files", "blocks": 1},
+    {"op": "row_actions", "title": "notes.txt", "expect": {"actions": {
+      "macos": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [24, 0, 79, 5, 0], [13, 0, 89, 1, 0], [14, 0, 67, 3, 0], [27, 0, 68, 1, 0], [28, 0, 0, 0, 0], [25, 0, 0, 0, 0], [29, 0, 0, 0, 0]],
+      "windows": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [24, 0, 0, 0, 0], [13, 0, 89, 1, 0], [14, 0, 67, 3, 0], [27, 0, 68, 1, 0], [28, 0, 0, 0, 0], [25, 0, 0, 0, 0], [29, 0, 0, 0, 0]]
+    }}},
+    {"op": "search", "text": "docs", "scope": "files", "blocks": 1},
+    {"op": "row_actions", "title": "docs", "expect": {"actions": {
+      "macos": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [24, 0, 79, 5, 0], [13, 0, 89, 1, 0], [14, 0, 67, 3, 0], [26, 0, 0, 0, 0], [27, 0, 68, 1, 0], [28, 0, 0, 0, 0], [25, 0, 0, 0, 0], [29, 0, 0, 0, 0]],
+      "windows": [[1, 0, 1, 0, 0], [1, 1, 1, 1, 0], [24, 0, 0, 0, 0], [13, 0, 89, 1, 0], [14, 0, 67, 3, 0], [26, 0, 0, 0, 0], [27, 0, 68, 1, 0], [28, 0, 0, 0, 0], [25, 0, 0, 0, 0], [29, 0, 0, 0, 0]]
+    }}}
+  ]}
+]}

@@ -1,0 +1,71 @@
+{"format": 1, "area": "devtools", "scenarios": [
+  {"name": "devtools.colour_rows", "review": true,
+   "doc": "A typed #hex query returns three colour rows (hex, RGB, HSL) that copy on Primary and paste_result on Alternate.",
+   "steps": [
+    {"op": "start", "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "search", "text": "#f80", "as": "c", "blocks": 1, "expect": {"rows": [
+      {"title": "#ff8800", "subtitle": "Hex", "kind": "color", "icon_key": "color:ff8800ff"},
+      {"title": "rgb(255, 136, 0)", "subtitle": "RGB", "kind": "color", "icon_key": "color:ff8800ff"},
+      {"title": "hsl(32, 100%, 50%)", "subtitle": "HSL", "kind": "color", "icon_key": "color:ff8800ff"}
+    ]}},
+    {"op": "activate", "query": "c", "row": 1, "pick": "primary", "expect": {"action": {"kind": "copy_text", "arg": "rgb(255, 136, 0)"}}},
+    {"op": "activate", "query": "c", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_result", "arg": "#ff8800"}}}
+   ]},
+  {"name": "devtools.generators_hold_per_query", "review": true,
+   "doc": "A dice query with a scanned file tree delivers two blocks showing the same query-pinned roll.",
+   "tree": {"files": ["alpha.txt", "beta.txt"]},
+   "steps": [
+    {"op": "start", "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "search", "text": "2d6", "as": "d", "blocks": 2, "expect": {
+      "first": {"rows": [{"title": "6", "subtitle": "2d6: 4 + 2", "kind": "generator"}]},
+      "rows": [{"title": "6", "subtitle": "2d6: 4 + 2", "kind": "generator"}]
+    }},
+    {"op": "activate", "query": "d", "row": 0, "pick": "primary", "expect": {"action": {"kind": "copy_text", "arg": "6"}}}
+   ]},
+  {"name": "devtools.uuid_commands", "review": true,
+   "doc": "Generate UUID and Generate UUID v7 copy lower-case UUIDs.",
+   "steps": [
+    {"op": "start", "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "search", "text": "uuid", "as": "u4", "blocks": 1, "expect": {"rows": [
+      {"title": "Generate UUID", "kind": "command"}
+    ]}},
+    {"op": "activate", "query": "u4", "row": 0, "pick": "primary", "expect": {"action": {"kind": "copy_text"}}},
+    {"op": "search", "text": "uuid v7", "as": "u7", "blocks": 1, "expect": {"rows": [
+      {"title": "Generate UUID v7", "kind": "command"}
+    ]}},
+    {"op": "activate", "query": "u7", "row": 0, "pick": "primary", "expect": {"action": {"kind": "copy_text"}}}
+   ]},
+  {"name": "devtools.password_concealed", "review": true,
+   "doc": "Generate Password activates with copy_concealed on Primary and paste_result on Alternate.",
+   "steps": [
+    {"op": "start", "dev_tools": true, "random_key": "102132435465768798a9bacbdcedfe0f112233445566778899aabbccddeeff01"},
+    {"op": "search", "text": "password 24", "as": "pw", "blocks": 1, "expect": {"rows": [
+      {"title": "Generate Password", "subtitle": "24 characters: letters, digits, symbols", "kind": "generator"}
+    ]}},
+    {"op": "activate", "query": "pw", "row": 0, "pick": "primary", "expect": {"action": {"kind": "copy_concealed"}}},
+    {"op": "activate", "query": "pw", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_result"}}}
+   ]},
+  {"name": "devtools.pick_color", "review": true,
+   "doc": "Pick Color returns pick_color, and color_picked returns copy_text with the lower-case hex.",
+   "steps": [
+    {"op": "start", "color_picker": true},
+    {"op": "search", "text": "pick color", "as": "pk", "blocks": 1, "expect": {"rows": [
+      {"title": "Pick Color", "kind": "command"}
+    ]}},
+    {"op": "activate", "query": "pk", "row": 0, "pick": "primary", "expect": {"action": {"kind": "pick_color", "arg": ""}}},
+    {"op": "color_picked", "rgba": "3b82f6ff", "expect": {"action": {"kind": "copy_text", "arg": "#3b82f6"}}},
+    {"op": "color_picked", "rgba": "3b82f680", "expect": {"action": {"kind": "copy_text", "arg": "#3b82f680"}}}
+   ]},
+  {"name": "devtools.off_without_the_bits", "review": true,
+   "doc": "Without dev_tools and color_picker, no devtools rows or commands appear and color_picked is INVALID_ARGUMENT.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "#f80", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "text": "2d6", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "text": "uuid", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "text": "pick color", "blocks": 1, "expect": {"count": 0}},
+    {"op": "color_picked", "rgba": "3b82f6ff", "expect": {"status": "invalid_argument"}}
+   ]}
+]}

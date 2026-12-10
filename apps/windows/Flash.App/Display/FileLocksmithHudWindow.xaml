@@ -1,0 +1,127 @@
+<Window
+    x:Class="Flash.App.Display.FileLocksmithHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="File Locksmith">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.file-locksmith"
+        AllowDrop="True"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.file-locksmith.status"
+                Text="File Locksmith"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="RefreshButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.file-locksmith.refresh"
+                Content="Refresh"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.file-locksmith.hide"
+                AutomationProperties.Name="Hide File Locksmith"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Border
+            x:Name="DropZone"
+            Grid.Row="1"
+            AllowDrop="True"
+            Background="{ThemeResource FlashBgCardBrush}">
+            <StackPanel Orientation="Vertical">
+                <TextBlock
+                    x:Name="TargetPathText"
+                    AutomationProperties.AutomationId="flash.file-locksmith.path"
+                    Text="Drop a file or folder here, or choose below"
+                    TextTrimming="CharacterEllipsis"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                <TextBlock
+                    x:Name="ScanMetaText"
+                    AutomationProperties.AutomationId="flash.file-locksmith.meta"
+                    Text="Inspects locks without administrator privileges"
+                    Typography.NumeralAlignment="Tabular"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel
+            x:Name="ActionBar"
+            Grid.Row="2"
+            Orientation="Horizontal">
+            <Button
+                x:Name="BrowseButton"
+                AutomationProperties.AutomationId="flash.file-locksmith.browse"
+                Content="Browse File..."
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="PastePathButton"
+                AutomationProperties.AutomationId="flash.file-locksmith.paste"
+                Content="Paste Path"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="RevealButton"
+                AutomationProperties.AutomationId="flash.file-locksmith.reveal"
+                Content="Reveal in Explorer"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <TextBlock
+            x:Name="BannerText"
+            Grid.Row="3"
+            AutomationProperties.AutomationId="flash.file-locksmith.banner"
+            Text=""
+            Visibility="Collapsed"
+            TextWrapping="Wrap"
+            FontFamily="{StaticResource FlashFontFamilyUi}"
+            FontSize="{StaticResource FlashFontSizeBody}"
+            Foreground="{ThemeResource FlashAccentTextBrush}" />
+
+        <ScrollViewer
+            x:Name="HoldersScroll"
+            Grid.Row="4"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                x:Name="HoldersPanel"
+                AutomationProperties.AutomationId="flash.file-locksmith.list"
+                Orientation="Vertical" />
+        </ScrollViewer>
+    </launcher:PartGrid>
+</Window>

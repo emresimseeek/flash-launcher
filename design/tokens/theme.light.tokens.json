@@ -1,0 +1,277 @@
+{
+  "$description": "Colour roles in light mode. theme.dark.tokens.json must define exactly the same roles.",
+  "color": {
+    "$type": "color",
+    "bg": {
+      "window": { "$value": "{brand.cream}" },
+      "sidebar": { "$value": "{brand.creamLight}" },
+      "card": { "$value": "#F2EDE3" },
+      "elevated": { "$value": "{brand.cream}" }
+    },
+    "fill": {
+      "hover": { "$value": "#F2EDE3" },
+      "selected": { "$value": "#E9E3D5" },
+      "selectedElevated": { "$value": "#E9E3D5" },
+      "field": { "$value": "{brand.white}" },
+      "code": { "$value": "#F5F0E6" },
+      "control": { "$value": "#E9E3D5" },
+      "keycap": { "$value": "#D5CEBE" },
+      "controlPressed": { "$value": "#DFD8C8" }
+    },
+    "stroke": {
+      "divider": { "$value": "#E0D9CA" },
+      "control": { "$value": "#DCD4C3" },
+      "overlay": { "$value": "#D5CDBB" },
+      "focus": { "$value": "{brand.emberMid}" }
+    },
+    "text": {
+      "primary": { "$value": "{brand.ink}" },
+      "secondary": { "$value": "#635E56" },
+      "tertiary": { "$value": "#7D776E" },
+      "onSelection": { "$value": "{color.text.primary}" },
+      "onSelectionSecondary": { "$value": "#4D4841" },
+      "onControl": { "$value": "{color.text.primary}" },
+      "onControlSecondary": { "$value": "#3A3631" },
+      "disabled": { "$value": "#A8A095" }
+    },
+    "accent": {
+      "fill": { "$value": "{brand.emberMid}" },
+      "fillPressed": { "$value": "{brand.emberDeep}" },
+      "onFill": { "$value": "{brand.cream}" },
+      "text": { "$value": "{brand.emberTextLight}" }
+    },
+    "status": {
+      "danger": { "$value": "#C82832" },
+      "success": { "$value": "#176B41" },
+      "warning": { "$value": "#944900" }
+    },
+    "qr": {
+      "module": { "$value": "#000000" },
+      "background": { "$value": "#FFFFFF" }
+    },
+    "chrome": {
+      "sheen": { "$value": "{brand.emberMid}" },
+      "beamAccent": { "$value": "{brand.emberMid}" },
+      "beamGlint": { "$value": "{brand.ink}" },
+      "highlight": { "$value": "{brand.white}" },
+      "shadow": { "$value": "{brand.ink}" },
+      "invertedKeycap": { "$value": "#808080" },
+      "cardGlow": { "$value": "{brand.emberMid}" },
+      "heroGlow": { "$value": "{brand.emberMid}" }
+    },
+    "onboardingAura": {
+      "step1Primary": { "$value": "{brand.emberMid}" },
+      "step1Mid": { "$value": "{brand.emberMid}" },
+      "step2Primary": { "$value": "{brand.emberMid}" },
+      "step3Primary": { "$value": "{brand.emberMid}" },
+      "step4Primary": { "$value": "{brand.emberMid}" },
+      "step4Mid": { "$value": "{brand.emberMid}" }
+    },
+    "confetti": {
+      "sapphireLight": { "$value": "{brand.ember}" },
+      "sapphire": { "$value": "#2E62C4" },
+      "white": { "$value": "{brand.white}" },
+      "emerald": { "$value": "#34C77B" },
+      "violet": { "$value": "#A78BFA" },
+      "gold": { "$value": "#FBBF24" },
+      "coral": { "$value": "#FB7185" }
+    },
+    "themePalette": {
+      "midnight": {
+        "bgWindow": { "$value": "#0B0F1A" },
+        "bgSidebar": { "$value": "#0E1422" },
+        "bgCard": { "$value": "#12192B" },
+        "bgElevated": { "$value": "#192238" },
+        "fillHover": { "$value": "#151E33" },
+        "fillSelected": { "$value": "#1E2B48" },
+        "fillSelectedElevated": { "$value": "#293A60" },
+        "fillField": { "$value": "#131B2E" },
+        "fillCode": { "$value": "#131B2E" },
+        "fillControl": { "$value": "#1A2540" },
+        "fillKeycap": { "$value": "#2F3F68" },
+        "fillControlPressed": { "$value": "#233154" },
+        "strokeDivider": { "$value": "#1E2942" },
+        "strokeControl": { "$value": "#364873" },
+        "strokeOverlay": { "$value": "#364873" },
+        "textPrimary": { "$value": "#F4F7FF" },
+        "textSecondary": { "$value": "#B3C0DE" },
+        "textTertiary": { "$value": "#8896BA" },
+        "textOnSelection": { "$value": "#F4F7FF" },
+        "textOnSelectionSecondary": { "$value": "#C5D0EC" },
+        "textOnControl": { "$value": "#F4F7FF" },
+        "textOnControlSecondary": { "$value": "#D3DCF5" },
+        "textDisabled": { "$value": "#525E7D" },
+        "statusDanger": { "$value": "#FF7A85" },
+        "statusSuccess": { "$value": "#52D196" },
+        "statusWarning": { "$value": "#F7B955" }
+      },
+      "nord": {
+        "bgWindow": { "$value": "#2E3440" },
+        "bgSidebar": { "$value": "#272C36" },
+        "bgCard": { "$value": "#373E4D" },
+        "bgElevated": { "$value": "#434C5E" },
+        "fillHover": { "$value": "#353C4A" },
+        "fillSelected": { "$value": "#434C5E" },
+        "fillSelectedElevated": { "$value": "#4C566A" },
+        "fillField": { "$value": "#353C4A" },
+        "fillCode": { "$value": "#353C4A" },
+        "fillControl": { "$value": "#3B4252" },
+        "fillKeycap": { "$value": "#596680" },
+        "fillControlPressed": { "$value": "#434C5E" },
+        "strokeDivider": { "$value": "#3E4656" },
+        "strokeControl": { "$value": "#566177" },
+        "strokeOverlay": { "$value": "#566177" },
+        "textPrimary": { "$value": "#ECEFF4" },
+        "textSecondary": { "$value": "#D8DEE9" },
+        "textTertiary": { "$value": "#A9B5C6" },
+        "textOnSelection": { "$value": "#ECEFF4" },
+        "textOnSelectionSecondary": { "$value": "#E5E9F0" },
+        "textOnControl": { "$value": "#ECEFF4" },
+        "textOnControlSecondary": { "$value": "#E5E9F0" },
+        "textDisabled": { "$value": "#6C778C" },
+        "statusDanger": { "$value": "#FFB3B8" },
+        "statusSuccess": { "$value": "#A3BE8C" },
+        "statusWarning": { "$value": "#EBCB8B" }
+      },
+      "warmPaper": {
+        "bgWindow": { "$value": "#FBF6EE" },
+        "bgSidebar": { "$value": "#F3EADF" },
+        "bgCard": { "$value": "#FFFDF9" },
+        "bgElevated": { "$value": "#FFFFFF" },
+        "fillHover": { "$value": "#F2E8DA" },
+        "fillSelected": { "$value": "#E2D3BE" },
+        "fillSelectedElevated": { "$value": "#EADCCB" },
+        "fillField": { "$value": "#FFFDF9" },
+        "fillCode": { "$value": "#F6EFE5" },
+        "fillControl": { "$value": "#ECE0D0" },
+        "fillKeycap": { "$value": "#C8B6A0" },
+        "fillControlPressed": { "$value": "#E0D2BE" },
+        "strokeDivider": { "$value": "#E5D7C6" },
+        "strokeControl": { "$value": "#C9B8A3" },
+        "strokeOverlay": { "$value": "#C9B8A3" },
+        "textPrimary": { "$value": "#221C16" },
+        "textSecondary": { "$value": "#574D43" },
+        "textTertiary": { "$value": "#786C60" },
+        "textOnSelection": { "$value": "#221C16" },
+        "textOnSelectionSecondary": { "$value": "#4A4036" },
+        "textOnControl": { "$value": "#221C16" },
+        "textOnControlSecondary": { "$value": "#453B32" },
+        "textDisabled": { "$value": "#A6998C" },
+        "statusDanger": { "$value": "#BA2630" },
+        "statusSuccess": { "$value": "#146E42" },
+        "statusWarning": { "$value": "#8C4600" }
+      },
+      "highContrast": {
+        "bgWindow": { "$value": "#FFFFFF" },
+        "bgSidebar": { "$value": "#FFFFFF" },
+        "bgCard": { "$value": "#F5F5F5" },
+        "bgElevated": { "$value": "#FFFFFF" },
+        "fillHover": { "$value": "#EBEBEB" },
+        "fillSelected": { "$value": "#D6D6D6" },
+        "fillSelectedElevated": { "$value": "#C7C7C7" },
+        "fillField": { "$value": "#FFFFFF" },
+        "fillCode": { "$value": "#F5F5F5" },
+        "fillControl": { "$value": "#E5E5E5" },
+        "fillKeycap": { "$value": "#BDBDBD" },
+        "fillControlPressed": { "$value": "#D4D4D4" },
+        "strokeDivider": { "$value": "#525252" },
+        "strokeControl": { "$value": "#3D3D3D" },
+        "strokeOverlay": { "$value": "#000000" },
+        "textPrimary": { "$value": "#000000" },
+        "textSecondary": { "$value": "#1F1F1F" },
+        "textTertiary": { "$value": "#424242" },
+        "textOnSelection": { "$value": "#000000" },
+        "textOnSelectionSecondary": { "$value": "#171717" },
+        "textOnControl": { "$value": "#000000" },
+        "textOnControlSecondary": { "$value": "#171717" },
+        "textDisabled": { "$value": "#6E6E6E" },
+        "statusDanger": { "$value": "#9E0B16" },
+        "statusSuccess": { "$value": "#0B572E" },
+        "statusWarning": { "$value": "#6E3400" }
+      }
+    },
+    "accentPalette": {
+      "ember": {
+        "fill": { "$value": "{brand.emberMid}" },
+        "fillPressed": { "$value": "{brand.emberDeep}" },
+        "onFill": { "$value": "{brand.cream}" },
+        "text": { "$value": "{brand.emberTextLight}" }
+      },
+      "blue": {
+        "fill": { "$value": "#2563EB" },
+        "fillPressed": { "$value": "#1D4ED8" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#1D4ED8" }
+      },
+      "purple": {
+        "fill": { "$value": "#7C3AED" },
+        "fillPressed": { "$value": "#6D28D9" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#6D28D9" }
+      },
+      "pink": {
+        "fill": { "$value": "#DB2777" },
+        "fillPressed": { "$value": "#BE185D" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#BE185D" }
+      },
+      "red": {
+        "fill": { "$value": "#DC2626" },
+        "fillPressed": { "$value": "#B91C1C" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#B91C1C" }
+      },
+      "orange": {
+        "fill": { "$value": "#BF4108" },
+        "fillPressed": { "$value": "#A33605" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#B0420E" }
+      },
+      "yellow": {
+        "fill": { "$value": "#946300" },
+        "fillPressed": { "$value": "#7C5200" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#7A5200" }
+      },
+      "green": {
+        "fill": { "$value": "#15803D" },
+        "fillPressed": { "$value": "#166534" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#156E37" }
+      },
+      "graphite": {
+        "fill": { "$value": "#475569" },
+        "fillPressed": { "$value": "#334155" },
+        "onFill": { "$value": "#FFFFFF" },
+        "text": { "$value": "#334155" }
+      }
+    },
+    "badge": {
+      "neutralBg": { "$value": "#EBECEF" },
+      "neutralFg": { "$value": "#2E3038" },
+      "accentBg": { "$value": "#F7EFE0" },
+      "accentFg": { "$value": "#6B4308" },
+      "successBg": { "$value": "#E3F6EC" },
+      "successFg": { "$value": "#0E5C34" },
+      "warningBg": { "$value": "#FEF2D8" },
+      "warningFg": { "$value": "#7A4200" },
+      "dangerBg": { "$value": "#FCE5E7" },
+      "dangerFg": { "$value": "#9E1622" },
+      "purpleBg": { "$value": "#F1E8FF" },
+      "purpleFg": { "$value": "#5B21B6" },
+      "orangeBg": { "$value": "#FDECE0" },
+      "orangeFg": { "$value": "#9A3412" }
+    },
+    "hud": {
+      "bg": { "$value": "#18181B" },
+      "border": { "$value": "#323238" },
+      "text": { "$value": "#FAFAFA" }
+    },
+    "toast": {
+      "bg": { "$value": "#FFFFFF" },
+      "border": { "$value": "#D4D4DA" },
+      "title": { "$value": "#141417" },
+      "message": { "$value": "#4A4A52" }
+    }
+  }
+}

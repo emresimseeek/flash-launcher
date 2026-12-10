@@ -1,0 +1,71 @@
+<Window
+    x:Class="Flash.App.Display.DisplayInspectorHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Display Inspector">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.display-inspector"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid
+            x:Name="TitleBarArea"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderText"
+                AutomationProperties.AutomationId="flash.display-inspector.header"
+                Text="Display Inspector"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.display-inspector.hide"
+                AutomationProperties.Name="Hide Display Inspector"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+        <ScrollViewer Grid.Row="1">
+            <StackPanel x:Name="DisplayCardsPanel" />
+        </ScrollViewer>
+        <StackPanel
+            x:Name="FooterActions"
+            Grid.Row="2"
+            Orientation="Horizontal">
+            <Button
+                x:Name="NextDisplayButton"
+                AutomationProperties.AutomationId="flash.display-inspector.next"
+                AutomationProperties.Name="Send Active Window to Next Display"
+                Content="Next Display"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CopySpecsButton"
+                AutomationProperties.AutomationId="flash.display-inspector.specs"
+                AutomationProperties.Name="Copy Display Specs"
+                Content="Copy Specs"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="RefreshButton"
+                AutomationProperties.AutomationId="flash.display-inspector.refresh"
+                AutomationProperties.Name="Refresh Displays"
+                Content="Refresh"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+    </launcher:PartGrid>
+</Window>

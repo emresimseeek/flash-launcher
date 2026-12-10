@@ -1,0 +1,86 @@
+{"format": 1, "area": "app_notes", "scenarios": [
+  {"name": "app_notes.newest_first", "review": true,
+   "doc": "Search Apple Notes sorts dated items newest first (by day then minute), places undated items last in feed order, and formats Locked and age subtitles.",
+   "steps": [
+    {"op": "start", "app_notes": true, "app_note_create": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "app_notes.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "app_notes"}},
+    {"op": "app_notes_set", "today": 20500, "now_minute": 720, "default_folder": "Notes", "records": [
+      ["u.1", "Undated first", "Drafts", null, null, false],
+      ["y.1", "Yesterday note", "Work", 20499, 600, false],
+      ["t.early", "Morning", "Work", 20500, 540, false],
+      ["t.none", "Today no time", "Notes", 20500, null, false],
+      ["t.late", "Evening", "Vault", 20500, 1020, true],
+      ["u.2", "Undated empty", "", null, null, false]
+    ]},
+    {"op": "search", "scope": "app_notes", "text": "", "blocks": 1, "as": "browse", "expect": {
+      "count": 6,
+      "rows": [
+        {"title": "Evening", "subtitle": "Vault \u00b7 Today 17:00 \u00b7 Locked", "kind": "app_note", "icon_key": "app_notes.locked"},
+        {"title": "Morning", "subtitle": "Work \u00b7 Today 09:00", "kind": "app_note", "icon_key": "app_notes.note"},
+        {"title": "Today no time", "subtitle": "Notes \u00b7 Today", "kind": "app_note", "icon_key": "app_notes.note"},
+        {"title": "Yesterday note", "subtitle": "Work \u00b7 Yesterday", "kind": "app_note", "icon_key": "app_notes.note"},
+        {"title": "Undated first", "subtitle": "Drafts", "kind": "app_note", "icon_key": "app_notes.note"},
+        {"title": "Undated empty", "subtitle": "", "kind": "app_note", "icon_key": "app_notes.note"}
+      ]
+    }},
+    {"op": "activate", "query": "browse", "row": 0, "pick": "primary", "expect": {"action": {"kind": "show_app_note", "arg": "t.late"}}},
+    {"op": "activate", "query": "browse", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "copy_text", "arg": "Evening"}}}
+   ]},
+  {"name": "app_notes.create_row_ends_the_list", "review": true,
+   "doc": "Typing in Search Apple Notes ends the list with the Create row naming the default folder, and the Create scope shows only that row.",
+   "steps": [
+    {"op": "start", "app_notes": true, "app_note_create": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "app_notes.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "app_notes"}},
+    {"op": "app_notes_set", "today": 20500, "now_minute": 720, "default_folder": "Daily Notes", "records": [
+      ["n.1", "Weekly plan", "Work", null, null, false]
+    ]},
+    {"op": "search", "scope": "app_notes", "text": "plan", "blocks": 1, "as": "s", "expect": {
+      "count": 2,
+      "rows": [
+        {"title": "Weekly plan", "subtitle": "Work", "kind": "app_note", "icon_key": "app_notes.note"},
+        {"subtitle": "Daily Notes", "kind": "command", "icon_key": "app_notes.create"}
+      ]
+    }},
+    {"op": "activate", "query": "s", "row": 1, "pick": "primary", "expect": {"action": {"kind": "create_app_note", "arg": "plan"}}},
+    {"op": "search", "scope": "app_note_create", "text": "", "blocks": 1, "expect": {"count": 0}},
+    {"op": "search", "scope": "app_note_create", "text": "  quick idea  ", "blocks": 1, "as": "c", "expect": {
+      "count": 1,
+      "rows": [
+        {"subtitle": "Daily Notes", "kind": "command", "icon_key": "app_notes.create"}
+      ]
+    }},
+    {"op": "activate", "query": "c", "row": 0, "pick": "primary", "expect": {"action": {"kind": "create_app_note", "arg": "quick idea"}}}
+   ]},
+  {"name": "app_notes.create_needs_its_flag", "review": true,
+   "doc": "With app_notes alone and app_note_create unset, Create is absent from the command list, its scope fails, and no create row appends.",
+   "steps": [
+    {"op": "start", "app_notes": true},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "app_notes.enabled", "value": "true"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "app_notes"}},
+    {"op": "app_notes_set", "today": 20500, "now_minute": 720, "default_folder": "Notes", "records": [
+      ["n.1", "Roadmap", "Work", null, null, false]
+    ]},
+    {"op": "search", "scope": "app_notes", "text": "roadmap", "blocks": 1, "expect": {
+      "count": 1,
+      "rows": [
+        {"title": "Roadmap", "subtitle": "Work", "kind": "app_note", "icon_key": "app_notes.note"}
+      ]
+    }},
+    {"op": "search", "scope": "app_note_create", "text": "x", "expect": {"status": "invalid_argument"}}
+   ]},
+  {"name": "app_notes.need_their_flag", "review": true,
+   "doc": "Without app_notes in flags2, notes commands stay absent and both notes scopes fail with invalid_argument, while create alone fails at start.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "scope": "root", "text": "notes", "blocks": 1, "expect": {"absent": ["Search Apple Notes", "Create Apple Note", "Search OneNote", "Create Note"]}},
+    {"op": "search", "scope": "app_notes", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "app_note_create", "text": "x", "expect": {"status": "invalid_argument"}},
+    {"op": "free"},
+    {"op": "start", "app_note_create": true, "expect": {"status": "invalid_argument"}}
+   ]}
+]}

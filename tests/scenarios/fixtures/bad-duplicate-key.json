@@ -1,0 +1,5 @@
+{"format": 1, "area": "bad", "scenarios": [
+  {"name": "bad.duplicate_key", "doc": "A duplicate key at step level.", "steps": [
+    {"op": "start", "op": "free"}
+  ]}
+]}

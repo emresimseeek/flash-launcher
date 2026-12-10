@@ -1,0 +1,5 @@
+{"format": 1, "area": "bad", "scenarios": [
+  {"name": "bad.review_number", "doc": "A number where a bool is expected.", "review": 1, "steps": [
+    {"op": "start"}
+  ]}
+]}

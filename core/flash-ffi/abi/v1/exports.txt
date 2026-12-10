@@ -1,0 +1,209 @@
+flash_account_get(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_account_refresh(FlashCore*, FlashError**) -> FlashStatus
+flash_account_sign_in(FlashCore*, FlashError**) -> FlashStatus
+flash_account_sign_out(FlashCore*, FlashError**) -> FlashStatus
+flash_activate(FlashCore*, ulong, ulong, uint, uint, FlashAction*, FlashError**) -> FlashStatus
+flash_activate_plugin_action(FlashCore*, ulong, ulong, uint, uint, FlashAction*, FlashError**) -> FlashStatus
+flash_address_bar_url(FlashCore*, byte*, nuint, FlashStr*, FlashError**) -> FlashStatus
+flash_alias_add(FlashCore*, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_alias_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_alias_remove(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_app_notes_set(FlashCore*, FlashAppNoteFeed*, FlashError**) -> FlashStatus
+flash_apple_shortcuts_refresh(FlashCore*, FlashError**) -> FlashStatus
+flash_apps_changed(FlashCore*, FlashAppRecord*, nuint, nuint, FlashStr*, nuint, FlashError**) -> FlashStatus
+flash_apps_sync(FlashCore*, FlashAppRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_audio_devices_set(FlashCore*, FlashAudioDeviceRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_backup_restore(FlashCore*, byte*, nuint, FlashImportCounts*, FlashError**) -> FlashStatus
+flash_block_layout(FlashCore*, ulong, ulong, FlashBlockLayout*, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_block_sections(FlashCore*, ulong, ulong, FlashBlockSections*, uint, FlashError**) -> FlashStatus
+flash_bluetooth_devices_set(FlashCore*, FlashRadioStatus*, FlashBluetoothDeviceRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_bookmarks_supply(FlashCore*, uint, FlashBookmarkRecord*, uint, FlashError**) -> FlashStatus
+flash_browser_tabs_set(FlashCore*, FlashBrowserTabsFeed*, FlashError**) -> FlashStatus
+flash_build_version(FlashStr*, FlashError**) -> FlashStatus
+flash_calc_history_clear(FlashCore*, ulong*, FlashError**) -> FlashStatus
+flash_calc_history_delete(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_calendar_account_add(FlashCore*, uint, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_calendar_account_remove(FlashCore*, ulong, FlashError**) -> FlashStatus
+flash_calendar_accounts(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_calendar_event_action(FlashCore*, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_calendar_events(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_calendar_list(FlashCore*, ulong, FlashListHeader**, FlashError**) -> FlashStatus
+flash_calendar_refresh(FlashCore*, FlashError**) -> FlashStatus
+flash_calendar_set(FlashCore*, ulong, ulong, uint, FlashError**) -> FlashStatus
+flash_clip_clear(FlashCore*, uint, long, ulong*, FlashError**) -> FlashStatus
+flash_clip_delete(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_clip_delete_recent(FlashCore*, long, ulong*, FlashError**) -> FlashStatus
+flash_clip_get(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_clip_recent_windows(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_clip_set_pinned(FlashCore*, byte*, nuint, uint, FlashError**) -> FlashStatus
+flash_clip_set_title(FlashCore*, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_clipboard_changed(FlashCore*, FlashClipItem*, FlashError**) -> FlashStatus
+flash_color_picked(FlashCore*, uint, FlashAction*, FlashError**) -> FlashStatus
+flash_command_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_contacts_set(FlashCore*, FlashContactRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_core_flush(FlashCore*, uint, FlashError**) -> FlashStatus
+flash_core_free(FlashCore*) -> void
+flash_core_new(FlashConfig*, FlashCore**, FlashError**) -> FlashStatus
+flash_disabled_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_error_free(FlashError*) -> void
+flash_export(FlashCore*, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_fallback_edit(FlashCore*, byte*, nuint, uint, uint, FlashError**) -> FlashStatus
+flash_fallback_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_file_selection_set(FlashCore*, FlashFileSelectionRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_files_changed(FlashCore*, FlashFileBatch*, uint*, FlashError**) -> FlashStatus
+flash_files_set_blocked(FlashCore*, FlashPathList*, FlashError**) -> FlashStatus
+flash_form_submit(FlashCore*, byte*, nuint, uint, FlashFormValue*, nuint, FlashError**) -> FlashStatus
+flash_form_suggest(FlashCore*, byte*, nuint, uint, uint, byte*, nuint, FlashError**) -> FlashStatus
+flash_front_app_set(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_front_tab_set(FlashCore*, FlashTabRecord*, nuint, FlashError**) -> FlashStatus
+flash_home(FlashCore*, FlashHomeRequest*, FlashResultHeader**, FlashHomeSections*, uint, FlashError**) -> FlashStatus
+flash_hotkey_fired(FlashCore*, byte*, nuint, FlashAction*, FlashError**) -> FlashStatus
+flash_hotkey_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_hotkey_remove(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_hotkey_set(FlashCore*, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_image_text_recognized(FlashCore*, ulong, uint, byte*, nuint, FlashAction*, FlashError**) -> FlashStatus
+flash_import_apply(FlashCore*, FlashImportRequest*, FlashImportCounts*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_import_preview(FlashCore*, FlashImportRequest*, FlashImportCounts*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_index_roots(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_index_scan(FlashCore*, FlashError**) -> FlashStatus
+flash_index_set_priority(FlashCore*, uint, FlashError**) -> FlashStatus
+flash_index_status(FlashCore*, FlashIndexStatus*, uint, FlashError**) -> FlashStatus
+flash_ip_addresses_set(FlashCore*, FlashIpAddressRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_item_arguments(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_item_disable(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_item_enable(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_key_typed(FlashCore*, uint, uint, FlashKeyDecision*, FlashError**) -> FlashStatus
+flash_link_for(FlashCore*, byte*, nuint, FlashStr*, FlashError**) -> FlashStatus
+flash_link_item_block(FlashCore*, byte*, nuint, byte*, nuint, FlashResultHeader**, FlashError**) -> FlashStatus
+flash_link_parse(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_link_target(FlashCore*, byte*, nuint, uint*, FlashStr*, FlashError**) -> FlashStatus
+flash_list_free(FlashListHeader*) -> void
+flash_locale_set(FlashCore*, FlashLocale*, FlashError**) -> FlashStatus
+flash_log(uint, uint, byte*, nuint, FlashError**) -> FlashStatus
+flash_log_init(byte*, nuint, uint, FlashError**) -> FlashStatus
+flash_log_shutdown() -> void
+flash_lookup_answer(FlashCore*, FlashLookupAnswer*, FlashError**) -> FlashStatus
+flash_lookup_clear(FlashCore*, FlashError**) -> FlashStatus
+flash_menu_items_set(FlashCore*, byte*, nuint, FlashMenuItemRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_monitor_clear(FlashCore*, FlashError**) -> FlashStatus
+flash_monitor_sample_set(FlashCore*, FlashMonitorSample*, FlashError**) -> FlashStatus
+flash_notes_delete(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_notes_export_md(FlashCore*, byte*, nuint, FlashStr*, FlashError**) -> FlashStatus
+flash_notes_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_notes_save(FlashCore*, FlashNoteInput*, FlashStr*, FlashError**) -> FlashStatus
+flash_now_playing_set(FlashCore*, FlashTrackRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_open_windows_set(FlashCore*, FlashOpenWindowRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_page_actions(FlashCore*, byte*, nuint, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_page_activate(FlashCore*, byte*, nuint, uint, uint, FlashAction*, FlashError**) -> FlashStatus
+flash_page_close(FlashCore*, byte*, nuint, uint, uint*, FlashError**) -> FlashStatus
+flash_page_get(FlashCore*, byte*, nuint, uint, FlashPageInfo*, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_page_state(FlashCore*, byte*, nuint, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_panel_shown(FlashCore*, FlashError**) -> FlashStatus
+flash_passwords_expire(FlashCore*, FlashError**) -> FlashStatus
+flash_passwords_lock(FlashCore*, FlashError**) -> FlashStatus
+flash_passwords_unlock(FlashCore*, FlashStr, ulong*, FlashError**) -> FlashStatus
+flash_pin_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_pin_remove(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_pin_set(FlashCore*, byte*, nuint, uint, FlashError**) -> FlashStatus
+flash_plugin_approve(FlashCore*, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_command_run(FlashCore*, byte*, nuint, byte*, nuint, FlashStr*, nuint, FlashAction*, FlashError**) -> FlashStatus
+flash_plugin_create(FlashCore*, byte*, nuint, byte*, nuint, FlashAction*, FlashError**) -> FlashStatus
+flash_plugin_entries(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_plugin_env_set(FlashCore*, FlashPluginEnv*, FlashError**) -> FlashStatus
+flash_plugin_git_fetch(FlashCore*, byte*, nuint, FlashStr*, FlashError**) -> FlashStatus
+flash_plugin_help(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_plugin_host_reply(FlashCore*, ulong, uint, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_image_open(FlashCore*, byte*, nuint, byte*, nuint, FlashImageInfo*, uint, FlashStr*, FlashError**) -> FlashStatus
+flash_plugin_input_allow(FlashCore*, byte*, nuint, uint, FlashError**) -> FlashStatus
+flash_plugin_input_set(FlashCore*, byte*, nuint, byte*, nuint, uint, uint, FlashError**) -> FlashStatus
+flash_plugin_install(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_install_box(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_plugin_menu(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_plugin_menu_activate(FlashCore*, byte*, nuint, uint, uint, FlashAction*, FlashError**) -> FlashStatus
+flash_plugin_menu_opened(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_menu_set_enabled(FlashCore*, byte*, nuint, uint, FlashError**) -> FlashStatus
+flash_plugin_oauth_get(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_plugin_oauth_sign_in(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_oauth_sign_out(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_remove(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_review(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_plugin_row_detail(FlashCore*, ulong, ulong, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_plugin_secret_provide(FlashCore*, byte*, nuint, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_set_enabled(FlashCore*, byte*, nuint, uint, FlashError**) -> FlashStatus
+flash_plugin_setting_set(FlashCore*, byte*, nuint, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_plugin_settings(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_processes_set(FlashCore*, FlashProcessRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_program_cancel(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_program_run(FlashCore*, byte*, nuint, ulong*, FlashError**) -> FlashStatus
+flash_projects_supply(FlashCore*, uint, FlashPathList*, FlashError**) -> FlashStatus
+flash_qr_encode(byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_query_history(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_quicklink_add(FlashCore*, byte*, nuint, byte*, nuint, long*, FlashError**) -> FlashStatus
+flash_quicklink_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_quicklink_put(FlashCore*, FlashQuicklinkInput*, long*, FlashError**) -> FlashStatus
+flash_quicklink_remove(FlashCore*, long, FlashError**) -> FlashStatus
+flash_quicklink_render(FlashCore*, long, FlashSnippetRenderRequest*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_quicklink_update(FlashCore*, long, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_ranking_clear(FlashCore*, FlashError**) -> FlashStatus
+flash_ranking_forget(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_rates_key_set(FlashCore*, byte*, nuint, int*, FlashError**) -> FlashStatus
+flash_rates_status(FlashCore*, FlashRatesStatus*, FlashError**) -> FlashStatus
+flash_reminders_set(FlashCore*, FlashReminderFeed*, FlashError**) -> FlashStatus
+flash_results_free(FlashResultHeader*) -> void
+flash_root_sources(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_row_action_shortcuts(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_row_actions(FlashCore*, ulong, ulong, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_row_item_key(FlashCore*, ulong, ulong, uint, FlashStr*, FlashError**) -> FlashStatus
+flash_scope_left(FlashCore*, uint, FlashError**) -> FlashStatus
+flash_scope_shown(FlashCore*, uint, FlashError**) -> FlashStatus
+flash_screenshots_latest(FlashCore*, FlashScreenshotRecord*, nuint, nuint, byte*, nuint, FlashAction*, FlashError**) -> FlashStatus
+flash_screenshots_set(FlashCore*, FlashScreenshotRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_scripts_install(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_search(FlashCore*, FlashSearchRequest*, ulong*, FlashError**) -> FlashStatus
+flash_secret_fetch(FlashCore*, FlashStr, ulong*, FlashError**) -> FlashStatus
+flash_setting_describe(FlashCore*, uint, FlashSettingInfo*, nuint, FlashError**) -> FlashStatus
+flash_setting_get(FlashCore*, byte*, nuint, FlashStr*, FlashError**) -> FlashStatus
+flash_setting_set(FlashCore*, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_shell_history_clear(FlashCore*, FlashError**) -> FlashStatus
+flash_shortcuts_dangling(FlashCore*, uint*, uint*, FlashError**) -> FlashStatus
+flash_snippet_add(FlashCore*, byte*, nuint, byte*, nuint, byte*, nuint, long*, FlashError**) -> FlashStatus
+flash_snippet_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_snippet_put(FlashCore*, FlashSnippetInput*, long*, FlashError**) -> FlashStatus
+flash_snippet_remove(FlashCore*, long, FlashError**) -> FlashStatus
+flash_snippet_render(FlashCore*, byte*, nuint, FlashSnippetRenderRequest*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_snippet_update(FlashCore*, long, byte*, nuint, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
+flash_store_detail(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_store_publish_prepare(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_string_free(FlashStr) -> void
+flash_suggestion_hide(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_suggestion_unhide_all(FlashCore*, FlashError**) -> FlashStatus
+flash_sync_conflicts(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_sync_get(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_sync_request(FlashCore*, uint, FlashError**) -> FlashStatus
+flash_sync_resolve_conflict(FlashCore*, long, uint, FlashError**) -> FlashStatus
+flash_tasks_delete(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
+flash_tasks_list(FlashCore*, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_tasks_save(FlashCore*, FlashTaskInput*, FlashStr*, FlashError**) -> FlashStatus
+flash_tasks_toggle(FlashCore*, byte*, nuint, uint*, FlashError**) -> FlashStatus
+flash_terminal_open_action(FlashCore*, FlashStr, FlashAction*, FlashError**) -> FlashStatus
+flash_text_input_clear(FlashCore*, FlashError**) -> FlashStatus
+flash_text_input_set(FlashCore*, byte*, nuint, uint, uint, FlashError**) -> FlashStatus
+flash_timer_edit(FlashCore*, ulong, uint, FlashError**) -> FlashStatus
+flash_timer_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_version(uint*, FlashError**) -> FlashStatus
+flash_web_actions(FlashCore*, uint, FlashListHeader**, FlashError**) -> FlashStatus
+flash_web_check(FlashCore*, byte*, nuint, FlashWebCheck*, uint, FlashError**) -> FlashStatus
+flash_web_history_clear(FlashCore*, ulong*, FlashError**) -> FlashStatus
+flash_web_history_delete(FlashCore*, long, FlashError**) -> FlashStatus
+flash_web_visit(FlashCore*, FlashWebVisit*, FlashError**) -> FlashStatus
+flash_wifi_networks_set(FlashCore*, FlashRadioStatus*, FlashWifiNetworkRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_window_command_add(FlashCore*, FlashWindowCommandSpec*, long*, FlashError**) -> FlashStatus
+flash_window_command_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_window_command_remove(FlashCore*, long, FlashError**) -> FlashStatus
+flash_window_command_update(FlashCore*, long, FlashWindowCommandSpec*, FlashError**) -> FlashStatus
+flash_window_layout_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
+flash_window_layout_remove(FlashCore*, long, FlashError**) -> FlashStatus
+flash_window_layout_rename(FlashCore*, long, byte*, nuint, FlashError**) -> FlashStatus
+flash_window_layout_save(FlashCore*, FlashWindowLayoutDraft*, long*, uint*, FlashError**) -> FlashStatus
+flash_window_place(FlashCore*, FlashWindowRequest*, FlashWindowPlacement*, uint, FlashError**) -> FlashStatus

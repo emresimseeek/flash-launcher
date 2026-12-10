@@ -1,0 +1,16 @@
+<Window
+    x:Class="Flash.App.Display.TrayOrganizerStripWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Flash Quick Strip">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.tray-organizer.strip"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <StackPanel
+            x:Name="StripPanel"
+            Orientation="Horizontal"
+            VerticalAlignment="Center" />
+    </launcher:PartGrid>
+</Window>

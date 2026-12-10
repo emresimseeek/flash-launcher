@@ -1,0 +1,192 @@
+{"format": 1, "area": "calculator", "scenarios": [
+  {"name": "calc.primary_copies", "review": true,
+   "doc": "A calculation shows a calc row of the calculator plugin; Primary copies the result.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "2+3*4", "blocks": 1, "expect": {"rows": [{"title": "14", "kind": "calc", "plugin": 6}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "14"}}}
+  ]},
+  {"name": "calc.alternate_pastes_result", "review": true,
+   "doc": "Alternate pastes the result with its own action kind, PASTE_CALC_RESULT: the proof that kind 9 is wired end to end.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "2+3*4", "blocks": 1, "expect": {"rows": [{"title": "14", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_calc_result", "arg": "14"}}}
+  ]},
+  {"name": "calc.decimal_comma", "review": true,
+   "doc": "With a ',' separator from the app (FlashConfig.decimal_separator) the title and both actions use it.",
+   "steps": [
+    {"op": "start", "decimal_separator": ","},
+    {"op": "search", "text": "9/2", "blocks": 1, "expect": {"rows": [{"title": "4,5", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "4,5"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_calc_result", "arg": "4,5"}}}
+  ]},
+  {"name": "calc.not_a_calculation", "review": true,
+   "doc": "Words and bare numbers are not calculations: no calc row (the calc/reject_words inputs).",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "c++", "blocks": 1, "expect": {"absent_kinds": ["calc"]}},
+    {"op": "search", "text": "42", "blocks": 1, "expect": {"absent_kinds": ["calc"]}},
+    {"op": "search", "text": "vs code", "blocks": 1, "expect": {"absent_kinds": ["calc"]}}
+  ]},
+  {"name": "calc.nesting_cap", "review": true,
+   "doc": "40 nested parentheses pass the nesting cap: no calc row, no error, and the core answers the next query (the grammar caps rule).",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))", "blocks": 1, "expect": {"absent_kinds": ["calc"]}},
+    {"op": "search", "text": "1+1", "blocks": 1, "expect": {"rows": [{"title": "2", "kind": "calc"}]}},
+    {"op": "expect_no_event", "kind": "error"}
+  ]},
+  {"name": "calc.no_row_is_not_learned", "review": true,
+   "doc": "A calc row is never learned (learns() is false): Primary, a restart, and the same query shows the same rows.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "2+3*4", "blocks": 1, "as": "before"},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "14"}}},
+    {"op": "restart"},
+    {"op": "search", "text": "2+3*4", "blocks": 1, "expect": {"rows": [{"title": "14", "kind": "calc"}], "count": 1}}
+  ]},
+  {"name": "calc.grouped_title_ungrouped_arg", "review": true,
+   "doc": "The title groups the integer part for reading; both actions carry the copy form without grouping, so it parses as a number where it lands.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "1500*3", "blocks": 1, "expect": {"rows": [{"title": "4,500", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "4500"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_calc_result", "arg": "4500"}}},
+    {"op": "free"},
+    {"op": "start", "decimal_separator": ","},
+    {"op": "search", "text": "1500*3", "blocks": 1, "expect": {"rows": [{"title": "4.500", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "4500"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_calc_result", "arg": "4500"}}}
+  ]},
+  {"name": "calc.live_separator_setting", "review": true,
+   "doc": "[calculator] decimal_separator applies live and marks the results stale; \"auto\" goes back to the app's FlashConfig separator.",
+   "steps": [
+    {"op": "start"},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "calculator.decimal_separator", "value": "\",\""},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "calculator"}},
+    {"op": "wait_event", "kind": "results_stale"},
+    {"op": "search", "text": "9/2", "blocks": 1, "expect": {"rows": [{"title": "4,5", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "4,5"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_calc_result", "arg": "4,5"}}},
+    {"op": "setting_set", "key": "calculator.decimal_separator", "value": "\"auto\""},
+    {"op": "search", "text": "9/2", "blocks": 1, "expect": {"rows": [{"title": "4.5", "kind": "calc"}]}}
+  ]},
+  {"name": "calc.unit_conversion", "review": true,
+   "doc": "Unit conversions show grouped title with symbol, copy ungrouped with symbol, and Alternate pastes with PASTE_TEXT.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "5 GB in MB", "blocks": 1, "expect": {"rows": [{"title": "5,000 MB", "kind": "calc", "plugin": 6}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "5000 MB"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_text", "arg": "5000 MB"}}}
+  ]},
+  {"name": "calc.base_literal", "review": true,
+   "doc": "A base literal alone evaluates to decimal and base conversions format without grouping.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "0xff", "blocks": 1, "expect": {"rows": [{"title": "255", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_calc_result", "arg": "255"}}},
+    {"op": "search", "text": "255 in hex", "blocks": 1, "expect": {"rows": [{"title": "0xFF", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "0xFF"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_text", "arg": "0xFF"}}}
+  ]},
+  {"name": "calc.rem_follows_the_setting", "review": true,
+   "doc": "[calculator] rem_px applies live to CSS rem/em conversions and marks results stale.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "2rem in px", "blocks": 1, "expect": {"rows": [{"title": "32 px", "kind": "calc"}]}},
+    {"op": "mark"},
+    {"op": "setting_set", "key": "calculator.rem_px", "value": "10"},
+    {"op": "wait_event", "kind": "settings_changed", "match": {"section": "calculator"}},
+    {"op": "wait_event", "kind": "results_stale"},
+    {"op": "search", "text": "2rem in px", "blocks": 1, "expect": {"rows": [{"title": "20 px", "kind": "calc"}]}}
+  ]},
+  {"name": "calc.time_at_a_place", "review": true,
+   "doc": "Place-only time queries work without a local locale set, using the bundled tzdb and 24-hour clock.",
+   "steps": [
+    {"op": "start"},
+    {"op": "set_clock", "at_ms": 2223342000000},
+    {"op": "search", "text": "time in Tokyo", "blocks": 1, "expect": {"rows": [{"title": "12:00, Fri 15 Jun (UTC+9)", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "12:00"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_text", "arg": "12:00"}}}
+  ]},
+  {"name": "calc.local_forms_need_the_locale", "review": true,
+   "doc": "Forms that depend on the local time zone show no row before locale_set and work after it.",
+   "steps": [
+    {"op": "start"},
+    {"op": "set_clock", "at_ms": 2223342000000},
+    {"op": "search", "text": "today + 30 days", "blocks": 1, "expect": {"absent_kinds": ["calc"]}},
+    {"op": "mark"},
+    {"op": "locale_set", "time_zone": "Asia/Tokyo", "hour_cycle": 24},
+    {"op": "wait_event", "kind": "results_stale"},
+    {"op": "search", "text": "today + 30 days", "blocks": 1, "expect": {"rows": [{"title": "Sunday, 15 July 2040", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "2040-07-15"}}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_text", "arg": "2040-07-15"}}}
+  ]},
+  {"name": "calc.hour_cycle_twelve", "review": true,
+   "doc": "Setting hour_cycle to 12 formats time results with a 12-hour clock.",
+   "steps": [
+    {"op": "start"},
+    {"op": "set_clock", "at_ms": 2223342000000},
+    {"op": "locale_set", "time_zone": "Asia/Tokyo", "hour_cycle": 12},
+    {"op": "search", "text": "time in Asia/Kathmandu", "blocks": 1, "expect": {"rows": [{"title": "8:45 AM, Fri 15 Jun (UTC+5:45)", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "8:45 AM"}}}
+  ]},
+  {"name": "calc_history.copy_then_list", "review": true,
+   "doc": "Activating calculator rows with calc_history enabled saves them newest first in the calculator scope and persists across restarts.",
+   "steps": [
+    {"op": "start", "calc_history": true},
+    {"op": "search", "text": "12*7", "blocks": 1, "expect": {"rows": [{"title": "84", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "84"}}},
+    {"op": "search", "text": "5 GB in MB", "blocks": 1, "expect": {"rows": [{"title": "5,000 MB", "kind": "calc"}]}},
+    {"op": "activate", "row": 0, "pick": "alternate", "expect": {"action": {"kind": "paste_text", "arg": "5000 MB"}}},
+    {"op": "flush"},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 2, "as": "hist", "expect": {"titles": ["5000 MB", "84"], "count": 2}},
+    {"op": "activate", "query": "hist", "block": "final", "row": 1, "expect": {"action": {"kind": "copy_text", "arg": "84"}}},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 1, "expect": {"titles": ["84", "5000 MB"], "count": 2}},
+    {"op": "free"},
+    {"op": "start", "calc_history": true},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 2, "expect": {"titles": ["84", "5000 MB"], "count": 2}}
+  ]},
+  {"name": "calc_history.delete_entry", "review": true,
+   "doc": "Deleting a history entry by item key removes only that entry, and clearing removes the rest.",
+   "steps": [
+    {"op": "start", "calc_history": true},
+    {"op": "search", "text": "2+2", "blocks": 1},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "4"}}},
+    {"op": "search", "text": "3+3", "blocks": 1},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "6"}}},
+    {"op": "flush"},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 2, "as": "h", "expect": {"titles": ["6", "4"], "count": 2}},
+    {"op": "row_item_key", "query": "h", "block": "final", "row": 0, "as": "top_key"},
+    {"op": "calc_history_delete", "item_key": "$top_key"},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 1, "expect": {"titles": ["4"], "count": 1}},
+    {"op": "calc_history_clear", "expect": {"removed": 1}},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 1, "expect": {"count": 0}}
+  ]},
+  {"name": "calc_history.off_without_the_flag", "review": true,
+   "doc": "Without calc_history enabled, the calculator scope is refused and activations write nothing.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "12*7", "blocks": 1},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "84"}}},
+    {"op": "flush"},
+    {"op": "search", "scope": "calculator", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "free"},
+    {"op": "start", "calc_history": true},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 2, "expect": {"count": 0}}
+  ]},
+  {"name": "calc_history.setting_off_stops_writes", "review": true,
+   "doc": "Turning [calculator] history off stops new writes while keeping existing entries.",
+   "steps": [
+    {"op": "start", "calc_history": true},
+    {"op": "search", "text": "10+5", "blocks": 1},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "15"}}},
+    {"op": "setting_set", "key": "calculator.history", "value": "false"},
+    {"op": "search", "text": "20+5", "blocks": 1},
+    {"op": "activate", "row": 0, "expect": {"action": {"kind": "copy_text", "arg": "25"}}},
+    {"op": "flush"},
+    {"op": "search", "scope": "calculator", "text": "", "blocks": 2, "expect": {"titles": ["15"], "count": 1}}
+  ]}
+]}

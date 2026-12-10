@@ -1,0 +1,30 @@
+[package]
+name = "flash-plugin-protocol"
+description = "The plugin wire protocol v1: message and plugin.json types, limits, line framing and validation. No I/O, no threads."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+# raw_value lets a reply's rows and actions be decoded one element at a time, so one bad element
+# drops only itself instead of the whole reply.
+serde_json = { workspace = true, features = ["raw_value"] }
+schemars = { workspace = true, optional = true }
+
+[features]
+# Only xtask turns it on, to write the committed JSON Schema; the shipped tree never carries
+# schemars (release-deps-check).
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "protocol"
+harness = false
+
+[lints]
+workspace = true

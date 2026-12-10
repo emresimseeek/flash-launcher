@@ -1,0 +1,1363 @@
+# Search quality corpus v1. Common app names only; entries marked synthetic are made up for a test.
+# The first block was set when the matcher was chosen and must stay exactly as written.
+
+[[app]]
+id = "com.apple.Safari"
+name = "Safari"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.tinyspeck.slackmacgap"
+name = "Slack"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.google.Chrome"
+name = "Google Chrome"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.microsoft.VSCode"
+name = "Visual Studio Code"
+alt = ["Code"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.dt.Xcode"
+name = "Xcode"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Terminal"
+name = "Terminal"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "Microsoft.WindowsTerminal"
+name = "Windows Terminal"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "org.mozilla.firefox"
+name = "Firefox"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.spotify.client"
+name = "Spotify"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.Notes"
+name = "Notes"
+alt = ["Notlar"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "notion.id"
+name = "Notion"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.mail"
+name = "Mail"
+alt = ["Posta"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.getmailspring.Mailspring"
+name = "Mailspring"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.adobe.Photoshop"
+name = "Adobe Photoshop"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.calculator"
+name = "Calculator"
+alt = ["Hesap Makinesi"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.systempreferences"
+name = "System Settings"
+alt = ["Sistem Ayarları"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Photos"
+name = "Photos"
+alt = ["Fotoğraflar"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.Music"
+name = "Music"
+alt = ["Müzik"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.reminders"
+name = "Reminders"
+alt = ["Anımsatıcılar"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "ru.keepcoder.Telegram"
+name = "Telegram"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.tencent.xinWeChat"
+name = "WeChat"
+alt = ["微信"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.backup.launcher"
+name = "Time Machine"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "Microsoft.TaskManager"
+name = "Task Manager"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.MicrosoftEdge"
+name = "Microsoft Edge"
+alt = ["msedge"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.FileExplorer"
+name = "File Explorer"
+alt = ["explorer"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.WindowsNotepad"
+name = "Notepad"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "notepad-plus-plus"
+name = "Notepad++"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "com.apple.iCal"
+name = "Calendar"
+alt = ["Takvim"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.Preview"
+name = "Preview"
+alt = ["Önizleme"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.ActivityMonitor"
+name = "Activity Monitor"
+alt = ["Etkinlik Monitörü"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.jetbrains.intellij"
+name = "IntelliJ IDEA"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.1password.1password"
+name = "1Password"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.PowerShell"
+name = "PowerShell"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "synthetic.creme-cafe"
+name = "Crème Café"
+alt = []
+os = "both"
+synthetic = true
+
+# Further common apps; an addition that breaks a mandated case is dropped, never the case.
+
+[[app]]
+id = "com.apple.AppStore"
+name = "App Store"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Automator"
+name = "Automator"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.iBooksX"
+name = "Books"
+alt = ["Kitaplar"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Chess"
+name = "Chess"
+alt = ["Satranç"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.clock"
+name = "Clock"
+alt = ["Saat"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Console"
+name = "Console"
+alt = ["Konsol"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.AddressBook"
+name = "Contacts"
+alt = ["Kişiler"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Dictionary"
+name = "Dictionary"
+alt = ["Sözlük"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.DiskUtility"
+name = "Disk Utility"
+alt = ["Disk İzlencesi"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.FaceTime"
+name = "FaceTime"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.findmy"
+name = "Find My"
+alt = ["Bul"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.FontBook"
+name = "Font Book"
+alt = ["Yazı Tipi Defteri"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.freeform"
+name = "Freeform"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Home"
+name = "Home"
+alt = ["Ev"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Image_Capture"
+name = "Image Capture"
+alt = ["Görüntü Yakalama"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.keychainaccess"
+name = "Keychain Access"
+alt = ["Anahtar Zinciri Erişimi"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.iWork.Keynote"
+name = "Keynote"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.launchpad.launcher"
+name = "Launchpad"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Maps"
+name = "Maps"
+alt = ["Haritalar"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.MobileSMS"
+name = "Messages"
+alt = ["Mesajlar"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.exposelauncher"
+name = "Mission Control"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.iWork.Numbers"
+name = "Numbers"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.iWork.Pages"
+name = "Pages"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.PhotoBooth"
+name = "Photo Booth"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.podcasts"
+name = "Podcasts"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.QuickTimePlayerX"
+name = "QuickTime Player"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.screenshot.launcher"
+name = "Screenshot"
+alt = ["Ekran Resmi"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.shortcuts"
+name = "Shortcuts"
+alt = ["Kestirmeler"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Stickies"
+name = "Stickies"
+alt = ["Yapışkanlar"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.stocks"
+name = "Stocks"
+alt = ["Borsa"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.SystemProfiler"
+name = "System Information"
+alt = ["Sistem Bilgisi"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.TextEdit"
+name = "TextEdit"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.TV"
+name = "TV"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.VoiceMemos"
+name = "Voice Memos"
+alt = ["Sesli Notlar"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.weather"
+name = "Weather"
+alt = ["Hava Durumu"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.MigrateAssistant"
+name = "Migration Assistant"
+alt = ["Geçiş Yardımcısı"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.ScriptEditor2"
+name = "Script Editor"
+alt = ["Betik Düzenleyici"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.Siri.launcher"
+name = "Siri"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.audio.AudioMIDISetup"
+name = "Audio MIDI Setup"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.grapher"
+name = "Grapher"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.journal"
+name = "Journal"
+alt = ["Günlük"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.mobilephone"
+name = "Phone"
+alt = ["Telefon"]
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Paint"
+name = "Paint"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.ScreenSketch"
+name = "Snipping Tool"
+alt = ["Ekran Alıntısı Aracı"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.CommandPrompt"
+name = "Command Prompt"
+alt = ["cmd"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.ControlPanel"
+name = "Control Panel"
+alt = ["Denetim Masası"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.RegistryEditor"
+name = "Registry Editor"
+alt = ["regedit"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.DeviceManager"
+name = "Device Manager"
+alt = ["Aygıt Yöneticisi"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.EventViewer"
+name = "Event Viewer"
+alt = ["Olay Görüntüleyicisi"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Office.WINWORD"
+name = "Microsoft Word"
+alt = ["winword"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Office.EXCEL"
+name = "Microsoft Excel"
+alt = ["excel"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Office.POWERPNT"
+name = "Microsoft PowerPoint"
+alt = ["powerpnt"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Office.OUTLOOK"
+name = "Microsoft Outlook"
+alt = ["outlook"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Teams"
+name = "Microsoft Teams"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.OneDrive"
+name = "OneDrive"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Office.OneNote"
+name = "OneNote"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "Microsoft.GamingApp"
+name = "Xbox"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.WindowsStore"
+name = "Microsoft Store"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.ZuneMusic"
+name = "Media Player"
+alt = ["Medya Oynatıcı"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Clipchamp.Clipchamp"
+name = "Clipchamp"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.MicrosoftStickyNotes"
+name = "Sticky Notes"
+alt = ["Yapışkan Notlar"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.CharacterMap"
+name = "Character Map"
+alt = ["charmap"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.RemoteDesktop"
+name = "Remote Desktop Connection"
+alt = ["mstsc"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.ResourceMonitor"
+name = "Resource Monitor"
+alt = ["resmon"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Services"
+name = "Services"
+alt = ["Hizmetler"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.SecHealthUI"
+name = "Windows Security"
+alt = ["Windows Güvenliği"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.WindowsFeedbackHub"
+name = "Feedback Hub"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Windows.Settings"
+name = "Settings"
+alt = ["Ayarlar"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.WordPad"
+name = "WordPad"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Magnifier"
+name = "Magnifier"
+alt = ["Büyüteç"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.Narrator"
+name = "Narrator"
+alt = ["Ekran Okuyucusu"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.YourPhone"
+name = "Phone Link"
+alt = ["Telefon Bağlantısı"]
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "Microsoft.PowerToys"
+name = "PowerToys"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "com.microsoft.visual-studio"
+name = "Visual Studio"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "com.google.android.studio"
+name = "Android Studio"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.sublimetext.4"
+name = "Sublime Text"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "dev.zed.Zed"
+name = "Zed"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.todesktop.cursor"
+name = "Cursor"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "dev.warp.Warp-Stable"
+name = "Warp"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.googlecode.iterm2"
+name = "iTerm"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "org.alacritty"
+name = "Alacritty"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.github.wez.wezterm"
+name = "WezTerm"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.docker.docker"
+name = "Docker Desktop"
+alt = ["Docker"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.postmanlabs.mac"
+name = "Postman"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.github.GitHubClient"
+name = "GitHub Desktop"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.torusknot.SourceTreeNotMAS"
+name = "Sourcetree"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.DanPristupov.Fork"
+name = "Fork"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.figma.Desktop"
+name = "Figma"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.bohemiancoding.sketch3"
+name = "Sketch"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "org.blenderfoundation.blender"
+name = "Blender"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.gimp.gimp-2.10"
+name = "GIMP"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.inkscape.Inkscape"
+name = "Inkscape"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.seriflabs.affinitydesigner2"
+name = "Affinity Designer"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.pixelmatorteam.pixelmator.x"
+name = "Pixelmator Pro"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.adobe.illustrator"
+name = "Adobe Illustrator"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.adobe.LightroomClassicCC7"
+name = "Adobe Lightroom"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.adobe.PremierePro"
+name = "Adobe Premiere Pro"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.adobe.AfterEffects"
+name = "Adobe After Effects"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.adobe.Reader"
+name = "Adobe Acrobat Reader"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.blackmagic-design.DaVinciResolve"
+name = "DaVinci Resolve"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.apple.FinalCut"
+name = "Final Cut Pro"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.logic10"
+name = "Logic Pro"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.garageband10"
+name = "GarageBand"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.apple.iMovieApp"
+name = "iMovie"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.obsproject.obs-studio"
+name = "OBS Studio"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.videolan.vlc"
+name = "VLC"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.colliderli.iina"
+name = "IINA"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "org.audacityteam.audacity"
+name = "Audacity"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "fr.handbrake.HandBrake"
+name = "HandBrake"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "us.zoom.xos"
+name = "Zoom"
+alt = ["zoom.us"]
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.hnc.Discord"
+name = "Discord"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "net.whatsapp.WhatsApp"
+name = "WhatsApp"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.whispersystems.signal-desktop"
+name = "Signal"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.skype.skype"
+name = "Skype"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.mozilla.thunderbird"
+name = "Thunderbird"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.brave.Browser"
+name = "Brave Browser"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.operasoftware.Opera"
+name = "Opera"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.vivaldi.Vivaldi"
+name = "Vivaldi"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "company.thebrowser.Browser"
+name = "Arc"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.torproject.torbrowser"
+name = "Tor Browser"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "md.obsidian"
+name = "Obsidian"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "net.shinyfrog.bear"
+name = "Bear"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.evernote.Evernote"
+name = "Evernote"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.todoist.mac.Todoist"
+name = "Todoist"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.culturedcode.ThingsMac"
+name = "Things"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.omnigroup.OmniFocus3"
+name = "OmniFocus"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.raycast.macos"
+name = "Raycast"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.runningwithcrayons.Alfred"
+name = "Alfred"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.knollsoft.Rectangle"
+name = "Rectangle"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.surteesstudios.Bartender"
+name = "Bartender"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.macpaw.CleanMyMac"
+name = "CleanMyMac"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "net.freemacsoft.AppCleaner"
+name = "AppCleaner"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "cx.c3.theunarchiver"
+name = "The Unarchiver"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.aone.keka"
+name = "Keka"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "org.7-zip.7-zip"
+name = "7-Zip"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "com.rarlab.winrar"
+name = "WinRAR"
+alt = []
+os = "windows"
+synthetic = false
+
+[[app]]
+id = "org.m0k.transmission"
+name = "Transmission"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.valvesoftware.steam"
+name = "Steam"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.epicgames.launcher"
+name = "Epic Games Launcher"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.getdropbox.dropbox"
+name = "Dropbox"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.google.drivefs"
+name = "Google Drive"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.bitwarden.desktop"
+name = "Bitwarden"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.tailscale.ipn"
+name = "Tailscale"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.libreoffice.script"
+name = "LibreOffice"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "net.kovidgoyal.calibre"
+name = "calibre"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.amazon.Kindle"
+name = "Kindle"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "net.ankiweb.dtop"
+name = "Anki"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.linear"
+name = "Linear"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.zotero.zotero"
+name = "Zotero"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.wireshark.Wireshark"
+name = "Wireshark"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.parallels.desktop.console"
+name = "Parallels Desktop"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "org.virtualbox.app.VirtualBox"
+name = "VirtualBox"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.utmapp.UTM"
+name = "UTM"
+alt = []
+os = "mac"
+synthetic = false
+
+[[app]]
+id = "com.unity3d.unityhub"
+name = "Unity Hub"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "org.godotengine.godot"
+name = "Godot Engine"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.jetbrains.rider"
+name = "Rider"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.jetbrains.pycharm"
+name = "PyCharm"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.jetbrains.WebStorm"
+name = "WebStorm"
+alt = []
+os = "both"
+synthetic = false
+
+[[app]]
+id = "com.jetbrains.goland"
+name = "GoLand"
+alt = []
+os = "both"
+synthetic = false
+
+
+[[app]]
+id = "com.apple.DigitalColorMeter"
+name = "Digital Color Meter"
+alt = []
+os = "mac"
+synthetic = false

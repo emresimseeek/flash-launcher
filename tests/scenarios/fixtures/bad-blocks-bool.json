@@ -1,0 +1,6 @@
+{"format": 1, "area": "bad", "scenarios": [
+  {"name": "bad.blocks_bool", "doc": "A bool where a number is expected.", "steps": [
+    {"op": "start"},
+    {"op": "search", "text": "saf", "blocks": true}
+  ]}
+]}

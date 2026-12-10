@@ -1,0 +1,108 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "separate-pull-requests": true,
+  "always-update": true,
+  "draft": true,
+  "pull-request-title-pattern": "chore: release ${version}",
+  "changelog-sections": [
+    { "type": "feat", "section": "Features", "hidden": false },
+    { "type": "fix", "section": "Bug Fixes", "hidden": false },
+    { "type": "perf", "section": "Performance", "hidden": false },
+    { "type": "build", "section": "Dependencies", "hidden": false }
+  ],
+  "packages": {
+    ".": {
+      "component": "flash",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "core/Cargo.toml",
+          "jsonpath": "$.workspace.package.version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-box')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-cli')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-core')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-ffi')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-http')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-index')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-pages')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-plugin-capabilities')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-plugin-check')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-plugin-host')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-plugin-protocol')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-plugin-scaffold')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-search')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-store')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-testkit')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='xtask')].version"
+        }
+      ]
+    }
+  }
+}

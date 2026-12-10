@@ -1,0 +1,132 @@
+# Clipboard cases v1, run by core/flash-core/tests/clipboard.rs through Core::new.
+# Same rule as cases-v1.toml: never edited to make code pass. Every case waits for owner review.
+#
+# Each [[section]] starts a fresh core on a fake clock at `start_ms`, copies its clips in order
+# (`at_offset_min` minutes after the start), flushes, caps the RAM mirror at `mirror_cap` (default
+# 2000) and runs its cases. A `[section.synthetic]` adds `count` seeded clips first, with
+# `oldest` as the very first copy.
+#
+# A case names the title that must be row 0 of block `block` (1 = the RAM block, 2 = the FTS block)
+# for `query`; `top_prefix` matches a long preview by its start. `via` says where the row comes
+# from: "ram" (block 1 has it), "fts" (block 1 does not), "browse" (the empty query, one block).
+# `absent` names a title no block may show.
+
+start_ms = 1764000000000
+
+[[section]]
+name = "turkish folding in RAM"
+mirror_cap = 2000
+clip = [
+    { kind = "text", text = "Şeker listesi", at_offset_min = 0 },
+    { kind = "text", text = "Çağrı merkezi notu", at_offset_min = 1 },
+    { kind = "text", text = "ılık su", at_offset_min = 2 },
+]
+case = [
+    { query = "seker", top = "Şeker listesi", via = "ram", block = 1, review = true },
+    { query = "cagri", top = "Çağrı merkezi notu", via = "ram", block = 1, review = true },
+    { query = "ilik", top = "ılık su", via = "ram", block = 1, review = true },
+]
+
+[[section]]
+name = "turkish folding on disk"
+mirror_cap = 1
+clip = [
+    { kind = "text", text = "Şeker listesi", at_offset_min = 0 },
+    { kind = "text", text = "Çağrı merkezi notu", at_offset_min = 1 },
+    { kind = "text", text = "ılık su", at_offset_min = 2 },
+    { kind = "text", text = "the newest copy keeps the mirror", at_offset_min = 3 },
+]
+case = [
+    { query = "seker", top = "Şeker listesi", via = "fts", block = 2, review = true },
+    { query = "cagri", top = "Çağrı merkezi notu", via = "fts", block = 2, review = true },
+    { query = "ilik", top = "ılık su", via = "fts", block = 2, review = true },
+]
+
+[[section]]
+name = "find an old item by one word"
+synthetic = { count = 3000, seed = 7, oldest = "the zanzibarite receipt from the hotel" }
+case = [
+    { query = "zanzibarite", top = "the zanzibarite receipt from the hotel", via = "fts", block = 2, review = true },
+]
+
+[[section]]
+name = "words and prefixes on disk"
+mirror_cap = 1
+clip = [
+    { kind = "text", text = "invoice for march rent", at_offset_min = 0 },
+    { kind = "text", text = "pre-release checklist", at_offset_min = 1 },
+    { kind = "text", text = "standup note:monday", at_offset_min = 2 },
+    { kind = "text", text = "the newest copy keeps the mirror", at_offset_min = 3 },
+]
+case = [
+    { query = "invoice march", top = "invoice for march rent", via = "fts", block = 2, review = true },
+    { query = "inv", top = "invoice for march rent", via = "fts", block = 2, review = true },
+    { query = "pre-release", top = "pre-release checklist", via = "fts", block = 2, review = true },
+    { query = "note:monday", top = "standup note:monday", via = "fts", block = 2, review = true },
+]
+
+[[section]]
+name = "a word past the mirror key"
+clip = [
+    { kind = "text", text_repeat = { unit = "pad ", times = 1300, then = "needlework" }, at_offset_min = 0 },
+    { kind = "text", text = "unrelated newer copy", at_offset_min = 1 },
+]
+case = [
+    { query = "needlework", top_prefix = "pad pad pad", via = "fts", block = 2, review = true },
+]
+
+[[section]]
+name = "order, literals, files and images in RAM"
+clip = [
+    { kind = "text", text = "zebra crossing old", at_offset_min = 0 },
+    { kind = "text", text = "zebra crossing new", at_offset_min = 1 },
+    { kind = "text", text = "foo !^bar baz", at_offset_min = 2 },
+    { kind = "text", text = "say \"hi\" to everyone", at_offset_min = 3 },
+    { kind = "text", text = "c++ templates", at_offset_min = 4 },
+    { kind = "files", paths = ["/Users/me/Documents/quarterly-report.pdf", "/Users/me/notes.txt"], at_offset_min = 5 },
+    { kind = "image", at_offset_min = 6 },
+]
+case = [
+    { query = "zebra crossing", top = "zebra crossing new", via = "ram", block = 1, review = true },
+    { query = "!^bar", top = "foo !^bar baz", via = "ram", block = 1, review = true },
+    { query = "say \"hi\"", top = "say \"hi\" to everyone", via = "ram", block = 2, review = true },
+    { query = "c++", top = "c++ templates", via = "ram", block = 2, review = true },
+    { query = "quarterly", top = "quarterly-report.pdf and 1 more", via = "ram", block = 1, review = true },
+    { query = "", top = "Image", via = "browse", block = 1, review = true },
+    { query = "image", absent = "Image", review = true },
+]
+
+[[section]]
+name = "a newer RAM clip beats an older disk clip"
+mirror_cap = 1
+clip = [
+    { kind = "text", text = "old note: the zebra crossing", at_offset_min = 0 },
+    { kind = "text", text_repeat = { unit = "x", times = 80, then = " zebra" }, at_offset_min = 1 },
+]
+case = [
+    { query = "zebra", top_prefix = "xxxxxxxx", via = "ram", block = 2, review = true },
+]
+
+[[section]]
+name = "a repeat copy moves an old clip up"
+clip = [
+    { kind = "text", text = "first copy", at_offset_min = 0 },
+    { kind = "text", text = "second copy", at_offset_min = 1 },
+    { kind = "text", text = "first copy", at_offset_min = 2 },
+]
+case = [
+    { query = "", top = "first copy", via = "browse", block = 1, review = true },
+]
+
+[[section]]
+name = "pinned clips and kind filter"
+clip = [
+    { kind = "text", text = "archive note about budget", at_offset_min = 0, pinned = true },
+    { kind = "text", text = "budget", at_offset_min = 1 },
+    { kind = "image", at_offset_min = 2 },
+]
+case = [
+    { query = "budget", top = "archive note about budget", via = "ram", block = 1, review = true },
+    { query = "", clip_kinds = ["image"], top = "Image", via = "browse", block = 1, review = true },
+    { query = "", clip_kinds = ["image"], absent = "archive note about budget", review = true },
+]

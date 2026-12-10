@@ -1,0 +1,93 @@
+<Window
+    x:Class="Flash.App.Display.AudioMixerHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Audio Mixer">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.audio-mixer"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.audio-mixer.status"
+                Text="Audio Mixer"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="RefreshButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.audio-mixer.refresh"
+                Content="Refresh"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.audio-mixer.hide"
+                AutomationProperties.Name="Hide Audio Mixer"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <StackPanel
+            x:Name="TabBar"
+            Grid.Row="1"
+            Orientation="Horizontal">
+            <Button
+                x:Name="AppsTabButton"
+                AutomationProperties.AutomationId="flash.audio-mixer.tab-apps"
+                Content="Apps"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="DevicesTabButton"
+                AutomationProperties.AutomationId="flash.audio-mixer.tab-devices"
+                Content="Devices"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <TextBlock
+            x:Name="BannerText"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="flash.audio-mixer.banner"
+            Text=""
+            Visibility="Collapsed"
+            TextWrapping="Wrap"
+            FontFamily="{StaticResource FlashFontFamilyUi}"
+            FontSize="{StaticResource FlashFontSizeBody}"
+            Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+
+        <ScrollViewer
+            x:Name="RowsScroll"
+            Grid.Row="3"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                x:Name="RowsPanel"
+                AutomationProperties.AutomationId="flash.audio-mixer.list"
+                Orientation="Vertical" />
+        </ScrollViewer>
+    </launcher:PartGrid>
+</Window>

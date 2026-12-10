@@ -1,0 +1,30 @@
+[package]
+name = "flash-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "flash"
+path = "src/main.rs"
+
+[dependencies]
+flash-http = { workspace = true }
+flash-plugin-capabilities = { workspace = true }
+flash-plugin-check = { workspace = true }
+flash-plugin-host = { workspace = true }
+flash-plugin-protocol = { workspace = true }
+flash-plugin-scaffold = { workspace = true }
+notify-debouncer-full = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml_edit = { workspace = true }
+
+[dev-dependencies]
+flash-pages = { workspace = true }
+flash-testkit = { workspace = true }
+
+[lints]
+workspace = true

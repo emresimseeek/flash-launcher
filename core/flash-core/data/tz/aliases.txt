@@ -1,0 +1,198 @@
+# Hand-picked place aliases and unambiguous time-zone abbreviations for the calculator.
+# Format: <alias> = <IANA Zone ID>  # why (optional)
+# Accented spellings of zone.tab cities (e.g. São Paulo, Zürich, Bogotá) need no alias because
+# the search fold strips combining marks automatically.
+
+# Countries with a single dominant zone (per zone.tab comments) or skipped iso3166.tab punctuation
+germany = Europe/Berlin # zone.tab: most of Germany
+malaysia = Asia/Kuala_Lumpur # zone.tab: Malaysia (peninsula)
+spain = Europe/Madrid # zone.tab: Spain (mainland)
+portugal = Europe/Lisbon # zone.tab: Portugal (mainland)
+chile = America/Santiago # zone.tab: Chile (most areas)
+new zealand = Pacific/Auckland # zone.tab: New Zealand time
+ukraine = Europe/Kyiv # zone.tab: most of Ukraine
+china = Asia/Shanghai # zone.tab: Beijing Time
+argentina = America/Argentina/Buenos_Aires # single national offset UTC-3
+uk = Europe/London # iso3166.tab has "Britain (UK)"
+united kingdom = Europe/London # iso3166.tab has "Britain (UK)"
+britain = Europe/London # iso3166.tab has "Britain (UK)"
+england = Europe/London
+scotland = Europe/London
+wales = Europe/London
+south korea = Asia/Seoul # iso3166.tab has "Korea (South)"
+korea = Asia/Seoul
+north korea = Asia/Pyongyang # iso3166.tab has "Korea (North)"
+czechia = Europe/Prague # common name for Czech Republic
+turkiye = Europe/Istanbul # official English spelling
+holland = Europe/Amsterdam # common name for Netherlands
+uae = Asia/Dubai # common abbreviation for United Arab Emirates
+
+# Unambiguous abbreviations (cst, ist, ast intentionally excluded as ambiguous)
+pst = America/Los_Angeles
+pdt = America/Los_Angeles
+mst = America/Denver
+mdt = America/Denver
+est = America/New_York
+edt = America/New_York
+cet = Europe/Paris
+cest = Europe/Paris
+bst = Europe/London
+jst = Asia/Tokyo
+aest = Australia/Sydney
+
+# Common city short forms
+ldn = Europe/London
+nyc = America/New_York
+sf = America/Los_Angeles
+la = America/Los_Angeles
+dc = America/New_York
+cdmx = America/Mexico_City
+
+# Major cities not listed as IANA zone cities — Turkey
+ankara = Europe/Istanbul
+izmir = Europe/Istanbul
+bursa = Europe/Istanbul
+antalya = Europe/Istanbul
+
+# Major cities — North America
+san francisco = America/Los_Angeles
+seattle = America/Los_Angeles
+san diego = America/Los_Angeles
+san jose = America/Los_Angeles
+portland = America/Los_Angeles
+las vegas = America/Los_Angeles
+vegas = America/Los_Angeles
+boston = America/New_York
+miami = America/New_York
+atlanta = America/New_York
+philadelphia = America/New_York
+philly = America/New_York
+washington = America/New_York
+washington dc = America/New_York
+orlando = America/New_York
+charlotte = America/New_York
+raleigh = America/New_York
+pittsburgh = America/New_York
+cleveland = America/New_York
+dallas = America/Chicago
+houston = America/Chicago
+austin = America/Chicago
+minneapolis = America/Chicago
+st louis = America/Chicago
+new orleans = America/Chicago
+salt lake city = America/Denver
+montreal = America/Toronto
+ottawa = America/Toronto
+calgary = America/Edmonton
+quebec = America/Toronto
+guadalajara = America/Mexico_City
+ciudad de mexico = America/Mexico_City
+
+# Major cities — Europe
+manchester = Europe/London
+birmingham = Europe/London
+edinburgh = Europe/London
+glasgow = Europe/London
+bristol = Europe/London
+liverpool = Europe/London
+leeds = Europe/London
+munich = Europe/Berlin
+frankfurt = Europe/Berlin
+hamburg = Europe/Berlin
+cologne = Europe/Berlin
+stuttgart = Europe/Berlin
+dusseldorf = Europe/Berlin
+milan = Europe/Rome
+naples = Europe/Rome
+venice = Europe/Rome
+florence = Europe/Rome
+barcelona = Europe/Madrid
+valencia = Europe/Madrid
+seville = Europe/Madrid
+bilbao = Europe/Madrid
+lyon = Europe/Paris
+marseille = Europe/Paris
+nice = Europe/Paris
+toulouse = Europe/Paris
+rotterdam = Europe/Amsterdam
+utrecht = Europe/Amsterdam
+antwerp = Europe/Brussels
+ghent = Europe/Brussels
+geneva = Europe/Zurich
+basel = Europe/Zurich
+bern = Europe/Zurich
+porto = Europe/Lisbon
+krakow = Europe/Warsaw
+gdansk = Europe/Warsaw
+wroclaw = Europe/Warsaw
+gothenburg = Europe/Stockholm
+malmo = Europe/Stockholm
+thessaloniki = Europe/Athens
+st petersburg = Europe/Moscow
+
+# Major cities — Asia
+beijing = Asia/Shanghai
+shenzhen = Asia/Shanghai
+guangzhou = Asia/Shanghai
+chengdu = Asia/Shanghai
+hangzhou = Asia/Shanghai
+wuhan = Asia/Shanghai
+nanjing = Asia/Shanghai
+xian = Asia/Shanghai
+tianjin = Asia/Shanghai
+chongqing = Asia/Shanghai
+mumbai = Asia/Kolkata
+delhi = Asia/Kolkata
+new delhi = Asia/Kolkata
+bangalore = Asia/Kolkata
+bengaluru = Asia/Kolkata
+hyderabad = Asia/Kolkata
+chennai = Asia/Kolkata
+pune = Asia/Kolkata
+ahmedabad = Asia/Kolkata
+osaka = Asia/Tokyo
+kyoto = Asia/Tokyo
+nagoya = Asia/Tokyo
+fukuoka = Asia/Tokyo
+sapporo = Asia/Tokyo
+yokohama = Asia/Tokyo
+busan = Asia/Seoul
+incheon = Asia/Seoul
+hanoi = Asia/Ho_Chi_Minh
+chiang mai = Asia/Bangkok
+phuket = Asia/Bangkok
+cebu = Asia/Manila
+penang = Asia/Kuala_Lumpur
+surabaya = Asia/Jakarta
+bandung = Asia/Jakarta
+bali = Asia/Makassar
+lahore = Asia/Karachi
+islamabad = Asia/Karachi
+abu dhabi = Asia/Dubai
+jeddah = Asia/Riyadh
+mecca = Asia/Riyadh
+tel aviv = Asia/Jerusalem
+
+# Major cities — South America, Oceania, Africa
+rio = America/Sao_Paulo
+rio de janeiro = America/Sao_Paulo
+brasilia = America/Sao_Paulo
+belo horizonte = America/Sao_Paulo
+curitiba = America/Sao_Paulo
+salvador = America/Bahia
+medellin = America/Bogota
+cali = America/Bogota
+cartagena = America/Bogota
+quito = America/Guayaquil
+valparaiso = America/Santiago
+gold coast = Australia/Brisbane
+canberra = Australia/Sydney
+wellington = Pacific/Auckland
+christchurch = Pacific/Auckland
+cape town = Africa/Johannesburg
+durban = Africa/Johannesburg
+pretoria = Africa/Johannesburg
+alexandria = Africa/Cairo
+marrakech = Africa/Casablanca
+abuja = Africa/Lagos
+mombasa = Africa/Nairobi

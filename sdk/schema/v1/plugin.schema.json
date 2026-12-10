@@ -1,0 +1,847 @@
+{
+  "$defs": {
+    "CommandArgChoice": {
+      "description": "One option for a `dropdown` command argument.",
+      "properties": {
+        "title": {
+          "description": "Visible choice label (1-64 bytes).",
+          "type": "string"
+        },
+        "value": {
+          "description": "Value handed to the plugin (1-128 bytes).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "value"
+      ],
+      "type": "object"
+    },
+    "CommandArgKind": {
+      "description": "Input widget kind for a command's inline argument.",
+      "oneOf": [
+        {
+          "const": "text",
+          "description": "Plain single-line text input.",
+          "type": "string"
+        },
+        {
+          "const": "password",
+          "description": "Masked password input (never logged or persisted).",
+          "type": "string"
+        },
+        {
+          "const": "dropdown",
+          "description": "Fixed choice dropdown backed by [`CommandArgument::data`].",
+          "type": "string"
+        }
+      ]
+    },
+    "CommandArgument": {
+      "description": "One inline argument declared on a plugin command (at most 3 per command).",
+      "properties": {
+        "data": {
+          "description": "Dropdown options when `kind == \"dropdown\"`.",
+          "items": {
+            "$ref": "#/$defs/CommandArgChoice"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/CommandArgKind",
+          "default": "text",
+          "description": "Widget kind (`\"text\"`, `\"password\"`, or `\"dropdown\"`)."
+        },
+        "name": {
+          "description": "Argument identifier (`[a-zA-Z0-9_-]{1,32}`).",
+          "type": "string"
+        },
+        "placeholder": {
+          "description": "Placeholder shown in the inline argument pill (1-64 bytes).",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "description": "Whether the user must provide a non-empty value before activating.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "placeholder"
+      ],
+      "type": "object"
+    },
+    "CommandMode": {
+      "description": "How a declared plugin command executes when invoked.",
+      "oneOf": [
+        {
+          "const": "view",
+          "description": "Opens the plugin's interactive list/view scope (`Scope::Plugin`).",
+          "type": "string"
+        },
+        {
+          "const": "noView",
+          "description": "Runs once in the background without opening a scope (may return follow-up or toast).",
+          "type": "string"
+        },
+        {
+          "const": "menuBar",
+          "description": "Renders a menu-bar / tray item.",
+          "type": "string"
+        }
+      ]
+    },
+    "CommandSpec": {
+      "description": "One command entry declared inside `plugin.json`'s `commands` array.",
+      "properties": {
+        "arguments": {
+          "description": "Optional inline arguments (at most 3).",
+          "items": {
+            "$ref": "#/$defs/CommandArgument"
+          },
+          "type": "array"
+        },
+        "fallback": {
+          "default": false,
+          "description": "True to expose this command as a root fallback target (`Use \"<query>\" with…`).",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Unique command identifier within this plugin (`[a-z0-9][a-z0-9_-]{0,63}`).",
+          "type": "string"
+        },
+        "instant": {
+          "default": false,
+          "description": "When true, typing `<keyword><space>` in the root launcher enters this view command immediately\nwithout pressing Enter (read-only commands only).",
+          "type": "boolean"
+        },
+        "intervalMinutes": {
+          "description": "Optional background refresh schedule in minutes (`5..=10080`; `noView` or `menuBar` only).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "keyword": {
+          "description": "Optional root keyword (`1-16` letters, digits, or `-`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/CommandMode",
+          "default": "view",
+          "description": "Execution mode (`\"view\"`, `\"noView\"`, or `\"menuBar\"`)."
+        },
+        "settings": {
+          "description": "Optional command-specific setting definitions.",
+          "items": {
+            "$ref": "#/$defs/Setting"
+          },
+          "type": "array"
+        },
+        "subtitle": {
+          "description": "Optional default subtitle (overridable at runtime via `ctx.updateCommandMetadata`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Display title shown in the root launcher list (1-64 bytes).",
+          "type": "string"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowPreset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional responsive launcher window size preset (`default`, `studio`, or `browser`)."
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "DataPermission": {
+      "description": "Least-privilege Flash personal-data and utility capability grants (`permissions.data`).",
+      "oneOf": [
+        {
+          "const": "notes:read",
+          "description": "Read/search Flash local Markdown notes (`notes.list`, `notes.search`).",
+          "type": "string"
+        },
+        {
+          "const": "notes:write",
+          "description": "Create, update, or delete Flash local Markdown notes (`notes.save`, `notes.delete`).",
+          "type": "string"
+        },
+        {
+          "const": "tasks:read",
+          "description": "Read Flash local tasks (`tasks.list`).",
+          "type": "string"
+        },
+        {
+          "const": "tasks:write",
+          "description": "Create, update, toggle, or delete Flash local tasks (`tasks.save`, `tasks.toggle`, `tasks.delete`).",
+          "type": "string"
+        },
+        {
+          "const": "quicklinks:read",
+          "description": "Read Flash quicklinks (`quicklinks.list`).",
+          "type": "string"
+        },
+        {
+          "const": "quicklinks:write",
+          "description": "Add, update, or remove Flash quicklinks (`quicklinks.add`, `quicklinks.update`, `quicklinks.remove`).",
+          "type": "string"
+        },
+        {
+          "const": "snippets:read",
+          "description": "Read Flash snippets (`snippets.list`). Never receives keystrokes.",
+          "type": "string"
+        },
+        {
+          "const": "snippets:create",
+          "description": "Create new Flash snippets (`snippets.add`). Never overwrites or listens to keystrokes.",
+          "type": "string"
+        },
+        {
+          "const": "timers:read",
+          "description": "List active timers, pomodoro, and keep-awake (`timers.list`).",
+          "type": "string"
+        },
+        {
+          "const": "timers:write",
+          "description": "Start, pause, resume, stop, or skip timers (`timers.start`, `timers.edit`).",
+          "type": "string"
+        },
+        {
+          "const": "calendar:read",
+          "description": "Read connected calendars and cached events (`calendar.list`, `calendar.events`).",
+          "type": "string"
+        },
+        {
+          "const": "calendar:write",
+          "description": "Create events in writable connected calendars (`calendar.create`).",
+          "type": "string"
+        },
+        {
+          "const": "reminders:read",
+          "description": "Read OS reminders (`reminders.list`, requires `[reminders] enabled`).",
+          "type": "string"
+        },
+        {
+          "const": "reminders:write",
+          "description": "Create OS reminders (`reminders.create`, requires `[reminders] enabled`).",
+          "type": "string"
+        },
+        {
+          "const": "contacts:read",
+          "description": "Search OS contacts (`contacts.search`, requires `[contacts] enabled`).",
+          "type": "string"
+        },
+        {
+          "const": "projects:read",
+          "description": "List recent editor projects (`projects.list`).",
+          "type": "string"
+        },
+        {
+          "const": "gitRepos:read",
+          "description": "List discovered local Git repositories and branches (`gitRepos.list`).",
+          "type": "string"
+        },
+        {
+          "const": "util",
+          "description": "Built-in offline/cached utility engines (`util.qr`, `util.rates`, `util.calc`, `util.translate`, `util.define`).",
+          "type": "string"
+        },
+        {
+          "const": "commands:launch",
+          "description": "Launch another plugin's command or a safe built-in command (`command.launch`).",
+          "type": "string"
+        }
+      ]
+    },
+    "ExecPaths": {
+      "description": "An exec plugin's program per OS.",
+      "properties": {
+        "macos": {
+          "description": "The macOS program.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "windows": {
+          "description": "The Windows program.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "InputSource": {
+      "description": "Where invoke-time input text came from.",
+      "oneOf": [
+        {
+          "const": "selection",
+          "description": "Selected text in the frontmost application.",
+          "type": "string"
+        },
+        {
+          "const": "clipboard",
+          "description": "Newest text entry in Flash's clipboard history.",
+          "type": "string"
+        }
+      ]
+    },
+    "LocalNetworkPermissions": {
+      "description": "Opt-in local network endpoints (`host:port`), split into loopback vs LAN so loopback-only\nplugins never trigger macOS's Local Network TCC prompt.",
+      "properties": {
+        "lan": {
+          "description": "Private LAN `host:port` endpoints (`192.168.1.50:8123`, `nas.local:8080`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "loopback": {
+          "description": "Loopback `host:port` endpoints (`127.0.0.1:11434`, `localhost:8080`, `[::1]:3000`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ManifestOAuth": {
+      "description": "OAuth sign-in declaration in `plugin.json`.",
+      "properties": {
+        "clientIdSetting": {
+          "description": "Optional key of a declared `text` setting supplying the user's own Client ID.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "custom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManifestOAuthCustom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Custom OAuth endpoints (only with `registration == \"custom\"`)."
+        },
+        "registration": {
+          "description": "Registration id (`\"google-calendar\"`, `\"microsoft\"`, `\"slack\"`, `\"notion\"`, `\"linear\"`,\n`\"github\"`, `\"spotify\"`, or `\"custom\"`).",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "description": "When true (default), the plugin requires sign-in before running.",
+          "type": "boolean"
+        },
+        "scopes": {
+          "default": [],
+          "description": "Requested OAuth scopes (empty allowed for `\"notion\"`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "registration"
+      ],
+      "type": "object"
+    },
+    "ManifestOAuthCustom": {
+      "description": "Custom PKCE OAuth endpoints declared by a community plugin (`registration == \"custom\"`).",
+      "properties": {
+        "authorize": {
+          "description": "HTTPS authorization endpoint URL.",
+          "type": "string"
+        },
+        "clientId": {
+          "description": "Optional static client ID (1..=128 printable ASCII; alternative to `clientIdSetting`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revoke": {
+          "description": "Optional HTTPS revocation endpoint URL.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scopeSeparator": {
+          "default": " ",
+          "description": "Separator used when joining `scopes` (defaults to `\" \"`).",
+          "type": "string"
+        },
+        "token": {
+          "description": "HTTPS token endpoint URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorize",
+        "token"
+      ],
+      "type": "object"
+    },
+    "MenuBar": {
+      "description": "Optional menu-bar / tray item declaration in `plugin.json`.",
+      "properties": {
+        "icon": {
+          "description": "Optional monochrome template PNG inside the plugin folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "intervalMinutes": {
+          "description": "Optional periodic refresh interval in minutes (`5..=1440`). Absent means on-demand only.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Permissions": {
+      "description": "What a plugin says it reaches.",
+      "properties": {
+        "data": {
+          "description": "Opt-in least-privilege Flash personal-data & utility capabilities.",
+          "items": {
+            "$ref": "#/$defs/DataPermission"
+          },
+          "type": "array"
+        },
+        "files": {
+          "default": [],
+          "description": "Folders.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "input": {
+          "description": "Invoke-time input sources (`\"selection\"` and/or `\"clipboard\"`), enforced for every plugin.",
+          "items": {
+            "$ref": "#/$defs/InputSource"
+          },
+          "type": "array"
+        },
+        "localNetwork": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalNetworkPermissions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Opt-in local loopback and/or private LAN `host:port` endpoints."
+        },
+        "measure": {
+          "description": "Permission to run measured network transfers (`ctx.transfer`).",
+          "type": "boolean"
+        },
+        "network": {
+          "default": [],
+          "description": "Hosts.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "system": {
+          "description": "Opt-in least-privilege system & desktop capabilities.",
+          "items": {
+            "$ref": "#/$defs/SystemPermission"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Runtime": {
+      "description": "The runtime a `main` file runs on.",
+      "oneOf": [
+        {
+          "const": "node",
+          "description": "Node.js 24.12 or newer.",
+          "type": "string"
+        }
+      ]
+    },
+    "Setting": {
+      "description": "One setting.",
+      "properties": {
+        "choices": {
+          "description": "For `choice`: the values to pick from.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "default": {
+          "description": "Sent in `start` when given; its type follows `type`."
+        },
+        "description": {
+          "description": "One-line help text under the control, at most 256 bytes, no control characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "description": "1-64 bytes, unique in the manifest.",
+          "type": "string"
+        },
+        "placeholder": {
+          "description": "Empty-field hint for `text`, `secret`, and `number`, at most 64 bytes, no control characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "description": "Must be entered by the user before the plugin can run (unless a default is given).",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "Its label, 1-256 bytes.",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/SettingKind",
+          "description": "What kind of value."
+        }
+      },
+      "required": [
+        "key",
+        "type",
+        "title"
+      ],
+      "type": "object"
+    },
+    "SettingKind": {
+      "description": "A setting's value kind.",
+      "oneOf": [
+        {
+          "const": "text",
+          "description": "A string.",
+          "type": "string"
+        },
+        {
+          "const": "secret",
+          "description": "A string kept secret.",
+          "type": "string"
+        },
+        {
+          "const": "number",
+          "description": "A number.",
+          "type": "string"
+        },
+        {
+          "const": "toggle",
+          "description": "A boolean.",
+          "type": "string"
+        },
+        {
+          "const": "choice",
+          "description": "One of `choices`.",
+          "type": "string"
+        }
+      ]
+    },
+    "SystemPermission": {
+      "description": "Least-privilege desktop & system capability permissions (`permissions.system`). Read and write\nscopes are separated so plugins request only what they need.",
+      "oneOf": [
+        {
+          "const": "apps",
+          "description": "List installed apps (`apps.list`) and, for local plugins only, open targets with an app during an action (`apps.openWith`).",
+          "type": "string"
+        },
+        {
+          "const": "fileIndex",
+          "description": "Search Flash's indexed file metadata (`files.search`, never reads file contents).",
+          "type": "string"
+        },
+        {
+          "const": "clipboard",
+          "description": "Read non-concealed clipboard history (`clipboard.history`) and clipboard image handles (`context.clipboardImage`).",
+          "type": "string"
+        },
+        {
+          "const": "frontApp",
+          "description": "Read the frontmost application (`context.frontApp`).",
+          "type": "string"
+        },
+        {
+          "const": "frontTab",
+          "description": "Read the active browser tab (`context.frontTab`).",
+          "type": "string"
+        },
+        {
+          "const": "fileSelection",
+          "description": "Read selected files in Finder / Explorer as read-only `sel:N` handles (`context.fileSelection`).",
+          "type": "string"
+        },
+        {
+          "const": "browsers",
+          "description": "Read open browser tabs (`browsers.tabs`) and bookmarks (`browsers.bookmarks`).",
+          "type": "string"
+        },
+        {
+          "const": "windows",
+          "description": "List open desktop windows (`windows.list`).",
+          "type": "string"
+        },
+        {
+          "const": "windows:write",
+          "description": "Move or focus windows during an interactive action (`windows.place`, `windows.focus`).",
+          "type": "string"
+        },
+        {
+          "const": "audio",
+          "description": "List audio input/output devices (`audio.list`).",
+          "type": "string"
+        },
+        {
+          "const": "audio:write",
+          "description": "Switch the default audio device during an interactive action (`audio.set`).",
+          "type": "string"
+        },
+        {
+          "const": "nowPlaying",
+          "description": "Read currently playing media metadata (`nowPlaying.get`).",
+          "type": "string"
+        },
+        {
+          "const": "nowPlaying:write",
+          "description": "Control media playback during an interactive action (`nowPlaying.command`).",
+          "type": "string"
+        },
+        {
+          "const": "filePicker",
+          "description": "Open an OS file picker during an interactive action (`files.pick`).",
+          "type": "string"
+        },
+        {
+          "const": "trash",
+          "description": "Move handle-backed files (`sel:N`, `pick:N`, plugin files) to Trash during an action (`files.trash`).",
+          "type": "string"
+        },
+        {
+          "const": "notify",
+          "description": "Post rate-limited desktop notifications (max 3/min) (`notify.send`).",
+          "type": "string"
+        }
+      ]
+    },
+    "WindowPreset": {
+      "description": "Responsive launcher window preset a plugin or command may request.\n\nHosts size the window proportionally to the active display work area without manual resizing.",
+      "oneOf": [
+        {
+          "const": "default",
+          "description": "Standard monitor-responsive launcher size.",
+          "type": "string"
+        },
+        {
+          "const": "studio",
+          "description": "Wider studio preset for visual editors, inspectors, and document tools.",
+          "type": "string"
+        },
+        {
+          "const": "browser",
+          "description": "Largest browser preset for embedded web/mini-browser surfaces.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A plugin's plugin.json. Unknown fields are ignored.",
+  "properties": {
+    "api": {
+      "description": "The lowest plugin API it needs, `\"1.0\"`.",
+      "type": "string"
+    },
+    "author": {
+      "default": "",
+      "description": "At most 64 bytes.",
+      "type": "string"
+    },
+    "commands": {
+      "description": "Multi-command declarations (at most 32).",
+      "items": {
+        "$ref": "#/$defs/CommandSpec"
+      },
+      "type": "array"
+    },
+    "description": {
+      "default": "",
+      "description": "At most 256 bytes.",
+      "type": "string"
+    },
+    "exec": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecPaths"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The program per OS, inside the folder; a missing key means no build for that OS."
+    },
+    "icon": {
+      "description": "A PNG inside the folder.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "description": "`author/name`, each part `[a-z0-9][a-z0-9-]{0,31}`.",
+      "type": "string"
+    },
+    "instant": {
+      "default": false,
+      "description": "When true, typing `<keyword><space>` in the root launcher enters the plugin scope immediately\nwithout pressing Enter (opt-in for read-only instant commands only).",
+      "type": "boolean"
+    },
+    "keyword": {
+      "description": "1-16 letters, digits or `-`; typed in the root list it ranks the plugin first.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "main": {
+      "description": "A `.ts`, `.mts` or `.mjs` file inside the folder, run by Node.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "menuBar": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MenuBar"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional menu-bar (macOS) or tray (Windows) item declaration."
+    },
+    "name": {
+      "description": "1-64 bytes.",
+      "type": "string"
+    },
+    "oauth": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ManifestOAuth"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional OAuth sign-in declaration."
+    },
+    "permissions": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Permissions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What it reaches; informational for local plugins."
+    },
+    "platforms": {
+      "description": "Optional OS restriction (`\"macos\"`, `\"windows\"`); absent means both.",
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "runtime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Runtime"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`\"node\"`, together with `main`; or leave it out and give `exec`."
+    },
+    "settings": {
+      "description": "Its settings; their defaults are sent in `start`.",
+      "items": {
+        "$ref": "#/$defs/Setting"
+      },
+      "type": "array"
+    },
+    "version": {
+      "description": "1-32 bytes.",
+      "type": "string"
+    },
+    "window": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WindowPreset"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional responsive launcher window size preset (`default`, `studio`, or `browser`)."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "api"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

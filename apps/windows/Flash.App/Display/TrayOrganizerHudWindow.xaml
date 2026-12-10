@@ -1,0 +1,147 @@
+<Window
+    x:Class="Flash.App.Display.TrayOrganizerHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Tray Organizer">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.tray-organizer"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.tray-organizer.status"
+                Text="Tray Organizer"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.tray-organizer.hide"
+                AutomationProperties.Name="Hide Tray Organizer"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <StackPanel
+            x:Name="PrimaryBar"
+            Grid.Row="1"
+            Orientation="Horizontal">
+            <Button
+                x:Name="EnableStripButton"
+                AutomationProperties.AutomationId="flash.tray-organizer.enable"
+                Content="Enable Strip"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ExpandCollapseButton"
+                AutomationProperties.AutomationId="flash.tray-organizer.expand"
+                Content="Expand"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="AutoRehideSection"
+            Grid.Row="2"
+            Orientation="Vertical">
+            <TextBlock
+                Text="Auto-Rehide Timer"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <StackPanel
+                x:Name="AutoRehideBar"
+                Orientation="Horizontal">
+                <Button
+                    x:Name="RehideOffButton"
+                    AutomationProperties.AutomationId="flash.tray-organizer.rehide-off"
+                    Content="Off"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Rehide5Button"
+                    AutomationProperties.AutomationId="flash.tray-organizer.rehide-5"
+                    Content="5s"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Rehide10Button"
+                    AutomationProperties.AutomationId="flash.tray-organizer.rehide-10"
+                    Content="10s"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="Rehide30Button"
+                    AutomationProperties.AutomationId="flash.tray-organizer.rehide-30"
+                    Content="30s"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel
+            x:Name="DockEdgeSection"
+            Grid.Row="3"
+            Orientation="Vertical">
+            <TextBlock
+                Text="Dock Position"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <StackPanel
+                x:Name="DockEdgeBar"
+                Orientation="Horizontal">
+                <Button
+                    x:Name="EdgeTopRightButton"
+                    AutomationProperties.AutomationId="flash.tray-organizer.edge-tr"
+                    Content="Top Right"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="EdgeBottomRightButton"
+                    AutomationProperties.AutomationId="flash.tray-organizer.edge-br"
+                    Content="Bottom Right"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+                <Button
+                    x:Name="EdgeTopCenterButton"
+                    AutomationProperties.AutomationId="flash.tray-organizer.edge-tc"
+                    Content="Top Center"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}" />
+            </StackPanel>
+        </StackPanel>
+
+        <ScrollViewer
+            x:Name="ToolsScroll"
+            Grid.Row="4"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                x:Name="ToolsPanel"
+                AutomationProperties.AutomationId="flash.tray-organizer.tools"
+                Orientation="Vertical" />
+        </ScrollViewer>
+    </launcher:PartGrid>
+</Window>

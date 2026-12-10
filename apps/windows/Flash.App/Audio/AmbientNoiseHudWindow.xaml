@@ -1,0 +1,209 @@
+<Window
+    x:Class="Flash.App.Audio.AmbientNoiseHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Ambient Focus Noise">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.ambient-noise"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="StatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.ambient-noise.status"
+                Text="Ambient · Off"
+                TextTrimming="CharacterEllipsis"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="PlayPauseButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.ambient-noise.play"
+                AutomationProperties.Name="Play or Pause Ambient Noise"
+                Content="Play"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="flash.ambient-noise.hide"
+                AutomationProperties.Name="Hide Ambient Noise Mixer"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <StackPanel
+            x:Name="PresetBar"
+            Grid.Row="1"
+            Orientation="Horizontal">
+            <Button
+                x:Name="DeepFocusButton"
+                AutomationProperties.AutomationId="flash.ambient-noise.preset-deep"
+                Content="Deep Focus"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="RainyStudyButton"
+                AutomationProperties.AutomationId="flash.ambient-noise.preset-rain"
+                Content="Rainy Study"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CabinRumbleButton"
+                AutomationProperties.AutomationId="flash.ambient-noise.preset-cabin"
+                Content="Cabin Rumble"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="SlidersPanel"
+            Grid.Row="2"
+            Orientation="Vertical">
+            <Grid x:Name="MasterRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="MasterLabel"
+                    Grid.Column="0"
+                    Text="Master"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                    VerticalAlignment="Center" />
+                <Slider
+                    x:Name="MasterSlider"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="100"
+                    AutomationProperties.Name="Master Volume" />
+            </Grid>
+            <Grid x:Name="BrownRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="BrownLabel"
+                    Grid.Column="0"
+                    Text="Brown"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <Slider
+                    x:Name="BrownSlider"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="100"
+                    AutomationProperties.Name="Brown Noise Volume" />
+            </Grid>
+            <Grid x:Name="PinkRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="PinkLabel"
+                    Grid.Column="0"
+                    Text="Pink"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <Slider
+                    x:Name="PinkSlider"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="100"
+                    AutomationProperties.Name="Pink Noise Volume" />
+            </Grid>
+            <Grid x:Name="RainRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="RainLabel"
+                    Grid.Column="0"
+                    Text="Rain"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <Slider
+                    x:Name="RainSlider"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="100"
+                    AutomationProperties.Name="Rain Noise Volume" />
+            </Grid>
+            <Grid x:Name="WhiteRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="WhiteLabel"
+                    Grid.Column="0"
+                    Text="White"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                    VerticalAlignment="Center" />
+                <Slider
+                    x:Name="WhiteSlider"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="100"
+                    AutomationProperties.Name="White Noise Volume" />
+            </Grid>
+        </StackPanel>
+
+        <Grid
+            x:Name="FooterBar"
+            Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Grid.Column="0"
+                Text="100% Offline DSP"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="SleepTimerButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.ambient-noise.sleep"
+                AutomationProperties.Name="Cycle Sleep Timer"
+                Content="Sleep: Off"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+    </launcher:PartGrid>
+</Window>

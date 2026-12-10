@@ -1,0 +1,24 @@
+[package]
+name = "flash-plugin-capabilities"
+description = "Plugin capability server: storage, evictable LRU cache, sandboxed files, write-rate budget, image sniff, and injected HTTPS fetch."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Test-only thread/spawn counters and failure injection; banned from shipped trees.
+test-hooks = []
+
+[dependencies]
+flash-plugin-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+flash-testkit.workspace = true
+
+[lints]
+workspace = true

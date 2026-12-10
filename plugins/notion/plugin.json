@@ -1,0 +1,58 @@
+{
+  "id": "flash/notion",
+  "name": "Flash for Notion",
+  "version": "1.1.0",
+  "description": "Find, preview and create pages in Notion. Not made by or affiliated with Notion Labs.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "notion",
+  "instant": true,
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "search",
+      "title": "Flash for Notion",
+      "subtitle": "Search, preview, and create pages in Notion",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "recent",
+      "title": "Recent Notion Pages",
+      "subtitle": "Browse recently edited Notion pages and databases",
+      "keyword": "nrecent",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "oauth": {
+    "registration": "notion",
+    "required": false,
+    "scopes": []
+  },
+  "permissions": {
+    "network": [
+      "api.notion.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "token",
+      "type": "secret",
+      "title": "Or paste a Notion token",
+      "required": false,
+      "description": "Used when you are not signed in. A personal access token, or an internal connection token with pages shared to it.",
+      "placeholder": "Paste your Notion token"
+    },
+    {
+      "key": "parent",
+      "type": "text",
+      "title": "Page for New Pages",
+      "description": "A page link or ID. Empty: a private page in your workspace when signed in or using a personal access token.",
+      "placeholder": "Optional page link or ID"
+    }
+  ]
+}

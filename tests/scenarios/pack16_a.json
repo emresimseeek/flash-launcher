@@ -1,0 +1,106 @@
+{"format": 1, "area": "pack16_a", "scenarios": [
+  {"name": "pack16_a.commands_and_needs_its_flag", "review": true,
+   "doc": "Without pack16_a, the six commands stay absent and all five power-tool scopes return invalid_argument.",
+   "steps": [
+    {"op": "start"},
+    {"op": "search", "scope": "root", "text": "Browse Folders", "blocks": 1, "expect": {"absent": ["Browse Folders"]}},
+    {"op": "search", "scope": "root", "text": "Large & Old Files", "blocks": 1, "expect": {"absent": ["Large & Old Files"]}},
+    {"op": "search", "scope": "root", "text": "Search Git Repositories", "blocks": 1, "expect": {"absent": ["Search Git Repositories"]}},
+    {"op": "search", "scope": "root", "text": "SSH Connections", "blocks": 1, "expect": {"absent": ["SSH Connections"]}},
+    {"op": "search", "scope": "root", "text": "Cron & Regex Tester", "blocks": 1, "expect": {"absent": ["Cron & Regex Tester"]}},
+    {"op": "search", "scope": "root", "text": "Regex Tester", "blocks": 1, "expect": {"absent": ["Regex Tester"]}},
+    {"op": "search", "scope": "folder_browse", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "large_files", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "git_repos", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "ssh_hosts", "text": "", "expect": {"status": "invalid_argument"}},
+    {"op": "search", "scope": "dev_tester", "text": "", "expect": {"status": "invalid_argument"}}
+  ]},
+  {"name": "pack16_a.folder_browse_and_large_files", "review": true,
+   "doc": "Browse Folders drills into indexed directories, steps up with .., chains from Files via action3, and Large & Old Files ranks non-system files by indexed byte size.",
+   "tree": {"files": ["docs/sub/todo.txt", "docs/readme.md", "projects/big.bin", "projects/small.txt"]},
+   "steps": [
+    {"op": "start", "pack16_a": true},
+    {"op": "search", "scope": "root", "text": "Browse Folders", "blocks": 1, "as": "browse_cmd", "expect": {"top": "Browse Folders"}},
+    {"op": "activate", "query": "browse_cmd", "row": 0, "expect": {"action": {"kind": "show_list", "arg": "folder_browse"}}},
+    {"op": "search", "scope": "root", "text": "Large & Old Files", "blocks": 1, "as": "large_cmd", "expect": {"top": "Large & Old Files"}},
+    {"op": "activate", "query": "large_cmd", "row": 0, "expect": {"action": {"kind": "show_list", "arg": "large_files"}}},
+    {"op": "write_file", "path": "${root}/projects/big.bin", "text": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"},
+    {"op": "write_file", "path": "${root}/projects/small.txt", "text": "hi"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "search", "scope": "folder_browse", "text": "${root}${sep}docs${sep}", "blocks": 1, "as": "docs", "expect": {
+      "titles": ["..", "sub", "readme.md"]
+    }},
+    {"op": "activate", "query": "docs", "row": 1, "expect": {"action": {"kind": "set_query", "arg": "${root}${sep}docs${sep}sub${sep}"}}},
+    {"op": "activate", "query": "docs", "row": 0, "expect": {"action": {"kind": "set_query", "arg": "${root}${sep}"}}},
+    {"op": "search", "scope": "files", "text": "sub", "blocks": 1, "as": "files_sub", "expect": {"top": "sub"}},
+    {"op": "activate", "query": "files_sub", "row": 0, "pick": "action3", "expect": {
+      "action": {"kind": "search_list", "arg": "folder_browse\n${root}${sep}docs${sep}sub${sep}"}
+    }},
+    {"op": "search", "scope": "large_files", "text": "", "blocks": 1, "as": "large_list", "expect": {
+      "top": "big.bin",
+      "contains": ["big.bin", "small.txt"]
+    }},
+    {"op": "activate", "query": "large_list", "row": 0, "expect": {
+      "action": {"kind": "open_file", "arg": "${root}${sep}projects${sep}big.bin"}
+    }},
+    {"op": "activate", "query": "large_list", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "reveal_file", "arg": "${root}${sep}projects${sep}big.bin"}
+    }},
+    {"op": "search", "scope": "large_files", "text": ">100mb", "blocks": 1, "expect": {"titles": []}}
+  ]},
+  {"name": "pack16_a.git_repos_and_ssh_hosts", "review": true,
+   "doc": "GitRepos reads .git/HEAD lazily for indexed repos and SshHosts parses SSH host aliases while skipping wildcards.",
+   "tree": {"files": ["notes.txt"]},
+   "steps": [
+    {"op": "start", "pack16_a": true, "integration_home": "${root}${sep}int_home"},
+    {"op": "write_file", "path": "${root}/alpha/.git/HEAD", "text": "ref: refs/heads/feat/auth\n"},
+    {"op": "write_file", "path": "${root}/int_home/.ssh/config", "text": "Host *\n  ServerAliveInterval 60\n\nHost prod-api\n  HostName api.internal\n  User deploy\n  Port 2222\n  ProxyJump bastion\n"},
+    {"op": "index_scan"},
+    {"op": "wait_event", "kind": "index_progress", "match": {"state": "ready"}},
+    {"op": "search", "scope": "git_repos", "text": "", "blocks": 1, "as": "repos", "expect": {
+      "rows": [{"title": "alpha", "kind": "git_repo", "accessory": "feat/auth"}]
+    }},
+    {"op": "activate", "query": "repos", "row": 0, "pick": "action3", "expect": {
+      "action": {"kind": "reveal_file", "arg": "${root}${sep}alpha"}
+    }},
+    {"op": "search", "scope": "ssh_hosts", "text": "", "blocks": 1, "as": "ssh", "expect": {
+      "rows": [{"title": "prod-api", "kind": "ssh_host", "subtitle": "deploy@api.internal:2222", "accessory": "bastion"}]
+    }},
+    {"op": "activate", "query": "ssh", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "ssh -- prod-api"}
+    }},
+    {"op": "activate", "query": "ssh", "row": 0, "pick": "action3", "expect": {
+      "action": {"kind": "copy_text", "arg": "api.internal"}
+    }}
+  ]},
+  {"name": "pack16_a.dev_tester_cron_and_regex", "review": true,
+   "doc": "DevTester explains 5-field cron expressions with upcoming runs and evaluates /pattern/flags sample regex matches offline.",
+   "steps": [
+    {"op": "start", "pack16_a": true},
+    {"op": "locale_set", "time_zone": "UTC", "hour_cycle": 24},
+    {"op": "set_clock", "at_ms": 1796633400000},
+    {"op": "search", "scope": "dev_tester", "text": "*/15 9-17 * * 1-5", "blocks": 1, "as": "cron", "expect": {
+      "rows": [
+        {"title": "Every 15 minutes, 09:00–17:59, Mon–Fri", "kind": "dev_tester", "accessory": "Schedule"},
+        {"title": "2026-12-07 09:00 (Mon)", "kind": "dev_tester", "accessory": "#1"}
+      ]
+    }},
+    {"op": "activate", "query": "cron", "row": 0, "pick": "alternate", "expect": {
+      "action": {"kind": "copy_text", "arg": "*/15 9-17 * * 1-5"}
+    }},
+    {"op": "search", "scope": "dev_tester", "text": "0 0 30 2 *", "blocks": 1, "expect": {
+      "contains": ["No upcoming run in the next 4 years"]
+    }},
+    {"op": "search", "scope": "dev_tester", "text": "/([a-z]+)-(\\d+)/gi item-42 foo-99", "blocks": 1, "as": "regex", "expect": {
+      "rows": [
+        {"title": "2 matches found", "kind": "dev_tester"},
+        {"title": "item-42", "kind": "dev_tester", "accessory": "Match #1"},
+        {"title": "foo-99", "kind": "dev_tester", "accessory": "Match #2"}
+      ]
+    }},
+    {"op": "activate", "query": "regex", "row": 1, "pick": "primary", "expect": {
+      "action": {"kind": "copy_text", "arg": "item-42"}
+    }}
+  ]}
+]}

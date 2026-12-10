@@ -1,0 +1,32 @@
+{
+  "id": "flash/views",
+  "name": "Views Demo",
+  "version": "1.0.0",
+  "description": "Demonstrates grid, agenda, detail, form, compose, and reading views offline.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "views",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "browse",
+      "title": "Views Demo",
+      "subtitle": "Explore detail, form, compose, reading, split-view, grid, and agenda pages",
+      "mode": "view"
+    },
+    {
+      "id": "grid",
+      "title": "Views Grid Demo",
+      "subtitle": "Preview a multi-column image grid layout",
+      "mode": "view"
+    },
+    {
+      "id": "agenda",
+      "title": "Views Agenda Demo",
+      "subtitle": "Preview a day-grouped agenda layout",
+      "mode": "view"
+    }
+  ]
+}

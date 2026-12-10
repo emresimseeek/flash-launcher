@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <RootNamespace>Flash.App</RootNamespace>
+    <AssemblyName>Flash</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\flash.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <!-- Single-project MSIX: the package is built from this project, no packaging project. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- One .msix with every scale, not a bundle of resource packs: the layout registered in
+         development is that package unpacked, so it holds exactly what ships. -->
+    <AppxBundle>Never</AppxBundle>
+    <AppxPackageDir>$(MSBuildProjectDirectory)\bin\AppPackages\</AppxPackageDir>
+    <!-- Set here, not only at publish, so restore brings the AOT compiler packages. -->
+    <PublishAot>true</PublishAot>
+    <!-- Framework-dependent needs the Microsoft.WindowsAppSDK.Runtime package next to the split WinUI
+         and Base packages (Base's targets refuse to build otherwise), so the app carries the runtime. -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <!-- Main is ours: it reads the activation once and settles the single instance before XAML starts. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- Default for IDE runs; the just recipes pass the cargo target dir (CARGO_TARGET_DIR aware). -->
+    <FlashNativeDir>$(MSBuildThisFileDirectory)../../../core/target/x86_64-pc-windows-msvc/release/</FlashNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The managed heap stays a few MB, the case the GC settings page names for 1 MB regions instead
+         of the default 4 MB (less memory committed for the GC's own regions). -->
+    <RuntimeHostConfigurationOption Include="System.GC.RegionSize" Value="1048576" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" />
+    <PackageReference Include="Microsoft.Windows.CsWinRT" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Flash.Core/Flash.Core.csproj" />
+    <ProjectReference Include="../Flash.Kit/Flash.Kit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The design tokens' resource dictionary, linked so the token check guards the only copy. The
+         constants come from Flash.Kit, which links FlashTokens.cs once for both assemblies. -->
+    <Page Include="../../../design/generated/FlashTokens.xaml" Link="Design/FlashTokens.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets/**" />
+    <!-- The core, beside Flash.exe at the package root. -->
+    <Content Include="$(FlashNativeDir)flash_ffi.dll" Link="flash_ffi.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(FlashNativeDir)flash_ffi.dll')" />
+    <!-- Plugin CLI and sandbox helper live in helpers\ so flash.exe never collides with Flash.exe on case-insensitive NTFS. -->
+    <Content Include="$(FlashNativeDir)flash.exe" Link="helpers\flash.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(FlashNativeDir)flash.exe')" />
+    <Content Include="$(FlashNativeDir)flash-box.exe" Link="helpers\flash-box.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(FlashNativeDir)flash-box.exe')" />
+  </ItemGroup>
+</Project>

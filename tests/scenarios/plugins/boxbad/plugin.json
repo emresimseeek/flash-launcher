@@ -1,0 +1,1 @@
+{"id": "scen/boxbad", "name": "Box Bad", "version": "1.0.0", "description": "Invalid box fixture", "author": "Test", "api": "1.0", "runtime": "node", "main": "index.mjs"}

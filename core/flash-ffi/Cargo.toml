@@ -1,0 +1,85 @@
+[package]
+name = "flash-ffi"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+rust-version.workspace = true
+autotests = false
+
+[lib]
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[dependencies]
+flash-core.workspace = true
+tracing.workspace = true
+tracing-core.workspace = true
+
+[dev-dependencies]
+flash-testkit.workspace = true
+# The scenario player (tests/scenarios.rs) reads the JSON scenarios and tampers with flash.db for
+# the fault scenarios; neither reaches the shipped tree (release-deps-check).
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+flash-search.workspace = true
+flash-store.workspace = true
+# alloc.rs writes synthetic indexes through the builder before a core opens them.
+flash-index.workspace = true
+
+[[test]]
+name = "ffi_suite"
+
+[[test]]
+name = "alloc_clipboard"
+
+[[test]]
+name = "alloc_files"
+
+[[test]]
+name = "alloc_front_app"
+
+[[test]]
+name = "alloc_keys"
+
+[[test]]
+name = "alloc_search"
+
+[[test]]
+name = "alloc_text"
+
+[[test]]
+name = "alloc_web"
+
+[[test]]
+name = "alloc_windows"
+
+[[test]]
+name = "log"
+
+[[test]]
+name = "log_before_init"
+
+[[test]]
+name = "log_clipboard"
+
+[[test]]
+name = "log_developer_mode"
+
+[[test]]
+name = "log_files"
+
+[[test]]
+name = "log_shutdown"
+
+[[test]]
+name = "log_snippets"
+
+[[test]]
+name = "log_two_cores"
+
+[[test]]
+name = "scenarios"
+
+[lints]
+workspace = true

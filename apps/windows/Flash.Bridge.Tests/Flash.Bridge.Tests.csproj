@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are stand-alone executables. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- Kept on so IDE0005 (unused usings) runs; test methods need no XML docs. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Default for IDE runs; `just dotnet-test` passes the cargo target dir (CARGO_TARGET_DIR aware). -->
+    <FlashNativeDir>$(MSBuildThisFileDirectory)../../../core/target/release/</FlashNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Flash.Core/Flash.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The scenario files the C# player plays, and the rest of the plugin folders its installs hash. -->
+    <None Include="../../../tests/scenarios/**/*.json" LinkBase="scenarios" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../tests/scenarios/fixtures/*.txt" LinkBase="scenarios/fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../tests/scenarios/plugins/**/*.mts" LinkBase="scenarios/plugins" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../tests/scenarios/plugins/**/*.wasm" LinkBase="scenarios/plugins" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../tests/scenarios/scripts/**/*" LinkBase="scenarios/scripts" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The example plugin the end-to-end test copies and runs. -->
+    <None Include="../../../tests/fixtures/plugins/uuid/**" LinkBase="plugins/uuid" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The real Rust library from the release build of flash-ffi; the JIT proves the ABI, not NativeAOT.
+         Always copied: a library from another target dir can be older yet still the one under test. -->
+    <None Include="$(FlashNativeDir)libflash_ffi.dylib" Link="libflash_ffi.dylib" CopyToOutputDirectory="Always" Condition="Exists('$(FlashNativeDir)libflash_ffi.dylib')" />
+    <None Include="$(FlashNativeDir)libflash_ffi.so" Link="libflash_ffi.so" CopyToOutputDirectory="Always" Condition="Exists('$(FlashNativeDir)libflash_ffi.so')" />
+    <None Include="$(FlashNativeDir)flash_ffi.dll" Link="flash_ffi.dll" CopyToOutputDirectory="Always" Condition="Exists('$(FlashNativeDir)flash_ffi.dll')" />
+  </ItemGroup>
+</Project>

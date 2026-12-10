@@ -1,0 +1,100 @@
+<Window
+    x:Class="Flash.App.Display.CameraMirrorHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Camera Mirror">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.camera-mirror"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border
+            x:Name="RingLightBorder"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Border
+                x:Name="PreviewFrameBorder"
+                Background="{ThemeResource FlashBgCardBrush}">
+                <Grid>
+                    <Image
+                        x:Name="PreviewImage"
+                        AutomationProperties.AutomationId="flash.camera-mirror.preview"
+                        Stretch="UniformToFill"
+                        RenderTransformOrigin="0.5,0.5">
+                        <Image.RenderTransform>
+                            <ScaleTransform x:Name="MirrorTransform" ScaleX="-1" ScaleY="1" />
+                        </Image.RenderTransform>
+                    </Image>
+
+                    <StackPanel
+                        x:Name="StatusOverlay"
+                        Orientation="Vertical"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Visibility="Collapsed">
+                        <TextBlock
+                            x:Name="StatusMessageText"
+                            AutomationProperties.AutomationId="flash.camera-mirror.status"
+                            Text="Camera unavailable"
+                            TextWrapping="Wrap"
+                            TextAlignment="Center"
+                            FontFamily="{StaticResource FlashFontFamilyUi}"
+                            FontSize="{StaticResource FlashFontSizeBody}"
+                            Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                        <Button
+                            x:Name="OpenPrivacyButton"
+                            AutomationProperties.AutomationId="flash.camera-mirror.privacy"
+                            Content="Camera Privacy Settings"
+                            HorizontalAlignment="Center"
+                            Visibility="Collapsed"
+                            FontFamily="{StaticResource FlashFontFamilyUi}"
+                            FontSize="{StaticResource FlashFontSizeBody}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Border>
+
+        <StackPanel
+            x:Name="ControlsBar"
+            Grid.Row="1"
+            Orientation="Horizontal"
+            HorizontalAlignment="Center">
+            <Button
+                x:Name="MirrorButton"
+                AutomationProperties.AutomationId="flash.camera-mirror.mirror"
+                Content="Mirror"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ShapeButton"
+                AutomationProperties.AutomationId="flash.camera-mirror.shape"
+                Content="Circle"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="SizeButton"
+                AutomationProperties.AutomationId="flash.camera-mirror.size"
+                Content="Size"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="RingLightButton"
+                AutomationProperties.AutomationId="flash.camera-mirror.ring-light"
+                Content="Light"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="CloseButton"
+                AutomationProperties.AutomationId="flash.camera-mirror.close"
+                AutomationProperties.Name="Close Camera Mirror"
+                Content="Close"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+    </launcher:PartGrid>
+</Window>

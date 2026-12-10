@@ -1,0 +1,8 @@
+[alias]
+xtask = "run -q -p xtask --"
+
+# One floor for every build in the workspace: rustc and the cc-built C objects
+# (SQLite, blake3) then target the same macOS as the Swift packages' `.macOS(.v26)` and the app's
+# LSMinimumSystemVersion, so ld never links objects built for a newer macOS. Change all three together.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "26.0"

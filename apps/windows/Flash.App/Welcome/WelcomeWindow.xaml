@@ -1,0 +1,24 @@
+<Window
+    x:Class="Flash.App.Welcome.WelcomeWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Welcome to Flash">
+    <launcher:PartGrid x:Name="Root" AutomationProperties.AutomationId="flash.welcome" Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid x:Name="TitleBarArea">
+            <TextBlock
+                x:Name="TitleText"
+                Text="Welcome to Flash"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                FontWeight="{StaticResource FlashFontWeightRegular}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+        </Grid>
+        <StackPanel x:Name="Body" Grid.Row="1" />
+    </launcher:PartGrid>
+</Window>

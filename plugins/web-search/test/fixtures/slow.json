@@ -1,0 +1,11 @@
+[
+  {
+    "method": "GET",
+    "url": "https://suggestqueries.google.com/complete/search?client=firefox&q=slow",
+    "status": 503,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": "{\"error\":\"unavailable\"}"
+  }
+]

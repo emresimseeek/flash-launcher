@@ -1,0 +1,11 @@
+{
+  "name": "flash-plugin-color-palette",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#flash": "./flash/index.d.ts",
+    "#flash/*": "./flash/*.mts"
+  }
+}

@@ -1,0 +1,40 @@
+<Window
+    x:Class="Flash.App.ScreenRuler.ScreenRulerWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Screen Ruler">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.screen-ruler"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Canvas
+            x:Name="RulerCanvas"
+            AutomationProperties.AutomationId="flash.screen-ruler.canvas"
+            Background="{ThemeResource FlashBgWindowBrush}" />
+
+        <Border
+            x:Name="HudPill"
+            AutomationProperties.AutomationId="flash.screen-ruler.hud"
+            Background="{ThemeResource FlashBgWindowBrush}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top">
+            <StackPanel x:Name="HudContent" Orientation="Vertical">
+                <TextBlock
+                    x:Name="PrimaryMetricsText"
+                    AutomationProperties.AutomationId="flash.screen-ruler.primary"
+                    Text="Drag to measure · Shift locks axis · C copies W×H · Ctrl+C CSS · Esc closes"
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextPrimaryBrush}" />
+                <TextBlock
+                    x:Name="DetailMetricsText"
+                    AutomationProperties.AutomationId="flash.screen-ruler.detail"
+                    Text=""
+                    FontFamily="{StaticResource FlashFontFamilyUi}"
+                    FontSize="{StaticResource FlashFontSizeBody}"
+                    Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            </StackPanel>
+        </Border>
+    </launcher:PartGrid>
+</Window>

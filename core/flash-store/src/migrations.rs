@@ -1,0 +1,525 @@
+//! Numbered schema steps.
+//!
+//! SQLite has one `user_version`, so the plugins cannot keep counters of their own: every
+//! plugin's steps sit in one global list in the order they were added, each tagged with the plugin
+//! that owns its tables. Steps are append-only; a golden test fails when an existing step changes.
+
+use rusqlite_migration::{M, Migrations};
+
+/// One schema step and the plugin that owns it.
+#[derive(Debug, Clone, Copy)]
+pub struct Step {
+    /// The owning plugin or core service, for example `"ranking"`.
+    pub owner: &'static str,
+    /// The SQL applied once, inside the migration transaction.
+    pub sql: &'static str,
+}
+
+/// Every step, oldest first. Step n (1-based) is done when `user_version >= n`.
+pub static STEPS: &[Step] = &[
+    Step {
+        owner: "ranking",
+        sql: "CREATE TABLE frecency (
+    item_key TEXT PRIMARY KEY NOT NULL,
+    stamp    REAL NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE query_picks (
+    query    TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    stamp    REAL NOT NULL,
+    PRIMARY KEY (query, item_key)
+) STRICT, WITHOUT ROWID;",
+    },
+    // AUTOINCREMENT, so sqlite_sequence remembers the highest id ever used: a removed quicklink's
+    // id is never handed out again, and an alias naming `quicklinks:7` cannot retarget.
+    Step {
+        owner: "quicklinks",
+        sql: "CREATE TABLE quicklink (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    name         TEXT NOT NULL,
+    url_template TEXT NOT NULL
+) STRICT;",
+    },
+    // Text stored once in `clip`; `clip_fts` is contentless and fed the folded text, because
+    // unicode61 alone does not fold Turkish. Ids are never reused, so FTS rowids stay
+    // unambiguous after deletes.
+    Step {
+        owner: "clipboard",
+        sql: "CREATE TABLE clip (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind         INTEGER NOT NULL,
+    text         TEXT    NOT NULL,
+    hash         BLOB    NOT NULL UNIQUE,
+    formats      INTEGER NOT NULL,
+    source_app   TEXT    NOT NULL,
+    copied_at    INTEGER NOT NULL,
+    last_used_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX clip_recent ON clip (last_used_at DESC, id DESC);
+CREATE VIRTUAL TABLE clip_fts USING fts5(
+    body, content = '', contentless_delete = 1, tokenize = 'unicode61', prefix = '2 3'
+);",
+    },
+    // No UNIQUE on keyword: the conflict rule is wider than equality and lives in
+    // flash-search's keyword module only, and conflicting rows loaded from disk are disabled, not
+    // refused, which a UNIQUE index would contradict for older or hand-edited databases.
+    // AUTOINCREMENT keeps a removed snippet's id from ever being handed out again.
+    Step {
+        owner: "snippets",
+        sql: "CREATE TABLE snippet (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT NOT NULL,
+    keyword TEXT NOT NULL,
+    text    TEXT NOT NULL
+) STRICT;",
+    },
+    // One row per seed set the core has added once ("web_searches"), so a seeded quicklink the user
+    // deleted is never added again, across restarts.
+    Step {
+        owner: "quicklinks",
+        sql: "CREATE TABLE quicklink_seed (name TEXT PRIMARY KEY) STRICT;",
+    },
+    // An image clip's pixel size, read from its PNG header at capture; 0 for older rows and text.
+    Step {
+        owner: "clipboard",
+        sql: "ALTER TABLE clip ADD COLUMN width INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE clip ADD COLUMN height INTEGER NOT NULL DEFAULT 0;",
+    },
+    // Whether the clip is pinned to the top of clipboard history; 0 for unpinned, 1 for pinned.
+    Step {
+        owner: "clipboard",
+        sql: "ALTER TABLE clip ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;",
+    },
+    // Active timers and the pomodoro survive a restart; keep awake stays in RAM only.
+    Step {
+        owner: "timers",
+        sql: "CREATE TABLE timer (
+    id              INTEGER PRIMARY KEY,
+    kind            INTEGER NOT NULL,
+    label           TEXT    NOT NULL,
+    started_at      INTEGER NOT NULL,
+    duration_ms     INTEGER NOT NULL,
+    paused_at       INTEGER NOT NULL DEFAULT 0,
+    paused_total_ms INTEGER NOT NULL DEFAULT 0,
+    focus_ms        INTEGER NOT NULL DEFAULT 0,
+    short_ms        INTEGER NOT NULL DEFAULT 0,
+    long_ms         INTEGER NOT NULL DEFAULT 0,
+    rounds          INTEGER NOT NULL DEFAULT 0
+) STRICT;",
+    },
+    // User-defined window commands; AUTOINCREMENT keeps a removed command's id from retargeting
+    // a saved alias or hotkey.
+    Step {
+        owner: "windows",
+        sql: "CREATE TABLE window_command (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    anchor        INTEGER NOT NULL,
+    width         REAL NOT NULL,
+    width_unit    INTEGER NOT NULL,
+    height        REAL NOT NULL,
+    height_unit   INTEGER NOT NULL,
+    offset_x      REAL NOT NULL,
+    offset_x_unit INTEGER NOT NULL,
+    offset_y      REAL NOT NULL,
+    offset_y_unit INTEGER NOT NULL
+) STRICT;",
+    },
+    // Named window layouts and their ordered entries; AUTOINCREMENT keeps removed layout ids from
+    // retargeting saved shortcuts.
+    Step {
+        owner: "windows",
+        sql: "CREATE TABLE window_layout (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    name   TEXT NOT NULL,
+    others INTEGER NOT NULL
+) STRICT;
+CREATE TABLE window_layout_entry (
+    layout_id INTEGER NOT NULL REFERENCES window_layout(id) ON DELETE CASCADE,
+    position  INTEGER NOT NULL,
+    app       TEXT NOT NULL,
+    display   INTEGER NOT NULL,
+    x         REAL NOT NULL,
+    y         REAL NOT NULL,
+    width     REAL NOT NULL,
+    height    REAL NOT NULL,
+    opens_app INTEGER NOT NULL,
+    PRIMARY KEY (layout_id, position)
+) STRICT;",
+    },
+    // Calculator history entries keyed by blake3 hash of the trimmed expression.
+    Step {
+        owner: "calculator",
+        sql: "CREATE TABLE calc_history (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    hash       BLOB    NOT NULL UNIQUE,
+    expression TEXT    NOT NULL,
+    answer     TEXT    NOT NULL,
+    used_at    INTEGER NOT NULL
+) STRICT;",
+    },
+    // Recent shell commands run from Flash, capped at 100 newest rows.
+    Step {
+        owner: "shell",
+        sql: "CREATE TABLE shell_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    command     TEXT    NOT NULL UNIQUE,
+    last_run_at INTEGER NOT NULL
+) STRICT;",
+    },
+    // LF-joined tags on snippets.
+    Step {
+        owner: "snippets",
+        sql: "ALTER TABLE snippet ADD COLUMN tags TEXT NOT NULL DEFAULT '';",
+    },
+    // LF-joined tags and optional Open With app stable id on quicklinks.
+    Step {
+        owner: "quicklinks",
+        sql: "ALTER TABLE quicklink ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+ALTER TABLE quicklink ADD COLUMN open_with TEXT NOT NULL DEFAULT '';",
+    },
+    // Optional user-assigned title on clipboard entries.
+    Step {
+        owner: "clipboard",
+        sql: "ALTER TABLE clip ADD COLUMN title TEXT NOT NULL DEFAULT '';",
+    },
+    // Portable 128-bit sync record id on snippets; unique when assigned.
+    Step {
+        owner: "snippets",
+        sql: "ALTER TABLE snippet ADD COLUMN sync_id TEXT;
+CREATE UNIQUE INDEX snippet_sync_id ON snippet (sync_id) WHERE sync_id IS NOT NULL;",
+    },
+    // Portable 128-bit sync record id on quicklinks; unique when assigned.
+    Step {
+        owner: "quicklinks",
+        sql: "ALTER TABLE quicklink ADD COLUMN sync_id TEXT;
+CREATE UNIQUE INDEX quicklink_sync_id ON quicklink (sync_id) WHERE sync_id IS NOT NULL;",
+    },
+    // Local sync engine state, agreed item digests, pending marks, held items, and declined offers.
+    Step {
+        owner: "sync",
+        sql: "CREATE TABLE sync_state (
+    id             INTEGER PRIMARY KEY CHECK (id = 1),
+    api_origin     TEXT NOT NULL,
+    account_ref    TEXT NOT NULL,
+    generation     INTEGER NOT NULL,
+    cursor         INTEGER NOT NULL,
+    format         INTEGER NOT NULL,
+    is_merged      INTEGER NOT NULL,
+    last_pull_at   INTEGER NOT NULL,
+    last_synced_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE sync_known (
+    item_key   TEXT PRIMARY KEY,
+    revision   INTEGER NOT NULL,
+    digest     BLOB NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    extra      TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE sync_pending (
+    item_key   TEXT PRIMARY KEY,
+    changed_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE sync_held (
+    item_key   TEXT PRIMARY KEY,
+    revision   INTEGER NOT NULL,
+    changed_at INTEGER NOT NULL,
+    deleted    INTEGER NOT NULL,
+    value      TEXT NOT NULL,
+    reason     INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE sync_declined (
+    item_key   TEXT PRIMARY KEY,
+    revision   INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;",
+    },
+    // Where a web quicklink opens (0 = default browser, 1 = Flash web panel).
+    Step {
+        owner: "quicklinks",
+        sql: "ALTER TABLE quicklink ADD COLUMN opens_in INTEGER NOT NULL DEFAULT 0;",
+    },
+    // Web panel browsing history; AUTOINCREMENT ids are never reused after delete.
+    Step {
+        owner: "webhistory",
+        sql: "CREATE TABLE web_history (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    url      TEXT NOT NULL UNIQUE,
+    title    TEXT NOT NULL DEFAULT '',
+    first_ms INTEGER NOT NULL,
+    last_ms  INTEGER NOT NULL,
+    visits   INTEGER NOT NULL
+);
+CREATE INDEX web_history_last_ms ON web_history (last_ms);",
+    },
+    // Background OCR state and recognized text on image clips (0 not wanted, 1 wanted, 2 read,
+    // 3 not readable).
+    Step {
+        owner: "clipboard",
+        sql: "ALTER TABLE clip ADD COLUMN image_text_state INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE clip ADD COLUMN image_text TEXT NOT NULL DEFAULT '';",
+    },
+    // Recognized text for screenshot files and its contentless FTS5 index.
+    Step {
+        owner: "screenshots",
+        sql: "CREATE TABLE screenshot_text (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    path       TEXT NOT NULL UNIQUE,
+    size_bytes INTEGER NOT NULL,
+    created_ms INTEGER NOT NULL,
+    state      INTEGER NOT NULL,
+    text       TEXT NOT NULL
+) STRICT;
+CREATE VIRTUAL TABLE screenshot_fts USING fts5(
+    body, content = '', contentless_delete = 1, tokenize = 'unicode61', prefix = '2 3'
+);",
+    },
+    // Native calendar accounts, per-calendar visibility/sync state, 14-day event cache, and attendees.
+    Step {
+        owner: "calendar",
+        sql: "CREATE TABLE calendar_account (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider    INTEGER NOT NULL,
+    address     TEXT    NOT NULL,
+    grant_id    TEXT    NOT NULL DEFAULT '',
+    principal   TEXT    NOT NULL DEFAULT '',
+    home_url    TEXT    NOT NULL DEFAULT '',
+    state       INTEGER NOT NULL,
+    reason      INTEGER NOT NULL,
+    host_status INTEGER NOT NULL DEFAULT 0,
+    synced_at   INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL,
+    removing    INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE calendar_source (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id   INTEGER NOT NULL REFERENCES calendar_account(id) ON DELETE CASCADE,
+    remote_id    TEXT    NOT NULL,
+    name         TEXT    NOT NULL,
+    color_hex    TEXT    NOT NULL DEFAULT '',
+    writable     INTEGER NOT NULL DEFAULT 0,
+    is_primary   INTEGER NOT NULL DEFAULT 0,
+    shown        INTEGER NOT NULL DEFAULT 1,
+    is_default   INTEGER NOT NULL DEFAULT 0,
+    ctag         TEXT    NOT NULL DEFAULT '',
+    sync_token   TEXT    NOT NULL DEFAULT '',
+    synced_at    INTEGER NOT NULL DEFAULT 0,
+    window_start TEXT    NOT NULL DEFAULT '',
+    UNIQUE(account_id, remote_id)
+) STRICT;
+CREATE TABLE calendar_event (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id   INTEGER NOT NULL REFERENCES calendar_source(id) ON DELETE CASCADE,
+    item_key    TEXT    NOT NULL,
+    instance_id TEXT    NOT NULL,
+    series_id   TEXT    NOT NULL DEFAULT '',
+    start_s     INTEGER NOT NULL DEFAULT 0,
+    end_s       INTEGER NOT NULL DEFAULT 0,
+    start_date  TEXT    NOT NULL DEFAULT '',
+    end_date    TEXT    NOT NULL DEFAULT '',
+    all_day     INTEGER NOT NULL DEFAULT 0,
+    title       TEXT    NOT NULL,
+    location    TEXT    NOT NULL DEFAULT '',
+    notes       TEXT    NOT NULL DEFAULT '',
+    join_url    TEXT    NOT NULL DEFAULT '',
+    web_url     TEXT    NOT NULL DEFAULT '',
+    flags       INTEGER NOT NULL DEFAULT 0,
+    response    INTEGER NOT NULL DEFAULT 0,
+    href        TEXT    NOT NULL DEFAULT '',
+    etag        TEXT    NOT NULL DEFAULT ''
+) STRICT;
+CREATE INDEX calendar_event_source ON calendar_event (source_id);
+CREATE INDEX calendar_event_start ON calendar_event (all_day, start_s, start_date);
+CREATE TABLE calendar_attendee (
+    event_id INTEGER NOT NULL REFERENCES calendar_event(id) ON DELETE CASCADE,
+    address  TEXT    NOT NULL,
+    name     TEXT    NOT NULL DEFAULT '',
+    response INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE INDEX calendar_attendee_event ON calendar_attendee (event_id);",
+    },
+    // First-party floating Markdown notes (with FTS5 external-content index and triggers) and
+    // local tasks with soft-delete tombstones for encrypted account sync.
+    Step {
+        owner: "notes",
+        sql: "CREATE TABLE flash_notes (
+    id         TEXT    PRIMARY KEY,
+    title      TEXT    NOT NULL,
+    body       TEXT    NOT NULL,
+    pinned     INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+) STRICT;
+CREATE INDEX flash_notes_order ON flash_notes (pinned DESC, updated_at DESC) WHERE deleted_at IS NULL;
+CREATE VIRTUAL TABLE flash_notes_fts USING fts5(
+    title, body, content='flash_notes', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER flash_notes_ai AFTER INSERT ON flash_notes WHEN new.deleted_at IS NULL BEGIN
+    INSERT INTO flash_notes_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
+END;
+CREATE TRIGGER flash_notes_ad AFTER DELETE ON flash_notes WHEN old.deleted_at IS NULL BEGIN
+    INSERT INTO flash_notes_fts(flash_notes_fts, rowid, title, body) VALUES ('delete', old.rowid, old.title, old.body);
+END;
+CREATE TRIGGER flash_notes_au_live AFTER UPDATE ON flash_notes WHEN old.deleted_at IS NULL AND new.deleted_at IS NULL BEGIN
+    INSERT INTO flash_notes_fts(flash_notes_fts, rowid, title, body) VALUES ('delete', old.rowid, old.title, old.body);
+    INSERT INTO flash_notes_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
+END;
+CREATE TRIGGER flash_notes_au_soft_del AFTER UPDATE ON flash_notes WHEN old.deleted_at IS NULL AND new.deleted_at IS NOT NULL BEGIN
+    INSERT INTO flash_notes_fts(flash_notes_fts, rowid, title, body) VALUES ('delete', old.rowid, old.title, old.body);
+END;
+CREATE TRIGGER flash_notes_au_restore AFTER UPDATE ON flash_notes WHEN old.deleted_at IS NOT NULL AND new.deleted_at IS NULL BEGIN
+    INSERT INTO flash_notes_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
+END;
+CREATE TABLE flash_tasks (
+    id           TEXT    PRIMARY KEY,
+    title        TEXT    NOT NULL,
+    notes        TEXT    NOT NULL DEFAULT '',
+    priority     INTEGER NOT NULL DEFAULT 0,
+    due_date     TEXT    NOT NULL DEFAULT '',
+    completed    INTEGER NOT NULL DEFAULT 0,
+    completed_at INTEGER,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL,
+    deleted_at   INTEGER
+) STRICT, WITHOUT ROWID;
+CREATE INDEX flash_tasks_active ON flash_tasks (completed, due_date, priority DESC, updated_at DESC) WHERE deleted_at IS NULL;",
+    },
+    // Persisted live subtitle overrides for plugin commands (`ctx.updateCommandMetadata`, api 1.11).
+    Step {
+        owner: "plugins",
+        sql: "CREATE TABLE plugin_command_meta (
+    plugin_id  TEXT    NOT NULL,
+    command_id TEXT    NOT NULL,
+    subtitle   TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (plugin_id, command_id)
+) STRICT, WITHOUT ROWID;",
+    },
+];
+
+/// Steps this build knows, which is the newest `user_version` it can open.
+#[must_use]
+pub fn known() -> u32 {
+    u32::try_from(STEPS.len()).unwrap_or(u32::MAX)
+}
+
+/// The steps as `rusqlite_migration` runs them.
+#[must_use]
+pub fn migrations() -> Migrations<'static> {
+    Migrations::new(STEPS.iter().map(|s| M::up(s.sql)).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{STEPS, migrations};
+
+    // FNV-1a 64: tiny, stable, and enough to notice an edited step; no crate needed for it.
+    fn fnv1a(text: &str) -> u64 {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in text.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash
+    }
+
+    /// (step number, FNV-1a 64 of its SQL). Appending a step means appending a line here; an
+    /// existing line never changes.
+    const GOLDEN: &[(usize, u64)] = &[
+        (1, 0x7196_0c61_0de5_1d94),
+        (2, 0x26ef_2292_5d63_f5ae),
+        (3, 0x2a45_5861_7289_62df),
+        (4, 0x9707_ceb4_001a_614f),
+        (5, 0x918d_baec_167b_86f2),
+        (6, 0xb449_2af5_3af7_4244),
+        (7, 0xc20d_41bb_eeaf_8d56),
+        (8, 0xf409_f9ef_c2b4_fc88),
+        (9, 0x5c48_8887_e2e8_e223),
+        (10, 0x5ad5_8141_cfca_5adb),
+        (11, 0x23a7_0f35_5fe2_3f7f),
+        (12, 0x70a6_7697_24bd_1e46),
+        (13, 0x7b7c_b911_4b73_fe67),
+        (14, 0xbe73_a9ec_af9d_00bf),
+        (15, 0xd2b9_0f20_5925_cdad),
+        (16, 0xcdb5_6715_4b39_f6ef),
+        (17, 0x89de_f14d_711e_2711),
+        (18, 0x04ef_5145_9e17_5b5c),
+        (19, 0xdf3e_5b6c_52dc_5c7e),
+        (20, 0x941b_7a7f_b495_1aef),
+        (21, 0x055c_849d_d8a9_7aac),
+        (22, 0x8097_7387_60cb_8623),
+        (23, 0xf1a7_defc_c5a1_b1d9),
+        (24, 0xecf0_288b_e8bf_54c9),
+        (25, 0x4311_e30c_61e0_813c),
+    ];
+
+    #[test]
+    fn steps_are_append_only() {
+        assert!(
+            STEPS.len() >= GOLDEN.len(),
+            "a step was removed: {} steps, {} committed",
+            STEPS.len(),
+            GOLDEN.len()
+        );
+        for &(number, hash) in GOLDEN {
+            let step = &STEPS[number - 1];
+            let got = fnv1a(step.sql);
+            assert_eq!(
+                got, hash,
+                "step {number} (owner {:?}) changed: hash {got:#018x}; steps are append-only, add a new step instead",
+                step.owner
+            );
+        }
+        assert_eq!(
+            STEPS.len(),
+            GOLDEN.len(),
+            "a new step needs its line in GOLDEN"
+        );
+    }
+
+    #[test]
+    fn fnv_matches_the_reference_vectors() {
+        assert_eq!(fnv1a(""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a("a"), 0xaf63_dc4c_8601_ec8c);
+    }
+
+    #[test]
+    fn migrations_validate() {
+        migrations().validate().unwrap();
+    }
+
+    #[test]
+    fn every_step_names_its_owner() {
+        assert!(STEPS.iter().all(|s| !s.owner.is_empty()));
+        assert_eq!(STEPS[0].owner, "ranking");
+        assert_eq!(STEPS[1].owner, "quicklinks");
+        assert_eq!(STEPS[2].owner, "clipboard");
+        assert_eq!(STEPS[3].owner, "snippets");
+        assert_eq!(STEPS[4].owner, "quicklinks");
+        assert_eq!(STEPS[5].owner, "clipboard");
+        assert_eq!(STEPS[6].owner, "clipboard");
+        assert_eq!(STEPS[7].owner, "timers");
+        assert_eq!(STEPS[8].owner, "windows");
+        assert_eq!(STEPS[9].owner, "windows");
+        assert_eq!(STEPS[10].owner, "calculator");
+        assert_eq!(STEPS[11].owner, "shell");
+        assert_eq!(STEPS[12].owner, "snippets");
+        assert_eq!(STEPS[13].owner, "quicklinks");
+        assert_eq!(STEPS[14].owner, "clipboard");
+        assert_eq!(STEPS[15].owner, "snippets");
+        assert_eq!(STEPS[16].owner, "quicklinks");
+        assert_eq!(STEPS[17].owner, "sync");
+        assert_eq!(STEPS[18].owner, "quicklinks");
+        assert_eq!(STEPS[19].owner, "webhistory");
+        assert_eq!(STEPS[20].owner, "clipboard");
+        assert_eq!(STEPS[21].owner, "screenshots");
+        assert_eq!(STEPS[22].owner, "calendar");
+        assert_eq!(STEPS[23].owner, "notes");
+        assert_eq!(STEPS[24].owner, "plugins");
+    }
+
+    #[test]
+    fn every_step_is_known() {
+        assert_eq!(super::known(), 25);
+    }
+}

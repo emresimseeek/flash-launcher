@@ -1,0 +1,171 @@
+<Window
+    x:Class="Flash.App.Display.ScrollStitcherHudWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:launcher="using:Flash.App.Launcher"
+    Title="Scroll Stitcher">
+    <launcher:PartGrid
+        x:Name="Root"
+        AutomationProperties.AutomationId="flash.scroll-stitcher"
+        AllowDrop="True"
+        Background="{ThemeResource FlashBgWindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="HeaderBar"
+            Grid.Row="0"
+            Background="{ThemeResource FlashBgWindowBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="HeaderStatusText"
+                Grid.Column="0"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.status"
+                Text="Scroll Stitcher"
+                Typography.NumeralAlignment="Tabular"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="HideButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.hide"
+                AutomationProperties.Name="Hide Scroll Stitcher"
+                Content="Hide"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </Grid>
+
+        <Border
+            x:Name="DropZone"
+            Grid.Row="1"
+            AllowDrop="True"
+            Background="{ThemeResource FlashBgCardBrush}">
+            <TextBlock
+                x:Name="DropPromptText"
+                Text="Drop PNG/JPG/BMP/WebP screenshots here, paste from clipboard, or add files"
+                TextWrapping="Wrap"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+        </Border>
+
+        <StackPanel
+            x:Name="InputBar"
+            Grid.Row="2"
+            Orientation="Horizontal">
+            <Button
+                x:Name="PasteButton"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.paste"
+                Content="Paste Clipboard"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="AddFilesButton"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.add-files"
+                Content="Add Files..."
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="ClearButton"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.clear"
+                Content="Clear"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <StackPanel
+            x:Name="StickyBar"
+            Grid.Row="3"
+            Orientation="Horizontal">
+            <TextBlock
+                x:Name="StickyHeaderText"
+                Text="Header: 0px"
+                Typography.NumeralAlignment="Tabular"
+                VerticalAlignment="Center"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <Button
+                x:Name="HeaderMinusButton"
+                Content="-10"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="HeaderPlusButton"
+                Content="+10"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <TextBlock
+                x:Name="StickyFooterText"
+                Text="Footer: 0px"
+                Typography.NumeralAlignment="Tabular"
+                VerticalAlignment="Center"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}"
+                Foreground="{ThemeResource FlashTextSecondaryBrush}" />
+            <Button
+                x:Name="FooterMinusButton"
+                Content="-10"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="FooterPlusButton"
+                Content="+10"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+
+        <TextBlock
+            x:Name="BannerText"
+            Grid.Row="4"
+            AutomationProperties.AutomationId="flash.scroll-stitcher.banner"
+            Text=""
+            Visibility="Collapsed"
+            TextWrapping="Wrap"
+            FontFamily="{StaticResource FlashFontFamilyUi}"
+            FontSize="{StaticResource FlashFontSizeBody}"
+            Foreground="{ThemeResource FlashAccentTextBrush}" />
+
+        <ScrollViewer
+            x:Name="FramesScroll"
+            Grid.Row="5"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                x:Name="FramesPanel"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.list"
+                Orientation="Vertical" />
+        </ScrollViewer>
+
+        <StackPanel
+            x:Name="ExportBar"
+            Grid.Row="6"
+            Orientation="Horizontal">
+            <Button
+                x:Name="CopyPngButton"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.copy"
+                Content="Copy PNG"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="SavePngButton"
+                AutomationProperties.AutomationId="flash.scroll-stitcher.save"
+                Content="Save PNG"
+                IsEnabled="False"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+        </StackPanel>
+    </launcher:PartGrid>
+</Window>
