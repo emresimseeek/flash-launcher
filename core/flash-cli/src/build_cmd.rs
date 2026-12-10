@@ -21,6 +21,42 @@ const BUILD_RUN_MS: u64 = 120_000;
 const BUILD_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 const BOX_ADAPTER_TS: &str = include_str!("../../../sdk/box/box.mts");
 const BOX_WIT: &str = include_str!("../../../sdk/box/plugin.wit");
+const BOX_ROLLDOWN_CONFIG: &str = r#"export default {
+  external: ["flash:plugin/host@1.0.0"],
+  plugins: [
+    {
+      name: "flash-box-globals",
+      options(opts) {
+        if (opts.transform && opts.transform.inject) {
+          for (const key of [
+            "console",
+            "fetch",
+            "Headers",
+            "Response",
+            "Request",
+            "ReadableStream",
+            "WritableStream",
+            "TransformStream",
+            "Blob",
+            "File",
+            "setTimeout",
+            "clearTimeout",
+            "setInterval",
+            "clearInterval",
+            "setImmediate",
+            "clearImmediate",
+            "AbortController",
+            "AbortSignal",
+          ]) {
+            delete opts.transform.inject[key];
+          }
+        }
+        return opts;
+      },
+    },
+  ],
+};
+"#;
 
 fn find_build_tools(
     folder: &Path,
@@ -75,6 +111,48 @@ fn emit_build_error(format: OutputFormat, rule: &str, msg: impl Into<String>) ->
     }
 }
 
+struct StagedInputs {
+    wit: std::path::PathBuf,
+    entry: std::path::PathBuf,
+    bundle_config: std::path::PathBuf,
+}
+
+fn stage_build_inputs(
+    folder: &Path,
+    stage: &Path,
+    out_dir: &Path,
+    main_rel: &str,
+    format: OutputFormat,
+) -> Result<StagedInputs, i32> {
+    let wit = stage.join("plugin.wit");
+    let entry = stage.join("entry.mts");
+    let bundle_config = stage.join("rolldown.config.mjs");
+    let abs_main =
+        fs::canonicalize(folder.join(main_rel)).unwrap_or_else(|_| folder.join(main_rel));
+    let wrapper = format!(
+        "import plugin from {:?};\n{BOX_ADAPTER_TS}\nexport const {{ dispatch, notify }} = createBoxAdapter(plugin);\n",
+        abs_main.to_string_lossy()
+    );
+    if fs::write(&wit, BOX_WIT).is_err()
+        || fs::write(&entry, wrapper).is_err()
+        || fs::write(&bundle_config, BOX_ROLLDOWN_CONFIG).is_err()
+        || fs::create_dir_all(out_dir).is_err()
+    {
+        return Err(match format {
+            OutputFormat::Json => emit_json_error("build/stage", "", "failed to stage build files"),
+            OutputFormat::Text => {
+                eprintln!("flash build: failed to stage build files");
+                2
+            }
+        });
+    }
+    Ok(StagedInputs {
+        wit,
+        entry,
+        bundle_config,
+    })
+}
+
 /// Runs `flash build [folder] [--out <dir>] [--format text|json]`.
 pub fn run_build(folder: &Path, out_override: Option<&Path>, format: OutputFormat) -> i32 {
     if let Err(code) = check_author_folder(folder, format) {
@@ -102,32 +180,16 @@ pub fn run_build(folder: &Path, out_override: Option<&Path>, format: OutputForma
     };
 
     let stage = temp.path();
-    let wit_path = stage.join("plugin.wit");
-    let entry_path = stage.join("entry.mts");
-    let abs_main =
-        fs::canonicalize(folder.join(&main_rel)).unwrap_or_else(|_| folder.join(&main_rel));
-    let wrapper = format!(
-        "import plugin from {:?};\n{BOX_ADAPTER_TS}\nexport const {{ dispatch, notify }} = createBoxAdapter(plugin);\n",
-        abs_main.to_string_lossy()
-    );
-    if fs::write(&wit_path, BOX_WIT).is_err()
-        || fs::write(&entry_path, wrapper).is_err()
-        || fs::create_dir_all(&out_dir).is_err()
-    {
-        return match format {
-            OutputFormat::Json => emit_json_error("build/stage", "", "failed to stage build files"),
-            OutputFormat::Text => {
-                eprintln!("flash build: failed to stage build files");
-                2
-            }
-        };
-    }
+    let staged = match stage_build_inputs(folder, stage, &out_dir, &main_rel, format) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
 
     let wasm_out = out_dir.join("plugin.wasm");
-    if let Err(code) = invoke_jco(folder, node, jco, &entry_path, &wit_path, &wasm_out, format) {
+    if let Err(code) = invoke_jco(folder, node, jco, &staged, &wasm_out, format) {
         return code;
     }
-    if fs::read_to_string(&wit_path).ok().as_deref() != Some(BOX_WIT) {
+    if fs::read_to_string(&staged.wit).ok().as_deref() != Some(BOX_WIT) {
         return emit_build_error(
             format,
             "build/import",
@@ -300,8 +362,7 @@ fn invoke_jco(
     folder: &Path,
     node: std::path::PathBuf,
     jco: std::path::PathBuf,
-    entry_path: &Path,
-    wit_path: &Path,
+    staged: &StagedInputs,
     wasm_out: &Path,
     format: OutputFormat,
 ) -> Result<(), i32> {
@@ -310,9 +371,12 @@ fn invoke_jco(
         args.push(OsString::from(flag));
     }
     args.extend([
-        entry_path.as_os_str().to_os_string(),
+        OsString::from("--bundle"),
+        OsString::from("--bundle-config"),
+        staged.bundle_config.as_os_str().to_os_string(),
+        staged.entry.as_os_str().to_os_string(),
         OsString::from("--wit"),
-        wit_path.as_os_str().to_os_string(),
+        staged.wit.as_os_str().to_os_string(),
         OsString::from("--world-name"),
         OsString::from("plugin"),
         OsString::from("-o"),
