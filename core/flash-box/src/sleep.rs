@@ -352,13 +352,22 @@ mod tests {
     #[test]
     fn fires_timers_in_deadline_order_on_one_thread() {
         let sched = SleepScheduler::spawn();
-        let long = sched.schedule(1, Duration::from_millis(60)).unwrap();
+        let long = sched.schedule(1, Duration::from_millis(300)).unwrap();
         let short = sched.schedule(2, Duration::from_millis(10)).unwrap();
         let started = Instant::now();
         assert_eq!(block_on(WaitFuture::pending(short)), Ok(()));
         let short_elapsed = started.elapsed();
+        assert_eq!(
+            sched.pending_count(),
+            1,
+            "shorter deadline must fire while longer deadline is still pending"
+        );
         assert_eq!(block_on(WaitFuture::pending(long)), Ok(()));
-        assert!(short_elapsed < Duration::from_millis(55));
+        let long_elapsed = started.elapsed();
+        assert!(
+            short_elapsed < long_elapsed,
+            "short ({short_elapsed:?}) must complete before long ({long_elapsed:?})"
+        );
         assert_eq!(sched.pending_count(), 0);
     }
 
