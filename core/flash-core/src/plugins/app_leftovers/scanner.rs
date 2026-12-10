@@ -74,7 +74,10 @@ pub struct AppLeftoverReport {
 /// Returns the default OS-appropriate per-app data roots.
 #[must_use]
 pub fn default_app_data_roots() -> Vec<AppDataRoot> {
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), expect(unused_mut, reason = "only macOS and Windows populate default roots"))]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "windows")),
+        expect(unused_mut, reason = "only macOS and Windows populate default roots")
+    )]
     let mut roots = Vec::new();
     #[cfg(target_os = "macos")]
     if let Some(home) = std::env::var_os("HOME") {
@@ -315,7 +318,7 @@ fn normalize_token(raw: &str) -> String {
         .collect()
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", test))]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn insert_normalized_tokens(out: &mut HashSet<String>, raw: &str) {
     let full = normalize_token(raw);
     if !full.is_empty() {
