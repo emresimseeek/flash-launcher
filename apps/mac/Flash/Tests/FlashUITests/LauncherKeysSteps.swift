@@ -2,8 +2,10 @@ import AppKit
 import Carbon.HIToolbox
 import Foundation
 
-/// Page size matching `launcher.maxVisibleRows` from the design tokens.
-private let launcherPageStep = 8
+/// Page size matching `PanelMetrics.visibleRows(forPanelHeight:)` for the active panel.
+private func launcherPageStep(_ flash: LaunchedFlash) -> Int {
+    SizeTokens.expectedVisibleRows(forPanelHeight: launcherBounds(flash)?.height ?? SizeTokens.expectedBaseSize.height)
+}
 
 private func waitForSelectedRow(_ flash: LaunchedFlash, _ expected: Int, label: String) throws {
     guard AXReader.wait(2, { (try? AXReader.selectedRowNumber(pid: flash.pid)) == expected }) else {
@@ -17,12 +19,13 @@ private func waitForSelectedRow(_ flash: LaunchedFlash, _ expected: Int, label: 
 func launcherPageAndSectionKeys(_ state: RunState) throws -> String {
     let flash = state.current
     _ = try showPanel(flash)
+    let pageStep = launcherPageStep(flash)
     try typeText(flash, "a")
-    guard AXReader.wait(3, { AXReader.selectableTitles(pid: flash.pid).count > launcherPageStep }) else {
+    guard AXReader.wait(3, { AXReader.selectableTitles(pid: flash.pid).count > pageStep }) else {
         throw UIFailure("query 'a' did not list more than one page: \(AXReader.selectableTitles(pid: flash.pid).count)")
     }
     let total = AXReader.selectableTitles(pid: flash.pid).count
-    let firstPage = min(launcherPageStep, total - 1)
+    let firstPage = min(pageStep, total - 1)
 
     try postToQuery(flash, "Option+Down") {
         KeyPoster.combo(kVK_DownArrow, modifiers: [(kVK_Option, .maskAlternate)])

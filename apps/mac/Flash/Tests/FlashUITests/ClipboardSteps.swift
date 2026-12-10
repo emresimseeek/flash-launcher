@@ -97,7 +97,7 @@ func clipPasteAndCopy(_ state: RunState) throws -> String {
     try postToQuery(flash, "Cmd+K") { KeyPoster.command(kVK_ANSI_K) }
     let clipList = [
         "Paste to \(front), ↵", "Copy, ⌘↵", "Paste to \(front) as Plain Text, ⌘⇧⌥V", "Pin, ⌘⇧P", "Delete, ⌘⌫",
-        "Rename…, ⌘E", "Edit Content…", "Save as Snippet…", "Delete Entries…", "Show QR Code",
+        "Rename…, ⌘E", "Edit Content…", "Save as Snippet…", "Delete Entries…", "Show QR Code", "Add to Paste Stack",
     ]
     guard AXReader.wait({ AXReader.actionTexts(pid: flash.pid) == clipList }) else {
         throw UIFailure("the clip's list reads \(AXReader.actionTexts(pid: flash.pid)), expected \(clipList)")

@@ -31,7 +31,8 @@ private func launchSwitchWindowsFlash(
     let timing = state.scratch.path("timing-\(name).log")
     try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
     let args = suiteArguments + ["--window-test-target-file", targetFile.path(percentEncoded: false)]
-    let launched = try AppUnderTest.launch(data: data, cache: cache, timing: timing, extra: args)
+    let launched = try AppUnderTest.start(
+        data: data, cache: cache, timing: timing, extra: args, waitForSettled: true)
     state.relaunched.withLock { $0 = launched }
     guard launched.hotkeyStatus == 0 else {
         throw UIFailure("switch-windows Flash could not register hotkey: \(launched.hotkeyStatus)")
@@ -217,6 +218,16 @@ func windowActionsFollowTheRow(_ state: RunState) throws -> String {
     }
     guard closed else {
         throw UIFailure("Cmd+Shift+W did not close \(doc2Name)")
+    }
+    // Close does not hide the panel; leave Switch Windows and hide so the next step starts clean.
+    if AXReader.panel(pid: flash.pid) != nil {
+        try postToQuery(flash, "Esc") { KeyPoster.escape() }
+        _ = AXReader.wait({ AXReader.queryValue(pid: flash.pid) == "" })
+        try postToQuery(flash, "Esc") { KeyPoster.escape() }
+        _ = AXReader.wait({ !AXReader.showsHeader("Switch Windows", pid: flash.pid) })
+        if AXReader.panel(pid: flash.pid) != nil {
+            try hidePanel(flash)
+        }
     }
     return "verified ⌘K, minimized, restored, recorded full-screen & hide, and closed \(doc2Name)"
 }

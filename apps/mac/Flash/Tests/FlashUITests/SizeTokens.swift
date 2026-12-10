@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -30,6 +31,43 @@ enum SizeTokens {
 
     static func value(_ path: String) -> CGFloat {
         CGFloat(points[path] ?? 0)
+    }
+
+    /// Monitor-responsive base size for the active display (matches `PanelFrame.swift`).
+    static var expectedBaseSize: CGSize {
+        let visible =
+            (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+            ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let rawW = (visible.width * 0.42).rounded()
+        let rawH = (visible.height * 0.48).rounded()
+        let baseW = min(max(rawW, 700), 960)
+        let baseH = min(max(rawH, 450), 600)
+        let capW = min((visible.width * 0.90).rounded(.down), max(visible.width - 2 * 16, 0))
+        let capH = (visible.height * 0.90).rounded(.down)
+        return CGSize(width: min(baseW, capW), height: min(baseH, capH))
+    }
+
+    /// Monitor-responsive studio preset size for the active display (matches `PanelFrame.swift`).
+    static var expectedStudioSize: CGSize {
+        let visible =
+            (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+            ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let base = expectedBaseSize
+        let studioW = min(max((visible.width * 0.56).rounded(), 880), 1180)
+        let studioH = min(max((visible.height * 0.64).rounded(), 560), 760)
+        let capW = min((visible.width * 0.90).rounded(.down), max(visible.width - 2 * 16, 0))
+        let capH = (visible.height * 0.90).rounded(.down)
+        return CGSize(width: min(max(base.width, studioW), capW), height: min(max(base.height, studioH), capH))
+    }
+
+    /// Full visible rows in the responsive base panel (matches `PanelMetrics.visibleRows(forPanelHeight:)`).
+    static func expectedVisibleRows(forPanelHeight panelHeight: CGFloat) -> Int {
+        let rowHeight: CGFloat = 44
+        let chrome =
+            searchHeight + dividerWidth + value("launcher.listTopPadding")
+            + value("launcher.sectionHeaderHeight") + value("space.s") + dividerWidth + footerHeight
+        let available = max(panelHeight - chrome, rowHeight)
+        return max(1, Int((available / rowHeight).rounded(.down)))
     }
 
     static var launcherWidth: CGFloat { value("launcher.width") }
