@@ -65,6 +65,10 @@ public final class PermissionPrompts {
         return .openedPane
     }
 
+    public func openAccessibilityPane() {
+        openURL(panes.accessibilityURL)
+    }
+
     public func openPasteboardPane() {
         openURL(panes.pasteboardURL)
     }
@@ -326,6 +330,51 @@ public final class GrantPoller {
         guard timer != nil, accGranted, screenGranted else { return }
         stop()
         onGranted()
+    }
+}
+
+/// Continuously refreshes all Welcome permissions (Accessibility, Clipboard, Full Disk Access)
+/// once a second and on every app activation until the welcome window closes. Unlike `GrantPoller`,
+/// it never stops early when Accessibility passes so the remaining cards keep updating live.
+@MainActor
+public final class WelcomePermissionPoller {
+    public static let interval: Duration = .seconds(1)
+    public static let tolerance: Duration = .milliseconds(200)
+
+    private let timers: RepeatingTimers
+    private var timer: (any ScheduledWork)?
+    private var activeObserver: NSObjectProtocol?
+    private let onTick: @MainActor () -> Void
+
+    public init(timers: RepeatingTimers, onTick: @escaping @MainActor () -> Void) {
+        self.timers = timers
+        self.onTick = onTick
+    }
+
+    public var isPolling: Bool { timer != nil }
+
+    public func start() {
+        guard timer == nil else { return }
+        timer = timers.start(interval: Self.interval, tolerance: Self.tolerance) { [weak self] in
+            self?.tick()
+        }
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+    }
+
+    public func stop() {
+        timer?.cancel()
+        timer = nil
+        if let activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
+        }
+        activeObserver = nil
+    }
+
+    public func tick() {
+        guard timer != nil else { return }
+        onTick()
     }
 }
 

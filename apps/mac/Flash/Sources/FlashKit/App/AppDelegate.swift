@@ -72,7 +72,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var welcomeWindow: HostedWindowController?
     /// The open welcome window's state (tests press its buttons).
     public internal(set) weak var welcomeModel: WelcomeModel?
-    var welcomePoller: GrantPoller?
+    var welcomePoller: WelcomePermissionPoller?
     var filesPagePoll: (any ScheduledWork)?
     var processTable: ProcessTable?
     var monitorTicker: MonitorTicker?

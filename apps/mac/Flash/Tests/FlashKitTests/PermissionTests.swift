@@ -248,4 +248,116 @@ final class PromptFixture {
         ])
         #expect(timed.switches.showsWelcome && timed.switches.probesPasteboardRead && timed.switches.probesTap)
     }
+
+    @Test func welcomePermissionPollerKeepsPollingForClipboardAndFilesAfterAccessibilityPasses() {
+        let clipboard = FakeClipboard()
+        clipboard.accessBehavior = PasteboardBehavior.ask
+        var filesGranted = false
+        let (model, f) = welcome(clipboard, post: true, listen: true)
+        model.filesAccess = { filesGranted }
+        model.refresh()
+        #expect(model.isTypingAllowed)
+        #expect(model.grantedPermissionCount == 1)
+
+        let timers = ManualTimers()
+        let poller = WelcomePermissionPoller(timers: timers) {
+            model.refresh()
+        }
+        poller.start()
+        #expect(poller.isPolling)
+
+        // First tick with Accessibility already granted must NOT stop polling.
+        timers.fire()
+        #expect(poller.isPolling)
+        #expect(model.grantedPermissionCount == 1)
+
+        // Clipboard flips to alwaysAllow on tick 2.
+        clipboard.accessBehavior = PasteboardBehavior.alwaysAllow
+        timers.fire()
+        #expect(poller.isPolling)
+        #expect(model.clipboardRow == .allowed)
+        #expect(model.grantedPermissionCount == 2)
+
+        // Full Disk Access flips on tick 3.
+        filesGranted = true
+        timers.fire()
+        #expect(poller.isPolling)
+        #expect(model.filesRow == .allowed)
+        #expect(model.grantedPermissionCount == 3)
+
+        poller.stop()
+        #expect(!poller.isPolling)
+        #expect(timers.live.isEmpty)
+        _ = f
+    }
+
+    @Test func welcomeTypingWaitingSurfacesGuidanceAndOpensPaneDirectly() {
+        let (model, f) = welcome(FakeClipboard(), post: false, listen: false)
+        #expect(!model.isTypingWaiting)
+        #expect(model.activeGuidance == nil)
+
+        #expect(model.allowTyping() == .promptedListen)
+        #expect(model.isTypingWaiting)
+        #expect(model.activeGuidance?.kind == .typing)
+        #expect(model.activeGuidance?.primaryLabel == "Open Settings")
+        #expect(model.activeGuidance?.secondaryLabel == "Check Again")
+
+        model.triggerGuidancePrimary()
+        #expect(
+            f.opened.map(\.absoluteString) == [
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+            ])
+
+        f.access.granted = true
+        f.access.listen = true
+        model.triggerGuidanceSecondary()
+        #expect(model.isTypingAllowed)
+        #expect(!model.isTypingWaiting)
+        #expect(model.activeGuidance == nil)
+    }
+
+    @Test func welcomeClipboardGuidanceFollowsCopyFirstAndFallback() {
+        let clipboard = FakeClipboard()
+        clipboard.accessBehavior = PasteboardBehavior.default
+        let (model, f) = welcome(clipboard)
+
+        model.allowClipboard()
+        #expect(model.clipboardRow == .copyFirst)
+        #expect(model.activeGuidance?.kind == .clipboard)
+        #expect(model.activeGuidance?.primaryLabel == "Try Again")
+
+        clipboard.setText("copied")
+        clipboard.behaviorAfterRead = PasteboardBehavior.ask
+        model.triggerGuidancePrimary()
+        #expect(model.clipboardRow == .fallback)
+        #expect(model.activeGuidance?.primaryLabel == "Open Settings")
+        #expect(model.activeGuidance?.secondaryLabel == "Quit & Reopen")
+
+        model.triggerGuidancePrimary()
+        #expect(
+            f.opened.map(\.absoluteString) == [
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard"
+            ])
+
+        var relaunched = 0
+        model.onRelaunch = { relaunched += 1 }
+        model.triggerGuidanceSecondary()
+        #expect(relaunched == 1)
+    }
+
+    @Test func welcomeResumesPermissionsStepAfterQuitAndReopen() throws {
+        let harness = DelegateHarness(scratch: Scratch("welcome-resume-step"))
+        _ = harness.fakeWatchers()
+        harness.store.set(String(WelcomeModel.Step.permissions.rawValue), forKey: WelcomeModel.resumeStepKey)
+        let delegate = harness.start()
+        defer { delegate.shutdown() }
+        delegate.openWelcome()
+        let welcome = try #require(delegate.welcomeModel)
+        #expect(welcome.step == .permissions)
+        #expect(delegate.welcomeIsPolling)
+
+        welcome.done()
+        #expect(harness.store.string(forKey: WelcomeModel.resumeStepKey) == "")
+        #expect(harness.store.string(forKey: WelcomeModel.storeKey) == "1")
+    }
 }

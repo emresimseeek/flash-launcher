@@ -162,6 +162,7 @@ extension AppDelegate {
     func completeOnboardingWithConfetti(press: HotKeyPress?) {
         let screen = welcomeWindow?.window?.screen ?? NSScreen.main ?? NSScreen.screens.first
         store.set("1", forKey: WelcomeModel.storeKey)
+        store.set("", forKey: WelcomeModel.resumeStepKey)
         welcomeFilesAnswered()
         welcomeWindow?.close()
         controller?.show(press: press)

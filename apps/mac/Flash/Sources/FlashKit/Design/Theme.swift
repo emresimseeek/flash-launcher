@@ -589,6 +589,34 @@ public enum FlashStyle {
         FlashTokens.Color.Status.success.swiftUIColor(dark: dark)
     }
 
+    public static func onboardingGrantedBorder(dark: Bool) -> Color {
+        FlashTokens.Color.Status.success.swiftUIColor(dark: dark, opacity: dark ? 0.34 : 0.30)
+    }
+
+    public static func onboardingGrantedIconFill(dark: Bool) -> Color {
+        FlashTokens.Color.Status.success.swiftUIColor(dark: dark, opacity: dark ? 0.16 : 0.12)
+    }
+
+    public static func onboardingWaitingColor(dark: Bool) -> Color {
+        FlashTokens.Color.Status.warning.swiftUIColor(dark: dark)
+    }
+
+    public static func onboardingWaitingFill(dark: Bool) -> Color {
+        FlashTokens.Color.Status.warning.swiftUIColor(dark: dark, opacity: dark ? 0.14 : 0.12)
+    }
+
+    public static func onboardingWaitingBorder(dark: Bool) -> Color {
+        FlashTokens.Color.Status.warning.swiftUIColor(dark: dark, opacity: dark ? 0.32 : 0.28)
+    }
+
+    public static func onboardingGuidanceFill(dark: Bool) -> Color {
+        FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.88 : 0.92)
+    }
+
+    public static func onboardingCloseFill(dark: Bool, hovered: Bool) -> Color {
+        FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: dark, opacity: hovered ? 0.12 : 0.05)
+    }
+
     public static func onboardingDivider(dark: Bool) -> Color {
         dark
             ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.08)

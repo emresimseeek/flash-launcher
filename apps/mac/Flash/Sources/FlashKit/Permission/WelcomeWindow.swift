@@ -68,6 +68,7 @@ public final class WelcomeModel {
     }
 
     public static let storeKey = "welcomeDone"
+    public static let resumeStepKey = "welcomeResumeStep"
     public static let title = "Welcome to Flash"
     public static let intro =
         "Flash asks for a few permissions so it can expand snippets, paste, keep clipboard history and find your files. You can skip any of them and turn it on later."
@@ -108,6 +109,19 @@ public final class WelcomeModel {
         case skipped
     }
 
+    public enum PermissionKind: Equatable, Sendable {
+        case typing
+        case clipboard
+        case files
+    }
+
+    public struct PermissionGuidance: Equatable, Sendable {
+        public let kind: PermissionKind
+        public let message: String
+        public let primaryLabel: String?
+        public let secondaryLabel: String?
+    }
+
     @ObservationIgnored public let prompts: PermissionPrompts
     @ObservationIgnored private let clipboard: WelcomeClipboard
     @ObservationIgnored private let privacy: PasteboardPrivacy
@@ -118,9 +132,12 @@ public final class WelcomeModel {
     public var hotkeyChoice: HotkeyChoice = .optionSpace
     public var isRecordingHotkey = false
     public var isTypingAllowed: Bool
+    public var isTypingWaiting = false
     public var isTypingSkipped = false
     public var clipboardRow: ClipboardRow
     public var filesRow: FilesRow = .ask
+    /// Most recently interacted permission that still needs user action, driving the inline tip.
+    public var focusedPermission: PermissionKind?
     /// The steps under the files row, from the pane names of this macOS.
     public var filesSteps = ""
     /// Whether Full Disk Access is on now (the probe; nil when file search is off).
@@ -129,9 +146,11 @@ public final class WelcomeModel {
     /// The files row was answered (allowed, skipped, or the window closed).
     @ObservationIgnored public var onFilesAnswered: (@MainActor () -> Void)?
     @ObservationIgnored public var onSelectHotkey: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var onStepChanged: (@MainActor (Step) -> Void)?
     @ObservationIgnored public var onDone: (@MainActor () -> Void)?
     @ObservationIgnored public var onOpenLauncher: (@MainActor () -> Void)?
     @ObservationIgnored public var onQuit: (@MainActor () -> Void)?
+    @ObservationIgnored public var onRelaunch: (@MainActor () -> Void)?
 
     public init(
         prompts: PermissionPrompts, clipboard: WelcomeClipboard, privacy: PasteboardPrivacy,
@@ -175,12 +194,22 @@ public final class WelcomeModel {
         onSelectHotkey?(choice.comboString)
     }
 
+    public func restoreStep(_ target: Step) {
+        step = target
+    }
+
     public func goNext() {
         isRecordingHotkey = false
         switch step {
-        case .welcome: step = .hotkey
-        case .hotkey: step = .permissions
-        case .permissions: step = .ready
+        case .welcome:
+            step = .hotkey
+            onStepChanged?(step)
+        case .hotkey:
+            step = .permissions
+            onStepChanged?(step)
+        case .permissions:
+            step = .ready
+            onStepChanged?(step)
         case .ready:
             if let onOpenLauncher {
                 onOpenLauncher()
@@ -197,30 +226,171 @@ public final class WelcomeModel {
         }
         switch step {
         case .welcome: break
-        case .hotkey: step = .welcome
-        case .permissions: step = .hotkey
-        case .ready: step = .permissions
+        case .hotkey:
+            step = .welcome
+            onStepChanged?(step)
+        case .permissions:
+            step = .hotkey
+            onStepChanged?(step)
+        case .ready:
+            step = .permissions
+            onStepChanged?(step)
         }
     }
 
     public func skipPermissions() {
-        if !isTypingAllowed { isTypingSkipped = true }
-        if clipboardRow == .ask { clipboardRow = .skipped }
-        if filesRow == .ask { skipFiles() }
+        if !isTypingAllowed {
+            isTypingWaiting = false
+            isTypingSkipped = true
+        }
+        if clipboardRow == .ask || clipboardRow == .copyFirst || clipboardRow == .fallback {
+            clipboardRow = .skipped
+        }
+        if filesRow == .ask || filesRow == .waiting { skipFiles() }
+        focusedPermission = nil
         step = .ready
+        onStepChanged?(step)
     }
 
     @discardableResult
     public func allowTyping() -> PermissionPress {
-        prompts.press()
+        let pressed = prompts.press()
+        if pressed == .nothing {
+            isTypingAllowed = true
+            isTypingWaiting = false
+            isTypingSkipped = false
+            if focusedPermission == .typing { focusedPermission = nil }
+        } else {
+            isTypingWaiting = true
+            isTypingSkipped = false
+            focusedPermission = .typing
+        }
+        return pressed
+    }
+
+    /// Opens the Accessibility pane directly (used from the waiting pill and inline guidance).
+    public func openAccessibilityPane() {
+        prompts.openAccessibilityPane()
+        if !prompts.isGranted {
+            isTypingWaiting = true
+            isTypingSkipped = false
+            focusedPermission = .typing
+        }
+    }
+
+    /// Opens the Pasteboard pane directly when clipboard permission needs manual Allow.
+    public func openClipboardPane() {
+        prompts.openPasteboardPane()
+        focusedPermission = .clipboard
+    }
+
+    /// Relaunches Flash when macOS requires a restart for a TCC permission change.
+    public func relaunchOrQuit() {
+        if let onRelaunch {
+            onRelaunch()
+        } else {
+            onQuit?()
+        }
+    }
+
+    /// True when clipboard history is permitted without further setup.
+    public var isClipboardAllowed: Bool {
+        clipboardRow == .allowed || clipboardRow == .noAlert
+    }
+
+    /// Number of optional permissions currently granted (0...3).
+    public var grantedPermissionCount: Int {
+        (isTypingAllowed ? 1 : 0) + (isClipboardAllowed ? 1 : 0) + (filesRow == .allowed ? 1 : 0)
+    }
+
+    /// Inline actionable guidance for the currently waiting or blocked permission card.
+    public var activeGuidance: PermissionGuidance? {
+        let ordered: [PermissionKind] =
+            if let focused = focusedPermission {
+                [focused] + [PermissionKind.typing, .clipboard, .files].filter { $0 != focused }
+            } else {
+                [.typing, .clipboard, .files]
+            }
+        for kind in ordered {
+            switch kind {
+            case .typing where isTypingWaiting && !isTypingAllowed:
+                return PermissionGuidance(
+                    kind: .typing,
+                    message:
+                        "Turn on Flash in Privacy & Security \u{2192} \(prompts.panes.accessibilityName). Already on? Switch it off and back on.",
+                    primaryLabel: "Open Settings",
+                    secondaryLabel: "Check Again")
+            case .clipboard where clipboardRow == .copyFirst:
+                return PermissionGuidance(
+                    kind: .clipboard,
+                    message: Self.copyFirst,
+                    primaryLabel: "Try Again",
+                    secondaryLabel: nil)
+            case .clipboard where clipboardRow == .fallback:
+                return PermissionGuidance(
+                    kind: .clipboard,
+                    message:
+                        "Set Flash to Allow in Privacy & Security \u{2192} \(prompts.panes.pasteboardName), then reopen Flash.",
+                    primaryLabel: "Open Settings",
+                    secondaryLabel: "Quit & Reopen")
+            case .files where filesRow == .waiting:
+                return PermissionGuidance(
+                    kind: .files,
+                    message:
+                        "Enable Flash in Privacy & Security \u{2192} Full Disk Access. If macOS asks to reopen, you\u{2019}ll return here.",
+                    primaryLabel: "Open Settings",
+                    secondaryLabel: "Check Again")
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// Runs the primary action button on the active inline guidance bar.
+    public func triggerGuidancePrimary() {
+        guard let guidance = activeGuidance else { return }
+        switch guidance.kind {
+        case .typing:
+            openAccessibilityPane()
+        case .clipboard:
+            if clipboardRow == .copyFirst {
+                allowClipboard()
+            } else {
+                openClipboardPane()
+            }
+        case .files:
+            allowFiles()
+        }
+    }
+
+    /// Runs the secondary action button on the active inline guidance bar.
+    public func triggerGuidanceSecondary() {
+        guard let guidance = activeGuidance else { return }
+        switch guidance.kind {
+        case .clipboard where clipboardRow == .fallback:
+            relaunchOrQuit()
+        default:
+            refresh()
+        }
     }
 
     /// The poll's check: flips the rows once their checks pass.
     public func refresh() {
-        isTypingAllowed = prompts.isGranted
-        if clipboard.accessBehavior == PasteboardBehavior.alwaysAllow { clipboardRow = .allowed }
+        let typing = prompts.isGranted
+        isTypingAllowed = typing
+        if typing {
+            isTypingWaiting = false
+            isTypingSkipped = false
+            if focusedPermission == .typing { focusedPermission = nil }
+        }
+        if clipboard.accessBehavior == PasteboardBehavior.alwaysAllow {
+            clipboardRow = .allowed
+            if focusedPermission == .clipboard { focusedPermission = nil }
+        }
         if filesAccess?() == true, filesRow != .allowed {
             filesRow = .allowed
+            if focusedPermission == .files { focusedPermission = nil }
             onFilesAnswered?()
         }
     }
@@ -232,10 +402,12 @@ public final class WelcomeModel {
     public func allowFiles() {
         openFilesPane?()
         filesRow = .waiting
+        focusedPermission = .files
     }
 
     public func skipFiles() {
         filesRow = .skipped
+        if focusedPermission == .files { focusedPermission = nil }
         onFilesAnswered?()
     }
 
@@ -243,6 +415,7 @@ public final class WelcomeModel {
     public func allowClipboard() {
         guard clipboard.hasItems, ownWrites?.isOwnWrite(clipboard.changeCount) != true else {
             clipboardRow = .copyFirst
+            focusedPermission = .clipboard
             return
         }
         let before = clipboard.accessBehavior
@@ -252,11 +425,14 @@ public final class WelcomeModel {
         privacy.observe(after)
         if after == PasteboardBehavior.alwaysAllow {
             clipboardRow = .allowed
+            if focusedPermission == .clipboard { focusedPermission = nil }
         } else if before == PasteboardBehavior.default, after == PasteboardBehavior.default {
             privacy.proveSilentRead()
             clipboardRow = .noAlert
+            if focusedPermission == .clipboard { focusedPermission = nil }
         } else {
             clipboardRow = .fallback
+            focusedPermission = .clipboard
         }
     }
 
@@ -268,6 +444,7 @@ public final class WelcomeModel {
 struct WelcomeView: View {
     @Bindable var model: WelcomeModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var closeHovered = false
 
     private var isDark: Bool { true }
 
@@ -282,10 +459,40 @@ struct WelcomeView: View {
                 stepTopSpacer
                 stepContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .animation(
+                        reduceMotion ? nil : .easeOut(duration: OnboardingMetrics.stepTransitionSeconds),
+                        value: model.step)
                 OnboardingFooter(model: model, isDark: isDark)
             }
             .padding(.horizontal, OnboardingMetrics.padH)
             .padding(.vertical, OnboardingMetrics.padV)
+
+            VStack {
+                HStack {
+                    Spacer()
+                    Button {
+                        model.done()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(FlashTextStyle.onboardingBadge)
+                            .foregroundStyle(closeHovered ? FlashStyle.textPrimary : FlashStyle.textSecondary)
+                            .frame(
+                                width: OnboardingMetrics.closeButtonSize,
+                                height: OnboardingMetrics.closeButtonSize
+                            )
+                            .background(
+                                Circle()
+                                    .fill(FlashStyle.onboardingCloseFill(dark: isDark, hovered: closeHovered))
+                            )
+                    }
+                    .buttonStyle(StitchPlainButtonStyle())
+                    .onHover { closeHovered = $0 }
+                    .accessibilityLabel("Close")
+                    .accessibilityIdentifier("flash.welcome.close")
+                }
+                Spacer()
+            }
+            .padding(OnboardingMetrics.closeButtonInset)
 
             shape
                 .strokeBorder(FlashStyle.onboardingWindowBorder(dark: isDark), lineWidth: PageMetrics.dividerWidth)
