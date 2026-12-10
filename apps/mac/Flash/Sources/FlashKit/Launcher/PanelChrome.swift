@@ -4,6 +4,13 @@ import QuartzCore
 /// Subtle Midnight Sapphire atmospheric sheen drawn behind the launcher's search row.
 @MainActor
 final class PanelSheenView: NSView {
+    var isNightly = AppReleaseChannel.current.isNightly {
+        didSet {
+            if isNightly != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
@@ -47,7 +54,49 @@ final class PanelSheenView: NSView {
         gradient.startPoint = PanelChromeMetrics.sheenStartPoint
         gradient.endPoint = PanelChromeMetrics.sheenEndPoint
         gradient.locations = PanelChromeMetrics.sheenLocations
-        gradient.colors = FlashColor.panelSheenColors(for: self)
+        gradient.colors = isNightly ? FlashColor.nightlySheenColors(for: self) : FlashColor.panelSheenColors(for: self)
+    }
+}
+
+/// Ultra-thin 1.5 pt horizontal amber top-edge reflection shown only on Nightly builds (Option A).
+@MainActor
+final class NightlyTopEdgeView: NSView {
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func makeBackingLayer() -> CALayer {
+        let gradient = CAGradientLayer()
+        gradient.type = .axial
+        gradient.startPoint = PanelChromeMetrics.nightlyEdgeStartPoint
+        gradient.endPoint = PanelChromeMetrics.nightlyEdgeEndPoint
+        gradient.locations = PanelChromeMetrics.nightlyEdgeLocations
+        return gradient
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func updateLayer() {
+        guard let gradient = layer as? CAGradientLayer else { return }
+        gradient.colors = FlashColor.nightlyEdgeColors(for: self)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
 
@@ -273,6 +322,14 @@ final class ActionCapsuleView: NSView {
 final class PanelClipView: NSView {
     let sheenView = PanelSheenView()
     let beamView = PanelBeamView()
+    let nightlyEdgeView = NightlyTopEdgeView()
+    var isNightly = AppReleaseChannel.current.isNightly {
+        didSet {
+            sheenView.isNightly = isNightly
+            nightlyEdgeView.isHidden = !isNightly
+            needsDisplay = true
+        }
+    }
     private var lastLayoutBounds: NSRect = .zero
 
     override var isFlipped: Bool { true }
@@ -280,7 +337,9 @@ final class PanelClipView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        nightlyEdgeView.isHidden = !isNightly
         addSubview(sheenView)
+        addSubview(nightlyEdgeView)
         addSubview(beamView)
     }
 
@@ -289,8 +348,11 @@ final class PanelClipView: NSView {
         nil
     }
 
-    /// Keeps the conic border beam above every content subview.
+    /// Keeps the Nightly top edge and conic border beam above every content subview, with
+    /// `beamView` always last.
     func keepBeamOnTop() {
+        nightlyEdgeView.removeFromSuperview()
+        addSubview(nightlyEdgeView)
         if subviews.last !== beamView {
             beamView.removeFromSuperview()
             addSubview(beamView)
@@ -302,6 +364,10 @@ final class PanelClipView: NSView {
         guard bounds != lastLayoutBounds else { return }
         lastLayoutBounds = bounds
         sheenView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: PanelChromeMetrics.sheenHeight)
+        nightlyEdgeView.frame = NSRect(
+            x: PanelMetrics.cornerRadius, y: 0,
+            width: max(bounds.width - PanelMetrics.cornerRadius * 2, 0),
+            height: PanelChromeMetrics.nightlyEdgeHeight)
         beamView.frame = bounds
     }
 
@@ -311,7 +377,10 @@ final class PanelClipView: NSView {
         layer.masksToBounds = true
         // "composited above the layer's content and sublayers" (CALayer.h), so no subview hides it.
         layer.borderWidth = PanelMetrics.dividerWidth
-        layer.borderColor = FlashColor.cgColor(FlashColor.strokeOverlay, for: self)
+        layer.borderColor =
+            isNightly
+            ? FlashColor.nightlyBorder(for: self)
+            : FlashColor.cgColor(FlashColor.strokeOverlay, for: self)
         // Above the material (this view sits in the effect view) and below the content, which the
         // effect view's own drawing must not be overridden for.
         layer.backgroundColor = FlashColor.materialTint(for: self)

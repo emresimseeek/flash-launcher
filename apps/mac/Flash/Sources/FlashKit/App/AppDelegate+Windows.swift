@@ -142,7 +142,10 @@ extension AppDelegate {
             toggleScreenRecorderHud: { [weak self] in self?.toggleScreenRecorderHud() },
             toggleScreenRecorderCapture: { [weak self] in self?.toggleScreenRecorderCapture() },
             toggleVoiceNoteHud: { [weak self] in self?.toggleVoiceNoteHud() },
-            toggleVoiceNoteDictation: { [weak self] in self?.toggleVoiceNoteDictation() })
+            toggleVoiceNoteDictation: { [weak self] in self?.toggleVoiceNoteDictation() },
+            checkForUpdates: { [weak self] in self?.checkForUpdates() },
+            installUpdate: { [weak self] in self?.installReadyUpdate() },
+            openUpdateNotes: { [weak self] in self?.openUpdateNotes() })
     }
 
     // MARK: windows
@@ -256,9 +259,11 @@ extension AppDelegate {
         }
     }
 
-    public func openWhatsNew() {
+    public func openWhatsNew(overrideNotes: String? = nil) {
         controller?.hide(.action)
-        whatsNew?.markSeen()
+        if overrideNotes == nil {
+            whatsNew?.markSeen()
+        }
         if whatsNewWindow == nil {
             whatsNewWindow = makeWindow(
                 HostedWindowSpec(
@@ -269,12 +274,33 @@ extension AppDelegate {
                 withProbe: false)
         }
         let window = whatsNewWindow
+        let notesText = overrideNotes ?? whatsNew?.notes ?? WhatsNew.placeholder
         window?.show(
-            WhatsNewView(notes: whatsNew?.notes ?? WhatsNew.placeholder) { [weak window] in
+            WhatsNewView(notes: notesText) { [weak window] in
                 window?.close()
             },
             model: nil
         )
+    }
+
+    public func checkForUpdates() {
+        if let updater {
+            updater.checkNow(userInitiated: true)
+        } else {
+            _ = services.performer.open(model.releaseChannel.releasesPageURL)
+        }
+    }
+
+    public func installReadyUpdate() {
+        updater?.installReadyUpdate()
+    }
+
+    public func openUpdateNotes() {
+        if let notes = model.updateState.readyUpdate?.releaseNotes, !notes.isEmpty {
+            openWhatsNew(overrideNotes: notes)
+        } else {
+            openWhatsNew()
+        }
     }
 
     /// The first-use sheet. A snippet save asks once per launch; a paste pick every time.
@@ -490,7 +516,10 @@ extension AppDelegate {
     }
 
     func relaunchCurrentApp() {
-        let bundleURL = Bundle.main.bundleURL
+        relaunchApp(at: Bundle.main.bundleURL)
+    }
+
+    func relaunchApp(at bundleURL: URL) {
         guard !probe.isEnabled, bundleURL.pathExtension == "app" else {
             services.terminate()
             return

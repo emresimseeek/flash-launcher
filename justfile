@@ -786,24 +786,46 @@ mac-app: xcframework
     fi
     version="$(awk '/^\[workspace\.package\]/ { in_pkg = 1; next } /^\[/ { in_pkg = 0 } in_pkg && $1 == "version" { gsub(/"/, "", $3); print $3 }' core/Cargo.toml)"
     [ -n "$version" ] || { echo "mac-app: no [workspace.package] version in core/Cargo.toml" >&2; exit 1; }
-    app="{{mac_app}}"
-    rm -rf "$app"
-    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
     channel="${FLASH_RELEASE_CHANNEL:-stable}"
     case "$channel" in
-        stable | nightly) ;;
+        stable)
+            bundle_id="app.flashlauncher.flash"
+            app_name="Flash"
+            app="{{mac_app}}"
+            icon_dir="$pkg/Bundle/AppIcon.icon"
+            iconset_dir="$pkg/Bundle/AppIcon.iconset"
+            layer_prefix="layer-kor-"
+            search_prefix="SearchMark-"
+            ;;
+        nightly)
+            bundle_id="app.flashlauncher.flash.nightly"
+            app_name="Flash Nightly"
+            app="$(dirname "{{mac_app}}")/Flash Nightly.app"
+            icon_dir="$pkg/Bundle/AppIcon-nightly.icon"
+            iconset_dir="$pkg/Bundle/AppIcon-nightly.iconset"
+            layer_prefix="layer-nightly-"
+            search_prefix="SearchMark-nightly-"
+            ;;
         *) echo "mac-app: FLASH_RELEASE_CHANNEL must be 'stable' or 'nightly' (got '$channel')" >&2; exit 1 ;;
     esac
-    sed -e "s/@VERSION@/$version/g" -e "s/@CHANNEL@/$channel/g" "$pkg/Bundle/Info.plist" >"$app/Contents/Info.plist"
+    commit_sha="${FLASH_BUILD_COMMIT:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo dev)}"
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
+    sed -e "s/@VERSION@/$version/g" \
+        -e "s/@CHANNEL@/$channel/g" \
+        -e "s/@COMMIT@/$commit_sha/g" \
+        -e "s/@BUNDLE_ID@/$bundle_id/g" \
+        -e "s/@APP_NAME@/$app_name/g" \
+        "$pkg/Bundle/Info.plist" >"$app/Contents/Info.plist"
     cp "$bin/Flash" "$app/Contents/MacOS/Flash"
     cp "$cli_bin" "$app/Contents/Helpers/flash"
     cp "$box_bin" "$app/Contents/Helpers/flash-box"
     # macOS 26 and later draw the layered Liquid Glass icon (default, dark, clear, tinted) from
     # Assets.car, named by CFBundleIconName; older readers of the bundle fall back to the .icns of
     # the classic iconset. actool writes its own AppIcon.icns too, so only its Assets.car is kept.
-    icon_out="{{cargo_target}}/mac-app-icon"
-    icon_stamp_file="{{cargo_target}}/mac-app-icon.sha256"
-    icon_stamp="$({ find "$pkg/Bundle/AppIcon.icon" "$pkg/Bundle/AppIcon.iconset" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; printf 'target=%s\n' "$target"; } | shasum -a 256)"
+    icon_out="{{cargo_target}}/mac-app-icon-${channel}"
+    icon_stamp_file="{{cargo_target}}/mac-app-icon-${channel}.sha256"
+    icon_stamp="$({ find "$icon_dir" "$iconset_dir" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; printf 'target=%s channel=%s\n' "$target" "$channel"; } | shasum -a 256)"
     icon_cached=0
     if [ "${FLASH_RELEASE_CHECK:-}" != 1 ] \
         && [ -f "$icon_out/Assets.car" ] \
@@ -815,8 +837,9 @@ mac-app: xcframework
         icon_cached=1
     else
         rm -rf "$icon_out"
-        mkdir -p "$icon_out"
-        xcrun actool "$pkg/Bundle/AppIcon.icon" --compile "$icon_out" --platform macosx \
+        mkdir -p "$icon_out/src"
+        cp -R "$icon_dir" "$icon_out/src/AppIcon.icon"
+        xcrun actool "$icon_out/src/AppIcon.icon" --compile "$icon_out" --platform macosx \
             --minimum-deployment-target "$target" --app-icon AppIcon \
             --output-partial-info-plist "$icon_out/partial.plist" --output-format human-readable-text \
             --warnings --errors --notices >"$icon_out/actool.txt" 2>&1 \
@@ -825,17 +848,19 @@ mac-app: xcframework
         if grep -qE ": (warning|error):|com\.apple\.actool\.(document\.)?(warnings|errors)" "$icon_out/actool.txt" \
             || [ ! -f "$icon_out/Assets.car" ]; then
             cat "$icon_out/actool.txt" >&2
-            echo "mac-app: actool reported a warning or an error for AppIcon.icon" >&2
+            echo "mac-app: actool reported a warning or an error for $(basename "$icon_dir")" >&2
             exit 1
         fi
-        iconutil -c icns "$pkg/Bundle/AppIcon.iconset" -o "$icon_out/AppIcon.icns"
+        iconutil -c icns "$iconset_dir" -o "$icon_out/AppIcon.icns"
         cp "$icon_out/Assets.car" "$app/Contents/Resources/Assets.car"
         cp "$icon_out/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
     fi
     # The footer's mark: the design glyph, drawn as a template image the app tints.
     cp design/icon/svg/flash-glyph.svg "$app/Contents/Resources/FlashMark.svg"
     # The search row's mark in both appearances (rendered by design/icon/build.js).
-    cp "$pkg"/Bundle/SearchMark/SearchMark-*.png "$app/Contents/Resources/"
+    for variant in light.png light@2x.png dark.png dark@2x.png; do
+        cp "$pkg/Bundle/SearchMark/${search_prefix}${variant}" "$app/Contents/Resources/SearchMark-${variant}"
+    done
     plist="$app/Contents/Info.plist"
     plutil -lint "$plist"
     status=0
@@ -847,9 +872,9 @@ mac-app: xcframework
             status=1
         fi
     }
-    expect CFBundleIdentifier app.flashlauncher.flash
-    expect CFBundleName Flash
-    expect CFBundleDisplayName Flash
+    expect CFBundleIdentifier "$bundle_id"
+    expect CFBundleName "$app_name"
+    expect CFBundleDisplayName "$app_name"
     expect CFBundleExecutable Flash
     expect LSUIElement true
     expect LSMinimumSystemVersion 26.0
@@ -858,6 +883,7 @@ mac-app: xcframework
     expect CFBundleShortVersionString "$version"
     expect CFBundleVersion "$version"
     expect FlashReleaseChannel "$channel"
+    expect FlashBuildCommit "$commit_sha"
     # Usage descriptions required for Apple events (system commands), Contacts, Reminders, and opt-in Local Network plugins.
     for key in NSAppleEventsUsageDescription NSContactsUsageDescription NSRemindersFullAccessUsageDescription NSLocalNetworkUsageDescription; do
         [ -n "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null || true)" ] || { echo "mac-app: $key is missing or empty" >&2; status=1; }
@@ -886,7 +912,7 @@ mac-app: xcframework
             /^  \}/ { if (type == "IconGroup" && (app == "NSAppearanceNameAqua" || app == "NSAppearanceNameDarkAqua")) print app ":" layers }
         ' | sort
     }
-    want_layers="$(printf '%s\n' "NSAppearanceNameAqua: layer-kor-light-background layer-kor-light-rows" "NSAppearanceNameDarkAqua: layer-kor-background layer-kor-rows")"
+    want_layers="$(printf '%s\n' "NSAppearanceNameAqua: ${layer_prefix}light-background ${layer_prefix}light-rows" "NSAppearanceNameDarkAqua: ${layer_prefix}background ${layer_prefix}rows")"
     if [ "$(icon_layers "$app/Contents/Resources/Assets.car")" != "$want_layers" ]; then
         echo "mac-app: Assets.car does not give each appearance its own layers: $(icon_layers "$app/Contents/Resources/Assets.car" | tr '\n' ';')" >&2
         status=1
@@ -895,8 +921,8 @@ mac-app: xcframework
     if [ "$icon_cached" = 0 ]; then
         swap="$icon_out/swapped"
         mkdir -p "$swap/out"
-        cp -R "$pkg/Bundle/AppIcon.icon" "$swap/"
-        sed -i '' -e 's/"layer-kor-light-/"swap-/g' -e 's/"layer-kor-/"layer-kor-light-/g' -e 's/"swap-/"layer-kor-/g' "$swap/AppIcon.icon/icon.json"
+        cp -R "$icon_dir" "$swap/AppIcon.icon"
+        sed -i '' -e "s/\"${layer_prefix}light-/\"swap-/g" -e "s/\"${layer_prefix}/\"${layer_prefix}light-/g" -e "s/\"swap-/\"${layer_prefix}/g" "$swap/AppIcon.icon/icon.json"
         xcrun actool "$swap/AppIcon.icon" --compile "$swap/out" --platform macosx --minimum-deployment-target "$target" \
             --app-icon AppIcon --output-partial-info-plist "$swap/out/partial.plist" >/dev/null 2>&1 || true
         swapped="$(icon_layers "$swap/out/Assets.car")"
@@ -910,9 +936,9 @@ mac-app: xcframework
     fi
     [ -s "$app/Contents/Helpers/flash" ] || { echo "mac-app: Contents/Helpers/flash is missing or empty" >&2; status=1; }
     [ -s "$app/Contents/Helpers/flash-box" ] || { echo "mac-app: Contents/Helpers/flash-box is missing or empty" >&2; status=1; }
-    [ "$(basename "$app")" = Flash.app ] || { echo "mac-app: the bundle is not named Flash.app" >&2; status=1; }
+    [ "$(basename "$app")" = "${app_name}.app" ] || { echo "mac-app: the bundle is not named ${app_name}.app" >&2; status=1; }
     [ "$status" -eq 0 ] || exit 1
-    echo "mac-app: plist ok (app.flashlauncher.flash, Flash, LSUIElement, 26.0, AppIcon.icns + Assets.car AppIcon light and dark, each with its own layers, version $version)"
+    echo "mac-app: plist ok ($bundle_id, $app_name, LSUIElement, 26.0, AppIcon.icns + Assets.car AppIcon light and dark, each with its own layers, version $version, channel $channel)"
     # The bundle's release notes for this version: its CHANGELOG.md section, else one line.
     notes="$app/Contents/Resources/WhatsNew.md"
     if [ -f CHANGELOG.md ] && grep -q "^## $version " CHANGELOG.md; then
@@ -989,13 +1015,14 @@ _mac-sign app:
     if [ "${FLASH_SIGN_TIMESTAMP:-0}" = "1" ]; then
         ts_flag="--timestamp"
     fi
-    codesign --force "$ts_flag" --sign "$identity" --options runtime --entitlements "$pkg/Bundle/FlashBox.entitlements" -i app.flashlauncher.flash.box "$app/Contents/Helpers/flash-box" >/dev/null 2>&1 || { echo "mac-app: codesign failed for flash-box helper" >&2; exit 1; }
+    bundle_id="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Contents/Info.plist")"
+    codesign --force "$ts_flag" --sign "$identity" --options runtime --entitlements "$pkg/Bundle/FlashBox.entitlements" -i "${bundle_id}.box" "$app/Contents/Helpers/flash-box" >/dev/null 2>&1 || { echo "mac-app: codesign failed for flash-box helper" >&2; exit 1; }
     codesign --verify --strict "$app/Contents/Helpers/flash-box"
     check_runtime "$app/Contents/Helpers/flash-box" || { echo "mac-app: flash-box helper is missing the hardened runtime flag" >&2; exit 1; }
     box_ent="$(codesign -d --entitlements - --xml "$app/Contents/Helpers/flash-box" 2>/dev/null || true)"
     grep -q "com.apple.security.app-sandbox" <<<"$box_ent" || { echo "mac-app: flash-box missing app-sandbox entitlement" >&2; exit 1; }
     grep -q "com.apple.security.cs.allow-jit" <<<"$box_ent" || { echo "mac-app: flash-box missing allow-jit entitlement" >&2; exit 1; }
-    codesign --force "$ts_flag" --sign "$identity" --options runtime -i app.flashlauncher.flash.cli "$app/Contents/Helpers/flash" >/dev/null 2>&1 || { echo "mac-app: codesign failed for flash helper" >&2; exit 1; }
+    codesign --force "$ts_flag" --sign "$identity" --options runtime -i "${bundle_id}.cli" "$app/Contents/Helpers/flash" >/dev/null 2>&1 || { echo "mac-app: codesign failed for flash helper" >&2; exit 1; }
     codesign --verify --strict "$app/Contents/Helpers/flash"
     check_runtime "$app/Contents/Helpers/flash" || { echo "mac-app: flash helper is missing the hardened runtime flag" >&2; exit 1; }
     # The hardened runtime protects the process that holds the user's grants and clipboard history
@@ -1007,10 +1034,10 @@ _mac-sign app:
     check_runtime "$app" || { echo "mac-app: the signature is missing the hardened runtime flag" >&2; exit 1; }
     check_entitlements "$app" "$ent" || { echo "mac-app: the signed entitlements do not match Flash.entitlements" >&2; exit 1; }
     app_dv="$(codesign -dv "$app" 2>&1 || true)"
-    grep -qxF 'Identifier=app.flashlauncher.flash' <<<"$app_dv" || { echo "mac-app: the code signature identifier is not app.flashlauncher.flash" >&2; exit 1; }
+    grep -qxF "Identifier=${bundle_id}" <<<"$app_dv" || { echo "mac-app: the code signature identifier is not ${bundle_id}" >&2; exit 1; }
     if [ "$is_adhoc" = 0 ]; then
         requirement="$(codesign -d -r- "$app" 2>/dev/null || true)"
-        grep -qF 'identifier "app.flashlauncher.flash"' <<<"$requirement" || { echo "mac-app: the designated requirement does not name app.flashlauncher.flash" >&2; exit 1; }
+        grep -qF "identifier \"${bundle_id}\"" <<<"$requirement" || { echo "mac-app: the designated requirement does not name ${bundle_id}" >&2; exit 1; }
         grep -qF 'anchor apple generic' <<<"$requirement" || { echo "mac-app: the designated requirement is not anchored to Apple" >&2; exit 1; }
         team="$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
         { [ -n "$team" ] && [ "$team" != "not set" ]; } || { echo "mac-app: the signature has no team identifier" >&2; exit 1; }
@@ -1049,17 +1076,24 @@ mac-dmg:
     set -euo pipefail
     export FLASH_SIGN_TIMESTAMP=1
     just mac-app
-    app="{{mac_app}}"
+    channel="${FLASH_RELEASE_CHANNEL:-stable}"
+    if [ "$channel" = "nightly" ]; then
+        app_name="Flash Nightly"
+        app="$(dirname "{{mac_app}}")/Flash Nightly.app"
+    else
+        app_name="Flash"
+        app="{{mac_app}}"
+    fi
     version="${FLASH_RELEASE_TAG:-v$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")}"
     out_dir="{{cargo_target}}/dist"
     stage="$(mktemp -d "${TMPDIR:-/tmp}/flash-dmg.XXXXXX")"
     trap 'rm -rf "$stage"' EXIT
     mkdir -p "$out_dir"
-    cp -R "$app" "$stage/Flash.app"
+    cp -R "$app" "$stage/${app_name}.app"
     ln -s /Applications "$stage/Applications"
     dmg="$out_dir/Flash-${version}-macos-arm64.dmg"
     rm -f "$dmg"
-    hdiutil create -volname "Flash" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
+    hdiutil create -volname "$app_name" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
     identity="${FLASH_SIGN_IDENTITY:-}"
     if [ -n "$identity" ] && [ "$identity" != "-" ]; then
         codesign --force --timestamp --sign "$identity" "$dmg" >/dev/null 2>&1 || { echo "mac-dmg: codesign failed for DMG" >&2; exit 1; }

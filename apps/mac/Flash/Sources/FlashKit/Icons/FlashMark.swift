@@ -24,12 +24,32 @@ public enum FlashMark {
     }
 
     /// The template mark sized cleanly for the macOS menu bar status item (`16 x 16`).
+    /// When `nightly` is true, composites a small warm amber badge dot on the bottom-right corner
+    /// so Nightly stands apart from Stable in the menu bar.
     @MainActor
-    public static func menuBarImage(in bundle: Bundle = .main) -> NSImage? {
+    public static func menuBarImage(
+        in bundle: Bundle = .main,
+        nightly: Bool = AppReleaseChannel.current.isNightly
+    ) -> NSImage? {
         guard let img = image(in: bundle)?.copy() as? NSImage else { return nil }
-        img.size = NSSize(width: PanelChromeMetrics.menuBarGlyphSize, height: PanelChromeMetrics.menuBarGlyphSize)
-        img.isTemplate = true
-        return img
+        let side = PanelChromeMetrics.menuBarGlyphSize
+        img.size = NSSize(width: side, height: side)
+        guard nightly else {
+            img.isTemplate = true
+            return img
+        }
+        let badged = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            FlashColor.textPrimary.set()
+            img.draw(in: rect)
+            let dot = PanelChromeMetrics.menuBarBadgeDotSize
+            let inset = PanelChromeMetrics.menuBarBadgeInset
+            let dotRect = NSRect(x: rect.maxX - dot - inset, y: inset, width: dot, height: dot)
+            FlashColor.nightlyMenuBarDot.setFill()
+            NSBezierPath(ovalIn: dotRect).fill()
+            return true
+        }
+        badged.isTemplate = false
+        return badged
     }
 }
 

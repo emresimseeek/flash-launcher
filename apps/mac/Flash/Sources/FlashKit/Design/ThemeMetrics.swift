@@ -316,6 +316,16 @@ public enum PanelChromeMetrics {
     public static let actionsFilterIconGap: CGFloat = 8
     public static let actionsRowRadius = CGFloat(FlashTokens.Radius.control)
     public static let dividerWidth = CGFloat(FlashTokens.Launcher.dividerWidth)
+    public static let nightlyEdgeHeight: CGFloat = 1.5
+    public static let nightlyEdgeStartPoint = CGPoint(x: 0.0, y: 0.5)
+    public static let nightlyEdgeEndPoint = CGPoint(x: 1.0, y: 0.5)
+    public static let nightlyEdgeLocations: [NSNumber] = [0.0, 0.16, 0.5, 0.84, 1.0]
+    public static let nightlyPillHeight: CGFloat = 20
+    public static let nightlyPillPadH: CGFloat = 8
+    public static let nightlyDotSize: CGFloat = 6
+    public static let nightlyPillGap: CGFloat = 5
+    public static let menuBarBadgeDotSize: CGFloat = 4.5
+    public static let menuBarBadgeInset: CGFloat = 0.5
 }
 
 /// Token-backed metrics for the Clipboard History split-pane list and live preview card.

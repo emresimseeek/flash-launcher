@@ -1,0 +1,37 @@
+{
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name-specializations" : [
+            {
+              "value" : "layer-nightly-light-rows.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "layer-nightly-rows.svg"
+            }
+          ],
+          "name" : "rows"
+        },
+        {
+          "image-name-specializations" : [
+            {
+              "value" : "layer-nightly-light-background.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "layer-nightly-background.svg"
+            }
+          ],
+          "name" : "background"
+        }
+      ]
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
