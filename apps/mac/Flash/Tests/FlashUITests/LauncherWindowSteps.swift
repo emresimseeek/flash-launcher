@@ -12,10 +12,10 @@ private func relaunchForWindowStep(
     guard kill(old.pid, 0) != 0 else { throw UIFailure("previous Flash \(old.pid) did not exit") }
     let launched = try AppUnderTest.start(
         data: state.scratch.path("\(name)-data"),
-        config: config,
+        config: config + "\n" + filesConfig(state.mainTree),
         cache: state.scratch.path("\(name)-cache"),
         timing: state.scratch.path("\(name)-timing.log"),
-        extra: suiteArguments
+        extra: suiteArguments + mainFilesArguments
     )
     state.relaunched.withLock { $0 = launched }
     return launched

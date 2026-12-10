@@ -71,7 +71,20 @@ func itemLinkShowsARow(_ state: RunState) throws -> String {
 /// Real-app step: opens `flash://search?text=budget&scope=files`, checks that the field holds
 /// "budget" with no row selected, Enter does nothing, and Down Arrow selects the first result row.
 func searchLinkOpensTheFilesScope(_ state: RunState) throws -> String {
-    let flash = state.current
+    var flash = state.current
+    if flash.ready["files"] != "on" || flash.ready["files_roots"] != "1" {
+        AppUnderTest.terminate(flash.pid)
+        guard kill(flash.pid, 0) != 0 else { throw UIFailure("previous Flash did not exit before search link step") }
+        let relaunched = try AppUnderTest.start(
+            data: state.scratch.path("search-link-data"),
+            config: baseConfig(home: filesConfig(state.mainTree)),
+            cache: state.scratch.path("search-link-cache"),
+            timing: state.scratch.path("timing-search-link.log"),
+            extra: suiteArguments + mainFilesArguments
+        )
+        state.relaunched.withLock { $0 = relaunched }
+        flash = relaunched
+    }
     guard waitForReadyIndex(flash, entries: state.mainTree.indexed) else {
         throw UIFailure("file index did not become ready for search link step")
     }
