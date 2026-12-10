@@ -29,10 +29,10 @@ private enum UXLimits {
     static let digitRows = 9
 }
 
-/// The launcher's two heights, from the design tokens.
+/// The launcher's two heights: slim search bar and responsive expanded base height.
 private enum PanelHeights {
     static var search: CGFloat { SizeTokens.searchHeight }
-    static var full: CGFloat { SizeTokens.launcherHeight }
+    static var full: CGFloat { SizeTokens.expectedBaseSize.height }
 }
 
 /// Reads the launcher's bounds every 25 ms on its own thread, so a resize shorter than the steps'
@@ -335,13 +335,14 @@ private func actionsAndHide(_ flash: LaunchedFlash, _ sampler: BoundsSampler, lo
     sampler.mark("after")
 }
 
-/// One look's expanded run: the sequence, then its two checks; the report line.
+/// One look's expanded run: base launcher flows keep one exact frame with zero resizes, while
+/// Clipboard Studio expands to the studio preset and returns to the base frame on Esc.
 private func expandedRun(_ flash: LaunchedFlash, look: String, original: String) throws -> String {
     try setUI(flash, appearance: look, mode: "expanded", original: original)
     let resizesBefore = flash.timing.lines(prefix: "resize ").count
     let sampler = BoundsSampler(flash)
     do {
-        for part in [showAndType, retype, fewZeroAndScroll, clipboardScope, fallbackToFiles, actionsAndHide] {
+        for part in [showAndType, retype, fewZeroAndScroll, fallbackToFiles, actionsAndHide] {
             try part(flash, sampler, look)
         }
     } catch {
@@ -359,6 +360,17 @@ private func expandedRun(_ flash: LaunchedFlash, look: String, original: String)
     guard Set(found.map { "\($0)" }).count == 1, let rect = found.first, rect.height == PanelHeights.full else {
         throw UIFailure("more than one frame: \(rects.map { "\($0.0) first at \($0.1)" }) \(line)")
     }
+    // Verify Clipboard Studio expands cleanly and restores the base frame on Esc.
+    let studioSampler = BoundsSampler(flash)
+    do {
+        _ = try showPanel(flash)
+        try clipboardScope(flash, studioSampler, look: look)
+        try escape(flash, until: { AXReader.panel(pid: flash.pid) == nil }, "Esc did not hide after clipboard")
+    } catch {
+        _ = studioSampler.stop()
+        throw error
+    }
+    _ = studioSampler.stop()
     return line
 }
 

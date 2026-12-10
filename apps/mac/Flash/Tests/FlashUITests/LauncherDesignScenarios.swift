@@ -141,9 +141,10 @@ func placeholder(_ element: AXUIElement) -> String? {
 /// The launcher window's bounds as the window server has them (global, top-left origin). The
 /// panel's AX frame can be taller than its window, so the geometry is measured against the window itself.
 func launcherBounds(_ flash: LaunchedFlash) -> CGRect? {
-    let targetWidth = SizeTokens.launcherWidth
+    let minWidth = SizeTokens.expectedBaseSize.width - DesignCheckBounds.windowWidthTolerance
+    let maxWidth = SizeTokens.expectedStudioSize.width + DesignCheckBounds.windowWidthTolerance
     let wide = WindowList.flashWindows(pid: flash.pid).map(\.bounds).filter {
-        abs($0.width - targetWidth) < DesignCheckBounds.windowWidthTolerance
+        $0.width >= minWidth && $0.width <= maxWidth
     }
     return wide.count == 1 ? wide[0] : nil
 }
@@ -259,6 +260,8 @@ private func checkClipboardTab(_ flash: LaunchedFlash, panel: CGRect) throws {
     guard
         AXReader.wait({
             (try? element("flash.search.hint", flash)) != nil && AXReader.queryValue(pid: flash.pid) == ""
+                && launcherBounds(flash).map { abs($0.width - panel.width) < DesignCheckBounds.windowWidthTolerance }
+                    == true
         })
     else { throw UIFailure("Esc did not go back to the root scope") }
 }
@@ -385,6 +388,10 @@ private func checkDangerColour(_ flash: LaunchedFlash, panel: CGRect, theme: The
     try postToFlashField(flash, "Esc") { KeyPoster.escape() }
     _ = AXReader.wait({ AXReader.queryIsFocused(pid: flash.pid) })
     try postToQuery(flash, "Esc") { KeyPoster.escape() }
-    _ = AXReader.wait({ (try? element("flash.search.hint", flash)) != nil })
+    _ = AXReader.wait({
+        (try? element("flash.search.hint", flash)) != nil
+            && launcherBounds(flash).map { abs($0.width - panel.width) < DesignCheckBounds.windowWidthTolerance }
+                == true
+    })
     return distance(ink, dangerColor)
 }
