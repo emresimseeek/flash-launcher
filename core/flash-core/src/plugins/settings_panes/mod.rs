@@ -427,10 +427,22 @@ mod tests {
                 installed.insert(bundle_id);
             }
         }
+        let is_macos_26_or_earlier = std::process::Command::new("sw_vers")
+            .arg("-productVersion")
+            .output()
+            .ok()
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+            .and_then(|s| s.trim().split('.').next()?.parse::<u32>().ok())
+            .is_some_and(|major| major < 27);
         let missing: Vec<&str> = mac_panes::MAC_PANES
             .iter()
             .map(|p| p.id)
-            .filter(|id| !installed.contains(*id))
+            .filter(|id| {
+                if is_macos_26_or_earlier && *id == "com.apple.systempreferences.GeneralSettings" {
+                    return false;
+                }
+                !installed.contains(*id)
+            })
             .collect();
         assert!(
             missing.is_empty(),

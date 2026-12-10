@@ -876,6 +876,7 @@ impl Writer {
     #[cfg(test)]
     fn after_commit(&self) {
         self.stats.commits.fetch_add(1, Ordering::SeqCst);
+        self.stats.hold_until_the_cap(&self.stop);
         let delay = self.stats.delay_ms.load(Ordering::SeqCst);
         if delay > 0 {
             thread::sleep(Duration::from_millis(delay));

@@ -276,6 +276,11 @@ pub(crate) struct WriterStats {
     pub(crate) commit_sends: AtomicUsize,
     pub(crate) dropped: AtomicUsize,
     pub(crate) delay_ms: AtomicU64,
+    // Holds the next commit until the stop cap has run out, however late the stop comes, so a
+    // test can queue work that is surely past the cap.
+    pub(crate) should_hold_past_stop_cap: AtomicBool,
+    // Tells the test that whatever it queues from now on waits behind the held commit.
+    pub(crate) is_holding: AtomicBool,
     // Replaces the 2 s busy_timeout when non-zero, so a Busy test fails fast.
     pub(crate) busy_timeout_ms: AtomicU64,
     // What the writer did, in order, for the durability-order tests.
@@ -286,5 +291,30 @@ pub(crate) struct WriterStats {
 impl WriterStats {
     pub(crate) fn note(&self, event: &'static str) {
         crate::sync::lock(&self.events).push(event);
+    }
+
+    /// Blocks while `should_hold_past_stop_cap` is set and the cap counted from the stop has not run
+    /// out. Panics the writer thread past `HOLD_LIMIT`.
+    pub(crate) fn hold_until_the_cap(&self, stop: &StopSignal) {
+        // Polled: shutdown raises the stop from its own thread and wakes nothing.
+        const POLL: Duration = Duration::from_millis(1);
+        // A test reaches shutdown within a second or two and the cap is 2 s; a stop that never
+        // comes fails here instead of hanging until the test runner's own kill.
+        const HOLD_LIMIT: Duration = Duration::from_secs(10);
+        if !self.should_hold_past_stop_cap.load(Ordering::SeqCst) {
+            return;
+        }
+        self.is_holding.store(true, Ordering::SeqCst);
+        let started = Instant::now();
+        while stop
+            .deadline()
+            .is_none_or(|deadline| Instant::now() < deadline)
+        {
+            assert!(
+                started.elapsed() < HOLD_LIMIT,
+                "the held commit saw no stop within {HOLD_LIMIT:?}"
+            );
+            std::thread::sleep(POLL);
+        }
     }
 }

@@ -467,15 +467,18 @@ impl ExternalPlugins {
             .filter(|e| !e.is_scripts && !e.id.is_empty())
             .map(|e| (e.id.clone(), e.folder.clone()))
             .collect();
-        let mut changed_ids = Vec::new();
-        {
-            let last = lock(&self.last_effective_settings);
-            for (id, folder) in &entries {
-                let Some(Ok(manifest)) = manifests.get(&folder_key(folder)) else {
-                    continue;
+        // Evaluated before `last_effective_settings` is taken: `sync_host` holds `secrets` while it
+        // records into that map, so reading secrets under it would invert the order and deadlock
+        // against a running load.
+        let evaluated: Vec<_> = entries
+            .into_iter()
+            .filter_map(|(id, folder)| {
+                let key = folder_key(&folder);
+                let Some(Ok(manifest)) = manifests.get(&key) else {
+                    return None;
                 };
-                let stored = snap.plugin_settings().get(id);
-                let secrets = lock(&self.secrets).view(id);
+                let stored = snap.plugin_settings().get(&id);
+                let secrets = lock(&self.secrets).view(&id);
                 let eval = evaluate_plugin_settings(
                     manifest,
                     stored,
@@ -483,14 +486,25 @@ impl ExternalPlugins {
                     self.secrets_enabled(),
                 );
                 let needs_setup = eval.first_missing_title.is_some();
-                let unchanged = last.get(id).is_some_and(|(prev_map, prev_setup)| {
-                    prev_map == eval.effective.map.as_ref() && *prev_setup == needs_setup
-                });
-                if !unchanged {
-                    changed_ids.push(id.clone());
-                }
-            }
-        }
+                Some((id, key, eval.effective.map, needs_setup))
+            })
+            .collect();
+        // A plugin removed since the evaluation has already dropped its record; a missing record
+        // would otherwise read as changed and send the removed plugin its settings.
+        let current = self.read.load();
+        let changed_ids: Vec<String> = {
+            let last = lock(&self.last_effective_settings);
+            evaluated
+                .into_iter()
+                .filter(|(_, key, _, _)| matches!(current.get(key), Some(Ok(_))))
+                .filter(|(id, _, map, needs_setup)| {
+                    !last.get(id).is_some_and(|(prev_map, prev_setup)| {
+                        prev_map == map.as_ref() && prev_setup == needs_setup
+                    })
+                })
+                .map(|(id, _, _, _)| id)
+                .collect()
+        };
         for id in changed_ids {
             self.apply_plugin_settings_for(&id, false);
         }

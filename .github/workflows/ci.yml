@@ -41,4 +41,4 @@ jobs:
       - run: cargo xtask docrefs
       - run: cargo xtask tokens --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - run: cargo nextest run --locked --all-features -E 'not group(=heavy) & not group(=node)'
+      - run: cargo nextest run --locked --all-features --no-fail-fast -E 'not group(=heavy) & not group(=node)'

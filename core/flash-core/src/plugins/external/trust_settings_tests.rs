@@ -5,7 +5,10 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Barrier};
+use std::thread;
+use std::time::Duration;
 
 use flash_plugin_host::{ChainGitDiscovery, RunStop};
 use flash_plugin_protocol::manifest::{Manifest, Permissions, Runtime, Setting, SettingKind};
@@ -22,7 +25,7 @@ use crate::error::ErrorKind;
 use crate::plugins::external::approval::{
     APPROVAL_FORMAT, ApprovalRecord, read_approval, write_approval,
 };
-use crate::plugins::external::config::PluginsConfig;
+use crate::plugins::external::config::{PluginsConfig, folder_key};
 use crate::plugins::external::git::{
     GitFetchConfig, GitFetchOutcome, clone_argv, fetch_repository, is_flash_git_folder,
     is_valid_commit, ls_remote_argv, resolve_git, rev_parse_argv, swap_git_folder,
@@ -841,6 +844,94 @@ fn plugin_settings_reloaded_only_notifies_changed_plugins() {
             .any(|c| *c == Call::SettingsChanged("me/beta".to_owned())),
         "unchanged plugin me/beta must not receive SettingsChanged: {calls:?}"
     );
+}
+
+#[test]
+fn a_settings_reload_never_deadlocks_against_a_running_load() {
+    // Enough rounds for the two lock windows to overlap many times on any machine.
+    const ROUNDS: usize = 20_000;
+    // Far beyond the rounds' own cost (well under a second); only a deadlock reaches it.
+    const DEADLOCK_WAIT: Duration = Duration::from_secs(30);
+    let f = fixture("settings-reload-vs-load");
+    for (folder, id, keyword) in [
+        ("local-alpha", "me/alpha", "al"),
+        ("local-beta", "me/beta", "be"),
+    ] {
+        let dir = f.data.path().join("plugins").join(folder);
+        write(
+            &dir.join("plugin.json"),
+            &format!(
+                r#"{{"id":"{id}","name":"{folder}","version":"1.0.0","api":"1.0","keyword":"{keyword}","runtime":"node","main":"main.mjs","settings":[{{"key":"label","type":"text","title":"Label","default":"x"}}]}}"#
+            ),
+        );
+        write(
+            &dir.join("main.mjs"),
+            "export default { query() { return []; } };\n",
+        );
+        f.core.plugin_install(path_str(&dir)).unwrap();
+    }
+    let ext = Arc::clone(f.core.test_external().unwrap());
+    // Both lock paths only run for listed plugins with a readable manifest; without them the
+    // rounds would take no lock and pass on the old order too.
+    let view = ext.view();
+    let listed: Vec<(String, String)> = view
+        .entries()
+        .iter()
+        .map(|e| (e.id.clone(), e.folder.clone()))
+        .collect();
+    let manifests = ext.read.load();
+    for id in ["me/alpha", "me/beta"] {
+        let (_, folder) = listed
+            .iter()
+            .find(|(listed_id, _)| listed_id == id)
+            .unwrap_or_else(|| panic!("{id} is not listed: {listed:?}"));
+        assert!(
+            matches!(manifests.get(&folder_key(folder)), Some(Ok(_))),
+            "{id} has no readable manifest"
+        );
+    }
+    let start = Arc::new(Barrier::new(2));
+    let (done_tx, done_rx) = mpsc::channel();
+    // The loader's side: `sync_host` records the effective settings while it holds the secrets.
+    let loads = {
+        let (ext, start, done_tx) = (Arc::clone(&ext), Arc::clone(&start), done_tx.clone());
+        thread::spawn(move || {
+            start.wait();
+            for _ in 0..ROUNDS {
+                let mut set = ext.set_state();
+                ext.sync_host(&mut set);
+            }
+            let _ = done_tx.send(());
+        })
+    };
+    // The watcher's side: a hand edit of `[plugin_settings]` compares against those records.
+    let reloads = {
+        let (ext, start) = (Arc::clone(&ext), Arc::clone(&start));
+        thread::spawn(move || {
+            start.wait();
+            for _ in 0..ROUNDS {
+                ext.plugin_settings_reloaded();
+            }
+            let _ = done_tx.send(());
+        })
+    };
+    for _ in 0..2 {
+        match done_rx.recv_timeout(DEADLOCK_WAIT) {
+            Ok(()) => {}
+            Err(RecvTimeoutError::Timeout) => {
+                // The stuck threads hold the core's locks, so its shutdown would hang too.
+                std::mem::forget(f);
+                panic!("a settings reload and a plugin load deadlocked");
+            }
+            // Both senders are gone without a send: a thread panicked; joining passes it on.
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    for side in [loads, reloads] {
+        if let Err(panic) = side.join() {
+            std::panic::resume_unwind(panic);
+        }
+    }
 }
 
 #[test]
