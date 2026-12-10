@@ -1,4 +1,6 @@
+using Flash.App.PinOverlay;
 using Flash.App.Platform;
+using Flash.Kit.Actions;
 using Flash.Kit.Clipboard;
 using Flash.Kit.Settings;
 using Flash.Kit.Support;
@@ -99,5 +101,19 @@ public partial class App
     {
         _capture?.Dispose();
         _capture = null;
+    }
+
+    // The clipboard inspector reads a clip off the UI thread (each core call takes its own lease), names its source
+    // from the catalog on the UI thread, and pins an image the way the actions panel's Pin to Screen does.
+    private ClipInspectorSource ClipInspector(Flash.Core.Core core) => new(
+        core.Clip,
+        source => ClipPreviews.SourceName(source, _catalog?.Entries),
+        PinImageFile);
+
+    private void PinImageFile(string path)
+    {
+        ((IActionHost)this).HideForAction();
+        _pinOverlay ??= new PinOverlayController(Appearance, CopyImageFile);
+        _ = _pinOverlay.PinImageFile(path);
     }
 }

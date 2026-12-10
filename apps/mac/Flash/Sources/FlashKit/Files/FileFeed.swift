@@ -92,8 +92,8 @@ final class FeedQueueState: @unchecked Sendable {
         let started = now()
         guard
             let (core, current, protected) = lock.withLock({ () -> (CoreClient, FeedRules, [String])? in
-                guard let core else { return nil }
-                return (core, rules, protected)
+                guard let core = self.core else { return nil }
+                return (core, self.rules, self.protected)
             })
         else { return }
         var rules = current

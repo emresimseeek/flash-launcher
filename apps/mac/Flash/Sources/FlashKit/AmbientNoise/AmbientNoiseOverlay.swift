@@ -594,11 +594,15 @@ public final class LiveAmbientNoiseDriver: AmbientNoiseDriver {
         let node = Self.makeSourceNode(format: format, gainBridge: gainBridge)
         newEngine.attach(node)
         do {
-            if #available(macOS 27.0, *) {
-                try newEngine.connectNode(node, to: newEngine.mainMixerNode, format: format)
-            } else {
+            #if compiler(>=6.4)
+                if #available(macOS 27.0, *) {
+                    try newEngine.connectNode(node, to: newEngine.mainMixerNode, format: format)
+                } else {
+                    newEngine.connect(node, to: newEngine.mainMixerNode, format: format)
+                }
+            #else
                 newEngine.connect(node, to: newEngine.mainMixerNode, format: format)
-            }
+            #endif
             newEngine.mainMixerNode.outputVolume = AmbientNoiseMetrics.clipBound
             // Watched before start(): a device change right after start() returns stops the engine and posts its
             // only notification, which a later registration would miss, leaving a silent "playing" panel.

@@ -15,6 +15,10 @@ public interface ICoreClient
     /// <summary>Queues a search; the block arrives later as an event.</summary>
     ulong Search(string text, SearchScope scope = SearchScope.Root);
 
+    /// <summary>Queues a built-in scope's search narrowed to clip kinds (the clipboard scope) or a category tag (the
+    /// emoji scope); a core that cannot narrow searches the whole scope.</summary>
+    ulong Search(string text, SearchScope scope, ClipKinds clipKinds, string tag) => Search(text, scope);
+
     /// <summary>The action for one row of a delivered block, for the pick asked.</summary>
     FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary);
 
@@ -304,6 +308,10 @@ public sealed class CoreClient(Core.Core core) : ICoreClient
 
     /// <inheritdoc />
     public ulong Search(string text, SearchScope scope = SearchScope.Root) => core.Search(text, scope);
+
+    /// <inheritdoc />
+    public ulong Search(string text, SearchScope scope, ClipKinds clipKinds, string tag) =>
+        core.Search(text, scope, clipKinds: clipKinds, tag: tag);
 
     /// <inheritdoc />
     public FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary) => core.Activate(queryNo, blockNo, row, pick);

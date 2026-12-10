@@ -68,6 +68,11 @@ public abstract record PanelContent
 /// <summary>Where the panel goes, as a pure function: it never calls Windows.</summary>
 public static class PanelFrame
 {
+    /// <summary>Everything a panel of rows draws above and below its list: the search row, the two dividers,
+    /// the list's top padding and header, its bottom padding, and the footer.</summary>
+    public const double ListChrome = L.SearchHeight + L.DividerWidth + L.ListTopPadding + L.SectionHeaderHeight
+        + LauncherLayout.ListBottomPadding + L.DividerWidth + L.FooterHeight;
+
     /// <summary>The panel height in epx for <paramref name="content"/>.</summary>
     public static double Height(PanelContent content) => content switch
     {
@@ -161,9 +166,7 @@ public static class PanelFrame
     /// <summary>Full visible list rows for a responsive panel height in logical DIPs.</summary>
     public static int VisibleRows(double panelHeightDip)
     {
-        var chrome = L.SearchHeight + L.DividerWidth + L.ListTopPadding + L.SectionHeaderHeight
-            + LauncherLayout.ListBottomPadding + L.DividerWidth + L.FooterHeight;
-        var available = Math.Max(panelHeightDip - chrome, L.RowHeight);
+        var available = Math.Max(panelHeightDip - ListChrome, L.RowHeight);
         return Math.Max(1, (int)Math.Floor(available / L.RowHeight));
     }
 

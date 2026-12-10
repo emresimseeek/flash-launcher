@@ -62,6 +62,15 @@ internal sealed class FakeCore : ICoreClient
         return ++_queryNo;
     }
 
+    /// <summary>The clip kinds and category tag each narrowed search carried, in order.</summary>
+    public List<(ClipKinds Kinds, string Tag)> Filters { get; } = [];
+
+    public ulong Search(string text, SearchScope scope, ClipKinds clipKinds, string tag)
+    {
+        Filters.Add((clipKinds, tag));
+        return Search(text, scope);
+    }
+
     public (BlockLayoutInfo Info, IReadOnlyList<LayoutRecord> Records) BlockLayout(ulong queryNo, ulong blockNo) => Layout;
 
     public FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary)

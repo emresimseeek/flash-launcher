@@ -163,6 +163,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             }
         });
         _window.ScopeEmptyLine = ScopeEmptyLine;
+        _window.ClipSource = _core is { } clipCore ? ClipInspector(clipCore) : null;
         StartNowPlaying();
         StartActionsPanel();
         StartWhatsNew();

@@ -1,0 +1,218 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Its own copy of the tokens: a merged dictionary resolves its static references inside itself. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///Design/FlashTokens.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <!-- The launcher's built-in surfaces: the emoji grid, the calculator hero and the clipboard inspector. Every
+         brush is a theme resource in a style, so a theme or contrast switch repaints them live; a state change
+         only swaps the style a part uses. -->
+
+    <Style x:Key="SurfaceDividerStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashStrokeDividerBrush}" />
+        <Setter Property="Height" Value="{StaticResource FlashLauncherDividerWidth}" />
+    </Style>
+
+    <!-- Emoji grid: the category pills. A pill is a grid so its automation id reaches UI Automation; an
+         inactive one is clear, and its hit layer takes the pointer. -->
+    <Style x:Key="EmojiPillStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{x:Null}" />
+        <Setter Property="BorderBrush" Value="{x:Null}" />
+        <Setter Property="Height" Value="{StaticResource FlashLauncherStorePillHeight}" />
+    </Style>
+    <Style x:Key="EmojiPillActiveStyle" TargetType="Grid" BasedOn="{StaticResource EmojiPillStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="EmojiPillTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EmojiPillTextActiveStyle" TargetType="TextBlock" BasedOn="{StaticResource EmojiPillTextStyle}">
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
+
+    <!-- Emoji grid: the tiles. A tile is clear until hovered or selected; its hit layer is a fill nobody sees, so
+         the whole tile takes the pointer and not only its glyph. -->
+    <Style x:Key="EmojiTileStyle" TargetType="Border">
+        <Setter Property="Background" Value="{x:Null}" />
+        <Setter Property="BorderBrush" Value="{x:Null}" />
+        <Setter Property="Height" Value="{StaticResource FlashEmojiCellSize}" />
+    </Style>
+    <Style x:Key="EmojiTileHoverStyle" TargetType="Border" BasedOn="{StaticResource EmojiTileStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashFillHoverBrush}" />
+    </Style>
+    <Style x:Key="EmojiTileSelectedStyle" TargetType="Border" BasedOn="{StaticResource EmojiTileStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="EmojiTileHitStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillHoverBrush}" />
+        <Setter Property="Opacity" Value="0" />
+    </Style>
+
+    <!-- Emoji grid: the preview bar under the tiles. -->
+    <Style x:Key="EmojiPreviewBadgeStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
+    </Style>
+    <Style x:Key="EmojiPreviewGlyphStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FlashEmojiPreviewGlyphSize}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextLineBounds" Value="Tight" />
+    </Style>
+    <Style x:Key="EmojiPreviewNameStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EmojiPreviewCodeStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyMono}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EmojiCategoryBadgeStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EmojiCategoryTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EmojiHintTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EmojiEmptyStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Calculator hero: two centred columns around an arrow. -->
+    <Style x:Key="CalcHeroMicroStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CalcHeroLiveStyle" TargetType="TextBlock" BasedOn="{StaticResource CalcHeroMicroStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashStatusSuccessBrush}" />
+    </Style>
+    <Style x:Key="CalcHeroExpressionStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading2}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CalcHeroExpressionLongStyle" TargetType="TextBlock" BasedOn="{StaticResource CalcHeroExpressionStyle}">
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading3}" />
+    </Style>
+    <Style x:Key="CalcHeroAnswerStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading1}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CalcHeroAnswerLongStyle" TargetType="TextBlock" BasedOn="{StaticResource CalcHeroAnswerStyle}">
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading2}" />
+    </Style>
+    <Style x:Key="CalcHeroNoteStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CalcHeroArrowStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="Width" Value="{StaticResource FlashRichUiEmptyIconSize}" />
+        <Setter Property="Height" Value="{StaticResource FlashRichUiEmptyIconSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="SurfaceTertiaryGlyphStyle" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+    </Style>
+    <Style x:Key="SurfaceSecondaryGlyphStyle" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="CalcHeroDotStyle" TargetType="Ellipse">
+        <Setter Property="Fill" Value="{ThemeResource FlashStatusSuccessBrush}" />
+        <Setter Property="Width" Value="{StaticResource FlashCalendarDotSize}" />
+        <Setter Property="Height" Value="{StaticResource FlashCalendarDotSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Clipboard inspector: the canvas beside the list and its information table. Its named parts are grids, so
+         their automation ids reach UI Automation. -->
+    <Style x:Key="ClipInspectorStyle" TargetType="Grid">
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+    </Style>
+    <Style x:Key="ClipTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="IsTextSelectionEnabled" Value="True" />
+    </Style>
+    <Style x:Key="ClipCodeStyle" TargetType="TextBlock" BasedOn="{StaticResource ClipTextStyle}">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyMono}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeCode}" />
+    </Style>
+    <Style x:Key="ClipLinkPillStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusPopover}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style x:Key="ClipLinkTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="ClipSwatchStyle" TargetType="Grid">
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="ClipInfoKeyStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="ClipInfoValueStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+</ResourceDictionary>
