@@ -95,6 +95,7 @@ pub struct StartupScanReport {
 /// Returns the default OS-appropriate read-only startup directories.
 #[must_use]
 pub fn default_startup_roots() -> Vec<StartupRoot> {
+    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), expect(unused_mut, reason = "only macOS and Windows populate default roots"))]
     let mut roots = Vec::new();
     #[cfg(target_os = "macos")]
     {
