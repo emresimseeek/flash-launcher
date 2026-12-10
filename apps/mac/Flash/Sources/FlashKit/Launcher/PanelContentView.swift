@@ -134,6 +134,15 @@ public final class PanelContentView: NSVisualEffectView {
     let bottomScrim = BottomFadeScrimView()
     let actionCapsule = ActionCapsuleView()
     let footerMark = NSImageView()
+    let footerNightlyPill = PanelFooterPillView(
+        style: .nightly, title: "Nightly", identifier: "flash.footer.nightly")
+    let footerCommitLabel = NSTextField(labelWithString: "")
+    let footerUpdatePill = PanelFooterPillView(
+        style: .updateReady, title: "Update ready", identifier: "flash.footer.update")
+    public var onInstallUpdate: (@MainActor () -> Void)?
+    private var isNightlyChannel = AppReleaseChannel.current.isNightly
+    private var nightlyCommit: String? = AppReleaseChannel.buildCommit()
+    private var hasReadyUpdate = false
     let footerLeadingSwatch = NSView()
     let footerLeadingLabel = NSTextField(labelWithString: "")
     let footerAction = NSTextField(labelWithString: "")
@@ -330,6 +339,16 @@ public final class PanelContentView: NSVisualEffectView {
         footerLeadingLabel.lineBreakMode = .byTruncatingTail
         footerLeadingLabel.isHidden = true
         footerLeadingLabel.setAccessibilityIdentifier("flash.footer.leading")
+        footerNightlyPill.isHidden = !isNightlyChannel
+        footerCommitLabel.font = FlashFont.footer
+        footerCommitLabel.textColor = FlashColor.textTertiary
+        footerCommitLabel.alignment = .left
+        footerCommitLabel.lineBreakMode = .byTruncatingTail
+        footerCommitLabel.stringValue = nightlyCommit ?? ""
+        footerCommitLabel.isHidden = !isNightlyChannel || (nightlyCommit ?? "").isEmpty
+        footerCommitLabel.setAccessibilityIdentifier("flash.footer.commit")
+        footerUpdatePill.isHidden = true
+        footerUpdatePill.onPress = { [weak self] in self?.onInstallUpdate?() }
         footerAction.font = FlashFont.footerMedium
         footerAction.textColor = FlashColor.textPrimary
         footerAction.alignment = .right
@@ -355,8 +374,8 @@ public final class PanelContentView: NSVisualEffectView {
             self?.footerActions.textColor = on ? FlashColor.textOnSelectionSecondary : FlashColor.textSecondary
         }
         for view in [
-            footerMark, footerLeadingSwatch, footerLeadingLabel, actionCapsule, enterButton, footerAlternate,
-            footerDivider, actionsButton,
+            footerMark, footerNightlyPill, footerCommitLabel, footerUpdatePill, footerLeadingSwatch,
+            footerLeadingLabel, actionCapsule, enterButton, footerAlternate, footerDivider, actionsButton,
         ] as [NSView] {
             footer.addSubview(view)
         }
@@ -605,6 +624,7 @@ public final class PanelContentView: NSVisualEffectView {
         let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         footerLeadingLabel.stringValue = trimmed
         footerLeadingLabel.isHidden = trimmed.isEmpty
+        updateFooterChannelPillsVisibility()
         if let hex = swatchHex, let color = DashboardMetrics.color(fromHex: hex), !trimmed.isEmpty {
             footerLeadingSwatch.layer?.backgroundColor = color.cgColor
             footerLeadingSwatch.layer?.borderColor = FlashColor.cgColor(FlashColor.strokeDivider, for: self)
@@ -613,6 +633,33 @@ public final class PanelContentView: NSVisualEffectView {
             footerLeadingSwatch.isHidden = true
         }
         needsLayout = true
+    }
+
+    /// Configures Nightly channel visuals (Option A) for live builds and unit tests.
+    public func setReleaseChannel(_ channel: AppReleaseChannel, commit: String? = nil) {
+        isNightlyChannel = channel.isNightly
+        nightlyCommit = commit
+        body.isNightly = channel.isNightly
+        footerCommitLabel.stringValue = commit ?? ""
+        updateFooterChannelPillsVisibility()
+        needsLayout = true
+    }
+
+    /// Shows or hides the quiet bottom-left "Update ready" pill when a verified update is staged.
+    public func setUpdateReady(_ update: ReadyUpdate?) {
+        hasReadyUpdate = update != nil
+        if let update {
+            footerUpdatePill.setTitle(update.channel == .stable ? "Update v\(update.version)" : "Update ready")
+        }
+        updateFooterChannelPillsVisibility()
+        needsLayout = true
+    }
+
+    private func updateFooterChannelPillsVisibility() {
+        let showLeading = !footerLeadingLabel.isHidden
+        footerNightlyPill.isHidden = showLeading || !isNightlyChannel
+        footerCommitLabel.isHidden = showLeading || !isNightlyChannel || (nightlyCommit ?? "").isEmpty
+        footerUpdatePill.isHidden = showLeading || !hasReadyUpdate
     }
 
     /// Highlights the Actions pill inside the floating capsule while the ⌘K popover is open.
@@ -627,6 +674,8 @@ public final class PanelContentView: NSVisualEffectView {
             line.layer?.backgroundColor = divider
         }
         clipboardPreview.resolveColors()
+        footerNightlyPill.applyColors()
+        footerUpdatePill.applyColors()
         bottomScrim.needsDisplay = true
         actionCapsule.needsDisplay = true
         body.sheenView.needsDisplay = true
@@ -757,6 +806,24 @@ public final class PanelContentView: NSVisualEffectView {
         let keyY = RowLayout.centred(keyHeight, in: buttonHeight)
         let mark = CGFloat(FlashTokens.Launcher.footerMarkSize)
         footerMark.frame = NSRect(x: inset, y: RowLayout.centred(mark, in: box), width: mark, height: mark)
+        let pillHeight = PanelChromeMetrics.nightlyPillHeight
+        let pillY = RowLayout.centred(pillHeight, in: box)
+        var leftCursor = footerMark.isHidden ? inset : (footerMark.frame.maxX + gap)
+        if !footerNightlyPill.isHidden {
+            let pillWidth = footerNightlyPill.fittingWidth
+            footerNightlyPill.frame = NSRect(x: leftCursor, y: pillY, width: pillWidth, height: pillHeight)
+            leftCursor = footerNightlyPill.frame.maxX + small
+        }
+        if !footerCommitLabel.isHidden {
+            let commitWidth = RowLayout.textWidth(footerCommitLabel)
+            footerCommitLabel.frame = NSRect(
+                x: leftCursor, y: RowLayout.centred(line, in: box), width: commitWidth, height: line)
+            leftCursor = footerCommitLabel.frame.maxX + gap
+        }
+        if !footerUpdatePill.isHidden {
+            let pillWidth = footerUpdatePill.fittingWidth
+            footerUpdatePill.frame = NSRect(x: leftCursor, y: pillY, width: pillWidth, height: pillHeight)
+        }
 
         // Inside the Actions button, from its right edge: the keys, then the label.
         var inner = pad

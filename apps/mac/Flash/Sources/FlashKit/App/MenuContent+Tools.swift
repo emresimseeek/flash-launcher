@@ -4,6 +4,16 @@ extension MenuContent {
     /// Tools and utilities submenu rendered under the footer "More Options" ellipsis button.
     @ViewBuilder
     func moreOptionsMenuItems(dismiss: DismissAction) -> some View {
+        Button(updateMenuTitle) {
+            actions.checkForUpdates()
+        }
+        if case .ready = model.updateState {
+            Button("Install Update & Restart") {
+                dismiss()
+                actions.installUpdate()
+            }
+        }
+        Divider()
         Toggle(
             "Expand Snippets",
             isOn: Binding(get: { model.isExpandOn }, set: { actions.setExpand($0) })
@@ -517,6 +527,18 @@ extension MenuContent {
         Button("Open Log Folder") {
             dismiss()
             actions.openLogFolder()
+        }
+    }
+
+    private var updateMenuTitle: String {
+        switch model.updateState {
+        case .checking: "Checking for Updates\u{2026}"
+        case .downloading(let version): "Downloading \(version)\u{2026}"
+        case .ready(let update): "Update Ready (\(update.shortLabel))"
+        case .installing: "Installing Update\u{2026}"
+        case .upToDate: "Up to Date \u{2014} Check Again"
+        case .failed: "Update Check Failed \u{2014} Retry"
+        case .idle: "Check for Updates\u{2026}"
         }
     }
 }

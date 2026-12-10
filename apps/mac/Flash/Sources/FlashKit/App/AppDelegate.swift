@@ -72,7 +72,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var welcomeWindow: HostedWindowController?
     /// The open welcome window's state (tests press its buttons).
     public internal(set) weak var welcomeModel: WelcomeModel?
-    var welcomePoller: GrantPoller?
+    var welcomePoller: WelcomePermissionPoller?
     var filesPagePoll: (any ScheduledWork)?
     var processTable: ProcessTable?
     var monitorTicker: MonitorTicker?
@@ -86,6 +86,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var nowPlayingMenuBar: NowPlayingMenuBarController?
     public internal(set) var calendarWindow: CalendarWindowController?
     public internal(set) var calendarMenuBar: CalendarMenuBarController?
+    public internal(set) var updater: UpdateService?
     var selectionEntry: SelectionEntry?
     var lookupSelectionReader: (any SelectionReading)?
     public var axProbeReader: AXSelectionReader?
@@ -717,6 +718,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding?.close()
         onboarding = nil
         welcomePoller?.stop()
+        updater?.stop()
+        updater = nil
         welcomeWindow?.close()
         welcomeWindow = nil
         // The stream stops and its queue drains before anything that holds the core goes.

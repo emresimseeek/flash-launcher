@@ -12,12 +12,12 @@ struct FlashApp: App {
         MenuBarExtra(isInserted: Bindable(delegate.model).isMenuBarInserted) {
             MenuContent(model: delegate.model, actions: delegate.menuActions)
         } label: {
-            if let mark = FlashMark.menuBarImage() {
+            if let mark = FlashMark.menuBarImage(nightly: delegate.model.releaseChannel.isNightly) {
                 Image(nsImage: mark)
-                    .accessibilityLabel("Flash")
+                    .accessibilityLabel(delegate.model.releaseChannel.displayName)
             } else {
                 Image(systemName: "command")
-                    .accessibilityLabel("Flash")
+                    .accessibilityLabel(delegate.model.releaseChannel.displayName)
             }
         }
         .menuBarExtraStyle(.window)

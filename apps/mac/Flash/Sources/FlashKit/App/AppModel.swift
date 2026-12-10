@@ -388,6 +388,13 @@ public final class AppModel {
     /// Concise Local Voice Note summary without transcript text, notes, device names, or paths.
     public var voiceNoteSummary = "Voice Note"
 
+    /// Release channel read from `Info.plist` (`stable` or `nightly`).
+    public var releaseChannel: AppReleaseChannel = .current
+    /// Short commit SHA read from `Info.plist` (`FlashBuildCommit`), nil in local dev builds.
+    public var buildCommit: String? = AppReleaseChannel.buildCommit()
+    /// Background auto-updater status rendered quietly in the Menu Bar popover and launcher footer.
+    public var updateState: UpdateState = .idle
+
     public init() {}
 
     /// The one status line, most serious first.

@@ -111,6 +111,73 @@ public enum FlashColor {
         return [peak, fade]
     }
 
+    /// Nightly channel amber top-edge reflection (Option A): clear -> amber -> bright amber -> amber -> clear.
+    @MainActor
+    public static func nightlyEdgeColors(for view: NSView) -> [CGColor] {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let clear = NSColor.clear.cgColor
+        let edge = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.35 : 0.45)
+        let peak = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.90 : 0.85)
+        return [clear, edge, peak, edge, clear]
+    }
+
+    /// Nightly channel subtle warm amber panel border colour.
+    @MainActor
+    public static func nightlyBorder(for view: NSView) -> CGColor {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        return FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.34 : 0.42)
+    }
+
+    /// Nightly channel subtle warm amber search-row sheen.
+    @MainActor
+    public static func nightlySheenColors(for view: NSView) -> [CGColor] {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let peak = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.12 : 0.10)
+        let fade = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: 0)
+        return [peak, fade]
+    }
+
+    /// Nightly footer pill fill, border and ink colours.
+    @MainActor
+    public static func nightlyPillBackground(for view: NSView) -> CGColor {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        return FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.14 : 0.12)
+    }
+
+    @MainActor
+    public static func nightlyPillBorder(for view: NSView) -> CGColor {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        return FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.32 : 0.34)
+    }
+
+    @MainActor
+    public static func nightlyAccent(for view: NSView) -> NSColor {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        return FlashTokens.Color.Status.warning.nsColor(dark: isDark)
+    }
+
+    /// Fixed warm amber badge dot for the Nightly menu bar icon.
+    public static let nightlyMenuBarDot: NSColor = FlashTokens.Color.Status.warning.nsColor(dark: true)
+
+    /// Update-ready footer pill fill, border and ink colours (calm emerald status success).
+    @MainActor
+    public static func updatePillBackground(for view: NSView) -> CGColor {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        return FlashTokens.Color.Status.success.cgColor(dark: isDark, alpha: isDark ? 0.16 : 0.12)
+    }
+
+    @MainActor
+    public static func updatePillBorder(for view: NSView) -> CGColor {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        return FlashTokens.Color.Status.success.cgColor(dark: isDark, alpha: isDark ? 0.36 : 0.34)
+    }
+
+    @MainActor
+    public static func updateAccent(for view: NSView) -> NSColor {
+        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        return FlashTokens.Color.Status.success.nsColor(dark: isDark)
+    }
+
     /// Opaque stroke colour used strictly for CoreAnimation shape masks.
     public static let beamMaskStroke: CGColor = FlashTokens.Color.Chrome.highlight.cgColor(dark: true)
     /// Opaque white fill for tintable CoreAnimation emitter particles.
@@ -587,6 +654,34 @@ public enum FlashStyle {
 
     public static func onboardingGrantedColor(dark: Bool) -> Color {
         FlashTokens.Color.Status.success.swiftUIColor(dark: dark)
+    }
+
+    public static func onboardingGrantedBorder(dark: Bool) -> Color {
+        FlashTokens.Color.Status.success.swiftUIColor(dark: dark, opacity: dark ? 0.34 : 0.30)
+    }
+
+    public static func onboardingGrantedIconFill(dark: Bool) -> Color {
+        FlashTokens.Color.Status.success.swiftUIColor(dark: dark, opacity: dark ? 0.16 : 0.12)
+    }
+
+    public static func onboardingWaitingColor(dark: Bool) -> Color {
+        FlashTokens.Color.Status.warning.swiftUIColor(dark: dark)
+    }
+
+    public static func onboardingWaitingFill(dark: Bool) -> Color {
+        FlashTokens.Color.Status.warning.swiftUIColor(dark: dark, opacity: dark ? 0.14 : 0.12)
+    }
+
+    public static func onboardingWaitingBorder(dark: Bool) -> Color {
+        FlashTokens.Color.Status.warning.swiftUIColor(dark: dark, opacity: dark ? 0.32 : 0.28)
+    }
+
+    public static func onboardingGuidanceFill(dark: Bool) -> Color {
+        FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.88 : 0.92)
+    }
+
+    public static func onboardingCloseFill(dark: Bool, hovered: Bool) -> Color {
+        FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: dark, opacity: hovered ? 0.12 : 0.05)
     }
 
     public static func onboardingDivider(dark: Bool) -> Color {

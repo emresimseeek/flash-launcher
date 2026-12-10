@@ -345,7 +345,7 @@ private struct HotkeyOptionCard: View {
     }
 }
 
-/// Step 3: Optional Permissions: 3 equal-height luminous smoked-obsidian / warm-cream glass cards.
+/// Step 3: Optional Permissions: 3 equal-height luminous smoked-obsidian glass cards + inline guidance.
 struct WelcomePermissionsStep: View {
     @Bindable var model: WelcomeModel
     let isDark: Bool
@@ -353,11 +353,15 @@ struct WelcomePermissionsStep: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: OnboardingMetrics.smallGap) {
-                Text("Optional permissions")
-                    .font(FlashTextStyle.onboardingTitle)
-                    .tracking(OnboardingMetrics.titleTracking)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: OnboardingMetrics.titleSubGap) {
+                    Text("Optional permissions")
+                        .font(FlashTextStyle.onboardingTitle)
+                        .tracking(OnboardingMetrics.titleTracking)
+                        .foregroundStyle(FlashStyle.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+
+                    grantedCountPill
+                }
 
                 Text("Choose what Flash can access. Everything stays private on your Mac.")
                     .font(FlashTextStyle.onboardingBody)
@@ -371,25 +375,33 @@ struct WelcomePermissionsStep: View {
                     title: "Accessibility",
                     description: "Auto-paste clipboard items and expand snippets anywhere.",
                     metaLabel: "Recommended",
-                    status: model.isTypingAllowed ? .allowed : (model.isTypingSkipped ? .skipped : .allow),
+                    status: typingCardStatus,
                     isDark: isDark,
                     cardIdentifier: "flash.welcome.typing",
                     allowIdentifier: "flash.welcome.typing.allow"
                 ) {
-                    _ = model.allowTyping()
+                    if model.isTypingWaiting {
+                        model.openAccessibilityPane()
+                    } else {
+                        _ = model.allowTyping()
+                    }
                 }
 
                 PermissionGlassCard(
                     symbol: "doc.on.clipboard",
                     title: "Clipboard",
                     description: "Keep a private history of copied text, links, and images.",
-                    metaLabel: "Status",
+                    metaLabel: "Recommended",
                     status: clipboardCardStatus,
                     isDark: isDark,
                     cardIdentifier: "flash.welcome.clipboard",
                     allowIdentifier: "flash.welcome.clipboard.allow"
                 ) {
-                    model.allowClipboard()
+                    if model.clipboardRow == .fallback {
+                        model.openClipboardPane()
+                    } else {
+                        model.allowClipboard()
+                    }
                 }
 
                 PermissionGlassCard(
@@ -408,42 +420,156 @@ struct WelcomePermissionsStep: View {
             .frame(maxWidth: OnboardingMetrics.permGridMaxWidth)
             .padding(.bottom, OnboardingMetrics.permBelowCardsGap)
 
-            Button {
-                model.skipPermissions()
-            } label: {
-                Text("Skip for now")
-                    .font(FlashTextStyle.onboardingCaption)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .padding(.horizontal, OnboardingMetrics.linkPadH)
-                    .padding(.vertical, OnboardingMetrics.linkPadV)
+            Group {
+                if let guidance = model.activeGuidance {
+                    PermissionGuidanceBar(
+                        guidance: guidance,
+                        isDark: isDark,
+                        onPrimary: { model.triggerGuidancePrimary() },
+                        onSecondary: { model.triggerGuidanceSecondary() })
+                } else {
+                    Button {
+                        model.skipPermissions()
+                    } label: {
+                        Text("Skip for now")
+                            .font(FlashTextStyle.onboardingCaption)
+                            .foregroundStyle(FlashStyle.textSecondary)
+                            .padding(.horizontal, OnboardingMetrics.linkPadH)
+                            .padding(.vertical, OnboardingMetrics.linkPadV)
+                    }
+                    .buttonStyle(StitchPlainButtonStyle())
+                    .accessibilityIdentifier("flash.welcome.skipall")
+                }
             }
-            .buttonStyle(StitchPlainButtonStyle())
-            .accessibilityIdentifier("flash.welcome.skipall")
+            .frame(maxWidth: OnboardingMetrics.permGridMaxWidth, minHeight: OnboardingMetrics.permGuidanceMinHeight)
         }
+    }
+
+    private var grantedCountPill: some View {
+        let count = model.grantedPermissionCount
+        let allGranted = count == 3
+        return HStack(spacing: OnboardingMetrics.tinyGap) {
+            Circle()
+                .fill(allGranted ? FlashStyle.onboardingGrantedColor(dark: isDark) : FlashStyle.textTertiary)
+                .frame(width: OnboardingMetrics.dotSize, height: OnboardingMetrics.dotSize)
+            Text("\(count) of 3 enabled")
+                .font(FlashTextStyle.onboardingBadge)
+                .foregroundStyle(
+                    allGranted ? FlashStyle.onboardingGrantedColor(dark: isDark) : FlashStyle.textSecondary)
+        }
+        .padding(.horizontal, OnboardingMetrics.permCountPillPadH)
+        .padding(.vertical, OnboardingMetrics.permCountPillPadV)
+        .background(
+            Capsule().fill(
+                allGranted
+                    ? FlashStyle.onboardingGrantedIconFill(dark: isDark)
+                    : FlashStyle.onboardingBadgeFill(dark: isDark))
+        )
+        .accessibilityIdentifier("flash.welcome.permissions.count")
+    }
+
+    private var typingCardStatus: PermissionGlassCard.Status {
+        if model.isTypingAllowed { return .allowed }
+        if model.isTypingWaiting { return .waiting("Open Settings") }
+        if model.isTypingSkipped { return .skipped }
+        return .allow
     }
 
     private var clipboardCardStatus: PermissionGlassCard.Status {
         switch model.clipboardRow {
         case .allowed, .noAlert: .allowed
         case .skipped: .skipped
-        case .ask, .copyFirst, .fallback: .allow
+        case .copyFirst: .waiting("Try Again")
+        case .fallback: .waiting("Open Settings")
+        case .ask: .allow
         }
     }
 
     private var filesCardStatus: PermissionGlassCard.Status {
         switch model.filesRow {
         case .allowed: .allowed
-        case .waiting: .waiting
+        case .waiting: .waiting("Waiting\u{2026}")
         case .skipped: .skipped
         case .ask: .allow
         }
     }
 }
 
+private struct PermissionGuidanceBar: View {
+    let guidance: WelcomeModel.PermissionGuidance
+    let isDark: Bool
+    let onPrimary: () -> Void
+    let onSecondary: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: OnboardingMetrics.permGuidanceRadius, style: .continuous)
+        HStack(spacing: OnboardingMetrics.permGuidanceGap) {
+            Image(systemName: "info.circle.fill")
+                .font(FlashTextStyle.onboardingCaptionMedium)
+                .foregroundStyle(FlashStyle.onboardingWaitingColor(dark: isDark))
+
+            Text(guidance.message)
+                .font(FlashTextStyle.onboardingCaption)
+                .foregroundStyle(FlashStyle.textSecondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: OnboardingMetrics.smallGap)
+
+            if let secondary = guidance.secondaryLabel {
+                Button(action: onSecondary) {
+                    Text(secondary)
+                        .font(FlashTextStyle.onboardingBadge)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                        .padding(.horizontal, OnboardingMetrics.badgePadH)
+                        .frame(height: OnboardingMetrics.permAllowHeight)
+                        .background(Capsule().fill(FlashStyle.onboardingBadgeFill(dark: isDark)))
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+                .accessibilityIdentifier("flash.welcome.guidance.secondary")
+            }
+
+            if let primary = guidance.primaryLabel {
+                Button(action: onPrimary) {
+                    Text(primary)
+                        .font(FlashTextStyle.onboardingBadge)
+                        .foregroundStyle(FlashStyle.onboardingWaitingColor(dark: isDark))
+                        .padding(.horizontal, OnboardingMetrics.permAllowPadH)
+                        .frame(height: OnboardingMetrics.permAllowHeight)
+                        .background(
+                            Capsule()
+                                .fill(FlashStyle.onboardingWaitingFill(dark: isDark))
+                                .overlay(
+                                    Capsule().strokeBorder(
+                                        FlashStyle.onboardingWaitingBorder(dark: isDark),
+                                        lineWidth: PageMetrics.dividerWidth)
+                                )
+                        )
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+                .accessibilityIdentifier("flash.welcome.guidance.primary")
+            }
+        }
+        .padding(.horizontal, OnboardingMetrics.permGuidancePadH)
+        .padding(.vertical, OnboardingMetrics.permGuidancePadV)
+        .background(
+            shape
+                .fill(FlashStyle.onboardingGuidanceFill(dark: isDark))
+                .overlay(
+                    shape.strokeBorder(
+                        FlashStyle.onboardingWaitingBorder(dark: isDark),
+                        lineWidth: PageMetrics.dividerWidth)
+                )
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("flash.welcome.guidance")
+    }
+}
+
 private struct PermissionGlassCard: View {
-    enum Status {
+    enum Status: Equatable {
         case allow
-        case waiting
+        case waiting(String)
         case allowed
         case skipped
     }
@@ -457,6 +583,30 @@ private struct PermissionGlassCard: View {
     let cardIdentifier: String
     let allowIdentifier: String
     let onAllow: () -> Void
+
+    private var isAllowed: Bool { status == .allowed }
+    private var isWaiting: Bool {
+        if case .waiting = status { return true }
+        return false
+    }
+
+    private var cardBorderColor: Color {
+        if isAllowed { return FlashStyle.onboardingGrantedBorder(dark: isDark) }
+        if isWaiting { return FlashStyle.onboardingWaitingBorder(dark: isDark) }
+        return FlashStyle.onboardingCardBorder(dark: isDark, selected: false)
+    }
+
+    private var iconBoxFill: Color {
+        if isAllowed { return FlashStyle.onboardingGrantedIconFill(dark: isDark) }
+        if isWaiting { return FlashStyle.onboardingWaitingFill(dark: isDark) }
+        return FlashStyle.onboardingIconBoxFill(dark: isDark)
+    }
+
+    private var iconGlyphColor: Color {
+        if isAllowed { return FlashStyle.onboardingGrantedColor(dark: isDark) }
+        if isWaiting { return FlashStyle.onboardingWaitingColor(dark: isDark) }
+        return FlashStyle.textPrimary
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OnboardingMetrics.permCardRadius, style: .continuous)
@@ -473,15 +623,17 @@ private struct PermissionGlassCard: View {
                 VStack(alignment: .leading, spacing: OnboardingMetrics.permCardContentGap) {
                     ZStack {
                         iconShape
-                            .fill(FlashStyle.onboardingIconBoxFill(dark: isDark))
+                            .fill(iconBoxFill)
                             .overlay(
                                 iconShape.strokeBorder(
-                                    FlashStyle.onboardingIconBoxBorder(dark: isDark),
+                                    isAllowed
+                                        ? FlashStyle.onboardingGrantedBorder(dark: isDark)
+                                        : FlashStyle.onboardingIconBoxBorder(dark: isDark),
                                     lineWidth: PageMetrics.dividerWidth)
                             )
                         Image(systemName: symbol)
                             .font(FlashTextStyle.onboardingPermGlyph)
-                            .foregroundStyle(FlashStyle.textPrimary)
+                            .foregroundStyle(iconGlyphColor)
                     }
                     .frame(width: OnboardingMetrics.permIconSize, height: OnboardingMetrics.permIconSize)
 
@@ -526,9 +678,7 @@ private struct PermissionGlassCard: View {
                     y: OnboardingMetrics.hotkeyCardShadowY)
         )
         .overlay(
-            shape.strokeBorder(
-                FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
-                lineWidth: PageMetrics.dividerWidth)
+            shape.strokeBorder(cardBorderColor, lineWidth: PageMetrics.dividerWidth)
         )
         .clipShape(shape)
         .accessibilityElement(children: .contain)
@@ -538,23 +688,39 @@ private struct PermissionGlassCard: View {
     @ViewBuilder private var trailingControl: some View {
         switch status {
         case .allowed:
-            HStack(spacing: OnboardingMetrics.smallGap) {
-                Circle()
-                    .fill(FlashStyle.onboardingGrantedColor(dark: isDark))
-                    .frame(width: OnboardingMetrics.dotSize, height: OnboardingMetrics.dotSize)
+            HStack(spacing: OnboardingMetrics.tinyGap) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(FlashTextStyle.onboardingBadge)
+                    .foregroundStyle(FlashStyle.onboardingGrantedColor(dark: isDark))
                 Text("Allowed")
                     .font(FlashTextStyle.onboardingCaptionMedium)
                     .foregroundStyle(FlashStyle.onboardingGrantedColor(dark: isDark))
             }
             .frame(height: OnboardingMetrics.permAllowHeight)
-        case .waiting:
+        case .waiting(let label):
             Button(action: onAllow) {
-                Text("Waiting\u{2026}")
-                    .font(FlashTextStyle.onboardingCaptionMedium)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .frame(height: OnboardingMetrics.permAllowHeight)
+                HStack(spacing: OnboardingMetrics.tinyGap) {
+                    Circle()
+                        .fill(FlashStyle.onboardingWaitingColor(dark: isDark))
+                        .frame(width: OnboardingMetrics.dotSize, height: OnboardingMetrics.dotSize)
+                    Text(label)
+                        .font(FlashTextStyle.onboardingBadge)
+                        .foregroundStyle(FlashStyle.onboardingWaitingColor(dark: isDark))
+                }
+                .padding(.horizontal, OnboardingMetrics.badgePadH)
+                .frame(height: OnboardingMetrics.permAllowHeight)
+                .background(
+                    Capsule()
+                        .fill(FlashStyle.onboardingWaitingFill(dark: isDark))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                FlashStyle.onboardingWaitingBorder(dark: isDark),
+                                lineWidth: PageMetrics.dividerWidth)
+                        )
+                )
             }
             .buttonStyle(StitchPlainButtonStyle())
+            .accessibilityIdentifier(allowIdentifier)
         case .skipped:
             Text("Skipped")
                 .font(FlashTextStyle.onboardingCaption)

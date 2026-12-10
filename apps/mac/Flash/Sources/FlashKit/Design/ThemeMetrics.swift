@@ -174,23 +174,33 @@ public enum OnboardingMetrics {
     // Step 3: Optional Permissions
     public static let permAuraWidth: CGFloat = 640
     public static let permAuraHeight: CGFloat = 300
-    public static let permHeaderBottom: CGFloat = 24
-    public static let permGridMaxWidth: CGFloat = 700
-    public static let permCardGap: CGFloat = 16
-    public static let permCardPadding: CGFloat = 20
+    public static let permHeaderBottom: CGFloat = 20
+    public static let permGridMaxWidth: CGFloat = 716
+    public static let permCardGap: CGFloat = 14
+    public static let permCardPadding: CGFloat = 18
     public static let permCardRadius: CGFloat = 14
-    public static let permCardContentGap: CGFloat = 14
-    public static let permCardMinHeight: CGFloat = 236
-    public static let permIconSize: CGFloat = 40
-    public static let permIconRadius: CGFloat = 12
+    public static let permCardContentGap: CGFloat = 12
+    public static let permCardMinHeight: CGFloat = 208
+    public static let permIconSize: CGFloat = 38
+    public static let permIconRadius: CGFloat = 11
     public static let permCornerGlowSize: CGFloat = 144
     public static let permCornerGlowOffset: CGFloat = -40
     public static let permCornerGlowBlur: CGFloat = 28
-    public static let permFooterTopPad: CGFloat = 12
-    public static let permFooterHeight: CGFloat = 40
+    public static let permFooterTopPad: CGFloat = 10
+    public static let permFooterHeight: CGFloat = 36
     public static let permAllowHeight: CGFloat = 28
-    public static let permAllowPadH: CGFloat = 14
-    public static let permBelowCardsGap: CGFloat = 20
+    public static let permAllowPadH: CGFloat = 12
+    public static let permBelowCardsGap: CGFloat = 14
+    public static let permGuidanceRadius: CGFloat = 10
+    public static let permGuidancePadH: CGFloat = 14
+    public static let permGuidancePadV: CGFloat = 10
+    public static let permGuidanceGap: CGFloat = 10
+    public static let permGuidanceMinHeight: CGFloat = 42
+    public static let permCountPillPadH: CGFloat = 9
+    public static let permCountPillPadV: CGFloat = 3
+    public static let closeButtonSize: CGFloat = 26
+    public static let closeButtonInset: CGFloat = 14
+    public static let stepTransitionSeconds: Double = 0.18
 
     // Step 4: Press Your Hotkey
     public static let readyAuraWidth: CGFloat = 320
@@ -306,6 +316,16 @@ public enum PanelChromeMetrics {
     public static let actionsFilterIconGap: CGFloat = 8
     public static let actionsRowRadius = CGFloat(FlashTokens.Radius.control)
     public static let dividerWidth = CGFloat(FlashTokens.Launcher.dividerWidth)
+    public static let nightlyEdgeHeight: CGFloat = 1.5
+    public static let nightlyEdgeStartPoint = CGPoint(x: 0.0, y: 0.5)
+    public static let nightlyEdgeEndPoint = CGPoint(x: 1.0, y: 0.5)
+    public static let nightlyEdgeLocations: [NSNumber] = [0.0, 0.16, 0.5, 0.84, 1.0]
+    public static let nightlyPillHeight: CGFloat = 20
+    public static let nightlyPillPadH: CGFloat = 8
+    public static let nightlyDotSize: CGFloat = 6
+    public static let nightlyPillGap: CGFloat = 5
+    public static let menuBarBadgeDotSize: CGFloat = 4.5
+    public static let menuBarBadgeInset: CGFloat = 0.5
 }
 
 /// Token-backed metrics for the Clipboard History split-pane list and live preview card.

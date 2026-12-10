@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>app.flashlauncher.flash</string>
+	<string>@BUNDLE_ID@</string>
 	<key>CFBundleName</key>
-	<string>Flash</string>
+	<string>@APP_NAME@</string>
 	<key>CFBundleDisplayName</key>
-	<string>Flash</string>
+	<string>@APP_NAME@</string>
 	<key>CFBundleExecutable</key>
 	<string>Flash</string>
 	<key>CFBundlePackageType</key>
@@ -18,6 +18,8 @@
 	<string>@VERSION@</string>
 	<key>FlashReleaseChannel</key>
 	<string>@CHANNEL@</string>
+	<key>FlashBuildCommit</key>
+	<string>@COMMIT@</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon.icns</string>
 	<key>CFBundleIconName</key>
@@ -26,7 +28,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>app.flashlauncher.flash.link</string>
+			<string>@BUNDLE_ID@.link</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>flash</string>

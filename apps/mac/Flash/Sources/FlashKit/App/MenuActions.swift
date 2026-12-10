@@ -106,6 +106,9 @@ public struct MenuActions {
     public var toggleScreenRecorderCapture: @MainActor () -> Void
     public var toggleVoiceNoteHud: @MainActor () -> Void
     public var toggleVoiceNoteDictation: @MainActor () -> Void
+    public var checkForUpdates: @MainActor () -> Void
+    public var installUpdate: @MainActor () -> Void
+    public var openUpdateNotes: @MainActor () -> Void
 
     public init(
         open: @escaping @MainActor () -> Void, settings: @escaping @MainActor () -> Void = {},
@@ -207,7 +210,10 @@ public struct MenuActions {
         toggleScreenRecorderHud: @escaping @MainActor () -> Void = {},
         toggleScreenRecorderCapture: @escaping @MainActor () -> Void = {},
         toggleVoiceNoteHud: @escaping @MainActor () -> Void = {},
-        toggleVoiceNoteDictation: @escaping @MainActor () -> Void = {}
+        toggleVoiceNoteDictation: @escaping @MainActor () -> Void = {},
+        checkForUpdates: @escaping @MainActor () -> Void = {},
+        installUpdate: @escaping @MainActor () -> Void = {},
+        openUpdateNotes: @escaping @MainActor () -> Void = {}
     ) {
         self.open = open
         self.settings = settings
@@ -313,5 +319,8 @@ public struct MenuActions {
         self.toggleScreenRecorderCapture = toggleScreenRecorderCapture
         self.toggleVoiceNoteHud = toggleVoiceNoteHud
         self.toggleVoiceNoteDictation = toggleVoiceNoteDictation
+        self.checkForUpdates = checkForUpdates
+        self.installUpdate = installUpdate
+        self.openUpdateNotes = openUpdateNotes
     }
 }

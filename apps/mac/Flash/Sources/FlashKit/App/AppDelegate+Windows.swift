@@ -142,7 +142,10 @@ extension AppDelegate {
             toggleScreenRecorderHud: { [weak self] in self?.toggleScreenRecorderHud() },
             toggleScreenRecorderCapture: { [weak self] in self?.toggleScreenRecorderCapture() },
             toggleVoiceNoteHud: { [weak self] in self?.toggleVoiceNoteHud() },
-            toggleVoiceNoteDictation: { [weak self] in self?.toggleVoiceNoteDictation() })
+            toggleVoiceNoteDictation: { [weak self] in self?.toggleVoiceNoteDictation() },
+            checkForUpdates: { [weak self] in self?.checkForUpdates() },
+            installUpdate: { [weak self] in self?.installReadyUpdate() },
+            openUpdateNotes: { [weak self] in self?.openUpdateNotes() })
     }
 
     // MARK: windows
@@ -256,9 +259,11 @@ extension AppDelegate {
         }
     }
 
-    public func openWhatsNew() {
+    public func openWhatsNew(overrideNotes: String? = nil) {
         controller?.hide(.action)
-        whatsNew?.markSeen()
+        if overrideNotes == nil {
+            whatsNew?.markSeen()
+        }
         if whatsNewWindow == nil {
             whatsNewWindow = makeWindow(
                 HostedWindowSpec(
@@ -269,12 +274,33 @@ extension AppDelegate {
                 withProbe: false)
         }
         let window = whatsNewWindow
+        let notesText = overrideNotes ?? whatsNew?.notes ?? WhatsNew.placeholder
         window?.show(
-            WhatsNewView(notes: whatsNew?.notes ?? WhatsNew.placeholder) { [weak window] in
+            WhatsNewView(notes: notesText) { [weak window] in
                 window?.close()
             },
             model: nil
         )
+    }
+
+    public func checkForUpdates() {
+        if let updater {
+            updater.checkNow(userInitiated: true)
+        } else {
+            _ = services.performer.open(model.releaseChannel.releasesPageURL)
+        }
+    }
+
+    public func installReadyUpdate() {
+        updater?.installReadyUpdate()
+    }
+
+    public func openUpdateNotes() {
+        if let notes = model.updateState.readyUpdate?.releaseNotes, !notes.isEmpty {
+            openWhatsNew(overrideNotes: notes)
+        } else {
+            openWhatsNew()
+        }
     }
 
     /// The first-use sheet. A snippet save asks once per launch; a paste pick every time.
@@ -411,11 +437,25 @@ extension AppDelegate {
             ownWrites: paster as? EventPaster, probe: probe.isEnabled ? probe : nil)
         welcome.onDone = { [weak self] in
             self?.store.set("1", forKey: WelcomeModel.storeKey)
+            self?.store.set("", forKey: WelcomeModel.resumeStepKey)
             self?.welcomeFilesAnswered()
             self?.welcomeWindow?.close()
         }
         welcome.onOpenLauncher = { [weak self] in
             self?.completeOnboardingWithConfetti(press: nil)
+        }
+        welcome.onStepChanged = { [weak self] step in
+            if step == .permissions {
+                self?.store.set(String(step.rawValue), forKey: WelcomeModel.resumeStepKey)
+            } else {
+                self?.store.set("", forKey: WelcomeModel.resumeStepKey)
+            }
+        }
+        if let saved = store.string(forKey: WelcomeModel.resumeStepKey),
+            let raw = Int(saved),
+            let resumed = WelcomeModel.Step(rawValue: raw)
+        {
+            welcome.restoreStep(resumed)
         }
         welcome.onSelectHotkey = { [weak self] combo in
             guard let self else { return }
@@ -428,7 +468,10 @@ extension AppDelegate {
                 in: CharacterSet(charactersIn: "\""))
             welcome.syncInitialHotkey(trimmed)
         }
-        welcome.openFilesPane = { [weak self] in self?.openFullDiskAccessPane() }
+        welcome.openFilesPane = { [weak self] in
+            self?.store.set(String(WelcomeModel.Step.permissions.rawValue), forKey: WelcomeModel.resumeStepKey)
+            self?.openFullDiskAccessPane()
+        }
         welcome.onFilesAnswered = { [weak self] in self?.welcomeFilesAnswered() }
         welcome.filesSteps = PaneNames.current.fullDiskAccessSteps
         welcome.filesAccess = { [weak self] in
@@ -444,6 +487,7 @@ extension AppDelegate {
             files?.scans.waitsForWelcome = welcome.isFilesUnanswered
         }
         welcome.onQuit = { [weak self] in self?.services.terminate() }
+        welcome.onRelaunch = { [weak self] in self?.relaunchCurrentApp() }
         welcomeModel = welcome
         if welcomeWindow == nil {
             let window = makeWindow(
@@ -460,7 +504,7 @@ extension AppDelegate {
             }
             welcomeWindow = window
         }
-        let poller = GrantPoller(prompts: prompts, timers: timers) { [weak self, weak welcome] in
+        let poller = WelcomePermissionPoller(timers: timers) { [weak self, weak welcome] in
             welcome?.refresh()
             self?.hub?.accessMayHaveChanged()
         }
@@ -469,6 +513,29 @@ extension AppDelegate {
         poller.start()
         welcomeWindow?.show(WelcomeView(model: welcome), model: welcome)
         probe.write("welcome shown")
+    }
+
+    func relaunchCurrentApp() {
+        relaunchApp(at: Bundle.main.bundleURL)
+    }
+
+    func relaunchApp(at bundleURL: URL) {
+        guard !probe.isEnabled, bundleURL.pathExtension == "app" else {
+            services.terminate()
+            return
+        }
+        let pid = String(ProcessInfo.processInfo.processIdentifier)
+        let proc = Process()
+        proc.executableURL = URL(filePath: "/bin/sh")
+        proc.arguments = [
+            "-c",
+            "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open -a \"$2\"",
+            "_",
+            pid,
+            bundleURL.path(percentEncoded: false),
+        ]
+        try? proc.run()
+        services.terminate()
     }
 
     func welcomeFilesAnswered() {

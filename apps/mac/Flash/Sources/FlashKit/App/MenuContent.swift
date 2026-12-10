@@ -26,6 +26,14 @@ public struct MenuContent: View {
             shape.fill(FlashStyle.onboardingWindowFill(dark: isDark))
 
             VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.sectionSpacing) {
+                if model.releaseChannel.isNightly {
+                    nightlyHeaderBanner
+                }
+
+                if let ready = model.updateState.readyUpdate {
+                    updateReadyCard(ready)
+                }
+
                 if let timer = model.activeTimer {
                     activeTimerCard(timer)
                 }
@@ -63,6 +71,96 @@ public struct MenuContent: View {
         .onAppear {
             actions.refreshMicMute()
         }
+    }
+
+    // MARK: Nightly Banner & Update Ready Card
+
+    private var nightlyHeaderBanner: some View {
+        let pillShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.rowRadius, style: .continuous)
+        return HStack(spacing: MenuBarPopoverMetrics.dotGap) {
+            Circle()
+                .fill(FlashStyle.onboardingWaitingColor(dark: isDark))
+                .frame(width: MenuBarPopoverMetrics.dotSize, height: MenuBarPopoverMetrics.dotSize)
+            Text("Flash Nightly")
+                .font(FlashTextStyle.onboardingBadge)
+                .foregroundStyle(FlashStyle.onboardingWaitingColor(dark: isDark))
+            if let commit = model.buildCommit {
+                Text(commit)
+                    .font(FlashTextStyle.onboardingBadgeMono)
+                    .foregroundStyle(FlashStyle.textTertiary)
+            }
+            Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
+            Text("Pre-release")
+                .font(FlashTextStyle.onboardingBadge)
+                .foregroundStyle(FlashStyle.textTertiary)
+        }
+        .padding(.horizontal, MenuBarPopoverMetrics.cardPadX)
+        .padding(.vertical, MenuBarPopoverMetrics.pillPadY)
+        .background(pillShape.fill(FlashStyle.onboardingWaitingFill(dark: isDark)))
+        .overlay(
+            pillShape.strokeBorder(
+                FlashStyle.onboardingWaitingBorder(dark: isDark),
+                lineWidth: PageMetrics.dividerWidth)
+        )
+    }
+
+    private func updateReadyCard(_ update: ReadyUpdate) -> some View {
+        let cardShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.cardRadius, style: .continuous)
+        let pillShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.rowRadius, style: .continuous)
+        return HStack(spacing: MenuBarPopoverMetrics.sectionSpacing) {
+            HStack(spacing: MenuBarPopoverMetrics.dotGap) {
+                Circle()
+                    .fill(FlashStyle.onboardingGrantedColor(dark: isDark))
+                    .frame(width: MenuBarPopoverMetrics.dotSize, height: MenuBarPopoverMetrics.dotSize)
+                VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.textStackGap) {
+                    Text("Update ready")
+                        .font(FlashTextStyle.onboardingCaptionMedium)
+                        .foregroundStyle(FlashStyle.textPrimary)
+                        .lineLimit(1)
+                    Text(update.shortLabel)
+                        .font(FlashTextStyle.onboardingBadgeMono)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
+            if !update.releaseNotes.isEmpty {
+                Button {
+                    dismiss()
+                    actions.openUpdateNotes()
+                } label: {
+                    Text("Notes")
+                        .font(FlashTextStyle.onboardingBadge)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+            }
+            Button {
+                dismiss()
+                actions.installUpdate()
+            } label: {
+                Text("Install & Restart")
+                    .font(FlashTextStyle.onboardingBadge)
+                    .foregroundStyle(FlashStyle.onboardingGrantedColor(dark: isDark))
+                    .padding(.horizontal, MenuBarPopoverMetrics.pillPadX)
+                    .padding(.vertical, MenuBarPopoverMetrics.pillPadY)
+                    .background(pillShape.fill(FlashStyle.onboardingGrantedIconFill(dark: isDark)))
+                    .overlay(
+                        pillShape.strokeBorder(
+                            FlashStyle.onboardingGrantedBorder(dark: isDark),
+                            lineWidth: PageMetrics.dividerWidth)
+                    )
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+        }
+        .padding(.horizontal, MenuBarPopoverMetrics.cardPadX)
+        .padding(.vertical, MenuBarPopoverMetrics.cardPadY)
+        .background(cardShape.fill(FlashStyle.menuBarCardFill(dark: isDark)))
+        .overlay(
+            cardShape.strokeBorder(
+                FlashStyle.onboardingGrantedBorder(dark: isDark),
+                lineWidth: PageMetrics.dividerWidth)
+        )
     }
 
     // MARK: Active Timer Mini-Card
