@@ -15,8 +15,10 @@ use flash_plugin_check::{
 use flash_plugin_host::{NodeFound, OnceProbe, SpawnSpec, run_once};
 use flash_plugin_protocol::Limits;
 use flash_plugin_protocol::message::Os;
+use flash_types::store::Version;
 
 use crate::node::resolve_node;
+use crate::report::{OutputFormat, emit_json_error, emit_json_report, encode_source_bundle};
 use crate::sdk_files::SDK_FILES;
 
 /// Maximum wall time for a single `tsc` invocation.
@@ -51,18 +53,49 @@ impl Drop for TempDir {
     }
 }
 
-/// Runs `flash check` on `folder`, printing findings and summary to stdout.
-pub fn run_check(folder: &Path, is_box: bool, target_os: Option<Os>) -> i32 {
-    let tier = if is_box { Tier::Box } else { Tier::Author };
-    let mut outcome = match check_for_os(folder, tier, target_os) {
+/// Options for `flash check`.
+#[derive(Debug, Clone)]
+pub struct CheckOptions {
+    pub is_box: bool,
+    pub store: bool,
+    pub source_only: bool,
+    pub format: OutputFormat,
+    pub target_os: Option<Os>,
+    pub previous: Option<PathBuf>,
+}
+
+/// Runs `flash check` on `folder`, printing findings and summary (or store JSON report) to stdout.
+pub fn run_check(folder: &Path, opts: &CheckOptions) -> i32 {
+    let tier = if opts.is_box { Tier::Box } else { Tier::Author };
+    let mut outcome = match check_for_os(folder, tier, opts.target_os) {
         Ok(outcome) => outcome,
         Err(err) => {
-            eprintln!("flash check: cannot read folder: {err}");
-            return 2;
+            return match opts.format {
+                OutputFormat::Json => {
+                    emit_json_error("check/read", "", format!("cannot read folder: {err}"))
+                }
+                OutputFormat::Text => {
+                    eprintln!("flash check: cannot read folder: {err}");
+                    2
+                }
+            };
         }
     };
 
-    if !is_box && let Some(manifest) = outcome.manifest.clone() {
+    if opts.source_only && folder.join("node_modules").exists() {
+        outcome.findings.push(Finding::error(
+            "store/node-modules",
+            "node_modules",
+            0,
+            0,
+            "source submissions must not include node_modules",
+        ));
+        Finding::sort(&mut outcome.findings);
+    }
+
+    if !opts.is_box
+        && let Some(manifest) = outcome.manifest.clone()
+    {
         if should_check_sdk(folder, &manifest) {
             outcome.findings.extend(check_sdk_copy(folder, SDK_FILES));
             outcome.findings.extend(check_env_dts(folder, &manifest));
@@ -71,15 +104,89 @@ pub fn run_check(folder: &Path, is_box: bool, target_os: Option<Os>) -> i32 {
         if needs_tsc(&manifest) {
             outcome.findings.extend(run_tsc_check(folder));
         }
+        if let Some(prev_path) = opts.previous.as_deref() {
+            outcome.findings.extend(check_previous_manifest(
+                &manifest.id,
+                &manifest.version,
+                prev_path,
+            ));
+        }
         Finding::sort(&mut outcome.findings);
     }
 
-    for finding in &outcome.findings {
-        println!("{finding}");
-    }
-    println!("{}", outcome.summary_line());
+    let bundle = if opts.store && outcome.error_count() == 0 {
+        match encode_source_bundle(folder) {
+            Ok((_, summary)) => Some(summary),
+            Err(err) => {
+                outcome
+                    .findings
+                    .push(Finding::error("store/bundle", "", 0, 0, err));
+                Finding::sort(&mut outcome.findings);
+                None
+            }
+        }
+    } else {
+        None
+    };
 
-    i32::from(outcome.error_count() > 0)
+    match opts.format {
+        OutputFormat::Json => emit_json_report(&outcome.findings, bundle),
+        OutputFormat::Text => {
+            for finding in &outcome.findings {
+                println!("{finding}");
+            }
+            println!("{}", outcome.summary_line());
+            i32::from(outcome.error_count() > 0)
+        }
+    }
+}
+
+fn check_previous_manifest(id: &str, version: &str, prev_path: &Path) -> Vec<Finding> {
+    let Ok(raw) = fs::read_to_string(prev_path) else {
+        return vec![Finding::error(
+            "compat/previous-read",
+            "plugin.json",
+            0,
+            0,
+            format!("cannot read previous manifest {}", prev_path.display()),
+        )];
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return vec![Finding::error(
+            "compat/previous-json",
+            "plugin.json",
+            0,
+            0,
+            "previous manifest is not valid JSON",
+        )];
+    };
+    let mut findings = Vec::new();
+    if let Some(prev_id) = val.get("id").and_then(serde_json::Value::as_str)
+        && prev_id != id
+    {
+        findings.push(Finding::error(
+            "compat/id-changed",
+            "plugin.json",
+            0,
+            0,
+            format!("plugin id changed from {prev_id} to {id}"),
+        ));
+    }
+    if let Some(prev_ver_str) = val.get("version").and_then(serde_json::Value::as_str) {
+        match (Version::parse(prev_ver_str), Version::parse(version)) {
+            (Ok(prev_v), Ok(cur_v)) if cur_v <= prev_v => {
+                findings.push(Finding::error(
+                    "compat/version-not-bumped",
+                    "plugin.json",
+                    0,
+                    0,
+                    format!("version {version} must be greater than previous {prev_ver_str}"),
+                ));
+            }
+            _ => {}
+        }
+    }
+    findings
 }
 
 fn run_tsc_check(folder: &Path) -> Vec<Finding> {

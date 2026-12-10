@@ -2,6 +2,7 @@
 //! `sdk`, `harness`, `install-cli`, `--version`, and `--help`.
 #![forbid(unsafe_code)]
 
+mod audit_cmd;
 mod build_cmd;
 mod bundle_cmd;
 mod check_cmd;
@@ -15,6 +16,7 @@ mod net_preload;
 mod new_cmd;
 mod node;
 mod paths;
+mod report;
 mod run_cmd;
 mod sdk_files;
 mod test_cmd;
@@ -28,8 +30,10 @@ use flash_plugin_protocol::message::Os;
 const HELP: &str = "\
 flash new <name> [--template <id>] [--author <a>] [--dir <d>]           scaffold a new plugin folder
 flash dev [folder] [--data-dir <dir>] [--no-logs] [--once]              register for hot reload, watch, check, and stream logs
-flash check [--box] [--os macos|windows] [folder]                       check a plugin, box package, or script folder (default: .)
-flash build [--local] [folder] [--out <dir>]                            build a WASM box package (default) or clean local ESM bundle (--local)
+flash check [--box] [--store] [--source-only] [--format text|json] [--previous <f>] [--os macos|windows] [folder]
+flash build [--local] [--format text|json] [folder] [--out <dir>]       build a WASM box package (default) or clean local ESM bundle (--local)
+flash audit [--format text|json] [package-folder]                       audit a built WASM box package
+flash bundle [folder] --out <file>                                      pack a deterministic source bundle for store submission
 flash test [folder] [--box] [--watch] [-- <node args>]                  run plugin tests with FLASH_CLI wired automatically
 flash run [folder] [query] [--action <row>:<idx>] [--menu] [--json]     run a plugin query/action/menu without opening the GUI
 flash logs [plugin-id|folder] [--data-dir <dir>] [-n <n>] [-f]          show or follow a plugin's developer-mode log
@@ -66,6 +70,8 @@ fn run(args: &[String]) -> i32 {
         "dev" => dev_cmd::run_dev_args(&args[1..]),
         "check" => run_check_args(&args[1..]),
         "build" => run_build_args(&args[1..]),
+        "audit" => run_audit_args(&args[1..]),
+        "bundle" => report::run_bundle_args(&args[1..]),
         "test" => test_cmd::run_test_args(&args[1..]),
         "run" => run_cmd::run_run_args(&args[1..]),
         "logs" => logs_cmd::run_logs_args(&args[1..]),
@@ -97,8 +103,13 @@ fn run(args: &[String]) -> i32 {
 }
 
 fn run_check_args(rest: &[String]) -> i32 {
+    const USAGE: &str = "usage: flash check [--box] [--store] [--source-only] [--format text|json] [--previous <file>] [--os macos|windows] [folder]";
     let mut is_box = false;
+    let mut store = false;
+    let mut source_only = false;
+    let mut format = report::OutputFormat::Text;
     let mut target_os: Option<Os> = None;
+    let mut previous: Option<PathBuf> = None;
     let mut folder: Option<PathBuf> = None;
     let mut idx = 0;
     while idx < rest.len() {
@@ -106,28 +117,65 @@ fn run_check_args(rest: &[String]) -> i32 {
         if arg == "--box" {
             is_box = true;
             idx += 1;
+        } else if arg == "--store" {
+            store = true;
+            idx += 1;
+        } else if arg == "--source-only" {
+            source_only = true;
+            idx += 1;
+        } else if arg == "--format" {
+            let Some(val) = rest
+                .get(idx + 1)
+                .and_then(|s| report::OutputFormat::parse(s))
+            else {
+                eprintln!("{USAGE}");
+                return 2;
+            };
+            format = val;
+            idx += 2;
+        } else if arg == "--previous" {
+            let Some(val) = rest.get(idx + 1) else {
+                eprintln!("{USAGE}");
+                return 2;
+            };
+            previous = Some(PathBuf::from(val));
+            idx += 2;
         } else if arg == "--os" {
             let Some(val) = rest.get(idx + 1).and_then(|s| Os::parse(s)) else {
-                eprintln!("usage: flash check [--box] [--os macos|windows] [folder]");
+                eprintln!("{USAGE}");
                 return 2;
             };
             target_os = Some(val);
             idx += 2;
+        } else if arg == "--help" || arg == "-h" {
+            println!("{USAGE}");
+            return 0;
         } else if folder.is_none() && !arg.starts_with('-') {
             folder = Some(PathBuf::from(arg));
             idx += 1;
         } else {
-            eprintln!("usage: flash check [--box] [--os macos|windows] [folder]");
+            eprintln!("{USAGE}");
             return 2;
         }
     }
     let dir = folder.unwrap_or_else(|| PathBuf::from("."));
-    check_cmd::run_check(&dir, is_box, target_os)
+    check_cmd::run_check(
+        &dir,
+        &check_cmd::CheckOptions {
+            is_box,
+            store,
+            source_only,
+            format,
+            target_os,
+            previous,
+        },
+    )
 }
 
 fn run_build_args(rest: &[String]) -> i32 {
-    const USAGE: &str = "usage: flash build [--local] [folder] [--out <dir>]";
+    const USAGE: &str = "usage: flash build [--local] [--format text|json] [folder] [--out <dir>]";
     let mut local = false;
+    let mut format = report::OutputFormat::Text;
     let mut folder: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
     let mut idx = 0;
@@ -136,6 +184,16 @@ fn run_build_args(rest: &[String]) -> i32 {
         if arg == "--local" {
             local = true;
             idx += 1;
+        } else if arg == "--format" {
+            let Some(val) = rest
+                .get(idx + 1)
+                .and_then(|s| report::OutputFormat::parse(s))
+            else {
+                eprintln!("{USAGE}");
+                return 2;
+            };
+            format = val;
+            idx += 2;
         } else if arg == "--out" {
             let Some(next) = rest.get(idx + 1) else {
                 eprintln!("{USAGE}");
@@ -167,8 +225,40 @@ fn run_build_args(rest: &[String]) -> i32 {
             }
         }
     } else {
-        build_cmd::run_build(&dir, out.as_deref())
+        build_cmd::run_build(&dir, out.as_deref(), format)
     }
+}
+
+fn run_audit_args(rest: &[String]) -> i32 {
+    const USAGE: &str = "usage: flash audit [--format text|json] [package-folder]";
+    let mut format = report::OutputFormat::Text;
+    let mut folder: Option<PathBuf> = None;
+    let mut idx = 0;
+    while idx < rest.len() {
+        let arg = &rest[idx];
+        if arg == "--format" {
+            let Some(val) = rest
+                .get(idx + 1)
+                .and_then(|s| report::OutputFormat::parse(s))
+            else {
+                eprintln!("{USAGE}");
+                return 2;
+            };
+            format = val;
+            idx += 2;
+        } else if arg == "--help" || arg == "-h" {
+            println!("{USAGE}");
+            return 0;
+        } else if folder.is_none() && !arg.starts_with('-') {
+            folder = Some(PathBuf::from(arg));
+            idx += 1;
+        } else {
+            eprintln!("{USAGE}");
+            return 2;
+        }
+    }
+    let dir = folder.unwrap_or_else(|| PathBuf::from("."));
+    audit_cmd::run_audit(&dir, format)
 }
 
 fn run_harness_args(rest: &[String]) -> i32 {
