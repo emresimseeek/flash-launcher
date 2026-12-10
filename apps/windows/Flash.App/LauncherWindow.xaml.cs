@@ -186,6 +186,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         _multiline.FilterSelected += value => _session?.ApplyPluginFilter(value);
         // On the surface, not the field: Esc, Enter and the launcher's shortcuts work wherever the focus went on it.
         _multiline.Root.PreviewKeyDown += OnMultilineKeyDown;
+        _richUiHost.SplitDetailRoot.PreviewKeyDown += OnSelectableTextKeyDown;
         _multiline.HoldsEdits = () => ActionsOpen?.Invoke() == true || _session is { Composing: true };
         _multiline.Editor.BeforeTextChanging += OnBeforeTextChanging;
         _multiline.Editor.TextCompositionStarted += (_, _) =>
@@ -644,16 +645,19 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         {
             return;
         }
-        if (_session is { } session && !session.Composing && Query.Text.Length == 0)
+        if (SurfaceKey(e, control))
         {
-            // Tab on the empty root query opens the clipboard history; Backspace on the empty field leaves it,
-            // closing a document drawn over the scope first so a list page under it keeps its scope.
-            var backspace = e.Key == VirtualKey.Back
-                && (_pageNavigator?.BackspaceOnEmpty() ?? session.BackspaceOnEmpty());
-            if ((e.Key == VirtualKey.Tab && session.Tab()) || backspace)
+            e.Handled = true;
+            return;
+        }
+        if (_session is { } session && !session.Composing && Query.Text.Length == 0 && e.Key == VirtualKey.Back)
+        {
+            // Backspace on the empty field leaves the scope, closing a document drawn over it first so a list page
+            // under it keeps its scope.
+            if (_pageNavigator?.BackspaceOnEmpty() ?? session.BackspaceOnEmpty())
             {
                 e.Handled = true;
-                _timing.Line($"key name={(e.Key == VirtualKey.Tab ? "tab" : "backspace")}");
+                _timing.Line("key name=backspace");
                 return;
             }
         }
@@ -733,7 +737,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private bool GridArrow(VirtualKey key, bool control)
     {
         if ((key != VirtualKey.Left && key != VirtualKey.Right)
-            || _session is not { Grid: not null, Composing: false } session
+            || _session is not { HasCellGrid: true, Composing: false } session
             || control
             || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)
             || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down)

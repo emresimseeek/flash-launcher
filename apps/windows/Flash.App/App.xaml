@@ -13,6 +13,7 @@
                 <ResourceDictionary Source="ms-appx:///Look/SettingsStyles.xaml" />
                 <ResourceDictionary Source="ms-appx:///Look/PluginMetricStyles.xaml" />
                 <ResourceDictionary Source="ms-appx:///Look/MultilineSurfaceStyles.xaml" />
+                <ResourceDictionary Source="ms-appx:///Look/LauncherSurfaceStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Secondary row texts take an explicit brush in Light and Dark; in high contrast they set none,

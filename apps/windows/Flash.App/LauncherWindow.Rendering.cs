@@ -45,7 +45,7 @@ public sealed partial class LauncherWindow
         {
             return new PanelContent.SearchOnly();
         }
-        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow())
+        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow() || _session.InEmojiScope)
         {
             return new PanelContent.Rows((int)FlashTokens.Launcher.MaxVisibleRows);
         }
@@ -178,6 +178,10 @@ public sealed partial class LauncherWindow
         {
             _store.Reset();
         }
+        if (RenderEmoji())
+        {
+            return;
+        }
 
         if (RenderMediaController())
         {
@@ -239,8 +243,8 @@ public sealed partial class LauncherWindow
         {
             _heroBanner.Clear();
         }
-        PluginHeroSlot.Child = listHero ? _heroBanner.Root : null;
-        PluginHeroSlot.Visibility = listHero ? Visibility.Visible : Visibility.Collapsed;
+        var calcRow = CalcHeroRow(listHero);
+        SetHeroSlot(listHero ? _heroBanner.Root : calcRow >= 0 ? _calcHero.Root : null);
 
         var hasCustomEmpty = view == SessionView.ScopeEmpty
             && _session.InPluginScope
@@ -311,8 +315,10 @@ public sealed partial class LauncherWindow
         {
             _richUiHost.Clear();
         }
+        var actions = rows ? _session.SelectedActions() : Array.Empty<RowAction>();
+        ApplySurfaces(calcRow, actions);
         ShowSearchHint();
-        ShowFooterWords(rows ? _session.SelectedActions() : []);
+        ShowFooterWords(actions);
         var content = ContentNow();
         var preset = _session.ActiveWindowPreset;
         if (content != _content || preset != _windowPreset)
@@ -322,11 +328,13 @@ public sealed partial class LauncherWindow
         }
     }
 
-    // Tab opens the clipboard history only from the empty root query, so the hint shows only there.
-    private void ShowSearchHint() =>
-        SearchHint.Visibility = _session is { InClipboardScope: false } && !_multilineUp && Query.Text.Length == 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+    // Tab opens the clipboard history from the root, typed text and all, so the hint shows there, as on the Mac;
+    // in the emoji and clipboard scopes Tab steps their filter instead, and the clipboard's kind filter takes the slot.
+    private void ShowSearchHint()
+    {
+        SearchHint.Visibility = _session is { InScope: false } && !_multilineUp ? Visibility.Visible : Visibility.Collapsed;
+        ShowKindFilter();
+    }
 
     // A plugin list that asks for multiline input is drawn as the multiline surface, unless a pushed document
     // covers it. An empty block keeps it too: the plugin answered, only with no result yet. While an input method

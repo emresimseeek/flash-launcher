@@ -653,9 +653,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         {
             return;
         }
-        ((IActionHost)this).HideForAction();
-        _pinOverlay ??= new PinOverlayController(Appearance, CopyImageFile);
-        _ = _pinOverlay.PinImageFile(path);
+        PinImageFile(path);
     }
 
     private string? ResolvePinnableImagePath(ResultRecord row)

@@ -439,10 +439,12 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     }
 
     /// <summary>Down: the next row, never past the last; in a grid or under a hero, one visual line down.</summary>
-    public void MoveDown() => Select(InPluginScope && _grid is { } lines ? lines.Move(Selection, GridMove.Down) : Selection + 1);
+    public void MoveDown() => Select(InEmojiScope ? EmojiMove(GridMove.Down)
+        : InPluginScope && _grid is { } lines ? lines.Move(Selection, GridMove.Down) : Selection + 1);
 
     /// <summary>Up: the previous row, never above the first; in a grid or under a hero, one visual line up.</summary>
-    public void MoveUp() => Select(InPluginScope && _grid is { } lines ? lines.Move(Selection, GridMove.Up) : Selection - 1);
+    public void MoveUp() => Select(InEmojiScope ? EmojiMove(GridMove.Up)
+        : InPluginScope && _grid is { } lines ? lines.Move(Selection, GridMove.Up) : Selection - 1);
 
     /// <summary>Left in a grid: the previous cell. False outside a grid, where the key stays the field's.</summary>
     public bool MoveLeft() => MoveInGrid(GridMove.Left);
@@ -452,6 +454,11 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
 
     private bool MoveInGrid(GridMove move)
     {
+        if (InEmojiScope)
+        {
+            Select(EmojiMove(move));
+            return true;
+        }
         if (Grid is not { } grid)
         {
             return false;
@@ -669,7 +676,9 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
         DropBlock();
         _staleRerun = false;
         _queryText = initialText;
-        _latestQueryNo = core.Search(initialText, scope);
+        ResetFilters();
+        ActiveWindowPreset = PresetFor(scope);
+        _latestQueryNo = ScopeSearch(initialText);
         Changed?.Invoke();
     }
 
@@ -690,6 +699,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
         Scope = SearchScope.Root;
         PluginId = "";
         ActiveWindowPreset = WindowPreset.Default;
+        ResetFilters();
         PluginFilter = "";
         PluginCursor = "";
         Text = "";
@@ -754,14 +764,14 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
         return true;
     }
 
-    /// <summary>Tab: an empty root query opens the clipboard history; true when it did.</summary>
+    /// <summary>Tab: the root query opens the clipboard history, which searches what was typed; true when it did.</summary>
     public bool Tab()
     {
-        if (InScope || Text.Trim().Length > 0)
+        if (InScope)
         {
             return false;
         }
-        EnterClipboardScope();
+        EnterScope(SearchScope.Clipboard, Text);
         return true;
     }
 
@@ -774,6 +784,10 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
         PluginId = "";
         PluginFilter = "";
         PluginCursor = "";
+        // The scope goes back to the root, so its window size and filters go with it: the next show opens at the
+        // root's size, not the studio's.
+        ActiveWindowPreset = WindowPreset.Default;
+        ResetFilters();
         _composing = false;
         _latestQueryNo = 0;
         _staleRerun = false;
@@ -843,7 +857,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
                 ? core.SearchPluginPage(Text, PluginId, PluginFilter, PluginCursor)
                 : InPluginScope
                     ? core.SearchPlugin(Text, PluginId, PluginFilter, PluginCursor)
-                    : core.Search(Text, Scope);
+                    : ScopeSearch(Text);
             return;
         }
         if (Text.Trim().Length == 0)

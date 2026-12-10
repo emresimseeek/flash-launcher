@@ -622,16 +622,23 @@ public sealed class ClipboardScopeTests
     [Fact]
     public void TabOnEmptyRootQueryEntersTheScope()
     {
-        _session.TextChanged("abc");
-        Assert.False(_session.Tab());
-        _session.TextChanged("");
         Assert.True(_session.Tab());
         Assert.True(_session.InClipboardScope);
+        Assert.Equal("", _core.Searches.Last());
         Assert.False(_session.Tab());
     }
 
     [Fact]
-    public void TabOnEmptyRootQueryOpensTheClipboardScope() => TabOnEmptyRootQueryEntersTheScope();
+    public void TabOnATypedRootQueryOpensTheClipboardSearchingIt()
+    {
+        _session.TextChanged("abc");
+        Assert.True(_session.Tab());
+        Assert.True(_session.InClipboardScope);
+        Assert.Equal("abc", _session.Text);
+        Assert.Equal(SearchScope.Clipboard, _core.Scopes.Last());
+        Assert.Equal("abc", _core.Searches.Last());
+        Assert.Equal(1, _checks);
+    }
 
     [Fact]
     public void TypingSearchesTheScope()
