@@ -9,6 +9,8 @@ namespace Flash.App;
 
 public partial class App
 {
+    void IActionPerformers.StartQuickCapture(bool isInstantCopy) => StartQuickCapture(isInstantCopy);
+
     void IActionPerformers.RunHostTool(string name)
     {
         switch (name)

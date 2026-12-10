@@ -73,35 +73,11 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
         RaiseChanged();
     }
 
-    /// <summary>Adds an alias to a row.</summary>
-    public bool AddAlias(string itemKey, string alias) => Write(itemKey + ".alias", () => Core.AddAlias(alias, itemKey));
-
-    /// <summary>Removes an alias.</summary>
-    public bool RemoveAlias(string itemKey, string alias) => Write(itemKey + ".alias", () => Core.RemoveAlias(alias));
-
-    /// <summary>Binds a recorded combo to a row, after the recorder's checks and a trial registration.</summary>
-    public string? SetHotkey(string itemKey, Combo combo)
-    {
-        var control = itemKey + ".hotkey";
-        if (services.RecorderRefusal(combo) is { } refusal)
-        {
-            SetError(control, refusal);
-            RaiseChanged();
-            return refusal;
-        }
-        if (services.TrialRegister(combo) is var error and not 0)
-        {
-            var line = error == HotKeyCenter.ErrorHotkeyAlreadyRegistered ? "Used by another app" : $"could not be registered (error {error})";
-            SetError(control, line);
-            RaiseChanged();
-            return line;
-        }
-        _ = Write(control, () => Core.SetHotkey(combo.Canonical, itemKey));
-        return ErrorOf(control);
-    }
+    /// <summary>Binds a recorded combo to a row; the red line, or null when it was set.</summary>
+    public string? SetHotkey(string itemKey, Combo combo) => AssignHotkey(itemKey, combo, services);
 
     /// <summary>Removes a row's hotkey.</summary>
-    public void RemoveHotkey(string itemKey) => Write(itemKey + ".hotkey", () => Core.RemoveHotkey(itemKey));
+    public void RemoveHotkey(string itemKey) => ClearHotkey(itemKey);
 }
 
 /// <summary>Quicklinks: the list with add, edit and remove.</summary>
@@ -136,6 +112,15 @@ public sealed class QuicklinksPageModel(ICoreClient core) : PageModel(core), ISe
     /// <summary>Changes a quicklink.</summary>
     public bool Update(long id, string name, string url) => Write(SheetControl, () => Core.UpdateQuicklink(id, name, url));
 
+    /// <summary>Whether <paramref name="link"/> may open in Flash: a quicklink tied to an app always opens there.</summary>
+    public static bool CanOpenInFlash(Quicklink? link) => link is null || link.OpenWith.Length == 0;
+
+    /// <summary>Adds a quicklink, or changes <paramref name="link"/>, from the sheet, as the Mac sheet saves it:
+    /// its app and tags are kept, and it opens in Flash only when no app is set.</summary>
+    public bool Save(Quicklink? link, string name, string url, bool opensInFlash) =>
+        Write(SheetControl, () => Core.PutQuicklink(new QuicklinkInput(
+            link?.Id ?? 0, name, url, link?.OpenWith ?? "", link?.Tags ?? "", opensInFlash && CanOpenInFlash(link))));
+
     /// <summary>Removes a quicklink.</summary>
     public bool Remove(long id) => Write("list", () => Core.RemoveQuicklink(id));
 
@@ -145,11 +130,23 @@ public sealed class QuicklinksPageModel(ICoreClient core) : PageModel(core), ISe
     /// <summary>The quicklink a row action asked to edit, until the page opened its editor.</summary>
     public long? PendingEdit { get; private set; }
 
-    /// <summary>Opens the page at a quicklink's editor.</summary>
+    /// <summary>A new quicklink a row action asked to save, until the page opened its editor.</summary>
+    public QuicklinkDraft? PendingDraft { get; private set; }
+
+    /// <summary>Opens the page at a quicklink's editor, or at a new one filled in with the target's draft.</summary>
     public void Focus(SettingsTarget target)
     {
         PendingEdit = target.QuicklinkId;
+        PendingDraft = target.Draft;
         RaiseChanged();
+    }
+
+    /// <summary>The pending draft, once; the page opens the add editor with it.</summary>
+    public QuicklinkDraft? TakeDraft()
+    {
+        var draft = PendingDraft;
+        PendingDraft = null;
+        return draft;
     }
 
     /// <summary>The pending quicklink, once; the page opens its editor.</summary>
@@ -310,7 +307,7 @@ public sealed class SnippetsPageModel(ICoreClient core, SettingsServices service
 }
 
 /// <summary>Advanced: learning, the calculator's separator, developer mode and the folders.</summary>
-public sealed class AdvancedPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
+public sealed partial class AdvancedPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
 {
     /// <summary>The line when the settings file has no handler and the chooser failed too.</summary>
     public const string ConfigOpenFailedText = "Flash could not open the settings file";
@@ -330,6 +327,7 @@ public sealed class AdvancedPageModel(ICoreClient core, SettingsServices service
         Learning = Read("core.learning") is not { } l || Toml.Bool(l) != false;
         DecimalSeparator = Read("calculator.decimal_separator") is { } d && Toml.String(d) is { } dv ? dv : "auto";
         DeveloperMode = Read("core.developer_mode") is { } m && Toml.Bool(m) == true;
+        KeepWebHistory = Read("web.history") is not { } w || Toml.Bool(w) != false;
         RaiseChanged();
     }
 

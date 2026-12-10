@@ -53,6 +53,10 @@ internal sealed partial class QuicklinksPage : UserControl
         {
             _ = DispatcherQueue.TryEnqueue(() => Edit(pending));
         }
+        else if (_model.TakeDraft() is { } draft)
+        {
+            _ = DispatcherQueue.TryEnqueue(() => Edit(null, draft));
+        }
         if (_sheetError is not null)
         {
             _sheetError.Text = _model.ErrorOf(QuicklinksPageModel.SheetControl) ?? "";
@@ -60,22 +64,28 @@ internal sealed partial class QuicklinksPage : UserControl
         }
     }
 
-    private void Edit(Quicklink? link)
+    private void Edit(Quicklink? link, QuicklinkDraft? draft = null)
     {
         _model.ClearSheetError();
         var sheet = new StackPanel { Spacing = SettingsLayout.SheetSpacing };
         sheet.Children.Add(Text(link is null ? "Add Quicklink" : "Edit Quicklink", "SettingsHeading"));
-        var name = Field(link?.Name ?? "", "Name", "flash.settings.quicklink.name");
-        var url = Field(link?.UrlTemplate ?? "", "URL", "flash.settings.quicklink.url");
+        var name = Field(link?.Name ?? draft?.Name ?? "", "Name", "flash.settings.quicklink.name");
+        var url = Field(link?.UrlTemplate ?? draft?.Url ?? "", "URL", "flash.settings.quicklink.url");
         sheet.Children.Add(name);
         sheet.Children.Add(url);
         sheet.Children.Add(Note(QuicklinksPageModel.UrlHint));
+        // The Mac sheet's Open in choice; a quicklink tied to an app keeps opening in that app.
+        var opensInFlash = link?.OpensInFlash ?? draft?.OpensInFlash ?? false;
+        var canOpenInFlash = QuicklinksPageModel.CanOpenInFlash(link);
+        var openIn = Switch(opensInFlash && canOpenInFlash, "Open in Flash", on => opensInFlash = on, "flash.settings.quicklink.opensIn");
+        openIn.IsEnabled = canOpenInFlash;
+        sheet.Children.Add(Row("Open in Flash", openIn));
         _sheetError = Error(null, "flash.settings.quicklink.error");
         sheet.Children.Add(_sheetError);
         sheet.Children.Add(Buttons(
             Button("Save", () =>
             {
-                var saved = link is null ? _model.Add(name.Text, url.Text) : _model.Update(link.Id, name.Text, url.Text);
+                var saved = _model.Save(link, name.Text, url.Text, opensInFlash);
                 if (saved)
                 {
                     _sheetError = null;

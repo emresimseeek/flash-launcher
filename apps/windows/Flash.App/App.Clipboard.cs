@@ -1,4 +1,3 @@
-using Flash.App.PinOverlay;
 using Flash.App.Platform;
 using Flash.Kit.Actions;
 using Flash.Kit.Clipboard;
@@ -113,7 +112,6 @@ public partial class App
     private void PinImageFile(string path)
     {
         ((IActionHost)this).HideForAction();
-        _pinOverlay ??= new PinOverlayController(Appearance, CopyImageFile);
-        _ = _pinOverlay.PinImageFile(path);
+        _ = PinOverlays().PinImageFile(path);
     }
 }

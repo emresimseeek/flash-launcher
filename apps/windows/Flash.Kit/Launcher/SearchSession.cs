@@ -56,8 +56,8 @@ public enum SessionView
     ScopeEmpty,
 }
 
-/// <summary>An action the core gave for a picked row, with the pick asked and the row's record kind.</summary>
-public readonly record struct PickedAction(FlashAction Action, Pick Pick, ushort RecordKind);
+/// <summary>An action the core gave for a picked row, with the pick asked, the row's record kind and its title.</summary>
+public readonly record struct PickedAction(FlashAction Action, Pick Pick, ushort RecordKind, string Title = "");
 
 /// <summary>
 /// The search flow (UI thread): every text change outside an input-method composition is one search,
@@ -527,7 +527,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
             AppLog.Warn($"activate failed kind={e.Kind}");
             return;
         }
-        perform(new PickedAction(action, pick, kind));
+        perform(new PickedAction(action, pick, kind, record.Title));
     }
 
     private void ActivateHome(Pick pick)
@@ -572,7 +572,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
             AppLog.Warn($"activate failed kind={e.Kind}");
             return;
         }
-        perform(new PickedAction(action, pick, kind));
+        perform(new PickedAction(action, pick, kind, record.Title));
     }
 
     /// <summary>The record kind of the selected row, or null without rows.</summary>

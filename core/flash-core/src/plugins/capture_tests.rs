@@ -13,12 +13,12 @@ use std::time::Duration;
 use flash_plugin_host::{RunOutcome, RunResult, RunSpec, RunStop};
 use flash_testkit::Scratch;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::abi::Pick;
 use crate::abi::PluginId;
 #[cfg(target_os = "macos")]
 use crate::abi::{ImageTextPurpose, ImageTextRequest, ImageTextStatus, ProgramOutcome};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::action::Action;
 #[cfg(target_os = "macos")]
 use crate::core::Event;
@@ -32,7 +32,7 @@ use crate::plugins::capture::{
     CAPTURE_DIR_NAME, CAPTURE_INTERACTIVE_DEADLINE, CAPTURE_SCREEN_DEADLINE,
     CAPTURE_TEXT_FILE_NAME, CapturePlugin, SCREENCAPTURE_PATH,
 };
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::plugins::commands::{CommandGroups, CommandsPlugin};
 use crate::plugins::commands::{MAC_COMMANDS, WINDOWS_COMMANDS};
 #[cfg(target_os = "macos")]
@@ -176,29 +176,69 @@ fn wait_for_image_text(rx: &std::sync::mpsc::Receiver<Got>) -> ImageTextRequest 
     req
 }
 
-#[test]
-fn capture_rows_only_on_macos_and_only_with_the_bit() {
-    assert!(
-        WINDOWS_COMMANDS
-            .iter()
-            .all(|c| !c.stable_id.starts_with("capture."))
-    );
-    let capture_ids: Vec<&str> = MAC_COMMANDS
-        .iter()
-        .filter(|c| c.stable_id.starts_with("capture."))
-        .map(|c| c.stable_id)
-        .collect();
-    assert_eq!(
-        capture_ids,
-        [
-            "capture.area",
-            "capture.window",
-            "capture.screen",
-            "capture.text",
-            "capture.copy",
-        ]
-    );
+// (stable id, query, title, program key) for the rows both platforms list, then the macOS-only ones.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const SHARED_CAPTURE_ROWS: [(&str, &str, &str, &str); 2] = [
+    (
+        "capture.area",
+        "capture area",
+        "Capture Area",
+        "capture:area",
+    ),
+    (
+        "capture.copy",
+        "quick copy area",
+        "Capture Area to Clipboard",
+        "capture:copy",
+    ),
+];
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const MAC_ONLY_CAPTURE_ROWS: [(&str, &str, &str, &str); 3] = [
+    (
+        "capture.window",
+        "capture window",
+        "Capture Window",
+        "capture:window",
+    ),
+    (
+        "capture.screen",
+        "capture screen",
+        "Capture Screen",
+        "capture:screen",
+    ),
+    (
+        "capture.text",
+        "ocr",
+        "Copy Text from Screen",
+        "capture:text",
+    ),
+];
 
+#[test]
+fn capture_rows_are_listed_per_platform_table() {
+    let mac_ids = [
+        "capture.area",
+        "capture.window",
+        "capture.screen",
+        "capture.text",
+        "capture.copy",
+    ];
+    let windows_ids = ["capture.area", "capture.copy"];
+    for (table, expected) in [
+        (MAC_COMMANDS.as_slice(), mac_ids.as_slice()),
+        (WINDOWS_COMMANDS.as_slice(), windows_ids.as_slice()),
+    ] {
+        let capture_ids: Vec<&str> = table
+            .iter()
+            .filter(|c| c.stable_id.starts_with("capture."))
+            .map(|c| c.stable_id)
+            .collect();
+        assert_eq!(capture_ids, expected);
+    }
+}
+
+#[test]
+fn capture_rows_need_the_capture_bit() {
     let off_dir = Scratch::new("capture", "rows_off");
     let (off_sink, off_rx) = channel_sink();
     let off_core = Core::new(CoreConfig {
@@ -209,6 +249,7 @@ fn capture_rows_only_on_macos_and_only_with_the_bit() {
     .unwrap();
     for query in [
         "capture area",
+        "quick copy area",
         "capture window",
         "capture screen",
         "copy text from screen",
@@ -221,68 +262,95 @@ fn capture_rows_only_on_macos_and_only_with_the_bit() {
             "{query} must be absent without capture bit"
         );
     }
+}
 
-    #[cfg(target_os = "macos")]
-    {
-        let on = CommandsPlugin::with_groups(CommandGroups {
-            capture: true,
-            ..CommandGroups::default()
-        });
-        for (id, expected_key) in [
-            ("capture.area", "capture:area"),
-            ("capture.copy", "capture:copy"),
-            ("capture.window", "capture:window"),
-            ("capture.screen", "capture:screen"),
-            ("capture.text", "capture:text"),
-        ] {
-            assert_eq!(
-                on.activate(id, "", Pick::Primary).unwrap(),
-                Action::RunProgram(expected_key.to_owned())
-            );
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn capture_rows_activate_per_platform() {
+    let is_mac = cfg!(target_os = "macos");
+    let on = CommandsPlugin::with_groups(CommandGroups {
+        capture: true,
+        ..CommandGroups::default()
+    });
+    for (id, _, _, expected_key) in SHARED_CAPTURE_ROWS {
+        assert_eq!(
+            on.activate(id, "", Pick::Primary).unwrap(),
+            Action::RunProgram(expected_key.to_owned())
+        );
+    }
+    for (id, _, _, expected_key) in MAC_ONLY_CAPTURE_ROWS {
+        let res = on.activate(id, "", Pick::Primary);
+        if is_mac {
+            assert_eq!(res.unwrap(), Action::RunProgram(expected_key.to_owned()));
+        } else {
+            assert_eq!(res.unwrap_err().kind(), ErrorKind::NotFound, "{id}");
         }
+    }
+}
 
-        let on_dir = Scratch::new("capture", "rows_on");
-        let (on_sink, on_rx) = channel_sink();
-        let on_core = Core::new(CoreConfig {
-            data_dir: on_dir.path().to_path_buf(),
-            events: Some(on_sink),
-            capture: true,
-            ..CoreConfig::default()
-        })
-        .unwrap();
-        for (query, expected_title, expected_key) in [
-            ("capture area", "Capture Area", "capture:area"),
-            (
-                "quick copy area",
-                "Capture Area to Clipboard",
-                "capture:copy",
-            ),
-            ("capture window", "Capture Window", "capture:window"),
-            ("capture screen", "Capture Screen", "capture:screen"),
-            ("ocr", "Copy Text from Screen", "capture:text"),
-        ] {
-            let q = on_core.search(&req(query)).unwrap();
-            let (block_no, rows) = wait_for_results(&on_rx, q);
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn capture_rows_are_found_with_the_bit_and_only_macos_runs_the_plugin() {
+    let is_mac = cfg!(target_os = "macos");
+    let on_dir = Scratch::new("capture", "rows_on");
+    let (on_sink, on_rx) = channel_sink();
+    let on_core = Core::new(CoreConfig {
+        data_dir: on_dir.path().to_path_buf(),
+        events: Some(on_sink),
+        capture: true,
+        ..CoreConfig::default()
+    })
+    .unwrap();
+    for (_, query, expected_title, expected_key) in SHARED_CAPTURE_ROWS {
+        let q = on_core.search(&req(query)).unwrap();
+        let (block_no, rows) = wait_for_results(&on_rx, q);
+        assert_eq!(rows[0].title, expected_title);
+        assert_eq!(
+            on_core.activate(q, block_no, 0, Pick::Primary).unwrap(),
+            Action::RunProgram(expected_key.to_owned())
+        );
+    }
+    for (_, query, expected_title, expected_key) in MAC_ONLY_CAPTURE_ROWS {
+        let q = on_core.search(&req(query)).unwrap();
+        let (block_no, rows) = wait_for_results(&on_rx, q);
+        if is_mac {
             assert_eq!(rows[0].title, expected_title);
             assert_eq!(
                 on_core.activate(q, block_no, 0, Pick::Primary).unwrap(),
                 Action::RunProgram(expected_key.to_owned())
             );
+        } else {
+            assert!(
+                rows.iter().all(|r| r.title != expected_title),
+                "{query} must stay macOS-only"
+            );
         }
+    }
+
+    // Windows answers the rows in the app, so the core must not own a capture plugin there.
+    assert_eq!(
+        on_core.plugins.iter().any(|p| p.id() == PluginId::CAPTURE),
+        is_mac
+    );
+    if !is_mac {
+        assert_eq!(
+            on_core.run_program("capture:area").unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
     }
 }
 
 #[test]
-fn the_capture_bit_is_refused_off_macos() {
+fn the_capture_bit_is_refused_off_macos_and_windows() {
     let dir = Scratch::new("capture", "bit_os");
     let res = Core::new(CoreConfig {
         data_dir: dir.path().to_path_buf(),
         capture: true,
         ..CoreConfig::default()
     });
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     assert!(res.is_ok());
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     assert_eq!(res.err().unwrap().kind(), ErrorKind::InvalidArgument);
 }
 

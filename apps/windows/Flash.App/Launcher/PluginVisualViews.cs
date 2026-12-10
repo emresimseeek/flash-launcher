@@ -268,7 +268,7 @@ internal sealed class CompassView
         var tipRadius = _outer - FlashTokens.Launcher.FocusRingWidth;
         _pointer.Points = VisualPaint.PointsOf(VisualGeometry.Pointer(c, c, tipRadius, FlashTokens.Space.S, compass.Degrees));
         _pointer.Style = VisualPaint.Lines[VisualPaint.ToneIndex(compass.Tone)];
-        uint? color = theme.HighContrast ? null : VisualPalette.Of(FlashTokens.Color.AccentPalette.Blue.Fill, theme.Dark);
+        uint? color = theme.HighContrast ? null : VisualPalette.Of(FlashTokens.Color.Visual.RainSkyBlue, theme.Dark);
         VisualPaint.Paint(_pointer, Shape.StrokeProperty, color);
         VisualPaint.Paint(_pointer, Shape.FillProperty, color);
         var (primary, secondary) = VisualReadout.Compass(compass.Label, compass.Sublabel);
@@ -547,7 +547,7 @@ internal sealed class StripView
         {
             var label = VisualPaint.Text(VisualPaint.Subtitle);
             var value = VisualPaint.Text(VisualPaint.Title);
-            var icon = new RowIconView(FlashTokens.Font.Size.Heading1);
+            var icon = new RowIconView(FlashTokens.Icon.Semantic.StripSize);
             label.HorizontalAlignment = value.HorizontalAlignment = HorizontalAlignment.Center;
             var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
             stack.Children.Add(label);

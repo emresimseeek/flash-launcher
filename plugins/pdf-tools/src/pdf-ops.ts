@@ -2,11 +2,18 @@
 
 import { formatByteSize, hostSafeFileName } from "./bytes.ts";
 import {
+  canUpdateIncrementally,
+  dictGet,
+  dictWith,
   extractPageText,
+  IncrementalUpdate,
   PdfDocument,
+  pdfDict,
+  pdfTextString,
   writePdfFromPages,
   type PageWriteSpec,
   type PdfMetadata,
+  type PdfValue,
 } from "./pdf-codec.ts";
 
 const MAX_SPLIT_INDIVIDUAL_PAGES = 50;
@@ -291,6 +298,15 @@ export function rotatePdf(
   const selected = parsePageSpec(pageSpec, allPages.length);
   const targetSet = new Set(selected);
 
+  if (canUpdateIncrementally(doc)) {
+    const update = new IncrementalUpdate(doc);
+    for (const pageNum of targetSet) {
+      const page = allPages[pageNum - 1]!;
+      update.replace(page.objNum, dictWith(page.dict, [["Rotate", (page.rotate + normalizedAngle) % 360]]));
+    }
+    return { bytes: update.toBytes(), rotatedPages: selected, totalPages: allPages.length };
+  }
+
   const specs: PageWriteSpec[] = allPages.map((p, idx) => {
     const pageNum = idx + 1;
     if (targetSet.has(pageNum)) {
@@ -358,10 +374,50 @@ export function updatePdfMetadata(
     producer: "Flash PDF Tools",
   };
 
+  if (canUpdateIncrementally(doc)) {
+    const changed: PdfMetadata = {
+      title: pick(updates.title, undefined),
+      author: pick(updates.author, undefined),
+      subject: pick(updates.subject, undefined),
+      keywords: pick(updates.keywords, undefined),
+      producer: mergedMeta.producer,
+    };
+    return { bytes: updateInfoIncrementally(doc, changed), metadata: mergedMeta, pageCount: allPages.length };
+  }
+
   const specs: PageWriteSpec[] = allPages.map((p) => ({ page: p }));
   return {
     bytes: writePdfFromPages(specs, mergedMeta),
     metadata: mergedMeta,
     pageCount: allPages.length,
   };
+}
+
+/**
+ * Edits the /Info dictionary in place, so keys this tool does not manage (CreationDate, custom keys) survive
+ * and fields left blank keep their original bytes; a file without a usable /Info object gets a new one.
+ */
+function updateInfoIncrementally(doc: PdfDocument, meta: PdfMetadata): Uint8Array {
+  const changes: Array<[string, PdfValue]> = [];
+  const fields: ReadonlyArray<readonly [string, string | undefined]> = [
+    ["Title", meta.title],
+    ["Author", meta.author],
+    ["Subject", meta.subject],
+    ["Keywords", meta.keywords],
+    ["Producer", meta.producer],
+  ];
+  for (const [key, value] of fields) {
+    if (value !== undefined && value.length > 0) changes.push([key, pdfTextString(value)]);
+  }
+  const update = new IncrementalUpdate(doc);
+  const infoRef = dictGet(doc.trailer, "Info");
+  const info = doc.resolve(infoRef);
+  const existing = info !== null && typeof info === "object" && info.kind === "dict" ? info : pdfDict([]);
+  const merged = dictWith(existing, changes);
+  if (infoRef !== null && typeof infoRef === "object" && infoRef.kind === "ref" && existing === info) {
+    update.replace(infoRef.obj, merged);
+  } else {
+    update.setTrailerEntry("Info", update.add(merged));
+  }
+  return update.toBytes();
 }

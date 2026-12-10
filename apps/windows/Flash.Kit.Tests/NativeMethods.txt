@@ -13,3 +13,7 @@ GetVolumePathNameW
 GetDriveTypeW
 WIN32_FIND_DATAW
 GetLongPathNameW
+IAudioEndpointVolumeCallback
+IMMNotificationClient
+AUDIO_VOLUME_NOTIFICATION_DATA
+PKEY_Device_FriendlyName

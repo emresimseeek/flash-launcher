@@ -82,6 +82,13 @@ public interface IActionHost
     void ShowPanelToast(string line, bool failed)
     {
     }
+
+    /// <summary>Opens <paramref name="url"/> in the launcher's web panel, titled <paramref name="initialTitle"/> until the
+    /// page names itself; the launcher stays, and shows first when it was hidden. The core sends it only while its web
+    /// panel feature is on.</summary>
+    void OpenWebPanel(string url, string initialTitle)
+    {
+    }
 }
 
 /// <summary>What each action kind does in the app; each returns its failure line, or null.</summary>
@@ -131,6 +138,10 @@ public interface IActionPerformers
     void OpenPluginSettings(string pluginId) => OpenSettings();
     /// <summary>Runs a host-provided native tool command (`FlashCommand`) by name.</summary>
     void RunHostTool(string name) { }
+
+    /// <summary>Freezes the screen for an area capture: the editor, or with <paramref name="isInstantCopy"/>
+    /// a copy as soon as the area is picked.</summary>
+    void StartQuickCapture(bool isInstantCopy) { }
 
     /// <summary>Opens What's New and marks it seen.</summary>
     void ShowWhatsNew();
@@ -185,6 +196,17 @@ public interface IActionPerformers
     /// <summary>Requests OS permission for Wi-Fi network names.</summary>
     string? AllowWifiNames() => null;
 
+    /// <summary>Opens the Calendar window, at the event <paramref name="eventKey"/> names when it is not empty.</summary>
+    void OpenCalendarWindow(string eventKey)
+    {
+    }
+
+    /// <summary>Opens or focuses the floating Notes &amp; Tasks window at <paramref name="target"/> (a note id,
+    /// <c>new</c>, <c>tab:tasks</c>, <c>task:&lt;id&gt;</c> or empty).</summary>
+    void OpenNotesWindow(string target)
+    {
+    }
+
     /// <summary>Plays or pauses the Now Playing track whose token is <paramref name="token"/>;
     /// <paramref name="done"/> gets the failure line or null, on the UI thread.</summary>
     void TogglePlayback(string token, Action<string?> done) => done(null);
@@ -231,8 +253,9 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
         host.SetActionStatus(line);
     }
 
-    /// <summary>Performs <paramref name="action"/>; its kind alone decides the route.</summary>
-    public void Perform(FlashAction action, ActionOrigin origin)
+    /// <summary>Performs <paramref name="action"/>; its kind alone decides the route. <paramref name="rowTitle"/> is the
+    /// picked row's title, which a web page shows until it loads its own.</summary>
+    public void Perform(FlashAction action, ActionOrigin origin, string rowTitle = "")
     {
         switch (action.Kind)
         {
@@ -310,6 +333,9 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
             case FlashActionKind.OpenStoreSource:
                 host.ShowStoreSource(action.Argument);
                 return;
+            case FlashActionKind.OpenWebPanel:
+                host.OpenWebPanel(action.Argument, rowTitle);
+                return;
             case FlashActionKind.PublishPlugin:
                 host.PublishPlugin();
                 return;
@@ -366,6 +392,15 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
         AppLog.Info($"action failed kind={(uint)kind}");
         host.ShowPanelToast(line, failed: true);
     }
+
+    /// <summary>A copy the PDF studio makes: the panel stays open over the studio, as a plugin row's copy does.</summary>
+    public void CopyTextInPanel(string text) => Perform(new FlashAction(FlashActionKind.CopyText, text), ActionOrigin.Panel);
+
+    /// <summary>The PDF studio's original file shown in File Explorer; the panel hides like any reveal.</summary>
+    public void RevealPath(string path) => Perform(new FlashAction(FlashActionKind.RevealFile, path), ActionOrigin.Panel);
+
+    /// <summary>The PDF studio's original file opened in its default app; the panel hides like any open.</summary>
+    public void OpenPath(string path) => Perform(new FlashAction(FlashActionKind.OpenFile, path), ActionOrigin.Panel);
 
     /// <summary>A row's Copy Name entry: the panel hides, then the title is copied like any copy.</summary>
     public void CopyName(string title)
@@ -430,6 +465,18 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
             case FlashActionKind.ShowQrCode:
                 performers.CopyText(arg, done);
                 return;
+            default:
+                RunOnSystem(action, done);
+                return;
+        }
+    }
+
+    // The kinds that act on the machine, its devices and windows, or the app's own windows.
+    private void RunOnSystem(FlashAction action, Action<string?> done)
+    {
+        var arg = action.Argument;
+        switch (action.Kind)
+        {
             case FlashActionKind.QuitProcess or FlashActionKind.ForceQuitProcess:
                 done(performers.EndProcess(arg, action.Kind == FlashActionKind.ForceQuitProcess));
                 return;
@@ -498,8 +545,20 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
                 performers.OpenPluginSettings(arg);
                 done(null);
                 return;
+            case FlashActionKind.OpenCalendarWindow:
+                performers.OpenCalendarWindow(arg);
+                done(null);
+                return;
+            case FlashActionKind.OpenFlashNotesWindow:
+                performers.OpenNotesWindow(arg);
+                done(null);
+                return;
             case FlashActionKind.FlashCommand:
                 FlashCommand(arg);
+                done(null);
+                return;
+            case FlashActionKind.RunProgram:
+                RunProgram(arg);
                 done(null);
                 return;
             default:
@@ -607,6 +666,21 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
         }
     }
 
+    // The core's capture plugin is macOS-only, so Windows answers these two keys itself; every other
+    // program key is still not run here.
+    private void RunProgram(string key)
+    {
+        switch (key)
+        {
+            case "capture:area":
+                performers.StartQuickCapture(isInstantCopy: false);
+                break;
+            case "capture:copy":
+                performers.StartQuickCapture(isInstantCopy: true);
+                break;
+        }
+    }
+
     private void Finish(FlashActionKind kind, string? line, ActionOrigin origin)
     {
         if (line is null)
@@ -627,6 +701,15 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
         {
             return;
         }
+        ReShowFailure(host, timers, line);
+    }
+
+    /// <summary>A step that hid the panel failed: the panel shows again with <paramref name="line"/>, or,
+    /// when it never gets the foreground, hides again and leaves the line in the tray.</summary>
+    public static void ReShowFailure(IActionHost host, IUiTimers timers, string line)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(timers);
         host.ReShowWithMessage(line);
         _ = timers.Once(ReShowLimit, () =>
         {
@@ -636,4 +719,24 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
             }
         });
     }
+
+    /// <summary>The page a show-page action posted outside any plugin scope opens for <paramref name="owner"/>
+    /// (0 when the stack closed), or null when the action is not one of the owner's pages. The calendar's
+    /// event forms arrive this way, and only this file names action kinds.</summary>
+    public static uint? PostedPageOf(FlashAction action, string owner)
+    {
+        if (action.Kind != FlashActionKind.ShowPage)
+        {
+            return null;
+        }
+        var nl = action.Argument.IndexOf('\n');
+        return nl > 0
+            && string.Equals(action.Argument[..nl], owner, StringComparison.Ordinal)
+            && uint.TryParse(action.Argument[(nl + 1)..], out var pageNo)
+                ? pageNo
+                : null;
+    }
+
+    /// <summary>The line a posted message action shows, or null when the action is not a message.</summary>
+    public static string? PostedMessageOf(FlashAction action) => action.Kind == FlashActionKind.ShowMessage ? action.Argument : null;
 }

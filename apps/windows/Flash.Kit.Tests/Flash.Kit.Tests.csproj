@@ -43,6 +43,8 @@
     <Compile Include="../Flash.App/Platform/VolumeInfo.cs" Link="Linked/VolumeInfo.cs" />
     <Compile Include="../Flash.App/Platform/LongNames.cs" Link="Linked/LongNames.cs" />
     <Compile Include="../Flash.App/Platform/FolderWatchers.cs" Link="Linked/FolderWatchers.cs" />
+    <!-- The output bar's Core Audio callbacks run here through their own v-tables, as Core Audio calls them. -->
+    <Compile Include="../Flash.App/Platform/AudioNotifySinks.cs" Link="Linked/AudioNotifySinks.cs" />
     <AdditionalFiles Include="../Flash.App/NativeMethods.json" Link="NativeMethods.json" />
   </ItemGroup>
   <ItemGroup>

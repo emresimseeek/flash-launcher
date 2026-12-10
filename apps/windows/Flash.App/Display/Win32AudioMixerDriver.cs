@@ -85,7 +85,7 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
             return true;
         });
 
-    private static bool TryCreateEnumerator(IMMDeviceEnumerator** enumerator)
+    internal static bool TryCreateEnumerator(IMMDeviceEnumerator** enumerator)
     {
         *enumerator = null;
         var clsid = typeof(MMDeviceEnumerator).GUID;
@@ -527,7 +527,7 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
         }
     }
 
-    private static string? ReadDeviceFriendlyName(IMMDevice* device)
+    internal static string? ReadDeviceFriendlyName(IMMDevice* device)
     {
         IPropertyStore* store = null;
         PROPVARIANT prop = default;
@@ -586,7 +586,7 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
         return "Application";
     }
 
-    private static string? ReadDeviceId(IMMDevice* device)
+    internal static string? ReadDeviceId(IMMDevice* device)
     {
         PWSTR ptr = default;
         try

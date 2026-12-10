@@ -1,4 +1,5 @@
 using Flash.Kit.HotKey;
+using Flash.Kit.Launcher;
 using Flash.Kit.Support;
 
 namespace Flash.Kit.Settings.Pages;
@@ -14,7 +15,15 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
 {
     /// <summary>The control names the error lines are keyed by.</summary>
     public const string ShortcutControl = "shortcut", AppearanceControl = "appearance", ModeControl = "mode",
-        SuggestionsControl = "suggestions", CountControl = "count", PinsControl = "pins", HiddenControl = "hidden", HistoryControl = "history";
+        SuggestionsControl = "suggestions", CountControl = "count", PinsControl = "pins", HiddenControl = "hidden", HistoryControl = "history",
+        SkinToneControl = "skintone", WindowSizeControl = "windowsize";
+
+    /// <summary>The window size setting and its default.</summary>
+    public const string WindowSizeKey = "ui.window_size", WindowSizeDefault = "default";
+
+    /// <summary>The window sizes the picker offers, as the Mac names them.</summary>
+    public static IReadOnlyList<(string Value, string Label)> WindowSizes { get; } =
+        new (string, string)[] { ("compact", "Compact"), ("default", "Default"), ("large", "Large") };
 
     /// <summary>The clear-history question.</summary>
     public const string ClearHistoryQuestion = "Clear search history? Flash forgets what you opened and how often. Pins, aliases and shortcuts stay.";
@@ -27,6 +36,12 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
 
     /// <summary>"system", "light" or "dark".</summary>
     public string Appearance { get; private set; } = "system";
+
+    /// <summary>The emoji skin tone: one of <see cref="EmojiGrid.SkinTones"/>' values.</summary>
+    public string EmojiSkinTone { get; private set; } = EmojiGrid.DefaultSkinTone;
+
+    /// <summary>"compact", "default" or "large": the panel's size on top of the screen-based one.</summary>
+    public string WindowSize { get; private set; } = WindowSizeDefault;
 
     /// <summary>"expanded" or "compact".</summary>
     public string WindowMode { get; private set; } = "expanded";
@@ -51,6 +66,8 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     {
         LauncherCombo = Read("commands.launcher_hotkey") is { } h ? Combo.FromSettingFragment(h).Combo : null;
         Appearance = Read("ui.appearance") is { } a && Toml.String(a) is { } av ? av : "system";
+        EmojiSkinTone = EmojiGrid.SkinToneOf(Read(EmojiGrid.SkinToneKey) is { } t ? Toml.String(t) : null);
+        WindowSize = Read(WindowSizeKey) is { } z && Toml.String(z) is { } zv ? zv : WindowSizeDefault;
         WindowMode = Read("ui.window_mode") is { } m && Toml.String(m) is { } mv ? mv : "expanded";
         ShowSuggestions = Read("ui.suggestions") is not { } s || Toml.Bool(s) != false;
         SuggestionCount = Read("ui.suggestion_count") is { } c && Toml.Int(c) is { } n ? (int)n : 6;
@@ -67,31 +84,42 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
         RaiseChanged();
     }
 
-    /// <summary>Writes the launcher combo the recorder took, after its checks.</summary>
-    public string? SetLauncherCombo(Combo combo)
+    /// <summary>Writes the launcher combo the recorder took, after its checks; a combo Windows also answers
+    /// is kept with the amber line, as a command's is.</summary>
+    public string? SetLauncherCombo(Combo combo) => SetLauncher(combo, isReset: false);
+
+    /// <summary>Backspace or Delete in the recorder: back to the default. The default is Flash's own choice,
+    /// so going back to it draws no amber line even though Windows' window menu uses it too.</summary>
+    public string? ClearLauncherCombo() => SetLauncher(new Combo(HotKeyModifiers.Alt, "Space"), isReset: true);
+
+    private string? SetLauncher(Combo combo, bool isReset)
     {
-        if (services.RecorderRefusal(combo) is { } refusal)
+        SetWarning(ShortcutControl, null);
+        var refusal = services.RecorderRefusal(combo)
+            ?? (combo != LauncherCombo ? ShortcutCheck.Trial(services.TrialRegister(combo)) : null);
+        if (refusal is not null)
         {
             SetError(ShortcutControl, refusal);
             RaiseChanged();
             return refusal;
         }
-        if (combo != LauncherCombo && services.TrialRegister(combo) is var error and not 0)
+        SetWarning(ShortcutControl, isReset ? null : ShortcutCheck.SystemOverlap(combo));
+        if (!Write(ShortcutControl, () => Core.SetSetting("commands.launcher_hotkey", combo.SettingFragment)))
         {
-            var line = error == HotKeyCenter.ErrorHotkeyAlreadyRegistered ? "Used by another app" : $"could not be registered (error {error})";
-            SetError(ShortcutControl, line);
+            SetWarning(ShortcutControl, null);
             RaiseChanged();
-            return line;
         }
-        _ = Write(ShortcutControl, () => Core.SetSetting("commands.launcher_hotkey", combo.SettingFragment));
         return ErrorOf(ShortcutControl);
     }
 
-    /// <summary>Backspace or Delete in the recorder: back to the default.</summary>
-    public string? ClearLauncherCombo() => SetLauncherCombo(new Combo(HotKeyModifiers.Alt, "Space"));
-
     /// <summary>Sets the appearance.</summary>
     public void SetAppearance(string value) => Write(AppearanceControl, () => Core.SetSetting("ui.appearance", Toml.Quote(value)));
+
+    /// <summary>Sets the emoji skin tone; the core tones the grid's rows from its next results.</summary>
+    public void SetEmojiSkinTone(string value) => Write(SkinToneControl, () => Core.SetSetting(EmojiGrid.SkinToneKey, Toml.Quote(value)));
+
+    /// <summary>Sets the window size; the launcher resizes when the core reports the change.</summary>
+    public void SetWindowSize(string value) => Write(WindowSizeControl, () => Core.SetSetting(WindowSizeKey, Toml.Quote(value)));
 
     /// <summary>Sets the window mode.</summary>
     public void SetWindowMode(string value) => Write(ModeControl, () => Core.SetSetting("ui.window_mode", Toml.Quote(value)));

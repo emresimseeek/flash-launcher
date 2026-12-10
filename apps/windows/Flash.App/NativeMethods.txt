@@ -74,6 +74,7 @@ SHGetKnownFolderPath
 FOLDERID_AppsFolder
 FOLDERID_Programs
 FOLDERID_CommonPrograms
+FOLDERID_Downloads
 BHID_EnumItems
 IShellItem
 IShellItem2
@@ -81,6 +82,7 @@ IEnumShellItems
 IShellItemImageFactory
 SIIGBF
 PKEY_AppUserModel_ID
+SHGetPropertyStoreForWindow
 PKEY_ItemNameDisplay
 PKEY_Link_TargetParsingPath
 PKEY_ParsingPath
@@ -286,6 +288,9 @@ IAudioSessionControl
 IAudioSessionControl2
 ISimpleAudioVolume
 IAudioEndpointVolume
+IAudioEndpointVolumeCallback
+IMMNotificationClient
+AUDIO_VOLUME_NOTIFICATION_DATA
 PKEY_Device_FriendlyName
 PropVariantClear
 DEVICE_STATE
@@ -318,6 +323,7 @@ GetStockObject
 SetBkMode
 SetTextColor
 GetSystemMetrics
+GetSystemMetricsForDpi
 SetCapture
 ReleaseCapture
 SetWinEventHook
@@ -346,3 +352,5 @@ SetWindowDisplayAffinity
 WINDOW_DISPLAY_AFFINITY
 ShowWindowAsync
 GetLayeredWindowAttributes
+DwmFlush
+FindWindowExW

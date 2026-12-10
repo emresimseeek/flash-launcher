@@ -4,7 +4,7 @@ using Flash.Core;
 namespace Flash.Bridge.Tests;
 
 /// <summary>Real plugin processes on Node. One class, so xUnit runs them one at a time.</summary>
-public sealed class NodePluginTests
+public sealed partial class NodePluginTests
 {
     private static readonly TimeSpan _eventWait = TimeSpan.FromSeconds(5);
 

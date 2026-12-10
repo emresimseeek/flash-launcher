@@ -53,6 +53,7 @@ public partial class App
         ApplyScrollStitcherAppearance(appearance);
         ApplyScreenRecorderAppearance(appearance);
         ApplyVoiceNoteAppearance(appearance);
+        ApplyNotesAppearance(appearance);
     }
 
     private void DisposeAllOverlays()
@@ -68,6 +69,7 @@ public partial class App
         DisposeNightDim();
         DisposeCursorSpotlight();
         DisposeColorLoupe();
+        DisposeQuickCapture();
         DisposeFloatingTimer();
         DisposeKeyVisualizer();
         DisposeDisplayInspector();
@@ -91,6 +93,8 @@ public partial class App
         DisposeScrollStitcher();
         DisposeScreenRecorder();
         DisposeVoiceNote();
+        DisposeNotes();
+        DisposeWebPanel();
     }
 
     private bool TryRunOverlayShortcut(Shortcut shortcut) =>
@@ -127,7 +131,8 @@ public partial class App
         || TryRunTrayOrganizerShortcut(shortcut)
         || TryRunScrollStitcherShortcut(shortcut)
         || TryRunScreenRecorderShortcut(shortcut)
-        || TryRunVoiceNoteShortcut(shortcut);
+        || TryRunVoiceNoteShortcut(shortcut)
+        || TryRunMediaControllerShortcut(shortcut);
 
     private void AppendOverlayActions(
         ResultRecord row,
@@ -168,6 +173,7 @@ public partial class App
         AppendScrollStitcherActions(row, ref extended, actions);
         AppendScreenRecorderActions(row, ref extended, actions);
         AppendVoiceNoteActions(row, ref extended, actions);
+        AppendMediaControllerActions(ref extended);
     }
 
     private bool TryRunOverlayAction(RowAction action) =>
@@ -204,5 +210,6 @@ public partial class App
         || TryRunTrayOrganizerAction(action)
         || TryRunScrollStitcherAction(action)
         || TryRunScreenRecorderAction(action)
-        || TryRunVoiceNoteAction(action);
+        || TryRunVoiceNoteAction(action)
+        || TryRunMediaControllerAction(action);
 }

@@ -5,6 +5,7 @@ using Flash.Core;
 using Flash.Kit.Actions;
 using Flash.Kit.App;
 using Flash.Kit.Apps;
+using Flash.Kit.Calendar;
 using Flash.Kit.Files;
 using Flash.Kit.HotKey;
 using Flash.Kit.Icons;
@@ -512,6 +513,9 @@ public partial class App
                 _model.BackgroundError = b.Error.Message;
                 _window?.StatusChanged();
                 break;
+            case PluginActionEvent calendar when calendar.Plugin == CalendarForm.Owner && calendar.Origin == PluginActionOrigin.Scope:
+                OnCalendarAction(calendar.Action);
+                break;
             case PluginActionEvent pa:
                 if (pa.Origin == PluginActionOrigin.Menu)
                 {
@@ -531,8 +535,15 @@ public partial class App
             case PluginImageEvent image:
                 _window?.PluginImageReady(image.Plugin, image.ImageRef);
                 break;
+            case PageStateEvent calendarState when calendarState.Plugin == CalendarForm.Owner:
+                OnCalendarPageState(calendarState.PageNo);
+                break;
             case PageStateEvent ps:
                 _pluginPage?.RefreshState(ps.Plugin, ps.PageNo);
+                _pdfDriver?.OnPageState(ps.Plugin, ps.PageNo);
+                break;
+            case CalendarChangedEvent:
+                OnCalendarChanged();
                 break;
             case PluginsChangedEvent:
                 _pluginMenus?.RefreshAll();
@@ -554,8 +565,12 @@ public partial class App
             case StoreNoticeEvent notice:
                 _store?.OnStoreNotice(notice);
                 break;
-            case OAuthChangedEvent:
+            case NotesChangedEvent:
+                OnNotesChanged();
+                break;
+            case OAuthChangedEvent oauth:
                 _settings?.OnSettingsChanged("plugins");
+                OnConnectOAuthChanged(oauth.Plugin);
                 break;
             case PluginMenuChangedEvent pm:
                 _pluginMenus?.RefreshPlugin(pm.Plugin);
@@ -599,14 +614,15 @@ public partial class App
         else if (notification == PInvoke.WM_CONTEXTMENU)
         {
             var note = _holderNote;
-            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn);
+            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn, CalendarUpNextSection());
             if (note is not null && _uiState is not null)
             {
                 // Shown once per app and combo: recorded as soon as the menu carries it.
                 KnownHolders.MarkShown(note, _uiState);
                 _holderNote = null;
             }
-            Run(TrayMenu.Show(_owner.Handle, items, anchorX, anchorY));
+            var chosen = TrayMenu.Show(_owner.Handle, items, anchorX, anchorY);
+            Run(chosen?.Command ?? TrayCommand.None, chosen?.Argument ?? "");
         }
     }
 

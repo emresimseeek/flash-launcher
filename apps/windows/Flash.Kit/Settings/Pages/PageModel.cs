@@ -71,12 +71,15 @@ public sealed class SettingsServices
     /// <summary>The plugins' secret settings, the same store the core's answers read; null without a core.</summary>
     public Flash.Kit.Secrets.PluginSecrets? PluginSecrets { get; init; }
 
+    /// <summary>Clears the web panel's cookies, caches and site data; false when it could not. Null hides the button.</summary>
+    public Func<Task<bool>>? ClearWebsiteData { get; init; }
+
     /// <summary>The Media Controller's switches (the tray player, the lyrics pane); null hides them.</summary>
     public Flash.Kit.NowPlaying.MediaPreferences? Media { get; init; }
 }
 
 /// <summary>The common part of every page model: the change event and the error line per control.</summary>
-public abstract class PageModel(ICoreClient core) : ISettingsPageModel
+public abstract partial class PageModel(ICoreClient core) : ISettingsPageModel
 {
     private readonly Dictionary<string, string> _errors = new(StringComparer.Ordinal);
 

@@ -82,7 +82,7 @@ internal sealed class EmojiGridHost
         _previewCategory = new Border
         {
             Style = SettingsUi.StyleOf("EmojiCategoryBadgeStyle"),
-            CornerRadius = new CornerRadius(FlashTokens.Launcher.StorePillRadius),
+            CornerRadius = new CornerRadius(FlashTokens.Emoji.PillRadius),
             Padding = new Thickness(FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
             Child = _previewCategoryText,
         };
@@ -188,8 +188,8 @@ internal sealed class EmojiGridHost
         var badge = new Border
         {
             Style = SettingsUi.StyleOf("EmojiPreviewBadgeStyle"),
-            Width = FlashTokens.RichUi.EmptyIconSize,
-            Height = FlashTokens.RichUi.EmptyIconSize,
+            Width = FlashTokens.Emoji.PreviewBadgeSize,
+            Height = FlashTokens.Emoji.PreviewBadgeSize,
             Child = _previewGlyph,
         };
         var hint = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
@@ -220,12 +220,12 @@ internal sealed class EmojiGridHost
         {
             Style = _pillTextStyle,
             Text = category.Title,
-            Margin = new Thickness(FlashTokens.Launcher.StorePillPadH, 0, FlashTokens.Launcher.StorePillPadH, 0),
+            Margin = new Thickness(FlashTokens.Emoji.PillPadH, 0, FlashTokens.Emoji.PillPadH, 0),
         };
         var pill = new PartGrid
         {
             Style = _pillStyle,
-            CornerRadius = new CornerRadius(FlashTokens.Launcher.StorePillRadius),
+            CornerRadius = new CornerRadius(FlashTokens.Emoji.PillRadius),
             BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
         };
         pill.Children.Add(new Border { Style = SettingsUi.StyleOf("EmojiTileHitStyle") });

@@ -17,21 +17,25 @@ internal sealed class PinOverlayController
         _copyImage = copyImage;
     }
 
+    /// <summary>Raised with a pin's image path once its window is gone, so whoever wrote the file can delete it.</summary>
+    public event Action<string>? ImageReleased;
+
     /// <summary>Current count of active pinned image overlays.</summary>
     public int Count => _model.Count;
 
     /// <summary>Pins <paramref name="imagePath"/> into an always-on-top overlay window.</summary>
-    public Guid? PinImageFile(string imagePath)
+    public Guid? PinImageFile(string imagePath) =>
+        PinImageFile(imagePath, PinOverlayMetrics.FallbackWidth, PinOverlayMetrics.FallbackHeight);
+
+    /// <summary>Pins <paramref name="imagePath"/> at <paramref name="width"/> × <paramref name="height"/> view pixels before zoom.</summary>
+    public Guid? PinImageFile(string imagePath, double width, double height)
     {
         if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
         {
             return null;
         }
 
-        var (added, evictedId) = _model.PinImage(
-            imagePath,
-            PinOverlayMetrics.FallbackWidth,
-            PinOverlayMetrics.FallbackHeight);
+        var (added, evictedId) = _model.PinImage(imagePath, width, height);
 
         if (evictedId is { } oldId && _windows.Remove(oldId, out var oldWindow))
         {
@@ -44,7 +48,7 @@ internal sealed class PinOverlayController
         window.ResetZoomRequested += OnResetZoom;
         window.OpacityRequested += OnOpacity;
         window.CopyRequested += (_, path) => _copyImage(path);
-        window.Gone += OnWindowGone;
+        window.Gone += id => OnWindowGone(id, added.ImagePath);
 
         _windows[added.Id] = window;
         _ = WindowGlue.Activate(window);
@@ -98,9 +102,10 @@ internal sealed class PinOverlayController
         }
     }
 
-    private void OnWindowGone(Guid id)
+    private void OnWindowGone(Guid id, string imagePath)
     {
         _ = _windows.Remove(id);
         _ = _model.Unpin(id);
+        ImageReleased?.Invoke(imagePath);
     }
 }

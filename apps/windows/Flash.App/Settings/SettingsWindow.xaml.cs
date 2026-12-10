@@ -158,6 +158,11 @@ internal sealed partial class SettingsWindow : Window
         {
             return false;
         }
+        // An open sheet may hold edits not saved yet; the window comes forward and keeps them.
+        if (SheetLayer.Visibility == Visibility.Visible)
+        {
+            return true;
+        }
         if (_model.Select(target.PageId) is ISettingsTargetPage page)
         {
             page.Focus(target);
@@ -238,6 +243,10 @@ internal sealed partial class SettingsWindow : Window
         {
             AutomationProperties.SetAutomationId(view, "flash.settings.page." + entry.Id);
             view.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.PageInset, SettingsLayout.PageInset);
+            // Disabled sets the content's height to the viewport's; every other page keeps scrolling as a whole.
+            var isSelfScrolling = entry.IsSelfScrolling;
+            PageHost.VerticalScrollBarVisibility = isSelfScrolling ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            PageHost.VerticalScrollMode = isSelfScrolling ? ScrollMode.Disabled : ScrollMode.Enabled;
             PageHost.Content = view;
         }
     }

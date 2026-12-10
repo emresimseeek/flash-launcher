@@ -17,9 +17,18 @@ namespace Flash.App.Settings;
 /// </summary>
 internal static class WindowGlue
 {
-    /// <summary>Applies the glue; <paramref name="titleBar"/> is the element that drags the window.</summary>
-    public static OverlappedPresenter Apply(Window window, UIElement titleBar, double width, double height, bool resizable)
+    /// <summary>A window's opening size and smallest size in epx, and whether the user may resize it.</summary>
+    internal readonly record struct WindowSizing(double Width, double Height, bool IsResizable, double MinWidth, double MinHeight);
+
+    /// <summary>Applies the glue; <paramref name="titleBar"/> is the element that drags the window. A resizable
+    /// window gets the settings window's smallest size.</summary>
+    public static OverlappedPresenter Apply(Window window, UIElement titleBar, double width, double height, bool resizable) =>
+        Apply(window, titleBar, new WindowSizing(width, height, resizable, SettingsLayout.MinWidth, SettingsLayout.MinHeight));
+
+    /// <summary>Applies the glue with the window's own size and, when it is resizable, its own smallest size.</summary>
+    public static OverlappedPresenter Apply(Window window, UIElement titleBar, WindowSizing sizing)
     {
+        var (width, height, resizable) = (sizing.Width, sizing.Height, sizing.IsResizable);
         window.SystemBackdrop = new MicaBackdrop();
         window.ExtendsContentIntoTitleBar = true;
         window.SetTitleBar(titleBar);
@@ -34,8 +43,8 @@ internal static class WindowGlue
         var h = (int)Math.Round(height * scale);
         if (resizable)
         {
-            presenter.PreferredMinimumWidth = (int)Math.Round(SettingsLayout.MinWidth * scale);
-            presenter.PreferredMinimumHeight = (int)Math.Round(SettingsLayout.MinHeight * scale);
+            presenter.PreferredMinimumWidth = (int)Math.Round(sizing.MinWidth * scale);
+            presenter.PreferredMinimumHeight = (int)Math.Round(sizing.MinHeight * scale);
         }
         // The tokens size the client area, as the Mac's content size does; the window's frame (its
         // invisible resize borders) comes on top. ResizeClient would also add a caption, which the
@@ -65,19 +74,36 @@ internal static class WindowGlue
     }
 
     /// <summary>The work area and scale of the monitor at screen point <paramref name="x"/>, <paramref name="y"/>.</summary>
-    public static unsafe (RectInt32 Area, double Scale) MonitorAt(int x, int y)
+    public static (RectInt32 Area, double Scale) MonitorAt(int x, int y)
     {
-        var area = DisplayArea.GetFromPoint(new PointInt32(x, y), DisplayAreaFallback.Nearest).WorkArea;
+        var (display, scale) = DisplayAt(x, y);
+        return (display.WorkArea, scale);
+    }
+
+    /// <summary>The monitor under the cursor and its scale.</summary>
+    public static (DisplayArea Display, double Scale) CursorDisplay()
+    {
+        _ = PInvoke.GetCursorPos(out var cursor);
+        return DisplayAt(cursor.X, cursor.Y);
+    }
+
+    private static unsafe (DisplayArea Display, double Scale) DisplayAt(int x, int y)
+    {
+        var display = DisplayArea.GetFromPoint(new PointInt32(x, y), DisplayAreaFallback.Nearest);
         var at = new RECT { left = x, top = y, right = x + 1, bottom = y + 1 };
         var monitor = PInvoke.MonitorFromRect(&at, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
         var scale = PInvoke.GetDpiForMonitor(monitor, MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, out var dpi, out _).Succeeded && dpi != 0
             ? dpi / (double)PInvoke.USER_DEFAULT_SCREEN_DPI
             : 1;
-        return (area, scale);
+        return (display, scale);
     }
 
     /// <summary>How long a window opened from the tray or a key may take to become the foreground on its own.</summary>
     public static readonly TimeSpan ForegroundLimit = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Whether <paramref name="window"/> is the foreground window.</summary>
+    public static bool IsForeground(Window window) =>
+        PInvoke.GetForegroundWindow() == new HWND(WinRT.Interop.WindowNative.GetWindowHandle(window));
 
     /// <summary>Brings the window forward and reports whether it is the foreground within the limit.</summary>
     public static bool Activate(Window window)

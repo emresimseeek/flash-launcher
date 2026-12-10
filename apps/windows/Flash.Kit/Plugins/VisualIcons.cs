@@ -1,27 +1,28 @@
 using Flash.Design;
-using P = Flash.Design.FlashTokens.Color.AccentPalette;
+using P = Flash.Design.FlashTokens.Color.Visual;
 
 namespace Flash.Kit.Plugins;
 
 /// <summary>
 /// How the visual dashboard's parts tint a row's icon, each by the Mac app's rule for that part. Weather and
-/// transfer names draw in their own colour there; the icon font draws one colour, so each takes the accent
-/// palette token nearest to the colour of what its glyph shows.
+/// transfer names draw in their own colour there; the icon font draws one colour, so a name the Mac draws in
+/// several takes the one of them that names what its glyph shows.
 /// </summary>
 public static class VisualIcons
 {
     /// <summary>
     /// The palette colour a named icon draws in whatever part shows it, or null for a name with no colour of
     /// its own, which takes the part's fallback. Sun, UV and lightning are gold; clouds and fog silver;
-    /// rain, drops, wind, snow and download sky blue; a moon indigo; upload violet.
+    /// rain, drops, wind and snow sky blue; download cyan; a moon indigo; upload violet.
     /// </summary>
     public static ThemedColor? PaletteOf(string? name) => name?.Trim().ToLowerInvariant() switch
     {
-        "sun" or "clear" or "clear-day" or "uv" or "sun-uv" or "storm" or "thunder" => P.Yellow.Fill,
-        "moon" or "clear-night" => P.Blue.Text,
-        "partly-cloudy" or "cloud-sun" or "cloud" or "cloudy" or "fog" => P.Graphite.Text,
-        "drizzle" or "rain" or "drop" or "humidity" or "wind" or "snow" or "download" => P.Blue.Fill,
-        "upload" => P.Purple.Fill,
+        "sun" or "clear" or "clear-day" or "uv" or "sun-uv" or "storm" or "thunder" => P.SunGold,
+        "moon" or "clear-night" => P.NightIndigo,
+        "partly-cloudy" or "cloud-sun" or "cloud" or "cloudy" or "fog" => P.CloudSilver,
+        "drizzle" or "rain" or "drop" or "humidity" or "wind" or "snow" => P.RainSkyBlue,
+        "download" => P.DownloadCyan,
+        "upload" => P.UploadViolet,
         _ => null,
     };
 
@@ -39,7 +40,7 @@ public static class VisualIcons
     public static RowIcon? ForRange(PluginRichUiState rich, int row, VisualTheme theme)
     {
         ArgumentNullException.ThrowIfNull(rich);
-        return Named(rich.IconsByRow.GetValueOrDefault(row), P.Yellow.Fill, theme);
+        return Named(rich.IconsByRow.GetValueOrDefault(row), P.SunGold, theme);
     }
 
     /// <summary>

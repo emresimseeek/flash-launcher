@@ -66,6 +66,7 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.bg.elevated` | `#FAF7F0` (brand.cream) | `#0C0C0C` | Actions panel and menus. |
 | `color.bg.sidebar` | `#F2EDE3` (brand.creamLight) | `#0A0A0A` | Settings sidebar. |
 | `color.bg.window` | `#FAF7F0` (brand.cream) | `#0B0B0B` (brand.obsidian) | Launcher and settings content. |
+| `color.calendar.miniMonthAnchorRing` | `#264B8C` (color.accent.text) | `#E5DEC9` (color.accent.text) | Ring around the selected day in the calendar mini month when it is not today. |
 | `color.chrome.beamAccent` | `#264B8C` (brand.emberMid) | `#E2D9C8` | Conic border-beam warm champagne accent stop. |
 | `color.chrome.beamGlint` | `#1C1917` (brand.ink) | `#F5EFE4` | Conic border-beam warm pearl glint and translucent hairline tint. |
 | `color.chrome.cardGlow` | `#264B8C` (brand.emberMid) | `#E2D9C8` | Corner radial sheen tint inside matte glass permission cards. |
@@ -100,6 +101,12 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.onboardingAura.step4Primary` | `#264B8C` (brand.emberMid) | `#EBE1CD` | Onboarding ready step primary radial aura tint. |
 | `color.qr.background` | `#FFFFFF` | `#FFFFFF` | White QR code quiet zone and light module background. |
 | `color.qr.module` | `#000000` | `#000000` | Dark QR code module on a white quiet zone. |
+| `color.quickCapture.inkAmber` | `#F5A624` | `#F5A624` | QuickCapture amber ink. |
+| `color.quickCapture.inkBlack` | `#141417` | `#141417` | QuickCapture black ink. |
+| `color.quickCapture.inkChampagne` | `#F5F0E3` | `#F5F0E3` | QuickCapture white ink. |
+| `color.quickCapture.inkCrimson` | `#F04545` | `#F04545` | QuickCapture red ink, drawn on the frozen screen in both themes. |
+| `color.quickCapture.inkEmerald` | `#21C478` | `#21C478` | QuickCapture green ink. |
+| `color.quickCapture.inkSky` | `#3B8FF7` | `#3B8FF7` | QuickCapture blue ink. |
 | `color.status.danger` | `#C82832` | `#FB7185` | Destructive actions and errors. |
 | `color.status.success` | `#176B41` | `#34C77B` | Status lines that report success. |
 | `color.status.warning` | `#944900` | `#F5B041` | Non-destructive caution labels such as Not Secure. |
@@ -223,6 +230,12 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.toast.border` | `#D4D4DA` | `#2B2B31` | In-launcher live toast border. |
 | `color.toast.message` | `#4A4A52` | `#B8B8C0` | In-launcher live toast detail text. |
 | `color.toast.title` | `#141417` | `#F5F5F7` | In-launcher live toast heading. |
+| `color.visual.cloudSilver` | `#334155` (color.accentPalette.graphite.text) | `#E2E8F0` | Cloud and fog icons on visual dashboards. |
+| `color.visual.downloadCyan` | `#2563EB` (color.accentPalette.blue.fill) | `#22D3EE` | Download icons on visual dashboards. |
+| `color.visual.nightIndigo` | `#1D4ED8` (color.accentPalette.blue.text) | `#A5B4FC` | Moon icons on visual dashboards. |
+| `color.visual.rainSkyBlue` | `#2563EB` (color.accentPalette.blue.fill) | `#38BDF8` | Rain, drop, wind and snow icons on visual dashboards. |
+| `color.visual.sunGold` | `#946300` (color.accentPalette.yellow.fill) | `#FACC15` | Sun, UV and storm icons on visual dashboards. |
+| `color.visual.uploadViolet` | `#A855F7` | `#A855F7` | Upload icons on visual dashboards. |
 
 ## Contrast
 
@@ -256,6 +269,13 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.text.onControlSecondary` | `color.fill.keycap` | 4.5 | 7.65 | 8.28 |
 | `color.accent.text` | `color.bg.window` | 4.5 | 7.95 | 14.64 |
 | `color.accent.text` | `color.bg.card` | 4.5 | 7.29 | 14.26 |
+| `color.calendar.miniMonthAnchorRing` | `color.bg.sidebar` | 3 | 7.29 | 14.73 |
+| `color.visual.sunGold` | `color.bg.card` | 3 | 4.45 | 12.52 |
+| `color.visual.cloudSilver` | `color.bg.card` | 3 | 8.87 | 15.55 |
+| `color.visual.rainSkyBlue` | `color.bg.card` | 3 | 4.43 | 8.95 |
+| `color.visual.downloadCyan` | `color.bg.card` | 3 | 4.43 | 10.61 |
+| `color.visual.uploadViolet` | `color.bg.card` | 3 | 3.39 | 4.84 |
+| `color.visual.nightIndigo` | `color.bg.card` | 3 | 5.74 | 9.62 |
 | `color.accent.onFill` | `color.accent.fill` | 4.5 | 7.95 | 13.09 |
 | `color.accent.onFill` | `color.accent.fillPressed` | 4.5 | 10.19 | 10.77 |
 | `color.status.danger` | `color.bg.window` | 4.5 | 5.16 | 7.31 |
@@ -507,14 +527,23 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `actions.offset` | 8 | From the launcher's right edge and from the top of its footer. |
 | `actions.width` | 350 |  |
 | `agenda.timeWidth` | 120 |  |
+| `calc.arrowRadius` | 14 | Corner radius of the arrow circle. |
+| `calc.arrowSize` | 28 | The circle holding the arrow between the expression and the answer. |
+| `calc.dotSize` | 6 | The live dot beside the answer's label. |
 | `calendar.allDayHeight` | 26 |  |
 | `calendar.dayHeaderHeight` | 42 |  |
 | `calendar.dotSize` | 8 |  |
 | `calendar.eventRadius` | 6 |  |
+| `calendar.halfHourDividerOpacity` | 0.32 | Strength of the half-hour guide line, drawn in the divider colour. |
 | `calendar.hourHeight` | 56 |  |
 | `calendar.minEventHeight` | 22 |  |
+| `calendar.miniMonthCellSize` | 24 | Width and height of a day in the sidebar's mini month. |
+| `calendar.nowBadgeHeight` | 16 | Height of the current-time badge in the hour gutter. |
 | `calendar.nowLineHeight` | 2 |  |
 | `calendar.popoverWidth` | 300 |  |
+| `calendar.resizeGripHeight` | 3 | Height of the mark on an event's bottom resize grip. |
+| `calendar.resizeGripOpacity` | 0.55 | Strength of the resize grip mark over the event's own colour. |
+| `calendar.resizeGripWidth` | 22 | Width of the mark on an event's bottom resize grip. |
 | `calendar.sidebarWidth` | 220 |  |
 | `calendar.timeColumnWidth` | 58 |  |
 | `calendar.toolbarHeight` | 44 |  |
@@ -525,6 +554,25 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `cleanKeyboard.padding` | 24 |  |
 | `cleanKeyboard.radius` | 14 |  |
 | `cleanKeyboard.width` | 340 |  |
+| `clipboard.infoIconSize` | 14 | The globe beside a link's host. |
+| `clipboard.swatchHeight` | 112 | Height of a copied colour's swatch. |
+| `clipboard.swatchRadius` | 10 | Corner radius of a copied colour's swatch. |
+| `connect.buttonHeight` | 36 | The browser sign-in button. |
+| `connect.buttonRadius` | 9 |  |
+| `connect.fieldHeight` | 34 | The token field with its inline Save button. |
+| `connect.fieldPadH` | 11 | Inset of the token text from the field edge and from Save. |
+| `connect.fieldRadius` | 9 |  |
+| `connect.headerGap` | 6 | Gap between the title and its line. |
+| `connect.iconBoxRadius` | 11 |  |
+| `connect.iconBoxSize` | 44 | The service monogram tile. |
+| `connect.inlineButtonHeight` | 26 | The Save button inside the token field. |
+| `connect.inlineButtonInset` | 4 | Gap between Save and the field's trailing edge. |
+| `connect.inlineButtonRadius` | 6 |  |
+| `connect.inlineButtonWidth` | 58 |  |
+| `connect.linksGap` | 14 | Gap between the token page and settings links. |
+| `connect.maxWidth` | 360 | Width of the centred connect column. |
+| `connect.sectionGap` | 20 | Gap after the header, before the sign-in button. |
+| `connect.stackGap` | 14 | Gap between the column's parts. |
 | `emoji.cellRadius` | 10 |  |
 | `emoji.cellSize` | 56 |  |
 | `emoji.columns` | 9 |  |
@@ -533,6 +581,10 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `emoji.gridSpacing` | 8 |  |
 | `emoji.largeColumns` | 11 |  |
 | `emoji.pillBarHeight` | 36 |  |
+| `emoji.pillHeight` | 26 | Height of a category pill and of the preview's category badge row. |
+| `emoji.pillPadH` | 10 | Horizontal padding of a category pill's title. |
+| `emoji.pillRadius` | 7 | Corner radius of a category pill and of the preview's category badge. |
+| `emoji.previewBadgeSize` | 30 | The tile holding the selected emoji in the preview bar. |
 | `emoji.previewBarHeight` | 40 |  |
 | `emoji.previewGlyphSize` | 24 |  |
 | `emoji.selectionBorderWidth` | 2 |  |
@@ -547,6 +599,7 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `font.size.search` | 18 |  |
 | `font.size.sectionHeader` | 12 |  |
 | `font.size.settingsTitle` | 20 |  |
+| `font.weight.bold` | 700 | Strong emphasis in rendered Markdown. |
 | `font.weight.match` | 600 | Matched letters in a row title. |
 | `font.weight.medium` | 500 |  |
 | `font.weight.regular` | 400 |  |
@@ -558,6 +611,11 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `grid.gap` | 8 |  |
 | `grid.inset` | 8 |  |
 | `grid.titleHeight` | 20 |  |
+| `icon.semantic.heroGap` | 6 | Between the hero's icon and its title. |
+| `icon.semantic.rangeSize` | 18 | In a range row between its day and its bar. |
+| `icon.semantic.size` | 16 | On a KPI card, the hero, and a plain dashboard row. |
+| `icon.semantic.stripSize` | 20 | In a strip tile between its label and its value. |
+| `icon.semantic.telemetrySize` | 13 | In a visual card's header and a telemetry cell. |
 | `launcher.argumentFieldGap` | 8 | Gap between adjacent argument fields in the search row. |
 | `launcher.argumentFieldWidth` | 140 | Minimum width of an inline argument field or pop-up in the search row. |
 | `launcher.contentInset` | 16 | Left and right padding of icons, headers and labels. |
@@ -603,11 +661,49 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `launcherSize.largeWidth` | 900 |  |
 | `launcherSize.standardHeight` | 475 |  |
 | `launcherSize.standardWidth` | 750 |  |
+| `media.artworkRadius` | 14 | Corner radius of the cover on the surface. |
+| `media.artworkSize` | 152 | Largest side of the cover on the surface; it shrinks to the height the panel leaves. |
+| `media.audioBarHeight` | 44 | Height of the output device bar under the surface. |
+| `media.audioGap` | 10 | Gap between the audio bar's mute button, volume, percentage and device. |
+| `media.backdropBlurRadius` | 16 | Radius of the backdrop blur, in thumbnail pixels. |
+| `media.backdropBrightness` | 0.08 | Brightness lift applied to the blurred cover. |
+| `media.backdropOpacityDark` | 0.85 | Strength of the blurred cover behind a dark surface. |
+| `media.backdropOpacityLight` | 0.48 | Strength of the blurred cover behind a light surface. |
+| `media.backdropSaturation` | 1.75 | Saturation factor applied to the blurred cover. |
+| `media.backdropThumbSize` | 220 | Longer side of the cover thumbnail the backdrop blurs, in pixels. |
+| `media.deviceMinWidth` | 165 | Narrowest width of the output device control in the audio bar. |
+| `media.lyricsLineGap` | 10 | Gap between two synced lyric lines. |
+| `media.menuArtRadius` | 10 | Corner radius of the cover in the tray player flyout. |
+| `media.menuArtSize` | 88 | Side of the cover in the tray player flyout. |
+| `media.menuContentHeight` | 120 | Height of the tray player flyout's cover and details row above its footer. |
+| `media.menuFooterHeight` | 28 | Height of the tray player flyout's footer. |
+| `media.menuTransportSize` | 28 | The previous, play and next buttons in the tray player flyout. |
+| `media.menuWidth` | 336 | Width of the tray player flyout. |
+| `media.padH` | 22 | Left and right inset of the surface's player pane and of the audio bar. |
+| `media.pillHeight` | 26 | Height of the player and launch pills. |
+| `media.playButtonSize` | 46 | The play and pause button on the surface. |
+| `media.scrimBottomDark` | 0.64 | Alpha of the scrim at the bottom, where the text sits, dark surface. |
+| `media.scrimBottomLight` | 0.78 | Alpha of the scrim at the bottom, where the text sits, light surface. |
+| `media.scrimTopDark` | 0.22 | Alpha of the window-coloured scrim at the top of the cover, dark surface. |
+| `media.scrimTopLight` | 0.42 | Alpha of the window-coloured scrim at the top of the cover, light surface. |
+| `media.smallButtonSize` | 26 | The lyrics, show in player, refresh and mute buttons. |
+| `media.statusDotSize` | 7 | The playing, paused or idle dot beside the player name. |
+| `media.stepButtonSize` | 36 | The previous and next track buttons on the surface. |
+| `media.timeLabelWidth` | 36 | Width of the elapsed and duration labels beside the scrubber. |
+| `media.volumePercentWidth` | 38 | Width of the volume percentage in the audio bar. |
+| `media.volumeSliderWidth` | 170 | Width of the volume bar in the audio bar. |
 | `notes.badgeRadius` | 6 |  |
 | `notes.checkboxSize` | 16 |  |
+| `notes.editorMaxWidth` | 680 | Widest the note editor's text column grows. |
 | `notes.editorPadding` | 16 |  |
+| `notes.footerHeight` | 32 | Height of the notes window's footer bar. |
+| `notes.pillHeight` | 26 | Height of the toolbar's segment and filter pills. |
+| `notes.pillPadH` | 10 | Horizontal padding of the toolbar's pills. |
+| `notes.pillRadius` | 7 | Corner radius of the toolbar's pills. |
 | `notes.quickAddHeight` | 36 |  |
+| `notes.searchFieldHeight` | 30 | Height of the notes sidebar's search field. |
 | `notes.sidebarWidth` | 220 |  |
+| `notes.statusDotSize` | 6 | The save-state dot in the notes footer. |
 | `notes.taskRowHeight` | 40 |  |
 | `notes.toolbarHeight` | 44 |  |
 | `notes.windowHeight` | 540 |  |
@@ -616,8 +712,24 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `page.listIndent` | 20 |  |
 | `page.metaLabelWidth` | 120 |  |
 | `page.quoteBarWidth` | 3 |  |
+| `pdfStudio.thumbRailWidth` | 148 | Width of the page thumbnail rail beside the page view. |
+| `pdfStudio.toolbarPadH` | 14 | Left and right inset of the studio's toolbar and tool drawers. |
+| `quickCapture.handleSize` | 8 | Side of a selection resize handle. |
+| `quickCapture.hintTopInset` | 34 | Distance of the hint from the top of the screen. |
+| `quickCapture.markerOpacity` | 0.36 | Highlighter ink over the image: enough to tint, little enough that text under it stays readable. |
+| `quickCapture.scrimOpacity` | 0.44 | Darkening outside the selection, so what will be captured stands out. |
+| `quickCapture.swatchDotSize` | 14 | Diameter of an ink dot in the colour bar and the colour button. |
+| `quickCapture.swatchRingWidth` | 1.5 | Ring around the chosen ink dot. |
+| `quickCapture.toolbarButtonSize` | 30 | A tool, action or colour button in the floating bars. |
+| `quickCapture.toolbarButtonSpacing` | 3 | Gap between two buttons in a floating bar. |
+| `quickCapture.toolbarGap` | 8 | Gap between the selection and a floating bar. |
+| `quickCapture.toolbarPadding` | 5 | Inner padding of a floating bar. |
+| `quickCapture.toolbarScreenMargin` | 10 | Space every floating bar and label keeps from the screen edge. |
+| `richUi.backdropTintOpacity` | 0.26 | Strength of a dashboard's semantic backdrop wash at the top of the panel. |
 | `richUi.badgeGap` | 6 |  |
 | `richUi.badgeHeight` | 20 |  |
+| `richUi.badgeIconSize` | 11 | A semantic icon inside a row badge chip in the launcher list. |
+| `richUi.badgeLabelMaxWidth` | 64 | Widest label of a row badge chip before it trims, so four chips fit beside the title. |
 | `richUi.badgePaddingH` | 7 |  |
 | `richUi.badgeRadius` | 6 |  |
 | `richUi.emptyIconSize` | 28 |  |
@@ -626,8 +738,13 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `richUi.hudPaddingH` | 16 |  |
 | `richUi.hudPaddingV` | 10 |  |
 | `richUi.hudRadius` | 12 |  |
+| `richUi.secondaryIconBoxRadius` | 8 | Corner radius of a plain dashboard row's icon box. |
+| `richUi.secondaryIconBoxSize` | 32 | The tinted box holding a plain dashboard row's icon. |
 | `richUi.splitDetailMinWidth` | 320 |  |
 | `richUi.splitListWidth` | 280 |  |
+| `richUi.studioListMaxWidth` | 350 | Widest clipboard studio list. |
+| `richUi.studioListMinWidth` | 270 | Narrowest clipboard studio list, and its width in a panel no wider than the launcher. |
+| `richUi.studioListRatio` | 0.37 | Share of a studio-wide clipboard panel the list takes, before its bounds apply. |
 | `richUi.toastHeight` | 36 |  |
 | `richUi.toastPaddingH` | 12 |  |
 | `richUi.toastRadius` | 10 |  |
@@ -638,6 +755,7 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `settings.listMinHeight` | 240 | Smallest height of a list inside a settings page. |
 | `settings.onboardingHeight` | 300 |  |
 | `settings.onboardingWidth` | 420 | The permission sheet that asks for typing and pasting. |
+| `settings.pluginsListWidth` | 232 | Fixed width of the installed plugins list column on the Plugins page. |
 | `settings.rowHeight` | 47 |  |
 | `settings.sheetWidth` | 380 | Add and edit sheets of the settings pages. |
 | `settings.sidebarIconSize` | 20 | The icon tile of a sidebar entry. |
@@ -659,6 +777,12 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `space.xs` | 4 |  |
 | `statusItem.iconSize` | 18 | Square icon size of a plugin menu-bar status item. |
 | `web.hostMaxWidth` | 220 |  |
+| `web.hostPillHeight` | 24 | The host pill that opens the address field. |
+| `web.hostPillPadH` | 10 |  |
+| `web.hostPillRadius` | 12 |  |
+| `web.navButtonRadius` | 6 |  |
+| `web.navButtonSize` | 26 | Back, forward and reload buttons. |
+| `web.navGlyphSize` | 12 | The glyph inside a navigation button. |
 | `web.progressHeight` | 2 |  |
 | `whatsNew.height` | 420 |  |
 | `whatsNew.width` | 520 |  |

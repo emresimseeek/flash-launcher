@@ -34,6 +34,8 @@ internal sealed class FakeActionHost : IActionHost
     public bool InPluginSurface { get; set; }
 
     public void ShowPanelToast(string line, bool failed) => Calls.Add($"toast {line} failed={failed}");
+
+    public void OpenWebPanel(string url, string initialTitle) => Calls.Add($"web-panel {url} title={initialTitle}");
 }
 
 /// <summary>Records which performer ran; each can be told to fail.</summary>
@@ -82,6 +84,12 @@ internal sealed class FakePerformers : IActionPerformers
     public void Quit() => Calls.Add("quit");
 
     public void ReloadApps() => Calls.Add("reload-apps");
+
+    public void StartQuickCapture(bool isInstantCopy) => Calls.Add($"quick-capture instant={isInstantCopy}");
+
+    public void OpenCalendarWindow(string eventKey) => Calls.Add($"calendar {eventKey}");
+
+    public void OpenNotesWindow(string target) => Calls.Add($"notes {target}");
 }
 
 /// <summary>Records the system calls in order; the worker and UI hops run inline or are queued.</summary>
@@ -153,6 +161,9 @@ public sealed class ActionsTests
         { 10, "hide|reveal arg" },
         { 11, "hide" },
         { 28, "hide|copy-concealed arg" },
+        { 59, "web-panel arg title=" },
+        { 64, "hide|calendar arg" },
+        { 76, "hide|notes arg" },
         { 99, "" },
     };
 
@@ -169,6 +180,14 @@ public sealed class ActionsTests
         Executor().Perform(new FlashAction((FlashActionKind)kind, arg), ActionOrigin.Panel);
         var calls = _host.Calls.Concat(_performers.Calls).Concat(_timing).ToList();
         Assert.Equal(expected, string.Join('|', calls));
+    }
+
+    [Fact]
+    public void AWebPageCarriesThePickedRowsTitle()
+    {
+        Executor().Perform(new FlashAction(FlashActionKind.OpenWebPanel, "https://example.com/"), ActionOrigin.Panel, "Example");
+        Assert.Equal(["web-panel https://example.com/ title=Example"], _host.Calls);
+        Assert.Empty(_performers.Calls);
     }
 
     [Fact]
@@ -316,6 +335,38 @@ public sealed class ActionsTests
             executor.Perform(new FlashAction(FlashActionKind.FlashCommand, name), ActionOrigin.Panel);
             Assert.Equal(call, _performers.Calls[^1]);
         }
+    }
+
+    [Fact]
+    public void CaptureProgramsStartQuickCaptureAfterTheHide()
+    {
+        var executor = Executor();
+        executor.Perform(new FlashAction(FlashActionKind.RunProgram, "capture:area"), ActionOrigin.Panel);
+        Assert.Equal(["hide"], _host.Calls);
+        Assert.Equal(["quick-capture instant=False"], _performers.Calls);
+        executor.Perform(new FlashAction(FlashActionKind.RunProgram, "capture:copy"), ActionOrigin.CommandHotkey);
+        Assert.Equal(["hide", "hide"], _host.Calls);
+        Assert.Equal(["quick-capture instant=False", "quick-capture instant=True"], _performers.Calls);
+        Assert.Null(_host.Status);
+
+        // The launcher must be gone before the screen is frozen, or it would be in the picture.
+        var order = new List<string>();
+        new ActionExecutor(new OrderedHost(order), new OrderedPerformers(order), new RecordingRunner(order.Add), _timers)
+            .Perform(new FlashAction(FlashActionKind.RunProgram, "capture:area"), ActionOrigin.Panel);
+        Assert.Equal(["hide", "capture instant=False"], order);
+    }
+
+    [Fact]
+    public void OtherProgramsStillRunNothing()
+    {
+        var executor = Executor();
+        foreach (var key in new[] { "packages:x", "image_tools:{}", "capture:text", "capture:window", "capture:screen", "capture", "" })
+        {
+            executor.Perform(new FlashAction(FlashActionKind.RunProgram, key), ActionOrigin.Panel);
+        }
+        Assert.Empty(_performers.Calls);
+        Assert.All(_host.Calls, call => Assert.Equal("hide", call));
+        Assert.Null(_host.Status);
     }
 
     [Fact]
@@ -584,5 +635,7 @@ public sealed class ActionsTests
         public void ReloadApps()
         {
         }
+
+        public void StartQuickCapture(bool isInstantCopy) => order.Add($"capture instant={isInstantCopy}");
     }
 }

@@ -3,7 +3,6 @@ using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.Clipboard;
 using Flash.Kit.PinOverlay;
-using Flash.Kit.Plugins;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -111,8 +110,8 @@ internal sealed class ClipInspectorView
         var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
         parts.Children.Add(new Viewbox
         {
-            Width = FlashTokens.Font.Size.SectionHeader,
-            Height = FlashTokens.Font.Size.SectionHeader,
+            Width = FlashTokens.Clipboard.InfoIconSize,
+            Height = FlashTokens.Clipboard.InfoIconSize,
             VerticalAlignment = VerticalAlignment.Center,
             Child = new SymbolIcon { Symbol = Symbol.Globe, Style = SettingsUi.StyleOf("SurfaceSecondaryGlyphStyle") },
         });
@@ -136,9 +135,8 @@ internal sealed class ClipInspectorView
         {
             Style = SettingsUi.StyleOf("ClipSwatchStyle"),
             BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
-            CornerRadius = new CornerRadius(FlashTokens.Emoji.CellRadius),
-            // No design value names a swatch's height; the banner's three rows stand in for it.
-            Height = PluginHero.Height,
+            CornerRadius = new CornerRadius(FlashTokens.Clipboard.SwatchRadius),
+            Height = FlashTokens.Clipboard.SwatchHeight,
             Margin = new Thickness(0, 0, 0, FlashTokens.Space.M),
             Visibility = Visibility.Collapsed,
         };

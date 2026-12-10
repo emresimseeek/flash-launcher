@@ -73,13 +73,15 @@ public static class CoreStart
         | CoreFeatures.NowPlaying
         | CoreFeatures.Browsers
         | CoreFeatures.Screenshots
+        | CoreFeatures.Capture
         | CoreFeatures.Calendar
         | CoreFeatures.Store
         | CoreFeatures.PluginViews
         | CoreFeatures.PluginMenuBar
         | CoreFeatures.CreatePlugin
         | CoreFeatures.Sync
-        | CoreFeatures.PluginSecrets;
+        | CoreFeatures.PluginSecrets
+        | CoreFeatures.WebPanel;
 
     /// <summary>Extension opt-in core features enabled on Windows.</summary>
     public const CoreFeatures2 DefaultFeatures2 =

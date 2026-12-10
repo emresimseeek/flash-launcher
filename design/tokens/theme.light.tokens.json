@@ -76,6 +76,25 @@
       "gold": { "$value": "#FBBF24" },
       "coral": { "$value": "#FB7185" }
     },
+    "quickCapture": {
+      "inkCrimson": { "$value": "#F04545" },
+      "inkAmber": { "$value": "#F5A624" },
+      "inkEmerald": { "$value": "#21C478" },
+      "inkSky": { "$value": "#3B8FF7" },
+      "inkChampagne": { "$value": "#F5F0E3" },
+      "inkBlack": { "$value": "#141417" }
+    },
+    "visual": {
+      "sunGold": { "$value": "{color.accentPalette.yellow.fill}" },
+      "cloudSilver": { "$value": "{color.accentPalette.graphite.text}" },
+      "rainSkyBlue": { "$value": "{color.accentPalette.blue.fill}" },
+      "downloadCyan": { "$value": "{color.accentPalette.blue.fill}" },
+      "uploadViolet": { "$value": "#A855F7" },
+      "nightIndigo": { "$value": "{color.accentPalette.blue.text}" }
+    },
+    "calendar": {
+      "miniMonthAnchorRing": { "$value": "{color.accent.text}" }
+    },
     "themePalette": {
       "midnight": {
         "bgWindow": { "$value": "#0B0F1A" },

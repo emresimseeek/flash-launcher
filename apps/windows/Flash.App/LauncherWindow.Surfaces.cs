@@ -173,12 +173,7 @@ public sealed partial class LauncherWindow
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
         ShowSearchHint();
         ShowFooterWords(session.View == SessionView.Rows ? session.SelectedActions() : Array.Empty<RowAction>());
-        var content = ContentNow();
-        if (content != _content || session.ActiveWindowPreset != _windowPreset)
-        {
-            _content = content;
-            Apply();
-        }
+        Reframe(ContentNow());
         return true;
     }
 

@@ -1,3 +1,5 @@
+using Flash.Design;
+
 namespace Flash.Kit.NowPlaying;
 
 /// <summary>A BGRA image held as bytes, four per pixel, rows top to bottom with no padding.</summary>
@@ -15,11 +17,11 @@ public sealed record BgraImage(int Width, int Height, byte[] Pixels)
 /// </summary>
 public static class AmbientBlur
 {
-    /// <summary>How far the colours are pushed from grey: the Mac backdrop's saturation.</summary>
-    public const double Saturation = 1.75;
+    /// <summary>How far the colours are pushed from grey.</summary>
+    public const double Saturation = FlashTokens.Media.BackdropSaturation;
 
-    /// <summary>The lift added to every channel, as a share of full scale: the Mac backdrop's brightness.</summary>
-    public const double Brightness = 0.08;
+    /// <summary>The lift added to every channel, as a share of full scale.</summary>
+    public const double Brightness = FlashTokens.Media.BackdropBrightness;
 
     private const int Passes = 3;
 

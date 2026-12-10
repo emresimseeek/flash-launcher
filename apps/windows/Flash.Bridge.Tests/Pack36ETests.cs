@@ -31,7 +31,7 @@ public sealed class Pack36ETests
         });
 
         var qLeft = core.Search("", scope: SearchScope.AppLeftovers);
-        using (var bLeft = Block(queue, qLeft))
+        using (var bLeft = Block(queue, qLeft, _leftoverScanWait))
         {
             Assert.True(bLeft.Count >= 1);
             Assert.StartsWith("Copy Leftover Report", bLeft.Record(0).Title, StringComparison.Ordinal);
@@ -43,7 +43,7 @@ public sealed class Pack36ETests
         // Private key redaction check through the FFI bridge.
         const string keyBlock = "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----";
         var qCert = core.Search(keyBlock, scope: SearchScope.CertInspector);
-        using (var bCert = Block(queue, qCert))
+        using (var bCert = Block(queue, qCert, _blockWait))
         {
             Assert.True(bCert.Count >= 1);
             Assert.Contains("Private Key Redacted", bCert.Record(0).Title, StringComparison.Ordinal);
@@ -65,9 +65,15 @@ public sealed class Pack36ETests
         }
     }
 
-    private static ResultBlock Block(System.Collections.Concurrent.BlockingCollection<FlashEvent> queue, ulong queryNo)
+    private static readonly TimeSpan _blockWait = TimeSpan.FromSeconds(5);
+
+    // The leftover scope walks this machine's real LocalAppData and AppData folders, so on a busy machine with
+    // many installed apps its first block can take longer than a plain search.
+    private static readonly TimeSpan _leftoverScanWait = TimeSpan.FromSeconds(30);
+
+    private static ResultBlock Block(System.Collections.Concurrent.BlockingCollection<FlashEvent> queue, ulong queryNo, TimeSpan wait)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.Add(wait);
         while (DateTime.UtcNow < deadline)
         {
             if (queue.TryTake(out var ev, TimeSpan.FromMilliseconds(200))

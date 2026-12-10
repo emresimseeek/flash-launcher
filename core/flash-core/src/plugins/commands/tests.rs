@@ -144,26 +144,35 @@ fn commands_view_is_reused_and_learns() {
     assert!(p.learns());
 }
 
+// Contacts and Reminders need macOS frameworks; of the capture rows only area and copy have a
+// Windows editor.
+fn is_mac_only(stable_id: &str) -> bool {
+    matches!(
+        stable_id,
+        "capture.window"
+            | "capture.screen"
+            | "capture.text"
+            | "contacts.search"
+            | "reminders.search"
+            | "reminders.add"
+    )
+}
+
 #[test]
 fn windows_titles_cover_every_id() {
     assert_eq!(MAC_COMMANDS.len(), MAC_COUNT);
     assert_eq!(WINDOWS_COMMANDS.len(), WINDOWS_COUNT);
-    let mac_shared: Vec<_> = MAC_COMMANDS
+    // Each table only ever appends, so a row both share can sit at different slots in each; the ids
+    // are what has to match.
+    let mut mac_shared: Vec<&str> = MAC_COMMANDS
         .iter()
-        .filter(|c| {
-            !c.stable_id.starts_with("capture.")
-                && !matches!(
-                    c.stable_id,
-                    "contacts.search" | "reminders.search" | "reminders.add"
-                )
-        })
+        .map(|c| c.stable_id)
+        .filter(|id| !is_mac_only(id))
         .collect();
-    assert_eq!(mac_shared.len(), WINDOWS_COMMANDS.len());
-    for (mac, win) in mac_shared.iter().zip(&WINDOWS_COMMANDS) {
-        assert_eq!(mac.stable_id, win.stable_id);
-        assert_eq!(mac.action, win.action, "{}", mac.stable_id);
-        assert_ne!(win.title, "");
-    }
+    let mut windows_ids: Vec<&str> = WINDOWS_COMMANDS.iter().map(|c| c.stable_id).collect();
+    mac_shared.sort_unstable();
+    windows_ids.sort_unstable();
+    assert_eq!(mac_shared, windows_ids);
     for win in &WINDOWS_COMMANDS {
         let mac = MAC_COMMANDS
             .iter()
@@ -173,16 +182,11 @@ fn windows_titles_cover_every_id() {
         assert_ne!(win.title, "");
     }
     for mac in &MAC_COMMANDS {
-        let mac_only = mac.stable_id.starts_with("capture.")
-            || matches!(
-                mac.stable_id,
-                "contacts.search" | "reminders.search" | "reminders.add"
-            );
         assert_eq!(
             WINDOWS_COMMANDS
                 .iter()
                 .any(|w| w.stable_id == mac.stable_id),
-            !mac_only,
+            !is_mac_only(mac.stable_id),
             "{}",
             mac.stable_id
         );

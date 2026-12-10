@@ -200,7 +200,7 @@ internal sealed class HeroView
             Child = _symbol,
             Margin = new Thickness(0, 0, FlashTokens.Space.M, 0),
         };
-        _icon = new RowIconView(_label.Title, FlashTokens.RichUi.BadgeGap);
+        _icon = new RowIconView(_label.Title, FlashTokens.Icon.Semantic.HeroGap);
         var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         label.Children.Add(_icon.Root);
         label.Children.Add(_label.Subtitle);

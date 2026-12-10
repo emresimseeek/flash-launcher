@@ -12,8 +12,8 @@ internal static unsafe class TrayMenu
 {
     private static bool _themed;
 
-    /// <summary>Shows the menu at the anchor and returns the chosen command, or none on cancel.</summary>
-    public static TrayCommand Show(HWND owner, IReadOnlyList<TrayMenuItem> items, int x, int y)
+    /// <summary>Shows the menu at the anchor and returns the chosen item, or null on cancel.</summary>
+    public static TrayMenuItem? Show(HWND owner, IReadOnlyList<TrayMenuItem> items, int x, int y)
     {
         if (!_themed)
         {
@@ -23,7 +23,7 @@ internal static unsafe class TrayMenu
         var menu = PInvoke.CreatePopupMenu();
         if (menu.IsNull)
         {
-            return TrayCommand.None;
+            return null;
         }
         try
         {
@@ -36,7 +36,7 @@ internal static unsafe class TrayMenu
                     continue;
                 }
                 var flags = MENU_ITEM_FLAGS.MF_STRING | (item.Enabled ? 0 : MENU_ITEM_FLAGS.MF_GRAYED) | (item.Checked ? MENU_ITEM_FLAGS.MF_CHECKED : 0);
-                fixed (char* title = item.Title)
+                fixed (char* title = item.MenuText)
                 {
                     // Ids start at 1: TrackPopupMenuEx returns 0 for a cancel.
                     _ = PInvoke.AppendMenu(menu, flags, (nuint)(i + 1), title);
@@ -49,7 +49,7 @@ internal static unsafe class TrayMenu
             // A benign message so the next show of the menu does not vanish at once.
             _ = PInvoke.PostMessage(owner, PInvoke.WM_NULL, default, default);
             var index = (int)chosen.Value - 1;
-            return index >= 0 && index < items.Count ? items[index].Command : TrayCommand.None;
+            return index >= 0 && index < items.Count ? items[index] : null;
         }
         finally
         {

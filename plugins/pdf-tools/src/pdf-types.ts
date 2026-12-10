@@ -40,10 +40,27 @@ export interface ResolvedPage {
   readonly inheritedResources: PdfValue | undefined;
 }
 
+/** One named resource an overlay's operators refer to, such as a font under `/Font`. */
+export interface OverlayResource {
+  /** Resource category key in the page's `/Resources` (for example `Font` or `ExtGState`). */
+  readonly category: string;
+  /** Name the overlay's operators use; the caller picks one the page does not already use. */
+  readonly name: string;
+  /** The resource dictionary, written as a new indirect object. */
+  readonly value: PdfDict;
+}
+
+/** Content drawn over a page after its own content, in the page's default user space. */
+export interface PageOverlay {
+  readonly content: Uint8Array;
+  readonly resources: readonly OverlayResource[];
+}
+
 /** Descriptor for building/rebuilding a PDF from selected pages and optional Info overrides. */
 export interface PageWriteSpec {
   readonly page: ResolvedPage;
   readonly overrideRotate?: number;
+  readonly overlay?: PageOverlay;
 }
 
 export function pdfName(value: string): PdfValue {

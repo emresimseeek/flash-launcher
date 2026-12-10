@@ -160,7 +160,7 @@ public enum CoreFeatures : ulong
     PluginOAuth = NativeMethods.FLASH_CONFIG_FLAG_PLUGIN_OAUTH,
     /// <summary>Enable Screenshots scope and Paste/Copy Latest Screenshot commands.</summary>
     Screenshots = NativeMethods.FLASH_CONFIG_FLAG_SCREENSHOTS,
-    /// <summary>Enable Screen Capture commands, <c>capture:*</c> runs, and image text requests (macOS).</summary>
+    /// <summary>Enable the Screen Capture commands (macOS and Windows); on macOS also <c>capture:*</c> runs and image text requests.</summary>
     Capture = NativeMethods.FLASH_CONFIG_FLAG_CAPTURE,
     /// <summary>Enable the <c>native.text_in_images</c> store entry, background OCR, and <c>Pick.ImageText</c>.</summary>
     TextInImages = NativeMethods.FLASH_CONFIG_FLAG_TEXT_IN_IMAGES,

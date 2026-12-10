@@ -94,8 +94,7 @@ internal sealed class PluginGridHost
         {
             Height = PluginHero.Height,
             VerticalAlignment = VerticalAlignment.Top,
-            // No design value names a wash's strength yet; the quarter used for the panel's top stands in.
-            Opacity = FlashTokens.Launcher.TopFraction,
+            Opacity = FlashTokens.RichUi.BackdropTintOpacity,
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
             Background = _backdropTint,

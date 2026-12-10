@@ -92,7 +92,7 @@ public sealed class PluginSlice1Tests
             Page = new PagePayload(
                 new PageInfo(PageKind.Form, 1, 1, false, 0),
                 [],
-                [new FormRecord(1, 1, 0, 0, 0, "title", "Title", "Initial", "Enter title")]),
+                [new FormRecord(3, 1, 0, 0, 0, "title", "Title", "Initial", "Enter title")]),
             PageActionsList = [new RowAction(RowActionKind.Activate, Pick.Primary, null, "Copy", "", false, false, "", "", false, false, false)],
             ActivateResult = new FlashAction(FlashActionKind.CopyText, "Copied!"),
         };

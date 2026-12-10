@@ -76,6 +76,25 @@
       "gold": { "$value": "#FBBF24", "$description": "Onboarding confetti gold particle colour." },
       "coral": { "$value": "#FB7185", "$description": "Onboarding confetti coral particle colour." }
     },
+    "quickCapture": {
+      "inkCrimson": { "$value": "#F04545", "$description": "QuickCapture red ink, drawn on the frozen screen in both themes." },
+      "inkAmber": { "$value": "#F5A624", "$description": "QuickCapture amber ink." },
+      "inkEmerald": { "$value": "#21C478", "$description": "QuickCapture green ink." },
+      "inkSky": { "$value": "#3B8FF7", "$description": "QuickCapture blue ink." },
+      "inkChampagne": { "$value": "#F5F0E3", "$description": "QuickCapture white ink." },
+      "inkBlack": { "$value": "#141417", "$description": "QuickCapture black ink." }
+    },
+    "visual": {
+      "sunGold": { "$value": "#FACC15", "$description": "Sun, UV and storm icons on visual dashboards." },
+      "cloudSilver": { "$value": "#E2E8F0", "$description": "Cloud and fog icons on visual dashboards." },
+      "rainSkyBlue": { "$value": "#38BDF8", "$description": "Rain, drop, wind and snow icons on visual dashboards." },
+      "downloadCyan": { "$value": "#22D3EE", "$description": "Download icons on visual dashboards." },
+      "uploadViolet": { "$value": "#A855F7", "$description": "Upload icons on visual dashboards." },
+      "nightIndigo": { "$value": "#A5B4FC", "$description": "Moon icons on visual dashboards." }
+    },
+    "calendar": {
+      "miniMonthAnchorRing": { "$value": "{color.accent.text}", "$description": "Ring around the selected day in the calendar mini month when it is not today." }
+    },
     "themePalette": {
       "midnight": {
         "bgWindow": { "$value": "#0B0F1A", "$description": "Midnight theme window surface." },

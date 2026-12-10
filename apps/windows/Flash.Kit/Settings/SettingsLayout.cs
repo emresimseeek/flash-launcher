@@ -76,6 +76,21 @@ public static class SettingsLayout
     /// <summary>The bullet to text gap and a blank line's height in the notes.</summary>
     public const double NotesBullet = S.Xs;
 
+    /// <summary>The Plugins page's list column.</summary>
+    public const double PluginsListWidth = FlashTokens.Settings.PluginsListWidth;
+
+    /// <summary>A plugin's icon in the list: the sidebar tile's size, so both lists line up.</summary>
+    public const double PluginIconSize = FlashTokens.Settings.SidebarIconSize;
+
+    /// <summary>Between the list column and the detail column.</summary>
+    public const double PaneGap = S.L;
+
+    /// <summary>Inside a pane: around its sections and the list's header and footer.</summary>
+    public const double PanePadding = S.L;
+
+    /// <summary>Between the parts of a pane's section.</summary>
+    public const double SectionGap = S.S;
+
     /// <summary>The What's New and welcome windows' size (the welcome has no tokens of its own yet).</summary>
     public const double SmallWidth = FlashTokens.WhatsNew.Width;
 

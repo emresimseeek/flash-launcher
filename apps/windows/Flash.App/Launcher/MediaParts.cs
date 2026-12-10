@@ -12,26 +12,37 @@ using Microsoft.UI.Xaml.Media;
 namespace Flash.App.Launcher;
 
 /// <summary>
-/// The track position as a bar the pointer drags, shared by the Media Controller and the tray player: a
-/// token-styled progress bar in place of a slider, whose look would come from the system accent. A drag
-/// moves the bar at once and seeks when the pointer lets go.
+/// A level as a bar the pointer drags, shared by the Media Controller and the tray player: the track position
+/// and the output volume. It is a token-styled progress bar in place of a slider, whose look would come from
+/// the system accent. A drag moves the bar at once. A position seeks once, when the pointer lets go; a live
+/// bar (the volume, as the Mac's slider) sets its level all along the drag and says when the drag ended.
 /// </summary>
 internal sealed class MediaScrubber
 {
     private readonly Grid _bar = new();
     private readonly SolidColorBrush _hit = TokenColor.Brush(FlashTokens.Color.Bg.Window.Dark);
     private readonly ProgressBar _position = new() { Minimum = 0, Maximum = PluginMetrics.Scale, IsTabStop = false, VerticalAlignment = VerticalAlignment.Center };
-    private bool _dragging;
+    private readonly Action<double> _set;
+    private readonly Action? _dragEnded;
+    private bool _isDragging;
 
-    public MediaScrubber(Action<double> seek, string automationId)
+    /// <summary>Creates the bar.</summary>
+    /// <param name="set">Takes the level the user picked: on release, or all along the drag of a live bar.</param>
+    /// <param name="automationId">The bar's automation id.</param>
+    /// <param name="name">The bar's name for a screen reader.</param>
+    /// <param name="dragEnded">Makes the bar live: called once when its drag ends, by release or by a lost
+    /// capture, after the bar is free to show the real level again.</param>
+    public MediaScrubber(Action<double> set, string automationId, string name = "Track Position", Action? dragEnded = null)
     {
+        _set = set;
+        _dragEnded = dragEnded;
         // A fully clear brush still takes the pointer, so the whole row's height is the bar's hit area.
         _hit.Color = MediaPaint.Clear(_hit.Color);
         _position.Style = VisualPaint.Bars[(int)MetricTone.Accent];
         _bar.Background = _hit;
         _bar.Height = FlashTokens.Launcher.FooterButtonHeight;
         _bar.Children.Add(_position);
-        AutomationProperties.SetName(_bar, "Track Position");
+        AutomationProperties.SetName(_bar, name);
         AutomationProperties.SetAutomationId(_bar, automationId);
         _bar.PointerPressed += (_, e) =>
         {
@@ -39,27 +50,36 @@ internal sealed class MediaScrubber
             {
                 return;
             }
-            _dragging = true;
-            _position.Value = Fraction(e) * PluginMetrics.Scale;
+            _isDragging = true;
+            Drag(Fraction(e));
         };
         _bar.PointerMoved += (_, e) =>
         {
-            if (_dragging)
+            if (_isDragging)
             {
-                _position.Value = Fraction(e) * PluginMetrics.Scale;
+                Drag(Fraction(e));
             }
         };
         _bar.PointerReleased += (_, e) =>
         {
-            if (!_dragging)
+            if (!_isDragging)
             {
                 return;
             }
-            _dragging = false;
+            var fraction = Fraction(e);
+            if (!IsLive)
+            {
+                _isDragging = false;
+                _bar.ReleasePointerCapture(e.Pointer);
+                _set(fraction);
+                return;
+            }
+            Drag(fraction);
+            EndDrag();
             _bar.ReleasePointerCapture(e.Pointer);
-            seek(Fraction(e));
         };
-        _bar.PointerCaptureLost += (_, _) => _dragging = false;
+        // A capture lost after the release finds the drag already ended, so a drag ends once either way.
+        _bar.PointerCaptureLost += (_, _) => EndDrag();
     }
 
     /// <summary>The bar.</summary>
@@ -68,14 +88,48 @@ internal sealed class MediaScrubber
     /// <summary>Whether a press seeks: the player takes a new position and the track has a length.</summary>
     public bool CanSeek { get; set; }
 
+    /// <summary>Whether the bar reads as usable; a bar with nothing to set is drawn in the disabled state.</summary>
+    public bool IsEnabled
+    {
+        get => _position.IsEnabled;
+        set => _position.IsEnabled = value;
+    }
+
+    private bool IsLive => _dragEnded is not null;
+
     /// <summary>Moves the bar to where <paramref name="clock"/> stands at <paramref name="now"/>, unless a drag holds it.</summary>
     public void Show(PlaybackClock clock, DateTimeOffset now)
     {
         CanSeek = clock.CanSeek;
-        if (!_dragging)
+        ShowFraction(clock.FractionAt(now));
+    }
+
+    /// <summary>Moves the bar to <paramref name="fraction"/> of full, unless a drag holds it.</summary>
+    public void ShowFraction(double fraction)
+    {
+        if (!_isDragging)
         {
-            _position.Value = clock.FractionAt(now) * PluginMetrics.Scale;
+            _position.Value = Math.Clamp(fraction, 0, 1) * PluginMetrics.Scale;
         }
+    }
+
+    private void Drag(double fraction)
+    {
+        _position.Value = fraction * PluginMetrics.Scale;
+        if (IsLive)
+        {
+            _set(fraction);
+        }
+    }
+
+    private void EndDrag()
+    {
+        if (!_isDragging)
+        {
+            return;
+        }
+        _isDragging = false;
+        _dragEnded?.Invoke();
     }
 
     private double Fraction(PointerRoutedEventArgs e)
@@ -83,50 +137,6 @@ internal sealed class MediaScrubber
         var width = _bar.ActualWidth;
         return width > 0 ? Math.Clamp(e.GetCurrentPoint(_bar).Position.X / width, 0, 1) : 0;
     }
-}
-
-/// <summary>
-/// Values the design has no token for yet. Each is temporary: it is listed as a missing media token and
-/// goes once the token exists. The values are the Mac's unless a member says otherwise.
-/// </summary>
-internal static class MediaLook
-{
-    /// <summary>The blurred cover's strength behind a dark surface.</summary>
-    public const double BackdropOpacityDark = 0.85;
-
-    /// <summary>The blurred cover's strength behind a light surface.</summary>
-    public const double BackdropOpacityLight = 0.48;
-
-    /// <summary>The scrim's alpha at the top, dark surface.</summary>
-    public const double ScrimTopDark = 0.22;
-
-    /// <summary>The scrim's alpha at the top, light surface.</summary>
-    public const double ScrimTopLight = 0.42;
-
-    /// <summary>The scrim's alpha at the bottom, where the text sits, dark surface.</summary>
-    public const double ScrimBottomDark = 0.64;
-
-    /// <summary>The scrim's alpha at the bottom, light surface.</summary>
-    public const double ScrimBottomLight = 0.78;
-
-    /// <summary>The longer side of the thumbnail the backdrop blurs, in pixels.</summary>
-    public const uint BlurThumbnailSide = 220;
-
-    /// <summary>The backdrop blur's radius, in thumbnail pixels.</summary>
-    public const int BlurRadius = 16;
-
-    /// <summary>The tray flyout's width: the width it has been drawn at (the Mac's widget is 336).</summary>
-    public const double FlyoutWidth = 350;
-
-    /// <summary>The tray flyout's cover side: the side it has been drawn at (the Mac's is 88).</summary>
-    public const double FlyoutCoverSide = 90;
-
-    /// <summary>The tray flyout's content height above its footer: the height it has been drawn at (the
-    /// Mac's widget is 158 high in all, its footer 28 of that).</summary>
-    public const double FlyoutContentHeight = 120;
-
-    /// <summary>The blurred cover's strength for the surface's theme.</summary>
-    public static double BackdropOpacity(bool dark) => dark ? BackdropOpacityDark : BackdropOpacityLight;
 }
 
 /// <summary>The pieces both media surfaces build the same way.</summary>
@@ -147,6 +157,9 @@ internal static class MediaPaint
     /// <summary>The play button's and the shown player's face.</summary>
     public static readonly Style PrimaryFace = SettingsUi.StyleOf("SettingsPrimaryButton");
 
+    /// <summary>The blurred cover's strength for the surface's theme.</summary>
+    public static double BackdropOpacity(bool dark) => dark ? FlashTokens.Media.BackdropOpacityDark : FlashTokens.Media.BackdropOpacityLight;
+
     /// <summary><paramref name="color"/> fully transparent, so a fade to it never darkens on the way.</summary>
     public static Windows.UI.Color Clear(Windows.UI.Color color)
     {
@@ -160,9 +173,9 @@ internal static class MediaPaint
     {
         var window = TokenColor.For(FlashTokens.Color.Bg.Window, dark);
         var light = window;
-        light.A = (byte)Math.Round(byte.MaxValue * (dark ? MediaLook.ScrimTopDark : MediaLook.ScrimTopLight));
+        light.A = (byte)Math.Round(byte.MaxValue * (dark ? FlashTokens.Media.ScrimTopDark : FlashTokens.Media.ScrimTopLight));
         var heavy = window;
-        heavy.A = (byte)Math.Round(byte.MaxValue * (dark ? MediaLook.ScrimBottomDark : MediaLook.ScrimBottomLight));
+        heavy.A = (byte)Math.Round(byte.MaxValue * (dark ? FlashTokens.Media.ScrimBottomDark : FlashTokens.Media.ScrimBottomLight));
         scrim.GradientStops[0].Color = contrast ? Clear(light) : light;
         scrim.GradientStops[1].Color = contrast ? Clear(heavy) : heavy;
     }

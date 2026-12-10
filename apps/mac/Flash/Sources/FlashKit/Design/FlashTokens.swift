@@ -20,15 +20,35 @@ enum FlashTokens {
     enum Agenda {
         static let timeWidth: Double = 120
     }
+    enum Calc {
+        /// Corner radius of the arrow circle.
+        static let arrowRadius: Double = 14
+        /// The circle holding the arrow between the expression and the answer.
+        static let arrowSize: Double = 28
+        /// The live dot beside the answer's label.
+        static let dotSize: Double = 6
+    }
     enum Calendar {
         static let allDayHeight: Double = 26
         static let dayHeaderHeight: Double = 42
         static let dotSize: Double = 8
         static let eventRadius: Double = 6
+        /// Strength of the half-hour guide line, drawn in the divider colour.
+        static let halfHourDividerOpacity: Double = 0.32
         static let hourHeight: Double = 56
         static let minEventHeight: Double = 22
+        /// Width and height of a day in the sidebar's mini month.
+        static let miniMonthCellSize: Double = 24
+        /// Height of the current-time badge in the hour gutter.
+        static let nowBadgeHeight: Double = 16
         static let nowLineHeight: Double = 2
         static let popoverWidth: Double = 300
+        /// Height of the mark on an event's bottom resize grip.
+        static let resizeGripHeight: Double = 3
+        /// Strength of the resize grip mark over the event's own colour.
+        static let resizeGripOpacity: Double = 0.55
+        /// Width of the mark on an event's bottom resize grip.
+        static let resizeGripWidth: Double = 22
         static let sidebarWidth: Double = 220
         static let timeColumnWidth: Double = 58
         static let toolbarHeight: Double = 44
@@ -41,6 +61,14 @@ enum FlashTokens {
         static let padding: Double = 24
         static let radius: Double = 14
         static let width: Double = 340
+    }
+    enum Clipboard {
+        /// The globe beside a link's host.
+        static let infoIconSize: Double = 14
+        /// Height of a copied colour's swatch.
+        static let swatchHeight: Double = 112
+        /// Corner radius of a copied colour's swatch.
+        static let swatchRadius: Double = 10
     }
     enum Color {
         enum Accent {
@@ -185,6 +213,10 @@ enum FlashTokens {
             /// Launcher and settings content.
             static let window = FlashThemedColor(light: 0xFAF7F0, dark: 0x0B0B0B)
         }
+        enum Calendar {
+            /// Ring around the selected day in the calendar mini month when it is not today.
+            static let miniMonthAnchorRing = FlashThemedColor(light: 0x264B8C, dark: 0xE5DEC9)
+        }
         enum Chrome {
             /// Conic border-beam warm champagne accent stop.
             static let beamAccent = FlashThemedColor(light: 0x264B8C, dark: 0xE2D9C8)
@@ -264,6 +296,20 @@ enum FlashTokens {
             static let background = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
             /// Dark QR code module on a white quiet zone.
             static let module = FlashThemedColor(light: 0x000000, dark: 0x000000)
+        }
+        enum QuickCapture {
+            /// QuickCapture amber ink.
+            static let inkAmber = FlashThemedColor(light: 0xF5A624, dark: 0xF5A624)
+            /// QuickCapture black ink.
+            static let inkBlack = FlashThemedColor(light: 0x141417, dark: 0x141417)
+            /// QuickCapture white ink.
+            static let inkChampagne = FlashThemedColor(light: 0xF5F0E3, dark: 0xF5F0E3)
+            /// QuickCapture red ink, drawn on the frozen screen in both themes.
+            static let inkCrimson = FlashThemedColor(light: 0xF04545, dark: 0xF04545)
+            /// QuickCapture green ink.
+            static let inkEmerald = FlashThemedColor(light: 0x21C478, dark: 0x21C478)
+            /// QuickCapture blue ink.
+            static let inkSky = FlashThemedColor(light: 0x3B8FF7, dark: 0x3B8FF7)
         }
         enum Status {
             /// Destructive actions and errors.
@@ -529,6 +575,49 @@ enum FlashTokens {
             /// In-launcher live toast heading.
             static let title = FlashThemedColor(light: 0x141417, dark: 0xF5F5F7)
         }
+        enum Visual {
+            /// Cloud and fog icons on visual dashboards.
+            static let cloudSilver = FlashThemedColor(light: 0x334155, dark: 0xE2E8F0)
+            /// Download icons on visual dashboards.
+            static let downloadCyan = FlashThemedColor(light: 0x2563EB, dark: 0x22D3EE)
+            /// Moon icons on visual dashboards.
+            static let nightIndigo = FlashThemedColor(light: 0x1D4ED8, dark: 0xA5B4FC)
+            /// Rain, drop, wind and snow icons on visual dashboards.
+            static let rainSkyBlue = FlashThemedColor(light: 0x2563EB, dark: 0x38BDF8)
+            /// Sun, UV and storm icons on visual dashboards.
+            static let sunGold = FlashThemedColor(light: 0x946300, dark: 0xFACC15)
+            /// Upload icons on visual dashboards.
+            static let uploadViolet = FlashThemedColor(light: 0xA855F7, dark: 0xA855F7)
+        }
+    }
+    enum Connect {
+        /// The browser sign-in button.
+        static let buttonHeight: Double = 36
+        static let buttonRadius: Double = 9
+        /// The token field with its inline Save button.
+        static let fieldHeight: Double = 34
+        /// Inset of the token text from the field edge and from Save.
+        static let fieldPadH: Double = 11
+        static let fieldRadius: Double = 9
+        /// Gap between the title and its line.
+        static let headerGap: Double = 6
+        static let iconBoxRadius: Double = 11
+        /// The service monogram tile.
+        static let iconBoxSize: Double = 44
+        /// The Save button inside the token field.
+        static let inlineButtonHeight: Double = 26
+        /// Gap between Save and the field's trailing edge.
+        static let inlineButtonInset: Double = 4
+        static let inlineButtonRadius: Double = 6
+        static let inlineButtonWidth: Double = 58
+        /// Gap between the token page and settings links.
+        static let linksGap: Double = 14
+        /// Width of the centred connect column.
+        static let maxWidth: Double = 360
+        /// Gap after the header, before the sign-in button.
+        static let sectionGap: Double = 20
+        /// Gap between the column's parts.
+        static let stackGap: Double = 14
     }
     enum Emoji {
         static let cellRadius: Double = 10
@@ -539,6 +628,14 @@ enum FlashTokens {
         static let gridSpacing: Double = 8
         static let largeColumns: Double = 11
         static let pillBarHeight: Double = 36
+        /// Height of a category pill and of the preview's category badge row.
+        static let pillHeight: Double = 26
+        /// Horizontal padding of a category pill's title.
+        static let pillPadH: Double = 10
+        /// Corner radius of a category pill and of the preview's category badge.
+        static let pillRadius: Double = 7
+        /// The tile holding the selected emoji in the preview bar.
+        static let previewBadgeSize: Double = 30
         static let previewBarHeight: Double = 40
         static let previewGlyphSize: Double = 24
         static let selectionBorderWidth: Double = 2
@@ -570,6 +667,8 @@ enum FlashTokens {
             static let settingsTitle: Double = 20
         }
         enum Weight {
+            /// Strong emphasis in rendered Markdown.
+            static let bold: Int = 700
             /// Matched letters in a row title.
             static let match: Int = 600
             static let medium: Int = 500
@@ -591,6 +690,18 @@ enum FlashTokens {
     enum Icon {
         /// Icon cache size in physical pixels (not points), the size the Mac's icon cache keeps.
         static let rasterSize: Double = 64
+        enum Semantic {
+            /// Between the hero's icon and its title.
+            static let heroGap: Double = 6
+            /// In a range row between its day and its bar.
+            static let rangeSize: Double = 18
+            /// On a KPI card, the hero, and a plain dashboard row.
+            static let size: Double = 16
+            /// In a strip tile between its label and its value.
+            static let stripSize: Double = 20
+            /// In a visual card's header and a telemetry cell.
+            static let telemetrySize: Double = 13
+        }
     }
     enum Launcher {
         /// Gap between adjacent argument fields in the search row.
@@ -667,12 +778,90 @@ enum FlashTokens {
         static let standardHeight: Double = 475
         static let standardWidth: Double = 750
     }
+    enum Media {
+        /// Corner radius of the cover on the surface.
+        static let artworkRadius: Double = 14
+        /// Largest side of the cover on the surface; it shrinks to the height the panel leaves.
+        static let artworkSize: Double = 152
+        /// Height of the output device bar under the surface.
+        static let audioBarHeight: Double = 44
+        /// Gap between the audio bar's mute button, volume, percentage and device.
+        static let audioGap: Double = 10
+        /// Radius of the backdrop blur, in thumbnail pixels.
+        static let backdropBlurRadius: Double = 16
+        /// Brightness lift applied to the blurred cover.
+        static let backdropBrightness: Double = 0.08
+        /// Strength of the blurred cover behind a dark surface.
+        static let backdropOpacityDark: Double = 0.85
+        /// Strength of the blurred cover behind a light surface.
+        static let backdropOpacityLight: Double = 0.48
+        /// Saturation factor applied to the blurred cover.
+        static let backdropSaturation: Double = 1.75
+        /// Longer side of the cover thumbnail the backdrop blurs, in pixels.
+        static let backdropThumbSize: Double = 220
+        /// Narrowest width of the output device control in the audio bar.
+        static let deviceMinWidth: Double = 165
+        /// Gap between two synced lyric lines.
+        static let lyricsLineGap: Double = 10
+        /// Corner radius of the cover in the tray player flyout.
+        static let menuArtRadius: Double = 10
+        /// Side of the cover in the tray player flyout.
+        static let menuArtSize: Double = 88
+        /// Height of the tray player flyout's cover and details row above its footer.
+        static let menuContentHeight: Double = 120
+        /// Height of the tray player flyout's footer.
+        static let menuFooterHeight: Double = 28
+        /// The previous, play and next buttons in the tray player flyout.
+        static let menuTransportSize: Double = 28
+        /// Width of the tray player flyout.
+        static let menuWidth: Double = 336
+        /// Left and right inset of the surface's player pane and of the audio bar.
+        static let padH: Double = 22
+        /// Height of the player and launch pills.
+        static let pillHeight: Double = 26
+        /// The play and pause button on the surface.
+        static let playButtonSize: Double = 46
+        /// Alpha of the scrim at the bottom, where the text sits, dark surface.
+        static let scrimBottomDark: Double = 0.64
+        /// Alpha of the scrim at the bottom, where the text sits, light surface.
+        static let scrimBottomLight: Double = 0.78
+        /// Alpha of the window-coloured scrim at the top of the cover, dark surface.
+        static let scrimTopDark: Double = 0.22
+        /// Alpha of the window-coloured scrim at the top of the cover, light surface.
+        static let scrimTopLight: Double = 0.42
+        /// The lyrics, show in player, refresh and mute buttons.
+        static let smallButtonSize: Double = 26
+        /// The playing, paused or idle dot beside the player name.
+        static let statusDotSize: Double = 7
+        /// The previous and next track buttons on the surface.
+        static let stepButtonSize: Double = 36
+        /// Width of the elapsed and duration labels beside the scrubber.
+        static let timeLabelWidth: Double = 36
+        /// Width of the volume percentage in the audio bar.
+        static let volumePercentWidth: Double = 38
+        /// Width of the volume bar in the audio bar.
+        static let volumeSliderWidth: Double = 170
+    }
     enum Notes {
         static let badgeRadius: Double = 6
         static let checkboxSize: Double = 16
+        /// Widest the note editor's text column grows.
+        static let editorMaxWidth: Double = 680
         static let editorPadding: Double = 16
+        /// Height of the notes window's footer bar.
+        static let footerHeight: Double = 32
+        /// Height of the toolbar's segment and filter pills.
+        static let pillHeight: Double = 26
+        /// Horizontal padding of the toolbar's pills.
+        static let pillPadH: Double = 10
+        /// Corner radius of the toolbar's pills.
+        static let pillRadius: Double = 7
         static let quickAddHeight: Double = 36
+        /// Height of the notes sidebar's search field.
+        static let searchFieldHeight: Double = 30
         static let sidebarWidth: Double = 220
+        /// The save-state dot in the notes footer.
+        static let statusDotSize: Double = 6
         static let taskRowHeight: Double = 40
         static let toolbarHeight: Double = 44
         static let windowHeight: Double = 540
@@ -684,6 +873,36 @@ enum FlashTokens {
         static let metaLabelWidth: Double = 120
         static let quoteBarWidth: Double = 3
     }
+    enum PdfStudio {
+        /// Width of the page thumbnail rail beside the page view.
+        static let thumbRailWidth: Double = 148
+        /// Left and right inset of the studio's toolbar and tool drawers.
+        static let toolbarPadH: Double = 14
+    }
+    enum QuickCapture {
+        /// Side of a selection resize handle.
+        static let handleSize: Double = 8
+        /// Distance of the hint from the top of the screen.
+        static let hintTopInset: Double = 34
+        /// Highlighter ink over the image: enough to tint, little enough that text under it stays readable.
+        static let markerOpacity: Double = 0.36
+        /// Darkening outside the selection, so what will be captured stands out.
+        static let scrimOpacity: Double = 0.44
+        /// Diameter of an ink dot in the colour bar and the colour button.
+        static let swatchDotSize: Double = 14
+        /// Ring around the chosen ink dot.
+        static let swatchRingWidth: Double = 1.5
+        /// A tool, action or colour button in the floating bars.
+        static let toolbarButtonSize: Double = 30
+        /// Gap between two buttons in a floating bar.
+        static let toolbarButtonSpacing: Double = 3
+        /// Gap between the selection and a floating bar.
+        static let toolbarGap: Double = 8
+        /// Inner padding of a floating bar.
+        static let toolbarPadding: Double = 5
+        /// Space every floating bar and label keeps from the screen edge.
+        static let toolbarScreenMargin: Double = 10
+    }
     enum Radius {
         static let control: Double = 8
         static let keycap: Double = 6
@@ -694,8 +913,14 @@ enum FlashTokens {
         static let window: Double = 18
     }
     enum RichUi {
+        /// Strength of a dashboard's semantic backdrop wash at the top of the panel.
+        static let backdropTintOpacity: Double = 0.26
         static let badgeGap: Double = 6
         static let badgeHeight: Double = 20
+        /// A semantic icon inside a row badge chip in the launcher list.
+        static let badgeIconSize: Double = 11
+        /// Widest label of a row badge chip before it trims, so four chips fit beside the title.
+        static let badgeLabelMaxWidth: Double = 64
         static let badgePaddingH: Double = 7
         static let badgeRadius: Double = 6
         static let emptyIconSize: Double = 28
@@ -704,8 +929,18 @@ enum FlashTokens {
         static let hudPaddingH: Double = 16
         static let hudPaddingV: Double = 10
         static let hudRadius: Double = 12
+        /// Corner radius of a plain dashboard row's icon box.
+        static let secondaryIconBoxRadius: Double = 8
+        /// The tinted box holding a plain dashboard row's icon.
+        static let secondaryIconBoxSize: Double = 32
         static let splitDetailMinWidth: Double = 320
         static let splitListWidth: Double = 280
+        /// Widest clipboard studio list.
+        static let studioListMaxWidth: Double = 350
+        /// Narrowest clipboard studio list, and its width in a panel no wider than the launcher.
+        static let studioListMinWidth: Double = 270
+        /// Share of a studio-wide clipboard panel the list takes, before its bounds apply.
+        static let studioListRatio: Double = 0.37
         static let toastHeight: Double = 36
         static let toastPaddingH: Double = 12
         static let toastRadius: Double = 10
@@ -723,6 +958,8 @@ enum FlashTokens {
         static let onboardingHeight: Double = 300
         /// The permission sheet that asks for typing and pasting.
         static let onboardingWidth: Double = 420
+        /// Fixed width of the installed plugins list column on the Plugins page.
+        static let pluginsListWidth: Double = 232
         static let rowHeight: Double = 47
         /// Add and edit sheets of the settings pages.
         static let sheetWidth: Double = 380
@@ -761,6 +998,15 @@ enum FlashTokens {
     }
     enum Web {
         static let hostMaxWidth: Double = 220
+        /// The host pill that opens the address field.
+        static let hostPillHeight: Double = 24
+        static let hostPillPadH: Double = 10
+        static let hostPillRadius: Double = 12
+        static let navButtonRadius: Double = 6
+        /// Back, forward and reload buttons.
+        static let navButtonSize: Double = 26
+        /// The glyph inside a navigation button.
+        static let navGlyphSize: Double = 12
         static let progressHeight: Double = 2
     }
     enum WhatsNew {

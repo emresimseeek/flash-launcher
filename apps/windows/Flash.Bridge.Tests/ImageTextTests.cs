@@ -43,6 +43,14 @@ public sealed class ImageTextTests
     public void CaptureFeatureBitAndImageTextRoundTrip()
     {
         using var dir = new Scratch("image-text-bridge");
+        if (OperatingSystem.IsWindows())
+        {
+            // The bit only shows the capture rows here; the app captures, so the core runs no capture program.
+            using var windowsCore = new Core.Core(new Core.CoreConfig { DataDir = dir.Path, OnEvent = _ => { }, Features = CoreFeatures.Capture });
+            var notRun = Assert.Throws<FlashException>(() => windowsCore.RunProgram("capture:area"));
+            Assert.Equal(FlashErrorKind.NotFound, notRun.Kind);
+            return;
+        }
         if (!OperatingSystem.IsMacOS())
         {
             var ex = Assert.Throws<FlashException>(() =>

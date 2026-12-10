@@ -282,16 +282,24 @@ internal sealed class FakeCore : ICoreClient
     /// <summary>Page numbers whose read fails as if the core no longer knew them.</summary>
     public HashSet<uint> FailingPages { get; } = [];
 
+    /// <summary>Form pages by number, answered ahead of the page stack (the calendar's event forms).</summary>
+    public Dictionary<uint, IReadOnlyList<FormRecord>> FormPages { get; } = [];
+
     public PagePayload PageGet(string plugin, uint pageNo) =>
         FailingPages.Contains(pageNo)
             ? throw new FlashException(FlashErrorKind.NotFound, "no page", "")
-            : new(new(PageStack[(int)pageNo - 1], pageNo, pageNo, false, 0), [], []);
+            : FormPages.TryGetValue(pageNo, out var form)
+                ? new(new(PageKind.Form, pageNo, pageNo, false, 0), [], form)
+                : new(new(PageStack[(int)pageNo - 1], pageNo, pageNo, false, 0), [], []);
 
     public uint PageClose(string plugin, uint pageNo)
     {
         ClosedPages.Add((plugin, pageNo));
         var keep = pageNo == 0 ? 0 : (int)pageNo - 1;
-        PageStack.RemoveRange(keep, PageStack.Count - keep);
+        if (PageStack.Count > keep)
+        {
+            PageStack.RemoveRange(keep, PageStack.Count - keep);
+        }
         return (uint)PageStack.Count;
     }
 
@@ -304,6 +312,62 @@ internal sealed class FakeCore : ICoreClient
     public List<InstalledPlugin> Installed { get; } = [];
 
     public IReadOnlyList<InstalledPlugin> Plugins() => Installed;
+
+    /// <summary>What PageState answers.</summary>
+    public List<PageStateRecord> FormState { get; } = [];
+
+    /// <summary>Every form submit, with the values sent.</summary>
+    public List<(string Plugin, uint PageNo, IReadOnlyDictionary<string, string> Values)> Submitted { get; } = [];
+
+    public IReadOnlyList<PageStateRecord> PageState(string plugin, uint pageNo) => FormState;
+
+    public void FormSubmit(string plugin, uint pageNo, IReadOnlyDictionary<string, string> values)
+    {
+        Refuse();
+        Submitted.Add((plugin, pageNo, values));
+    }
+
+    /// <summary>What CalendarEvents answers.</summary>
+    public List<CalendarEventRecord> CalendarEventList { get; } = [];
+
+    /// <summary>What CalendarList answers.</summary>
+    public List<CalendarRecord> CalendarCalendars { get; } = [];
+
+    /// <summary>What NotesList answers; NotesSave adds to it.</summary>
+    public List<FlashNoteItem> Notes { get; } = [];
+
+    public IReadOnlyList<FlashNoteItem> NotesList() => Notes;
+
+    public string NotesSave(string title, string body)
+    {
+        Refuse();
+        var id = $"note-{Notes.Count + 1}";
+        Notes.Add(new FlashNoteItem(id, title, body, false, 0, 0));
+        return id;
+    }
+
+    /// <summary>Every calendar write, as (item key, op).</summary>
+    public List<(string ItemKey, string Op)> CalendarActions { get; } = [];
+
+    public IReadOnlyList<CalendarEventRecord> CalendarEvents()
+    {
+        Refuse();
+        return CalendarEventList;
+    }
+
+    public IReadOnlyList<CalendarRecord> CalendarList() => CalendarCalendars;
+
+    public void CalendarRefresh()
+    {
+        Refuse();
+        Calls.Add("calendar refresh");
+    }
+
+    public void CalendarEventAction(string itemKey, string op)
+    {
+        Refuse();
+        CalendarActions.Add((itemKey, op));
+    }
 }
 
 /// <summary>A source that returns whatever the test queued, or blocks until cancelled.</summary>

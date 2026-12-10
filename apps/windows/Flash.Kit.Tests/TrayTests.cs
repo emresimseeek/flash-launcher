@@ -11,11 +11,12 @@ public sealed class TrayTests
     public void TrayMenuItemsForEachState()
     {
         var normal = TrayMenuModel.Items("Alt+Space", null, null);
-        Assert.Equal(["Open Flash (Alt+Space)", "Welcome to Flash…", "Settings…", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(normal));
-        Assert.Equal([true, true, true, false, true, true, true], normal.Select(i => i.Enabled).ToArray());
+        Assert.Equal(["Open Flash (Alt+Space)", "Welcome to Flash…", "Settings…", "-", "Quick Screenshot & Annotate", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(normal));
+        Assert.Equal([true, true, true, false, true, false, true, true, true], normal.Select(i => i.Enabled).ToArray());
+        Assert.Equal(TrayCommand.QuickCapture, normal[4].Command);
 
         var taken = TrayMenuModel.Items(null, "Alt+Space is used by another app. Choose another shortcut.", null);
-        Assert.Equal(["Open Flash", "Welcome to Flash…", "Settings…", "Alt+Space is used by another app. Choose another shortcut.", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(taken));
+        Assert.Equal(["Open Flash", "Welcome to Flash…", "Settings…", "Alt+Space is used by another app. Choose another shortcut.", "-", "Quick Screenshot & Annotate", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(taken));
         Assert.False(taken[3].Enabled);
         Assert.Equal([TrayCommand.OpenFlash, TrayCommand.Welcome, TrayCommand.Settings], taken.Take(3).Select(i => i.Command));
 
@@ -25,7 +26,7 @@ public sealed class TrayTests
         Assert.Equal(TrayCommand.OpenLogFolder, coreFailed[^2].Command);
 
         var note = TrayMenuModel.Items("Alt+Space", "status", "PowerToys Run also uses Alt+Space. Choose another shortcut in one of them.");
-        Assert.Equal(["Open Flash (Alt+Space)", "Welcome to Flash…", "Settings…", "status", "PowerToys Run also uses Alt+Space. Choose another shortcut in one of them.", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(note));
+        Assert.Equal(["Open Flash (Alt+Space)", "Welcome to Flash…", "Settings…", "status", "PowerToys Run also uses Alt+Space. Choose another shortcut in one of them.", "-", "Quick Screenshot & Annotate", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(note));
         foreach (var items in new[] { normal, taken, coreFailed, note })
         {
             var titles = Titles(items).ToList();
@@ -37,12 +38,22 @@ public sealed class TrayTests
     public void ExpandSnippetsSitsAfterOpenFlashAndShowsTheSetting()
     {
         var on = TrayMenuModel.Items("Alt+Space", null, null, expandOn: true);
-        Assert.Equal(["Open Flash (Alt+Space)", "Expand Snippets", "Welcome to Flash…", "Settings…", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(on));
+        Assert.Equal(["Open Flash (Alt+Space)", "Expand Snippets", "Welcome to Flash…", "Settings…", "-", "Quick Screenshot & Annotate", "-", "Open Settings Folder", "Open Log Folder", "Quit Flash"], Titles(on));
         Assert.Equal(TrayCommand.ExpandSnippets, on[1].Command);
         Assert.True(on[1].Checked);
         Assert.False(TrayMenuModel.Items("Alt+Space", null, null, expandOn: false)[1].Checked);
         // Without a core there is no setting to show.
         Assert.DoesNotContain("Expand Snippets", Titles(TrayMenuModel.Items("Alt+Space", null, null)));
+    }
+
+    [Fact]
+    public void AnAmpersandInATitleIsDrawnNotTakenAsAnAccessKey()
+    {
+        var capture = TrayMenuModel.Items("Alt+Space", null, null).Single(i => i.Command == TrayCommand.QuickCapture);
+        Assert.Equal("Quick Screenshot & Annotate", capture.Title);
+        Assert.Equal("Quick Screenshot && Annotate", capture.MenuText);
+        Assert.Equal("Open Flash (Alt+Space)", TrayMenuModel.Items("Alt+Space", null, null)[0].MenuText);
+        Assert.Null(new TrayMenuItem(null, TrayCommand.None, false).MenuText);
     }
 
     [Fact]

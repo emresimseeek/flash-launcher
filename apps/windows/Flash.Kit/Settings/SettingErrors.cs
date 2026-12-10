@@ -15,6 +15,9 @@ public static partial class SettingErrors
     /// <summary>The line every page shows without a core.</summary>
     public const string NoCoreText = "Flash could not start";
 
+    /// <summary>The core's message when a hotkey write names a combo the launcher or another item holds.</summary>
+    public const string ComboTakenMessage = "invalid argument: combo";
+
     /// <summary>The most pins the core keeps.</summary>
     public const int PinCap = 20;
 
@@ -28,6 +31,8 @@ public static partial class SettingErrors
                 ? $"Your settings file has an error (line {line}). Fix it, then try again."
                 : "Your settings file has an error. Fix it, then try again.",
             FlashErrorKind.Io => IoText,
+            // The core's refusal of a combo another item holds; the pages check first, this is the backstop.
+            FlashErrorKind.InvalidArgument when e.Message == ComboTakenMessage => ShortcutCheck.TakenText,
             _ => e.Message,
         };
     }

@@ -45,7 +45,7 @@ public sealed partial class LauncherWindow
         {
             return new PanelContent.SearchOnly();
         }
-        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow() || _session.InEmojiScope)
+        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow() || _session.InEmojiScope || WebPanelNow() || ConnectNow())
         {
             return new PanelContent.Rows((int)FlashTokens.Launcher.MaxVisibleRows);
         }
@@ -116,6 +116,11 @@ public sealed partial class LauncherWindow
         var multiline = MultilineNow();
         var multilineAppeared = SetMultilineUp(multiline);
 
+        if (RenderWebPanel())
+        {
+            return;
+        }
+
         if (_pluginPage is { IsOpen: true } openPage)
         {
             // The list's banner, footer and split pane stay alive under a surface that hides the list.
@@ -137,12 +142,7 @@ public sealed partial class LauncherWindow
             DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
             ShowSearchHint();
             ShowFooterWords(openPage.Actions);
-            var pageContent = ContentNow();
-            if (pageContent != _content)
-            {
-                _content = pageContent;
-                Apply();
-            }
+            Reframe(ContentNow());
             return;
         }
 
@@ -166,12 +166,7 @@ public sealed partial class LauncherWindow
             DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
             ShowSearchHint();
             ShowFooterWords(_session.SelectedActions());
-            var storeContent = ContentNow();
-            if (storeContent != _content)
-            {
-                _content = storeContent;
-                Apply();
-            }
+            Reframe(ContentNow());
             return;
         }
         if (_store is { IsDetailOpen: true } && _session.Scope != SearchScope.Store)
@@ -183,11 +178,20 @@ public sealed partial class LauncherWindow
             return;
         }
 
+        if (RenderConnect())
+        {
+            return;
+        }
+
         if (RenderMediaController())
         {
             return;
         }
 
+        if (RenderPdfStudio())
+        {
+            return;
+        }
         if (multiline)
         {
             RenderMultiline(multilineAppeared);
@@ -226,12 +230,7 @@ public sealed partial class LauncherWindow
             DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
             ShowSearchHint();
             ShowFooterWords(_session.SelectedActions());
-            var layoutContent = ContentNow();
-            if (layoutContent != _content)
-            {
-                _content = layoutContent;
-                Apply();
-            }
+            Reframe(ContentNow());
             return;
         }
 
@@ -319,13 +318,7 @@ public sealed partial class LauncherWindow
         ApplySurfaces(calcRow, actions);
         ShowSearchHint();
         ShowFooterWords(actions);
-        var content = ContentNow();
-        var preset = _session.ActiveWindowPreset;
-        if (content != _content || preset != _windowPreset)
-        {
-            _content = content;
-            Apply();
-        }
+        Reframe(ContentNow());
     }
 
     // Tab opens the clipboard history from the root, typed text and all, so the hint shows there, as on the Mac;
@@ -415,12 +408,7 @@ public sealed partial class LauncherWindow
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
         ShowSearchHint();
         ShowFooterWords(session.SelectedActions());
-        var content = ContentNow();
-        if (content != _content || session.ActiveWindowPreset != _windowPreset)
-        {
-            _content = content;
-            Apply();
-        }
+        Reframe(ContentNow());
         if (appeared && !_multiline.FocusEditor())
         {
             // The search field it replaces had the focus and is now collapsed; the new field may not be loaded yet.

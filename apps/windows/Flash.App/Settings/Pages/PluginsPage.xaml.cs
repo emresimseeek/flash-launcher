@@ -1,45 +1,51 @@
-using Flash.Core;
-using Flash.Design;
 using Flash.Kit.NowPlaying;
+using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 
 namespace Flash.App.Settings.Pages;
 
 /// <summary>
-/// Settings -> Plugins page: installed plugin list, enable/disable switches, trust and permission
-/// review for local folders, manifest settings editor, OAuth sign-in, tray menu toggle,
-/// create plugin scaffold, and removal.
+/// Settings -> Plugins: the installed list with its search on the left and the selected plugin on the right
+/// (its summary and actions, permissions, sign-in, settings, shortcuts and help), each column scrolling on
+/// its own. The page is built once; a keystroke in the search refilters the list in place, and a model
+/// change rebuilds only the detail column and rebinds the rows on screen.
 /// </summary>
 internal sealed partial class PluginsPage : UserControl
 {
+    private readonly SettingsPageHost _host;
     private readonly PluginsPageModel _model;
+    private readonly ShortcutRecorder _recorder;
     private readonly Func<Task<string?>> _pickFolder;
     private readonly MediaPreferences? _media;
+    private readonly StackPanel _banner = new() { Spacing = SettingsLayout.SectionGap };
+    private TextBlock? _reviewError;
     private ToggleButton? _traySwitch;
     private ToggleButton? _lyricsSwitch;
+    private bool _isReviewShown;
+    private bool _isWaitingForSheet;
 
-    public PluginsPage(PluginsPageModel model, Func<Task<string?>> pickFolder, MediaPreferences? media = null)
+    public PluginsPage(SettingsPageHost host, PluginsPageModel model, ShortcutRecorder recorder, Func<Task<string?>> pickFolder, MediaPreferences? media)
     {
+        _host = host;
         _model = model;
+        _recorder = recorder;
         _pickFolder = pickFolder;
         _media = media;
         InitializeComponent();
-        _model.Changed += () => DispatcherQueue.TryEnqueue(Rebuild);
-        _model.Reload();
-        if (media is not null)
-        {
-            // The flyout's Hide and the controller's lyrics key move these switches too; the page follows
-            // while it is shown and lets go when it leaves.
-            Loaded += (_, _) =>
-            {
-                media.Changed += ShowMediaSwitches;
-                ShowMediaSwitches();
-            };
-            Unloaded += (_, _) => media.Changed -= ShowMediaSwitches;
-        }
+        BuildSkeleton();
+        KeyDown += OnKeyDown;
+        // The model and the media switches outlive this view (the window keeps the model while it is open),
+        // so the view listens only while it is shown: a view left behind must not open sheets over another
+        // page or stop a recording there.
+        Loaded += (_, _) => OnShown();
+        Unloaded += (_, _) => OnHidden();
     }
 
     /// <summary>Selects a specific plugin when Settings opens at a plugin target.</summary>
@@ -53,54 +59,93 @@ internal sealed partial class PluginsPage : UserControl
         return false;
     }
 
-    private void Rebuild()
+    private void OnShown()
     {
-        Body.Children.Clear();
-        Body.Children.Add(SettingsUi.Title("Plugins"));
+        _model.Changed += OnModelChanged;
+        if (_media is { } media)
+        {
+            media.Changed += ShowMediaSwitches;
+            ShowMediaSwitches();
+        }
+        // Changes made while the view was away (a reload, a selection asked for by FocusTarget) show now.
+        Refresh();
+    }
 
+    private void OnHidden()
+    {
+        _model.Changed -= OnModelChanged;
+        if (_media is { } media)
+        {
+            media.Changed -= ShowMediaSwitches;
+        }
+        StopWaitingForSheet();
+    }
+
+    private void OnModelChanged() => DispatcherQueue.TryEnqueue(Refresh);
+
+    private void CancelRecording()
+    {
+        foreach (var r in _recorders)
+        {
+            r.Cancel();
+        }
+    }
+
+    private void BuildSkeleton()
+    {
+        Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Body.Children.Add(SettingsUi.Title("Plugins"));
+        _banner.Margin = new Thickness(0, 0, 0, SettingsLayout.HeadingGap);
+        Grid.SetRow(_banner, 1);
+        Body.Children.Add(_banner);
+
+        var panes = new Grid { ColumnSpacing = SettingsLayout.PaneGap };
+        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SettingsLayout.PluginsListWidth) });
+        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var rail = BuildRail();
+        panes.Children.Add(rail);
+        var detail = BuildDetailPane();
+        Grid.SetColumn(detail, 1);
+        panes.Children.Add(detail);
+        Grid.SetRow(panes, 2);
+        Body.Children.Add(panes);
+    }
+
+    // One path for every change, so the list, the detail and the sheets never disagree about the model.
+    private void Refresh()
+    {
+        if (_model.Disposed)
+        {
+            return;
+        }
+        _banner.Children.Clear();
         if (_model.StatusLine is { Length: > 0 } status)
         {
-            Body.Children.Add(SettingsUi.Note(status));
+            _banner.Children.Add(SettingsUi.Note(status));
         }
         if (_model.ErrorLine is { Length: > 0 } error)
         {
-            Body.Children.Add(SettingsUi.Error(error, "flash.plugins.error"));
+            _banner.Children.Add(SettingsUi.Error(error, "flash.plugins.error"));
         }
+        _banner.Visibility = _banner.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RefreshRail();
+        RebuildDetail();
+        RefreshGitSheet();
+        ShowReviewWhenAsked();
+    }
 
-        Body.Children.Add(SettingsUi.Buttons(
-            SettingsUi.Button("Install from Folder...", OnInstallFolderClicked, primary: true, automationId: "flash.plugins.install")));
-
-        if (_model.IsReviewOpen)
+    // Ctrl+F reaches the search from anywhere on the page, as in a list of anything else.
+    private void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var isCtrlDown = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (isCtrlDown && e.Key == VirtualKey.F)
         {
-            Body.Children.Add(SettingsUi.Heading("Review Permissions"));
-            Body.Children.Add(BuildReviewCard());
-        }
-
-        Body.Children.Add(SettingsUi.Heading("Installed"));
-        Body.Children.Add(BuildInstalledCard());
-
-        if (_model.SelectedPlugin is { } selected)
-        {
-            Body.Children.Add(SettingsUi.Heading(selected.Name.Length > 0 ? selected.Name : selected.Id));
-            Body.Children.Add(BuildSelectedCard(selected));
-            if (selected.HasSignIn)
-            {
-                Body.Children.Add(SettingsUi.Heading("Account Sign-In"));
-                Body.Children.Add(BuildOAuthCard());
-            }
-        }
-
-        Body.Children.Add(SettingsUi.Heading("Create Plugin"));
-        Body.Children.Add(BuildCreatePluginCard());
-
-        if (_media is { } media)
-        {
-            Body.Children.Add(SettingsUi.Heading("Media Controller"));
-            _traySwitch = SettingsUi.Switch(media.IsTrayEnabled, "Tray Player", on => media.IsTrayEnabled = on, "flash.plugins.mediaTray");
-            _lyricsSwitch = SettingsUi.Switch(media.ShowsLyrics, "Synced Lyrics", on => media.ShowsLyrics = on, "flash.plugins.mediaLyrics");
-            Body.Children.Add(SettingsUi.Card(
-                SettingsUi.Row("Tray Player", _traySwitch),
-                SettingsUi.Row("Synced Lyrics", _lyricsSwitch)));
+            e.Handled = true;
+            _ = _search.Focus(FocusState.Keyboard);
+            _search.SelectAll();
         }
     }
 
@@ -130,239 +175,90 @@ internal sealed partial class PluginsPage : UserControl
         }
     }
 
-    private Border BuildReviewCard()
+    // A review the model opened (a folder, an update or a git fetch) shows as a sheet over the page, as on
+    // the Mac; closing the sheet any way but Approve cancels the review, so it never reopens by itself. While
+    // another sheet holds the window, the review waits for that one to close.
+    private void ShowReviewWhenAsked()
     {
-        var rows = new List<UIElement>();
+        if (!_model.IsReviewOpen)
+        {
+            StopWaitingForSheet();
+            return;
+        }
+        if (_isReviewShown)
+        {
+            if (_reviewError is { } line)
+            {
+                line.Text = _model.ErrorLine ?? "";
+                line.Visibility = _model.ErrorLine is null ? Visibility.Collapsed : Visibility.Visible;
+            }
+            return;
+        }
+        var sheet = BuildReviewSheet();
+        sheet.Unloaded += (_, _) =>
+        {
+            _isReviewShown = false;
+            if (_model.IsReviewOpen)
+            {
+                _model.CancelReview();
+            }
+        };
+        _isReviewShown = _host.OpenSheet(sheet);
+        if (_isReviewShown)
+        {
+            StopWaitingForSheet();
+        }
+        else if (!_isWaitingForSheet)
+        {
+            _isWaitingForSheet = true;
+            _host.Sheets.Closed += OnOtherSheetClosed;
+        }
+    }
+
+    private void OnOtherSheetClosed()
+    {
+        StopWaitingForSheet();
+        _ = DispatcherQueue.TryEnqueue(ShowReviewWhenAsked);
+    }
+
+    private void StopWaitingForSheet()
+    {
+        if (_isWaitingForSheet)
+        {
+            _isWaitingForSheet = false;
+            _host.Sheets.Closed -= OnOtherSheetClosed;
+        }
+    }
+
+    private StackPanel BuildReviewSheet()
+    {
+        var sheet = new StackPanel { Spacing = SettingsLayout.SheetSpacing };
+        var heading = SettingsUi.Text("Review Permissions", "SettingsHeading");
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        sheet.Children.Add(heading);
         foreach (var item in _model.ReviewItems)
         {
-            if (item.Part is ReviewPart.Hash or ReviewPart.Confirm)
+            if (item.Part is Flash.Core.ReviewPart.Hash or Flash.Core.ReviewPart.Confirm)
             {
                 continue;
             }
-            var label = item.Label.Length > 0 ? item.Label : item.Part.ToString();
-            var value = item.IsWarning
-                ? SettingsUi.Error(item.Text)
-                : SettingsUi.Note(item.Text);
-            rows.Add(SettingsUi.Row(label, null, value));
+            var part = new StackPanel();
+            part.Children.Add(SettingsUi.Text(item.Label.Length > 0 ? item.Label : item.Part.ToString(), "SettingsBodyMedium"));
+            part.Children.Add(item.IsWarning ? SettingsUi.Error(item.Text) : SettingsUi.Note(item.Text));
+            sheet.Children.Add(part);
         }
-        rows.Add(SettingsUi.Row(
-            "Decision",
-            SettingsUi.Buttons(
-                SettingsUi.Button(_model.ReviewConfirmLabel, () => _ = _model.ApproveReviewed(), primary: true, automationId: "flash.plugins.review.approve"),
-                SettingsUi.Button("Cancel", _model.CancelReview, automationId: "flash.plugins.review.cancel"))));
-        return SettingsUi.Card([.. rows]);
-    }
-
-    private Border BuildInstalledCard()
-    {
-        if (_model.Plugins.Count == 0)
-        {
-            return SettingsUi.Card(SettingsUi.Row("No plugins installed", null, SettingsUi.Note("Install a local plugin folder to get started.")));
-        }
-
-        var rows = new List<UIElement>();
-        foreach (var plugin in _model.Plugins)
-        {
-            var id = plugin.Id;
-            var enabled = plugin.State != PluginState.Off;
-            var isSelected = string.Equals(_model.SelectedPluginId, id, StringComparison.Ordinal);
-            var title = plugin.Name.Length > 0 ? plugin.Name : id;
-            var subtitle = plugin.Detail.Length > 0
-                ? $"{PluginsPageModel.StateLabel(plugin.State)}: {plugin.Detail}"
-                : $"{PluginsPageModel.StateLabel(plugin.State)}  {plugin.Version}".Trim();
-
-            var controls = SettingsUi.Buttons(
-                SettingsUi.Switch(enabled, $"Enable {title}", on => _ = _model.SetEnabled(id, on)),
-                SettingsUi.Button(isSelected ? "Selected" : "Configure", () => _model.SelectPlugin(id), primary: isSelected),
-                SettingsUi.Button("Remove", () => _ = _model.RemovePlugin(id)));
-
-            rows.Add(SettingsUi.Row(title, controls, SettingsUi.Note(subtitle)));
-        }
-        return SettingsUi.Card([.. rows]);
-    }
-
-    private Border BuildSelectedCard(InstalledPlugin plugin)
-    {
-        var rows = new List<UIElement>();
-        if (plugin.State == PluginState.Revoked)
-        {
-            rows.Add(SettingsUi.Row(
-                "Safety Notice",
-                null,
-                SettingsUi.Error("This plugin was revoked by the Flash Store kill-list and cannot run.")));
-        }
-        if (plugin.Description.Length > 0)
-        {
-            rows.Add(SettingsUi.Row("About", null, SettingsUi.Note(plugin.Description)));
-        }
-        if (plugin.HasMenuBar)
-        {
-            rows.Add(SettingsUi.Row(
-                "Tray Menu",
-                SettingsUi.Switch(plugin.MenuBarOn, $"Tray menu for {plugin.Name}", on => _ = _model.SetMenuBarEnabled(plugin.Id, on)),
-                SettingsUi.Note("Show this plugin's items in the Flash tray menu.")));
-        }
-        if (plugin.Folder.Length > 0)
-        {
-            rows.Add(SettingsUi.Row(
-                "Permissions",
-                SettingsUi.Button("Review Folder", () => _ = _model.ReviewFolder(plugin.Folder)),
-                SettingsUi.Note(plugin.Folder)));
-        }
-
-        foreach (var setting in _model.SelectedSettings)
-        {
-            rows.Add(BuildSettingRow(plugin.Id, setting));
-        }
-
-        if (_model.SelectedSettings.Count == 0)
-        {
-            rows.Add(SettingsUi.Row("Settings", null, SettingsUi.Note("This plugin declares no settings.")));
-        }
-
-        return SettingsUi.Card([.. rows]);
-    }
-
-    private Border BuildOAuthCard()
-    {
-        var oauth = _model.OAuth;
-        var rows = new List<UIElement>
-        {
-            SettingsUi.Row("Status", null, SettingsUi.Note(oauth.StatusLine)),
-        };
-
-        if (oauth.ReasonLine is { Length: > 0 } reason)
-        {
-            rows.Add(SettingsUi.Row("Details", null, SettingsUi.Error(reason)));
-        }
-        if (oauth.ActionError is { Length: > 0 } err)
-        {
-            rows.Add(SettingsUi.Row("Error", null, SettingsUi.Error(err)));
-        }
-        foreach (var note in oauth.FlagNotes)
-        {
-            rows.Add(SettingsUi.Row("Note", null, SettingsUi.Note(note)));
-        }
-
-        if (oauth.Record.State == OAuthState.CodeShown && oauth.Record.UserCode.Length > 0)
-        {
-            var codeNote = oauth.CodeExpiresLine is { Length: > 0 } exp
-                ? SettingsUi.Note($"{oauth.Record.UserCode} ({exp})")
-                : SettingsUi.Note(oauth.Record.UserCode);
-            rows.Add(SettingsUi.Row(
-                "Verification Code",
-                SettingsUi.Button("Copy code", () => _ = oauth.CopyUserCode()),
-                codeNote));
-        }
-
-        if (oauth.Record.SetupRedirectUri.Length > 0)
-        {
-            rows.Add(SettingsUi.Row(
-                "Redirect URI",
-                SettingsUi.Button("Copy URI", () => _ = oauth.CopySetupRedirectUri()),
-                SettingsUi.Note(oauth.Record.SetupRedirectUri)));
-        }
-
-        var buttons = new List<UIElement>();
-        if (oauth.Record.State == OAuthState.SignedIn)
-        {
-            buttons.Add(SettingsUi.Button("Disconnect", () => _ = oauth.SignOut()));
-            if (oauth.Record.ManageUrl.Length > 0)
+        // A refused approval keeps the sheet and says why in it, since the page behind is out of reach.
+        _reviewError = SettingsUi.Error(null, "flash.plugins.review.error");
+        sheet.Children.Add(_reviewError);
+        sheet.Children.Add(SettingsUi.Buttons(
+            SettingsUi.Button(_model.ReviewConfirmLabel, () =>
             {
-                buttons.Add(SettingsUi.Button("Manage account", () => _ = oauth.OpenManageUrl()));
-            }
-        }
-        else if (oauth.Record.State is OAuthState.InBrowser or OAuthState.CodeShown or OAuthState.Starting or OAuthState.Finishing)
-        {
-            if (oauth.Record.OpenUrl.Length > 0)
-            {
-                buttons.Add(SettingsUi.Button("Browser", () => _ = oauth.OpenBrowserAgain(), primary: true));
-            }
-            buttons.Add(SettingsUi.Button("Cancel", () => _ = oauth.SignOut()));
-        }
-        else
-        {
-            buttons.Add(SettingsUi.Button("Sign in", () => _ = oauth.SignIn(), primary: true));
-        }
-
-        rows.Add(SettingsUi.Row("Action", SettingsUi.Buttons([.. buttons])));
-        return SettingsUi.Card([.. rows]);
-    }
-
-    private Border BuildCreatePluginCard()
-    {
-        var templatePicker = new ComboBox
-        {
-            MinWidth = FlashTokens.Settings.ControlMinWidth,
-        };
-        foreach (var tmpl in new[] { "list", "detail", "form", "oauth" })
-        {
-            templatePicker.Items.Add(tmpl);
-        }
-        templatePicker.SelectedIndex = 0;
-
-        var nameField = SettingsUi.Field("", "My Plugin");
-        var createBtn = SettingsUi.Button(
-            "Create",
-            () =>
-            {
-                var tmpl = templatePicker.SelectedItem as string ?? "list";
-                _ = _model.CreatePlugin(tmpl, nameField.Text, out _);
-            },
-            primary: true);
-
-        return SettingsUi.Card(
-            SettingsUi.Row("Template", templatePicker, SettingsUi.Note("Starter scaffold for a new local developer plugin.")),
-            SettingsUi.Row("Plugin Name", SettingsUi.Buttons(nameField, createBtn)));
-    }
-
-    private UIElement BuildSettingRow(string pluginId, PluginSetting setting)
-    {
-        var label = setting.Title.Length > 0 ? setting.Title : setting.Key;
-        var note = setting.Description.Length > 0 ? SettingsUi.Note(setting.Description) : null;
-        switch (setting.Kind)
-        {
-            case PluginSettingKind.Toggle:
-                var isOn = string.Equals(setting.Value, "true", StringComparison.OrdinalIgnoreCase);
-                return SettingsUi.Row(label, SettingsUi.Switch(isOn, label, v => _ = _model.SaveSetting(pluginId, setting.Key, setting.Kind, v ? "true" : "false")), note);
-
-            case PluginSettingKind.Choice:
-                var currentChoice = PluginsPageModel.DecodeTomlFragment(
-                    setting.Kind,
-                    setting.Value.Length > 0 ? setting.Value : setting.DefaultValue);
-                var combo = new ComboBox
+                if (_model.ApproveReviewed())
                 {
-                    MinWidth = FlashTokens.Settings.ControlMinWidth,
-                    SelectedItem = currentChoice,
-                };
-                foreach (var choice in setting.Choices)
-                {
-                    combo.Items.Add(choice);
+                    _host.CloseSheet();
                 }
-                combo.SelectionChanged += (_, _) =>
-                {
-                    if (combo.SelectedItem is string picked && picked != currentChoice)
-                    {
-                        _ = _model.SaveSetting(pluginId, setting.Key, setting.Kind, picked);
-                    }
-                };
-                return SettingsUi.Row(label, combo, note);
-
-            case PluginSettingKind.Secret:
-                var pwd = new PasswordBox
-                {
-                    PlaceholderText = setting.IsSecretProvided ? "Stored" : setting.Placeholder,
-                    MinWidth = FlashTokens.Settings.ControlMinWidth,
-                };
-                var saveSecret = SettingsUi.Button("Save", () => _ = _model.SaveSetting(pluginId, setting.Key, setting.Kind, pwd.Password));
-                return SettingsUi.Row(label, SettingsUi.Buttons(pwd, saveSecret), note);
-
-            default:
-                var currentValue = PluginsPageModel.DecodeTomlFragment(setting.Kind, setting.Value);
-                var defaultDisplay = PluginsPageModel.DecodeTomlFragment(setting.Kind, setting.DefaultValue);
-                var field = SettingsUi.Field(currentValue, setting.Placeholder.Length > 0 ? setting.Placeholder : defaultDisplay);
-                var save = SettingsUi.Button("Save", () => _ = _model.SaveSetting(pluginId, setting.Key, setting.Kind, field.Text));
-                return SettingsUi.Row(label, SettingsUi.Buttons(field, save), note);
-        }
+            }, primary: true, automationId: "flash.plugins.review.approve"),
+            SettingsUi.Button("Cancel", _host.CloseSheet, automationId: "flash.plugins.review.cancel")));
+        return sheet;
     }
 }

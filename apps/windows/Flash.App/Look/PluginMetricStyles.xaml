@@ -37,7 +37,7 @@
     <!-- A row's semantic icon left of a card's title: its metric's tone, or the subtitle's colours without
          one. The font is the icon element's default, the system icon font. -->
     <Style x:Key="PluginRowIconStyle" TargetType="FontIcon">
-        <Setter Property="FontSize" Value="{StaticResource FlashLauncherFooterMarkSize}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashIconSemanticSize}" />
         <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -203,7 +203,7 @@
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeKeycap}" />
         <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
-        <Setter Property="MaxWidth" Value="{StaticResource FlashSettingsThemeChipWidth}" />
+        <Setter Property="MaxWidth" Value="{StaticResource FlashRichUiBadgeLabelMaxWidth}" />
         <Setter Property="MaxLines" Value="1" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="VerticalAlignment" Value="Center" />

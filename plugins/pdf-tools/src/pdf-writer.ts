@@ -150,6 +150,88 @@ export function serializePdfValue(val: PdfValue, chunks: Uint8Array[], depth = 0
   chunks.push(encodeLatin1("\nendstream"));
 }
 
+export interface OverlayWriter {
+  /** Copies a value of the source document into the output numbering. */
+  readonly rewrite: (val: PdfValue) => PdfValue;
+  /** Writes a new indirect object and returns its reference. */
+  readonly allocate: (val: PdfValue) => PdfRef;
+  /**
+   * References already written for overlay resources, keyed by the resource dictionary instance, so a caller
+   * that hands every page the same dictionary gets one shared object instead of one copy per page.
+   */
+  readonly sharedResources: Map<PdfDict, PdfRef>;
+}
+
+function isKind<K extends string>(val: PdfValue | undefined, kind: K): val is Extract<PdfValue, { kind: K }> {
+  return val !== null && val !== undefined && typeof val === "object" && val.kind === kind;
+}
+
+/**
+ * Appends `spec.overlay` after the page's own content. The original content runs inside `q`/`Q` so a
+ * graphics state it leaves behind (a clip, a transform, a colour) cannot move or hide the overlay, and the
+ * resources are copied rather than edited because a resource dictionary may be shared by other pages.
+ */
+export function withOverlay(rewritten: PdfDict, spec: PageWriteSpec, out: OverlayWriter): PdfDict {
+  const overlay = spec.overlay!;
+  const doc = spec.page.doc;
+  const sourceContents = dictGet(spec.page.dict, "Contents");
+  const resolvedContents = doc.resolve(sourceContents);
+  const original: PdfValue[] = [];
+  if (isKind(resolvedContents, "array")) {
+    for (const item of resolvedContents.items) original.push(out.rewrite(item));
+  } else if (sourceContents !== undefined && isKind(resolvedContents, "stream")) {
+    original.push(out.rewrite(sourceContents));
+  }
+
+  const contents: PdfValue[] = [];
+  let overlayBody = overlay.content;
+  if (original.length > 0) {
+    contents.push(out.allocate(streamOf(encodeLatin1("q\n"))));
+    contents.push(...original);
+    overlayBody = concatBytes([encodeLatin1("\nQ\n"), overlay.content]);
+  }
+  contents.push(out.allocate(streamOf(overlayBody)));
+
+  const sourceResources = doc.resolve(dictGet(spec.page.dict, "Resources") ?? spec.page.inheritedResources);
+  const resourceEntries = new Map<string, PdfValue>();
+  if (isKind(sourceResources, "dict")) {
+    for (const [key, val] of sourceResources.entries) resourceEntries.set(key, val);
+  }
+  const added = new Map<string, Array<[string, PdfValue]>>();
+  for (const res of overlay.resources) {
+    const list = added.get(res.category) ?? [];
+    let ref = out.sharedResources.get(res.value);
+    if (ref === undefined) {
+      ref = out.allocate(res.value);
+      out.sharedResources.set(res.value, ref);
+    }
+    list.push([res.name, ref]);
+    added.set(res.category, list);
+  }
+  const resources: Array<[string, PdfValue]> = [];
+  for (const [key, val] of resourceEntries) {
+    const extra = added.get(key);
+    if (extra === undefined) {
+      resources.push([key, out.rewrite(val)]);
+      continue;
+    }
+    const category = doc.resolve(val);
+    const copied = isKind(category, "dict") ? (out.rewrite(category) as PdfDict).entries : [];
+    resources.push([key, pdfDict([...copied, ...extra])]);
+    added.delete(key);
+  }
+  for (const [key, extra] of added) resources.push([key, pdfDict(extra)]);
+
+  return dictWith(rewritten, [
+    ["Contents", pdfArray(contents)],
+    ["Resources", pdfDict(resources)],
+  ]);
+}
+
+function streamOf(data: Uint8Array): PdfValue {
+  return { kind: "stream", dict: pdfDict([["Length", data.length]]), data };
+}
+
 /** Serializes a new PDF containing `pages` and optional `/Info` metadata updates. */
 export function writePdfFromPages(
   pageSpecs: readonly PageWriteSpec[],
@@ -165,8 +247,13 @@ export function writePdfFromPages(
 
   const docRemaps = new WeakMap<PdfDocument, Map<number, number>>();
   const queue: Array<{ doc: PdfDocument; oldObj: number; newObj: number }> = [];
+  // The output keeps the first document's catalog entries, and with them its structure tree, whose
+  // /StructParents keys only that document's pages can use.
+  const firstDoc = pageSpecs[0]?.page.doc;
 
-  const mapRef = (doc: PdfDocument, oldObj: number): number => {
+  // Returns undefined for a page-tree node that is not part of the output: the tree is rebuilt, and following
+  // an outline or link target into an unselected page would copy it as an orphan.
+  const mapRef = (doc: PdfDocument, oldObj: number): number | undefined => {
     let remap = docRemaps.get(doc);
     if (!remap) {
       remap = new Map();
@@ -174,6 +261,7 @@ export function writePdfFromPages(
     }
     const existing = remap.get(oldObj);
     if (existing !== undefined) return existing;
+    if (doc.pageTreeObjectNumbers().has(oldObj)) return undefined;
     const allocated = nextObjNum++;
     remap.set(oldObj, allocated);
     queue.push({ doc, oldObj, newObj: allocated });
@@ -186,15 +274,20 @@ export function writePdfFromPages(
     }
     if (val === null || typeof val !== "object") return val;
     if (val.kind === "ref") {
-      return pdfRef(mapRef(doc, val.obj), 0);
+      const mapped = mapRef(doc, val.obj);
+      return mapped === undefined ? null : pdfRef(mapped, 0);
     }
     if (val.kind === "array") {
       return pdfArray(val.items.map((item) => rewriteValue(doc, item, depth + 1)));
     }
     if (val.kind === "dict") {
+      // Outline items, form fields and annotations need their /Parent; only page-tree nodes get a new one.
+      const typeVal = dictGet(val, "Type");
+      const isPageNode = isKind(typeVal, "name") && (typeVal.value === "Page" || typeVal.value === "Pages");
       const entries: Array<[string, PdfValue]> = [];
       for (const [k, v] of val.entries) {
-        if (k === "Parent" || k === "StructParents") continue;
+        if (k === "Parent" && isPageNode) continue;
+        if (doc !== firstDoc && (k === "StructParents" || k === "StructParent")) continue;
         entries.push([k, rewriteValue(doc, v, depth + 1)]);
       }
       return pdfDict(entries);
@@ -203,6 +296,7 @@ export function writePdfFromPages(
       const entries: Array<[string, PdfValue]> = [];
       for (const [k, v] of val.dict.entries) {
         if (k === "Length") continue;
+        if (doc !== firstDoc && (k === "StructParents" || k === "StructParent")) continue;
         entries.push([k, rewriteValue(doc, v, depth + 1)]);
       }
       entries.push(["Length", val.data.length]);
@@ -210,6 +304,17 @@ export function writePdfFromPages(
     }
     return val;
   };
+
+  // A reference back to the first document's catalog or page-tree root lands on the rebuilt ones.
+  const firstRoot = firstDoc === undefined ? undefined : dictGet(firstDoc.trailer, "Root");
+  const firstCatalog = firstDoc === undefined ? undefined : firstDoc.resolve(firstRoot);
+  if (firstDoc !== undefined && isKind(firstCatalog, "dict")) {
+    const firstRemap = new Map<number, number>();
+    docRemaps.set(firstDoc, firstRemap);
+    if (isKind(firstRoot, "ref")) firstRemap.set(firstRoot.obj, 1);
+    const pagesRoot = dictGet(firstCatalog, "Pages");
+    if (isKind(pagesRoot, "ref")) firstRemap.set(pagesRoot.obj, 2);
+  }
 
   // Pass 1: pre-allocate object numbers for every selected page so forward cross-page refs resolve cleanly.
   const allocatedPages: Array<{ spec: PageWriteSpec; newPageObj: number }> = [];
@@ -230,6 +335,7 @@ export function writePdfFromPages(
   }
 
   // Pass 2: rewrite each page dictionary and enqueue referenced indirect objects.
+  const sharedResources = new Map<PdfDict, PdfRef>();
   for (const { spec, newPageObj } of allocatedPages) {
     const p = spec.page;
     let pageDict = p.dict;
@@ -252,9 +358,31 @@ export function writePdfFromPages(
     }
     pageDict = dictWith(pageDict, updates);
 
-    const rewritten = rewriteValue(p.doc, pageDict, 0) as PdfDict;
+    let rewritten = rewriteValue(p.doc, pageDict, 0) as PdfDict;
+    if (spec.overlay !== undefined) {
+      rewritten = withOverlay(rewritten, spec, {
+        rewrite: (val) => rewriteValue(p.doc, val, 0),
+        allocate: (val) => {
+          const objNum = nextObjNum++;
+          objects.set(objNum, val);
+          return pdfRef(objNum, 0);
+        },
+        sharedResources,
+      });
+    }
     const withParent = dictWith(rewritten, [["Parent", pdfRef(2, 0)]]);
     objects.set(newPageObj, withParent);
+  }
+
+  const catalogEntries: Array<[string, PdfValue]> = [
+    ["Type", pdfName("Catalog")],
+    ["Pages", pdfRef(2, 0)],
+  ];
+  if (firstDoc !== undefined && isKind(firstCatalog, "dict")) {
+    for (const [key, val] of firstCatalog.entries) {
+      if (key === "Type" || key === "Pages") continue;
+      catalogEntries.push([key, rewriteValue(firstDoc, val, 0)]);
+    }
   }
 
   for (let qi = 0; qi < queue.length; qi += 1) {
@@ -263,13 +391,7 @@ export function writePdfFromPages(
     objects.set(item.newObj, rawVal === undefined ? null : rewriteValue(item.doc, rawVal, 0));
   }
 
-  objects.set(
-    1,
-    pdfDict([
-      ["Type", pdfName("Catalog")],
-      ["Pages", pdfRef(2, 0)],
-    ]),
-  );
+  objects.set(1, pdfDict(catalogEntries));
   objects.set(
     2,
     pdfDict([
