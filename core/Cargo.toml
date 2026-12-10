@@ -76,7 +76,7 @@ memmap2 = "0.9.12"
 # Casts the mapped record section to records; derive is off so bytemuck_derive stays out.
 bytemuck = { version = "1.25.2", default-features = false }
 ring = "0.17.14"
-ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls"] }
 http = "1.4.0"
 wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std", "component-model", "component-model-async"] }
 getrandom = "0.4.3"
