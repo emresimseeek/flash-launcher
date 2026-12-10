@@ -145,7 +145,7 @@ extension Core {
     /// itself, so one up is its index minus one. `.max` appends; a pinned item moves.
     public func setPin(_ itemKey: String, at position: UInt32 = .max) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_pin_set(handle, bytes.baseAddress, bytes.count, position, $0) }
         }
     }
@@ -153,7 +153,7 @@ extension Core {
     /// Unpins an item; one that is not pinned throws `.notFound`.
     public func removePin(_ itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_pin_remove(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -177,7 +177,7 @@ extension Core {
     /// Never suggests this app or command again; typing still finds it.
     public func hideSuggestion(_ itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_suggestion_hide(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -190,7 +190,7 @@ extension Core {
     /// Disables `itemKey` so root search and the empty window omit it.
     public func disableItem(_ itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_item_disable(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -198,7 +198,7 @@ extension Core {
     /// Enables a disabled `itemKey`; an unlisted key throws `.notFound`.
     public func enableItem(_ itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_item_enable(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }

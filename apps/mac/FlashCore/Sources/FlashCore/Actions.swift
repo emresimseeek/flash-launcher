@@ -330,7 +330,7 @@ extension Core {
     public func editFallback(_ itemKey: String, _ edit: FallbackEdit) throws(FlashError) {
         let native = edit.native
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_fallback_edit(handle, bytes.baseAddress, bytes.count, native.edit, native.position, $0)
             }

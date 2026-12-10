@@ -193,7 +193,7 @@ extension Core {
     public func addressBarUrl(_ text: String) throws(FlashError) -> String {
         var raw = text
         var out = FlashStr(ptr: nil, len: 0)
-        try raw.withUTF8 { (bytes) throws(FlashError) in
+        try raw.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_address_bar_url(handle, bytes.baseAddress, bytes.count, &out, $0) }
         }
         defer { flash_string_free(out) }

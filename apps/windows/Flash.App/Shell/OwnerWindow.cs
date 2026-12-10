@@ -12,6 +12,7 @@ internal interface IOwnerEvents
 {
     void OnHotkey(int id);
     void OnTrayCallback(uint notification, int anchorX, int anchorY);
+    void OnMediaTrayCallback(uint notification, int anchorX, int anchorY);
     void OnTaskbarCreated();
     void OnSettingChanged(string? area);
     void OnSessionChanged(uint code);
@@ -31,6 +32,9 @@ internal sealed unsafe partial class OwnerWindow : IDisposable
 {
     /// <summary>The tray icon's callback message, private to this window.</summary>
     public const uint TrayCallbackMessage = PInvoke.WM_USER + 100;
+
+    /// <summary>The notification-area player's callback message, private to this window.</summary>
+    public const uint MediaTrayCallbackMessage = PInvoke.WM_USER + 101;
 
     private const string ClassName = "Flash.Owner";
     private static OwnerWindow? _current;
@@ -111,11 +115,19 @@ internal sealed unsafe partial class OwnerWindow : IDisposable
             case PInvoke.WM_HOTKEY:
                 _events.OnHotkey((int)wParam.Value);
                 return new LRESULT(0);
-            case TrayCallbackMessage:
+            case TrayCallbackMessage or MediaTrayCallbackMessage:
                 // Version 4: the event in the low word of lParam, the anchor in wParam.
                 var x = (short)(wParam.Value & 0xFFFF);
                 var y = (short)((wParam.Value >> 16) & 0xFFFF);
-                _events.OnTrayCallback((uint)(lParam.Value & 0xFFFF), x, y);
+                var notification = (uint)(lParam.Value & 0xFFFF);
+                if (msg == TrayCallbackMessage)
+                {
+                    _events.OnTrayCallback(notification, x, y);
+                }
+                else
+                {
+                    _events.OnMediaTrayCallback(notification, x, y);
+                }
                 return new LRESULT(0);
             case PInvoke.WM_SETTINGCHANGE:
                 _events.OnSettingChanged(lParam.Value == 0 ? null : Marshal.PtrToStringUni(lParam.Value));

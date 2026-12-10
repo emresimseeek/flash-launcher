@@ -35,7 +35,7 @@ extension Core {
     public func setting(_ key: String) throws(FlashError) -> String {
         var key = key
         var value = FlashStr(ptr: nil, len: 0)
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_setting_get(handle, bytes.baseAddress, bytes.count, &value, $0) }
         }
         // Copied, then freed at once: the app owns the native string.

@@ -33,10 +33,15 @@ public sealed class NowPlayingFeed
     private readonly Action<string>? _record;
     private Dictionary<string, MediaTarget> _targets = new(StringComparer.Ordinal);
     private bool _open;
+    private bool _background;
     private bool _fed;
+    private IReadOnlyList<NowPlayingEntry> _entries = [];
     private bool _reading;
     private bool _readAgain;
+    private bool _readingTimelines;
     private ulong _generation;
+    private ulong _applied;
+    private (int Sessions, int Items) _logged = (-1, -1);
 
     /// <summary>Creates the feed.</summary>
     /// <param name="sessions">The system's media sessions.</param>
@@ -66,6 +71,7 @@ public sealed class NowPlayingFeed
         _mediaKey = mediaKey;
         _record = record;
         _sessions.Changed += OnSessionsChanged;
+        _sessions.TimelineChanged += OnTimelineChanged;
     }
 
     /// <summary>The scope's line while it lists no track.</summary>
@@ -73,6 +79,17 @@ public sealed class NowPlayingFeed
 
     /// <summary>Whether the Now Playing scope is open.</summary>
     public bool IsOpen => _open;
+
+    /// <summary>The tracks of the last read while the scope is open or the background watch is on, playing
+    /// ones first; empty otherwise.</summary>
+    public IReadOnlyList<NowPlayingEntry> Entries => _entries;
+
+    /// <summary>Whether the first read is still running: no track yet and no answer.</summary>
+    public bool IsReading => _entries.Count == 0 && EmptyLine == ReadingLine;
+
+    /// <summary>What went wrong with the last read, for the controller's idle hint; null when the read
+    /// answered (with tracks or none) or is still running.</summary>
+    public string? StatusLine => EmptyLine is ReadingLine or NothingLine ? null : EmptyLine;
 
     /// <summary>Raised after <see cref="EmptyLine"/> changed or a snapshot was fed.</summary>
     public event Action? Updated;
@@ -90,12 +107,19 @@ public sealed class NowPlayingFeed
         if (open)
         {
             EmptyLine = ReadingLine;
-            _sessions.Watch(true);
+            if (!_background)
+            {
+                _sessions.Watch(true);
+            }
             StartRead();
             return;
         }
-        _readAgain = false;
-        _sessions.Watch(false);
+        if (!_background)
+        {
+            _readAgain = false;
+            _sessions.Watch(false);
+            _entries = [];
+        }
         // The token map stays: a hide leaves the scope before the action that caused it runs.
         if (_fed)
         {
@@ -103,6 +127,84 @@ public sealed class NowPlayingFeed
             Feed([]);
         }
     }
+
+    /// <summary>
+    /// Keeps the tracks read while the scope is closed, for the notification-area player: the sessions are
+    /// watched and read on every change, and nothing is fed to the core until the scope opens.
+    /// </summary>
+    public void SetBackground(bool on)
+    {
+        if (on == _background)
+        {
+            return;
+        }
+        _background = on;
+        if (_open)
+        {
+            return;
+        }
+        _generation++;
+        if (on)
+        {
+            _sessions.Watch(true);
+            StartRead();
+            return;
+        }
+        _readAgain = false;
+        _sessions.Watch(false);
+        _entries = [];
+        Updated?.Invoke();
+    }
+
+    /// <summary>Reads the sessions again now, while the scope is open or the background watch is on.</summary>
+    public void Refresh()
+    {
+        if (_open || _background)
+        {
+            StartRead();
+        }
+    }
+
+    /// <summary>
+    /// Moves the session <paramref name="token"/> stands for to <paramref name="position"/>.
+    /// <paramref name="done"/> gets the failure line or null, on the UI thread. A gone session has no
+    /// media key to stand in, so it fails like a refusal.
+    /// </summary>
+    public void Seek(string token, TimeSpan position, Action<string?> done)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(done);
+        if (_record is not null)
+        {
+            _record("app_object seek items=1");
+            done(null);
+            return;
+        }
+        if (!_targets.TryGetValue(token, out var target))
+        {
+            AppLog.Info("now playing seek target=gone");
+            done(RefusedLine);
+            return;
+        }
+        _ = _sessions.SeekAsync(target, position).ContinueWith(
+            t => Post(() =>
+            {
+                var sent = OutcomeOf(t) == MediaSendOutcome.Sent;
+                if (!sent)
+                {
+                    AppLog.Info("now playing seek refused");
+                }
+                done(sent ? null : RefusedLine);
+            }, "seek"),
+            CancellationToken.None,
+            TaskContinuationOptions.None,
+            TaskScheduler.Default);
+    }
+
+    /// <summary>The encoded cover of the track <paramref name="token"/> stands for, or null; called on the UI
+    /// thread, completes anywhere.</summary>
+    public Task<byte[]?> ReadArtAsync(string token) =>
+        _targets.TryGetValue(token, out var target) ? _sessions.ReadArtAsync(target) : Task.FromResult<byte[]?>(null);
 
     /// <summary>
     /// Runs <paramref name="command"/> on the session <paramref name="token"/> stands for; a token whose
@@ -237,9 +339,10 @@ public sealed class NowPlayingFeed
     private void Apply(ulong generation, MediaRead read)
     {
         _reading = false;
+        _applied++;
         var again = _readAgain;
         _readAgain = false;
-        if (!_open)
+        if (!_open && !_background)
         {
             return;
         }
@@ -257,9 +360,16 @@ public sealed class NowPlayingFeed
         {
             var entries = NowPlayingTracks.Build(read.Sessions, _appName);
             _targets = entries.ToDictionary(e => e.Record.Token, e => e.Target, StringComparer.Ordinal);
-            AppLog.Info($"now playing read sessions={read.Sessions.Count} items={entries.Count}");
+            _entries = entries;
+            // Players re-publish often; a read that changes nothing leaves no line.
+            var counts = (read.Sessions.Count, entries.Count);
+            if (counts != _logged)
+            {
+                _logged = counts;
+                AppLog.Info($"now playing read sessions={counts.Item1} items={counts.Item2}");
+            }
             EmptyLine = NothingLine;
-            if (entries.Count > 0 || _fed)
+            if (_open && (entries.Count > 0 || _fed))
             {
                 _fed = entries.Count > 0;
                 Feed([.. entries.Select(e => e.Record)]);
@@ -274,11 +384,64 @@ public sealed class NowPlayingFeed
 
     private void OnSessionsChanged() => Post(() =>
     {
-        if (_open)
+        if (_open || _background)
         {
             StartRead();
         }
     }, "change");
+
+    // A position change needs no new metadata: only the timelines are read, and only the tracks already
+    // held take them. A full read running or due carries the timelines itself.
+    private void OnTimelineChanged() => Post(() =>
+    {
+        if ((!_open && !_background) || _reading || _readingTimelines || _entries.Count == 0)
+        {
+            return;
+        }
+        _readingTimelines = true;
+        var stamp = (_generation, _applied);
+        _ = _sessions.ReadTimelinesAsync().ContinueWith(
+            t =>
+            {
+                var read = t.IsCompletedSuccessfully ? t.Result : Array.Empty<MediaTimelineRead>();
+                Post(() => ApplyTimelines(stamp, read), "timeline");
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.None,
+            TaskScheduler.Default);
+    }, "timeline change");
+
+    private void ApplyTimelines((ulong Generation, ulong Applied) stamp, IReadOnlyList<MediaTimelineRead> read)
+    {
+        _readingTimelines = false;
+        // A full read that ran or started meanwhile, or a scope change, holds newer state than this.
+        if ((!_open && !_background) || stamp != (_generation, _applied) || _reading)
+        {
+            return;
+        }
+        var timelines = new Dictionary<MediaTarget, MediaTimeline?>();
+        foreach (var one in read)
+        {
+            timelines[one.Target] = one.Timeline;
+        }
+        var changed = false;
+        var entries = new List<NowPlayingEntry>(_entries.Count);
+        foreach (var entry in _entries)
+        {
+            if (timelines.TryGetValue(entry.Target, out var timeline) && timeline != entry.Session.Timeline)
+            {
+                changed = true;
+                entries.Add(entry with { Session = entry.Session with { Timeline = timeline } });
+                continue;
+            }
+            entries.Add(entry);
+        }
+        if (changed)
+        {
+            _entries = entries;
+            Updated?.Invoke();
+        }
+    }
 
     private void Feed(IReadOnlyList<TrackRecord> records)
     {

@@ -45,7 +45,7 @@ extension Core {
     /// queues the disk deletes on the writer thread.
     public func forgetRanking(_ itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_ranking_forget(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -59,7 +59,7 @@ extension Core {
     /// readers treat as `<home>`.
     public func testSetIntegrationHome(_ home: String) throws(FlashError) {
         var home = home
-        try home.withUTF8 { (bytes) throws(FlashError) in
+        try home.withTypedUTF8 { (bytes) throws(FlashError) in
             let str = FlashStr(ptr: bytes.baseAddress, len: bytes.count)
             try check { flash_test_set_integration_home(handle, str, $0) }
         }

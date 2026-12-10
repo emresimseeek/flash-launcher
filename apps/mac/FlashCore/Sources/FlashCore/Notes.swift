@@ -125,9 +125,9 @@ extension Core {
         var idCopy = id
         var titleCopy = title
         var bodyCopy = body
-        try idCopy.withUTF8 { idBuf throws(FlashError) in
-            try titleCopy.withUTF8 { titleBuf throws(FlashError) in
-                try bodyCopy.withUTF8 { bodyBuf throws(FlashError) in
+        try idCopy.withTypedUTF8 { idBuf throws(FlashError) in
+            try titleCopy.withTypedUTF8 { titleBuf throws(FlashError) in
+                try bodyCopy.withTypedUTF8 { bodyBuf throws(FlashError) in
                     var input = FlashNoteInput(
                         struct_size: UInt32(MemoryLayout<FlashNoteInput>.size),
                         flags: pinned ? UInt32(FLASH_NOTE_FLAG_PINNED) : 0,
@@ -146,7 +146,7 @@ extension Core {
     /// Soft-deletes the note with `id`.
     public func notesDelete(id: String) throws(FlashError) {
         var idCopy = id
-        try idCopy.withUTF8 { buf throws(FlashError) in
+        try idCopy.withTypedUTF8 { buf throws(FlashError) in
             try check { flash_notes_delete(handle, buf.baseAddress, buf.count, $0) }
         }
     }
@@ -155,7 +155,7 @@ extension Core {
     public func notesExportMarkdown(id: String) throws(FlashError) -> String {
         var outMD = FlashStr(ptr: nil, len: 0)
         var idCopy = id
-        try idCopy.withUTF8 { buf throws(FlashError) in
+        try idCopy.withTypedUTF8 { buf throws(FlashError) in
             try check { flash_notes_export_md(handle, buf.baseAddress, buf.count, &outMD, $0) }
         }
         defer { flash_string_free(outMD) }
@@ -208,10 +208,10 @@ extension Core {
         var titleCopy = title
         var notesCopy = notes
         var dueCopy = dueDate
-        try idCopy.withUTF8 { idBuf throws(FlashError) in
-            try titleCopy.withUTF8 { titleBuf throws(FlashError) in
-                try notesCopy.withUTF8 { notesBuf throws(FlashError) in
-                    try dueCopy.withUTF8 { dueBuf throws(FlashError) in
+        try idCopy.withTypedUTF8 { idBuf throws(FlashError) in
+            try titleCopy.withTypedUTF8 { titleBuf throws(FlashError) in
+                try notesCopy.withTypedUTF8 { notesBuf throws(FlashError) in
+                    try dueCopy.withTypedUTF8 { dueBuf throws(FlashError) in
                         var input = FlashTaskInput(
                             struct_size: UInt32(MemoryLayout<FlashTaskInput>.size),
                             priority: priority.rawValue,
@@ -236,7 +236,7 @@ extension Core {
     public func tasksToggle(id: String) throws(FlashError) -> Bool {
         var completed: UInt32 = 0
         var idCopy = id
-        try idCopy.withUTF8 { buf throws(FlashError) in
+        try idCopy.withTypedUTF8 { buf throws(FlashError) in
             try check { flash_tasks_toggle(handle, buf.baseAddress, buf.count, &completed, $0) }
         }
         return completed != 0
@@ -245,7 +245,7 @@ extension Core {
     /// Soft-deletes the task with `id`.
     public func tasksDelete(id: String) throws(FlashError) {
         var idCopy = id
-        try idCopy.withUTF8 { buf throws(FlashError) in
+        try idCopy.withTypedUTF8 { buf throws(FlashError) in
             try check { flash_tasks_delete(handle, buf.baseAddress, buf.count, $0) }
         }
     }

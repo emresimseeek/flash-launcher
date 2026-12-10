@@ -33,6 +33,7 @@ internal sealed class VisualCardView
     private readonly CardLabel _label = new();
     private readonly Grid _header = new() { ColumnSpacing = FlashTokens.Space.S };
     private readonly Border _body = new();
+    private readonly RowIconView _icon;
     private GaugeView? _gauge;
     private StripView? _strip;
     private CompassView? _compass;
@@ -49,7 +50,8 @@ internal sealed class VisualCardView
         _header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _label.Subtitle.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(_label.Subtitle, 1);
-        _header.Children.Add(_label.Title);
+        _icon = new RowIconView(_label.Title, FlashTokens.Space.Xs, FlashTokens.Font.Size.Footer);
+        _header.Children.Add(_icon.Root);
         _header.Children.Add(_label.Subtitle);
         var stack = new StackPanel { Spacing = FlashTokens.Space.S };
         stack.Children.Add(_header);
@@ -97,6 +99,7 @@ internal sealed class VisualCardView
         var visuals = context.Visuals;
         var row = cell.Row;
         var theme = context.Theme;
+        _icon.Bind(VisualIcons.ForCardHeader(context.RichUi, row, theme), row == context.Selection);
         var header = true;
         var centered = false;
         FrameworkElement? content = null;
@@ -109,7 +112,7 @@ internal sealed class VisualCardView
         else if (visuals.StripsByRow.TryGetValue(row, out var strip))
         {
             _strip ??= new StripView();
-            _strip.Bind(strip);
+            _strip.Bind(strip, theme);
             content = _strip.Root;
         }
         else if (visuals.CompassesByRow.TryGetValue(row, out var compass))
@@ -180,6 +183,7 @@ internal sealed class VisualCardView
     public void SetSelected(bool selected)
     {
         _label.SetSelected(Card, selected);
+        _icon.SetSelected(selected);
         _gauge?.Texts.SetSelected(selected);
         _compass?.Texts.SetSelected(selected);
         _arc?.Texts.SetSelected(selected);
@@ -261,7 +265,7 @@ internal sealed class PlacedSlot(Action<int> onPick)
 internal sealed class TelemetryView
 {
     private readonly Grid _grid = new();
-    private readonly List<(Border Cell, TextBlock Label, TextBlock Value, Polyline Divider)> _cells = [];
+    private readonly List<(Border Cell, TextBlock Label, TextBlock Value, Polyline Divider, RowIconView Icon)> _cells = [];
     private readonly Action<int> _onPick;
     private readonly List<int> _rows = [];
 
@@ -293,8 +297,9 @@ internal sealed class TelemetryView
             var index = _cells.Count;
             var label = VisualPaint.Text(VisualPaint.Subtitle);
             var value = VisualPaint.Text(VisualPaint.Value);
+            var icon = new RowIconView(label, FlashTokens.Space.Xs, FlashTokens.Font.Size.Footer);
             var stack = new StackPanel { Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
-            stack.Children.Add(label);
+            stack.Children.Add(icon.Root);
             stack.Children.Add(value);
             var cell = new Border
             {
@@ -325,7 +330,7 @@ internal sealed class TelemetryView
             Grid.SetColumn(divider, index);
             _grid.Children.Add(cell);
             _grid.Children.Add(divider);
-            _cells.Add((cell, label, value, divider));
+            _cells.Add((cell, label, value, divider, icon));
             LayOutDividers(_grid.ActualHeight);
         }
         _rows.Clear();
@@ -333,7 +338,7 @@ internal sealed class TelemetryView
         uint? hairline = theme.HighContrast ? null : VisualPalette.Of(FlashTokens.Color.Stroke.Divider, theme.Dark);
         for (var i = 0; i < _cells.Count; i++)
         {
-            var (cell, label, value, divider) = _cells[i];
+            var (cell, label, value, divider, icon) = _cells[i];
             VisualPaint.Paint(divider, Shape.StrokeProperty, hairline);
             var shown = i < cells.Count;
             cell.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
@@ -348,6 +353,7 @@ internal sealed class TelemetryView
             var metric = context.MetricOf(data.Row);
             label.Text = VisualGeometry.TelemetryLabel(data.Title);
             value.Text = metric?.Value ?? data.Title;
+            icon.Bind(VisualIcons.ForCardHeader(context.RichUi, data.Row, theme), data.Row == context.Selection);
             AutomationProperties.SetName(cell, PluginMetrics.AutomationName(label.Text, metric));
             SetSelected(i, data.Row == context.Selection);
         }
@@ -359,7 +365,8 @@ internal sealed class TelemetryView
         {
             return;
         }
-        var (cell, label, value, _) = _cells[index];
+        var (cell, label, value, _, icon) = _cells[index];
+        icon.SetSelected(selected);
         if (selected)
         {
             cell.Style = VisualPaint.CardSelected;
@@ -377,7 +384,7 @@ internal sealed class TelemetryView
     private void LayOutDividers(double height)
     {
         var inset = FlashTokens.Space.S;
-        foreach (var (_, _, _, divider) in _cells)
+        foreach (var (_, _, _, divider, _) in _cells)
         {
             divider.Points = VisualPaint.PointsOf(((double X, double Y)[])[(0, inset), (0, Math.Max(height - inset, inset))]);
         }
@@ -391,16 +398,22 @@ internal sealed class RangeRowView
     private readonly TextBlock _accessory = VisualPaint.Text(VisualPaint.Subtitle);
     private readonly RangeView _range = new();
 
+    // Every range row keeps the icon's width, with or without one, so their bars start in one line.
+    private readonly RowIconView _icon = new(FlashTokens.Font.Size.Search, shouldKeepSlot: true);
+
     public RangeRowView(Action<int> onPick)
     {
         var grid = new Grid { ColumnSpacing = FlashTokens.Space.S };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FlashTokens.Agenda.TimeWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _label.Title.VerticalAlignment = _accessory.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(_accessory, 1);
-        Grid.SetColumn(_range.Root, 2);
+        Grid.SetColumn(_icon.Root, 1);
+        Grid.SetColumn(_accessory, 2);
+        Grid.SetColumn(_range.Root, 3);
         grid.Children.Add(_label.Title);
+        grid.Children.Add(_icon.Root);
         grid.Children.Add(_accessory);
         grid.Children.Add(_range.Root);
         Card = new Border
@@ -432,6 +445,7 @@ internal sealed class RangeRowView
         _accessory.Text = cell.Accessory;
         _accessory.Visibility = cell.Accessory.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         _range.Bind(range, context.Theme);
+        _icon.Bind(VisualIcons.ForRange(context.RichUi, cell.Row, context.Theme), cell.Row == context.Selection);
         SetSelected(cell.Row == context.Selection);
         AutomationProperties.SetName(Card, $"{cell.Title}, {VisualReadout.RangeName(range.LowLabel, range.HighLabel)}");
     }
@@ -440,6 +454,7 @@ internal sealed class RangeRowView
     {
         _label.SetSelected(Card, selected);
         _accessory.Style = selected ? VisualPaint.SubtitleSelected : VisualPaint.Subtitle;
+        _icon.SetSelected(selected);
         _range.Texts.SetSelected(selected);
     }
 
@@ -452,12 +467,32 @@ internal sealed class SecondaryRowView
     private readonly CardLabel _label = new();
     private readonly Border _pill;
     private readonly TextBlock _pillText = VisualPaint.Text(VisualPaint.Subtitle);
+    private readonly RowIconView _icon = new(FlashTokens.Launcher.FooterMarkSize);
+    private readonly Border _iconBox;
 
     public SecondaryRowView(Action<int> onPick)
     {
         var text = new StackPanel { Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(_label.Title);
         text.Children.Add(_label.Subtitle);
+        // The icon box is filled with the row's badge tone like its pill; a margin, not column spacing, so a
+        // row with no icon starts its title at the edge.
+        _iconBox = new Border
+        {
+            Width = FlashTokens.Launcher.RowIconSize,
+            Height = FlashTokens.Launcher.RowIconSize,
+            CornerRadius = new CornerRadius(FlashTokens.RichUi.BadgeRadius),
+            Margin = new Thickness(0, 0, FlashTokens.Space.M, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _icon.Root,
+        };
+        _icon.Root.VerticalAlignment = VerticalAlignment.Center;
+        var lead = new Grid();
+        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(text, 1);
+        lead.Children.Add(_iconBox);
+        lead.Children.Add(text);
         _pill = new Border
         {
             CornerRadius = new CornerRadius(FlashTokens.RichUi.BadgeRadius),
@@ -471,7 +506,7 @@ internal sealed class SecondaryRowView
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_pill, 1);
-        grid.Children.Add(text);
+        grid.Children.Add(lead);
         grid.Children.Add(_pill);
         Card = new Border
         {
@@ -507,15 +542,21 @@ internal sealed class SecondaryRowView
         var (fill, label) = VisualPalette.Badge(tone);
         VisualPaint.Paint(_pill, Border.BackgroundProperty, theme.HighContrast ? null : VisualPalette.Of(fill, theme.Dark));
         VisualPaint.Paint(_pillText, TextBlock.ForegroundProperty, theme.HighContrast ? null : VisualPalette.Of(label, theme.Dark));
+        var icon = VisualIcons.ForSecondary(context.RichUi, cell.Row, theme);
+        _iconBox.Visibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
+        VisualPaint.Paint(_iconBox, Border.BackgroundProperty, theme.HighContrast ? null : VisualPalette.Of(fill, theme.Dark));
+        _icon.Bind(icon, cell.Row == context.Selection);
         SetSelected(cell.Row == context.Selection);
         AutomationProperties.SetName(Card, string.Join(", ", new[] { cell.Title, cell.Subtitle, text }.Where(s => s.Length > 0)));
     }
 
-    // Outside high contrast the pill keeps its badge colours; in it the pill is clear on the selection fill.
+    // Outside high contrast the pill and the icon box keep their badge colours; in it both are clear on the
+    // selection fill.
     public void SetSelected(bool selected)
     {
         _label.SetSelected(Card, selected);
         _pillText.Style = selected ? VisualPaint.SubtitleSelected : VisualPaint.Subtitle;
+        _icon.SetSelected(selected);
     }
 
     public void Unbind() => Row = -1;

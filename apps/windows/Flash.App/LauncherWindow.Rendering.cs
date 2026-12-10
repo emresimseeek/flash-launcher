@@ -1,3 +1,4 @@
+using Flash.App.Launcher;
 using Flash.Core;
 using Flash.Design;
 using Flash.Kit.Actions;
@@ -18,6 +19,10 @@ namespace Flash.App;
 
 public sealed partial class LauncherWindow
 {
+    // Held strongly by panel: a weak table keyed on a XAML wrapper loses it when the wrapper is collected,
+    // and the chips would be rebuilt. The list's containers are few; the map is forgotten when it empties.
+    private readonly Dictionary<StackPanel, BadgeChipRow> _chipRows = new();
+
     // A list index to its block row: the home's headers and hint have none.
     private int RowAt(int index)
     {
@@ -40,7 +45,7 @@ public sealed partial class LauncherWindow
         {
             return new PanelContent.SearchOnly();
         }
-        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow())
+        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow())
         {
             return new PanelContent.Rows((int)FlashTokens.Launcher.MaxVisibleRows);
         }
@@ -174,6 +179,11 @@ public sealed partial class LauncherWindow
             _store.Reset();
         }
 
+        if (RenderMediaController())
+        {
+            return;
+        }
+
         if (multiline)
         {
             RenderMultiline(multilineAppeared);
@@ -291,6 +301,7 @@ public sealed partial class LauncherWindow
         {
             _shown.Clear();
             _items.ClearAll();
+            _chipRows.Clear();
         }
         if (_session.InPluginScope)
         {
@@ -533,6 +544,7 @@ public sealed partial class LauncherWindow
         row.Children[3].Visibility = Visibility.Collapsed;
         row.Children[6].Visibility = Visibility.Collapsed;
         row.Children[10].Visibility = Visibility.Collapsed;
+        row.Children[11].Visibility = Visibility.Collapsed;
         if (row.Children[8] is TextBlock title)
         {
             title.Text = header ? text : "";
@@ -582,7 +594,9 @@ public sealed partial class LauncherWindow
         container.Height = FlashTokens.Launcher.RowHeight;
         container.MinHeight = FlashTokens.Launcher.RowHeight;
         container.IsHitTestVisible = true;
-        AutomationProperties.SetName(container, record.Title);
+        var badges = _session is { InPluginScope: true } ps ? ps.RichUi.BadgesByRow.GetValueOrDefault(index) : null;
+        var chips = RowBadges.ChipsOf(badges);
+        AutomationProperties.SetName(container, RowBadges.SpokenName(record.Title, chips));
         if (container.ContentTemplateRoot is Grid row && row.Children.Count == RowParts)
         {
             row.Height = FlashTokens.Launcher.RowHeight;
@@ -637,19 +651,33 @@ public sealed partial class LauncherWindow
             }
             if (row.Children[6] is TextBlock kind)
             {
-                if (_session is { InPluginScope: true } ps
-                    && ps.RichUi.BadgesByRow.TryGetValue(index, out var badges)
-                    && badges.Count > 0)
-                {
-                    kind.Text = string.Join(" · ", badges.Select(b => b.Text));
-                }
-                else
-                {
-                    kind.Text = SearchSession.KindLabel(record.Kind);
-                }
+                // A plugin row's chips take the kind's column, as a row's accessory replaces its kind on the Mac app.
+                kind.Text = chips.Count == 0 ? SearchSession.KindLabel(record.Kind) : "";
+                kind.Visibility = chips.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (row.Children[11] is StackPanel panel)
+            {
+                ShowChips(panel, chips);
             }
         }
         args.Handled = true;
+    }
+
+    // Most rows have no chips: collapsing the panel then is all a keystroke pays, and its chips wait hidden
+    // for the next row that has some.
+    private void ShowChips(StackPanel panel, IReadOnlyList<BadgeChip> chips)
+    {
+        if (chips.Count == 0)
+        {
+            panel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (!_chipRows.TryGetValue(panel, out var chipRow))
+        {
+            chipRow = new BadgeChipRow(panel);
+            _chipRows.Add(panel, chipRow);
+        }
+        chipRow.Show(chips);
     }
 
     // A file not written yet leaves the slot empty at its token size; the next fill finds it.

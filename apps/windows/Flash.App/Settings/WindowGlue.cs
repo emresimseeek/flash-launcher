@@ -58,11 +58,17 @@ internal static class WindowGlue
     }
 
     /// <summary>The work area and scale of the monitor under the cursor.</summary>
-    public static unsafe (RectInt32 Area, double Scale) CursorMonitor()
+    public static (RectInt32 Area, double Scale) CursorMonitor()
     {
         _ = PInvoke.GetCursorPos(out var cursor);
-        var area = DisplayArea.GetFromPoint(new PointInt32(cursor.X, cursor.Y), DisplayAreaFallback.Nearest).WorkArea;
-        var at = new RECT { left = cursor.X, top = cursor.Y, right = cursor.X + 1, bottom = cursor.Y + 1 };
+        return MonitorAt(cursor.X, cursor.Y);
+    }
+
+    /// <summary>The work area and scale of the monitor at screen point <paramref name="x"/>, <paramref name="y"/>.</summary>
+    public static unsafe (RectInt32 Area, double Scale) MonitorAt(int x, int y)
+    {
+        var area = DisplayArea.GetFromPoint(new PointInt32(x, y), DisplayAreaFallback.Nearest).WorkArea;
+        var at = new RECT { left = x, top = y, right = x + 1, bottom = y + 1 };
         var monitor = PInvoke.MonitorFromRect(&at, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
         var scale = PInvoke.GetDpiForMonitor(monitor, MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, out var dpi, out _).Succeeded && dpi != 0
             ? dpi / (double)PInvoke.USER_DEFAULT_SCREEN_DPI

@@ -145,9 +145,9 @@ extension Core {
         var keyword = keyword
         var text = text
         var id: Int64 = 0
-        try name.withUTF8 { (n) throws(FlashError) in
-            try keyword.withUTF8 { (k) throws(FlashError) in
-                try text.withUTF8 { (t) throws(FlashError) in
+        try name.withTypedUTF8 { (n) throws(FlashError) in
+            try keyword.withTypedUTF8 { (k) throws(FlashError) in
+                try text.withTypedUTF8 { (t) throws(FlashError) in
                     try check {
                         flash_snippet_add(
                             handle, n.baseAddress, n.count, k.baseAddress, k.count, t.baseAddress, t.count, &id, $0)
@@ -163,9 +163,9 @@ extension Core {
         var name = name
         var keyword = keyword
         var text = text
-        try name.withUTF8 { (n) throws(FlashError) in
-            try keyword.withUTF8 { (k) throws(FlashError) in
-                try text.withUTF8 { (t) throws(FlashError) in
+        try name.withTypedUTF8 { (n) throws(FlashError) in
+            try keyword.withTypedUTF8 { (k) throws(FlashError) in
+                try text.withTypedUTF8 { (t) throws(FlashError) in
                     try check {
                         flash_snippet_update(
                             handle, id, n.baseAddress, n.count, k.baseAddress, k.count, t.baseAddress, t.count, $0)
@@ -231,7 +231,7 @@ extension Core {
     public func itemArguments(itemKey: String) throws(FlashError) -> [ArgumentSpec] {
         var key = itemKey
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_item_arguments(handle, bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(
@@ -299,7 +299,7 @@ extension Core {
     ) throws(FlashError) -> RenderedSnippet {
         var text = text
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try text.withUTF8 { (t) throws(FlashError) in
+        try text.withTypedUTF8 { (t) throws(FlashError) in
             try withNativeRenderRequest(request) { (raw) throws(FlashError) in
                 var copy = raw
                 try check {

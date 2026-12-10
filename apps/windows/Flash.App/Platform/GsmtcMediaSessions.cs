@@ -2,6 +2,7 @@ using Flash.Kit.NowPlaying;
 using Flash.Kit.Support;
 using Windows.Foundation;
 using Windows.Media.Control;
+using Windows.Storage.Streams;
 
 namespace Flash.App.Platform;
 
@@ -17,6 +18,15 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
     private static readonly TimeSpan _propertiesLimit = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _managerLimit = TimeSpan.FromSeconds(2);
 
+    // A cover is a few hundred KB at most; a player that hands over more is not decoded on the UI's behalf.
+    private const ulong MaxArtBytes = 8UL << 20;
+    private static readonly TimeSpan _artLimit = TimeSpan.FromSeconds(2);
+
+    // Browsers publish their position several times a second. One timeline read per window is enough,
+    // since the controller's clock moves the position on between them; the window opens on the first
+    // event, so a steady stream of them still gets read.
+    private static readonly TimeSpan _timelineSettle = TimeSpan.FromSeconds(1);
+
     // _gate guards the flags, the chain and the manager request only. The one WinRT call under it starts
     // the manager request and returns at once, so the UI thread taking it in Watch never waits on the
     // system's media service.
@@ -27,6 +37,7 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
     private readonly TypedEventHandler<GlobalSystemMediaTransportControlsSessionManager, CurrentSessionChangedEventArgs> _onCurrent;
     private readonly TypedEventHandler<GlobalSystemMediaTransportControlsSession, MediaPropertiesChangedEventArgs> _onProperties;
     private readonly TypedEventHandler<GlobalSystemMediaTransportControlsSession, PlaybackInfoChangedEventArgs> _onPlayback;
+    private readonly TypedEventHandler<GlobalSystemMediaTransportControlsSession, TimelinePropertiesChangedEventArgs> _onTimeline;
     private Task<GlobalSystemMediaTransportControlsSessionManager>? _manager;
     private GlobalSystemMediaTransportControlsSessionManager? _watchedManager;
     // Every subscribe and unsubscribe runs here in order: a close then a quick reopen never removes the
@@ -34,17 +45,28 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
     private Task _chain = Task.CompletedTask;
     private bool _watching;
     private bool _disposed;
+    // Under _gate: each watched session's last metadata change, numbered across all sessions.
+    private readonly Dictionary<GlobalSystemMediaTransportControlsSession, long> _stamps = new(ReferenceEqualityComparer.Instance);
+    private long _lastStamp;
+    private int _timelinePending;
 
     public GsmtcMediaSessions()
     {
         // One instance of each handler, so a removal names the very delegate that was added.
         _onSessions = (_, _) => SessionsChangedNow();
         _onCurrent = (_, _) => Changed?.Invoke();
-        _onProperties = (_, _) => Changed?.Invoke();
+        _onProperties = (session, _) =>
+        {
+            Stamp(session);
+            Changed?.Invoke();
+        };
         _onPlayback = (_, _) => Changed?.Invoke();
+        _onTimeline = (_, _) => TimelineChangedNow();
     }
 
     public event Action? Changed;
+
+    public event Action? TimelineChanged;
 
     public Task<MediaRead> ReadAsync() => Task.Run(ReadCoreAsync);
 
@@ -108,6 +130,38 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
         Enqueue(Unsubscribe);
     }
 
+    public Task<IReadOnlyList<MediaTimelineRead>> ReadTimelinesAsync() =>
+        Task.Run(async () =>
+        {
+            IReadOnlyList<GlobalSystemMediaTransportControlsSession> sessions;
+            try
+            {
+                sessions = (await ManagerAsync().ConfigureAwait(false)).GetSessions();
+            }
+            catch (Exception e)
+            {
+                AppLog.Info($"now playing timelines failed hr=0x{e.HResult:X8}");
+                return (IReadOnlyList<MediaTimelineRead>)Array.Empty<MediaTimelineRead>();
+            }
+            var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
+            var reads = new List<MediaTimelineRead>(sessions.Count);
+            foreach (var session in sessions)
+            {
+                try
+                {
+                    var appId = session.SourceAppUserModelId ?? "";
+                    var ordinal = ordinals.GetValueOrDefault(appId);
+                    ordinals[appId] = ordinal + 1;
+                    reads.Add(new MediaTimelineRead(new MediaTarget(appId, ordinal), TimelineOf(session, session.GetPlaybackInfo())));
+                }
+                catch (Exception)
+                {
+                    // A session that closes during the read keeps its last timeline until the next full read.
+                }
+            }
+            return reads;
+        });
+
     private async Task<MediaRead> ReadCoreAsync()
     {
         GlobalSystemMediaTransportControlsSessionManager manager;
@@ -151,7 +205,7 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
         return new MediaRead(infos);
     }
 
-    private static async Task<MediaSessionInfo> ReadOneAsync(GlobalSystemMediaTransportControlsSession session, string appId, int ordinal, bool isCurrent)
+    private async Task<MediaSessionInfo> ReadOneAsync(GlobalSystemMediaTransportControlsSession session, string appId, int ordinal, bool isCurrent)
     {
         var playback = session.GetPlaybackInfo();
         var controls = playback?.Controls;
@@ -184,8 +238,121 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
             CanPause: controls?.IsPauseEnabled ?? false,
             CanNext: controls?.IsNextEnabled ?? false,
             CanPrevious: controls?.IsPreviousEnabled ?? false,
-            IsCurrent: isCurrent);
+            IsCurrent: isCurrent,
+            Timeline: TimelineOf(session, playback),
+            PropertiesStamp: StampOf(session));
     }
+
+    private static MediaTimeline? TimelineOf(GlobalSystemMediaTransportControlsSession session, GlobalSystemMediaTransportControlsSessionPlaybackInfo? playback) =>
+        session.GetTimelineProperties() is { } t
+            ? MediaTimeline.From(new PublishedTimeline(
+                t.StartTime,
+                t.EndTime,
+                t.Position,
+                t.LastUpdatedTime,
+                playback?.Controls?.IsPlaybackPositionEnabled ?? false,
+                playback?.PlaybackRate))
+            : null;
+
+    private void Stamp(GlobalSystemMediaTransportControlsSession session)
+    {
+        lock (_gate)
+        {
+            _stamps[session] = ++_lastStamp;
+        }
+    }
+
+    private long StampOf(GlobalSystemMediaTransportControlsSession session)
+    {
+        lock (_gate)
+        {
+            return _stamps.GetValueOrDefault(session);
+        }
+    }
+
+    // The first event of a burst opens the window; the rest of the burst rides along with it. Nothing is
+    // raised once the watch has ended.
+    private void TimelineChangedNow()
+    {
+        if (Interlocked.Exchange(ref _timelinePending, 1) == 1)
+        {
+            return;
+        }
+        _ = Task.Delay(_timelineSettle).ContinueWith(
+            _ =>
+            {
+                Volatile.Write(ref _timelinePending, 0);
+                bool watching;
+                lock (_gate)
+                {
+                    watching = _watching;
+                }
+                if (watching)
+                {
+                    TimelineChanged?.Invoke();
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.None,
+            TaskScheduler.Default);
+    }
+
+    public Task<MediaSendOutcome> SeekAsync(MediaTarget target, TimeSpan position) =>
+        Task.Run(async () =>
+        {
+            try
+            {
+                var manager = await ManagerAsync().ConfigureAwait(false);
+                if (Find(manager.GetSessions(), target) is not { } session)
+                {
+                    return MediaSendOutcome.Gone;
+                }
+                // The request is in ticks on the player's own timeline, which starts at its start time.
+                var start = session.GetTimelineProperties()?.StartTime ?? TimeSpan.Zero;
+                var moved = await session.TryChangePlaybackPositionAsync((start + position).Ticks).AsTask().ConfigureAwait(false);
+                return moved ? MediaSendOutcome.Sent : MediaSendOutcome.Refused;
+            }
+            catch (Exception e)
+            {
+                AppLog.Info($"now playing seek failed hr=0x{e.HResult:X8}");
+                return MediaSendOutcome.Gone;
+            }
+        });
+
+    public Task<byte[]?> ReadArtAsync(MediaTarget target) =>
+        Task.Run(async () =>
+        {
+            try
+            {
+                var manager = await ManagerAsync().ConfigureAwait(false);
+                if (Find(manager.GetSessions(), target) is not { } session)
+                {
+                    return null;
+                }
+                var properties = await session.TryGetMediaPropertiesAsync().AsTask().WaitAsync(_propertiesLimit).ConfigureAwait(false);
+                if (properties?.Thumbnail is not { } thumbnail)
+                {
+                    return null;
+                }
+                using var stream = await thumbnail.OpenReadAsync().AsTask().WaitAsync(_artLimit).ConfigureAwait(false);
+                if (stream.Size == 0 || stream.Size > MaxArtBytes)
+                {
+                    AppLog.Info($"now playing art skipped size={SizeBuckets.Of((long)stream.Size)}");
+                    return null;
+                }
+                using var input = stream.GetInputStreamAt(0);
+                using var reader = new DataReader(input);
+                var loaded = await reader.LoadAsync((uint)stream.Size).AsTask().WaitAsync(_artLimit).ConfigureAwait(false);
+                var bytes = new byte[loaded];
+                reader.ReadBytes(bytes);
+                return bytes;
+            }
+            catch (Exception e)
+            {
+                AppLog.Info($"now playing art not read hr=0x{e.HResult:X8}");
+                return (byte[]?)null;
+            }
+        });
 
     private static async Task<MediaSendOutcome> RunAsync(GlobalSystemMediaTransportControlsSession session, MediaCommand command)
     {
@@ -347,12 +514,21 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
             AppLog.Info($"now playing sessions not read hr=0x{e.HResult:X8}");
             return;
         }
+        lock (_gate)
+        {
+            // Stamps of sessions that went away are dropped; the ones still there keep theirs.
+            foreach (var gone in _stamps.Keys.Where(s => !sessions.Any(live => ReferenceEquals(live, s))).ToList())
+            {
+                _ = _stamps.Remove(gone);
+            }
+        }
         foreach (var session in sessions)
         {
             try
             {
                 session.MediaPropertiesChanged += _onProperties;
                 session.PlaybackInfoChanged += _onPlayback;
+                session.TimelinePropertiesChanged += _onTimeline;
                 _watched.Add(session);
             }
             catch (Exception e)
@@ -371,6 +547,7 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
             {
                 session.MediaPropertiesChanged -= _onProperties;
                 session.PlaybackInfoChanged -= _onPlayback;
+                session.TimelinePropertiesChanged -= _onTimeline;
             }
             catch (Exception)
             {
@@ -384,6 +561,10 @@ internal sealed partial class GsmtcMediaSessions : IMediaSessions, IDisposable
     private Task Unsubscribe()
     {
         UnwatchSessions();
+        lock (_gate)
+        {
+            _stamps.Clear();
+        }
         if (_watchedManager is { } manager)
         {
             try

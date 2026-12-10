@@ -48,7 +48,7 @@ public struct QRCode: Sendable, Equatable {
     public static func encode(_ text: String) throws(FlashError) -> QRCode {
         var text = text
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try text.withUTF8 { (bytes) throws(FlashError) in
+        try text.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_qr_encode(bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(
@@ -256,7 +256,7 @@ extension Core {
     /// Restores a Flash backup JSON (same-OS replaces config + items; other-OS merges items).
     public func restoreBackup(_ json: Data) throws(FlashError) -> ImportCounts {
         var rawCounts = FlashImportCounts()
-        try json.withUnsafeBytes { (raw) throws(FlashError) in
+        try json.withTypedUnsafeBytes { (raw) throws(FlashError) in
             let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self)
             try check { flash_backup_restore(handle, ptr, raw.count, &rawCounts, $0) }
         }

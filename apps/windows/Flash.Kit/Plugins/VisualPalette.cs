@@ -4,6 +4,9 @@ using P = Flash.Design.FlashTokens.Color.AccentPalette;
 
 namespace Flash.Kit.Plugins;
 
+/// <summary>The theme a visual primitive paints in: code colours follow it, high contrast uses theme brushes.</summary>
+public readonly record struct VisualTheme(bool Dark, bool HighContrast);
+
 /// <summary>
 /// The colours code paints on visual primitives, as 0xRRGGBB from the accent palette tokens in the panel's
 /// theme. The Mac app ramps its gauges and bars through three stops per tone and its UV arc through five;

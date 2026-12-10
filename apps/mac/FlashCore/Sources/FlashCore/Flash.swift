@@ -1,4 +1,5 @@
 import CFlash
+import Foundation
 
 /// The error kinds of the bridge, with the same numbers as `FlashStatus`.
 public enum FlashErrorKind: UInt32, Sendable {
@@ -62,6 +63,46 @@ func check<Status: BinaryInteger>(
     let status = UInt32(call(&error))
     if status != 0 {
         throw FlashError(taking: error, status: status)
+    }
+}
+
+extension String {
+    /// Runs `body` with `self`'s contiguous UTF-8 bytes while preserving typed `E` on Swift 6.2/6.3
+    /// toolchains where stdlib `String.withUTF8` is still untyped `rethrows`.
+    mutating func withTypedUTF8<R, E: Error>(
+        _ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R
+    ) throws(E) -> R {
+        let outcome: Result<R, E> = withUTF8 { bytes in
+            do throws(E) {
+                return .success(try body(bytes))
+            } catch {
+                return .failure(error)
+            }
+        }
+        switch outcome {
+        case .success(let value): return value
+        case .failure(let error): throw error
+        }
+    }
+}
+
+extension Data {
+    /// Runs `body` with `self`'s raw byte buffer while preserving typed `E` on Swift 6.2/6.3
+    /// toolchains where Foundation `Data.withUnsafeBytes` is still untyped `rethrows`.
+    func withTypedUnsafeBytes<R, E: Error>(
+        _ body: (UnsafeRawBufferPointer) throws(E) -> R
+    ) throws(E) -> R {
+        let outcome: Result<R, E> = withUnsafeBytes { bytes in
+            do throws(E) {
+                return .success(try body(bytes))
+            } catch {
+                return .failure(error)
+            }
+        }
+        switch outcome {
+        case .success(let value): return value
+        case .failure(let error): throw error
+        }
     }
 }
 

@@ -63,7 +63,7 @@ extension Core {
         var raw = FlashWebCheck(
             struct_size: 0, target: 0, flags: 0, host_offset: 0, host_len: 0, keep_ms: 0
         )
-        let host: String = try copy.withUTF8 { (bytes) throws(FlashError) in
+        let host: String = try copy.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_web_check(
                     handle, bytes.baseAddress, bytes.count, &raw,

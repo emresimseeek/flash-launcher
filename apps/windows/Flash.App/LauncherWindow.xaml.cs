@@ -72,7 +72,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private ShowStamp? _stamp;
 
     // The row template's parts, by position: the fill code finds each one by its index.
-    private const int RowParts = 11;
+    private const int RowParts = 12;
 
     // Decoded row icons kept in memory: a few screens of rows.
     private const int IconMemoryCapacity = 256;
@@ -640,7 +640,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private void OnQueryKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var control = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        if (PanelKeys(e, control, Query, multiline: false))
+        if (PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control))
         {
             return;
         }

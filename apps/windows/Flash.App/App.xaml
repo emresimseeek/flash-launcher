@@ -265,8 +265,9 @@
             <Style x:Key="ActionDangerTitle" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{ThemeResource FlashStatusDangerBrush}" />
             </Style>
-            <!-- One row: icon, title (matched letters bold), the empty subtitle slot and the kind label. The
-                 offsets inside the row frame are LauncherLayout expressions, set when a container is filled. -->
+            <!-- One row: icon, title (matched letters bold), the empty subtitle slot and the kind label or a
+                 plugin row's badges. The offsets inside the row frame are LauncherLayout expressions, set when
+                 a container is filled. -->
             <DataTemplate x:Key="RowTemplate">
                 <Grid Height="{StaticResource FlashLauncherRowHeight}">
                     <Grid.ColumnDefinitions>
@@ -342,6 +343,14 @@
                         VerticalAlignment="Center">
                         <SymbolIcon Style="{ThemeResource RowGlyph}" />
                     </Viewbox>
+                    <!-- Last, so the indexes the fill code finds the other parts by stay as they were. -->
+                    <StackPanel
+                        Grid.Column="7"
+                        AutomationProperties.AutomationId="flash.row.badges"
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource FlashRichUiBadgeGap}"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Center" />
                 </Grid>
             </DataTemplate>
 

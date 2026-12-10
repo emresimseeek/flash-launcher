@@ -30,6 +30,9 @@ public enum MediaPlaybackState
 /// <param name="CanNext">The session accepts next.</param>
 /// <param name="CanPrevious">The session accepts previous.</param>
 /// <param name="IsCurrent">The system's current session: the one the user most likely wants to control.</param>
+/// <param name="Timeline">Where the track stands, or null when the player publishes no timeline.</param>
+/// <param name="PropertiesStamp">Moves on each metadata change the session reports while watched, so a new
+/// cover under the same title and album still reads as a change.</param>
 public sealed record MediaSessionInfo(
     string AppId,
     int Ordinal,
@@ -41,11 +44,65 @@ public sealed record MediaSessionInfo(
     bool CanPause = true,
     bool CanNext = true,
     bool CanPrevious = true,
-    bool IsCurrent = false)
+    bool IsCurrent = false,
+    MediaTimeline? Timeline = null,
+    long PropertiesStamp = 0)
 {
     /// <summary>Which session this is, for a command sent later.</summary>
     public MediaTarget Target => new(AppId, Ordinal);
 }
+
+/// <summary>
+/// A track's timeline as the player last published it. The position is a snapshot taken at
+/// <paramref name="UpdatedAt"/>, so a playing track's position now is later than it by the time since.
+/// </summary>
+/// <param name="Position">The position at <paramref name="UpdatedAt"/>, from the track's start.</param>
+/// <param name="Duration">The track's length; zero when the player does not say.</param>
+/// <param name="UpdatedAt">When the player published the position (UTC).</param>
+/// <param name="CanSeek">The session accepts a new position.</param>
+/// <param name="Rate">How fast the position moves while playing: 1 at normal speed.</param>
+public sealed record MediaTimeline(TimeSpan Position, TimeSpan Duration, DateTimeOffset UpdatedAt, bool CanSeek, double Rate = 1)
+{
+    // A player that never set its timeline reports the zero file time (1601) or year 1; nothing real is older.
+    private const int OldestYear = 2000;
+
+    /// <summary>
+    /// The timeline a player published, or null when it holds nothing: no end with no position (a player
+    /// that never fills its timeline) or an update time that was never set, which would run the clock
+    /// centuries ahead. A rate that is missing, zero or negative reads as normal speed.
+    /// </summary>
+    public static MediaTimeline? From(PublishedTimeline published)
+    {
+        ArgumentNullException.ThrowIfNull(published);
+        var position = published.Position - published.Start;
+        var length = published.End - published.Start;
+        if ((length <= TimeSpan.Zero && position <= TimeSpan.Zero) || published.UpdatedAt.Year < OldestYear)
+        {
+            return null;
+        }
+        var rate = published.Rate is { } r && double.IsFinite(r) && r > 0 ? r : 1;
+        return new MediaTimeline(
+            position > TimeSpan.Zero ? position : TimeSpan.Zero,
+            length > TimeSpan.Zero ? length : TimeSpan.Zero,
+            published.UpdatedAt,
+            published.CanSeek,
+            rate);
+    }
+}
+
+/// <summary>A timeline as the system hands it over: positions on the item's own scale, from its start time.</summary>
+/// <param name="Start">The item's start time.</param>
+/// <param name="End">The item's end time.</param>
+/// <param name="Position">The position at <paramref name="UpdatedAt"/>.</param>
+/// <param name="UpdatedAt">When the player published the position.</param>
+/// <param name="CanSeek">The session accepts a new position.</param>
+/// <param name="Rate">The playback rate, when the player publishes one.</param>
+public sealed record PublishedTimeline(TimeSpan Start, TimeSpan End, TimeSpan Position, DateTimeOffset UpdatedAt, bool CanSeek, double? Rate);
+
+/// <summary>One session's timeline from a timeline-only read.</summary>
+/// <param name="Target">The session.</param>
+/// <param name="Timeline">Its timeline, or null when it publishes none.</param>
+public sealed record MediaTimelineRead(MediaTarget Target, MediaTimeline? Timeline);
 
 /// <summary>A session by identity: its app and its position among that app's sessions.</summary>
 public readonly record struct MediaTarget(string AppId, int Ordinal);
@@ -101,8 +158,23 @@ public interface IMediaSessions
     /// <summary>Sends <paramref name="command"/> to the system's current session.</summary>
     Task<MediaSendOutcome> SendToCurrentAsync(MediaCommand command);
 
+    /// <summary>Moves the session <paramref name="target"/> names to <paramref name="position"/>.</summary>
+    Task<MediaSendOutcome> SeekAsync(MediaTarget target, TimeSpan position);
+
+    /// <summary>The encoded cover image the session <paramref name="target"/> names publishes, or null
+    /// when it has none or it could not be read.</summary>
+    Task<byte[]?> ReadArtAsync(MediaTarget target);
+
+    /// <summary>Reads every session's timeline and nothing else: cheap enough for players that publish their
+    /// position many times a minute.</summary>
+    Task<IReadOnlyList<MediaTimelineRead>> ReadTimelinesAsync();
+
     /// <summary>Raised on any thread when sessions come or go or one's track or state changes, while watched.</summary>
     event Action? Changed;
+
+    /// <summary>Raised on any thread when a session's position moved, at most once per settle window, while
+    /// watched.</summary>
+    event Action? TimelineChanged;
 
     /// <summary>Starts or stops raising <see cref="Changed"/>.</summary>
     void Watch(bool on);

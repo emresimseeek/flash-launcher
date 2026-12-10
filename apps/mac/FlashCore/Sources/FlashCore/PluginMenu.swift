@@ -58,7 +58,7 @@ extension Core {
     public func pluginMenu(plugin: String) throws(FlashError) -> [PluginMenuItem] {
         var id = plugin
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_menu(handle, bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(
@@ -97,7 +97,7 @@ extension Core {
         var id = plugin
         var raw = CFlash.FlashAction(
             kind: FLASH_ACTION_KIND_NONE.rawValue, arg: FlashStr(ptr: nil, len: 0))
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_plugin_menu_activate(
                     handle, bytes.baseAddress, bytes.count, snapshot, index, &raw, $0)
@@ -110,7 +110,7 @@ extension Core {
     /// every 10 seconds. Never blocks.
     public func pluginMenuOpened(plugin: String) throws(FlashError) {
         var id = plugin
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_menu_opened(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -118,7 +118,7 @@ extension Core {
     /// Turns `plugin`'s menu-bar item on or off in `[plugins] menu_bar`. Never call on main.
     public func setPluginMenuEnabled(plugin: String, isEnabled: Bool) throws(FlashError) {
         var id = plugin
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_plugin_menu_set_enabled(
                     handle, bytes.baseAddress, bytes.count, isEnabled ? 1 : 0, $0)
@@ -135,8 +135,8 @@ extension Core {
     ) throws(FlashError) {
         var id = plugin
         var txt = text
-        try id.withUTF8 { (idBytes) throws(FlashError) in
-            try txt.withUTF8 { (txtBytes) throws(FlashError) in
+        try id.withTypedUTF8 { (idBytes) throws(FlashError) in
+            try txt.withTypedUTF8 { (txtBytes) throws(FlashError) in
                 try check {
                     flash_plugin_input_set(
                         handle,
@@ -156,7 +156,7 @@ extension Core {
     /// Grants or revokes `[plugins] input` for `plugin`. Never call on main.
     public func allowPluginInput(plugin: String, isAllowed: Bool) throws(FlashError) {
         var id = plugin
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_plugin_input_allow(
                     handle, bytes.baseAddress, bytes.count, isAllowed ? 1 : 0, $0)
@@ -171,8 +171,8 @@ extension Core {
         var nm = name
         var raw = CFlash.FlashAction(
             kind: FLASH_ACTION_KIND_NONE.rawValue, arg: FlashStr(ptr: nil, len: 0))
-        try tmpl.withUTF8 { (tmplBytes) throws(FlashError) in
-            try nm.withUTF8 { (nameBytes) throws(FlashError) in
+        try tmpl.withTypedUTF8 { (tmplBytes) throws(FlashError) in
+            try nm.withTypedUTF8 { (nameBytes) throws(FlashError) in
                 try check {
                     flash_plugin_create(
                         handle,

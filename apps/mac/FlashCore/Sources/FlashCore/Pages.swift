@@ -396,8 +396,8 @@ extension Core {
         var pathStr = FlashStr(ptr: nil, len: 0)
         var plugin = plugin
         var imageRef = imageRef
-        try plugin.withUTF8 { (p) throws(FlashError) in
-            try imageRef.withUTF8 { (r) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
+            try imageRef.withTypedUTF8 { (r) throws(FlashError) in
                 try check {
                     flash_plugin_image_open(
                         handle, p.baseAddress, p.count, r.baseAddress, r.count, &raw,
@@ -419,7 +419,7 @@ extension Core {
         var raw = FlashPageInfo()
         var listPtr: UnsafeMutablePointer<FlashListHeader>?
         var plugin = plugin
-        try plugin.withUTF8 { (p) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
             try check {
                 flash_page_get(
                     handle, p.baseAddress, p.count, pageNo, &raw, UInt32(MemoryLayout<FlashPageInfo>.size),
@@ -471,7 +471,7 @@ extension Core {
     public func pageActions(plugin: String, pageNo: UInt32) throws(FlashError) -> [RowAction] {
         var listPtr: UnsafeMutablePointer<FlashListHeader>?
         var plugin = plugin
-        try plugin.withUTF8 { (p) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
             try check { flash_page_actions(handle, p.baseAddress, p.count, pageNo, &listPtr, $0) }
         }
         guard let listPtr else { return [] }
@@ -482,7 +482,7 @@ extension Core {
     public func pageActivate(plugin: String, pageNo: UInt32, pick: UInt32) throws(FlashError) -> FlashAction {
         var raw = CFlash.FlashAction(kind: 0, arg: FlashStr(ptr: nil, len: 0))
         var plugin = plugin
-        try plugin.withUTF8 { (p) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
             try check { flash_page_activate(handle, p.baseAddress, p.count, pageNo, pick, &raw, $0) }
         }
         return try FlashAction(taking: raw)
@@ -493,7 +493,7 @@ extension Core {
     public func pageClose(plugin: String, pageNo: UInt32) throws(FlashError) -> UInt32 {
         var top: UInt32 = 0
         var plugin = plugin
-        try plugin.withUTF8 { (p) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
             try check { flash_page_close(handle, p.baseAddress, p.count, pageNo, &top, $0) }
         }
         return top
@@ -503,7 +503,7 @@ extension Core {
     public func pluginHelp(plugin: String) throws(FlashError) -> [DocRun] {
         var listPtr: UnsafeMutablePointer<FlashListHeader>?
         var plugin = plugin
-        try plugin.withUTF8 { (p) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
             try check { flash_plugin_help(handle, p.baseAddress, p.count, &listPtr, $0) }
         }
         guard let listPtr else { return [] }
@@ -514,7 +514,7 @@ extension Core {
     public func pageState(plugin: String, pageNo: UInt32) throws(FlashError) -> [PageStateRecord] {
         var listPtr: UnsafeMutablePointer<FlashListHeader>?
         var plugin = plugin
-        try plugin.withUTF8 { (p) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
             try check { flash_page_state(handle, p.baseAddress, p.count, pageNo, &listPtr, $0) }
         }
         guard let listPtr else { return [] }
@@ -554,7 +554,7 @@ extension Core {
             ranges.append((ks..<ke, vs..<ve))
         }
         var plugin = plugin
-        try plugin.withUTF8 { (p) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
             try bytes.withUnsafeBufferPointer { (buf) throws(FlashError) in
                 let base = buf.baseAddress
                 let rawValues = ranges.map { kr, vr in
@@ -577,8 +577,8 @@ extension Core {
     public func formSuggest(plugin: String, pageNo: UInt32, fieldNo: UInt32, text: String) throws(FlashError) {
         var plugin = plugin
         var text = text
-        try plugin.withUTF8 { (p) throws(FlashError) in
-            try text.withUTF8 { (t) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
+            try text.withTypedUTF8 { (t) throws(FlashError) in
                 try check {
                     flash_form_suggest(handle, p.baseAddress, p.count, pageNo, fieldNo, t.baseAddress, t.count, $0)
                 }
@@ -610,9 +610,9 @@ extension Core {
         var plugin = plugin
         var kind = kind
         var json = json
-        try plugin.withUTF8 { (p) throws(FlashError) in
-            try kind.withUTF8 { (k) throws(FlashError) in
-                try json.withUTF8 { (j) throws(FlashError) in
+        try plugin.withTypedUTF8 { (p) throws(FlashError) in
+            try kind.withTypedUTF8 { (k) throws(FlashError) in
+                try json.withTypedUTF8 { (j) throws(FlashError) in
                     try check {
                         flash_test_plugin_feed(
                             handle, p.baseAddress, p.count, k.baseAddress, k.count, j.baseAddress, j.count, $0)

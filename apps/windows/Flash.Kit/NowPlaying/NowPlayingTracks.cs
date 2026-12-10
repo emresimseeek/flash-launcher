@@ -1,11 +1,16 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using Flash.Core;
 
 namespace Flash.Kit.NowPlaying;
 
-/// <summary>One fed track and the session its token stands for.</summary>
-public sealed record NowPlayingEntry(TrackRecord Record, MediaTarget Target);
+/// <summary>One fed track and the session its token stands for, as read.</summary>
+public sealed record NowPlayingEntry(TrackRecord Record, MediaSessionInfo Session)
+{
+    /// <summary>Which session a command for this track goes to.</summary>
+    public MediaTarget Target => Session.Target;
+}
 
 /// <summary>
 /// Turns a read of the media sessions into the core's now-playing feed. The core refuses a whole feed
@@ -58,7 +63,7 @@ public static class NowPlayingTracks
                     name.Length > 0 ? name : FallbackAppName,
                     Clean(s.AppId),
                     s.State == MediaPlaybackState.Playing ? TrackFlags.Playing : TrackFlags.None),
-                s.Target));
+                s));
         }
         return entries;
     }
@@ -78,6 +83,39 @@ public static class NowPlayingTracks
             hash = (hash ^ c) * 16777619u;
         }
         return string.Create(CultureInfo.InvariantCulture, $"{hash:x8}.{Math.Max(ordinal, 0)}");
+    }
+
+    /// <summary>The first of <paramref name="count"/> rows whose item key carries <paramref name="token"/>,
+    /// or -1.</summary>
+    public static int RowOf(string token, int count, Func<int, string> itemKeyAt)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(itemKeyAt);
+        for (var row = 0; row < count; row++)
+        {
+            if (TokenFromItemKey(itemKeyAt(row)) == token)
+            {
+                return row;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// A key that changes whenever the cover <paramref name="entry"/> shows may have: another player or
+    /// track, or a metadata change the player reported (a cover that arrives after its title). Empty for
+    /// no track. The Media Controller and the tray player share covers under it.
+    /// </summary>
+    public static string ArtKey(NowPlayingEntry? entry) =>
+        entry is { Record: var r, Session: var s }
+            ? string.Create(CultureInfo.InvariantCulture, $"{r.Token}|{r.Title}|{r.Album}|{s.PropertiesStamp}")
+            : "";
+
+    /// <summary>A digest of an encoded cover: the same bytes under a new key need no new decode.</summary>
+    public static string ArtHash(byte[] encoded)
+    {
+        ArgumentNullException.ThrowIfNull(encoded);
+        return Convert.ToHexString(SHA256.HashData(encoded));
     }
 
     /// <summary>The token inside a now-playing row's item key, or null for any other key.</summary>
