@@ -1,6 +1,7 @@
 //! Batched write operations applied by the writer thread in one transaction.
 
-use std::time::Duration;
+use std::cell::Cell;
+use std::time::{Duration, Instant};
 
 use rusqlite::TransactionBehavior;
 
@@ -319,6 +320,30 @@ impl WriteOp {
     }
 }
 
+thread_local! {
+    static BUSY_DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+fn wall_clock_busy_handler(attempts: i32) -> bool {
+    let Some(deadline) = BUSY_DEADLINE.get() else {
+        return false;
+    };
+    let now = Instant::now();
+    let remaining = deadline.saturating_duration_since(now);
+    if remaining.is_zero() {
+        return false;
+    }
+    let step = match attempts {
+        ..=0 => Duration::from_millis(1),
+        1 => Duration::from_millis(2),
+        2 => Duration::from_millis(5),
+        3 => Duration::from_millis(10),
+        _ => Duration::from_millis(25),
+    };
+    std::thread::sleep(step.min(remaining));
+    true
+}
+
 impl WriterConn {
     /// Replaces the 2 s `busy_timeout`; a stopping writer shortens it to the time its
     /// shutdown cap has left.
@@ -326,6 +351,18 @@ impl WriterConn {
         self.conn
             .busy_timeout(timeout)
             .map_err(|e| StoreError::sqlite("setting busy_timeout", e))
+    }
+
+    /// Bounds SQLite lock waits on this writer thread by a real wall-clock `deadline`.
+    ///
+    /// Unlike `PRAGMA busy_timeout` (whose built-in handler sums requested sleep durations and can
+    /// drift to ~2x wall time under virtualized timer coalescing), this handler checks
+    /// `Instant::now()` directly before each retry.
+    pub fn set_busy_deadline(&mut self, deadline: Instant) -> Result<(), StoreError> {
+        BUSY_DEADLINE.set(Some(deadline));
+        self.conn
+            .busy_handler(Some(wall_clock_busy_handler))
+            .map_err(|e| StoreError::sqlite("setting busy_handler", e))
     }
 
     /// Writes `batch` in one transaction. Each ranking op replaces the stored stamp with the

@@ -108,12 +108,16 @@ fn e2e_shutdown_drops_work_past_cap() {
     let dir = temp_dir("e2e-shutdown-cap");
     let core = Core::new(config(&dir, None, &Arc::new(CoreClock::fixed(T0)))).unwrap();
     let stats = core.writer_stats().unwrap();
-    // The first commit sleeps past the cap, so the copies queued behind it are dropped.
-    stats.delay_ms.store(2500, Ordering::Release);
+    // The next commit lasts until the cap counted from shutdown has run out, however long this
+    // thread takes to get there, so the copies queued behind it are dropped. A fixed sleep raced
+    // this thread: started late, the writer woke inside the cap and slept again on their commit.
+    stats
+        .should_hold_past_stop_cap
+        .store(true, Ordering::SeqCst);
     core.clipboard_changed(&text_clip("queued past the cap 0"))
         .unwrap();
-    crate::test_support::wait::wait_until("first commit to start", || {
-        stats.commits.load(Ordering::SeqCst) >= 1
+    crate::test_support::wait::wait_until("a commit to be held", || {
+        stats.is_holding.load(Ordering::SeqCst)
     });
     for i in 1..4 {
         core.clipboard_changed(&text_clip(&format!("queued past the cap {i}")))
@@ -122,10 +126,12 @@ fn e2e_shutdown_drops_work_past_cap() {
     let started = Instant::now();
     core.shutdown();
     let took = started.elapsed();
+    // The held commit ends at the cap; past it the writer only counts what it drops.
     assert!(
-        took < Duration::from_millis(2500) + Duration::from_secs(1),
+        took < STOP_CAP + Duration::from_secs(1),
         "shutdown returned after {took:?}"
     );
+    assert!(stats.dropped.load(Ordering::SeqCst) >= 3);
     let lines = capture.all_lines();
     assert!(
         lines.iter().any(|l| l.contains("dropped")),

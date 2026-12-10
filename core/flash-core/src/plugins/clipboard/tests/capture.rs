@@ -10,8 +10,9 @@ use super::super::{
     parse_hex,
 };
 use crate::error::ErrorKind;
+use crate::test_support::events::Got;
 use crate::test_support::records::kind;
-use crate::test_support::wait::wait_until;
+use crate::test_support::wait::{notice_barrier, wait_for, wait_until};
 
 #[test]
 fn hex_round_trips_and_rejects_anything_else() {
@@ -267,13 +268,18 @@ fn ignored_apps_are_checked_and_apply_live() {
         "ignored_apps = [\"com.hand.edit\"]",
     );
     assert_ne!(edited, text);
+    // Only notices posted from here on count.
+    let _ = notice_barrier(&f.core, &f.rx);
     std::fs::write(&path, edited).unwrap();
-    wait_until("the hand edit to apply", || {
+    // The reload publishes the new value before it hands it to the plugin, so the value alone
+    // can show early; the section notice comes after the plugin has it.
+    wait_for(&f.rx, |g| matches!(g, Got::Settings("clipboard")));
+    assert!(
         f.core
             .setting_get("clipboard.ignored_apps")
             .unwrap()
             .contains("com.hand.edit")
-    });
+    );
     f.core
         .clipboard_changed(&ClipItem {
             source_app: "com.hand.edit",

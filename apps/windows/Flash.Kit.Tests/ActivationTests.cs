@@ -38,10 +38,21 @@ public sealed class ActivationTests
     }
 
     [Fact]
+    public void AHungRedirectNeverLooksFinishedToALateWait()
+    {
+        // The caller's wait may wake well after the bound (a busy or descheduled thread); the redirect
+        // has still not ended, so the answer is still a timeout.
+        var bound = TimeSpan.FromMilliseconds(50);
+        Assert.False(RedirectWait.Run(() => new TaskCompletionSource().Task, bound, (h, t) => h.WaitOne(t * 10)));
+    }
+
+    [Fact]
     public void FinishedRedirectEndsTheWait()
     {
         Assert.True(RedirectWait.Run(() => Task.CompletedTask, TimeSpan.FromSeconds(5), (h, t) => h.WaitOne(t)));
         Assert.True(RedirectWait.Run(() => Task.FromException(new InvalidOperationException()), TimeSpan.FromSeconds(5), (h, t) => h.WaitOne(t)));
+        Assert.True(RedirectWait.Run(() => Task.FromCanceled(new CancellationToken(true)), TimeSpan.FromSeconds(5), (h, t) => h.WaitOne(t)));
+        Assert.True(RedirectWait.Run(() => throw new InvalidOperationException(), TimeSpan.FromSeconds(5), (h, t) => h.WaitOne(t)));
     }
 
     [Fact]

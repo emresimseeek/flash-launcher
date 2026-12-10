@@ -876,6 +876,7 @@ impl Writer {
     #[cfg(test)]
     fn after_commit(&self) {
         self.stats.commits.fetch_add(1, Ordering::SeqCst);
+        self.stats.hold_until_the_cap(&self.stop);
         let delay = self.stats.delay_ms.load(Ordering::SeqCst);
         if delay > 0 {
             thread::sleep(Duration::from_millis(delay));
@@ -925,24 +926,30 @@ impl Writer {
     ) -> Result<T, Failure> {
         let mut attempt = 0;
         loop {
-            if let Some(deadline) = self.stop.deadline() {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    return Err(Failure::OutOfTime);
-                }
-                self.conn
-                    .set_busy_timeout(left.min(BUSY_TIMEOUT))
-                    .map_err(Failure::Store)?;
-            }
             #[cfg(test)]
-            {
+            let wait_cap = {
                 let knob = self.stats.busy_timeout_ms.load(Ordering::SeqCst);
                 if knob > 0 && self.stop.deadline().is_none() {
-                    self.conn
-                        .set_busy_timeout(Duration::from_millis(knob))
-                        .map_err(Failure::Store)?;
+                    Duration::from_millis(knob)
+                } else {
+                    BUSY_TIMEOUT
                 }
-            }
+            };
+            #[cfg(not(test))]
+            let wait_cap = BUSY_TIMEOUT;
+            let now = Instant::now();
+            let deadline = match self.stop.deadline() {
+                Some(stop_deadline) => {
+                    if stop_deadline <= now {
+                        return Err(Failure::OutOfTime);
+                    }
+                    stop_deadline.min(now + wait_cap)
+                }
+                None => now + wait_cap,
+            };
+            self.conn
+                .set_busy_deadline(deadline)
+                .map_err(Failure::Store)?;
             match write(&mut self.conn) {
                 Ok(value) => return Ok(value),
                 Err(StoreError::Busy)

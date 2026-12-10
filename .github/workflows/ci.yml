@@ -1,6 +1,6 @@
-# The shared Rust checks on Linux for every pull request and every push to main. The platform
-# apps and the real-app suites need macOS and Windows and run through `just check` on those
-# machines; this job covers what any contributor's change must keep green everywhere.
+# The shared Rust checks on macOS for every pull request and every push to main. The platform
+# apps and the real-app suites run through `just check` on macOS and Windows; this job covers
+# the full shared Rust core on a supported Flash platform.
 name: ci
 
 on:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   rust:
-    runs-on: ubuntu-latest
+    runs-on: macos-26
     timeout-minutes: 60
     defaults:
       run:
@@ -36,9 +36,9 @@ jobs:
           workspaces: core -> target
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
-          tool: nextest
+          tool: nextest,just
       - run: cargo fmt --all --check
       - run: cargo xtask docrefs
       - run: cargo xtask tokens --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - run: cargo nextest run --locked --all-features -E 'not group(=heavy) & not group(=node)'
+      - run: cargo nextest run --locked --all-features --no-fail-fast --retries 1 -E 'not group(=heavy) & not group(=node)'

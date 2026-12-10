@@ -77,21 +77,19 @@ public static class RedirectWait
     public static bool Run(Func<Task> redirect, TimeSpan bound, Func<WaitHandle, TimeSpan, bool> wait)
     {
         var done = new ManualResetEvent(false);
-        _ = Task.Run(() =>
-        {
-            try
+        // Set only when the redirect itself ends, never on a timer of its own: a second timer with the same
+        // bound races the caller's wait, and a hung redirect then looks finished.
+        _ = Task.Run(redirect).ContinueWith(
+            ended =>
             {
-                _ = redirect().Wait(bound);
-            }
-            catch (AggregateException)
-            {
-                // A failed redirect ends the wait like a finished one; the process exits either way.
-            }
-            finally
-            {
+                // A failed redirect ends the wait like a finished one; the process exits either way. Read
+                // so the failure is not reported later as unobserved.
+                _ = ended.Exception;
                 _ = done.Set();
-            }
-        });
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
         var finished = wait(done, bound);
         if (finished)
         {

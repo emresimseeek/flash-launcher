@@ -9,6 +9,13 @@
 heavy = { max-threads = 1 }
 node = { max-threads = 1 }
 
+# A hung test is killed and reported as TIMEOUT instead of holding the gate open: once a lock-order
+# deadlock kept a run waiting for over an hour. The slowest test that passes (replay_v1) takes up to
+# 16 s on a loaded Windows gate, so SLOW at 30 s and a kill at 120 s leave it a wide margin.
+# No run names another profile, so this one also governs `just fast`, CI and the Mac gate.
+[profile.default]
+slow-timeout = { period = "30s", terminate-after = 4 }
+
 # First match wins per setting, so this comes before the group overrides. The two p99 measurements
 # take every test slot: a `heavy_*` test beside them would skew their timing.
 [[profile.default.overrides]]
@@ -22,3 +29,5 @@ test-group = 'node'
 [[profile.default.overrides]]
 filter = 'test(/(^|::)heavy_/)'
 test-group = 'heavy'
+# A 1M-entry index build can take minutes on a slow machine; only a real hang reaches 5 minutes.
+slow-timeout = { period = "60s", terminate-after = 5 }

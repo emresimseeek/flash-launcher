@@ -764,7 +764,8 @@ mac-app: xcframework
     pkg="{{mac_pkg}}"
     swift_cfg="${FLASH_MAC_SWIFT_CONFIG:-release}"
     build_log="{{cargo_target}}/mac-app-build.log"
-    swift build -c "$swift_cfg" --package-path "$pkg" --product Flash 2>&1 | tee "$build_log" | tail -n 3
+    swift build -c "$swift_cfg" --package-path "$pkg" --product Flash >"$build_log" 2>&1 || { tail -n 80 "$build_log" >&2; exit 1; }
+    tail -n 3 "$build_log"
     # The deployment target is set once for every build. ld's warning only shows when this
     # run relinks, so the gate is the minos of every object (LC_BUILD_VERSION, mach-o/loader.h) in
     # the core library and the app binary: none may be newer than the target.
@@ -788,7 +789,12 @@ mac-app: xcframework
     app="{{mac_app}}"
     rm -rf "$app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
-    sed "s/@VERSION@/$version/g" "$pkg/Bundle/Info.plist" >"$app/Contents/Info.plist"
+    channel="${FLASH_RELEASE_CHANNEL:-stable}"
+    case "$channel" in
+        stable | nightly) ;;
+        *) echo "mac-app: FLASH_RELEASE_CHANNEL must be 'stable' or 'nightly' (got '$channel')" >&2; exit 1 ;;
+    esac
+    sed -e "s/@VERSION@/$version/g" -e "s/@CHANNEL@/$channel/g" "$pkg/Bundle/Info.plist" >"$app/Contents/Info.plist"
     cp "$bin/Flash" "$app/Contents/MacOS/Flash"
     cp "$cli_bin" "$app/Contents/Helpers/flash"
     cp "$box_bin" "$app/Contents/Helpers/flash-box"
@@ -851,6 +857,7 @@ mac-app: xcframework
     expect CFBundleIconName AppIcon
     expect CFBundleShortVersionString "$version"
     expect CFBundleVersion "$version"
+    expect FlashReleaseChannel "$channel"
     # Usage descriptions required for Apple events (system commands), Contacts, Reminders, and opt-in Local Network plugins.
     for key in NSAppleEventsUsageDescription NSContactsUsageDescription NSRemindersFullAccessUsageDescription NSLocalNetworkUsageDescription; do
         [ -n "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null || true)" ] || { echo "mac-app: $key is missing or empty" >&2; status=1; }
@@ -964,7 +971,7 @@ _mac-sign app:
     check_runtime() {
         local cd_line
         cd_line="$(codesign -dv "$1" 2>&1 | grep '^CodeDirectory' || true)"
-        grep -q 'flags=.*(runtime)' <<<"$cd_line"
+        grep -qE 'flags=.*\(([^)]*,)?runtime(,[^)]*)?\)' <<<"$cd_line"
     }
     check_entitlements() {
         local target="$1" want_file="$2" tmp="$bite/ent.plist" want got
@@ -999,9 +1006,11 @@ _mac-sign app:
     mkdir -p "$bite"
     check_runtime "$app" || { echo "mac-app: the signature is missing the hardened runtime flag" >&2; exit 1; }
     check_entitlements "$app" "$ent" || { echo "mac-app: the signed entitlements do not match Flash.entitlements" >&2; exit 1; }
-    requirement="$(codesign -d -r- "$app" 2>/dev/null || true)"
-    grep -qF 'identifier "app.flashlauncher.flash"' <<<"$requirement" || { echo "mac-app: the designated requirement does not name app.flashlauncher.flash" >&2; exit 1; }
+    app_dv="$(codesign -dv "$app" 2>&1 || true)"
+    grep -qxF 'Identifier=app.flashlauncher.flash' <<<"$app_dv" || { echo "mac-app: the code signature identifier is not app.flashlauncher.flash" >&2; exit 1; }
     if [ "$is_adhoc" = 0 ]; then
+        requirement="$(codesign -d -r- "$app" 2>/dev/null || true)"
+        grep -qF 'identifier "app.flashlauncher.flash"' <<<"$requirement" || { echo "mac-app: the designated requirement does not name app.flashlauncher.flash" >&2; exit 1; }
         grep -qF 'anchor apple generic' <<<"$requirement" || { echo "mac-app: the designated requirement is not anchored to Apple" >&2; exit 1; }
         team="$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
         { [ -n "$team" ] && [ "$team" != "not set" ]; } || { echo "mac-app: the signature has no team identifier" >&2; exit 1; }
