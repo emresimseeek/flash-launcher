@@ -4,11 +4,23 @@ on:
   push:
     tags:
       - "v*"
+  schedule:
+    # Nightly build from main at 03:00 UTC (only updates the nightly pre-release channel; never touches stable).
+    - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Existing release tag to build and attach macOS artifacts to (e.g. v0.1.0-pre)"
+      channel:
+        description: "Release channel: stable (production tag) or nightly (pre-release channel)"
         required: true
+        default: "nightly"
+        type: choice
+        options:
+          - stable
+          - nightly
+      tag:
+        description: "Release tag (required for stable, e.g. v0.1.0; defaults to 'nightly' for nightly channel)"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -23,31 +35,78 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - name: Determine release tag
+      - name: Determine release tag and channel
         id: meta
         env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            TAG="${INPUT_TAG}"
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ]; then
+            TAG="nightly"
+            CHANNEL="nightly"
+            IS_PRE="true"
+            CHECKOUT_REF="main"
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            CHANNEL="${INPUT_CHANNEL:-nightly}"
+            if [ "$CHANNEL" = "stable" ]; then
+              TAG="${INPUT_TAG}"
+              case "$TAG" in
+                v[0-9]*.[0-9]*.[0-9]*)
+                  case "$TAG" in
+                    *-*) echo "Stable channel tag must not contain a prerelease suffix: $TAG" >&2; exit 1 ;;
+                  esac
+                  ;;
+                *) echo "Stable channel requires a vMAJOR.MINOR.PATCH tag (got: '$TAG')" >&2; exit 1 ;;
+              esac
+              IS_PRE="false"
+              CHECKOUT_REF="$TAG"
+            else
+              TAG="${INPUT_TAG:-nightly}"
+              IS_PRE="true"
+              if [ "$TAG" = "nightly" ]; then
+                CHECKOUT_REF="main"
+              else
+                CHECKOUT_REF="$TAG"
+              fi
+            fi
           else
             TAG="${GITHUB_REF_NAME}"
+            CHECKOUT_REF="$TAG"
+            case "$TAG" in
+              v[0-9]*.[0-9]*.[0-9]*) ;;
+              *) echo "Invalid release tag: $TAG" >&2; exit 1 ;;
+            esac
+            case "$TAG" in
+              *-*)
+                CHANNEL="nightly"
+                IS_PRE="true"
+                ;;
+              *)
+                CHANNEL="stable"
+                IS_PRE="false"
+                ;;
+            esac
           fi
-          case "$TAG" in
-            v[0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo "Invalid release tag: $TAG" >&2; exit 1 ;;
-          esac
-          IS_PRE="false"
-          case "$TAG" in
-            *-*) IS_PRE="true" ;;
-          esac
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          echo "ref=${CHECKOUT_REF}" >> "$GITHUB_OUTPUT"
+          echo "Release plan: tag=${TAG} channel=${CHANNEL} prerelease=${IS_PRE} ref=${CHECKOUT_REF}"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.meta.outputs.tag }}
+          ref: ${{ steps.meta.outputs.ref }}
           persist-credentials: false
+
+      - name: Select newest installed Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          LATEST_XCODE="$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)"
+          echo "Selecting Xcode: $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          xcodebuild -version
+          swift --version
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
@@ -95,6 +154,7 @@ jobs:
           FLASH_CLOUD_ORIGIN: ${{ vars.FLASH_CLOUD_ORIGIN }}
           FLASH_STORE_ROOT_KEY: ${{ vars.FLASH_STORE_ROOT_KEY }}
           FLASH_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          FLASH_RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
           FLASH_SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}
           FLASH_SIGN_TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
@@ -125,22 +185,34 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
           IS_PRE: ${{ steps.meta.outputs.prerelease }}
         run: |
           set -euo pipefail
           DMG="core/target/dist/Flash-${RELEASE_TAG}-macos-arm64.dmg"
           SUMS="core/target/dist/SHA256SUMS.txt"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            if [ "$RELEASE_TAG" = "nightly" ]; then
+              gh release edit "$RELEASE_TAG" --target main --prerelease
+            fi
             gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
           else
-            PRE_FLAG=""
+            EXTRA_FLAGS="--latest"
             if [ "$IS_PRE" = "true" ]; then
-              PRE_FLAG="--prerelease"
+              EXTRA_FLAGS="--prerelease"
             fi
-            gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-              --title "Flash ${RELEASE_TAG}" \
-              --generate-notes \
-              $PRE_FLAG
+            if [ "$RELEASE_TAG" = "nightly" ]; then
+              gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
+                --target main \
+                --title "Flash Nightly" \
+                --notes "Automated nightly pre-release build from main." \
+                --prerelease
+            else
+              gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
+                --title "Flash ${RELEASE_TAG}" \
+                --generate-notes \
+                $EXTRA_FLAGS
+            fi
           fi
 
       - name: Clean temporary signing keychain

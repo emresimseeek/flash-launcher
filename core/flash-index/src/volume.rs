@@ -171,6 +171,10 @@ mod imp {
     }
 
     #[cfg(not(target_os = "macos"))]
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "matches the macOS and Windows lexical_anchor signature"
+    )]
     pub(super) fn lexical_anchor(_root: &str) -> Option<String> {
         Some("/".to_owned())
     }

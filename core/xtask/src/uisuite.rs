@@ -65,6 +65,7 @@ const NOT_UI_FILES: &[&str] = &[
     ".gitattributes",
     ".gitignore",
     ".swift-format",
+    "AGENTS.md",
     "ARCHITECTURE.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
