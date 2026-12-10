@@ -17,7 +17,9 @@ flash-plugin-check = { workspace = true }
 flash-plugin-host = { workspace = true }
 flash-plugin-protocol = { workspace = true }
 flash-plugin-scaffold = { workspace = true }
+flash-types = { workspace = true }
 notify-debouncer-full = { workspace = true }
+ring = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml_edit = { workspace = true }

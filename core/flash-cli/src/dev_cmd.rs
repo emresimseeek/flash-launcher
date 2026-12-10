@@ -163,7 +163,17 @@ fn sync_once(folder: &Path, data_dir: &Path, use_bundle: bool) -> bool {
         }
     }
 
-    run_check(folder, false, None) == 0
+    run_check(
+        folder,
+        &crate::check_cmd::CheckOptions {
+            is_box: false,
+            store: false,
+            source_only: false,
+            format: crate::report::OutputFormat::Text,
+            target_os: None,
+            previous: None,
+        },
+    ) == 0
 }
 
 fn watch_loop(folder: &Path, data_dir: &Path, use_bundle: bool) -> i32 {

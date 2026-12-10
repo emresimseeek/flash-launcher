@@ -15,13 +15,53 @@ use flash_plugin_protocol::Limits;
 use crate::check_cmd::TempDir;
 use crate::node::resolve_node;
 use crate::paths::find_box_helper;
+use crate::report::{OutputFormat, emit_json_error, emit_json_report};
 
 const BUILD_RUN_MS: u64 = 120_000;
 const BUILD_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 const BOX_ADAPTER_TS: &str = include_str!("../../../sdk/box/box.mts");
 const BOX_WIT: &str = include_str!("../../../sdk/box/plugin.wit");
+const BOX_ROLLDOWN_CONFIG: &str = r#"export default {
+  external: ["flash:plugin/host@1.0.0"],
+  plugins: [
+    {
+      name: "flash-box-globals",
+      options(opts) {
+        if (opts.transform && opts.transform.inject) {
+          for (const key of [
+            "console",
+            "fetch",
+            "Headers",
+            "Response",
+            "Request",
+            "ReadableStream",
+            "WritableStream",
+            "TransformStream",
+            "Blob",
+            "File",
+            "setTimeout",
+            "clearTimeout",
+            "setInterval",
+            "clearInterval",
+            "setImmediate",
+            "clearImmediate",
+            "AbortController",
+            "AbortSignal",
+          ]) {
+            delete opts.transform.inject[key];
+          }
+        }
+        return opts;
+      },
+    },
+  ],
+};
+"#;
 
-fn find_build_tools(folder: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf), i32> {
+fn find_build_tools(
+    folder: &Path,
+    format: OutputFormat,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), i32> {
     let probe = OnceProbe::new();
     let flash_node = std::env::var_os("FLASH_NODE");
     let path_env = std::env::var_os("PATH");
@@ -33,157 +73,242 @@ fn find_build_tools(folder: &Path) -> Result<(std::path::PathBuf, std::path::Pat
     ) {
         NodeFound::Found(path) => path,
         NodeFound::NoNode | NodeFound::OldNode(_) => {
-            eprintln!("flash build: Node.js 24.12 or newer is required");
-            return Err(1);
+            return Err(emit_build_error(
+                format,
+                "build/node",
+                "Node.js 24.12 or newer is required",
+            ));
         }
     };
     let jco = match find_jco(folder) {
         JcoFound::Found { cli_path, .. } => cli_path,
         JcoFound::Missing => {
-            println!(
-                "{}",
-                Finding::error(
-                    "build/jco-missing",
-                    "",
-                    0,
-                    0,
-                    format!("install @bytecodealliance/jco@{JCO_VERSION} to build box plugins"),
-                )
-            );
-            return Err(1);
+            return Err(emit_build_error(
+                format,
+                "build/jco-missing",
+                format!("install @bytecodealliance/jco@{JCO_VERSION} to build box plugins"),
+            ));
         }
         JcoFound::WrongVersion { found } => {
-            println!(
-                "{}",
-                Finding::error(
-                    "build/jco-version",
-                    "",
-                    0,
-                    0,
-                    format!("jco {found} does not match pinned {JCO_VERSION}"),
-                )
-            );
-            return Err(1);
+            return Err(emit_build_error(
+                format,
+                "build/jco-version",
+                format!("jco {found} does not match pinned {JCO_VERSION}"),
+            ));
         }
     };
     Ok((node, jco))
 }
 
-/// Runs `flash build [folder] [--out <dir>]`.
-pub fn run_build(folder: &Path, out_override: Option<&Path>) -> i32 {
-    if let Err(code) = check_author_folder(folder) {
+fn emit_build_error(format: OutputFormat, rule: &str, msg: impl Into<String>) -> i32 {
+    let msg = msg.into();
+    match format {
+        OutputFormat::Json => emit_json_error(rule, "", msg),
+        OutputFormat::Text => {
+            println!("{}", Finding::error(rule, "", 0, 0, msg));
+            1
+        }
+    }
+}
+
+struct StagedInputs {
+    wit: std::path::PathBuf,
+    entry: std::path::PathBuf,
+    bundle_config: std::path::PathBuf,
+}
+
+fn stage_build_inputs(
+    folder: &Path,
+    stage: &Path,
+    out_dir: &Path,
+    main_rel: &str,
+    format: OutputFormat,
+) -> Result<StagedInputs, i32> {
+    let wit = stage.join("plugin.wit");
+    let entry = stage.join("entry.mts");
+    let bundle_config = stage.join("rolldown.config.mjs");
+    let abs_main =
+        fs::canonicalize(folder.join(main_rel)).unwrap_or_else(|_| folder.join(main_rel));
+    let wrapper = format!(
+        "import plugin from {:?};\n{BOX_ADAPTER_TS}\nexport const {{ dispatch, notify }} = createBoxAdapter(plugin);\n",
+        abs_main.to_string_lossy()
+    );
+    if fs::write(&wit, BOX_WIT).is_err()
+        || fs::write(&entry, wrapper).is_err()
+        || fs::write(&bundle_config, BOX_ROLLDOWN_CONFIG).is_err()
+        || fs::create_dir_all(out_dir).is_err()
+    {
+        return Err(match format {
+            OutputFormat::Json => emit_json_error("build/stage", "", "failed to stage build files"),
+            OutputFormat::Text => {
+                eprintln!("flash build: failed to stage build files");
+                2
+            }
+        });
+    }
+    Ok(StagedInputs {
+        wit,
+        entry,
+        bundle_config,
+    })
+}
+
+/// Runs `flash build [folder] [--out <dir>] [--format text|json]`.
+pub fn run_build(folder: &Path, out_override: Option<&Path>, format: OutputFormat) -> i32 {
+    if let Err(code) = check_author_folder(folder, format) {
         return code;
     }
     let out_dir = out_override.map_or_else(|| folder.join("dist"), Path::to_path_buf);
     let Ok(temp) = TempDir::new("flash-build") else {
-        eprintln!("flash build: cannot create temporary folder");
-        return 2;
+        return match format {
+            OutputFormat::Json => {
+                emit_json_error("build/temp", "", "cannot create temporary folder")
+            }
+            OutputFormat::Text => {
+                eprintln!("flash build: cannot create temporary folder");
+                2
+            }
+        };
     };
-    let (node, jco) = match find_build_tools(folder) {
+    let (node, jco) = match find_build_tools(folder, format) {
         Ok(tools) => tools,
         Err(code) => return code,
     };
-    let (manifest_json, main_rel) = match read_source_manifest(folder) {
+    let (manifest_json, main_rel) = match read_source_manifest(folder, format) {
         Ok(v) => v,
         Err(code) => return code,
     };
 
     let stage = temp.path();
-    let wit_path = stage.join("plugin.wit");
-    let entry_path = stage.join("entry.mts");
-    let abs_main =
-        fs::canonicalize(folder.join(&main_rel)).unwrap_or_else(|_| folder.join(&main_rel));
-    let wrapper = format!(
-        "import plugin from {:?};\n{BOX_ADAPTER_TS}\nexport const {{ dispatch, notify }} = createBoxAdapter(plugin);\n",
-        abs_main.to_string_lossy()
-    );
-    if fs::write(&wit_path, BOX_WIT).is_err()
-        || fs::write(&entry_path, wrapper).is_err()
-        || fs::create_dir_all(&out_dir).is_err()
-    {
-        eprintln!("flash build: failed to stage build files");
-        return 2;
-    }
+    let staged = match stage_build_inputs(folder, stage, &out_dir, &main_rel, format) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
 
     let wasm_out = out_dir.join("plugin.wasm");
-    if let Err(code) = invoke_jco(folder, node, jco, &entry_path, &wit_path, &wasm_out) {
+    if let Err(code) = invoke_jco(folder, node, jco, &staged, &wasm_out, format) {
         return code;
     }
-    if fs::read_to_string(&wit_path).ok().as_deref() != Some(BOX_WIT) {
-        println!(
-            "{}",
-            Finding::error(
-                "build/import",
-                "",
-                0,
-                0,
-                "jco componentize modified the WIT world; unexpected host import",
-            )
+    if fs::read_to_string(&staged.wit).ok().as_deref() != Some(BOX_WIT) {
+        return emit_build_error(
+            format,
+            "build/import",
+            "jco componentize modified the WIT world; unexpected host import",
         );
-        return 1;
     }
-    if let Err(code) = verify_with_flash_box(stage, &wasm_out) {
-        return code;
+    if let Err(finding) = verify_wasm_with_flash_box(stage, &wasm_out) {
+        return match format {
+            OutputFormat::Json => emit_json_report(&[finding], None),
+            OutputFormat::Text => {
+                println!("{finding}");
+                1
+            }
+        };
     }
-    if let Err(err) = write_box_package_manifest(folder, &out_dir, &manifest_json) {
-        eprintln!("flash build: {err}");
-        return 2;
+    let store_strict = format == OutputFormat::Json;
+    if let Err(err) = write_box_package_manifest(folder, &out_dir, &manifest_json, store_strict) {
+        return match format {
+            OutputFormat::Json => emit_json_error("build/manifest", "", err.to_string()),
+            OutputFormat::Text => {
+                eprintln!("flash build: {err}");
+                2
+            }
+        };
     }
 
     let outcome = match check(&out_dir, Tier::Box) {
         Ok(o) => o,
         Err(err) => {
-            eprintln!("flash build: post-build check failed: {err}");
-            return 2;
+            return match format {
+                OutputFormat::Json => emit_json_error(
+                    "build/post-check",
+                    "",
+                    format!("post-build check failed: {err}"),
+                ),
+                OutputFormat::Text => {
+                    eprintln!("flash build: post-build check failed: {err}");
+                    2
+                }
+            };
         }
     };
-    for finding in &outcome.findings {
-        println!("{finding}");
+    match format {
+        OutputFormat::Json => emit_json_report(&outcome.findings, None),
+        OutputFormat::Text => {
+            for finding in &outcome.findings {
+                println!("{finding}");
+            }
+            println!("{}", outcome.summary_line());
+            i32::from(outcome.error_count() > 0)
+        }
     }
-    println!("{}", outcome.summary_line());
-    i32::from(outcome.error_count() > 0)
 }
 
-fn check_author_folder(folder: &Path) -> Result<(), i32> {
+fn check_author_folder(folder: &Path, format: OutputFormat) -> Result<(), i32> {
     let author = match check(folder, Tier::Author) {
         Ok(o) => o,
         Err(err) => {
-            eprintln!("flash build: cannot read folder: {err}");
-            return Err(2);
+            return Err(match format {
+                OutputFormat::Json => {
+                    emit_json_error("build/read", "", format!("cannot read folder: {err}"))
+                }
+                OutputFormat::Text => {
+                    eprintln!("flash build: cannot read folder: {err}");
+                    2
+                }
+            });
         }
     };
     if author.error_count() > 0 {
-        for finding in &author.findings {
-            println!("{finding}");
-        }
-        println!("{}", author.summary_line());
-        return Err(1);
+        return Err(match format {
+            OutputFormat::Json => emit_json_report(&author.findings, None),
+            OutputFormat::Text => {
+                for finding in &author.findings {
+                    println!("{finding}");
+                }
+                println!("{}", author.summary_line());
+                1
+            }
+        });
     }
     Ok(())
 }
 
-fn read_source_manifest(folder: &Path) -> Result<(serde_json::Value, String), i32> {
+fn read_source_manifest(
+    folder: &Path,
+    format: OutputFormat,
+) -> Result<(serde_json::Value, String), i32> {
     let manifest_path = folder.join("plugin.json");
     let Ok(manifest_text) = fs::read_to_string(&manifest_path) else {
-        eprintln!("flash build: missing plugin.json");
-        return Err(1);
+        return Err(emit_build_error(
+            format,
+            "manifest/missing",
+            "missing plugin.json",
+        ));
     };
     let Ok(manifest_json) = serde_json::from_str::<serde_json::Value>(&manifest_text) else {
-        eprintln!("flash build: invalid plugin.json");
-        return Err(1);
+        return Err(emit_build_error(
+            format,
+            "manifest/json",
+            "invalid plugin.json",
+        ));
     };
     let Some(main_rel) = manifest_json
         .get("main")
         .and_then(serde_json::Value::as_str)
         .map(ToOwned::to_owned)
     else {
-        eprintln!("flash build: plugin.json must specify `main` for source builds");
-        return Err(1);
+        return Err(emit_build_error(
+            format,
+            "manifest/main",
+            "plugin.json must specify `main` for source builds",
+        ));
     };
     Ok((manifest_json, main_rel))
 }
 
-fn verify_with_flash_box(stage: &Path, wasm_out: &Path) -> Result<(), i32> {
+/// Verifies a compiled `plugin.wasm` component with the `flash-box` helper when available.
+pub(crate) fn verify_wasm_with_flash_box(stage: &Path, wasm_out: &Path) -> Result<(), Finding> {
     let Some(helper) = find_box_helper() else {
         eprintln!(
             "flash build: warning: flash-box helper not found; skipped Wasmtime compile check"
@@ -191,8 +316,13 @@ fn verify_with_flash_box(stage: &Path, wasm_out: &Path) -> Result<(), i32> {
         return Ok(());
     };
     let wasm_bytes = fs::read(wasm_out).map_err(|err| {
-        eprintln!("flash build: failed to read plugin.wasm: {err}");
-        1
+        Finding::error(
+            "build/wasm-read",
+            "plugin.wasm",
+            0,
+            0,
+            format!("failed to read plugin.wasm: {err}"),
+        )
     })?;
     let run = run_compile_once(
         &helper,
@@ -202,8 +332,13 @@ fn verify_with_flash_box(stage: &Path, wasm_out: &Path) -> Result<(), i32> {
         flash_plugin_protocol::limits::BOX_CWASM_BYTES,
     )
     .map_err(|err| {
-        eprintln!("flash build: failed to run flash-box compile: {err}");
-        1
+        Finding::error(
+            "build/failed",
+            "plugin.wasm",
+            0,
+            0,
+            format!("failed to run flash-box compile: {err}"),
+        )
     })?;
     if run.is_timed_out || run.exit_code != Some(0) {
         let msg = run.stderr.trim();
@@ -212,11 +347,13 @@ fn verify_with_flash_box(stage: &Path, wasm_out: &Path) -> Result<(), i32> {
         } else {
             "build/failed"
         };
-        println!(
-            "{}",
-            Finding::error(rule, "", 0, 0, format!("flash-box compile failed: {msg}"))
-        );
-        return Err(1);
+        return Err(Finding::error(
+            rule,
+            "plugin.wasm",
+            0,
+            0,
+            format!("flash-box compile failed: {msg}"),
+        ));
     }
     Ok(())
 }
@@ -225,18 +362,21 @@ fn invoke_jco(
     folder: &Path,
     node: std::path::PathBuf,
     jco: std::path::PathBuf,
-    entry_path: &Path,
-    wit_path: &Path,
+    staged: &StagedInputs,
     wasm_out: &Path,
+    format: OutputFormat,
 ) -> Result<(), i32> {
     let mut args: Vec<OsString> = vec![jco.into_os_string()];
     for flag in JCO_FLAGS {
         args.push(OsString::from(flag));
     }
     args.extend([
-        entry_path.as_os_str().to_os_string(),
+        OsString::from("--bundle"),
+        OsString::from("--bundle-config"),
+        staged.bundle_config.as_os_str().to_os_string(),
+        staged.entry.as_os_str().to_os_string(),
         OsString::from("--wit"),
-        wit_path.as_os_str().to_os_string(),
+        staged.wit.as_os_str().to_os_string(),
         OsString::from("--world-name"),
         OsString::from("plugin"),
         OsString::from("-o"),
@@ -255,22 +395,19 @@ fn invoke_jco(
     ) {
         Ok(res) => res,
         Err(err) => {
-            eprintln!("flash build: failed to run jco: {err}");
-            return Err(1);
+            return Err(emit_build_error(
+                format,
+                "build/failed",
+                format!("failed to run jco: {err}"),
+            ));
         }
     };
     if run.is_timed_out || run.exit_code != Some(0) {
-        println!(
-            "{}",
-            Finding::error(
-                "build/failed",
-                "",
-                0,
-                0,
-                format!("jco componentize failed: {}", run.output.trim()),
-            )
-        );
-        return Err(1);
+        return Err(emit_build_error(
+            format,
+            "build/failed",
+            format!("jco componentize failed: {}", run.output.trim()),
+        ));
     }
     Ok(())
 }
@@ -292,6 +429,7 @@ fn write_box_package_manifest(
     src_dir: &Path,
     out_dir: &Path,
     src_manifest: &serde_json::Value,
+    store_strict: bool,
 ) -> std::io::Result<()> {
     let mut pkg = src_manifest.clone();
     if let Some(obj) = pkg.as_object_mut() {
@@ -301,16 +439,19 @@ fn write_box_package_manifest(
         if let Some(icon) = obj.get("icon").and_then(serde_json::Value::as_str) {
             copy_optional_asset(src_dir, out_dir, icon)?;
         }
-        if let Some(menu_icon) = obj
-            .get("menuBar")
-            .and_then(serde_json::Value::as_object)
-            .and_then(|mb| mb.get("icon"))
-            .and_then(serde_json::Value::as_str)
+        if !store_strict
+            && let Some(menu_icon) = obj
+                .get("menuBar")
+                .and_then(serde_json::Value::as_object)
+                .and_then(|mb| mb.get("icon"))
+                .and_then(serde_json::Value::as_str)
         {
             copy_optional_asset(src_dir, out_dir, menu_icon)?;
         }
     }
-    copy_optional_asset(src_dir, out_dir, "help.md")?;
+    if !store_strict {
+        copy_optional_asset(src_dir, out_dir, "help.md")?;
+    }
     let text = serde_json::to_string_pretty(&pkg).map_err(std::io::Error::other)?;
     fs::write(out_dir.join("plugin.json"), format!("{text}\n"))
 }
@@ -341,7 +482,7 @@ mod tests {
             "icon": "icon.png",
             "menuBar": { "icon": "assets/tray.png" }
         });
-        write_box_package_manifest(&src, &out, &manifest).unwrap();
+        write_box_package_manifest(&src, &out, &manifest, false).unwrap();
 
         assert_eq!(fs::read(out.join("icon.png")).unwrap(), b"icon-bytes");
         assert_eq!(

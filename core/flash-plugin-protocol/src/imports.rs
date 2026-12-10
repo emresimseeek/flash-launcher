@@ -48,6 +48,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Served,
     },
     BoxImport {
+        interface: "wasi:clocks/monotonic-clock@0.2.12",
+        handling: ImportHandling::Served,
+    },
+    BoxImport {
         interface: "wasi:clocks/wall-clock@0.2.0",
         handling: ImportHandling::Served,
     },
@@ -61,6 +65,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:clocks/wall-clock@0.2.6",
+        handling: ImportHandling::Served,
+    },
+    BoxImport {
+        interface: "wasi:clocks/wall-clock@0.2.12",
         handling: ImportHandling::Served,
     },
     // Randomness (served by the helper using the OS CSPRNG).
@@ -81,6 +89,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Served,
     },
     BoxImport {
+        interface: "wasi:random/random@0.2.12",
+        handling: ImportHandling::Served,
+    },
+    BoxImport {
         interface: "wasi:random/insecure@0.2.0",
         handling: ImportHandling::Served,
     },
@@ -97,6 +109,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Served,
     },
     BoxImport {
+        interface: "wasi:random/insecure@0.2.12",
+        handling: ImportHandling::Served,
+    },
+    BoxImport {
         interface: "wasi:random/insecure-seed@0.2.0",
         handling: ImportHandling::Served,
     },
@@ -110,6 +126,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:random/insecure-seed@0.2.6",
+        handling: ImportHandling::Served,
+    },
+    BoxImport {
+        interface: "wasi:random/insecure-seed@0.2.12",
         handling: ImportHandling::Served,
     },
     // Unserved WASI interfaces present in the QuickJS runtime; every call traps.
@@ -130,6 +150,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:io/error@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:io/poll@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -143,6 +167,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:io/poll@0.2.6",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
+        interface: "wasi:io/poll@0.2.12",
         handling: ImportHandling::Trap,
     },
     BoxImport {
@@ -162,6 +190,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:io/streams@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:cli/environment@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -175,6 +207,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:cli/environment@0.2.6",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
+        interface: "wasi:cli/environment@0.2.12",
         handling: ImportHandling::Trap,
     },
     BoxImport {
@@ -194,6 +230,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:cli/exit@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:cli/stdin@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -207,6 +247,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:cli/stdin@0.2.6",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
+        interface: "wasi:cli/stdin@0.2.12",
         handling: ImportHandling::Trap,
     },
     BoxImport {
@@ -226,6 +270,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:cli/stdout@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:cli/stderr@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -239,6 +287,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:cli/stderr@0.2.6",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
+        interface: "wasi:cli/stderr@0.2.12",
         handling: ImportHandling::Trap,
     },
     BoxImport {
@@ -258,6 +310,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:cli/terminal-input@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:cli/terminal-output@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -271,6 +327,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:cli/terminal-output@0.2.6",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
+        interface: "wasi:cli/terminal-output@0.2.12",
         handling: ImportHandling::Trap,
     },
     BoxImport {
@@ -290,6 +350,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:cli/terminal-stdin@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:cli/terminal-stdout@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -303,6 +367,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:cli/terminal-stdout@0.2.6",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
+        interface: "wasi:cli/terminal-stdout@0.2.12",
         handling: ImportHandling::Trap,
     },
     BoxImport {
@@ -322,6 +390,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:cli/terminal-stderr@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:filesystem/types@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -338,6 +410,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
         handling: ImportHandling::Trap,
     },
     BoxImport {
+        interface: "wasi:filesystem/types@0.2.12",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
         interface: "wasi:filesystem/preopens@0.2.0",
         handling: ImportHandling::Trap,
     },
@@ -351,6 +427,10 @@ pub const BOX_IMPORTS: &[BoxImport] = &[
     },
     BoxImport {
         interface: "wasi:filesystem/preopens@0.2.6",
+        handling: ImportHandling::Trap,
+    },
+    BoxImport {
+        interface: "wasi:filesystem/preopens@0.2.12",
         handling: ImportHandling::Trap,
     },
 ];
@@ -379,7 +459,15 @@ mod tests {
             Some(ImportHandling::Served)
         );
         assert_eq!(
+            lookup_box_import("wasi:clocks/monotonic-clock@0.2.12"),
+            Some(ImportHandling::Served)
+        );
+        assert_eq!(
             lookup_box_import("wasi:filesystem/types@0.2.0"),
+            Some(ImportHandling::Trap)
+        );
+        assert_eq!(
+            lookup_box_import("wasi:cli/environment@0.2.12"),
             Some(ImportHandling::Trap)
         );
         assert_eq!(lookup_box_import("jco:node/fs@0.1.0"), None);
