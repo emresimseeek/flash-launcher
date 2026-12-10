@@ -1,6 +1,6 @@
-# The shared Rust checks on Linux for every pull request and every push to main. The platform
-# apps and the real-app suites need macOS and Windows and run through `just check` on those
-# machines; this job covers what any contributor's change must keep green everywhere.
+# The shared Rust checks on macOS for every pull request and every push to main. The platform
+# apps and the real-app suites run through `just check` on macOS and Windows; this job covers
+# the full shared Rust core on a supported Flash platform.
 name: ci
 
 on:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   rust:
-    runs-on: ubuntu-latest
+    runs-on: macos-26
     timeout-minutes: 60
     defaults:
       run:
