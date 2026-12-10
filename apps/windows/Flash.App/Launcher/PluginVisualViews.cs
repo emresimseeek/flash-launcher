@@ -15,9 +15,6 @@ using XamlPath = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace Flash.App.Launcher;
 
-/// <summary>The theme a visual primitive paints in: code colours follow it, high contrast uses theme brushes.</summary>
-internal readonly record struct VisualTheme(bool Dark, bool HighContrast);
-
 /// <summary>
 /// The styles and colours the visual primitives share. Semantic parts take the tone styles of the metric
 /// cards, whose theme brushes follow a theme or contrast switch; the ramps, spectra and a contrast preview's
@@ -521,13 +518,13 @@ internal sealed class ContrastView
 }
 
 /// <summary>
-/// A strip of label and value tiles, scrolled sideways when it is wider than the card. Each tile is its own
-/// well, so its text keeps the well's styles on a selected card too.
+/// A strip of label, icon and value tiles, scrolled sideways when it is wider than the card. Each tile is its
+/// own well, so its text and icon keep the well's paint on a selected card too.
 /// </summary>
 internal sealed class StripView
 {
     private readonly StackPanel _panel = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-    private readonly List<(Border Tile, TextBlock Label, TextBlock Value)> _tiles = [];
+    private readonly List<(Border Tile, TextBlock Label, TextBlock Value, RowIconView Icon)> _tiles = [];
 
     public StripView()
     {
@@ -544,15 +541,17 @@ internal sealed class StripView
 
     public FrameworkElement Root { get; }
 
-    public void Bind(IReadOnlyList<PluginStripItem> items)
+    public void Bind(IReadOnlyList<PluginStripItem> items, VisualTheme theme)
     {
         while (_tiles.Count < items.Count)
         {
             var label = VisualPaint.Text(VisualPaint.Subtitle);
             var value = VisualPaint.Text(VisualPaint.Title);
+            var icon = new RowIconView(FlashTokens.Font.Size.Heading1);
             label.HorizontalAlignment = value.HorizontalAlignment = HorizontalAlignment.Center;
             var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
             stack.Children.Add(label);
+            stack.Children.Add(icon.Root);
             stack.Children.Add(value);
             var tile = new Border
             {
@@ -562,14 +561,15 @@ internal sealed class StripView
                 Child = stack,
             };
             _panel.Children.Add(tile);
-            _tiles.Add((tile, label, value));
+            _tiles.Add((tile, label, value, icon));
         }
         for (var i = 0; i < _tiles.Count; i++)
         {
-            var (tile, label, value) = _tiles[i];
+            var (tile, label, value, icon) = _tiles[i];
             tile.Visibility = i < items.Count ? Visibility.Visible : Visibility.Collapsed;
             label.Text = i < items.Count ? items[i].Label : "";
             value.Text = i < items.Count ? items[i].Value : "";
+            icon.Bind(i < items.Count ? VisualIcons.ForStrip(items[i], theme) : null, selected: false);
             AutomationProperties.SetName(tile, i < items.Count ? $"{items[i].Label}, {items[i].Value}" : "");
         }
     }

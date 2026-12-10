@@ -95,8 +95,8 @@ extension Core {
         var name = name
         var url = urlTemplate
         var id: Int64 = 0
-        try name.withUTF8 { (nameBytes) throws(FlashError) in
-            try url.withUTF8 { (urlBytes) throws(FlashError) in
+        try name.withTypedUTF8 { (nameBytes) throws(FlashError) in
+            try url.withTypedUTF8 { (urlBytes) throws(FlashError) in
                 try check {
                     flash_quicklink_add(
                         handle, nameBytes.baseAddress, nameBytes.count, urlBytes.baseAddress, urlBytes.count, &id, $0)
@@ -138,8 +138,8 @@ extension Core {
     public func updateQuicklink(id: Int64, name: String, urlTemplate: String) throws(FlashError) {
         var name = name
         var url = urlTemplate
-        try name.withUTF8 { (nameBytes) throws(FlashError) in
-            try url.withUTF8 { (urlBytes) throws(FlashError) in
+        try name.withTypedUTF8 { (nameBytes) throws(FlashError) in
+            try url.withTypedUTF8 { (urlBytes) throws(FlashError) in
                 try check {
                     flash_quicklink_update(
                         handle, id, nameBytes.baseAddress, nameBytes.count, urlBytes.baseAddress, urlBytes.count, $0)
@@ -194,7 +194,7 @@ extension Core {
         var link = link
         var rawKind: UInt32 = 0
         var rawTarget = FlashStr(ptr: nil, len: 0)
-        try link.withUTF8 { (bytes) throws(FlashError) in
+        try link.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_link_target(handle, bytes.baseAddress, bytes.count, &rawKind, &rawTarget, $0) }
         }
         let target = string(rawTarget)

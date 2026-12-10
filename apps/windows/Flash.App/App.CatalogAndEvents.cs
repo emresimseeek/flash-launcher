@@ -612,6 +612,7 @@ public partial class App
 
     void IOwnerEvents.OnTaskbarCreated()
     {
+        RestoreTrayPlayer();
         if (_tray is null)
         {
             return;

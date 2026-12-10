@@ -69,7 +69,7 @@ extension Core {
     public func runProgram(_ itemKey: String) throws(FlashError) -> UInt64 {
         var key = itemKey
         var runID: UInt64 = 0
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { err in
                 flash_program_run(handle, bytes.baseAddress, bytes.count, &runID, err)
             }
@@ -80,7 +80,7 @@ extension Core {
     /// Stops a live core-managed program run for `itemKey`, if one is running.
     public func cancelProgram(_ itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { err in
                 flash_program_cancel(handle, bytes.baseAddress, bytes.count, err)
             }
@@ -101,7 +101,7 @@ extension Core {
     public func terminalOpenAction(folder: String) throws(FlashError) -> FlashAction {
         var folder = folder
         var action = CFlash.FlashAction(kind: 0, arg: FlashStr(ptr: nil, len: 0))
-        try folder.withUTF8 { (bytes) throws(FlashError) in
+        try folder.withTypedUTF8 { (bytes) throws(FlashError) in
             let str = FlashStr(ptr: bytes.baseAddress, len: bytes.count)
             try check { err in flash_terminal_open_action(handle, str, &action, err) }
         }
@@ -111,7 +111,7 @@ extension Core {
     /// Test hook: replaces the Apple Shortcuts runner with an in-memory canned list.
     /// Must be called before the first refresh.
     public func testSetAppleShortcutsFake(_ list: Data) throws(FlashError) {
-        try list.withUnsafeBytes { (raw) throws(FlashError) in
+        try list.withTypedUnsafeBytes { (raw) throws(FlashError) in
             let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self)
             try check { err in
                 flash_test_set_apple_shortcuts_fake(handle, ptr, raw.count, err)
@@ -121,7 +121,7 @@ extension Core {
 
     /// Test hook: replaces the shell runner with an in-memory canned output and exit code.
     public func testSetShellFake(_ output: Data, exitCode: Int32 = 0) throws(FlashError) {
-        try output.withUnsafeBytes { (raw) throws(FlashError) in
+        try output.withTypedUnsafeBytes { (raw) throws(FlashError) in
             let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self)
             try check { err in
                 flash_test_set_shell_fake(handle, ptr, raw.count, exitCode, err)
@@ -131,7 +131,7 @@ extension Core {
 
     /// Test hook: replaces the Homebrew runner with an in-memory JSON payload.
     public func testSetPackagesFake(_ payload: Data) throws(FlashError) {
-        try payload.withUnsafeBytes { (raw) throws(FlashError) in
+        try payload.withTypedUnsafeBytes { (raw) throws(FlashError) in
             let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self)
             try check { err in
                 flash_test_set_packages_fake(handle, ptr, raw.count, err)
@@ -141,7 +141,7 @@ extension Core {
 
     /// Test hook: replaces the capture plugin's runner with an in-memory canned PNG payload.
     public func testSetCaptureFake(_ png: Data) throws(FlashError) {
-        try png.withUnsafeBytes { (raw) throws(FlashError) in
+        try png.withTypedUnsafeBytes { (raw) throws(FlashError) in
             let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self)
             try check { err in
                 flash_test_set_capture_fake(handle, ptr, raw.count, err)

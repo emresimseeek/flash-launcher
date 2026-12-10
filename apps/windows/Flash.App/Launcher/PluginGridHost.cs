@@ -510,7 +510,7 @@ internal sealed class PluginGridHost
         {
             var row = geometry.RowAt(line.FirstRow);
             var metric = _model.Metrics.GetValueOrDefault(row);
-            view.ShowHero(new HeroBinding(_model.Cells[row], metric, _heroSymbol, RowIcons.ForHero(_model.RichUi, row, metric), row == _model.Selection), _onPick);
+            view.ShowHero(new HeroBinding(_model.Cells[row], metric, _heroSymbol, VisualIcons.ForDashboardHero(_model.RichUi, row, metric, Theme), row == _model.Selection), _onPick);
             return;
         }
         var dashboard = _model.Info.Kind == BlockLayoutKind.Dashboard;

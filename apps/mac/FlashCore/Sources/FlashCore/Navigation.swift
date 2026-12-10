@@ -91,10 +91,10 @@ extension Core {
     /// Passing an empty array clears the list.
     public func setMenuItems(iconKey: String, _ records: [MenuItemRecord]) throws(FlashError) {
         if records.isEmpty {
-            try iconKey.withCString { cstr throws(FlashError) in
-                let len = iconKey.utf8.count
-                let ptr = len == 0 ? nil : UnsafeRawPointer(cstr).assumingMemoryBound(to: UInt8.self)
-                try check { flash_menu_items_set(handle, ptr, len, nil, 0, 0, $0) }
+            var keyCopy = iconKey
+            try keyCopy.withTypedUTF8 { bytes throws(FlashError) in
+                let ptr = bytes.isEmpty ? nil : bytes.baseAddress
+                try check { flash_menu_items_set(handle, ptr, bytes.count, nil, 0, 0, $0) }
             }
             return
         }

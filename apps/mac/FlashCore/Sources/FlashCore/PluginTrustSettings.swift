@@ -135,7 +135,7 @@ extension Core {
     public func reviewPlugin(folderPath: String) throws(FlashError) -> [PluginReviewItem] {
         var path = folderPath
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try path.withUTF8 { (bytes) throws(FlashError) in
+        try path.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_review(handle, bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(
@@ -186,7 +186,7 @@ extension Core {
     public func gitFetchPlugin(url: String) throws(FlashError) -> String {
         var url = url
         var folder = FlashStr(ptr: nil, len: 0)
-        try url.withUTF8 { (bytes) throws(FlashError) in
+        try url.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_git_fetch(handle, bytes.baseAddress, bytes.count, &folder, $0) }
         }
         defer { flash_string_free(folder) }
@@ -197,7 +197,7 @@ extension Core {
     public func pluginSettings(_ id: String) throws(FlashError) -> [PluginSetting] {
         var id = id
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_settings(handle, bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(
@@ -238,9 +238,9 @@ extension Core {
         var id = id
         var key = key
         var value = value
-        try id.withUTF8 { (idBytes) throws(FlashError) in
-            try key.withUTF8 { (keyBytes) throws(FlashError) in
-                try value.withUTF8 { (valBytes) throws(FlashError) in
+        try id.withTypedUTF8 { (idBytes) throws(FlashError) in
+            try key.withTypedUTF8 { (keyBytes) throws(FlashError) in
+                try value.withTypedUTF8 { (valBytes) throws(FlashError) in
                     try check {
                         flash_plugin_setting_set(
                             handle,
@@ -259,9 +259,9 @@ extension Core {
         var id = id
         var key = key
         var value = value
-        try id.withUTF8 { (idBytes) throws(FlashError) in
-            try key.withUTF8 { (keyBytes) throws(FlashError) in
-                try value.withUTF8 { (valBytes) throws(FlashError) in
+        try id.withTypedUTF8 { (idBytes) throws(FlashError) in
+            try key.withTypedUTF8 { (keyBytes) throws(FlashError) in
+                try value.withTypedUTF8 { (valBytes) throws(FlashError) in
                     try check {
                         flash_plugin_secret_provide(
                             handle,
@@ -279,7 +279,7 @@ extension Core {
     public func pluginEntries(_ id: String) throws(FlashError) -> [PluginEntry] {
         var id = id
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_entries(handle, bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(

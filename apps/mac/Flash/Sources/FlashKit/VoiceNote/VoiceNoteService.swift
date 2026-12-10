@@ -336,7 +336,7 @@ public final class LiveVoiceNoteDriver: VoiceNoteDriver {
     /// Runs outside `@MainActor` so `AVCaptureDevice.requestAccess` callbacks on arbitrary queues
     /// never trip Swift 6's `@MainActor` runtime isolation check.
     internal nonisolated static func requestMicrophoneAccess(
-        using requester: (@escaping (Bool) -> Void) -> Void = {
+        using requester: (@escaping @Sendable (Bool) -> Void) -> Void = {
             AVCaptureDevice.requestAccess(for: .audio, completionHandler: $0)
         },
         completion: @escaping @Sendable (Bool) -> Void

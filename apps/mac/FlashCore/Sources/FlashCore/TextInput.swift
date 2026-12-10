@@ -29,7 +29,7 @@ extension Core {
         flags: TextInputFlags = []
     ) throws(FlashError) {
         var text = text
-        try text.withUTF8 { (bytes) throws(FlashError) in
+        try text.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_text_input_set(
                     handle,

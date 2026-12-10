@@ -409,11 +409,11 @@ extension Core {
         var filter = filter
         var cursor = cursor
         var queryNo: UInt64 = 0
-        try text.withUTF8 { (bytes) throws(FlashError) in
-            try plugin.withUTF8 { (id) throws(FlashError) in
-                try tag.withUTF8 { (tagBytes) throws(FlashError) in
-                    try filter.withUTF8 { (filterBytes) throws(FlashError) in
-                        try cursor.withUTF8 { (cursorBytes) throws(FlashError) in
+        try text.withTypedUTF8 { (bytes) throws(FlashError) in
+            try plugin.withTypedUTF8 { (id) throws(FlashError) in
+                try tag.withTypedUTF8 { (tagBytes) throws(FlashError) in
+                    try filter.withTypedUTF8 { (filterBytes) throws(FlashError) in
+                        try cursor.withTypedUTF8 { (cursorBytes) throws(FlashError) in
                             var request = FlashSearchRequest(
                                 struct_size: UInt32(MemoryLayout<FlashSearchRequest>.size),
                                 text: FlashStr(ptr: bytes.baseAddress, len: bytes.count),

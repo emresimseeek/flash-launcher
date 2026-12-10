@@ -101,10 +101,9 @@ extension Core {
             try check { flash_front_app_set(handle, nil, 0, $0) }
             return
         }
-        try id.withCString { cstr throws(FlashError) in
-            let len = id.utf8.count
-            let ptr = UnsafeRawPointer(cstr).assumingMemoryBound(to: UInt8.self)
-            try check { flash_front_app_set(handle, ptr, len, $0) }
+        var copy = id
+        try copy.withTypedUTF8 { bytes throws(FlashError) in
+            try check { flash_front_app_set(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
 

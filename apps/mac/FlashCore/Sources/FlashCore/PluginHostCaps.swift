@@ -165,7 +165,7 @@ private func withFlashStr<R>(
     _ body: (FlashStr) throws(FlashError) -> R
 ) throws(FlashError) -> R {
     var copy = value
-    return try copy.withUTF8 { bytes throws(FlashError) in
+    return try copy.withTypedUTF8 { bytes throws(FlashError) in
         try body(FlashStr(ptr: bytes.baseAddress, len: bytes.count))
     }
 }

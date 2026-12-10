@@ -516,8 +516,8 @@ public final class Core: @unchecked Sendable {
             | (fallbacks ? UInt64(FLASH_CONFIG_FLAG_FALLBACKS) : 0)
             | (seedWebSearches ? UInt64(FLASH_CONFIG_FLAG_SEED_WEB_SEARCHES) : 0)
         do {
-            try path.withUTF8 { (dir) throws(FlashError) in
-                try helperPath.withUTF8 { (helper) throws(FlashError) in
+            try path.withTypedUTF8 { (dir) throws(FlashError) in
+                try helperPath.withTypedUTF8 { (helper) throws(FlashError) in
                     var config = FlashConfig()
                     config.struct_size = UInt32(MemoryLayout<FlashConfig>.size)
                     config.data_dir = FlashStr(ptr: dir.baseAddress, len: dir.count)

@@ -29,7 +29,7 @@ extension Core {
     public func parseLink(_ url: String) throws(FlashError) -> FlashLink {
         var rawURL = url
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try rawURL.withUTF8 { (bytes) throws(FlashError) in
+        try rawURL.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_link_parse(handle, bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(
@@ -62,8 +62,8 @@ extension Core {
         var key = itemKey
         var arg = text
         var block: UnsafeMutablePointer<FlashResultHeader>?
-        try key.withUTF8 { (keyBytes) throws(FlashError) in
-            try arg.withUTF8 { (textBytes) throws(FlashError) in
+        try key.withTypedUTF8 { (keyBytes) throws(FlashError) in
+            try arg.withTypedUTF8 { (textBytes) throws(FlashError) in
                 try check {
                     flash_link_item_block(
                         handle, keyBytes.baseAddress, keyBytes.count,
@@ -81,7 +81,7 @@ extension Core {
     public func link(for itemKey: String) throws(FlashError) -> String {
         var key = itemKey
         var out = FlashStr(ptr: nil, len: 0)
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_link_for(handle, bytes.baseAddress, bytes.count, &out, $0) }
         }
         defer { flash_string_free(out) }

@@ -44,6 +44,9 @@
     <Style x:Key="PluginRowIconSelectedStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
         <Setter Property="Foreground" Value="{ThemeResource FlashTextOnSelectionSecondaryBrush}" />
     </Style>
+    <Style x:Key="PluginRowIconPrimaryStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
     <Style x:Key="PluginRowIconNeutralStyle" TargetType="FontIcon" BasedOn="{StaticResource PluginRowIconStyle}">
         <Setter Property="Foreground" Value="{ThemeResource FlashBadgeNeutralFgBrush}" />
     </Style>
@@ -188,5 +191,63 @@
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="TextLineBounds" Value="Tight" />
+    </Style>
+    <!-- A plugin list row's badge chips where other rows show their kind: each tone fills its chip and paints
+         its label with the row badges' tone tokens, as styles so a theme or contrast switch repaints them. -->
+    <Style x:Key="PluginBadgeChipStyle" TargetType="Border">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- The chips' panel sits in an Auto column, so a label is measured at any width it asks for: the cap
+         is what lets it trim, and keeps four chips beside the title. -->
+    <Style x:Key="PluginBadgeChipTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeKeycap}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="MaxWidth" Value="{StaticResource FlashSettingsThemeChipWidth}" />
+        <Setter Property="MaxLines" Value="1" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="PluginBadgeChipNeutralStyle" TargetType="Border" BasedOn="{StaticResource PluginBadgeChipStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeNeutralBgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipTextNeutralStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginBadgeChipTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeNeutralFgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipAccentStyle" TargetType="Border" BasedOn="{StaticResource PluginBadgeChipStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeAccentBgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipTextAccentStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginBadgeChipTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeAccentFgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipSuccessStyle" TargetType="Border" BasedOn="{StaticResource PluginBadgeChipStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeSuccessBgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipTextSuccessStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginBadgeChipTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeSuccessFgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipWarningStyle" TargetType="Border" BasedOn="{StaticResource PluginBadgeChipStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeWarningBgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipTextWarningStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginBadgeChipTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeWarningFgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipDangerStyle" TargetType="Border" BasedOn="{StaticResource PluginBadgeChipStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeDangerBgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipTextDangerStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginBadgeChipTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeDangerFgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipPurpleStyle" TargetType="Border" BasedOn="{StaticResource PluginBadgeChipStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgePurpleBgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipTextPurpleStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginBadgeChipTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgePurpleFgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipOrangeStyle" TargetType="Border" BasedOn="{StaticResource PluginBadgeChipStyle}">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeOrangeBgBrush}" />
+    </Style>
+    <Style x:Key="PluginBadgeChipTextOrangeStyle" TargetType="TextBlock" BasedOn="{StaticResource PluginBadgeChipTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeOrangeFgBrush}" />
     </Style>
 </ResourceDictionary>

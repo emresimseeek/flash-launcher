@@ -23,6 +23,7 @@ internal sealed class PluginRichUiHost
     private readonly ComboBox _filterBox;
     private readonly Button _loadMoreButton;
     private readonly Grid _emptyView;
+    private readonly RowIconView _emptyIcon = new(FlashTokens.RichUi.EmptyIconSize);
     private readonly TextBlock _emptyTitle;
     private readonly TextBlock _emptyDescription;
     private readonly Border _toastBanner;
@@ -117,6 +118,7 @@ internal sealed class PluginRichUiHost
             VerticalAlignment = VerticalAlignment.Center,
             Padding = new Thickness(FlashTokens.Space.M),
         };
+        emptyStack.Children.Add(_emptyIcon.Root);
         emptyStack.Children.Add(_emptyTitle);
         emptyStack.Children.Add(_emptyDescription);
         _emptyView = new Grid
@@ -295,6 +297,7 @@ internal sealed class PluginRichUiHost
             _emptyView.Visibility = Visibility.Collapsed;
             return;
         }
+        _emptyIcon.Bind(RowIcons.ForEmptyState(empty), selected: false);
         _emptyTitle.Text = empty.Title;
         _emptyDescription.Text = empty.Description;
         _emptyDescription.Visibility = empty.Description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

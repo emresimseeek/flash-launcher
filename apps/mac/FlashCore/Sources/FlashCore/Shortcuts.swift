@@ -29,7 +29,7 @@ extension Core {
     /// Removes an alias (compared folded); an unknown one throws `.notFound`.
     public func removeAlias(_ alias: String) throws(FlashError) {
         var alias = alias
-        try alias.withUTF8 { (bytes) throws(FlashError) in
+        try alias.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_alias_remove(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -58,7 +58,7 @@ extension Core {
     /// Removes the hotkey of `itemKey`; none throws `.notFound`.
     public func removeHotkey(for itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_hotkey_remove(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -84,7 +84,7 @@ extension Core {
     public func hotkeyFired(_ combo: String) throws(FlashError) -> FlashAction {
         var combo = combo
         var action = CFlash.FlashAction(kind: 0, arg: FlashStr(ptr: nil, len: 0))
-        try combo.withUTF8 { (bytes) throws(FlashError) in
+        try combo.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_hotkey_fired(handle, bytes.baseAddress, bytes.count, &action, $0) }
         }
         return try FlashAction(taking: action)
@@ -108,8 +108,8 @@ extension Core {
     ) throws(FlashError) {
         var first = first
         var second = second
-        try first.withUTF8 { (a) throws(FlashError) in
-            try second.withUTF8 { (b) throws(FlashError) in
+        try first.withTypedUTF8 { (a) throws(FlashError) in
+            try second.withTypedUTF8 { (b) throws(FlashError) in
                 try check { call(a.baseAddress, a.count, b.baseAddress, b.count, $0) }
             }
         }

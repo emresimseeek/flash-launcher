@@ -4,7 +4,7 @@ extension Core {
     /// Removes the calculator history entry named by `itemKey` (`calc_history:history:<hex>`).
     public func deleteCalcHistoryEntry(itemKey: String) throws(FlashError) {
         var key = itemKey
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_calc_history_delete(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }

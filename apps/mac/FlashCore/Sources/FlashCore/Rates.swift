@@ -52,7 +52,7 @@ extension Core {
         var osStatus: Int32 = 0
         if let key, !key.isEmpty {
             var copy = key
-            try copy.withUTF8 { (bytes) throws(FlashError) in
+            try copy.withTypedUTF8 { (bytes) throws(FlashError) in
                 try check {
                     flash_rates_key_set(handle, bytes.baseAddress, bytes.count, &osStatus, $0)
                 }
@@ -65,7 +65,7 @@ extension Core {
     /// Test hook: seeds ECB XML bytes stamped as the latest expected publication for the core clock.
     /// Blocking; never call on the main thread.
     public func seedRatesForTesting(_ ecbXml: Data) throws(FlashError) {
-        try ecbXml.withUnsafeBytes { (buf) throws(FlashError) in
+        try ecbXml.withTypedUnsafeBytes { (buf) throws(FlashError) in
             let ptr = buf.bindMemory(to: UInt8.self).baseAddress
             try check { flash_test_rates_seed(handle, ptr, buf.count, $0) }
         }

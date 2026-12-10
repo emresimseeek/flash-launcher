@@ -15,7 +15,7 @@ public enum Log {
     /// Starts the log in `directory`. The first successful call wins; later calls change nothing.
     public static func initialize(directory: URL, level: LogLevel) throws(FlashError) {
         var path = directory.path(percentEncoded: false)
-        try path.withUTF8 { (dir) throws(FlashError) in
+        try path.withTypedUTF8 { (dir) throws(FlashError) in
             try check { flash_log_init(dir.baseAddress, dir.count, level.rawValue, $0) }
         }
     }
@@ -23,7 +23,7 @@ public enum Log {
     /// Writes one line from the Mac app. Never pass clipboard, snippet or typed text.
     public static func write(_ level: LogLevel, _ message: String) throws(FlashError) {
         var message = message
-        try message.withUTF8 { (text) throws(FlashError) in
+        try message.withTypedUTF8 { (text) throws(FlashError) in
             try check {
                 flash_log(level.rawValue, FLASH_LOG_SOURCE_MAC_APP.rawValue, text.baseAddress, text.count, $0)
             }

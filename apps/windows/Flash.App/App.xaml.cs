@@ -719,6 +719,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
 
     void IQuitSteps.RemoveTrayIcon()
     {
+        StopTrayPlayer();
         _tray?.Stop();
         _trayIcon?.Dispose();
     }
@@ -735,6 +736,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         _scanWorker?.Dispose();
         _icons?.Dispose();
         _launcher?.Dispose();
+        StopMediaController();
         _mediaSessions?.Dispose();
     }
 

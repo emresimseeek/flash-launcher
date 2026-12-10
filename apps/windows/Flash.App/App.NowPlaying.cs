@@ -38,7 +38,17 @@ public partial class App
                 _window?.StatusChanged();
             }
         };
-        session.Changed += () => _nowPlaying?.ScopeChanged(session.Scope);
+        session.Changed += () =>
+        {
+            _nowPlaying?.ScopeChanged(session.Scope);
+            // An open scope moves the controller on with each read; a closed one stops it here.
+            if (_nowPlaying is { IsOpen: false } closed)
+            {
+                MediaRead(closed);
+            }
+        };
+        StartMediaController(queue, window, _nowPlaying);
+        StartNowPlayingTray(queue, _nowPlaying);
         var otherEmptyLine = window.ScopeEmptyLine;
         window.ScopeEmptyLine = () => session.Scope == SearchScope.NowPlaying && _nowPlaying is { } feed ? feed.EmptyLine : otherEmptyLine();
     }

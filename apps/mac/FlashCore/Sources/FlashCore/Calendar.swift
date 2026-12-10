@@ -354,8 +354,8 @@ extension Core {
     ) throws(FlashError) {
         var userCopy = user
         var passwordCopy = password
-        try userCopy.withUTF8 { (uBytes) throws(FlashError) in
-            try passwordCopy.withUTF8 { (pBytes) throws(FlashError) in
+        try userCopy.withTypedUTF8 { (uBytes) throws(FlashError) in
+            try passwordCopy.withTypedUTF8 { (pBytes) throws(FlashError) in
                 try check {
                     flash_calendar_account_add(
                         handle,
@@ -391,8 +391,8 @@ extension Core {
     public func calendarEventAction(itemKey: String, op: String) throws(FlashError) {
         var keyCopy = itemKey
         var opCopy = op
-        try keyCopy.withUTF8 { (kBytes) throws(FlashError) in
-            try opCopy.withUTF8 { (oBytes) throws(FlashError) in
+        try keyCopy.withTypedUTF8 { (kBytes) throws(FlashError) in
+            try opCopy.withTypedUTF8 { (oBytes) throws(FlashError) in
                 try check {
                     flash_calendar_event_action(
                         handle,
@@ -409,7 +409,7 @@ extension Core {
     /// Test hook: redirects calendar provider requests to an offline fixture folder (empty resets).
     public func testSetCalendarSource(_ folder: String) throws(FlashError) {
         var path = folder
-        try path.withUTF8 { (bytes) throws(FlashError) in
+        try path.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_test_set_calendar_source(handle, bytes.baseAddress, bytes.count, $0)
             }

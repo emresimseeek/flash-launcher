@@ -203,6 +203,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         Home = FilesHome,
         HomeName = Path.GetFileName(FilesHome()?.TrimEnd('\\')) is { Length: > 0 } name ? name : "Home folder",
         PluginSecrets = _core is not null ? _secrets.Plugins : null,
+        Media = MediaSettings,
     };
 
     // The folder picker of the Files page, owned by the settings window.

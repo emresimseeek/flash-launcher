@@ -1,8 +1,10 @@
 using Flash.Core;
 using Flash.Design;
+using Flash.Kit.NowPlaying;
 using Flash.Kit.Settings.Pages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace Flash.App.Settings.Pages;
 
@@ -15,14 +17,29 @@ internal sealed partial class PluginsPage : UserControl
 {
     private readonly PluginsPageModel _model;
     private readonly Func<Task<string?>> _pickFolder;
+    private readonly MediaPreferences? _media;
+    private ToggleButton? _traySwitch;
+    private ToggleButton? _lyricsSwitch;
 
-    public PluginsPage(PluginsPageModel model, Func<Task<string?>> pickFolder)
+    public PluginsPage(PluginsPageModel model, Func<Task<string?>> pickFolder, MediaPreferences? media = null)
     {
         _model = model;
         _pickFolder = pickFolder;
+        _media = media;
         InitializeComponent();
         _model.Changed += () => DispatcherQueue.TryEnqueue(Rebuild);
         _model.Reload();
+        if (media is not null)
+        {
+            // The flyout's Hide and the controller's lyrics key move these switches too; the page follows
+            // while it is shown and lets go when it leaves.
+            Loaded += (_, _) =>
+            {
+                media.Changed += ShowMediaSwitches;
+                ShowMediaSwitches();
+            };
+            Unloaded += (_, _) => media.Changed -= ShowMediaSwitches;
+        }
     }
 
     /// <summary>Selects a specific plugin when Settings opens at a plugin target.</summary>
@@ -75,6 +92,33 @@ internal sealed partial class PluginsPage : UserControl
 
         Body.Children.Add(SettingsUi.Heading("Create Plugin"));
         Body.Children.Add(BuildCreatePluginCard());
+
+        if (_media is { } media)
+        {
+            Body.Children.Add(SettingsUi.Heading("Media Controller"));
+            _traySwitch = SettingsUi.Switch(media.IsTrayEnabled, "Tray Player", on => media.IsTrayEnabled = on, "flash.plugins.mediaTray");
+            _lyricsSwitch = SettingsUi.Switch(media.ShowsLyrics, "Synced Lyrics", on => media.ShowsLyrics = on, "flash.plugins.mediaLyrics");
+            Body.Children.Add(SettingsUi.Card(
+                SettingsUi.Row("Tray Player", _traySwitch),
+                SettingsUi.Row("Synced Lyrics", _lyricsSwitch)));
+        }
+    }
+
+    // The switches act on a click only, so setting them here raises no change of their own.
+    private void ShowMediaSwitches()
+    {
+        if (_media is not { } media)
+        {
+            return;
+        }
+        if (_traySwitch is { } tray)
+        {
+            tray.IsChecked = media.IsTrayEnabled;
+        }
+        if (_lyricsSwitch is { } lyrics)
+        {
+            lyrics.IsChecked = media.ShowsLyrics;
+        }
     }
 
     private async void OnInstallFolderClicked()

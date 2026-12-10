@@ -106,7 +106,7 @@ extension Core {
     public func clip(id: String) throws(FlashError) -> Clip {
         var id = id
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_clip_get(handle, bytes.baseAddress, bytes.count, &block, $0) }
         }
         return try ListBlock.read(
@@ -135,7 +135,7 @@ extension Core {
     /// Removes one clip and its files; an unknown id throws `.notFound`.
     public func deleteClip(id: String) throws(FlashError) {
         var id = id
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_clip_delete(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -144,7 +144,7 @@ extension Core {
     /// `.invalidArgument`.
     public func setClipPinned(id: String, pinned: Bool) throws(FlashError) {
         var id = id
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_clip_set_pinned(handle, bytes.baseAddress, bytes.count, pinned ? 1 : 0, $0) }
         }
     }
@@ -179,8 +179,8 @@ extension Core {
     public func setClipTitle(id: String, title: String) throws(FlashError) {
         var id = id
         var title = title
-        try id.withUTF8 { (idBytes) throws(FlashError) in
-            try title.withUTF8 { (titleBytes) throws(FlashError) in
+        try id.withTypedUTF8 { (idBytes) throws(FlashError) in
+            try title.withTypedUTF8 { (titleBytes) throws(FlashError) in
                 try check {
                     flash_clip_set_title(
                         handle, idBytes.baseAddress, idBytes.count, titleBytes.baseAddress, titleBytes.count, $0)

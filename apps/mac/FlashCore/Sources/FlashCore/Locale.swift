@@ -17,8 +17,8 @@ extension Core {
     ) throws(FlashError) {
         var tz = timeZone ?? ""
         var ccy = currency ?? ""
-        try tz.withUTF8 { (tzBytes) throws(FlashError) in
-            try ccy.withUTF8 { (ccyBytes) throws(FlashError) in
+        try tz.withTypedUTF8 { (tzBytes) throws(FlashError) in
+            try ccy.withTypedUTF8 { (ccyBytes) throws(FlashError) in
                 var raw = CFlash.FlashLocale(
                     struct_size: UInt32(MemoryLayout<CFlash.FlashLocale>.size),
                     hour_cycle: hourCycle.rawValue,

@@ -20,6 +20,8 @@ internal sealed class FakeMediaSessions : IMediaSessions
 
     public bool HoldReads { get; set; }
 
+    public int ReadHResult { get; set; }
+
     private int _reads;
 
     public int Reads => Volatile.Read(ref _reads);
@@ -37,7 +39,7 @@ internal sealed class FakeMediaSessions : IMediaSessions
         Interlocked.Increment(ref _reads);
         if (!HoldReads)
         {
-            return Task.FromResult(new MediaRead([.. Sessions]));
+            return Task.FromResult(new MediaRead([.. Sessions], ReadHResult));
         }
         var held = new TaskCompletionSource<MediaRead>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending.Enqueue(held);
@@ -62,9 +64,43 @@ internal sealed class FakeMediaSessions : IMediaSessions
         return Task.FromResult(Outcome);
     }
 
+    public ConcurrentQueue<(MediaTarget Target, TimeSpan Position)> Seeks { get; } = new();
+
+    public byte[]? Art { get; set; }
+
+    public ConcurrentQueue<MediaTarget> ArtReads { get; } = new();
+
+    public Task<MediaSendOutcome> SeekAsync(MediaTarget target, TimeSpan position)
+    {
+        Seeks.Enqueue((target, position));
+        return Task.FromResult(Outcome);
+    }
+
+    public Task<byte[]?> ReadArtAsync(MediaTarget target)
+    {
+        ArtReads.Enqueue(target);
+        return Task.FromResult(Art);
+    }
+
     public void Watch(bool on) => Watched.Add(on);
 
     public void RaiseChanged() => Changed?.Invoke();
+
+    public event Action? TimelineChanged;
+
+    public List<MediaTimelineRead> Timelines { get; set; } = [];
+
+    private int _timelineReads;
+
+    public int TimelineReads => Volatile.Read(ref _timelineReads);
+
+    public Task<IReadOnlyList<MediaTimelineRead>> ReadTimelinesAsync()
+    {
+        Interlocked.Increment(ref _timelineReads);
+        return Task.FromResult<IReadOnlyList<MediaTimelineRead>>([.. Timelines]);
+    }
+
+    public void RaiseTimelineChanged() => TimelineChanged?.Invoke();
 }
 
 /// <summary>The UI thread for the feed: posted work waits here until a test pumps it.</summary>

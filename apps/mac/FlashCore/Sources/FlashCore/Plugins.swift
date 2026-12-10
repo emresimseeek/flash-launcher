@@ -167,7 +167,7 @@ extension Core {
     /// `.io`.
     public func installPlugin(folder: URL) throws(FlashError) {
         var path = folder.path(percentEncoded: false)
-        try path.withUTF8 { (bytes) throws(FlashError) in
+        try path.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_install(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -176,7 +176,7 @@ extension Core {
     /// Blocks while it hashes the folder, so never call it on the main thread.
     public func installBoxPlugin(folder: URL) throws(FlashError) {
         var path = folder.path(percentEncoded: false)
-        try path.withUTF8 { (bytes) throws(FlashError) in
+        try path.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_install_box(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -185,7 +185,7 @@ extension Core {
     /// Blocks while it hashes the folder, so never call it on the main thread.
     public func installScripts(folder: URL) throws(FlashError) {
         var path = folder.path(percentEncoded: false)
-        try path.withUTF8 { (bytes) throws(FlashError) in
+        try path.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_scripts_install(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -195,7 +195,7 @@ extension Core {
     /// not installed throws `.notFound`.
     public func removePlugin(_ id: String) throws(FlashError) {
         var id = id
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_remove(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -205,7 +205,7 @@ extension Core {
     /// `.notFound`.
     public func setPluginEnabled(_ id: String, _ isEnabled: Bool) throws(FlashError) {
         var id = id
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_set_enabled(handle, bytes.baseAddress, bytes.count, isEnabled ? 1 : 0, $0) }
         }
     }

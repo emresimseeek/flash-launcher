@@ -32,7 +32,7 @@ internal static class SettingsPages
             (_, model) => new FilesPage((FilesPageModel)model, pickFolder)));
         registry.Register(new("plugins", "Plugins", "AllApps",
             core => new PluginsPageModel(core, openUrl, copyTransient, services.PluginSecrets), new[] { "plugins" },
-            (_, model) => new PluginsPage((PluginsPageModel)model, pickFolder)));
+            (_, model) => new PluginsPage((PluginsPageModel)model, pickFolder, services.Media)));
         registry.Register(new("advanced", "Advanced", "Repair", core => new AdvancedPageModel(core, services), new[] { "core", "calculator" },
             (host, model) => new AdvancedPage(host, (AdvancedPageModel)model)));
         registry.Check(name => SymbolOf(name) is not null);

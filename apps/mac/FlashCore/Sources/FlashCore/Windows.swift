@@ -298,7 +298,7 @@ extension Core {
             reserved: 0
         )
         try nativeScreens.withUnsafeBufferPointer { (screensBuf) throws(FlashError) in
-            try command.withUTF8 { (cmdBuf) throws(FlashError) in
+            try command.withTypedUTF8 { (cmdBuf) throws(FlashError) in
                 var nativeReq = FlashWindowRequest(
                     struct_size: UInt32(MemoryLayout<FlashWindowRequest>.size),
                     screen_count: UInt32(screensBuf.count),
@@ -377,7 +377,7 @@ extension Core {
     public func addWindowCommand(_ spec: WindowCommandSpec) throws(FlashError) -> Int64 {
         var name = spec.name
         var outID: Int64 = 0
-        try name.withUTF8 { (nameBuf) throws(FlashError) in
+        try name.withTypedUTF8 { (nameBuf) throws(FlashError) in
             var native = FlashWindowCommandSpec(
                 struct_size: UInt32(MemoryLayout<FlashWindowCommandSpec>.size),
                 anchor: spec.anchor.rawValue,
@@ -395,7 +395,7 @@ extension Core {
     /// Updates an existing custom window command.
     public func updateWindowCommand(_ id: Int64, _ spec: WindowCommandSpec) throws(FlashError) {
         var name = spec.name
-        try name.withUTF8 { (nameBuf) throws(FlashError) in
+        try name.withTypedUTF8 { (nameBuf) throws(FlashError) in
             var native = FlashWindowCommandSpec(
                 struct_size: UInt32(MemoryLayout<FlashWindowCommandSpec>.size),
                 anchor: spec.anchor.rawValue,
@@ -431,7 +431,7 @@ extension Core {
             }
             try nativeScreens.withUnsafeBufferPointer { (screensBuf) throws(FlashError) in
                 try nativeWindows.withUnsafeBufferPointer { (windowsBuf) throws(FlashError) in
-                    try name.withUTF8 { (nameBuf) throws(FlashError) in
+                    try name.withTypedUTF8 { (nameBuf) throws(FlashError) in
                         var nativeDraft = FlashWindowLayoutDraft(
                             struct_size: UInt32(MemoryLayout<FlashWindowLayoutDraft>.size),
                             others: draft.others.rawValue,
@@ -455,7 +455,7 @@ extension Core {
     /// Renames a saved window layout.
     public func renameWindowLayout(_ id: Int64, _ name: String) throws(FlashError) {
         var nameCopy = name
-        try nameCopy.withUTF8 { (buf) throws(FlashError) in
+        try nameCopy.withTypedUTF8 { (buf) throws(FlashError) in
             try check { flash_window_layout_rename(handle, id, buf.baseAddress, buf.count, $0) }
         }
     }

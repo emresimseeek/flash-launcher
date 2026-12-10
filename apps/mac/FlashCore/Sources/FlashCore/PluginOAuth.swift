@@ -122,7 +122,7 @@ extension Core {
     public func pluginOAuth(plugin: String) throws(FlashError) -> OAuthGrantRecord {
         var id = plugin
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_plugin_oauth_get(handle, bytes.baseAddress, bytes.count, &block, $0)
             }
@@ -156,7 +156,7 @@ extension Core {
     /// Queues an OAuth sign-in for `plugin` without blocking.
     public func signInPlugin(_ plugin: String) throws(FlashError) {
         var id = plugin
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_oauth_sign_in(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -164,7 +164,7 @@ extension Core {
     /// Cancels an in-flight OAuth sign-in or removes the stored grant for `plugin`.
     public func signOutPlugin(_ plugin: String) throws(FlashError) {
         var id = plugin
-        try id.withUTF8 { (bytes) throws(FlashError) in
+        try id.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_plugin_oauth_sign_out(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }
@@ -172,7 +172,7 @@ extension Core {
     /// Test / timing-mode hook: redirects OAuth endpoints to `base` (empty restores defaults).
     public func testSetOAuthSource(_ base: String) throws(FlashError) {
         var value = base
-        try value.withUTF8 { (bytes) throws(FlashError) in
+        try value.withTypedUTF8 { (bytes) throws(FlashError) in
             try check { flash_test_set_oauth_source(handle, bytes.baseAddress, bytes.count, $0) }
         }
     }

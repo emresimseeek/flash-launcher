@@ -11,20 +11,45 @@ public enum RowIconInk
 
     /// <summary>The selection's secondary text colour, which every theme pairs with the selection fill.</summary>
     Selected,
+
+    /// <summary>The primary text colour: a row with no tone whose icon stands beside large primary text.</summary>
+    Primary,
+
+    /// <summary>A colour painted from code, <see cref="RowIcon.Rgb"/>.</summary>
+    Painted,
 }
 
-/// <summary>A row's semantic icon as a dashboard card or the hero draws it, left of the title.</summary>
+/// <summary>A row's semantic icon as a card, the hero, a list row's badge or the empty state draws it.</summary>
 /// <param name="Glyph">The Segoe Fluent Icons glyph.</param>
 /// <param name="Tone">The tone the icon is painted in, or null for the secondary text colour.</param>
 public sealed record RowIcon(string Glyph, MetricTone? Tone)
 {
     /// <summary>
+    /// A named colour as 0xRRGGBB in the panel's theme, painted over the tone; null in high contrast, which
+    /// keeps the theme's brushes.
+    /// </summary>
+    public uint? Rgb { get; init; }
+
+    /// <summary>Whether an icon with neither tone nor colour takes the primary text colour, not the secondary.</summary>
+    public bool IsPrimary { get; init; }
+
+    /// <summary>
+    /// Whether the icon sits on a fill of its own (a well, a chip, an icon box), which a selection never
+    /// covers, so a selected card leaves its paint alone.
+    /// </summary>
+    public bool HasOwnFill { get; init; }
+
+    /// <summary>
     /// The paint for the card's state. The Mac app keeps the tone on a selected card; here a tone colour on
     /// the selection fill loses its contrast, so a selected card takes the selection's colour as its value
-    /// text does.
+    /// text does, unless the icon has a fill of its own.
     /// </summary>
     public RowIconInk Ink(bool selected) =>
-        selected ? RowIconInk.Selected : Tone is null ? RowIconInk.Secondary : RowIconInk.Tone;
+        selected && !HasOwnFill ? RowIconInk.Selected
+        : Rgb is not null ? RowIconInk.Painted
+        : Tone is not null ? RowIconInk.Tone
+        : IsPrimary ? RowIconInk.Primary
+        : RowIconInk.Secondary;
 }
 
 /// <summary>
@@ -158,4 +183,11 @@ public static class RowIcons
         ArgumentNullException.ThrowIfNull(rich);
         return GlyphOf(rich.IconsByRow.GetValueOrDefault(row)) is { } glyph ? new RowIcon(glyph, metric?.Tone) : null;
     }
+
+    /// <summary>
+    /// The icon over an empty view's title, in the secondary text colour as the Mac app tints it; null when
+    /// the plugin names none.
+    /// </summary>
+    public static RowIcon? ForEmptyState(PluginEmptyState? empty) =>
+        GlyphOf(empty?.Icon) is { } glyph ? new RowIcon(glyph, null) : null;
 }

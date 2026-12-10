@@ -25,6 +25,7 @@ GetDpiForMonitor
 AllowSetForegroundWindow
 IsWindow
 Shell_NotifyIconW
+SHGetStockIconInfo
 NOTIFYICONDATAW
 LoadIconMetric
 DestroyIcon
@@ -57,6 +58,8 @@ WM_ENDSESSION
 WM_INPUTLANGCHANGE
 WTS_SESSION_LOCK
 NIN_SELECT
+NINF_KEY
+Shell_NotifyIconGetRect
 NOTIFYICON_VERSION_4
 DWMWA_COLOR_NONE
 TRACK_POPUP_MENU_FLAGS

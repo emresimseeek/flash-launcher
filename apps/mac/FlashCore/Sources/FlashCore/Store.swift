@@ -73,7 +73,7 @@ extension Core {
     public func storeDetail(itemKey: String) throws(FlashError) -> [StoreDetailLine] {
         var key = itemKey
         var block: UnsafeMutablePointer<FlashListHeader>?
-        try key.withUTF8 { (bytes) throws(FlashError) in
+        try key.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_store_detail(handle, bytes.baseAddress, bytes.count, &block, $0)
             }
@@ -103,7 +103,7 @@ extension Core {
     /// Blocks on disk I/O: never call on the main thread.
     public func storePublishPrepare(folder: URL) throws(FlashError) {
         var path = folder.path(percentEncoded: false)
-        try path.withUTF8 { (bytes) throws(FlashError) in
+        try path.withTypedUTF8 { (bytes) throws(FlashError) in
             try check {
                 flash_store_publish_prepare(handle, bytes.baseAddress, bytes.count, $0)
             }
@@ -114,8 +114,8 @@ extension Core {
     public func testSetStoreSource(folder: String, rootKeyHex: String) throws(FlashError) {
         var folderStr = folder
         var keyStr = rootKeyHex
-        try folderStr.withUTF8 { (fBytes) throws(FlashError) in
-            try keyStr.withUTF8 { (kBytes) throws(FlashError) in
+        try folderStr.withTypedUTF8 { (fBytes) throws(FlashError) in
+            try keyStr.withTypedUTF8 { (kBytes) throws(FlashError) in
                 try check {
                     flash_test_set_store_source(
                         handle, fBytes.baseAddress, fBytes.count, kBytes.baseAddress, kBytes.count, $0)
