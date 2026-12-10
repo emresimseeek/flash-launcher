@@ -63,6 +63,12 @@ public enum MediaKeyIntent
     ToggleLyrics,
     /// <summary>Read the players again.</summary>
     Refresh,
+    /// <summary>Mute or unmute the output device.</summary>
+    ToggleMute,
+    /// <summary>Bring the shown track's player forward.</summary>
+    ShowInPlayer,
+    /// <summary>Show or hide the notification-area player.</summary>
+    ToggleTrayPlayer,
 }
 
 /// <summary>The keys the Media Controller reads, by name, so the mapping is tested without a keyboard.</summary>
@@ -86,6 +92,12 @@ public enum MediaKeyName
     L,
     /// <summary>The R key.</summary>
     R,
+    /// <summary>The M key.</summary>
+    M,
+    /// <summary>The O key.</summary>
+    O,
+    /// <summary>The B key.</summary>
+    B,
 }
 
 /// <summary>How the controller's player and the panel's selected row become one selection again.</summary>
@@ -185,6 +197,9 @@ public sealed class MediaControllerModel
 
     /// <summary>A key that changes only when the shown cover may.</summary>
     public string ArtKey => NowPlayingTracks.ArtKey(Selected);
+
+    /// <summary>Whether the launch pills show: no track, and the players were read.</summary>
+    public bool ShowsLaunchers => Selected is null && !_reading;
 
     /// <summary>The stage now.</summary>
     public MediaStage Stage => Selected is { } track ? TrackStage(track) : IdleStage();
@@ -324,14 +339,17 @@ public sealed class MediaControllerModel
     public int ActiveLine(DateTimeOffset now) => SyncedLyrics.ActiveIndex(Lyrics.Lines, Clock.PositionAt(now));
 
     /// <summary>What a key does while the controller shows: Up and Down step through the players always,
-    /// Enter, Left, Right and Tab only with an empty field (else they edit the text), Ctrl+L and Ctrl+R
-    /// always.</summary>
+    /// Enter, Left, Right and Tab only with an empty field (else they edit the text), Ctrl+L, Ctrl+R,
+    /// Ctrl+M, Ctrl+O and Ctrl+B always.</summary>
     public static MediaKeyIntent IntentOf(MediaKeyName key, bool control, bool fieldEmpty) => (key, control) switch
     {
         (MediaKeyName.Up, _) => MediaKeyIntent.PreviousPlayer,
         (MediaKeyName.Down, _) => MediaKeyIntent.NextPlayer,
         (MediaKeyName.L, true) => MediaKeyIntent.ToggleLyrics,
         (MediaKeyName.R, true) => MediaKeyIntent.Refresh,
+        (MediaKeyName.M, true) => MediaKeyIntent.ToggleMute,
+        (MediaKeyName.O, true) => MediaKeyIntent.ShowInPlayer,
+        (MediaKeyName.B, true) => MediaKeyIntent.ToggleTrayPlayer,
         (_, true) => MediaKeyIntent.None,
         _ when !fieldEmpty => MediaKeyIntent.None,
         (MediaKeyName.Enter, _) => MediaKeyIntent.TogglePlay,

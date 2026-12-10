@@ -8,7 +8,7 @@ import { startPlugin } from "#flash/testing";
 const PLUGIN_DIR = new URL("..", import.meta.url);
 const USE_BOX = process.env["FLASH_TEST_BOX"] === "1" || existsSync(fileURLToPath(new URL("plugin.wasm", PLUGIN_DIR)));
 
-test("pdf-tools lists all 6 tools, filters by query, pushes forms, and writes zero logs", async () => {
+test("pdf-tools lists all 7 tools, filters by query, pushes forms, and writes zero logs", async () => {
   const session = await startPlugin(PLUGIN_DIR, { box: USE_BOX });
   after(() => session.close());
 
@@ -17,7 +17,7 @@ test("pdf-tools lists all 6 tools, filters by query, pushes forms, and writes ze
   assert.equal(home.failed, undefined);
   assert.deepEqual(
     home.rows.map((r) => r.id),
-    ["pdf-inspect", "pdf-merge", "pdf-split", "pdf-rotate", "pdf-text", "pdf-metadata"],
+    ["pdf-inspect", "pdf-merge", "pdf-split", "pdf-rotate", "pdf-text", "pdf-metadata", "pdf-stamp"],
   );
 
   const mergeQuery = await session.query("merge");

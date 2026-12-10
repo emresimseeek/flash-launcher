@@ -61,6 +61,85 @@ internal static class SettingsUi
         return line;
     }
 
+    /// <summary>An amber line under a control for a change that went through with a caution (collapsed when
+    /// null); announced politely when shown, as an error is.</summary>
+    public static TextBlock Warning(string? text, string? automationId = null)
+    {
+        var line = Text(text, "SettingsWarning", automationId);
+        AutomationProperties.SetLiveSetting(line, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        return line;
+    }
+
+    /// <summary>The line under a shortcut recorder: red when the combo was refused, else amber when Windows
+    /// also answers it, else nothing.</summary>
+    public static TextBlock ShortcutLine(string? error, string? warning) =>
+        error is not null ? Error(error, "flash.settings.shortcut-error") : Warning(warning, "flash.settings.shortcut-warning");
+
+    /// <summary>A compiled document (a plugin page or its help) as settings text, one block per paragraph,
+    /// added to <paramref name="into"/>.</summary>
+    public static void Document(Panel into, IReadOnlyList<Flash.Core.DocRun> runs)
+    {
+        if (runs.Count == 0)
+        {
+            into.Children.Add(Note("No content"));
+            return;
+        }
+
+        var currentBlock = uint.MaxValue;
+        var currentKind = (ushort)0;
+        var paragraph = new List<string>();
+
+        void Flush()
+        {
+            if (paragraph.Count == 0)
+            {
+                return;
+            }
+            var joined = string.Concat(paragraph).TrimEnd();
+            paragraph.Clear();
+            if (joined.Length == 0)
+            {
+                return;
+            }
+            // DocRun.Block: 1 = heading, 3 = code block, 5 = metadata/key-value, others = body/list.
+            var style = currentKind switch
+            {
+                1 => "SettingsHeading",
+                5 => "SettingsNote",
+                _ => "SettingsBody",
+            };
+            var text = Text(joined, style);
+            text.TextWrapping = TextWrapping.Wrap;
+            if (currentKind == 3)
+            {
+                into.Children.Add(Card(new Border
+                {
+                    Padding = new Thickness(SettingsLayout.FieldPadding),
+                    Child = text,
+                }));
+            }
+            else
+            {
+                into.Children.Add(text);
+            }
+        }
+
+        foreach (var run in runs)
+        {
+            if (run.BlockNo != currentBlock)
+            {
+                Flush();
+                currentBlock = run.BlockNo;
+                currentKind = run.Block;
+            }
+            if (run.Text.Length > 0)
+            {
+                paragraph.Add(run.Text);
+            }
+        }
+        Flush();
+    }
+
     /// <summary>A note under a control or a group.</summary>
     public static TextBlock Note(string? text) => Text(text, "SettingsNote");
 

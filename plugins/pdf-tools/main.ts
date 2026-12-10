@@ -27,6 +27,7 @@ import {
   splitPdfRange,
   updatePdfMetadata,
 } from "./src/pdf-ops.ts";
+import { stampPdf, StampTextError } from "./src/pdf-stamp.ts";
 
 interface ToolSpec {
   readonly id: string;
@@ -188,6 +189,39 @@ function metadataFormPage(): Page {
   };
 }
 
+function stampFormPage(): Page {
+  return {
+    kind: "form",
+    id: "form-stamp",
+    title: "Stamp / Watermark PDF",
+    submitTitle: "Stamp",
+    fields: [
+      { kind: "attachments", id: "file", title: "PDF File", maxCount: 1, required: true },
+      {
+        kind: "text",
+        id: "text",
+        title: "Stamp Text",
+        default: "CONFIDENTIAL",
+        placeholder: "e.g. CONFIDENTIAL, DRAFT, COPY",
+        required: true,
+      },
+      {
+        kind: "text",
+        id: "pages",
+        title: "Pages (optional, blank = all)",
+        placeholder: "e.g. 1-2, 4 or leave blank for all pages",
+      },
+      {
+        kind: "text",
+        id: "filename",
+        title: "Output File Name",
+        default: "stamped.pdf",
+        placeholder: "stamped.pdf",
+      },
+    ],
+  };
+}
+
 const TOOLS: readonly ToolSpec[] = [
   {
     id: "pdf-inspect",
@@ -236,6 +270,14 @@ const TOOLS: readonly ToolSpec[] = [
     accessory: "Metadata",
     keywords: ["metadata", "meta", "title", "author", "subject", "keywords", "info"],
     buildForm: metadataFormPage,
+  },
+  {
+    id: "pdf-stamp",
+    title: "Stamp / Watermark PDF",
+    subtitle: "Draw a text stamp such as CONFIDENTIAL across all or selected pages",
+    accessory: "Stamp",
+    keywords: ["stamp", "watermark", "confidential", "draft", "mark", "label"],
+    buildForm: stampFormPage,
   },
 ];
 
@@ -565,6 +607,47 @@ async function handleMetadata(
   }
 }
 
+async function handleStamp(values: Record<string, FieldValue>, ctx: ActionContext): Promise<SubmitResult> {
+  const atts = asAttachments(values["file"]);
+  const att = atts[0];
+  if (!att) {
+    return { errors: { file: "Attach a PDF file" } };
+  }
+  const outputName = sanitizeOutputName(values["filename"], "stamped.pdf", ".pdf");
+
+  try {
+    const bytes = await readAttachmentBytes(ctx.files, att);
+    const result = stampPdf(bytes, asString(values["text"]), asString(values["pages"]));
+    await writePluginFile(ctx.files, outputName, result.bytes);
+    return {
+      message: `Stamped ${result.stampedPages.length} of ${result.totalPages} page(s)`,
+      then: {
+        kind: "push",
+        view: {
+          kind: "detail",
+          id: "pdf-stamp-result",
+          title: outputName,
+          metadata: [
+            { label: "Stamped Pages", text: `${result.stampedPages.length} of ${result.totalPages}` },
+            { label: "Output Size", text: formatByteSize(result.bytes.length) },
+          ],
+          markdown: [
+            `# Ready to Save: ${outputName}`,
+            "",
+            `Stamped **${result.stampedPages.length}** of **${result.totalPages}** pages.`,
+          ].join("\n"),
+          actions: [
+            { kind: "saveFile", title: `Save ${outputName}…`, name: outputName, path: outputName },
+          ],
+        },
+      },
+    };
+  } catch (err) {
+    const field = err instanceof PageSpecError ? "pages" : err instanceof StampTextError ? "text" : "file";
+    return { errors: { [field]: errorMessage(err) } };
+  }
+}
+
 export default {
   query(text, ctx: QueryContext): QueryAnswer {
     const trimmed = text.trim();
@@ -597,7 +680,15 @@ export default {
         tool.keywords.some((kw) => kw.includes(needle))
       );
     });
-    const rowsToReturn = matching.length > 0 ? matching : TOOLS;
+    // A command (merge, split) only puts its tool first: the studio runs every edit through these rows, so
+    // they must all stay reachable in a command's scope. Typed text still narrows the list.
+    const isCommandDefault = rawNeedle.length === 0 && needle.length > 0;
+    const rowsToReturn =
+      matching.length === 0
+        ? TOOLS
+        : isCommandDefault
+          ? [...matching, ...TOOLS.filter((tool) => !matching.includes(tool))]
+          : matching;
 
     return {
       rows: rowsToReturn.map((tool, index) => ({
@@ -635,6 +726,7 @@ export default {
     if (page.id === "form-rotate") return handleRotate(values, ctx);
     if (page.id === "form-text") return handleExtractText(values, ctx);
     if (page.id === "form-metadata") return handleMetadata(values, ctx);
+    if (page.id === "form-stamp") return handleStamp(values, ctx);
     return { message: `Unknown PDF form: ${page.id}` };
   },
 } satisfies Plugin;

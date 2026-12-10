@@ -32,7 +32,7 @@ internal sealed class BadgeChipRow
         while (_parts.Count < chips.Count)
         {
             var text = new TextBlock();
-            var icon = new RowIconView(text, FlashTokens.Space.Xs, FlashTokens.Font.Size.Keycap);
+            var icon = new RowIconView(text, FlashTokens.Space.Xs, FlashTokens.RichUi.BadgeIconSize);
             var chip = new Border
             {
                 CornerRadius = new CornerRadius(FlashTokens.RichUi.BadgeRadius),

@@ -1,3 +1,4 @@
+using Flash.Design;
 using Flash.Kit.NowPlaying;
 using Microsoft.UI.Xaml.Media;
 
@@ -60,7 +61,7 @@ internal sealed class MediaArtCache
                 return same.Images;
             }
             var art = await MediaArt.ImageAsync(encoded, pixelSide);
-            using var blurred = await Task.Run(() => MediaArt.BackdropAsync(encoded, MediaLook.BlurThumbnailSide, MediaLook.BlurRadius));
+            using var blurred = await Task.Run(() => MediaArt.BackdropAsync(encoded, (uint)FlashTokens.Media.BackdropThumbSize, (int)FlashTokens.Media.BackdropBlurRadius));
             var backdrop = blurred is null ? null : await MediaArt.SourceAsync(blurred);
             var images = new MediaArtImages(art, backdrop);
             Keep(new Entry(key, hash, pixelSide, images));

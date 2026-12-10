@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Flash.Core;
 using Flash.Design;
 using Flash.Kit.Plugins;
-using P = Flash.Design.FlashTokens.Color.AccentPalette;
+using P = Flash.Design.FlashTokens.Color.Visual;
 
 namespace Flash.Kit.Tests;
 
@@ -56,21 +56,22 @@ public sealed partial class VisualIconTests
         { "rain", "sky" },
         { "humidity", "sky" },
         { "snow", "sky" },
-        { "download", "sky" },
+        { "download", "cyan" },
         { "upload", "violet" },
     };
 
     [Theory]
     [MemberData(nameof(NamedColours))]
-    public void ANameTakesTheTokenNearestItsMacColour(string name, string colour)
+    public void ANameTakesItsMacColour(string name, string colour)
     {
         ThemedColor expected = colour switch
         {
-            "yellow" => P.Yellow.Fill,
-            "indigo" => P.Blue.Text,
-            "silver" => P.Graphite.Text,
-            "sky" => P.Blue.Fill,
-            _ => P.Purple.Fill,
+            "yellow" => P.SunGold,
+            "indigo" => P.NightIndigo,
+            "silver" => P.CloudSilver,
+            "sky" => P.RainSkyBlue,
+            "cyan" => P.DownloadCyan,
+            _ => P.UploadViolet,
         };
 
         Assert.Equal(expected, VisualIcons.PaletteOf(name));
@@ -79,7 +80,7 @@ public sealed partial class VisualIconTests
     [Theory]
     [InlineData(" SUN ")]
     [InlineData("Sun")]
-    public void AColourIsMatchedWithoutCaseOrWhitespace(string name) => Assert.Equal(P.Yellow.Fill, VisualIcons.PaletteOf(name));
+    public void AColourIsMatchedWithoutCaseOrWhitespace(string name) => Assert.Equal(P.SunGold, VisualIcons.PaletteOf(name));
 
     [Theory]
     [InlineData(null)]
@@ -93,8 +94,8 @@ public sealed partial class VisualIconTests
     {
         var state = Icon("rain");
 
-        Assert.Equal(P.Blue.Fill.Light, VisualIcons.ForCardHeader(state, 0, _light)?.Rgb);
-        Assert.Equal(P.Blue.Fill.Dark, VisualIcons.ForCardHeader(state, 0, _dark)?.Rgb);
+        Assert.Equal(P.RainSkyBlue.Light, VisualIcons.ForCardHeader(state, 0, _light)?.Rgb);
+        Assert.Equal(P.RainSkyBlue.Dark, VisualIcons.ForCardHeader(state, 0, _dark)?.Rgb);
         Assert.Equal(RowIconInk.Painted, VisualIcons.ForCardHeader(state, 0, _dark)?.Ink(selected: false));
     }
 
@@ -128,13 +129,13 @@ public sealed partial class VisualIconTests
     {
         var icon = VisualIcons.ForRange(Icon("star"), 0, _dark);
 
-        Assert.Equal(P.Yellow.Fill.Dark, icon?.Rgb);
+        Assert.Equal(P.SunGold.Dark, icon?.Rgb);
         Assert.Equal(RowIconInk.Painted, icon?.Ink(selected: false));
     }
 
     [Fact]
     public void ARangeRowPaintsAColouredNameInItsColour() =>
-        Assert.Equal(P.Graphite.Text.Light, VisualIcons.ForRange(Icon("cloudy"), 0, _light)?.Rgb);
+        Assert.Equal(P.CloudSilver.Light, VisualIcons.ForRange(Icon("cloudy"), 0, _light)?.Rgb);
 
     [Fact]
     public void ARangeRowInHighContrastTakesTheSecondaryTextColour() =>
@@ -148,7 +149,7 @@ public sealed partial class VisualIconTests
     {
         var icon = VisualIcons.ForStrip(new PluginStripItem("Now", "21°", "sun", 4), _dark);
 
-        Assert.Equal(P.Yellow.Fill.Dark, icon?.Rgb);
+        Assert.Equal(P.SunGold.Dark, icon?.Rgb);
         Assert.Equal(MetricTone.Danger, icon?.Tone);
         Assert.Equal(RowIconInk.Painted, icon?.Ink(selected: false));
     }
@@ -210,7 +211,7 @@ public sealed partial class VisualIconTests
     {
         var icon = VisualIcons.ForDashboardHero(Icon("clear-night", backdrop: true), 0, Metric([]), _dark);
 
-        Assert.Equal(P.Blue.Text.Dark, icon?.Rgb);
+        Assert.Equal(P.NightIndigo.Dark, icon?.Rgb);
         Assert.Equal(RowIconInk.Painted, icon?.Ink(selected: false));
     }
 

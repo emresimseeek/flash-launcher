@@ -1,19 +1,11 @@
 using Flash.Kit.Apps;
-using Flash.Kit.Support;
 
 namespace Flash.Kit.Tests;
-
-// The CPU budgets run with no other test beside them. Tests running in parallel in the same process share
-// its garbage collector and the core's caches, and they raise this thread's own CPU time: on a loaded
-// machine the rescan median read 219-297 us beside the rest of the suite (over its budget) and 188-219 us
-// alone.
-[CollectionDefinition(nameof(CpuBudgets), DisableParallelization = true)]
-public sealed class CpuBudgets;
 
 [Collection(nameof(CpuBudgets))]
 public sealed class AppsBudgetTests
 {
-    // The thread clock moves in scheduler ticks, so each sample times a batch of calls and divides.
+    // Enough calls per batch to span several ticks of the thread clock.
     private const int CallsPerSample = 1000;
 
     // The budgets below are medians of this many samples, so the test keeps that statistic.
@@ -54,18 +46,5 @@ public sealed class AppsBudgetTests
         ? Apps.Packaged($"Vendor.App{i}_abc!App", $"Application {i}", "1.2.3.4", i)
         : Apps.Classic($@"{{GUID}}\tool{i}.exe", $"Tool {i}", $@"C:\Program Files\Tool{i}\tool{i}.exe", i))];
 
-    private static double MedianUsPerCall(Action call)
-    {
-        var samples = new List<double>();
-        for (var s = 0; s < Samples; s++)
-        {
-            var before = ThreadCpu.Now();
-            for (var i = 0; i < CallsPerSample; i++)
-            {
-                call();
-            }
-            samples.Add((ThreadCpu.Now() - before) / 10.0 / CallsPerSample);
-        }
-        return samples.Order().ElementAt(Samples / 2);
-    }
+    private static double MedianUsPerCall(Action call) => CpuSampler.Median(CpuSampler.UsPerCall(call, CallsPerSample, Samples));
 }

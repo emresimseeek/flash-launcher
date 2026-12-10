@@ -165,12 +165,65 @@ public sealed class SettingsTests
         { "mode", "ui.window_mode", "\"compact\"" },
         { "suggestions", "ui.suggestions", "false" },
         { "count", "ui.suggestion_count", "9" },
+        { "skintone", "emoji.skin_tone", "\"medium\"" },
+        { "windowsize", "ui.window_size", "\"large\"" },
         { "learning", "core.learning", "false" },
         { "separator", "calculator.decimal_separator", "\",\"" },
         { "developer", "core.developer_mode", "true" },
         { "ignored", "clipboard.ignored_apps", "[\"keepass.exe\"]" },
         { "launcher", "commands.launcher_hotkey", "\"ctrl+alt+shift+F10\"" },
     };
+
+    // The sheet saves every field, as the Mac sheet does: an edit keeps the app and tags, and a quicklink tied to
+    // an app never opens in Flash.
+    [Fact]
+    public void TheQuicklinkSheetSavesWhereItOpens()
+    {
+        var model = new QuicklinksPageModel(_core);
+        Assert.True(model.Save(null, "Docs", "https://example.com/{query}", opensInFlash: true));
+        Assert.Equal("put quicklink 0 Docs https://example.com/{query} with= tags= flash=True", _core.Writes[^1]);
+        var tied = new Quicklink(7, "Repo", "https://example.com/r", OpenWith: "app.browser", Tags: "work\ncode");
+        Assert.False(QuicklinksPageModel.CanOpenInFlash(tied));
+        Assert.True(model.Save(tied, "Repo", "https://example.com/r2", opensInFlash: true));
+        Assert.Equal("put quicklink 7 Repo https://example.com/r2 with=app.browser tags=work,code flash=False", _core.Writes[^1]);
+        Assert.True(QuicklinksPageModel.CanOpenInFlash(new Quicklink(8, "Web", "https://example.com", OpensInFlash: true)));
+    }
+
+    // The Web Panel group, as on the Mac: the history switch writes web.history, the clears report what they did.
+    [Fact]
+    public async Task WebPanelGroupKeepsClearsAndReports()
+    {
+        var cleared = new List<string>();
+        var answers = new Queue<bool>([true, false]);
+        var advanced = new AdvancedPageModel(_core, new SettingsServices
+        {
+            ClearWebsiteData = () =>
+            {
+                cleared.Add("website data");
+                return Task.FromResult(answers.Dequeue());
+            },
+        });
+        advanced.Reload();
+        Assert.True(advanced.KeepWebHistory);
+        advanced.SetKeepWebHistory(false);
+        Assert.Equal("set web.history=false", _core.Writes[^1]);
+        Assert.False(advanced.KeepWebHistory);
+
+        advanced.ClearWebHistory();
+        Assert.Equal("Cleared 3 entries.", advanced.WebHistoryLine);
+        _core.WebHistoryEntries = 1;
+        advanced.ClearWebHistory();
+        Assert.Equal("Cleared 1 entry.", advanced.WebHistoryLine);
+
+        Assert.True(advanced.CanClearWebsiteData);
+        await advanced.ClearWebsiteDataAsync();
+        Assert.Equal("Website data cleared.", advanced.WebsiteDataLine);
+        await advanced.ClearWebsiteDataAsync();
+        Assert.Null(advanced.WebsiteDataLine);
+        Assert.Equal(AdvancedPageModel.WebsiteDataFailedText, advanced.ErrorOf("web"));
+        Assert.Equal(["website data", "website data"], cleared);
+        Assert.False(new AdvancedPageModel(_core, new SettingsServices()).CanClearWebsiteData);
+    }
 
     [Theory]
     [MemberData(nameof(Controls))]
@@ -188,6 +241,8 @@ public sealed class SettingsTests
             case "mode": general.SetWindowMode("compact"); Assert.Equal("compact", general.WindowMode); break;
             case "suggestions": general.SetShowSuggestions(false); Assert.False(general.ShowSuggestions); break;
             case "count": general.SetSuggestionCount(9); Assert.Equal(9, general.SuggestionCount); break;
+            case "skintone": general.SetEmojiSkinTone("medium"); Assert.Equal("medium", general.EmojiSkinTone); break;
+            case "windowsize": general.SetWindowSize("large"); Assert.Equal("large", general.WindowSize); break;
             case "learning": advanced.SetLearning(false); Assert.False(advanced.Learning); break;
             case "separator": advanced.SetDecimalSeparator(","); Assert.Equal(",", advanced.DecimalSeparator); break;
             case "developer": advanced.SetDeveloperMode(true); Assert.True(advanced.DeveloperMode); break;

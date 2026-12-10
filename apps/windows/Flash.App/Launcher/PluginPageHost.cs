@@ -138,136 +138,145 @@ internal sealed class PluginPageHost
     /// <summary>Clears any rendered plugin surface content.</summary>
     public void Clear() => _body.Children.Clear();
 
-    private void RenderDocument(IReadOnlyList<DocRun> runs)
-    {
-        if (runs.Count == 0)
-        {
-            _body.Children.Add(SettingsUi.Note("No content"));
-            return;
-        }
+    private void RenderDocument(IReadOnlyList<DocRun> runs) => SettingsUi.Document(_body, runs);
 
-        var currentBlock = uint.MaxValue;
-        var currentKind = (ushort)0;
-        var paragraph = new List<string>();
-
-        void Flush()
-        {
-            if (paragraph.Count == 0)
-            {
-                return;
-            }
-            var joined = string.Concat(paragraph).TrimEnd();
-            paragraph.Clear();
-            if (joined.Length == 0)
-            {
-                return;
-            }
-            // DocRun.Block: 1 = heading, 3 = code block, 5 = metadata/key-value, others = body/list.
-            var style = currentKind switch
-            {
-                1 => "SettingsHeading",
-                5 => "SettingsNote",
-                _ => "SettingsBody",
-            };
-            var text = SettingsUi.Text(joined, style);
-            text.TextWrapping = TextWrapping.Wrap;
-            if (currentKind == 3)
-            {
-                _body.Children.Add(SettingsUi.Card(new Border
-                {
-                    Padding = new Thickness(SettingsLayout.FieldPadding),
-                    Child = text,
-                }));
-            }
-            else
-            {
-                _body.Children.Add(text);
-            }
-        }
-
-        foreach (var run in runs)
-        {
-            if (run.BlockNo != currentBlock)
-            {
-                Flush();
-                currentBlock = run.BlockNo;
-                currentKind = run.Block;
-            }
-            if (run.Text.Length > 0)
-            {
-                paragraph.Add(run.Text);
-            }
-        }
-        Flush();
-    }
-
+    // Each field is drawn by its kind from the core's field records, never from position: option records
+    // fold into their field, a secret never shows as text, and the core's errors and suggestions sit under
+    // the field they name.
     private void RenderForm(PluginPageModel page)
     {
-        var rows = new List<UIElement>();
-        foreach (var rec in page.Form)
+        if (page.FormTitle.Length > 0)
         {
-            if (rec.Id.Length == 0)
-            {
-                if (rec.Title.Length > 0)
-                {
-                    rows.Add(SettingsUi.Row(rec.Title, null, rec.Hint.Length > 0 ? SettingsUi.Note(rec.Hint) : null));
-                }
-                continue;
-            }
-
-            var current = page.FormValues.TryGetValue(rec.Id, out var val) ? val : rec.Value;
-            UIElement control;
-            // FormRecord.FieldKind: 1 = text, 2 = textarea, 3 = password, 4 = toggle, 5 = dropdown.
-            switch (rec.FieldKind)
-            {
-                case 3:
-                    var pwd = new PasswordBox
-                    {
-                        Password = current,
-                        PlaceholderText = rec.Hint,
-                        MinWidth = FlashTokens.Settings.ControlMinWidth,
-                    };
-                    pwd.PasswordChanged += (_, _) => page.SetFormValue(rec.Id, pwd.Password);
-                    control = pwd;
-                    break;
-                case 4:
-                    var on = string.Equals(current, "true", StringComparison.OrdinalIgnoreCase);
-                    control = SettingsUi.Switch(on, rec.Title, isOn => page.SetFormValue(rec.Id, isOn ? "true" : "false"));
-                    break;
-                case 2:
-                    var area = SettingsUi.Field(current, rec.Hint);
-                    area.AcceptsReturn = true;
-                    area.TextWrapping = TextWrapping.Wrap;
-                    area.TextChanged += (_, _) => page.SetFormValue(rec.Id, area.Text);
-                    control = area;
-                    break;
-                default:
-                    var field = SettingsUi.Field(current, rec.Hint);
-                    field.TextChanged += (_, _) => page.SetFormValue(rec.Id, field.Text);
-                    field.KeyDown += (_, e) =>
-                    {
-                        if (e.Key == VirtualKey.Enter
-                            && (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
-                                & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0)
-                        {
-                            e.Handled = true;
-                            _ = page.SubmitForm();
-                        }
-                    };
-                    control = field;
-                    break;
-            }
-            var label = rec.Title.Length > 0 ? rec.Title : rec.Id;
-            rows.Add(SettingsUi.Row(label, control));
+            _body.Children.Add(SettingsUi.Heading(page.FormTitle));
         }
-
+        var rows = new List<UIElement>();
+        foreach (var field in page.Fields)
+        {
+            rows.Add(FieldRow(page, field));
+        }
         if (rows.Count > 0)
         {
             _body.Children.Add(SettingsUi.Card([.. rows]));
         }
+        var title = page.SubmitTitle.Length > 0 ? page.SubmitTitle : "Submit";
+        var submit = SettingsUi.Button(
+            page.IsSubmitting ? PluginPageModel.SendingLine : title,
+            () => _ = page.SubmitForm(),
+            primary: true,
+            automationId: "flash.plugin.form.submit");
+        submit.IsEnabled = !page.IsSubmitting;
+        _body.Children.Add(SettingsUi.Buttons(submit));
+    }
 
-        _body.Children.Add(SettingsUi.Buttons(
-            SettingsUi.Button("Submit", () => _ = page.SubmitForm(), primary: true, automationId: "flash.plugin.form.submit")));
+    private static Grid FieldRow(PluginPageModel page, PageFormField field)
+    {
+        var value = page.FormValues.GetValueOrDefault(field.Id, "");
+        var label = field.Title.Length > 0 ? field.Title : field.Id;
+        if (!field.IsInput)
+        {
+            return SettingsUi.Row(label, null, SettingsUi.Note(value.Length > 0 ? value : field.Hint));
+        }
+        var under = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        if (page.FieldError(field.FieldNo) is { } error)
+        {
+            under.Children.Add(SettingsUi.Error(error));
+        }
+        foreach (var (name, suggested) in page.Suggestions(field.FieldNo))
+        {
+            var text = name.Length == 0 || name == suggested ? suggested : $"{name} <{suggested}>";
+            under.Children.Add(SettingsUi.Link(text, () => page.SetFormValue(field.Id, PluginPageModel.WithSuggestion(value, suggested))));
+        }
+        return SettingsUi.Row(label, FieldControl(page, field, value), under.Children.Count > 0 ? under : null);
+    }
+
+    private static UIElement FieldControl(PluginPageModel page, PageFormField field, string value) => field.Kind switch
+    {
+        PageFieldKind.Password => SecretBox(page, field, value),
+        PageFieldKind.Toggle => SettingsUi.Switch(value is "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase), field.Title, isOn => page.SetFormValue(field.Id, isOn ? "1" : "0")),
+        PageFieldKind.Choice => ChoiceBox(page, field, value),
+        PageFieldKind.Tags => TagBoxes(page, field, value),
+        PageFieldKind.TextArea or PageFieldKind.Recipients or PageFieldKind.Attachments or PageFieldKind.FilePicker => TextField(page, field, value, isMultiLine: true),
+        _ => TextField(page, field, value, isMultiLine: false),
+    };
+
+    private static PasswordBox SecretBox(PluginPageModel page, PageFormField field, string value)
+    {
+        var secret = new PasswordBox { Password = value, PlaceholderText = field.Hint, MinWidth = FlashTokens.Settings.ControlMinWidth };
+        AutomationProperties.SetName(secret, field.Title);
+        secret.PasswordChanged += (_, _) => page.SetFormValue(field.Id, secret.Password);
+        return secret;
+    }
+
+    private static TextBox TextField(PluginPageModel page, PageFormField field, string value, bool isMultiLine)
+    {
+        var box = SettingsUi.Field(value, field.Hint);
+        AutomationProperties.SetName(box, field.Title);
+        if (isMultiLine)
+        {
+            box.AcceptsReturn = true;
+            box.TextWrapping = TextWrapping.Wrap;
+        }
+        box.TextChanged += (_, _) => page.SetFormValue(field.Id, box.Text);
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == VirtualKey.Enter
+                && (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+                    & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0)
+            {
+                e.Handled = true;
+                _ = page.SubmitForm();
+            }
+        };
+        return box;
+    }
+
+    private static ComboBox ChoiceBox(PluginPageModel page, PageFormField field, string value)
+    {
+        var box = new ComboBox { PlaceholderText = field.Hint, MinWidth = FlashTokens.Settings.ControlMinWidth };
+        AutomationProperties.SetName(box, field.Title);
+        for (var i = 0; i < field.Options.Count; i++)
+        {
+            box.Items.Add(field.Options[i].Label);
+            if (field.Options[i].Value == value)
+            {
+                box.SelectedIndex = i;
+            }
+        }
+        // Subscribed after the first selection, so drawing the value never sends it back.
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedIndex >= 0 && box.SelectedIndex < field.Options.Count)
+            {
+                page.SetFormValue(field.Id, field.Options[box.SelectedIndex].Value);
+            }
+        };
+        return box;
+    }
+
+    // Tags are sent as the picked option values, one per line, in the options' order.
+    private static StackPanel TagBoxes(PluginPageModel page, PageFormField field, string value)
+    {
+        var picked = value.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var boxes = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        AutomationProperties.SetName(boxes, field.Title);
+        foreach (var (option, label) in field.Options)
+        {
+            var box = new CheckBox { Content = label, IsChecked = picked.Contains(option) };
+            box.Click += (_, _) =>
+            {
+                if (box.IsChecked == true)
+                {
+                    _ = picked.Add(option);
+                }
+                else
+                {
+                    _ = picked.Remove(option);
+                }
+                page.SetFormValue(field.Id, string.Join('\n', field.Options.Select(o => o.Value).Where(picked.Contains)));
+            };
+            boxes.Children.Add(box);
+        }
+        return boxes;
     }
 
     private void RenderAgenda(

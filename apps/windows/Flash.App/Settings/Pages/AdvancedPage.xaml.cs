@@ -1,11 +1,12 @@
 using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using static Flash.App.Settings.SettingsUi;
 
 namespace Flash.App.Settings.Pages;
 
-/// <summary>Advanced: learning, the calculator separator, developer mode and the folders.</summary>
+/// <summary>Advanced: learning, the calculator separator, developer mode, the web panel's data and the folders.</summary>
 internal sealed partial class AdvancedPage : UserControl
 {
     private readonly SettingsPageHost _host;
@@ -28,10 +29,43 @@ internal sealed partial class AdvancedPage : UserControl
             Row("Learn from what I open", Switch(_model.Learning, "Learn from what I open", _model.SetLearning), Error(_model.ErrorOf("learning"))),
             Row("Calculator decimal separator", Choices("separator", new (string, string)[] { ("auto", "Automatic"), (".", "Dot"), (",", "Comma") }, _model.DecimalSeparator, _model.SetDecimalSeparator), Error(_model.ErrorOf("separator"))),
             Row("Developer mode", Switch(_model.DeveloperMode, "Developer mode", _model.SetDeveloperMode), Error(_model.ErrorOf("developer")))));
+        Body.Children.Add(Heading("Web Panel"));
+        Body.Children.Add(Card(WebRows()));
         Body.Children.Add(Heading("Files"));
         Body.Children.Add(Card(
             Row("Log folder", Button("Open Log Folder", _model.OpenLogFolder)),
             Row("Settings folder", Button("Open Settings Folder", _model.OpenSettingsFolder)),
             Row("Settings file", Button("Open Settings File", _model.OpenConfig), Error(_model.ErrorOf("config")))));
+    }
+
+    // The Mac's Web Panel group: the history switch, then each clear behind its question.
+    private UIElement[] WebRows()
+    {
+        var rows = new List<UIElement>
+        {
+            Row("Keep web history", Switch(_model.KeepWebHistory, "Keep web history", _model.SetKeepWebHistory)),
+            Row("Clear Web History", Button("Clear Web History…", () => Confirm(AdvancedPageModel.ClearWebHistoryQuestion, "Clear Web History", _model.ClearWebHistory), automationId: "flash.web.clearHistory"),
+                _model.WebHistoryLine is { } history ? Note(history) : _model.CanClearWebsiteData ? null : Error(_model.ErrorOf("web"))),
+        };
+        if (_model.CanClearWebsiteData)
+        {
+            rows.Add(Row("Clear Website Data", Button("Clear Website Data…", () => Confirm(AdvancedPageModel.ClearWebsiteDataQuestion, "Clear Website Data", () => _ = _model.ClearWebsiteDataAsync()), automationId: "flash.web.clearWebsiteData"),
+                _model.WebsiteDataLine is { } data ? Note(data) : Error(_model.ErrorOf("web"))));
+        }
+        return rows.ToArray();
+    }
+
+    private void Confirm(string question, string confirm, Action run)
+    {
+        var sheet = new StackPanel { Spacing = SettingsLayout.SheetSpacing };
+        sheet.Children.Add(Text(question));
+        sheet.Children.Add(Buttons(
+            Button(confirm, () =>
+            {
+                _host.CloseSheet();
+                run();
+            }, primary: true),
+            Button("Cancel", _host.CloseSheet)));
+        _ = _host.OpenSheet(sheet);
     }
 }

@@ -17,8 +17,8 @@ use crate::writer::WriterHandle;
 
 use super::{Core, CoreConfig, db_dir};
 
-/// Builds `ScreenshotsPlugin`, the dual-lane `ImageTextLane`, and (when `config.capture` is set)
-/// empties `<data>/capture/` and creates `CapturePlugin`.
+/// Builds `ScreenshotsPlugin`, the dual-lane `ImageTextLane`, and (when `config.capture` is set
+/// on macOS) empties `<data>/capture/` and creates `CapturePlugin`.
 pub(super) fn build_capture(
     config: &CoreConfig,
     search: &Arc<Shared>,
@@ -33,8 +33,11 @@ pub(super) fn build_capture(
         Arc::clone(search),
         config.text_in_images,
     ));
-    let lane = ImageTextLane::new(Arc::clone(search), config.capture, config.text_in_images);
-    let capture = if config.capture {
+    // The Windows app freezes, annotates and reads the screen itself, so the bit only shows the
+    // rows there; the plugin, its screencapture runs and the user OCR lane stay on macOS.
+    let is_core_capture = config.capture && cfg!(target_os = "macos");
+    let lane = ImageTextLane::new(Arc::clone(search), is_core_capture, config.text_in_images);
+    let capture = if is_core_capture {
         empty_capture_dir(&config.data_dir);
         Some(Arc::new(CapturePlugin::new(
             &config.data_dir,

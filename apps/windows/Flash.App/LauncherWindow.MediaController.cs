@@ -77,22 +77,19 @@ public sealed partial class LauncherWindow
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
         ShowSearchHint();
         ShowFooterWords(session.SelectedActions());
-        var content = ContentNow();
-        if (content != _content)
-        {
-            _content = content;
-            Apply();
-        }
+        Reframe(ContentNow());
         return true;
     }
 
     // Enter, Left, Right and Tab drive the player while the field is empty; with text they stay the field's.
+    // Ctrl+L, Ctrl+R, Ctrl+M (mute), Ctrl+O (show in player) and Ctrl+B (tray player) work with text too.
     // Up and Down step through the players and are always kept, so the hidden rows never move under the
     // controller. Shift and Alt keep the other keys where they were; a composition and the open actions
     // panel keep every key.
     private bool MediaKey(KeyRoutedEventArgs e, bool control)
     {
         if (_mediaIntent is not { } run
+            || WebPanelNow()
             || !MediaControllerNow()
             || _session is not { Composing: false }
             || ActionsOpen?.Invoke() == true)
@@ -109,6 +106,9 @@ public sealed partial class LauncherWindow
             VirtualKey.Tab => MediaKeyName.Tab,
             VirtualKey.L => MediaKeyName.L,
             VirtualKey.R => MediaKeyName.R,
+            VirtualKey.M => MediaKeyName.M,
+            VirtualKey.O => MediaKeyName.O,
+            VirtualKey.B => MediaKeyName.B,
             _ => MediaKeyName.Other,
         };
         var holds = MediaControllerModel.Holds(name);

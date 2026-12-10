@@ -19,6 +19,9 @@ public enum SettingsFocus
 /// <param name="Focus">What opens for the item.</param>
 public sealed record SettingsTarget(string PageId, string ItemKey, SettingsFocus Focus)
 {
+    /// <summary>A new quicklink's name and address the editor opens with, or null.</summary>
+    public QuicklinkDraft? Draft { get; init; }
+
     /// <summary>The page for aliases and shortcuts.</summary>
     public const string CommandsPage = "commands";
 
@@ -38,6 +41,12 @@ public sealed record SettingsTarget(string PageId, string ItemKey, SettingsFocus
             ? id
             : null;
 }
+
+/// <summary>A quicklink not saved yet, as the editor opens filled in with it.</summary>
+/// <param name="Name">The name field.</param>
+/// <param name="Url">The URL field.</param>
+/// <param name="OpensInFlash">Whether it opens in Flash's web panel: a page saved from the panel does.</param>
+public sealed record QuicklinkDraft(string Name, string Url, bool OpensInFlash = false);
 
 /// <summary>A page model that can open at an item, so the window needs no page type to send it there.</summary>
 public interface ISettingsTargetPage

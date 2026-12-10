@@ -25,7 +25,7 @@ public sealed partial class SearchSession
             AppLog.Warn($"plugin action failed kind={e.Kind}");
             return;
         }
-        perform(new PickedAction(action, Pick.Primary, kind));
+        perform(new PickedAction(action, Pick.Primary, kind, record.Title));
     }
 
     /// <summary>Applies a new header filter dropdown value in plugin scope and re-searches.</summary>

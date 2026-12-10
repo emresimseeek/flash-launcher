@@ -35,6 +35,19 @@ public static class FlashTokens
         public const double TimeWidth = 120;
     }
 
+    /// <summary>The calc tokens.</summary>
+    public static class Calc
+    {
+        /// <summary>Corner radius of the arrow circle.</summary>
+        public const double ArrowRadius = 14;
+
+        /// <summary>The circle holding the arrow between the expression and the answer.</summary>
+        public const double ArrowSize = 28;
+
+        /// <summary>The live dot beside the answer's label.</summary>
+        public const double DotSize = 6;
+    }
+
     /// <summary>The calendar tokens.</summary>
     public static class Calendar
     {
@@ -50,17 +63,35 @@ public static class FlashTokens
         /// <summary>calendar.eventRadius</summary>
         public const double EventRadius = 6;
 
+        /// <summary>Strength of the half-hour guide line, drawn in the divider colour.</summary>
+        public const double HalfHourDividerOpacity = 0.32;
+
         /// <summary>calendar.hourHeight</summary>
         public const double HourHeight = 56;
 
         /// <summary>calendar.minEventHeight</summary>
         public const double MinEventHeight = 22;
 
+        /// <summary>Width and height of a day in the sidebar's mini month.</summary>
+        public const double MiniMonthCellSize = 24;
+
+        /// <summary>Height of the current-time badge in the hour gutter.</summary>
+        public const double NowBadgeHeight = 16;
+
         /// <summary>calendar.nowLineHeight</summary>
         public const double NowLineHeight = 2;
 
         /// <summary>calendar.popoverWidth</summary>
         public const double PopoverWidth = 300;
+
+        /// <summary>Height of the mark on an event's bottom resize grip.</summary>
+        public const double ResizeGripHeight = 3;
+
+        /// <summary>Strength of the resize grip mark over the event's own colour.</summary>
+        public const double ResizeGripOpacity = 0.55;
+
+        /// <summary>Width of the mark on an event's bottom resize grip.</summary>
+        public const double ResizeGripWidth = 22;
 
         /// <summary>calendar.sidebarWidth</summary>
         public const double SidebarWidth = 220;
@@ -95,6 +126,19 @@ public static class FlashTokens
 
         /// <summary>cleanKeyboard.width</summary>
         public const double Width = 340;
+    }
+
+    /// <summary>The clipboard tokens.</summary>
+    public static class Clipboard
+    {
+        /// <summary>The globe beside a link's host.</summary>
+        public const double InfoIconSize = 14;
+
+        /// <summary>Height of a copied colour's swatch.</summary>
+        public const double SwatchHeight = 112;
+
+        /// <summary>Corner radius of a copied colour's swatch.</summary>
+        public const double SwatchRadius = 10;
     }
 
     /// <summary>The color tokens.</summary>
@@ -326,6 +370,13 @@ public static class FlashTokens
             public static readonly ThemedColor Window = new(0xFAF7F0, 0x0B0B0B, "SystemColorWindowColor");
         }
 
+        /// <summary>The calendar tokens.</summary>
+        public static class Calendar
+        {
+            /// <summary>Ring around the selected day in the calendar mini month when it is not today.</summary>
+            public static readonly ThemedColor MiniMonthAnchorRing = new(0x264B8C, 0xE5DEC9, "SystemColorHighlightColor");
+        }
+
         /// <summary>The chrome tokens.</summary>
         public static class Chrome
         {
@@ -450,6 +501,28 @@ public static class FlashTokens
 
             /// <summary>Dark QR code module on a white quiet zone.</summary>
             public static readonly ThemedColor Module = new(0x000000, 0x000000, "SystemColorWindowTextColor");
+        }
+
+        /// <summary>The quickCapture tokens.</summary>
+        public static class QuickCapture
+        {
+            /// <summary>QuickCapture amber ink.</summary>
+            public static readonly ThemedColor InkAmber = new(0xF5A624, 0xF5A624, "SystemColorHighlightColor");
+
+            /// <summary>QuickCapture black ink.</summary>
+            public static readonly ThemedColor InkBlack = new(0x141417, 0x141417, "SystemColorHighlightColor");
+
+            /// <summary>QuickCapture white ink.</summary>
+            public static readonly ThemedColor InkChampagne = new(0xF5F0E3, 0xF5F0E3, "SystemColorHighlightColor");
+
+            /// <summary>QuickCapture red ink, drawn on the frozen screen in both themes.</summary>
+            public static readonly ThemedColor InkCrimson = new(0xF04545, 0xF04545, "SystemColorHighlightColor");
+
+            /// <summary>QuickCapture green ink.</summary>
+            public static readonly ThemedColor InkEmerald = new(0x21C478, 0x21C478, "SystemColorHighlightColor");
+
+            /// <summary>QuickCapture blue ink.</summary>
+            public static readonly ThemedColor InkSky = new(0x3B8FF7, 0x3B8FF7, "SystemColorHighlightColor");
         }
 
         /// <summary>The status tokens.</summary>
@@ -856,6 +929,80 @@ public static class FlashTokens
             /// <summary>In-launcher live toast heading.</summary>
             public static readonly ThemedColor Title = new(0x141417, 0xF5F5F7, "SystemColorWindowTextColor");
         }
+
+        /// <summary>The visual tokens.</summary>
+        public static class Visual
+        {
+            /// <summary>Cloud and fog icons on visual dashboards.</summary>
+            public static readonly ThemedColor CloudSilver = new(0x334155, 0xE2E8F0, "SystemColorWindowTextColor");
+
+            /// <summary>Download icons on visual dashboards.</summary>
+            public static readonly ThemedColor DownloadCyan = new(0x2563EB, 0x22D3EE, "SystemColorWindowTextColor");
+
+            /// <summary>Moon icons on visual dashboards.</summary>
+            public static readonly ThemedColor NightIndigo = new(0x1D4ED8, 0xA5B4FC, "SystemColorWindowTextColor");
+
+            /// <summary>Rain, drop, wind and snow icons on visual dashboards.</summary>
+            public static readonly ThemedColor RainSkyBlue = new(0x2563EB, 0x38BDF8, "SystemColorWindowTextColor");
+
+            /// <summary>Sun, UV and storm icons on visual dashboards.</summary>
+            public static readonly ThemedColor SunGold = new(0x946300, 0xFACC15, "SystemColorWindowTextColor");
+
+            /// <summary>Upload icons on visual dashboards.</summary>
+            public static readonly ThemedColor UploadViolet = new(0xA855F7, 0xA855F7, "SystemColorWindowTextColor");
+        }
+    }
+
+    /// <summary>The connect tokens.</summary>
+    public static class Connect
+    {
+        /// <summary>The browser sign-in button.</summary>
+        public const double ButtonHeight = 36;
+
+        /// <summary>connect.buttonRadius</summary>
+        public const double ButtonRadius = 9;
+
+        /// <summary>The token field with its inline Save button.</summary>
+        public const double FieldHeight = 34;
+
+        /// <summary>Inset of the token text from the field edge and from Save.</summary>
+        public const double FieldPadH = 11;
+
+        /// <summary>connect.fieldRadius</summary>
+        public const double FieldRadius = 9;
+
+        /// <summary>Gap between the title and its line.</summary>
+        public const double HeaderGap = 6;
+
+        /// <summary>connect.iconBoxRadius</summary>
+        public const double IconBoxRadius = 11;
+
+        /// <summary>The service monogram tile.</summary>
+        public const double IconBoxSize = 44;
+
+        /// <summary>The Save button inside the token field.</summary>
+        public const double InlineButtonHeight = 26;
+
+        /// <summary>Gap between Save and the field's trailing edge.</summary>
+        public const double InlineButtonInset = 4;
+
+        /// <summary>connect.inlineButtonRadius</summary>
+        public const double InlineButtonRadius = 6;
+
+        /// <summary>connect.inlineButtonWidth</summary>
+        public const double InlineButtonWidth = 58;
+
+        /// <summary>Gap between the token page and settings links.</summary>
+        public const double LinksGap = 14;
+
+        /// <summary>Width of the centred connect column.</summary>
+        public const double MaxWidth = 360;
+
+        /// <summary>Gap after the header, before the sign-in button.</summary>
+        public const double SectionGap = 20;
+
+        /// <summary>Gap between the column's parts.</summary>
+        public const double StackGap = 14;
     }
 
     /// <summary>The emoji tokens.</summary>
@@ -884,6 +1031,18 @@ public static class FlashTokens
 
         /// <summary>emoji.pillBarHeight</summary>
         public const double PillBarHeight = 36;
+
+        /// <summary>Height of a category pill and of the preview's category badge row.</summary>
+        public const double PillHeight = 26;
+
+        /// <summary>Horizontal padding of a category pill's title.</summary>
+        public const double PillPadH = 10;
+
+        /// <summary>Corner radius of a category pill and of the preview's category badge.</summary>
+        public const double PillRadius = 7;
+
+        /// <summary>The tile holding the selected emoji in the preview bar.</summary>
+        public const double PreviewBadgeSize = 30;
 
         /// <summary>emoji.previewBarHeight</summary>
         public const double PreviewBarHeight = 40;
@@ -948,6 +1107,9 @@ public static class FlashTokens
         /// <summary>The weight tokens.</summary>
         public static class Weight
         {
+            /// <summary>Strong emphasis in rendered Markdown.</summary>
+            public const ushort Bold = 700;
+
             /// <summary>Matched letters in a row title.</summary>
             public const ushort Match = 600;
 
@@ -996,6 +1158,25 @@ public static class FlashTokens
     {
         /// <summary>Icon raster request size in physical pixels (not epx): the shell renders app icons at this size or larger.</summary>
         public const double RasterSize = 48;
+
+        /// <summary>The semantic tokens.</summary>
+        public static class Semantic
+        {
+            /// <summary>Between the hero's icon and its title.</summary>
+            public const double HeroGap = 6;
+
+            /// <summary>In a range row between its day and its bar.</summary>
+            public const double RangeSize = 18;
+
+            /// <summary>On a KPI card, the hero, and a plain dashboard row.</summary>
+            public const double Size = 16;
+
+            /// <summary>In a strip tile between its label and its value.</summary>
+            public const double StripSize = 20;
+
+            /// <summary>In a visual card's header and a telemetry cell.</summary>
+            public const double TelemetrySize = 13;
+        }
     }
 
     /// <summary>The launcher tokens.</summary>
@@ -1147,6 +1328,103 @@ public static class FlashTokens
         public const double StandardWidth = 750;
     }
 
+    /// <summary>The media tokens.</summary>
+    public static class Media
+    {
+        /// <summary>Corner radius of the cover on the surface.</summary>
+        public const double ArtworkRadius = 14;
+
+        /// <summary>Largest side of the cover on the surface; it shrinks to the height the panel leaves.</summary>
+        public const double ArtworkSize = 152;
+
+        /// <summary>Height of the output device bar under the surface.</summary>
+        public const double AudioBarHeight = 44;
+
+        /// <summary>Gap between the audio bar's mute button, volume, percentage and device.</summary>
+        public const double AudioGap = 10;
+
+        /// <summary>Radius of the backdrop blur, in thumbnail pixels.</summary>
+        public const double BackdropBlurRadius = 16;
+
+        /// <summary>Brightness lift applied to the blurred cover.</summary>
+        public const double BackdropBrightness = 0.08;
+
+        /// <summary>Strength of the blurred cover behind a dark surface.</summary>
+        public const double BackdropOpacityDark = 0.85;
+
+        /// <summary>Strength of the blurred cover behind a light surface.</summary>
+        public const double BackdropOpacityLight = 0.48;
+
+        /// <summary>Saturation factor applied to the blurred cover.</summary>
+        public const double BackdropSaturation = 1.75;
+
+        /// <summary>Longer side of the cover thumbnail the backdrop blurs, in pixels.</summary>
+        public const double BackdropThumbSize = 220;
+
+        /// <summary>Narrowest width of the output device control in the audio bar.</summary>
+        public const double DeviceMinWidth = 165;
+
+        /// <summary>Gap between two synced lyric lines.</summary>
+        public const double LyricsLineGap = 10;
+
+        /// <summary>Corner radius of the cover in the tray player flyout.</summary>
+        public const double MenuArtRadius = 10;
+
+        /// <summary>Side of the cover in the tray player flyout.</summary>
+        public const double MenuArtSize = 88;
+
+        /// <summary>Height of the tray player flyout's cover and details row above its footer.</summary>
+        public const double MenuContentHeight = 120;
+
+        /// <summary>Height of the tray player flyout's footer.</summary>
+        public const double MenuFooterHeight = 28;
+
+        /// <summary>The previous, play and next buttons in the tray player flyout.</summary>
+        public const double MenuTransportSize = 28;
+
+        /// <summary>Width of the tray player flyout.</summary>
+        public const double MenuWidth = 336;
+
+        /// <summary>Left and right inset of the surface's player pane and of the audio bar.</summary>
+        public const double PadH = 22;
+
+        /// <summary>Height of the player and launch pills.</summary>
+        public const double PillHeight = 26;
+
+        /// <summary>The play and pause button on the surface.</summary>
+        public const double PlayButtonSize = 46;
+
+        /// <summary>Alpha of the scrim at the bottom, where the text sits, dark surface.</summary>
+        public const double ScrimBottomDark = 0.64;
+
+        /// <summary>Alpha of the scrim at the bottom, where the text sits, light surface.</summary>
+        public const double ScrimBottomLight = 0.78;
+
+        /// <summary>Alpha of the window-coloured scrim at the top of the cover, dark surface.</summary>
+        public const double ScrimTopDark = 0.22;
+
+        /// <summary>Alpha of the window-coloured scrim at the top of the cover, light surface.</summary>
+        public const double ScrimTopLight = 0.42;
+
+        /// <summary>The lyrics, show in player, refresh and mute buttons.</summary>
+        public const double SmallButtonSize = 26;
+
+        /// <summary>The playing, paused or idle dot beside the player name.</summary>
+        public const double StatusDotSize = 7;
+
+        /// <summary>The previous and next track buttons on the surface.</summary>
+        public const double StepButtonSize = 36;
+
+        /// <summary>Width of the elapsed and duration labels beside the scrubber.</summary>
+        public const double TimeLabelWidth = 36;
+
+        /// <summary>Width of the volume percentage in the audio bar.</summary>
+        public const double VolumePercentWidth = 38;
+
+        /// <summary>Width of the volume bar in the audio bar.</summary>
+        public const double VolumeSliderWidth = 170;
+    }
+
     /// <summary>The notes tokens.</summary>
     public static class Notes
     {
@@ -1156,14 +1434,35 @@ public static class FlashTokens
         /// <summary>notes.checkboxSize</summary>
         public const double CheckboxSize = 16;
 
+        /// <summary>Widest the note editor's text column grows.</summary>
+        public const double EditorMaxWidth = 680;
+
         /// <summary>notes.editorPadding</summary>
         public const double EditorPadding = 16;
+
+        /// <summary>Height of the notes window's footer bar.</summary>
+        public const double FooterHeight = 32;
+
+        /// <summary>Height of the toolbar's segment and filter pills.</summary>
+        public const double PillHeight = 26;
+
+        /// <summary>Horizontal padding of the toolbar's pills.</summary>
+        public const double PillPadH = 10;
+
+        /// <summary>Corner radius of the toolbar's pills.</summary>
+        public const double PillRadius = 7;
 
         /// <summary>notes.quickAddHeight</summary>
         public const double QuickAddHeight = 36;
 
+        /// <summary>Height of the notes sidebar's search field.</summary>
+        public const double SearchFieldHeight = 30;
+
         /// <summary>notes.sidebarWidth</summary>
         public const double SidebarWidth = 220;
+
+        /// <summary>The save-state dot in the notes footer.</summary>
+        public const double StatusDotSize = 6;
 
         /// <summary>notes.taskRowHeight</summary>
         public const double TaskRowHeight = 40;
@@ -1194,6 +1493,53 @@ public static class FlashTokens
         public const double QuoteBarWidth = 3;
     }
 
+    /// <summary>The pdfStudio tokens.</summary>
+    public static class PdfStudio
+    {
+        /// <summary>Width of the page thumbnail rail beside the page view.</summary>
+        public const double ThumbRailWidth = 148;
+
+        /// <summary>Left and right inset of the studio's toolbar and tool drawers.</summary>
+        public const double ToolbarPadH = 14;
+    }
+
+    /// <summary>The quickCapture tokens.</summary>
+    public static class QuickCapture
+    {
+        /// <summary>Side of a selection resize handle.</summary>
+        public const double HandleSize = 8;
+
+        /// <summary>Distance of the hint from the top of the screen.</summary>
+        public const double HintTopInset = 34;
+
+        /// <summary>Highlighter ink over the image: enough to tint, little enough that text under it stays readable.</summary>
+        public const double MarkerOpacity = 0.36;
+
+        /// <summary>Darkening outside the selection, so what will be captured stands out.</summary>
+        public const double ScrimOpacity = 0.44;
+
+        /// <summary>Diameter of an ink dot in the colour bar and the colour button.</summary>
+        public const double SwatchDotSize = 14;
+
+        /// <summary>Ring around the chosen ink dot.</summary>
+        public const double SwatchRingWidth = 1.5;
+
+        /// <summary>A tool, action or colour button in the floating bars.</summary>
+        public const double ToolbarButtonSize = 30;
+
+        /// <summary>Gap between two buttons in a floating bar.</summary>
+        public const double ToolbarButtonSpacing = 3;
+
+        /// <summary>Gap between the selection and a floating bar.</summary>
+        public const double ToolbarGap = 8;
+
+        /// <summary>Inner padding of a floating bar.</summary>
+        public const double ToolbarPadding = 5;
+
+        /// <summary>Space every floating bar and label keeps from the screen edge.</summary>
+        public const double ToolbarScreenMargin = 10;
+    }
+
     /// <summary>The radius tokens.</summary>
     public static class Radius
     {
@@ -1216,11 +1562,20 @@ public static class FlashTokens
     /// <summary>The richUi tokens.</summary>
     public static class RichUi
     {
+        /// <summary>Strength of a dashboard's semantic backdrop wash at the top of the panel.</summary>
+        public const double BackdropTintOpacity = 0.26;
+
         /// <summary>richUi.badgeGap</summary>
         public const double BadgeGap = 6;
 
         /// <summary>richUi.badgeHeight</summary>
         public const double BadgeHeight = 20;
+
+        /// <summary>A semantic icon inside a row badge chip in the launcher list.</summary>
+        public const double BadgeIconSize = 11;
+
+        /// <summary>Widest label of a row badge chip before it trims, so four chips fit beside the title.</summary>
+        public const double BadgeLabelMaxWidth = 64;
 
         /// <summary>richUi.badgePaddingH</summary>
         public const double BadgePaddingH = 7;
@@ -1246,11 +1601,26 @@ public static class FlashTokens
         /// <summary>richUi.hudRadius</summary>
         public const double HudRadius = 12;
 
+        /// <summary>Corner radius of a plain dashboard row's icon box.</summary>
+        public const double SecondaryIconBoxRadius = 8;
+
+        /// <summary>The tinted box holding a plain dashboard row's icon.</summary>
+        public const double SecondaryIconBoxSize = 32;
+
         /// <summary>richUi.splitDetailMinWidth</summary>
         public const double SplitDetailMinWidth = 320;
 
         /// <summary>richUi.splitListWidth</summary>
         public const double SplitListWidth = 280;
+
+        /// <summary>Widest clipboard studio list.</summary>
+        public const double StudioListMaxWidth = 350;
+
+        /// <summary>Narrowest clipboard studio list, and its width in a panel no wider than the launcher.</summary>
+        public const double StudioListMinWidth = 270;
+
+        /// <summary>Share of a studio-wide clipboard panel the list takes, before its bounds apply.</summary>
+        public const double StudioListRatio = 0.37;
 
         /// <summary>richUi.toastHeight</summary>
         public const double ToastHeight = 36;
@@ -1285,6 +1655,9 @@ public static class FlashTokens
 
         /// <summary>The permission sheet that asks for typing and pasting.</summary>
         public const double OnboardingWidth = 420;
+
+        /// <summary>Fixed width of the installed plugins list column on the Plugins page.</summary>
+        public const double PluginsListWidth = 232;
 
         /// <summary>settings.rowHeight</summary>
         public const double RowHeight = 47;
@@ -1360,6 +1733,24 @@ public static class FlashTokens
     {
         /// <summary>web.hostMaxWidth</summary>
         public const double HostMaxWidth = 220;
+
+        /// <summary>The host pill that opens the address field.</summary>
+        public const double HostPillHeight = 24;
+
+        /// <summary>web.hostPillPadH</summary>
+        public const double HostPillPadH = 10;
+
+        /// <summary>web.hostPillRadius</summary>
+        public const double HostPillRadius = 12;
+
+        /// <summary>web.navButtonRadius</summary>
+        public const double NavButtonRadius = 6;
+
+        /// <summary>Back, forward and reload buttons.</summary>
+        public const double NavButtonSize = 26;
+
+        /// <summary>The glyph inside a navigation button.</summary>
+        public const double NavGlyphSize = 12;
 
         /// <summary>web.progressHeight</summary>
         public const double ProgressHeight = 2;

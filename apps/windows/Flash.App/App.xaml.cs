@@ -130,7 +130,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartExecutor();
         StartKeys();
         ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
-        _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel))
+        _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {
             Mode = WindowModes.Parse(ReadSetting("ui.window_mode")),
         };
@@ -145,6 +145,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         _window.Attach(_session, _model, RowIconFile);
         _window.AttachPluginPage(_pluginPage, _pageNavigator, action => _executor?.Perform(action, ActionOrigin.Panel));
         _window.AttachToast(_pluginToast);
+        StartPdfStudio(client);
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _window.AttachGridImages(new GridImages(
             client.ImageOpen,
@@ -165,6 +166,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         _window.ScopeEmptyLine = ScopeEmptyLine;
         _window.ClipSource = _core is { } clipCore ? ClipInspector(clipCore) : null;
         StartNowPlaying();
+        StartPluginConnect(client);
         StartActionsPanel();
         StartWhatsNew();
         ApplyAppearance();
@@ -405,10 +407,21 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         _session.EnterPluginScope(pluginId, initialText);
     }
 
-    void IActionHost.ShowPluginPage(string pluginId, uint pageNo) => _pageNavigator?.Show(pluginId, pageNo);
+    void IActionHost.ShowPluginPage(string pluginId, uint pageNo)
+    {
+        if (_window?.PdfStudioTakesPage(pluginId, pageNo) == true)
+        {
+            return;
+        }
+        _pageNavigator?.Show(pluginId, pageNo);
+    }
 
     void IActionHost.ShowInlineMessage(string line)
     {
+        if (_pdfDriver?.TakeMessage(line) == true)
+        {
+            return;
+        }
         _model.ActionError = line;
         _store?.SetStatus(line);
         _window?.StatusChanged();
@@ -646,10 +659,13 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         }
     }
 
-    private void Run(TrayCommand command)
+    private void Run(TrayCommand command, string argument)
     {
         switch (command)
         {
+            case TrayCommand.OpenCalendar or TrayCommand.JoinMeeting or TrayCommand.OpenSchedule or TrayCommand.RefreshCalendars:
+                RunCalendarTrayCommand(command, argument);
+                break;
             case TrayCommand.OpenFlash:
                 _controller?.Show(ShowSource.Tray);
                 break;
@@ -661,6 +677,9 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
                 break;
             case TrayCommand.Welcome:
                 ShowWelcome();
+                break;
+            case TrayCommand.QuickCapture:
+                StartQuickCapture(isInstantCopy: false);
                 break;
             case TrayCommand.OpenSettingsFolder:
                 OpenFolder(_paths.Data);

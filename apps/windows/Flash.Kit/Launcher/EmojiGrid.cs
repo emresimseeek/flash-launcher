@@ -7,6 +7,12 @@ namespace Flash.Kit.Launcher;
 /// <param name="Title">The pill's title.</param>
 public sealed record EmojiCategory(string Tag, string Title);
 
+/// <summary>A skin tone the grid's people and hands take: the core's setting value, its title and a sample.</summary>
+/// <param name="Value">The <c>emoji.skin_tone</c> value.</param>
+/// <param name="Title">The tone's name.</param>
+/// <param name="Sample">A waving hand in that tone.</param>
+public sealed record EmojiSkinTone(string Value, string Title, string Sample);
+
 /// <summary>
 /// The emoji scope's grid: its category pills, its column count per window size and its arrow moves. The tiles
 /// are the block's rows in the core's order, so a tile's index is its row.
@@ -28,8 +34,34 @@ public static class EmojiGrid
         new("flags", "Flags"),
     ];
 
+    // The core's tone names; the sample is the waving hand with that Fitzpatrick modifier.
+    private static readonly EmojiSkinTone[] _skinTones =
+    [
+        new(DefaultSkinTone, "Default", "\U0001F44B"),
+        new("light", "Light", "\U0001F44B\U0001F3FB"),
+        new("medium_light", "Medium Light", "\U0001F44B\U0001F3FC"),
+        new("medium", "Medium", "\U0001F44B\U0001F3FD"),
+        new("medium_dark", "Medium Dark", "\U0001F44B\U0001F3FE"),
+        new("dark", "Dark", "\U0001F44B\U0001F3FF"),
+    ];
+
     /// <summary>The pills, "All" first.</summary>
     public static IReadOnlyList<EmojiCategory> Categories => _categories;
+
+    /// <summary>The setting the core tones the grid's rows by; a change makes the shown results stale, so the
+    /// grid binds the toned block the core sends next.</summary>
+    public const string SkinToneKey = "emoji.skin_tone";
+
+    /// <summary>The tone the core uses when none is set: no modifier.</summary>
+    public const string DefaultSkinTone = "default";
+
+    /// <summary>The tones in the Settings row's order, no modifier first.</summary>
+    public static IReadOnlyList<EmojiSkinTone> SkinTones => _skinTones;
+
+    /// <summary>The known tone <paramref name="value"/> names, or the default for an unknown or empty one, as the
+    /// core falls back.</summary>
+    public static string SkinToneOf(string? value) =>
+        Array.Exists(_skinTones, t => t.Value == value) ? value! : DefaultSkinTone;
 
     /// <summary>The grid's line when the query or category leaves no emoji.</summary>
     public const string EmptyLine = "No emojis found";

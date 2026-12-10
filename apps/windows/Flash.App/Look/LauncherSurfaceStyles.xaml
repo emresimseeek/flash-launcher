@@ -19,7 +19,7 @@
     <Style x:Key="EmojiPillStyle" TargetType="Grid">
         <Setter Property="Background" Value="{x:Null}" />
         <Setter Property="BorderBrush" Value="{x:Null}" />
-        <Setter Property="Height" Value="{StaticResource FlashLauncherStorePillHeight}" />
+        <Setter Property="Height" Value="{StaticResource FlashEmojiPillHeight}" />
     </Style>
     <Style x:Key="EmojiPillActiveStyle" TargetType="Grid" BasedOn="{StaticResource EmojiPillStyle}">
         <Setter Property="Background" Value="{ThemeResource FlashFillSelectedBrush}" />
@@ -151,8 +151,8 @@
     <Style x:Key="CalcHeroArrowStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
-        <Setter Property="Width" Value="{StaticResource FlashRichUiEmptyIconSize}" />
-        <Setter Property="Height" Value="{StaticResource FlashRichUiEmptyIconSize}" />
+        <Setter Property="Width" Value="{StaticResource FlashCalcArrowSize}" />
+        <Setter Property="Height" Value="{StaticResource FlashCalcArrowSize}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style x:Key="SurfaceTertiaryGlyphStyle" TargetType="SymbolIcon">
@@ -163,8 +163,8 @@
     </Style>
     <Style x:Key="CalcHeroDotStyle" TargetType="Ellipse">
         <Setter Property="Fill" Value="{ThemeResource FlashStatusSuccessBrush}" />
-        <Setter Property="Width" Value="{StaticResource FlashCalendarDotSize}" />
-        <Setter Property="Height" Value="{StaticResource FlashCalendarDotSize}" />
+        <Setter Property="Width" Value="{StaticResource FlashCalcDotSize}" />
+        <Setter Property="Height" Value="{StaticResource FlashCalcDotSize}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 

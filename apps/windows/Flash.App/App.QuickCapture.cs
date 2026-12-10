@@ -1,0 +1,112 @@
+using System.Runtime.InteropServices;
+using Flash.App.PinOverlay;
+using Flash.App.QuickCapture;
+using Flash.Kit.Actions;
+using Flash.Kit.QuickCapture;
+using Flash.Kit.Support;
+
+namespace Flash.App;
+
+/// <summary>Quick Capture: freeze the monitor under the pointer, select, annotate, then copy, save, pin or read the text.</summary>
+public partial class App
+{
+    private QuickCaptureSession? _quickCapture;
+    private QuickCaptureDriver? _quickCaptureDriver;
+    private QuickCaptureStatusModel? _quickCaptureStatus;
+    private QuickCaptureStatusWindow? _quickCaptureStatusWindow;
+
+    // An async void edge: an exception out of it would end the app. A failed OS call is expected and only
+    // logged; anything else also closes the capture, so no full-screen topmost window is left behind.
+    private async void StartQuickCapture(bool isInstantCopy)
+    {
+        try
+        {
+            var session = _quickCapture ??= BuildQuickCapture();
+            // The last capture's pill would otherwise be in the next frozen frame.
+            _quickCaptureStatus?.Dismiss();
+            await session.StartAsync(isInstantCopy);
+        }
+        catch (COMException e)
+        {
+            AppLog.Warn($"quick_capture action=start_failed hr=0x{e.HResult:X8}");
+            StopQuickCapture();
+        }
+        catch (Exception e)
+        {
+            AppLog.Error($"quick_capture action=start_crashed kind={e.GetType().Name} hr=0x{e.HResult:X8}");
+            StopQuickCapture();
+        }
+    }
+
+    // Built on first use: no window, timer or frame exists until a capture starts.
+    private QuickCaptureSession BuildQuickCapture()
+    {
+        var driver = new QuickCaptureDriver(new QuickCaptureServices(
+            () => ((IActionHost)this).HideForAction(),
+            (formats, done) => OnClipboard((p, back) => p.Copy(formats, back), done),
+            () => _clipFormats?.Png ?? 0,
+            PinQuickCapture,
+            Path.Combine(_paths.Cache, "quick-capture"),
+            ShowQuickCaptureStatus));
+        var session = new QuickCaptureSession(driver);
+        driver.Bind(session);
+        _quickCaptureDriver = driver;
+        return session;
+    }
+
+    private void StopQuickCapture()
+    {
+        if (_quickCapture is { IsActive: true } session)
+        {
+            session.Stop();
+        }
+    }
+
+    private void ShowQuickCaptureStatus(string line, QuickCaptureStatusKind kind)
+    {
+        if (_quickCaptureStatus is null)
+        {
+            _quickCaptureStatus = new QuickCaptureStatusModel(_timers!);
+            _quickCaptureStatus.Changed += SyncQuickCaptureStatus;
+        }
+        _quickCaptureStatus.Show(line, kind);
+    }
+
+    private void SyncQuickCaptureStatus()
+    {
+        if (_quickCaptureStatus is not { } model)
+        {
+            return;
+        }
+        if (!model.IsShown)
+        {
+            _quickCaptureStatusWindow?.Conceal();
+            return;
+        }
+        _quickCaptureStatusWindow ??= new QuickCaptureStatusWindow();
+        _quickCaptureStatusWindow.Present(model);
+    }
+
+    private void DisposeQuickCapture()
+    {
+        StopQuickCapture();
+        _quickCaptureStatus?.Dismiss();
+        _quickCaptureStatusWindow?.ForceClose();
+        _quickCaptureStatusWindow = null;
+        // The pins close with Flash; their files go with them.
+        _quickCaptureDriver?.DeletePins();
+    }
+
+    private void PinQuickCapture(string path, CaptureSize size) => _ = PinOverlays().PinImageFile(path, size.Width, size.Height);
+
+    // One pin controller for every pin source; a capture's pin file is deleted when its window goes.
+    private PinOverlayController PinOverlays()
+    {
+        if (_pinOverlay is null)
+        {
+            _pinOverlay = new PinOverlayController(Appearance, CopyImageFile);
+            _pinOverlay.ImageReleased += path => _quickCaptureDriver?.ReleasePin(path);
+        }
+        return _pinOverlay;
+    }
+}

@@ -43,7 +43,7 @@ internal sealed class CalcHeroView
         var arrow = new Border
         {
             Style = SettingsUi.StyleOf("CalcHeroArrowStyle"),
-            CornerRadius = new CornerRadius(FlashTokens.Launcher.StorePillRadius),
+            CornerRadius = new CornerRadius(FlashTokens.Calc.ArrowRadius),
             BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
             Child = new Viewbox
             {

@@ -523,6 +523,12 @@ public sealed class MediaControllerTests
     [InlineData(MediaKeyName.Down, false, true, MediaKeyIntent.NextPlayer)]
     [InlineData(MediaKeyName.Up, false, false, MediaKeyIntent.PreviousPlayer)]
     [InlineData(MediaKeyName.Down, true, false, MediaKeyIntent.NextPlayer)]
+    [InlineData(MediaKeyName.M, true, false, MediaKeyIntent.ToggleMute)]
+    [InlineData(MediaKeyName.O, true, true, MediaKeyIntent.ShowInPlayer)]
+    [InlineData(MediaKeyName.M, false, true, MediaKeyIntent.None)]
+    [InlineData(MediaKeyName.O, false, true, MediaKeyIntent.None)]
+    [InlineData(MediaKeyName.B, true, false, MediaKeyIntent.ToggleTrayPlayer)]
+    [InlineData(MediaKeyName.B, false, true, MediaKeyIntent.None)]
     public void KeysMapToTheirIntent(MediaKeyName key, bool control, bool fieldEmpty, MediaKeyIntent expected) =>
         Assert.Equal(expected, MediaControllerModel.IntentOf(key, control, fieldEmpty));
 

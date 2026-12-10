@@ -37,6 +37,11 @@ public interface IRowActionHost
     {
     }
 
+    /// <summary>Hides the panel and brings forward the player <paramref name="token"/> stands for.</summary>
+    void ShowTrackInApp(string token)
+    {
+    }
+
     /// <summary>Asks the user to confirm an action that declares a confirmation prompt; returns true to proceed.</summary>
     bool ConfirmAction(RowAction action) => true;
 
@@ -142,6 +147,12 @@ public sealed class RowActionRunner(ICoreClient core, SearchSession session, IRo
             AppLog.Info($"row entry not run kind={e.Kind}");
             return;
         }
+        RunOnItem(entry, key, block);
+    }
+
+    // The entries that act on the row's item key.
+    private void RunOnItem(RowAction entry, string key, IRowBlock block)
+    {
         switch (entry.Kind)
         {
             case RowActionKind.Pin:
@@ -198,11 +209,38 @@ public sealed class RowActionRunner(ICoreClient core, SearchSession session, IRo
                     host.PerformTrack(entry.Kind == RowActionKind.NextTrack ? MediaCommand.Next : MediaCommand.Previous, token);
                 }
                 break;
+            case RowActionKind.ShowTrackInApp:
+                if (NowPlayingTracks.TokenFromItemKey(key) is { } shown)
+                {
+                    host.ShowTrackInApp(shown);
+                }
+                break;
             default:
-                AppLog.Info($"row entry kind={(uint)entry.Kind} not run");
+                if (CalendarOp(entry.Kind) is { } op)
+                {
+                    Report(entry.Kind, () => core.CalendarEventAction(key, op));
+                }
+                else
+                {
+                    AppLog.Info($"row entry kind={(uint)entry.Kind} not run");
+                }
                 break;
         }
     }
+
+    // The core's write op for each calendar entry, or null for any other entry; an edit, or a delete that cancels a meeting, comes back
+    // as a form page for the panel.
+    private static string? CalendarOp(RowActionKind kind) => kind switch
+    {
+        RowActionKind.CalendarEditEvent => "edit",
+        RowActionKind.CalendarEditAll => "edit-all",
+        RowActionKind.CalendarDeleteEvent => "delete",
+        RowActionKind.CalendarDeleteAll => "delete-all",
+        RowActionKind.CalendarRespondAccept => "accept",
+        RowActionKind.CalendarRespondTentative => "tentative",
+        RowActionKind.CalendarRespondDecline => "decline",
+        _ => null,
+    };
 
     /// <summary>The clip id inside a clip row's item key, or null for any other key.</summary>
     public static string? ClipId(string itemKey) =>

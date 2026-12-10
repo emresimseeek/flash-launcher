@@ -23,8 +23,6 @@ using Windows.System;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
-using Windows.Win32.Graphics.Gdi;
-using Windows.Win32.UI.HiDpi;
 using Windows.Win32.UI.WindowsAndMessaging;
 using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
 
@@ -122,7 +120,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
             cap.Padding = new Thickness(LauncherLayout.KeycapPadding, 0, LauncherLayout.KeycapPadding, 0);
             cap.BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth);
         }
-        ActionsButton.Click += (_, _) => ToggleActions?.Invoke();
+        ActionsButton.Click += (_, _) => ToggleToolsOrActions();
         _hwnd = new HWND(WinRT.Interop.WindowNative.GetWindowHandle(this));
 
         // The presenter is created and kept, never read back and cast: under NativeAOT the window's own
@@ -153,7 +151,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
             // session is not the user's either.
             // The echo is taken first, so one armed while the surface was up cannot swallow later typing.
             var echo = _queryEcho.IsEcho(Query.Text);
-            if (_session is null || _multilineUp || echo || Query.Text == _session.Text)
+            if (_session is null || _multilineUp || echo || WebPanelNow() || PdfStudioTakesText() || Query.Text == _session.Text)
             {
                 return;
             }
@@ -343,6 +341,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         RememberFront();
         // With a prefetched home this builds nothing: the rows were laid out while the panel was hidden.
         _session?.BeforeShow();
+        ShowWebPanel();
         Place(ContentNow());
         Render();
         _backdrop.SetInputActive(true);
@@ -369,7 +368,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         {
             front.Front = TimingProbe.Now();
         }
-        _ = _multilineUp ? _multiline.FocusEditor() : Query.Focus(FocusState.Programmatic);
+        _ = _multilineUp ? _multiline.FocusEditor() : FocusPageOrField();
         if (_stamp is { } focus)
         {
             focus.Focus = TimingProbe.Now();
@@ -383,6 +382,10 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         _timing.Line($"hide reason={(int)reason}");
         // The actions panel goes first, so it never outlives the launcher on screen.
         BeforeHide?.Invoke();
+        UnhostPdfStudio(isLeavingScope: false);
+        HideWebPanel();
+        // A pasted token never waits in a hidden window; the next show starts with an empty field.
+        _connectView.ClearToken();
         // A value still queued for the pacing window would be spoken over whatever has focus next.
         _metricAnnouncer?.Reset();
         // The panel stays alive while cloaked, so a countdown on it would keep ticking unseen.
@@ -425,7 +428,8 @@ public sealed partial class LauncherWindow : Window, IPanelHost
             shown.Activated = TimingProbe.Now();
         }
         _backdrop.SetInputActive(active);
-        if (!active)
+        // A studio picker takes the foreground for a moment; the launcher stays up under it.
+        if (!active && !_isPdfHeldOpen)
         {
             _controller?.Hide(HideReason.Deactivated);
         }
@@ -641,7 +645,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private void OnQueryKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var control = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        if (PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control))
+        if (WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control))
         {
             return;
         }
@@ -742,7 +746,8 @@ public sealed partial class LauncherWindow : Window, IPanelHost
             || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)
             || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down)
             || ActionsOpen?.Invoke() == true
-            || _pluginPage is { IsOpen: true })
+            || _pluginPage is { IsOpen: true }
+            || WebPanelNow())
         {
             return false;
         }
@@ -777,9 +782,23 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         Apply();
     }
 
+    // Every render path frames through here, so a preset the web panel left behind is undone even when the
+    // content height did not change.
+    private void Reframe(PanelContent content)
+    {
+        if (PanelFrame.NeedsReframe(_content, content, _windowPreset, PresetNow()))
+        {
+            _content = content;
+            Apply();
+        }
+    }
+
+    private WindowPreset PresetNow() =>
+        PanelFrame.PresetFor(WebPanelNow(), _session?.ActiveWindowPreset ?? WindowPreset.Default);
+
     private void Apply()
     {
-        _windowPreset = _session?.ActiveWindowPreset ?? WindowPreset.Default;
+        _windowPreset = PresetNow();
         var area = DisplayArea.GetFromPoint(new PointInt32(_placedAt.X, _placedAt.Y), DisplayAreaFallback.Nearest).WorkArea;
         var frame = PanelFrame.ComputeResponsive(
             new MonitorArea(new PixelRect(area.X, area.Y, area.Width, area.Height), TargetScale()),
@@ -787,64 +806,6 @@ public sealed partial class LauncherWindow : Window, IPanelHost
             _windowSize,
             _windowPreset);
         AppWindow.MoveAndResize(new RectInt32(frame.X, frame.Y, frame.Width, frame.Height));
-    }
-
-    // Without border and title bar the presenter still keeps WS_DLGFRAME on the window, and puts it
-    // back when it moves the window: a 3 px frame around the client that DWM draws light grey, so the
-    // panel showed a border the design does not have and its content was 6 px short both ways. A
-    // subclass answers WM_NCCALCSIZE with the whole window as the client, so no frame is left to draw.
-    private unsafe void RemoveFrame()
-    {
-        if (!PInvoke.SetWindowSubclass(_hwnd, &WholeWindowIsClient, FrameSubclassId, 0))
-        {
-            AppLog.Warn("window frame subclass not installed");
-            return;
-        }
-        // The new client size applies once the frame is recalculated.
-        _ = PInvoke.SetWindowPos(_hwnd, HWND.Null, 0, 0, 0, 0,
-            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_FRAMECHANGED);
-    }
-
-    private const nuint FrameSubclassId = 1;
-
-    // Returning 0 for a sizing pass leaves the proposed window rectangle as the client rectangle.
-    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
-    private static LRESULT WholeWindowIsClient(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam, nuint id, nuint data) =>
-        msg == PInvoke.WM_NCCALCSIZE && wParam.Value != 0 ? new LRESULT(0) : PInvoke.DefSubclassProc(hwnd, msg, wParam, lParam);
-
-    // The scale of the monitor the panel goes to. XamlRoot's scale is that of the monitor the window is
-    // on now, which is another one when the cursor moved to a monitor of a different scale.
-    private unsafe double TargetScale()
-    {
-        // A one-pixel rectangle at the cursor: the monitor holding it, or the nearest, as DisplayArea picks.
-        var at = new RECT { left = _placedAt.X, top = _placedAt.Y, right = _placedAt.X + 1, bottom = _placedAt.Y + 1 };
-        var monitor = PInvoke.MonitorFromRect(&at, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
-        if (PInvoke.GetDpiForMonitor(monitor, MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, out var dpi, out _).Succeeded && dpi != 0)
-        {
-            return dpi / (double)PInvoke.USER_DEFAULT_SCREEN_DPI;
-        }
-        return PInvoke.GetDpiForWindow(_hwnd) / (double)PInvoke.USER_DEFAULT_SCREEN_DPI;
-    }
-
-    /// <summary>The largest scale of any monitor now attached, so icons are drawn big enough for all.</summary>
-    internal static unsafe double LargestScale()
-    {
-        // The display list is walked with the Win32 enumeration: the projected DisplayArea list did not
-        // cast under NativeAOT (InvalidCastException at start-up).
-        var largest = 1.0;
-        _ = PInvoke.EnumDisplayMonitors(HDC.Null, null, &OnMonitor, (LPARAM)(nint)(&largest));
-        return largest;
-    }
-
-    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
-    private static unsafe BOOL OnMonitor(HMONITOR monitor, HDC dc, RECT* bounds, LPARAM state)
-    {
-        var largest = (double*)(nint)state.Value;
-        if (PInvoke.GetDpiForMonitor(monitor, MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, out var dpi, out _).Succeeded && dpi != 0)
-        {
-            *largest = Math.Max(*largest, dpi / (double)PInvoke.USER_DEFAULT_SCREEN_DPI);
-        }
-        return true;
     }
 
     private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)

@@ -50,7 +50,7 @@ internal sealed class VisualCardView
         _header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _label.Subtitle.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(_label.Subtitle, 1);
-        _icon = new RowIconView(_label.Title, FlashTokens.Space.Xs, FlashTokens.Font.Size.Footer);
+        _icon = new RowIconView(_label.Title, FlashTokens.Space.Xs, FlashTokens.Icon.Semantic.TelemetrySize);
         _header.Children.Add(_icon.Root);
         _header.Children.Add(_label.Subtitle);
         var stack = new StackPanel { Spacing = FlashTokens.Space.S };
@@ -297,7 +297,7 @@ internal sealed class TelemetryView
             var index = _cells.Count;
             var label = VisualPaint.Text(VisualPaint.Subtitle);
             var value = VisualPaint.Text(VisualPaint.Value);
-            var icon = new RowIconView(label, FlashTokens.Space.Xs, FlashTokens.Font.Size.Footer);
+            var icon = new RowIconView(label, FlashTokens.Space.Xs, FlashTokens.Icon.Semantic.TelemetrySize);
             var stack = new StackPanel { Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
             stack.Children.Add(icon.Root);
             stack.Children.Add(value);
@@ -399,7 +399,7 @@ internal sealed class RangeRowView
     private readonly RangeView _range = new();
 
     // Every range row keeps the icon's width, with or without one, so their bars start in one line.
-    private readonly RowIconView _icon = new(FlashTokens.Font.Size.Search, shouldKeepSlot: true);
+    private readonly RowIconView _icon = new(FlashTokens.Icon.Semantic.RangeSize, shouldKeepSlot: true);
 
     public RangeRowView(Action<int> onPick)
     {
@@ -467,7 +467,7 @@ internal sealed class SecondaryRowView
     private readonly CardLabel _label = new();
     private readonly Border _pill;
     private readonly TextBlock _pillText = VisualPaint.Text(VisualPaint.Subtitle);
-    private readonly RowIconView _icon = new(FlashTokens.Launcher.FooterMarkSize);
+    private readonly RowIconView _icon = new(FlashTokens.Icon.Semantic.Size);
     private readonly Border _iconBox;
 
     public SecondaryRowView(Action<int> onPick)
@@ -479,9 +479,9 @@ internal sealed class SecondaryRowView
         // row with no icon starts its title at the edge.
         _iconBox = new Border
         {
-            Width = FlashTokens.Launcher.RowIconSize,
-            Height = FlashTokens.Launcher.RowIconSize,
-            CornerRadius = new CornerRadius(FlashTokens.RichUi.BadgeRadius),
+            Width = FlashTokens.RichUi.SecondaryIconBoxSize,
+            Height = FlashTokens.RichUi.SecondaryIconBoxSize,
+            CornerRadius = new CornerRadius(FlashTokens.RichUi.SecondaryIconBoxRadius),
             Margin = new Thickness(0, 0, FlashTokens.Space.M, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Child = _icon.Root,

@@ -83,4 +83,17 @@ public sealed class ResponsiveAndInstantTests
         Assert.Equal("sym", session.Text);
         Assert.Equal(WindowPreset.Default, session.ActiveWindowPreset);
     }
+
+    [Fact]
+    public void ClosingTheWebPanelLeavesTheBrowserSizeEvenAtTheSameHeight()
+    {
+        var rows = new PanelContent.Rows(3);
+        var applied = PanelFrame.PresetFor(isWebPanelShown: true, WindowPreset.Default);
+        Assert.Equal(WindowPreset.Browser, applied);
+        var wanted = PanelFrame.PresetFor(isWebPanelShown: false, WindowPreset.Default);
+        Assert.True(PanelFrame.NeedsReframe(rows, new PanelContent.Rows(3), applied, wanted));
+        Assert.False(PanelFrame.NeedsReframe(rows, new PanelContent.Rows(3), wanted, wanted));
+        Assert.True(PanelFrame.NeedsReframe(rows, new PanelContent.Rows(4), wanted, wanted));
+        Assert.Equal(WindowPreset.Studio, PanelFrame.PresetFor(isWebPanelShown: false, WindowPreset.Studio));
+    }
 }

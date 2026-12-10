@@ -50,6 +50,10 @@
     <Style x:Key="SettingsError" TargetType="TextBlock" BasedOn="{StaticResource SettingsNote}">
         <Setter Property="Foreground" Value="{ThemeResource FlashStatusDangerBrush}" />
     </Style>
+    <!-- A caution that did not stop the change, such as a shortcut Windows also answers. -->
+    <Style x:Key="SettingsWarning" TargetType="TextBlock" BasedOn="{StaticResource SettingsNote}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashStatusWarningBrush}" />
+    </Style>
 
     <Style x:Key="SettingsCard" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />

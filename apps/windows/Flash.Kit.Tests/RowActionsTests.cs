@@ -239,6 +239,26 @@ public sealed class RowActionsTests
     }
 
     [Fact]
+    public void CalendarEntriesRunTheCoresEventActionOnTheRowsKey()
+    {
+        _core.RowKeys = _ => "calendar:7:abc";
+        var s = Searched(Entries.App, ("Standup", RecordKinds.App));
+        var runner = new RowActionRunner(_core, s, _host);
+        foreach (var kind in new[]
+        {
+            RowActionKind.CalendarEditEvent, RowActionKind.CalendarEditAll, RowActionKind.CalendarDeleteEvent,
+            RowActionKind.CalendarDeleteAll, RowActionKind.CalendarRespondAccept, RowActionKind.CalendarRespondTentative,
+            RowActionKind.CalendarRespondDecline,
+        })
+        {
+            runner.Run(Entries.Other(kind, "Calendar entry"));
+        }
+        Assert.Equal(["edit", "edit-all", "delete", "delete-all", "accept", "tentative", "decline"], _core.CalendarActions.Select(a => a.Op));
+        Assert.All(_core.CalendarActions, a => Assert.Equal("calendar:7:abc", a.ItemKey));
+        Assert.Empty(_core.Activated);
+    }
+
+    [Fact]
     public void EditEntriesOpenSettingsAtTheItem()
     {
         _core.RowKeys = _ => "apps:paint";
@@ -333,6 +353,22 @@ public sealed class RowActionsTests
         model.Focus(new SettingsTarget(SettingsTarget.QuicklinksPage, "quicklinks:7", SettingsFocus.Quicklink));
         Assert.Equal(7, model.TakeEdit()!.Id);
         Assert.Null(model.TakeEdit());
+        Assert.Null(model.TakeDraft());
+    }
+
+    // Save as Quicklink from a web page opens a new link's editor with the page's title and address.
+    [Fact]
+    public void QuicklinksPageOpensANewLinkFilledInWithTheDraft()
+    {
+        var model = new QuicklinksPageModel(new SettingsCore());
+        model.Reload();
+        model.Focus(new SettingsTarget(SettingsTarget.QuicklinksPage, "", SettingsFocus.Quicklink)
+        {
+            Draft = new QuicklinkDraft("Example Docs", "https://example.com/docs"),
+        });
+        Assert.Null(model.TakeEdit());
+        Assert.Equal(new QuicklinkDraft("Example Docs", "https://example.com/docs"), model.TakeDraft());
+        Assert.Null(model.TakeDraft());
     }
 
     // The symbols are the app's, keyed by the icon keys the core sends: every command the core lists has

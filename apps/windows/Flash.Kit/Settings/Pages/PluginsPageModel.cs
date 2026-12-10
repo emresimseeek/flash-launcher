@@ -11,17 +11,21 @@ namespace Flash.Kit.Settings.Pages;
 /// dynamic manifest settings (text, number, toggle, choice, secret), trust/permission review,
 /// and removal.
 /// </summary>
-public sealed class PluginsPageModel(
+public sealed partial class PluginsPageModel(
     ICoreClient core,
     Action<Uri>? openUrl = null,
     Action<string>? copyTransient = null,
-    PluginSecrets? secrets = null) : PageModel(core), ISettingsTargetPage
+    PluginSecrets? secrets = null,
+    SettingsServices? services = null) : PageModel(core), ISettingsTargetPage
 {
     /// <summary>The secrets-store error line.</summary>
     public const string SecretStoreText = "Windows Credential Manager could not store this secret.";
 
     /// <summary>The line after a removal that left the plugin's secrets behind.</summary>
     public const string SecretsKeptText = "Plugin removed, but Windows Credential Manager kept its secrets.";
+
+    // Hotkey checks and titles; a model built without the app's services checks the core's claims only.
+    private readonly SettingsServices _services = services ?? new SettingsServices();
 
     /// <summary>OAuth sign-in model synced to <see cref="SelectedPlugin"/>.</summary>
     public PluginOAuthModel OAuth { get; } = new(core, openUrl, copyTransient);
@@ -78,6 +82,8 @@ public sealed class PluginsPageModel(
         try
         {
             Plugins = Core.Plugins();
+            List.SetPlugins(Plugins);
+            IsDeveloperMode = Read("core.developer_mode") is { } mode && Toml.Bool(mode) == true;
             ErrorLine = null;
             if (SelectedPluginId is null && Plugins.Count > 0)
             {
@@ -94,8 +100,10 @@ public sealed class PluginsPageModel(
         {
             ErrorLine = SettingErrors.Text(e);
             Plugins = [];
+            List.SetPlugins(Plugins);
             SelectedSettings = [];
             SelectedHelp = [];
+            Entries = [];
         }
         RaiseChanged();
     }
@@ -180,6 +188,7 @@ public sealed class PluginsPageModel(
         try
         {
             Core.RemovePlugin(pluginId);
+            ForgetFetchOf(pluginId);
             if (string.Equals(SelectedPluginId, pluginId, StringComparison.Ordinal))
             {
                 SelectedPluginId = null;
@@ -456,9 +465,11 @@ public sealed class PluginsPageModel(
         {
             SelectedSettings = [];
             SelectedHelp = [];
+            Entries = [];
             OAuth.Select("", hasSignIn: false);
             return;
         }
+        LoadEntries(plugin.Id);
         OAuth.Select(plugin.Id, plugin.HasSignIn);
         try
         {

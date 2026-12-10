@@ -73,8 +73,25 @@
       "previewBarHeight": { "$value": "40px" },
       "glyphSize": { "$value": "28px" },
       "previewGlyphSize": { "$value": "24px" },
-      "selectionBorderWidth": { "$value": "2px" }
+      "selectionBorderWidth": { "$value": "2px" },
+      "pillHeight": { "$value": "26px", "$description": "Height of a category pill and of the preview's category badge row." },
+      "pillPadH": { "$value": "10px", "$description": "Horizontal padding of a category pill's title." },
+      "pillRadius": { "$value": "7px", "$description": "Corner radius of a category pill and of the preview's category badge." },
+      "previewBadgeSize": { "$value": "30px", "$description": "The tile holding the selected emoji in the preview bar." }
     },
+  "pdfStudio": {
+    "$type": "dimension",
+    "$description": "The PDF Studio surface in the launcher.",
+    "thumbRailWidth": { "$value": "148px", "$description": "Width of the page thumbnail rail beside the page view." },
+    "toolbarPadH": { "$value": "14px", "$description": "Left and right inset of the studio's toolbar and tool drawers." }
+  },
+  "calc": {
+    "$type": "dimension",
+    "$description": "The calculator hero card above the launcher rows.",
+    "arrowSize": { "$value": "28px", "$description": "The circle holding the arrow between the expression and the answer." },
+    "arrowRadius": { "$value": "14px", "$description": "Corner radius of the arrow circle." },
+    "dotSize": { "$value": "6px", "$description": "The live dot beside the answer's label." }
+  },
   "actions": {
     "$type": "dimension",
     "width": { "$value": "350px" },
@@ -105,7 +122,8 @@
     "themeChipHeight": { "$value": "42px", "$description": "Preview card height for a curated theme option in Settings." },
     "themeChipRadius": { "$value": "8px", "$description": "Corner radius of a curated theme preview card in Settings." },
     "themeChipBarHeight": { "$value": "8px", "$description": "Accent bar height inside a curated theme preview card." },
-    "tonePillSize": { "$value": "28px", "$description": "Width and height of an emoji skin tone button in Settings." }
+    "tonePillSize": { "$value": "28px", "$description": "Width and height of an emoji skin tone button in Settings." },
+    "pluginsListWidth": { "$value": "232px", "$description": "Fixed width of the installed plugins list column on the Plugins page." }
   },
   "whatsNew": {
     "$type": "dimension",
@@ -154,7 +172,13 @@
   "web": {
     "$type": "dimension",
     "hostMaxWidth": { "$value": "220px" },
-    "progressHeight": { "$value": "2px" }
+    "progressHeight": { "$value": "2px" },
+    "navButtonSize": { "$value": "26px", "$description": "Back, forward and reload buttons." },
+    "navButtonRadius": { "$value": "6px" },
+    "navGlyphSize": { "$value": "12px", "$description": "The glyph inside a navigation button." },
+    "hostPillHeight": { "$value": "24px", "$description": "The host pill that opens the address field." },
+    "hostPillPadH": { "$value": "10px" },
+    "hostPillRadius": { "$value": "12px" }
   },
   "calendar": {
     "$type": "dimension",
@@ -171,7 +195,70 @@
     "nowLineHeight": { "$value": "2px" },
     "minEventHeight": { "$value": "22px" },
     "popoverWidth": { "$value": "300px" },
-    "eventRadius": { "$value": "6px" }
+    "eventRadius": { "$value": "6px" },
+    "halfHourDividerOpacity": { "$type": "number", "$value": 0.32, "$description": "Strength of the half-hour guide line, drawn in the divider colour." },
+    "nowBadgeHeight": { "$value": "16px", "$description": "Height of the current-time badge in the hour gutter." },
+    "resizeGripWidth": { "$value": "22px", "$description": "Width of the mark on an event's bottom resize grip." },
+    "resizeGripHeight": { "$value": "3px", "$description": "Height of the mark on an event's bottom resize grip." },
+    "resizeGripOpacity": { "$type": "number", "$value": 0.55, "$description": "Strength of the resize grip mark over the event's own colour." },
+    "miniMonthCellSize": { "$value": "24px", "$description": "Width and height of a day in the sidebar's mini month." }
+  },
+  "media": {
+    "$type": "dimension",
+    "$description": "The Media Controller surface in the launcher, its audio bar and the tray player flyout.",
+    "padH": { "$value": "22px", "$description": "Left and right inset of the surface's player pane and of the audio bar." },
+    "artworkSize": { "$value": "152px", "$description": "Largest side of the cover on the surface; it shrinks to the height the panel leaves." },
+    "artworkRadius": { "$value": "14px", "$description": "Corner radius of the cover on the surface." },
+    "statusDotSize": { "$value": "7px", "$description": "The playing, paused or idle dot beside the player name." },
+    "playButtonSize": { "$value": "46px", "$description": "The play and pause button on the surface." },
+    "stepButtonSize": { "$value": "36px", "$description": "The previous and next track buttons on the surface." },
+    "smallButtonSize": { "$value": "26px", "$description": "The lyrics, show in player, refresh and mute buttons." },
+    "pillHeight": { "$value": "26px", "$description": "Height of the player and launch pills." },
+    "timeLabelWidth": { "$value": "36px", "$description": "Width of the elapsed and duration labels beside the scrubber." },
+    "lyricsLineGap": { "$value": "10px", "$description": "Gap between two synced lyric lines." },
+    "audioBarHeight": { "$value": "44px", "$description": "Height of the output device bar under the surface." },
+    "audioGap": { "$value": "10px", "$description": "Gap between the audio bar's mute button, volume, percentage and device." },
+    "volumeSliderWidth": { "$value": "170px", "$description": "Width of the volume bar in the audio bar." },
+    "volumePercentWidth": { "$value": "38px", "$description": "Width of the volume percentage in the audio bar." },
+    "deviceMinWidth": { "$value": "165px", "$description": "Narrowest width of the output device control in the audio bar." },
+    "backdropThumbSize": { "$value": "220px", "$description": "Longer side of the cover thumbnail the backdrop blurs, in pixels." },
+    "backdropBlurRadius": { "$value": "16px", "$description": "Radius of the backdrop blur, in thumbnail pixels." },
+    "backdropSaturation": { "$type": "number", "$value": 1.75, "$description": "Saturation factor applied to the blurred cover." },
+    "backdropBrightness": { "$type": "number", "$value": 0.08, "$description": "Brightness lift applied to the blurred cover." },
+    "backdropOpacityDark": { "$type": "number", "$value": 0.85, "$description": "Strength of the blurred cover behind a dark surface." },
+    "backdropOpacityLight": { "$type": "number", "$value": 0.48, "$description": "Strength of the blurred cover behind a light surface." },
+    "scrimTopDark": { "$type": "number", "$value": 0.22, "$description": "Alpha of the window-coloured scrim at the top of the cover, dark surface." },
+    "scrimTopLight": { "$type": "number", "$value": 0.42, "$description": "Alpha of the window-coloured scrim at the top of the cover, light surface." },
+    "scrimBottomDark": { "$type": "number", "$value": 0.64, "$description": "Alpha of the scrim at the bottom, where the text sits, dark surface." },
+    "scrimBottomLight": { "$type": "number", "$value": 0.78, "$description": "Alpha of the scrim at the bottom, where the text sits, light surface." },
+    "menuWidth": { "$value": "336px", "$description": "Width of the tray player flyout." },
+    "menuContentHeight": { "$value": "120px", "$description": "Height of the tray player flyout's cover and details row above its footer." },
+    "menuArtSize": { "$value": "88px", "$description": "Side of the cover in the tray player flyout." },
+    "menuArtRadius": { "$value": "10px", "$description": "Corner radius of the cover in the tray player flyout." },
+    "menuTransportSize": { "$value": "28px", "$description": "The previous, play and next buttons in the tray player flyout." },
+    "menuFooterHeight": { "$value": "28px", "$description": "Height of the tray player flyout's footer." }
+  },
+  "quickCapture": {
+    "$type": "dimension",
+    "$description": "The QuickCapture screenshot and annotation editor.",
+    "toolbarButtonSize": { "$value": "30px", "$description": "A tool, action or colour button in the floating bars." },
+    "toolbarPadding": { "$value": "5px", "$description": "Inner padding of a floating bar." },
+    "toolbarButtonSpacing": { "$value": "3px", "$description": "Gap between two buttons in a floating bar." },
+    "toolbarGap": { "$value": "8px", "$description": "Gap between the selection and a floating bar." },
+    "toolbarScreenMargin": { "$value": "10px", "$description": "Space every floating bar and label keeps from the screen edge." },
+    "hintTopInset": { "$value": "34px", "$description": "Distance of the hint from the top of the screen." },
+    "handleSize": { "$value": "8px", "$description": "Side of a selection resize handle." },
+    "swatchDotSize": { "$value": "14px", "$description": "Diameter of an ink dot in the colour bar and the colour button." },
+    "swatchRingWidth": { "$value": "1.5px", "$description": "Ring around the chosen ink dot." },
+    "markerOpacity": { "$type": "number", "$value": 0.36, "$description": "Highlighter ink over the image: enough to tint, little enough that text under it stays readable." },
+    "scrimOpacity": { "$type": "number", "$value": 0.44, "$description": "Darkening outside the selection, so what will be captured stands out." }
+  },
+  "clipboard": {
+    "$type": "dimension",
+    "$description": "The clipboard history's inspector beside the list.",
+    "swatchHeight": { "$value": "112px", "$description": "Height of a copied colour's swatch." },
+    "swatchRadius": { "$value": "10px", "$description": "Corner radius of a copied colour's swatch." },
+    "infoIconSize": { "$value": "14px", "$description": "The globe beside a link's host." }
   },
   "notes": {
     "$type": "dimension",
@@ -184,7 +271,34 @@
     "taskRowHeight": { "$value": "40px" },
     "quickAddHeight": { "$value": "36px" },
     "badgeRadius": { "$value": "6px" },
-    "checkboxSize": { "$value": "16px" }
+    "checkboxSize": { "$value": "16px" },
+    "footerHeight": { "$value": "32px", "$description": "Height of the notes window's footer bar." },
+    "searchFieldHeight": { "$value": "30px", "$description": "Height of the notes sidebar's search field." },
+    "editorMaxWidth": { "$value": "680px", "$description": "Widest the note editor's text column grows." },
+    "pillHeight": { "$value": "26px", "$description": "Height of the toolbar's segment and filter pills." },
+    "pillPadH": { "$value": "10px", "$description": "Horizontal padding of the toolbar's pills." },
+    "pillRadius": { "$value": "7px", "$description": "Corner radius of the toolbar's pills." },
+    "statusDotSize": { "$value": "6px", "$description": "The save-state dot in the notes footer." }
+  },
+  "connect": {
+    "$type": "dimension",
+    "$description": "The in-launcher Connect surface for a plugin that needs an account.",
+    "maxWidth": { "$value": "360px", "$description": "Width of the centred connect column." },
+    "iconBoxSize": { "$value": "44px", "$description": "The service monogram tile." },
+    "iconBoxRadius": { "$value": "11px" },
+    "stackGap": { "$value": "14px", "$description": "Gap between the column's parts." },
+    "headerGap": { "$value": "6px", "$description": "Gap between the title and its line." },
+    "sectionGap": { "$value": "20px", "$description": "Gap after the header, before the sign-in button." },
+    "buttonHeight": { "$value": "36px", "$description": "The browser sign-in button." },
+    "buttonRadius": { "$value": "9px" },
+    "fieldHeight": { "$value": "34px", "$description": "The token field with its inline Save button." },
+    "fieldRadius": { "$value": "9px" },
+    "fieldPadH": { "$value": "11px", "$description": "Inset of the token text from the field edge and from Save." },
+    "inlineButtonHeight": { "$value": "26px", "$description": "The Save button inside the token field." },
+    "inlineButtonWidth": { "$value": "58px" },
+    "inlineButtonRadius": { "$value": "6px" },
+    "inlineButtonInset": { "$value": "4px", "$description": "Gap between Save and the field's trailing edge." },
+    "linksGap": { "$value": "14px", "$description": "Gap between the token page and settings links." }
   },
   "richUi": {
     "$type": "dimension",
@@ -203,7 +317,26 @@
     "toastPaddingH": { "$value": "12px" },
     "toastRadius": { "$value": "10px" },
     "filterMinWidth": { "$value": "120px" },
-    "emptyIconSize": { "$value": "28px" }
+    "emptyIconSize": { "$value": "28px" },
+    "studioListRatio": { "$type": "number", "$value": 0.37, "$description": "Share of a studio-wide clipboard panel the list takes, before its bounds apply." },
+    "studioListMinWidth": { "$value": "270px", "$description": "Narrowest clipboard studio list, and its width in a panel no wider than the launcher." },
+    "studioListMaxWidth": { "$value": "350px", "$description": "Widest clipboard studio list." },
+    "badgeIconSize": { "$value": "11px", "$description": "A semantic icon inside a row badge chip in the launcher list." },
+    "badgeLabelMaxWidth": { "$value": "64px", "$description": "Widest label of a row badge chip before it trims, so four chips fit beside the title." },
+    "secondaryIconBoxSize": { "$value": "32px", "$description": "The tinted box holding a plain dashboard row's icon." },
+    "secondaryIconBoxRadius": { "$value": "8px", "$description": "Corner radius of a plain dashboard row's icon box." },
+    "backdropTintOpacity": { "$type": "number", "$value": 0.26, "$description": "Strength of a dashboard's semantic backdrop wash at the top of the panel." }
+  },
+  "icon": {
+    "semantic": {
+      "$type": "dimension",
+      "$description": "A plugin row's semantic icon on dashboard cards and visual views.",
+      "size": { "$value": "16px", "$description": "On a KPI card, the hero, and a plain dashboard row." },
+      "heroGap": { "$value": "6px", "$description": "Between the hero's icon and its title." },
+      "telemetrySize": { "$value": "13px", "$description": "In a visual card's header and a telemetry cell." },
+      "rangeSize": { "$value": "18px", "$description": "In a range row between its day and its bar." },
+      "stripSize": { "$value": "20px", "$description": "In a strip tile between its label and its value." }
+    }
   },
   "font": {
     "size": {
@@ -224,7 +357,8 @@
       "$type": "fontWeight",
       "regular": { "$value": 400 },
       "medium": { "$value": 500 },
-      "match": { "$value": 600, "$description": "Matched letters in a row title." }
+      "match": { "$value": 600, "$description": "Matched letters in a row title." },
+      "bold": { "$value": 700, "$description": "Strong emphasis in rendered Markdown." }
     }
   }
 }

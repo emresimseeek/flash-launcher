@@ -204,6 +204,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         HomeName = Path.GetFileName(FilesHome()?.TrimEnd('\\')) is { Length: > 0 } name ? name : "Home folder",
         PluginSecrets = _core is not null ? _secrets.Plugins : null,
         Media = MediaSettings,
+        ClearWebsiteData = ClearWebsiteData,
     };
 
     // The folder picker of the Files page, owned by the settings window.
@@ -494,15 +495,24 @@ public partial class App : IAnnouncerHost, IRowActionHost
         _timing.Line("welcome shown=1");
     }
 
+    // The notes draft is saved first, so a window that fails to close later cannot cost the typing.
     private void CloseSecondaryWindows()
     {
-        _recorder?.CancelForQuit();
-        _settings?.CloseForQuit();
-        _whatsNewWindow?.Close();
-        _welcomeWindow?.Close();
-        _pinOverlay?.UnpinAll();
-        _fileShelf?.CloseAll();
-        DisposeAllOverlays();
+        try
+        {
+            DisposeNotes();
+        }
+        finally
+        {
+            _recorder?.CancelForQuit();
+            _settings?.CloseForQuit();
+            _whatsNewWindow?.Close();
+            _welcomeWindow?.Close();
+            CloseCalendarWindow();
+            _pinOverlay?.UnpinAll();
+            _fileShelf?.CloseAll();
+            DisposeAllOverlays();
+        }
     }
 
     // The actions panel is built at start inside the launcher's popup, so Ctrl+K creates nothing.

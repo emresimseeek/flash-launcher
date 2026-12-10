@@ -120,6 +120,8 @@
             <SolidColorBrush x:Key="FlashBgSidebarBrush" Color="{StaticResource FlashBgSidebarColor}" />
             <Color x:Key="FlashBgWindowColor">#FFFAF7F0</Color>
             <SolidColorBrush x:Key="FlashBgWindowBrush" Color="{StaticResource FlashBgWindowColor}" />
+            <Color x:Key="FlashCalendarMiniMonthAnchorRingColor">#FF264B8C</Color>
+            <SolidColorBrush x:Key="FlashCalendarMiniMonthAnchorRingBrush" Color="{StaticResource FlashCalendarMiniMonthAnchorRingColor}" />
             <Color x:Key="FlashChromeBeamAccentColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashChromeBeamAccentBrush" Color="{StaticResource FlashChromeBeamAccentColor}" />
             <Color x:Key="FlashChromeBeamGlintColor">#FF1C1917</Color>
@@ -188,6 +190,18 @@
             <SolidColorBrush x:Key="FlashQrBackgroundBrush" Color="{StaticResource FlashQrBackgroundColor}" />
             <Color x:Key="FlashQrModuleColor">#FF000000</Color>
             <SolidColorBrush x:Key="FlashQrModuleBrush" Color="{StaticResource FlashQrModuleColor}" />
+            <Color x:Key="FlashQuickCaptureInkAmberColor">#FFF5A624</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkAmberBrush" Color="{StaticResource FlashQuickCaptureInkAmberColor}" />
+            <Color x:Key="FlashQuickCaptureInkBlackColor">#FF141417</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkBlackBrush" Color="{StaticResource FlashQuickCaptureInkBlackColor}" />
+            <Color x:Key="FlashQuickCaptureInkChampagneColor">#FFF5F0E3</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkChampagneBrush" Color="{StaticResource FlashQuickCaptureInkChampagneColor}" />
+            <Color x:Key="FlashQuickCaptureInkCrimsonColor">#FFF04545</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkCrimsonBrush" Color="{StaticResource FlashQuickCaptureInkCrimsonColor}" />
+            <Color x:Key="FlashQuickCaptureInkEmeraldColor">#FF21C478</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkEmeraldBrush" Color="{StaticResource FlashQuickCaptureInkEmeraldColor}" />
+            <Color x:Key="FlashQuickCaptureInkSkyColor">#FF3B8FF7</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkSkyBrush" Color="{StaticResource FlashQuickCaptureInkSkyColor}" />
             <Color x:Key="FlashStatusDangerColor">#FFC82832</Color>
             <SolidColorBrush x:Key="FlashStatusDangerBrush" Color="{StaticResource FlashStatusDangerColor}" />
             <Color x:Key="FlashStatusSuccessColor">#FF176B41</Color>
@@ -434,6 +448,18 @@
             <SolidColorBrush x:Key="FlashToastMessageBrush" Color="{StaticResource FlashToastMessageColor}" />
             <Color x:Key="FlashToastTitleColor">#FF141417</Color>
             <SolidColorBrush x:Key="FlashToastTitleBrush" Color="{StaticResource FlashToastTitleColor}" />
+            <Color x:Key="FlashVisualCloudSilverColor">#FF334155</Color>
+            <SolidColorBrush x:Key="FlashVisualCloudSilverBrush" Color="{StaticResource FlashVisualCloudSilverColor}" />
+            <Color x:Key="FlashVisualDownloadCyanColor">#FF2563EB</Color>
+            <SolidColorBrush x:Key="FlashVisualDownloadCyanBrush" Color="{StaticResource FlashVisualDownloadCyanColor}" />
+            <Color x:Key="FlashVisualNightIndigoColor">#FF1D4ED8</Color>
+            <SolidColorBrush x:Key="FlashVisualNightIndigoBrush" Color="{StaticResource FlashVisualNightIndigoColor}" />
+            <Color x:Key="FlashVisualRainSkyBlueColor">#FF2563EB</Color>
+            <SolidColorBrush x:Key="FlashVisualRainSkyBlueBrush" Color="{StaticResource FlashVisualRainSkyBlueColor}" />
+            <Color x:Key="FlashVisualSunGoldColor">#FF946300</Color>
+            <SolidColorBrush x:Key="FlashVisualSunGoldBrush" Color="{StaticResource FlashVisualSunGoldColor}" />
+            <Color x:Key="FlashVisualUploadVioletColor">#FFA855F7</Color>
+            <SolidColorBrush x:Key="FlashVisualUploadVioletBrush" Color="{StaticResource FlashVisualUploadVioletColor}" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <Color x:Key="FlashAccentFillColor">#FFD6CFC2</Color>
@@ -552,6 +578,8 @@
             <SolidColorBrush x:Key="FlashBgSidebarBrush" Color="{StaticResource FlashBgSidebarColor}" />
             <Color x:Key="FlashBgWindowColor">#FF0B0B0B</Color>
             <SolidColorBrush x:Key="FlashBgWindowBrush" Color="{StaticResource FlashBgWindowColor}" />
+            <Color x:Key="FlashCalendarMiniMonthAnchorRingColor">#FFE5DEC9</Color>
+            <SolidColorBrush x:Key="FlashCalendarMiniMonthAnchorRingBrush" Color="{StaticResource FlashCalendarMiniMonthAnchorRingColor}" />
             <Color x:Key="FlashChromeBeamAccentColor">#FFE2D9C8</Color>
             <SolidColorBrush x:Key="FlashChromeBeamAccentBrush" Color="{StaticResource FlashChromeBeamAccentColor}" />
             <Color x:Key="FlashChromeBeamGlintColor">#FFF5EFE4</Color>
@@ -620,6 +648,18 @@
             <SolidColorBrush x:Key="FlashQrBackgroundBrush" Color="{StaticResource FlashQrBackgroundColor}" />
             <Color x:Key="FlashQrModuleColor">#FF000000</Color>
             <SolidColorBrush x:Key="FlashQrModuleBrush" Color="{StaticResource FlashQrModuleColor}" />
+            <Color x:Key="FlashQuickCaptureInkAmberColor">#FFF5A624</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkAmberBrush" Color="{StaticResource FlashQuickCaptureInkAmberColor}" />
+            <Color x:Key="FlashQuickCaptureInkBlackColor">#FF141417</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkBlackBrush" Color="{StaticResource FlashQuickCaptureInkBlackColor}" />
+            <Color x:Key="FlashQuickCaptureInkChampagneColor">#FFF5F0E3</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkChampagneBrush" Color="{StaticResource FlashQuickCaptureInkChampagneColor}" />
+            <Color x:Key="FlashQuickCaptureInkCrimsonColor">#FFF04545</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkCrimsonBrush" Color="{StaticResource FlashQuickCaptureInkCrimsonColor}" />
+            <Color x:Key="FlashQuickCaptureInkEmeraldColor">#FF21C478</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkEmeraldBrush" Color="{StaticResource FlashQuickCaptureInkEmeraldColor}" />
+            <Color x:Key="FlashQuickCaptureInkSkyColor">#FF3B8FF7</Color>
+            <SolidColorBrush x:Key="FlashQuickCaptureInkSkyBrush" Color="{StaticResource FlashQuickCaptureInkSkyColor}" />
             <Color x:Key="FlashStatusDangerColor">#FFFB7185</Color>
             <SolidColorBrush x:Key="FlashStatusDangerBrush" Color="{StaticResource FlashStatusDangerColor}" />
             <Color x:Key="FlashStatusSuccessColor">#FF34C77B</Color>
@@ -866,6 +906,18 @@
             <SolidColorBrush x:Key="FlashToastMessageBrush" Color="{StaticResource FlashToastMessageColor}" />
             <Color x:Key="FlashToastTitleColor">#FFF5F5F7</Color>
             <SolidColorBrush x:Key="FlashToastTitleBrush" Color="{StaticResource FlashToastTitleColor}" />
+            <Color x:Key="FlashVisualCloudSilverColor">#FFE2E8F0</Color>
+            <SolidColorBrush x:Key="FlashVisualCloudSilverBrush" Color="{StaticResource FlashVisualCloudSilverColor}" />
+            <Color x:Key="FlashVisualDownloadCyanColor">#FF22D3EE</Color>
+            <SolidColorBrush x:Key="FlashVisualDownloadCyanBrush" Color="{StaticResource FlashVisualDownloadCyanColor}" />
+            <Color x:Key="FlashVisualNightIndigoColor">#FFA5B4FC</Color>
+            <SolidColorBrush x:Key="FlashVisualNightIndigoBrush" Color="{StaticResource FlashVisualNightIndigoColor}" />
+            <Color x:Key="FlashVisualRainSkyBlueColor">#FF38BDF8</Color>
+            <SolidColorBrush x:Key="FlashVisualRainSkyBlueBrush" Color="{StaticResource FlashVisualRainSkyBlueColor}" />
+            <Color x:Key="FlashVisualSunGoldColor">#FFFACC15</Color>
+            <SolidColorBrush x:Key="FlashVisualSunGoldBrush" Color="{StaticResource FlashVisualSunGoldColor}" />
+            <Color x:Key="FlashVisualUploadVioletColor">#FFA855F7</Color>
+            <SolidColorBrush x:Key="FlashVisualUploadVioletBrush" Color="{StaticResource FlashVisualUploadVioletColor}" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <StaticResource x:Key="FlashAccentFillColor" ResourceKey="SystemColorHighlightColor" />
@@ -984,6 +1036,8 @@
             <SolidColorBrush x:Key="FlashBgSidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <StaticResource x:Key="FlashBgWindowColor" ResourceKey="SystemColorWindowColor" />
             <SolidColorBrush x:Key="FlashBgWindowBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashCalendarMiniMonthAnchorRingColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashCalendarMiniMonthAnchorRingBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashChromeBeamAccentColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="FlashChromeBeamAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashChromeBeamGlintColor" ResourceKey="SystemColorWindowTextColor" />
@@ -1052,6 +1106,18 @@
             <SolidColorBrush x:Key="FlashQrBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <StaticResource x:Key="FlashQrModuleColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="FlashQrModuleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashQuickCaptureInkAmberColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashQuickCaptureInkAmberBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashQuickCaptureInkBlackColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashQuickCaptureInkBlackBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashQuickCaptureInkChampagneColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashQuickCaptureInkChampagneBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashQuickCaptureInkCrimsonColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashQuickCaptureInkCrimsonBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashQuickCaptureInkEmeraldColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashQuickCaptureInkEmeraldBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashQuickCaptureInkSkyColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashQuickCaptureInkSkyBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashStatusDangerColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="FlashStatusDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashStatusSuccessColor" ResourceKey="SystemColorWindowTextColor" />
@@ -1298,6 +1364,18 @@
             <SolidColorBrush x:Key="FlashToastMessageBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashToastTitleColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="FlashToastTitleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashVisualCloudSilverColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashVisualCloudSilverBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashVisualDownloadCyanColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashVisualDownloadCyanBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashVisualNightIndigoColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashVisualNightIndigoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashVisualRainSkyBlueColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashVisualRainSkyBlueBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashVisualSunGoldColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashVisualSunGoldBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashVisualUploadVioletColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashVisualUploadVioletBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
     <x:Double x:Key="FlashActionsFilterHeight">40</x:Double>
@@ -1306,14 +1384,23 @@
     <x:Double x:Key="FlashActionsOffset">8</x:Double>
     <x:Double x:Key="FlashActionsWidth">350</x:Double>
     <x:Double x:Key="FlashAgendaTimeWidth">120</x:Double>
+    <x:Double x:Key="FlashCalcArrowRadius">14</x:Double>
+    <x:Double x:Key="FlashCalcArrowSize">28</x:Double>
+    <x:Double x:Key="FlashCalcDotSize">6</x:Double>
     <x:Double x:Key="FlashCalendarAllDayHeight">26</x:Double>
     <x:Double x:Key="FlashCalendarDayHeaderHeight">42</x:Double>
     <x:Double x:Key="FlashCalendarDotSize">8</x:Double>
     <x:Double x:Key="FlashCalendarEventRadius">6</x:Double>
+    <x:Double x:Key="FlashCalendarHalfHourDividerOpacity">0.32</x:Double>
     <x:Double x:Key="FlashCalendarHourHeight">56</x:Double>
     <x:Double x:Key="FlashCalendarMinEventHeight">22</x:Double>
+    <x:Double x:Key="FlashCalendarMiniMonthCellSize">24</x:Double>
+    <x:Double x:Key="FlashCalendarNowBadgeHeight">16</x:Double>
     <x:Double x:Key="FlashCalendarNowLineHeight">2</x:Double>
     <x:Double x:Key="FlashCalendarPopoverWidth">300</x:Double>
+    <x:Double x:Key="FlashCalendarResizeGripHeight">3</x:Double>
+    <x:Double x:Key="FlashCalendarResizeGripOpacity">0.55</x:Double>
+    <x:Double x:Key="FlashCalendarResizeGripWidth">22</x:Double>
     <x:Double x:Key="FlashCalendarSidebarWidth">220</x:Double>
     <x:Double x:Key="FlashCalendarTimeColumnWidth">58</x:Double>
     <x:Double x:Key="FlashCalendarToolbarHeight">44</x:Double>
@@ -1324,6 +1411,25 @@
     <x:Double x:Key="FlashCleanKeyboardPadding">24</x:Double>
     <x:Double x:Key="FlashCleanKeyboardRadius">14</x:Double>
     <x:Double x:Key="FlashCleanKeyboardWidth">340</x:Double>
+    <x:Double x:Key="FlashClipboardInfoIconSize">14</x:Double>
+    <x:Double x:Key="FlashClipboardSwatchHeight">112</x:Double>
+    <x:Double x:Key="FlashClipboardSwatchRadius">10</x:Double>
+    <x:Double x:Key="FlashConnectButtonHeight">36</x:Double>
+    <x:Double x:Key="FlashConnectButtonRadius">9</x:Double>
+    <x:Double x:Key="FlashConnectFieldHeight">34</x:Double>
+    <x:Double x:Key="FlashConnectFieldPadH">11</x:Double>
+    <x:Double x:Key="FlashConnectFieldRadius">9</x:Double>
+    <x:Double x:Key="FlashConnectHeaderGap">6</x:Double>
+    <x:Double x:Key="FlashConnectIconBoxRadius">11</x:Double>
+    <x:Double x:Key="FlashConnectIconBoxSize">44</x:Double>
+    <x:Double x:Key="FlashConnectInlineButtonHeight">26</x:Double>
+    <x:Double x:Key="FlashConnectInlineButtonInset">4</x:Double>
+    <x:Double x:Key="FlashConnectInlineButtonRadius">6</x:Double>
+    <x:Double x:Key="FlashConnectInlineButtonWidth">58</x:Double>
+    <x:Double x:Key="FlashConnectLinksGap">14</x:Double>
+    <x:Double x:Key="FlashConnectMaxWidth">360</x:Double>
+    <x:Double x:Key="FlashConnectSectionGap">20</x:Double>
+    <x:Double x:Key="FlashConnectStackGap">14</x:Double>
     <x:Double x:Key="FlashEmojiCellRadius">10</x:Double>
     <x:Double x:Key="FlashEmojiCellSize">56</x:Double>
     <x:Double x:Key="FlashEmojiColumns">9</x:Double>
@@ -1332,6 +1438,10 @@
     <x:Double x:Key="FlashEmojiGridSpacing">8</x:Double>
     <x:Double x:Key="FlashEmojiLargeColumns">11</x:Double>
     <x:Double x:Key="FlashEmojiPillBarHeight">36</x:Double>
+    <x:Double x:Key="FlashEmojiPillHeight">26</x:Double>
+    <x:Double x:Key="FlashEmojiPillPadH">10</x:Double>
+    <x:Double x:Key="FlashEmojiPillRadius">7</x:Double>
+    <x:Double x:Key="FlashEmojiPreviewBadgeSize">30</x:Double>
     <x:Double x:Key="FlashEmojiPreviewBarHeight">40</x:Double>
     <x:Double x:Key="FlashEmojiPreviewGlyphSize">24</x:Double>
     <x:Double x:Key="FlashEmojiSelectionBorderWidth">2</x:Double>
@@ -1346,6 +1456,7 @@
     <x:Double x:Key="FlashFontSizeSearch">18</x:Double>
     <x:Double x:Key="FlashFontSizeSectionHeader">12</x:Double>
     <x:Double x:Key="FlashFontSizeSettingsTitle">20</x:Double>
+    <FontWeight x:Key="FlashFontWeightBold">Bold</FontWeight>
     <FontWeight x:Key="FlashFontWeightMatch">SemiBold</FontWeight>
     <FontWeight x:Key="FlashFontWeightMedium">Medium</FontWeight>
     <FontWeight x:Key="FlashFontWeightRegular">Normal</FontWeight>
@@ -1357,6 +1468,11 @@
     <x:Double x:Key="FlashGridGap">8</x:Double>
     <x:Double x:Key="FlashGridInset">8</x:Double>
     <x:Double x:Key="FlashGridTitleHeight">20</x:Double>
+    <x:Double x:Key="FlashIconSemanticHeroGap">6</x:Double>
+    <x:Double x:Key="FlashIconSemanticRangeSize">18</x:Double>
+    <x:Double x:Key="FlashIconSemanticSize">16</x:Double>
+    <x:Double x:Key="FlashIconSemanticStripSize">20</x:Double>
+    <x:Double x:Key="FlashIconSemanticTelemetrySize">13</x:Double>
     <x:Double x:Key="FlashLauncherArgumentFieldGap">8</x:Double>
     <x:Double x:Key="FlashLauncherArgumentFieldWidth">140</x:Double>
     <x:Double x:Key="FlashLauncherContentInset">16</x:Double>
@@ -1402,11 +1518,49 @@
     <x:Double x:Key="FlashLauncherSizeLargeWidth">900</x:Double>
     <x:Double x:Key="FlashLauncherSizeStandardHeight">475</x:Double>
     <x:Double x:Key="FlashLauncherSizeStandardWidth">750</x:Double>
+    <x:Double x:Key="FlashMediaArtworkRadius">14</x:Double>
+    <x:Double x:Key="FlashMediaArtworkSize">152</x:Double>
+    <x:Double x:Key="FlashMediaAudioBarHeight">44</x:Double>
+    <x:Double x:Key="FlashMediaAudioGap">10</x:Double>
+    <x:Double x:Key="FlashMediaBackdropBlurRadius">16</x:Double>
+    <x:Double x:Key="FlashMediaBackdropBrightness">0.08</x:Double>
+    <x:Double x:Key="FlashMediaBackdropOpacityDark">0.85</x:Double>
+    <x:Double x:Key="FlashMediaBackdropOpacityLight">0.48</x:Double>
+    <x:Double x:Key="FlashMediaBackdropSaturation">1.75</x:Double>
+    <x:Double x:Key="FlashMediaBackdropThumbSize">220</x:Double>
+    <x:Double x:Key="FlashMediaDeviceMinWidth">165</x:Double>
+    <x:Double x:Key="FlashMediaLyricsLineGap">10</x:Double>
+    <x:Double x:Key="FlashMediaMenuArtRadius">10</x:Double>
+    <x:Double x:Key="FlashMediaMenuArtSize">88</x:Double>
+    <x:Double x:Key="FlashMediaMenuContentHeight">120</x:Double>
+    <x:Double x:Key="FlashMediaMenuFooterHeight">28</x:Double>
+    <x:Double x:Key="FlashMediaMenuTransportSize">28</x:Double>
+    <x:Double x:Key="FlashMediaMenuWidth">336</x:Double>
+    <x:Double x:Key="FlashMediaPadH">22</x:Double>
+    <x:Double x:Key="FlashMediaPillHeight">26</x:Double>
+    <x:Double x:Key="FlashMediaPlayButtonSize">46</x:Double>
+    <x:Double x:Key="FlashMediaScrimBottomDark">0.64</x:Double>
+    <x:Double x:Key="FlashMediaScrimBottomLight">0.78</x:Double>
+    <x:Double x:Key="FlashMediaScrimTopDark">0.22</x:Double>
+    <x:Double x:Key="FlashMediaScrimTopLight">0.42</x:Double>
+    <x:Double x:Key="FlashMediaSmallButtonSize">26</x:Double>
+    <x:Double x:Key="FlashMediaStatusDotSize">7</x:Double>
+    <x:Double x:Key="FlashMediaStepButtonSize">36</x:Double>
+    <x:Double x:Key="FlashMediaTimeLabelWidth">36</x:Double>
+    <x:Double x:Key="FlashMediaVolumePercentWidth">38</x:Double>
+    <x:Double x:Key="FlashMediaVolumeSliderWidth">170</x:Double>
     <x:Double x:Key="FlashNotesBadgeRadius">6</x:Double>
     <x:Double x:Key="FlashNotesCheckboxSize">16</x:Double>
+    <x:Double x:Key="FlashNotesEditorMaxWidth">680</x:Double>
     <x:Double x:Key="FlashNotesEditorPadding">16</x:Double>
+    <x:Double x:Key="FlashNotesFooterHeight">32</x:Double>
+    <x:Double x:Key="FlashNotesPillHeight">26</x:Double>
+    <x:Double x:Key="FlashNotesPillPadH">10</x:Double>
+    <x:Double x:Key="FlashNotesPillRadius">7</x:Double>
     <x:Double x:Key="FlashNotesQuickAddHeight">36</x:Double>
+    <x:Double x:Key="FlashNotesSearchFieldHeight">30</x:Double>
     <x:Double x:Key="FlashNotesSidebarWidth">220</x:Double>
+    <x:Double x:Key="FlashNotesStatusDotSize">6</x:Double>
     <x:Double x:Key="FlashNotesTaskRowHeight">40</x:Double>
     <x:Double x:Key="FlashNotesToolbarHeight">44</x:Double>
     <x:Double x:Key="FlashNotesWindowHeight">540</x:Double>
@@ -1415,8 +1569,24 @@
     <x:Double x:Key="FlashPageListIndent">20</x:Double>
     <x:Double x:Key="FlashPageMetaLabelWidth">120</x:Double>
     <x:Double x:Key="FlashPageQuoteBarWidth">3</x:Double>
+    <x:Double x:Key="FlashPdfStudioThumbRailWidth">148</x:Double>
+    <x:Double x:Key="FlashPdfStudioToolbarPadH">14</x:Double>
+    <x:Double x:Key="FlashQuickCaptureHandleSize">8</x:Double>
+    <x:Double x:Key="FlashQuickCaptureHintTopInset">34</x:Double>
+    <x:Double x:Key="FlashQuickCaptureMarkerOpacity">0.36</x:Double>
+    <x:Double x:Key="FlashQuickCaptureScrimOpacity">0.44</x:Double>
+    <x:Double x:Key="FlashQuickCaptureSwatchDotSize">14</x:Double>
+    <x:Double x:Key="FlashQuickCaptureSwatchRingWidth">1.5</x:Double>
+    <x:Double x:Key="FlashQuickCaptureToolbarButtonSize">30</x:Double>
+    <x:Double x:Key="FlashQuickCaptureToolbarButtonSpacing">3</x:Double>
+    <x:Double x:Key="FlashQuickCaptureToolbarGap">8</x:Double>
+    <x:Double x:Key="FlashQuickCaptureToolbarPadding">5</x:Double>
+    <x:Double x:Key="FlashQuickCaptureToolbarScreenMargin">10</x:Double>
+    <x:Double x:Key="FlashRichUiBackdropTintOpacity">0.26</x:Double>
     <x:Double x:Key="FlashRichUiBadgeGap">6</x:Double>
     <x:Double x:Key="FlashRichUiBadgeHeight">20</x:Double>
+    <x:Double x:Key="FlashRichUiBadgeIconSize">11</x:Double>
+    <x:Double x:Key="FlashRichUiBadgeLabelMaxWidth">64</x:Double>
     <x:Double x:Key="FlashRichUiBadgePaddingH">7</x:Double>
     <x:Double x:Key="FlashRichUiBadgeRadius">6</x:Double>
     <x:Double x:Key="FlashRichUiEmptyIconSize">28</x:Double>
@@ -1425,8 +1595,13 @@
     <x:Double x:Key="FlashRichUiHudPaddingH">16</x:Double>
     <x:Double x:Key="FlashRichUiHudPaddingV">10</x:Double>
     <x:Double x:Key="FlashRichUiHudRadius">12</x:Double>
+    <x:Double x:Key="FlashRichUiSecondaryIconBoxRadius">8</x:Double>
+    <x:Double x:Key="FlashRichUiSecondaryIconBoxSize">32</x:Double>
     <x:Double x:Key="FlashRichUiSplitDetailMinWidth">320</x:Double>
     <x:Double x:Key="FlashRichUiSplitListWidth">280</x:Double>
+    <x:Double x:Key="FlashRichUiStudioListMaxWidth">350</x:Double>
+    <x:Double x:Key="FlashRichUiStudioListMinWidth">270</x:Double>
+    <x:Double x:Key="FlashRichUiStudioListRatio">0.37</x:Double>
     <x:Double x:Key="FlashRichUiToastHeight">36</x:Double>
     <x:Double x:Key="FlashRichUiToastPaddingH">12</x:Double>
     <x:Double x:Key="FlashRichUiToastRadius">10</x:Double>
@@ -1437,6 +1612,7 @@
     <x:Double x:Key="FlashSettingsListMinHeight">240</x:Double>
     <x:Double x:Key="FlashSettingsOnboardingHeight">300</x:Double>
     <x:Double x:Key="FlashSettingsOnboardingWidth">420</x:Double>
+    <x:Double x:Key="FlashSettingsPluginsListWidth">232</x:Double>
     <x:Double x:Key="FlashSettingsRowHeight">47</x:Double>
     <x:Double x:Key="FlashSettingsSheetWidth">380</x:Double>
     <x:Double x:Key="FlashSettingsSidebarIconSize">20</x:Double>
@@ -1458,6 +1634,12 @@
     <x:Double x:Key="FlashSpaceXs">4</x:Double>
     <x:Double x:Key="FlashStatusItemIconSize">18</x:Double>
     <x:Double x:Key="FlashWebHostMaxWidth">220</x:Double>
+    <x:Double x:Key="FlashWebHostPillHeight">24</x:Double>
+    <x:Double x:Key="FlashWebHostPillPadH">10</x:Double>
+    <x:Double x:Key="FlashWebHostPillRadius">12</x:Double>
+    <x:Double x:Key="FlashWebNavButtonRadius">6</x:Double>
+    <x:Double x:Key="FlashWebNavButtonSize">26</x:Double>
+    <x:Double x:Key="FlashWebNavGlyphSize">12</x:Double>
     <x:Double x:Key="FlashWebProgressHeight">2</x:Double>
     <x:Double x:Key="FlashWhatsNewHeight">420</x:Double>
     <x:Double x:Key="FlashWhatsNewWidth">520</x:Double>

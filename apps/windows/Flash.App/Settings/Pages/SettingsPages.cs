@@ -18,7 +18,7 @@ internal static class SettingsPages
         Action<string>? copyTransient = null)
     {
         var registry = new SettingsPageRegistry();
-        registry.Register(new("general", "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home" },
+        registry.Register(new("general", "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home", "emoji" },
             (host, model) => new GeneralPage(host, (GeneralPageModel)model, recorder())));
         registry.Register(new("commands", "Commands", "Keyboard", core => new CommandsPageModel(core, services), new[] { "commands" },
             (host, model) => new CommandsPage(host, (CommandsPageModel)model, recorder())));
@@ -31,8 +31,11 @@ internal static class SettingsPages
         registry.Register(new("files", "Files", "Folder", core => new FilesPageModel(core, services), new[] { "files" },
             (_, model) => new FilesPage((FilesPageModel)model, pickFolder)));
         registry.Register(new("plugins", "Plugins", "AllApps",
-            core => new PluginsPageModel(core, openUrl, copyTransient, services.PluginSecrets), new[] { "plugins" },
-            (_, model) => new PluginsPage((PluginsPageModel)model, pickFolder, services.Media)));
+            core => new PluginsPageModel(core, openUrl, copyTransient, services.PluginSecrets, services), new[] { "plugins", "commands", "core" },
+            (host, model) => new PluginsPage(host, (PluginsPageModel)model, recorder(), pickFolder, services.Media))
+        {
+            IsSelfScrolling = true,
+        });
         registry.Register(new("advanced", "Advanced", "Repair", core => new AdvancedPageModel(core, services), new[] { "core", "calculator" },
             (host, model) => new AdvancedPage(host, (AdvancedPageModel)model)));
         registry.Check(name => SymbolOf(name) is not null);

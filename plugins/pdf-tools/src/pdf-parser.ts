@@ -42,6 +42,10 @@ export class PdfDocument {
   private readonly objStreamCache = new Map<number, Map<number, PdfValue>>();
   private readonly inProgress = new Set<number>();
   private xrefEntryCount = 0;
+  private newestXrefOffset: number | undefined;
+  private newestXrefIsStream = false;
+  private repairedByScan = false;
+  private pageTreeObjects: ReadonlySet<number> | undefined;
 
   private constructor(bytes: Uint8Array, version: string, trailer: PdfDict) {
     this.bytes = bytes;
@@ -84,10 +88,13 @@ export class PdfDocument {
         let nextOffset: number | undefined = firstOffset;
         while (nextOffset !== undefined && !visited.has(nextOffset) && visited.size < MAX_PREV_CHAIN) {
           visited.add(nextOffset);
-          const sectionTrailer = this.parseXrefSection(nextOffset);
-          if (!sectionTrailer) break;
+          const section = this.parseXrefSection(nextOffset);
+          if (!section) break;
+          const sectionTrailer = section.trailer;
           if (!primaryTrailer) {
             primaryTrailer = sectionTrailer;
+            this.newestXrefOffset = nextOffset;
+            this.newestXrefIsStream = section.isStream;
           }
           const prev = dictGet(sectionTrailer, "Prev");
           nextOffset =
@@ -99,6 +106,7 @@ export class PdfDocument {
     }
 
     if (this.locations.size === 0 || !primaryTrailer) {
+      this.repairedByScan = true;
       this.scanIndirectObjectsFallback();
       if (!primaryTrailer) {
         primaryTrailer = this.scanTrailerFallback() ?? pdfDict([]);
@@ -108,11 +116,14 @@ export class PdfDocument {
     (this as { trailer: PdfDict }).trailer = primaryTrailer;
   }
 
-  private parseXrefSection(offset: number): PdfDict | undefined {
+  private parseXrefSection(offset: number): { readonly trailer: PdfDict; readonly isStream: boolean } | undefined {
     const scanner = new PdfScanner(this.bytes, offset);
     scanner.skipWsAndComments();
     const firstTok = scanner.readToken();
     if (firstTok === "xref") {
+      // A hybrid file lists its compressed objects as free here and in the stream /XRefStm names, which a
+      // reader consults before /Prev, so this section's free entries only count after that stream is read.
+      const sectionFrees: number[] = [];
       outer: while (scanner.pos < this.bytes.length && this.xrefEntryCount < MAX_XREF_ENTRIES) {
         scanner.skipWsAndComments();
         const saved = scanner.pos;
@@ -143,9 +154,7 @@ export class PdfDocument {
           this.xrefEntryCount += 1;
           const objNum = startObj + i;
           if (flag === "f") {
-            if (!this.locations.has(objNum)) {
-              this.freed.add(objNum);
-            }
+            sectionFrees.push(objNum);
             continue;
           }
           const objOff = Number(objOffStr);
@@ -167,32 +176,87 @@ export class PdfDocument {
         }
       }
       const tr = scanner.readValue((ref) => this.resolveDirectLength(ref));
-      return tr && typeof tr === "object" && "kind" in tr && tr.kind === "dict" ? tr : undefined;
+      const trailer = tr && typeof tr === "object" && "kind" in tr && tr.kind === "dict" ? tr : undefined;
+      const hybridOffset = trailer === undefined ? undefined : dictGet(trailer, "XRefStm");
+      if (
+        typeof hybridOffset === "number" &&
+        Number.isInteger(hybridOffset) &&
+        hybridOffset >= 0 &&
+        hybridOffset < this.bytes.length
+      ) {
+        const hybridStream = this.readXrefStream(hybridOffset);
+        if (hybridStream !== undefined) this.parseXrefStreamEntries(hybridStream);
+      }
+      for (const objNum of sectionFrees) {
+        if (!this.locations.has(objNum)) this.freed.add(objNum);
+      }
+      return trailer === undefined ? undefined : { trailer, isStream: false };
     }
 
-    // PDF 1.5+ Cross-Reference Stream
-    scanner.pos = offset;
+    const stream = this.readXrefStream(offset);
+    if (stream === undefined) return undefined;
+    this.parseXrefStreamEntries(stream);
+    return { trailer: stream.dict, isStream: true };
+  }
+
+  /** Reads the PDF 1.5+ cross-reference stream object that starts at `offset`. */
+  private readXrefStream(offset: number): PdfStream | undefined {
+    const scanner = new PdfScanner(this.bytes, offset);
     scanner.skipWsAndComments();
     const objStr = scanner.readToken();
     const genStr = scanner.readToken();
     const objKw = scanner.readToken();
-    if (/^\d+$/.test(objStr) && /^\d+$/.test(genStr) && objKw === "obj") {
-      const val = scanner.readValue((ref) => this.resolveDirectLength(ref));
-      if (val && typeof val === "object" && "kind" in val && val.kind === "stream") {
-        const typeVal = dictGet(val.dict, "Type");
-        if (
-          typeVal &&
-          typeof typeVal === "object" &&
-          "kind" in typeVal &&
-          typeVal.kind === "name" &&
-          typeVal.value === "XRef"
-        ) {
-          this.parseXrefStreamEntries(val);
-          return val.dict;
-        }
-      }
-    }
-    return undefined;
+    if (!/^\d+$/.test(objStr) || !/^\d+$/.test(genStr) || objKw !== "obj") return undefined;
+    const val = scanner.readValue((ref) => this.resolveDirectLength(ref));
+    if (!val || typeof val !== "object" || !("kind" in val) || val.kind !== "stream") return undefined;
+    const typeVal = dictGet(val.dict, "Type");
+    const isXref =
+      typeVal !== undefined &&
+      typeVal !== null &&
+      typeof typeVal === "object" &&
+      typeVal.kind === "name" &&
+      typeVal.value === "XRef";
+    return isXref ? val : undefined;
+  }
+
+  /** Offset `startxref` names for the newest cross-reference section, or undefined when it could not be read. */
+  get lastXrefOffset(): number | undefined {
+    return this.newestXrefOffset;
+  }
+
+  /** Whether the newest cross-reference section is a cross-reference stream rather than a classic table. */
+  get lastXrefIsStream(): boolean {
+    return this.newestXrefIsStream;
+  }
+
+  /**
+   * False when the cross-references could not be followed and objects were found by scanning the bytes; an
+   * incremental update chains onto the original cross-references, so it is only sound when this is true.
+   */
+  get xrefReliable(): boolean {
+    return this.newestXrefOffset !== undefined && !this.repairedByScan;
+  }
+
+  /** One past the highest object number the file defines or reserves; new objects of an update start here. */
+  get nextObjectNumber(): number {
+    let next = 1;
+    const size = dictGet(this.trailer, "Size");
+    if (typeof size === "number" && Number.isInteger(size) && size > next) next = size;
+    for (const objNum of this.locations.keys()) next = Math.max(next, objNum + 1);
+    for (const objNum of this.freed) next = Math.max(next, objNum + 1);
+    return next;
+  }
+
+  /** Generation number an update must reuse when it replaces `objNum`; compressed objects always have 0. */
+  generationOf(objNum: number): number {
+    const loc = this.locations.get(objNum);
+    return loc !== undefined && loc.kind === "direct" ? loc.indexOrGen : 0;
+  }
+
+  /** Object numbers of every node of the page tree, intermediate `/Pages` nodes and leaf pages alike. */
+  pageTreeObjectNumbers(): ReadonlySet<number> {
+    if (this.pageTreeObjects === undefined) this.getPages();
+    return this.pageTreeObjects ?? new Set<number>();
   }
 
   private parseXrefStreamEntries(stream: PdfStream): void {
@@ -536,6 +600,7 @@ export class PdfDocument {
     };
 
     walk(pagesRef, undefined, undefined, 0, undefined, 0);
+    this.pageTreeObjects = visited;
     return pages;
   }
 

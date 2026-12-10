@@ -373,18 +373,29 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
-    MAC_VERBS
+    let mut verbs: Vec<_> = MAC_VERBS
         .iter()
         .copied()
         .filter(|(id, _)| {
             is_mac
-                || (!id.starts_with("capture.")
-                    && !matches!(
-                        *id,
-                        "contacts.search" | "reminders.search" | "reminders.add"
-                    ))
+                || !matches!(
+                    *id,
+                    "capture.window"
+                        | "capture.screen"
+                        | "capture.text"
+                        | "contacts.search"
+                        | "reminders.search"
+                        | "reminders.add"
+                )
         })
-        .collect()
+        .collect();
+    // Windows appended Capture Area after its newest row, where the Mac table had it long before.
+    if !is_mac && let Some(at) = verbs.iter().position(|(id, _)| *id == "capture.area") {
+        let area = verbs.remove(at);
+        let copy_at = verbs.len() - 1;
+        verbs.insert(copy_at, area);
+    }
+    verbs
 }
 
 pub(crate) fn every_list() -> Vec<(String, Vec<E>)> {
@@ -605,7 +616,7 @@ pub(crate) fn all_commands_config(
     cfg.web_panel = true;
     cfg.screenshots = true;
     cfg.calendar = true;
-    cfg.capture = cfg!(target_os = "macos");
+    cfg.capture = cfg!(any(target_os = "macos", target_os = "windows"));
     cfg.contacts = cfg!(target_os = "macos");
     cfg.reminders = cfg!(target_os = "macos");
     cfg.app_notes = true;

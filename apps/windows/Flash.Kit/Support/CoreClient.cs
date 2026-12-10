@@ -79,8 +79,14 @@ public interface ICoreClient
     /// <summary>Adds a quicklink and returns its id.</summary>
     long AddQuicklink(string name, string urlTemplate);
 
+    /// <summary>Deletes the web panel's history; the number of entries removed.</summary>
+    ulong WebHistoryClear() => throw new FlashException(FlashErrorKind.InvalidArgument, "Web history is not available", "");
+
     /// <summary>Changes a quicklink.</summary>
     void UpdateQuicklink(long id, string name, string urlTemplate);
+
+    /// <summary>Adds (id 0) or replaces a quicklink with every field, where it opens included; its id.</summary>
+    long PutQuicklink(QuicklinkInput input) => throw new FlashException(FlashErrorKind.InvalidArgument, "Quicklinks are not available", "");
 
     /// <summary>Removes a quicklink.</summary>
     void RemoveQuicklink(long id);
@@ -295,6 +301,47 @@ public interface ICoreClient
 
     /// <summary>Creates a new plugin from <paramref name="templateId"/> and <paramref name="name"/> (off-UI).</summary>
     FlashAction CreatePlugin(string templateId, string name) => new(FlashActionKind.None, "");
+
+    /// <summary>The launcher entries an installed plugin declares, for their aliases and hotkeys.</summary>
+    IReadOnlyList<PluginEntry> PluginEntries(string id) => [];
+
+    /// <summary>Allows or stops the selected text and clipboard input a plugin declares.</summary>
+    void AllowPluginInput(string plugin, bool allowed)
+    {
+    }
+
+    /// <summary>Clones a plugin's git repository into a staging folder (network, off-UI); empty when current.</summary>
+    string GitFetchPlugin(string url) => "";
+
+    /// <summary>Asks the core for live suggestions for a form field; they arrive as page state.</summary>
+    void FormSuggest(string plugin, uint pageNo, uint fieldNo, string text)
+    {
+    }
+
+    /// <summary>The connected calendar accounts, from RAM.</summary>
+    IReadOnlyList<CalendarAccountRecord> CalendarAccounts() => Array.Empty<CalendarAccountRecord>();
+
+    /// <summary>The calendars of every account, from RAM.</summary>
+    IReadOnlyList<CalendarRecord> CalendarList() => Array.Empty<CalendarRecord>();
+
+    /// <summary>The cached events of the shown calendars, from RAM.</summary>
+    IReadOnlyList<CalendarEventRecord> CalendarEvents() => Array.Empty<CalendarEventRecord>();
+
+    /// <summary>Queues a calendar sync on the core's worker.</summary>
+    void CalendarRefresh()
+    {
+    }
+
+    /// <summary>Runs a calendar write op on an event (empty key for <c>create</c>).</summary>
+    void CalendarEventAction(string itemKey, string op)
+    {
+    }
+
+    /// <summary>The live notes.</summary>
+    IReadOnlyList<FlashNoteItem> NotesList() => Array.Empty<FlashNoteItem>();
+
+    /// <summary>Saves a new note and returns its id.</summary>
+    string NotesSave(string title, string body) => "";
 }
 
 /// <summary>The real core behind <see cref="ICoreClient"/>.</summary>
@@ -378,7 +425,13 @@ public sealed class CoreClient(Core.Core core) : ICoreClient
     public long AddQuicklink(string name, string urlTemplate) => core.AddQuicklink(name, urlTemplate);
 
     /// <inheritdoc />
+    public ulong WebHistoryClear() => core.WebHistoryClear();
+
+    /// <inheritdoc />
     public void UpdateQuicklink(long id, string name, string urlTemplate) => core.UpdateQuicklink(id, name, urlTemplate);
+
+    /// <inheritdoc />
+    public long PutQuicklink(QuicklinkInput input) => core.PutQuicklink(input);
 
     /// <inheritdoc />
     public void RemoveQuicklink(long id) => core.RemoveQuicklink(id);
@@ -576,6 +629,39 @@ public sealed class CoreClient(Core.Core core) : ICoreClient
 
     /// <inheritdoc />
     public FlashAction CreatePlugin(string templateId, string name) => core.CreatePlugin(templateId, name);
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginEntry> PluginEntries(string id) => core.PluginEntries(id);
+
+    /// <inheritdoc />
+    public void AllowPluginInput(string plugin, bool allowed) => core.AllowPluginInput(plugin, allowed);
+
+    /// <inheritdoc />
+    public string GitFetchPlugin(string url) => core.GitFetchPlugin(url);
+
+    /// <inheritdoc />
+    public void FormSuggest(string plugin, uint pageNo, uint fieldNo, string text) => core.FormSuggest(plugin, pageNo, fieldNo, text);
+
+    /// <inheritdoc />
+    public IReadOnlyList<CalendarAccountRecord> CalendarAccounts() => core.CalendarAccounts();
+
+    /// <inheritdoc />
+    public IReadOnlyList<CalendarRecord> CalendarList() => core.CalendarList();
+
+    /// <inheritdoc />
+    public IReadOnlyList<CalendarEventRecord> CalendarEvents() => core.CalendarEvents();
+
+    /// <inheritdoc />
+    public void CalendarRefresh() => core.CalendarRefresh();
+
+    /// <inheritdoc />
+    public void CalendarEventAction(string itemKey, string op) => core.CalendarEventAction(itemKey, op);
+
+    /// <inheritdoc />
+    public IReadOnlyList<FlashNoteItem> NotesList() => core.NotesList();
+
+    /// <inheritdoc />
+    public string NotesSave(string title, string body) => core.NotesSave(title, body);
 }
 
 /// <summary>
@@ -661,6 +747,9 @@ public sealed class NoCoreClient : ICoreClient
 
     /// <inheritdoc />
     public void UpdateQuicklink(long id, string name, string urlTemplate) => throw Missing();
+
+    /// <inheritdoc />
+    public long PutQuicklink(QuicklinkInput input) => throw Missing();
 
     /// <inheritdoc />
     public void RemoveQuicklink(long id) => throw Missing();

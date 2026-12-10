@@ -1,8 +1,8 @@
 {
   "id": "flash/pdf-tools",
   "name": "PDF Tools",
-  "version": "1.0.0",
-  "description": "Inspect, merge, split, rotate, extract text from, and edit metadata of PDFs completely offline.",
+  "version": "1.1.0",
+  "description": "Inspect, merge, split, rotate, stamp, extract text from, and edit metadata of PDFs completely offline.",
   "author": "Flash",
   "api": "1.0",
   "keyword": "pdf",

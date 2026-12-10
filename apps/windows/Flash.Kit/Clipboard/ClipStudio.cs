@@ -1,3 +1,4 @@
+using Flash.Design;
 using Flash.Kit.Launcher;
 using L = Flash.Design.FlashTokens.Launcher;
 
@@ -10,11 +11,9 @@ namespace Flash.Kit.Clipboard;
 /// </summary>
 public static class ClipStudio
 {
-    // The list's share of a studio-wide panel and its bounds, as the Mac app's studio splits it; no design token
-    // names them yet.
-    private const double ListRatio = 0.37;
-    private const double ListMinWidth = 270;
-    private const double ListMaxWidth = 350;
+    private const double ListRatio = FlashTokens.RichUi.StudioListRatio;
+    private const double ListMinWidth = FlashTokens.RichUi.StudioListMinWidth;
+    private const double ListMaxWidth = FlashTokens.RichUi.StudioListMaxWidth;
 
     /// <summary>The height the list and the inspector share in a panel <paramref name="panelHeight"/> tall, at
     /// least one row; the standard rows until the panel has been laid out.</summary>

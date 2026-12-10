@@ -42,6 +42,15 @@ public readonly record struct PixelRect(int X, int Y, int Width, int Height)
 {
     /// <summary>Whether the point lies inside.</summary>
     public bool Contains(int x, int y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
+
+    /// <summary>One past the last column.</summary>
+    public int Right => X + Width;
+
+    /// <summary>One past the last row.</summary>
+    public int Bottom => Y + Height;
+
+    /// <summary>Whether it covers no pixel.</summary>
+    public bool IsEmpty => Width <= 0 || Height <= 0;
 }
 
 /// <summary>One monitor: its work area in physical pixels and its scale (physical pixels per epx).</summary>
@@ -68,6 +77,15 @@ public abstract record PanelContent
 /// <summary>Where the panel goes, as a pure function: it never calls Windows.</summary>
 public static class PanelFrame
 {
+    /// <summary>The size preset the panel takes: the browser's while the web panel draws, else its scope's.</summary>
+    public static WindowPreset PresetFor(bool isWebPanelShown, WindowPreset scopePreset) =>
+        isWebPanelShown ? WindowPreset.Browser : scopePreset;
+
+    /// <summary>Whether the panel must be framed again. The preset counts as much as the content: closing the web
+    /// panel onto a list of the same height still has to leave the browser size.</summary>
+    public static bool NeedsReframe(PanelContent shown, PanelContent now, WindowPreset applied, WindowPreset wanted) =>
+        shown != now || applied != wanted;
+
     /// <summary>Everything a panel of rows draws above and below its list: the search row, the two dividers,
     /// the list's top padding and header, its bottom padding, and the footer.</summary>
     public const double ListChrome = L.SearchHeight + L.DividerWidth + L.ListTopPadding + L.SectionHeaderHeight

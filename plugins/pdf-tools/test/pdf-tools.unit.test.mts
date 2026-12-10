@@ -41,6 +41,7 @@ import {
   splitPdfRange,
   updatePdfMetadata,
 } from "../src/pdf-ops.ts";
+import { checkStampText, MAX_STAMP_CHARS, stampPdf, StampTextError } from "../src/pdf-stamp.ts";
 
 const MANIFEST_PATH = fileURLToPath(new URL("../plugin.json", import.meta.url));
 
@@ -561,6 +562,7 @@ test("every write site uses a host-safe name and its saveFile path is the writte
     ["form-rotate", { file: [att("att:a")], angle: "90", pages: "", filename: "con.pdf" }],
     ["form-text", { file: [att("att:a")], pages: "" }],
     ["form-metadata", { file: [att("att:a")], title: "T", filename: "..pdf" }],
+    ["form-stamp", { file: [att("att:a")], text: "DRAFT", pages: "" }],
   ];
   for (const [pageId, values] of submits) {
     const reply = await plugin.submit!({ id: pageId }, values, ctx);
@@ -586,6 +588,7 @@ test("every write site uses a host-safe name and its saveFile path is the writte
   assert.ok(written.has("_con.pdf"));
   assert.ok(written.has("Fatura-Agustos.txt"));
   assert.ok(written.has("updated.pdf"));
+  assert.ok(written.has("stamped.pdf"));
 });
 
 test("/Encrypt null is allowed, freed objects do not resurrect across /Prev, and fallback overwrites incremental objects", () => {
@@ -707,4 +710,173 @@ test("query always emits a non-empty documentPage visual and browser window so n
     rows: Array<{ visual?: { kind: string; path: string } }>;
   };
   assert.equal(direct.rows[0]?.visual?.path, "/tmp/sample.pdf");
+});
+
+function resourceKeys(bytes: Uint8Array, pageIndex: number, category: string): string[] {
+  const doc = PdfDocument.parse(bytes);
+  const page = doc.getPages()[pageIndex]!;
+  const resources = doc.resolve(dictGet(page.dict, "Resources") ?? page.inheritedResources);
+  if (resources === null || typeof resources !== "object" || resources.kind !== "dict") return [];
+  const group = doc.resolve(dictGet(resources, category));
+  if (group === null || typeof group !== "object" || group.kind !== "dict") return [];
+  return group.entries.map(([key]) => key);
+}
+
+test("stampPdf draws the text over every page and keeps the original content and page count", () => {
+  const source = buildMinimalPdf([{ text: "Alpha Body" }, { text: "Beta Body" }], { title: "Kept Title" });
+  const stamped = stampPdf(source, "  CONFIDENTIAL  ");
+  assert.equal(stamped.totalPages, 2);
+  assert.deepEqual(stamped.stampedPages, [1, 2]);
+  const doc = PdfDocument.parse(stamped.bytes);
+  assert.equal(doc.getPages().length, 2);
+  assert.equal(doc.getMetadata().title, "Kept Title");
+  for (const [spec, body] of [["1", "Alpha Body"], ["2", "Beta Body"]] as const) {
+    const text = extractPdfText(stamped.bytes, spec).text;
+    assert.ok(text.includes(body), `page ${spec} keeps its own text`);
+    assert.ok(text.includes("CONFIDENTIAL"), `page ${spec} carries the stamp`);
+  }
+  assert.deepEqual(resourceKeys(stamped.bytes, 0, "Font").sort(), ["F1", "FlashStampFont"]);
+  assert.deepEqual(resourceKeys(stamped.bytes, 0, "ExtGState"), ["FlashStampState"]);
+  const raw = decodeLatin1(stamped.bytes);
+  assert.match(raw, /\/BaseFont \/Helvetica-Bold/);
+  assert.match(raw, /\/ca 0\.36/);
+  // The original drawing is wrapped in q ... Q so a leftover graphics state cannot move or tint the stamp.
+  assert.match(raw, /\nQ\nq\n\/FlashStampState gs\n0\.9 0\.22 0\.22 rg\nBT\n\/FlashStampFont 40 Tf\n1 0 0 1 /);
+});
+
+test("stampPdf stamps only the selected pages and leaves shared resources of the others untouched", () => {
+  const source = buildMinimalPdf([{ text: "One" }, { text: "Two" }, { text: "Three" }]);
+  const stamped = stampPdf(source, "DRAFT", "2");
+  assert.deepEqual(stamped.stampedPages, [2]);
+  assert.equal(stamped.totalPages, 3);
+  assert.ok(!extractPdfText(stamped.bytes, "1").text.includes("DRAFT"));
+  assert.ok(extractPdfText(stamped.bytes, "2").text.includes("DRAFT"));
+  assert.ok(!extractPdfText(stamped.bytes, "3").text.includes("DRAFT"));
+  assert.deepEqual(resourceKeys(stamped.bytes, 0, "Font"), ["F1"]);
+  assert.deepEqual(resourceKeys(stamped.bytes, 2, "Font"), ["F1"]);
+  assert.deepEqual(resourceKeys(stamped.bytes, 1, "Font").sort(), ["F1", "FlashStampFont"]);
+  assert.throws(() => stampPdf(source, "DRAFT", "4"), (err: unknown) => err instanceof PageSpecError);
+});
+
+test("stampPdf turns the line against the page rotation so it reads level on screen", () => {
+  const source = buildMinimalPdf([{ text: "Upright" }, { text: "Sideways" }]);
+  const rotated = rotatePdf(source, 90, "2").bytes;
+  const stamped = stampPdf(rotated, "DRAFT");
+  const pages = PdfDocument.parse(stamped.bytes).getPages();
+  assert.equal(pages[0]?.rotate, 0);
+  assert.equal(pages[1]?.rotate, 90);
+  const raw = decodeLatin1(stamped.bytes);
+  assert.match(raw, /\n1 0 0 1 [-\d.]+ [-\d.]+ Tm\n/);
+  assert.match(raw, /\n0 1 -1 0 [-\d.]+ [-\d.]+ Tm\n/);
+  const upsideDown = decodeLatin1(stampPdf(rotatePdf(source, 180).bytes, "DRAFT", "1").bytes);
+  assert.match(upsideDown, /\n-1 0 0 -1 [-\d.]+ [-\d.]+ Tm\n/);
+});
+
+test("stampPdf picks resource names the page does not already use", () => {
+  const source = encodeLatin1(
+    [
+      "%PDF-1.4",
+      "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj",
+      "2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] /Resources << /Font << /FlashStampFont 4 0 R /FlashStampFont1 4 0 R >> /ExtGState << /FlashStampState << /ca 1 >> >> >> >>\nendobj",
+      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 5 0 R >>\nendobj",
+      "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj",
+      "5 0 obj\n<< /Length 52 >>\nstream\nBT /FlashStampFont 12 Tf 20 200 Td (Inherited) Tj ET\nendstream\nendobj",
+      "trailer\n<< /Root 1 0 R >>\n%%EOF\n",
+    ].join("\n"),
+  );
+  const stamped = stampPdf(source, "DRAFT");
+  assert.deepEqual(resourceKeys(stamped.bytes, 0, "Font").sort(), ["FlashStampFont", "FlashStampFont1", "FlashStampFont2"]);
+  assert.deepEqual(resourceKeys(stamped.bytes, 0, "ExtGState").sort(), ["FlashStampState", "FlashStampState1"]);
+  const raw = decodeLatin1(stamped.bytes);
+  assert.match(raw, /\/FlashStampState1 gs/);
+  assert.match(raw, /\/FlashStampFont2 [\d.]+ Tf/);
+  const text = extractPdfText(stamped.bytes).text;
+  assert.ok(text.includes("Inherited") && text.includes("DRAFT"));
+});
+
+test("checkStampText accepts Latin-1 lines and refuses text the standard font cannot draw", () => {
+  assert.equal(checkStampText("  Café brûlé  "), "Café brûlé");
+  assert.equal(checkStampText("x".repeat(MAX_STAMP_CHARS)).length, MAX_STAMP_CHARS);
+  for (const bad of ["", "   ", "İş", "Ağustos", "line\nbreak", "x".repeat(MAX_STAMP_CHARS + 1)]) {
+    assert.throws(() => checkStampText(bad), (err: unknown) => err instanceof StampTextError, JSON.stringify(bad));
+  }
+  assert.throws(() => stampPdf(buildMinimalPdf([{ text: "A" }]), "Gizli ş"), (err: unknown) => err instanceof StampTextError);
+});
+
+test("form-stamp submit writes the stamped PDF and routes each error to its field", async () => {
+  const pdf = buildMinimalPdf([{ text: "One" }, { text: "Two" }]);
+  const { files, written } = createMemoryFiles({ "att:a": pdf });
+  const ctx = { ...fakeContext(), files };
+  const att: AttachmentRef = { ref: "att:a", name: "report.pdf", sizeBytes: pdf.length };
+
+  const ok = await plugin.submit!({ id: "form-stamp" }, { file: [att], text: "APPROVED", pages: "2" }, ctx);
+  assert.equal(ok?.message, "Stamped 1 of 2 page(s)");
+  assert.ok(ok?.then?.kind === "push" && ok.then.view.kind === "detail");
+  const detail = ok.then.view;
+  assert.equal(detail.id, "pdf-stamp-result");
+  assert.deepEqual(detail.actions?.[0], {
+    kind: "saveFile",
+    title: "Save stamped.pdf…",
+    name: "stamped.pdf",
+    path: "stamped.pdf",
+  });
+  const out = written.get("stamped.pdf")!;
+  assert.ok(extractPdfText(out, "2").text.includes("APPROVED"));
+  assert.ok(!extractPdfText(out, "1").text.includes("APPROVED"));
+
+  const named = await plugin.submit!({ id: "form-stamp" }, { file: [att], text: "X", filename: "Final Copy" }, ctx);
+  assert.ok(named?.then?.kind === "push");
+  assert.ok(written.has("Final-Copy.pdf"));
+
+  const noFile = await plugin.submit!({ id: "form-stamp" }, { file: [], text: "X" }, ctx);
+  assert.ok(noFile?.errors?.["file"]);
+  const badText = await plugin.submit!({ id: "form-stamp" }, { file: [att], text: "İş" }, ctx);
+  assert.ok(badText?.errors?.["text"]);
+  const badPages = await plugin.submit!({ id: "form-stamp" }, { file: [att], text: "X", pages: "9" }, ctx);
+  assert.ok(badPages?.errors?.["pages"]);
+  const broken = createMemoryFiles({ "att:bad": encodeLatin1("not a pdf") });
+  const badFile = await plugin.submit!(
+    { id: "form-stamp" },
+    { file: [{ ref: "att:bad", name: "bad.pdf", sizeBytes: 9 }], text: "X" },
+    { ...fakeContext(), files: broken.files },
+  );
+  assert.ok(badFile?.errors?.["file"]);
+});
+
+test("the stamp tool row is found by its words and pushes the stamp form", async () => {
+  const ctx = fakeContext();
+  for (const q of ["stamp", "watermark", "confidential"]) {
+    const ans = (await plugin.query(q, ctx)) as { rows: Array<{ id: string; actions?: Action[] }> };
+    assert.ok(ans.rows.some((r) => r.id === "pdf-stamp"), `query "${q}" finds the stamp row`);
+  }
+  const all = (await plugin.query("", ctx)) as { rows: Array<{ id: string; actions?: Action[] }> };
+  assert.deepEqual(
+    all.rows.map((r) => r.id),
+    ["pdf-inspect", "pdf-merge", "pdf-split", "pdf-rotate", "pdf-text", "pdf-metadata", "pdf-stamp"],
+  );
+  const push = all.rows.find((r) => r.id === "pdf-stamp")!.actions![0]!;
+  assert.equal(push.kind, "push");
+  if (push.kind === "push") {
+    assert.equal(push.view.kind, "form");
+    if (push.view.kind === "form") {
+      assert.equal(push.view.id, "form-stamp");
+      assert.deepEqual(
+        push.view.fields.map((f) => f.id),
+        ["file", "text", "pages", "filename"],
+      );
+    }
+  }
+});
+
+test("a command scope puts its tool first and keeps every tool row reachable for the studio", () => {
+  const all = ["pdf-inspect", "pdf-merge", "pdf-split", "pdf-rotate", "pdf-text", "pdf-metadata", "pdf-stamp"];
+  for (const command of ["merge", "split"]) {
+    const ans = plugin.query("", { ...fakeContext(), command }) as { rows: Array<{ id: string; visual?: unknown }> };
+    const ids = ans.rows.map((r) => r.id);
+    assert.equal(ids[0], `pdf-${command}`);
+    assert.deepEqual([...ids].sort(), [...all].sort());
+    assert.ok(ans.rows[0]?.visual, "the studio visual stays on the first row");
+  }
+  const typed = plugin.query("rotate", { ...fakeContext(), command: "merge" }) as { rows: Array<{ id: string }> };
+  assert.deepEqual(typed.rows.map((r) => r.id), ["pdf-rotate"]);
 });

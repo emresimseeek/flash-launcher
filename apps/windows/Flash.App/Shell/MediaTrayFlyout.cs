@@ -35,10 +35,10 @@ internal sealed record MediaTrayCommands(
 /// </summary>
 internal sealed partial class MediaTrayFlyout : Window
 {
-    private const double ArtSide = MediaLook.FlyoutCoverSide;
-    private const double ContentHeight = MediaLook.FlyoutContentHeight;
-    private const double FlyoutWidth = MediaLook.FlyoutWidth;
-    private static readonly double _height = (FlashTokens.Space.M * 2) + ContentHeight + FlashTokens.Launcher.DividerWidth + FlashTokens.Launcher.FooterHeight;
+    private const double ArtSide = FlashTokens.Media.MenuArtSize;
+    private const double ContentHeight = FlashTokens.Media.MenuContentHeight;
+    private const double FlyoutWidth = FlashTokens.Media.MenuWidth;
+    private static readonly double _height = (FlashTokens.Space.M * 2) + ContentHeight + FlashTokens.Launcher.DividerWidth + FlashTokens.Media.MenuFooterHeight;
 
     private readonly Grid _root = new();
     private readonly Image _backdrop = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
@@ -60,11 +60,11 @@ internal sealed partial class MediaTrayFlyout : Window
     public MediaTrayFlyout(MediaTrayCommands commands)
     {
         _scrubber = new MediaScrubber(commands.Seek, "flash.media.tray.scrubber");
-        var previous = MediaPaint.Glyph(Symbol.Previous, FlashTokens.Launcher.SearchFieldHeight, "Previous Track", commands.Previous);
-        _play = MediaPaint.Glyph(Symbol.Play, FlashTokens.Launcher.SearchFieldHeight, "Play or Pause", commands.TogglePlay);
+        var previous = MediaPaint.Glyph(Symbol.Previous, FlashTokens.Media.MenuTransportSize, "Previous Track", commands.Previous);
+        _play = MediaPaint.Glyph(Symbol.Play, FlashTokens.Media.MenuTransportSize, "Play or Pause", commands.TogglePlay);
         _play.Content = _playGlyph;
         _play.Style = MediaPaint.PrimaryFace;
-        var next = MediaPaint.Glyph(Symbol.Next, FlashTokens.Launcher.SearchFieldHeight, "Next Track", commands.Next);
+        var next = MediaPaint.Glyph(Symbol.Next, FlashTokens.Media.MenuTransportSize, "Next Track", commands.Next);
 
         var well = new Grid { Width = ArtSide, Height = ArtSide };
         well.Children.Add(_artGlyph);
@@ -72,8 +72,7 @@ internal sealed partial class MediaTrayFlyout : Window
         var cover = new Border
         {
             Child = well,
-            // Borrowed: no media cover radius token yet.
-            CornerRadius = new CornerRadius(FlashTokens.Radius.Popover),
+            CornerRadius = new CornerRadius(FlashTokens.Media.MenuArtRadius),
             VerticalAlignment = VerticalAlignment.Center,
         };
 
@@ -106,7 +105,7 @@ internal sealed partial class MediaTrayFlyout : Window
         Place(main, cover, 0);
         Place(main, details, 1);
 
-        var footer = new Grid { Height = FlashTokens.Launcher.FooterHeight, Padding = new Thickness(FlashTokens.Space.M, 0, FlashTokens.Space.M, 0) };
+        var footer = new Grid { Height = FlashTokens.Media.MenuFooterHeight, Padding = new Thickness(FlashTokens.Space.M, 0, FlashTokens.Space.M, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -242,7 +241,7 @@ internal sealed partial class MediaTrayFlyout : Window
         var contrast = _theme.HighContrast;
         var dark = _root.ActualTheme == ElementTheme.Dark;
         _backdrop.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
-        _backdrop.Opacity = MediaLook.BackdropOpacity(dark);
+        _backdrop.Opacity = MediaPaint.BackdropOpacity(dark);
         MediaPaint.Scrim(_scrim, dark, contrast);
     }
 

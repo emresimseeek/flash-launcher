@@ -134,6 +134,15 @@ internal sealed class FakeUi
         }
     }
 
+    /// <summary>Runs every piece of work already posted, and any it posts, without waiting for more.</summary>
+    public void Drain()
+    {
+        while (_work.TryTake(out var work))
+        {
+            work();
+        }
+    }
+
     /// <summary>Runs whatever arrives within <paramref name="ms"/> milliseconds.</summary>
     public void PumpFor(int ms)
     {
@@ -550,12 +559,13 @@ public sealed partial class NowPlayingTests
     }
 
     [Fact]
-    public void NextAndPreviousEntriesRunOnTheRowsToken()
+    public void NextPreviousAndShowEntriesRunOnTheRowsToken()
     {
         var core = new FakeCore { RowKeys = _ => "now_playing:1a2b3c4d.0" };
         var next = Entries.Other(RowActionKind.NextTrack, "Next");
         var previous = Entries.Other(RowActionKind.PreviousTrack, "Previous");
-        core.RowActionsAnswer = (_, _, _) => [next, previous];
+        var show = Entries.Other(RowActionKind.ShowTrackInApp, "Show in Spotify");
+        core.RowActionsAnswer = (_, _, _) => [next, previous, show];
         var session = new SearchSession(core, new FakeTimers(), _ => { });
         session.TextChanged("x");
         session.OnResults(new FakeBlock(1, 1, [("Song", RecordKinds.App)]));
@@ -564,7 +574,8 @@ public sealed partial class NowPlayingTests
 
         runner.Run(next);
         runner.Run(previous);
-        Assert.Equal(["close", "Next 1a2b3c4d.0", "close", "Previous 1a2b3c4d.0"], host.Calls);
+        runner.Run(show);
+        Assert.Equal(["close", "Next 1a2b3c4d.0", "close", "Previous 1a2b3c4d.0", "close", "show 1a2b3c4d.0"], host.Calls);
         Assert.Empty(core.Activated);
     }
 
@@ -621,6 +632,7 @@ public sealed partial class NowPlayingTests
             Assert.Equal(entries[0].Record.Token, toggle.Argument);
             var actions = core.RowActions(block.QueryNo, block.BlockNo, 0);
             Assert.Contains(actions, a => a.Kind == RowActionKind.NextTrack);
+            Assert.Contains(actions, a => a.Kind == RowActionKind.ShowTrackInApp);
             Assert.DoesNotContain(actions, a => a.Kind == RowActionKind.FavoriteTrack);
         }
         core.SetNowPlaying([]);
@@ -699,5 +711,7 @@ public sealed partial class NowPlayingTests
         public void SetActionStatus(string? line) => Calls.Add($"status {line}");
 
         public void PerformTrack(MediaCommand command, string token) => Calls.Add($"{command} {token}");
+
+        public void ShowTrackInApp(string token) => Calls.Add($"show {token}");
     }
 }

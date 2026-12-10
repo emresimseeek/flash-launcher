@@ -50,7 +50,7 @@ internal sealed partial class CommandsPage : UserControl
         foreach (var row in _model.Rows)
         {
             var key = row.ItemKey;
-            var recorder = new ShortcutRecorderControl(_recorder, row.Hotkey, "flash.settings.command-shortcut", $"Shortcut for {row.Title}")
+            var recorder = new ShortcutRecorderControl(_recorder, row.Hotkey, "flash.settings.command-shortcut", $"Shortcut for {row.Title}", isClearable: true)
             {
                 Taken = combo => _model.SetHotkey(key, combo),
                 Cleared = () => _model.RemoveHotkey(key),
@@ -76,8 +76,10 @@ internal sealed partial class CommandsPage : UserControl
             var controls = Buttons(Button("Edit…", () => EditAliases(row)), recorder);
             var under = new StackPanel();
             under.Children.Add(Note(aliases));
-            under.Children.Add(Note(row.HotkeyStatus));
-            under.Children.Add(Error(_model.ErrorOf(key + ".hotkey") ?? _model.ErrorOf(key + ".alias")));
+            // A hotkey that does not work now is a problem to fix, so it reads red as a refused one does.
+            var control = PageModel.HotkeyControl(key);
+            under.Children.Add(ShortcutLine(_model.ErrorOf(control) ?? row.HotkeyStatus, _model.WarningOf(control)));
+            under.Children.Add(Error(_model.ErrorOf(PageModel.AliasControl(key))));
             var label = Row(row.Title, controls, under);
             if (row.Missing && label.Children[0] is TextBlock title)
             {
@@ -88,29 +90,7 @@ internal sealed partial class CommandsPage : UserControl
         Body.Children.Add(Card([.. rows]));
     }
 
-    private void EditAliases(CommandRow row)
-    {
-        var sheet = new StackPanel { Spacing = SettingsLayout.SheetSpacing };
-        sheet.Children.Add(Text($"Aliases for {row.Title}", "SettingsHeading"));
-        foreach (var alias in row.Aliases)
-        {
-            sheet.Children.Add(Row(alias, Button("Remove", () =>
-            {
-                _host.CloseSheet();
-                _ = _model.RemoveAlias(row.ItemKey, alias);
-            })));
-        }
-        var field = Field("", "New alias", "flash.settings.alias-field");
-        sheet.Children.Add(field);
-        sheet.Children.Add(Buttons(
-            Button("Add", () =>
-            {
-                if (_model.AddAlias(row.ItemKey, field.Text))
-                {
-                    _host.CloseSheet();
-                }
-            }, primary: true),
-            Button("Done", _host.CloseSheet)));
-        _ = _host.OpenSheet(sheet);
-    }
+    private void EditAliases(CommandRow row) =>
+        _ = _host.OpenSheet(AliasSheet.Build(_host, row.Title, row.Aliases,
+            alias => _model.AddAlias(row.ItemKey, alias), alias => _ = _model.RemoveAlias(row.ItemKey, alias)));
 }

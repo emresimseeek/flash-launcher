@@ -15,6 +15,9 @@ public sealed record DataPaths(string Data, string Cache)
     /// <summary>The icon cache folder.</summary>
     public string Icons => Path.Combine(Cache, "icons");
 
+    /// <summary>The PDF studio's working copies: a cache, since an unsaved edit is given up when the studio closes.</summary>
+    public string PdfStudio => Path.Combine(Cache, "pdf-studio");
+
     /// <summary>The package folders, replaced by the launch switches when given.</summary>
     public static DataPaths Resolve(string packageLocal, string packageCache, LaunchSwitches switches) =>
         new(Path.GetFullPath(switches.DataDir ?? packageLocal), Path.GetFullPath(switches.CacheDir ?? packageCache));

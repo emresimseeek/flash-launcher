@@ -15,8 +15,10 @@ internal sealed class SettingsCore : ICoreClient
         ["commands.launcher_hotkey"] = "\"alt+Space\"",
         ["ui.appearance"] = "\"system\"",
         ["ui.window_mode"] = "\"expanded\"",
+        ["ui.window_size"] = "\"default\"",
         ["ui.suggestions"] = "true",
         ["ui.suggestion_count"] = "6",
+        ["emoji.skin_tone"] = "\"default\"",
         ["home.hidden"] = "[]",
         ["clipboard.ignored_apps"] = "[]",
         ["core.learning"] = "true",
@@ -55,6 +57,44 @@ internal sealed class SettingsCore : ICoreClient
     public List<(string Plugin, string Key, string Value)> Provided { get; } = [];
 
     public IReadOnlyList<InstalledPlugin> Plugins() => Installed;
+
+    /// <summary>What PluginEntries answers, per plugin id.</summary>
+    public Dictionary<string, IReadOnlyList<PluginEntry>> DeclaredEntries { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>What GitFetchPlugin answers: the staging folder, or empty when current.</summary>
+    public string FetchedFolder { get; set; } = "";
+
+    public IReadOnlyList<PluginEntry> PluginEntries(string id) =>
+        DeclaredEntries.TryGetValue(id, out var entries) ? entries : [];
+
+    public void AllowPluginInput(string plugin, bool allowed) => Write($"input {plugin} {(allowed ? 1 : 0)}");
+
+    /// <summary>Every folder reviewed, in order.</summary>
+    public List<string> Reviewed { get; } = [];
+
+    public IReadOnlyList<PluginReviewItem> ReviewPlugin(string folder)
+    {
+        Reviewed.Add(folder);
+        return [new PluginReviewItem(ReviewPart.Id, false, false, false, false, "Id", "acme/notes"),
+            new PluginReviewItem(ReviewPart.Hash, false, false, false, false, "", "hash")];
+    }
+
+    /// <summary>Set once a clone started, so a test acts while it runs.</summary>
+    public TaskCompletionSource GitStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Holds a clone until set; null lets it finish at once.</summary>
+    public TaskCompletionSource? GitGate { get; set; }
+
+    /// <summary>A fault the clone throws that is no FlashException, as a dropped core would.</summary>
+    public Exception? GitFault { get; set; }
+
+    public string GitFetchPlugin(string url)
+    {
+        Write($"git fetch {url}");
+        _ = GitStarted.TrySetResult();
+        GitGate?.Task.Wait();
+        return GitFault is { } fault ? throw fault : FetchedFolder;
+    }
 
     public IReadOnlyList<PluginSetting> PluginSettings(string id) =>
         DeclaredSettings.TryGetValue(id, out var settings) ? settings : [];
@@ -176,6 +216,22 @@ internal sealed class SettingsCore : ICoreClient
     }
 
     public void UpdateQuicklink(long id, string name, string urlTemplate) => Write($"update quicklink {id}");
+
+    public long PutQuicklink(QuicklinkInput input)
+    {
+        Write($"put quicklink {input.Id} {input.Name} {input.Link} with={input.OpenWith} tags={input.Tags.Replace('\n', ',')} flash={input.OpensInFlash}");
+        return input.Id == 0 ? Links.Count + 1 : input.Id;
+    }
+
+    public ulong WebHistoryEntries { get; set; } = 3;
+
+    public ulong WebHistoryClear()
+    {
+        Write("clear web history");
+        var removed = WebHistoryEntries;
+        WebHistoryEntries = 0;
+        return removed;
+    }
 
     public void RemoveQuicklink(long id) => Write($"remove quicklink {id}");
 

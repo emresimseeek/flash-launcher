@@ -20,6 +20,8 @@ namespace Flash.App.Launcher;
 /// <param name="Refresh">Read the players again.</param>
 /// <param name="Seek">Move the shown track to this fraction of its length.</param>
 /// <param name="SeekToLine">Move the shown track to the start of this synced line.</param>
+/// <param name="ShowInPlayer">Bring the shown track's player forward.</param>
+/// <param name="Launch">Open the player with this app id (a launch pill).</param>
 internal sealed record MediaSurfaceCommands(
     Action TogglePlay,
     Action Previous,
@@ -28,12 +30,15 @@ internal sealed record MediaSurfaceCommands(
     Action ToggleLyrics,
     Action Refresh,
     Action<double> Seek,
-    Action<int> SeekToLine);
+    Action<int> SeekToLine,
+    Action ShowInPlayer,
+    Action<string> Launch);
 
 /// <summary>
 /// The Now Playing scope drawn as one surface in place of the track rows: the player on the left (its state,
 /// the players to switch between, the cover, the track, the position and the transport), the lyrics on the
-/// right, and the cover blurred behind both. It draws what <see cref="MediaControllerModel"/> says; nothing on
+/// right, the output's volume bar under both, and the cover blurred behind it all. With no track it offers to
+/// open an installed player instead of the transport. It draws what <see cref="MediaControllerModel"/> says; nothing on
 /// it takes focus from the search field, so typing and the panel keys keep working.
 /// </summary>
 internal sealed class MediaControllerSurfaceView
@@ -43,11 +48,12 @@ internal sealed class MediaControllerSurfaceView
     private readonly Image _backdrop = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
     private readonly LinearGradientBrush _scrim = MediaPaint.NewScrim();
     private readonly ColumnDefinition _lyricsColumn = new() { Width = new GridLength(1, GridUnitType.Star) };
-    private readonly Ellipse _dot = new() { Width = FlashTokens.Calendar.DotSize, Height = FlashTokens.Calendar.DotSize, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Ellipse _dot = new() { Width = FlashTokens.Media.StatusDotSize, Height = FlashTokens.Media.StatusDotSize, VerticalAlignment = VerticalAlignment.Center };
     private readonly SolidColorBrush _dotBrush = TokenColor.Brush(FlashTokens.Color.Text.Tertiary.Dark);
     private readonly TextBlock _eyebrow;
     private readonly StackPanel _players = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _lyricsToggle;
+    private readonly Button _openApp;
     private readonly Grid _artSlot = new();
     private readonly Border _art = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly SolidColorBrush _wellBrush = TokenColor.Brush(FlashTokens.Color.Fill.Control.Dark);
@@ -63,6 +69,9 @@ internal sealed class MediaControllerSurfaceView
     private readonly Button _play;
     private readonly SymbolIcon _playGlyph = new(Symbol.Play);
     private readonly Button _next;
+    private readonly StackPanel _transport = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.L, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly StackPanel _launchers = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly MediaAudioBarView _audio;
     private readonly Border _divider = new() { VerticalAlignment = VerticalAlignment.Stretch };
     private readonly Grid _lyricsPane = new() { RowSpacing = FlashTokens.Space.S };
     private readonly TextBlock _badge;
@@ -80,19 +89,21 @@ internal sealed class MediaControllerSurfaceView
         IsTabStop = false,
         AllowFocusOnInteraction = false,
     };
-    private readonly StackPanel _lines = new() { Spacing = FlashTokens.Launcher.StoreGridGap };
+    private readonly StackPanel _lines = new() { Spacing = FlashTokens.Media.LyricsLineGap };
     private readonly TextBlock _message;
     private readonly List<TextBlock> _lineTexts = [];
     private LyricsPane? _shownLyrics;
     private IReadOnlyList<string> _shownPlayers = Array.Empty<string>();
+    private IReadOnlyList<MediaLauncher> _launchPills = Array.Empty<MediaLauncher>();
     private IHighContrastSettings? _contrast;
     private int _shownPlayer = -1;
     private int _activeLine = -1;
     private MediaTone _tone;
 
-    public MediaControllerSurfaceView(MediaSurfaceCommands commands)
+    public MediaControllerSurfaceView(MediaSurfaceCommands commands, MediaAudioCommands audio)
     {
         _commands = commands;
+        _audio = new MediaAudioBarView(audio);
         _eyebrow = MediaPaint.Text(MediaPaint.Eyebrow, FlashTokens.Font.Size.Keycap);
         _title = MediaPaint.Text(MediaPaint.Title, FlashTokens.Font.Size.Heading2);
         _title.HorizontalAlignment = HorizontalAlignment.Center;
@@ -106,14 +117,15 @@ internal sealed class MediaControllerSurfaceView
         _message.TextWrapping = TextWrapping.Wrap;
         _message.TextTrimming = TextTrimming.None;
 
-        _lyricsToggle = MediaPaint.Glyph(Symbol.AlignLeft, FlashTokens.Launcher.FooterButtonHeight, "Toggle Lyrics", () => _commands.ToggleLyrics());
+        _lyricsToggle = MediaPaint.Glyph(Symbol.AlignLeft, FlashTokens.Media.SmallButtonSize, "Toggle Lyrics", () => _commands.ToggleLyrics());
         AutomationProperties.SetAutomationId(_lyricsToggle, "flash.media.toggleLyrics");
-        var refresh = MediaPaint.Glyph(Symbol.Refresh, FlashTokens.Launcher.FooterButtonHeight, "Refresh Media State", () => _commands.Refresh());
-        _previous = MediaPaint.Glyph(Symbol.Previous, FlashTokens.Launcher.StoreIconSize, "Previous Track", () => _commands.Previous());
-        _play = MediaPaint.Glyph(Symbol.Play, FlashTokens.Launcher.StoreHeroIconSize, "Play or Pause", () => _commands.TogglePlay());
+        _openApp = MediaPaint.Glyph(Symbol.OpenWith, FlashTokens.Media.SmallButtonSize, "Show in Player", () => _commands.ShowInPlayer());
+        AutomationProperties.SetAutomationId(_openApp, "flash.media.openApp");
+        _previous = MediaPaint.Glyph(Symbol.Previous, FlashTokens.Media.StepButtonSize, "Previous Track", () => _commands.Previous());
+        _play = MediaPaint.Glyph(Symbol.Play, FlashTokens.Media.PlayButtonSize, "Play or Pause", () => _commands.TogglePlay());
         _play.Content = _playGlyph;
         _play.Style = MediaPaint.PrimaryFace;
-        _next = MediaPaint.Glyph(Symbol.Next, FlashTokens.Launcher.StoreIconSize, "Next Track", () => _commands.Next());
+        _next = MediaPaint.Glyph(Symbol.Next, FlashTokens.Media.StepButtonSize, "Next Track", () => _commands.Next());
 
         // The cover sits in a well that shows a note glyph until a cover arrives.
         _dot.Fill = _dotBrush;
@@ -121,53 +133,39 @@ internal sealed class MediaControllerSurfaceView
         well.Children.Add(_artGlyph);
         well.Children.Add(_artImage);
         _art.Child = well;
-        // Borrowed: no media cover radius token yet.
-        _art.CornerRadius = new CornerRadius(FlashTokens.Launcher.StoreCardRadius);
+        _art.CornerRadius = new CornerRadius(FlashTokens.Media.ArtworkRadius);
         _artSlot.Children.Add(_art);
         // The cover takes what height the panel leaves it, up to its size, and stays square.
         _artSlot.SizeChanged += (_, e) =>
         {
-            var side = Math.Min(Math.Min(e.NewSize.Width, e.NewSize.Height), VisualPaint.DialSize);
+            var side = Math.Min(Math.Min(e.NewSize.Width, e.NewSize.Height), FlashTokens.Media.ArtworkSize);
             _art.Width = side;
             _art.Height = side;
         };
 
-        var top = new Grid { ColumnSpacing = FlashTokens.Space.S };
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Place(top, _dot, 0);
-        Place(top, _eyebrow, 1);
-        Place(top, _players, 2);
-        Place(top, _lyricsToggle, 3);
-        Place(top, refresh, 4);
+        var top = TopRow();
 
         _bar = new MediaScrubber(fraction => _commands.Seek(fraction), "flash.media.scrubber");
-        _scrubber.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FlashTokens.Launcher.StoreIconSize) });
-        _scrubber.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        _scrubber.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FlashTokens.Launcher.StoreIconSize) });
-        Place(_scrubber, _elapsed, 0);
-        Place(_scrubber, _bar.Root, 1);
-        Place(_scrubber, _duration, 2);
+        BuildScrubber();
 
-        var transport = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.L, HorizontalAlignment = HorizontalAlignment.Center };
-        transport.Children.Add(_previous);
-        transport.Children.Add(_play);
-        transport.Children.Add(_next);
+        _transport.Children.Add(_previous);
+        _transport.Children.Add(_play);
+        _transport.Children.Add(_next);
+        AutomationProperties.SetAutomationId(_launchers, "flash.media.launchers");
 
         var left = new Grid
         {
             RowSpacing = FlashTokens.Space.S,
-            Padding = new Thickness(FlashTokens.Launcher.ContentInset, FlashTokens.Space.M, FlashTokens.Launcher.ContentInset, FlashTokens.Space.M),
+            Padding = new Thickness(FlashTokens.Media.PadH, FlashTokens.Space.M, FlashTokens.Media.PadH, FlashTokens.Space.M),
         };
         Stack(left, top, GridLength.Auto);
         Stack(left, _artSlot, new GridLength(1, GridUnitType.Star));
         Stack(left, _title, GridLength.Auto);
         Stack(left, _subtitle, GridLength.Auto);
         Stack(left, _scrubber, GridLength.Auto);
-        Stack(left, transport, GridLength.Auto);
+        Stack(left, _transport, GridLength.Auto);
+        Grid.SetRow(_launchers, left.RowDefinitions.Count - 1);
+        left.Children.Add(_launchers);
 
         BuildLyricsPane();
 
@@ -184,11 +182,15 @@ internal sealed class MediaControllerSurfaceView
         Place(content, _divider, 1);
         Place(content, _lyricsPane, 2);
 
+        var frame = new Grid();
+        Stack(frame, content, new GridLength(1, GridUnitType.Star));
+        Stack(frame, _audio.Root, GridLength.Auto);
+
         var scrim = new Border { Background = _scrim, IsHitTestVisible = false };
         AutomationProperties.SetAccessibilityView(_backdrop, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         _root.Children.Add(_backdrop);
         _root.Children.Add(scrim);
-        _root.Children.Add(content);
+        _root.Children.Add(frame);
         AutomationProperties.SetAutomationId(_root, "flash.media.controller");
         // Code-painted colours are picked for the panel's theme, so a theme switch paints them again.
         _root.ActualThemeChanged += (_, _) => Repaint();
@@ -199,7 +201,7 @@ internal sealed class MediaControllerSurfaceView
     public FrameworkElement Root => _root;
 
     /// <summary>The largest side the cover is drawn at, in physical pixels at the surface's scale.</summary>
-    public int CoverPixelSide => (int)Math.Ceiling(VisualPaint.DialSize * (_root.XamlRoot?.RasterizationScale ?? 1));
+    public int CoverPixelSide => (int)Math.Ceiling(FlashTokens.Media.ArtworkSize * (_root.XamlRoot?.RasterizationScale ?? 1));
 
     /// <summary>Follows the contrast theme, under which the code-painted colours give way to the styles'.</summary>
     public void AttachContrast(IHighContrastSettings contrast)
@@ -224,6 +226,11 @@ internal sealed class MediaControllerSurfaceView
         _previous.IsEnabled = stage.CanPrevious;
         _next.IsEnabled = stage.CanNext;
         _play.IsEnabled = stage.HasTrack;
+        // As on the Mac: the transport and the player button need a track; with none, once the players were
+        // read, the launch pills take the transport's place.
+        _transport.Visibility = stage.HasTrack ? Visibility.Visible : Visibility.Collapsed;
+        _openApp.Visibility = _transport.Visibility;
+        _launchers.Visibility = model.ShowsLaunchers && _launchPills.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _playGlyph.Symbol = stage.IsPlaying ? Symbol.Pause : Symbol.Play;
         AutomationProperties.SetName(_play, stage.IsPlaying ? "Pause" : "Play");
 
@@ -237,6 +244,32 @@ internal sealed class MediaControllerSurfaceView
             ShowLyrics(model.Lyrics);
         }
         Tick(model, now);
+    }
+
+    /// <summary>Draws the output's volume, mute state and device.</summary>
+    public void ShowAudio(MediaAudioBar bar) => _audio.Show(bar);
+
+    /// <summary>Sets the launch pills the idle surface offers: the installed players, in order.</summary>
+    public void SetLaunchers(IReadOnlyList<MediaLauncher> launchers)
+    {
+        if (launchers.SequenceEqual(_launchPills))
+        {
+            return;
+        }
+        _launchPills = launchers;
+        _launchers.Children.Clear();
+        foreach (var launcher in launchers)
+        {
+            var id = launcher.AppId;
+            var pill = Pill(launcher.Title, MediaPaint.ButtonFace);
+            AutomationProperties.SetName(pill, launcher.Title);
+            pill.Click += (_, _) => _commands.Launch(id);
+            _launchers.Children.Add(pill);
+        }
+        if (launchers.Count == 0)
+        {
+            _launchers.Visibility = Visibility.Collapsed;
+        }
     }
 
     /// <summary>Moves the position, the times and the active lyric line on to <paramref name="now"/>.</summary>
@@ -358,18 +391,50 @@ internal sealed class MediaControllerSurfaceView
         for (var i = 0; i < players.Count; i++)
         {
             var index = i;
-            var pill = new Button
-            {
-                Style = i == selected ? MediaPaint.PrimaryFace : MediaPaint.ButtonFace,
-                Content = players[i],
-                Height = FlashTokens.Launcher.StorePillHeight,
-                Padding = new Thickness(FlashTokens.Launcher.StorePillPadH, 0, FlashTokens.Launcher.StorePillPadH, 0),
-                IsTabStop = false,
-                AllowFocusOnInteraction = false,
-            };
+            var pill = Pill(players[i], i == selected ? MediaPaint.PrimaryFace : MediaPaint.ButtonFace);
             pill.Click += (_, _) => _commands.SelectPlayer(index);
             _players.Children.Add(pill);
         }
+    }
+
+    // The search field keeps the keyboard while the controller shows, so a click on a pill must not take it.
+    private static Button Pill(string title, Style face) => new()
+    {
+        Style = face,
+        Content = title,
+        Height = FlashTokens.Media.PillHeight,
+        Padding = new Thickness(FlashTokens.Launcher.StorePillPadH, 0, FlashTokens.Launcher.StorePillPadH, 0),
+        IsTabStop = false,
+        AllowFocusOnInteraction = false,
+    };
+
+    private void BuildScrubber()
+    {
+        _scrubber.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FlashTokens.Media.TimeLabelWidth) });
+        _scrubber.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _scrubber.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FlashTokens.Media.TimeLabelWidth) });
+        Place(_scrubber, _elapsed, 0);
+        Place(_scrubber, _bar.Root, 1);
+        Place(_scrubber, _duration, 2);
+    }
+
+    private Grid TopRow()
+    {
+        var refresh = MediaPaint.Glyph(Symbol.Refresh, FlashTokens.Media.SmallButtonSize, "Refresh Media State", () => _commands.Refresh());
+        var top = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Place(top, _dot, 0);
+        Place(top, _eyebrow, 1);
+        Place(top, _players, 2);
+        Place(top, _lyricsToggle, 3);
+        Place(top, _openApp, 4);
+        Place(top, refresh, 5);
+        return top;
     }
 
     // A contrast theme keeps only what its styles paint: no backdrop, scrim, well or status dot, whose
@@ -379,7 +444,7 @@ internal sealed class MediaControllerSurfaceView
         var dark = Dark;
         var contrast = HighContrast;
         _backdrop.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
-        _backdrop.Opacity = MediaLook.BackdropOpacity(dark);
+        _backdrop.Opacity = MediaPaint.BackdropOpacity(dark);
         _dot.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
         _art.Background = contrast ? null : _wellBrush;
         _wellBrush.Color = TokenColor.For(FlashTokens.Color.Fill.Control, dark);

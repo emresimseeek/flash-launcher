@@ -5,14 +5,15 @@ using Flash.Kit.Secrets;
 namespace Flash.Kit.Tests;
 
 /// <summary>
-/// The Windows app has no web panel, so the core it starts must answer a plugin's link, even one that asks
-/// for the panel, with the default browser's route: the app would hide and drop a panel action.
+/// The Windows app has the Mini Browser, so the core it starts must answer a plugin's link that asks for the
+/// panel with the web panel's route, carrying the address.
 /// </summary>
 public sealed class WebPanelDefaultTests
 {
     [Fact]
-    public void APluginOpenUrlOpensTheBrowserWithTheAppsDefaultFeatures()
+    public void APanelLinkOpensTheWebPanelWithTheAppsDefaultFeatures()
     {
+        Assert.True(CoreStart.DefaultFeatures.HasFlag(CoreFeatures.WebPanel));
         using var scratch = new Scratch("win-open-url");
         var pluginDir = Path.Combine(scratch.Path, "links-plugin");
         Directory.CreateDirectory(pluginDir);
@@ -57,6 +58,6 @@ public sealed class WebPanelDefaultTests
         Assert.Equal(1, block.Count);
         var action = core.Activate(queryNo, block.BlockNo, 0, Pick.Primary);
 
-        Assert.Equal(new FlashAction(FlashActionKind.OpenUrl, "https://example.com/docs"), action);
+        Assert.Equal(new FlashAction(FlashActionKind.OpenWebPanel, "https://example.com/docs"), action);
     }
 }

@@ -3,6 +3,78 @@ using Flash.Kit.Support;
 
 namespace Flash.Kit.Plugins;
 
+/// <summary>The kind of one record of a form page (<c>FlashFormRecordKind</c>).</summary>
+public enum PageFormRecordKind : uint
+{
+    /// <summary>The form's title.</summary>
+    Title = 1,
+    /// <summary>The submit button's words.</summary>
+    Submit = 2,
+    /// <summary>One field.</summary>
+    Field = 3,
+    /// <summary>One option of the choice or tags field it names by number.</summary>
+    Option = 4,
+}
+
+/// <summary>The kind of one form field (<c>FlashFieldKind</c>).</summary>
+public enum PageFieldKind : uint
+{
+    /// <summary>One line of text.</summary>
+    Text = 1,
+    /// <summary>Several lines of text.</summary>
+    TextArea = 2,
+    /// <summary>A number.</summary>
+    Number = 3,
+    /// <summary>On or off, sent as <c>1</c> or <c>0</c>.</summary>
+    Toggle = 4,
+    /// <summary>One of the field's options.</summary>
+    Choice = 5,
+    /// <summary>Several of the field's options, one value per line.</summary>
+    Tags = 6,
+    /// <summary>A date, or a date and time.</summary>
+    Date = 7,
+    /// <summary>Addresses, one per line.</summary>
+    Recipients = 8,
+    /// <summary>Files to attach, one path per line.</summary>
+    Attachments = 9,
+    /// <summary>Read-only words, never sent.</summary>
+    Description = 10,
+    /// <summary>A secret, never shown as text.</summary>
+    Password = 11,
+    /// <summary>Picked files or folders, one path per line.</summary>
+    FilePicker = 12,
+}
+
+/// <summary>The kind of one page-state record (<c>FlashPageStateKind</c>).</summary>
+public enum PageStateKind : uint
+{
+    /// <summary>An error, for one field or for the whole form.</summary>
+    Error = 1,
+    /// <summary>A suggestion for a recipients field.</summary>
+    Suggestion = 2,
+    /// <summary>The submitted form is being sent.</summary>
+    Submitting = 3,
+}
+
+/// <summary>One field of an open form page, read from its field record and its option records.</summary>
+/// <param name="FieldNo">The number page-state records name the field by.</param>
+/// <param name="Id">The key its value is submitted under.</param>
+/// <param name="Kind">What the field holds.</param>
+/// <param name="Title">The label.</param>
+/// <param name="Hint">The placeholder or description.</param>
+/// <param name="Options">A choice or tags field's options as (value, label).</param>
+public sealed record PageFormField(
+    uint FieldNo,
+    string Id,
+    PageFieldKind Kind,
+    string Title,
+    string Hint,
+    IReadOnlyList<(string Value, string Label)> Options)
+{
+    /// <summary>Whether the user can type or pick a value; a description only shows words.</summary>
+    public bool IsInput => Kind != PageFieldKind.Description;
+}
+
 /// <summary>
 /// Headless state model for the top of a plugin's pushed page stack. A <see cref="PageKind.Detail"/>,
 /// <see cref="PageKind.Reading"/> or <see cref="PageKind.Form"/> page is drawn by the document host over
@@ -11,7 +83,16 @@ namespace Flash.Kit.Plugins;
 /// </summary>
 public sealed class PluginPageModel(ICoreClient core)
 {
+    // A page-state record that belongs to the whole form, not one field (FLASH_PAGE_STATE_NO_FIELD).
+    private const uint NoField = uint.MaxValue;
+
+    /// <summary>The status line while the core sends a submitted form.</summary>
+    public const string SendingLine = "Sending…";
+
     private readonly Dictionary<string, string> _formValues = new(StringComparer.Ordinal);
+    private readonly Dictionary<uint, string> _fieldErrors = [];
+    private readonly Dictionary<uint, List<(string Label, string Value)>> _suggestions = [];
+    private List<PageFormField> _fields = [];
 
     /// <summary>Raised whenever the open page, its actions, form values, or state banner changes.</summary>
     public event Action? Changed;
@@ -45,6 +126,25 @@ public sealed class PluginPageModel(ICoreClient core)
 
     /// <summary>Current draft values keyed by form field id.</summary>
     public IReadOnlyDictionary<string, string> FormValues => _formValues;
+
+    /// <summary>The form's title, or empty.</summary>
+    public string FormTitle { get; private set; } = "";
+
+    /// <summary>The submit button's words, or empty for the host's own.</summary>
+    public string SubmitTitle { get; private set; } = "";
+
+    /// <summary>The form's fields in the core's order; option records are folded into their field.</summary>
+    public IReadOnlyList<PageFormField> Fields => _fields;
+
+    /// <summary>Whether the core is sending the submitted form.</summary>
+    public bool IsSubmitting { get; private set; }
+
+    /// <summary>The error the core gave one field, or null.</summary>
+    public string? FieldError(uint fieldNo) => _fieldErrors.GetValueOrDefault(fieldNo);
+
+    /// <summary>A recipients field's live suggestions as (label, value).</summary>
+    public IReadOnlyList<(string Label, string Value)> Suggestions(uint fieldNo) =>
+        _suggestions.TryGetValue(fieldNo, out var list) ? list : Array.Empty<(string, string)>();
 
     /// <summary>Last error message from loading, submitting, or activating the page; null when clean.</summary>
     public string? ErrorLine { get; private set; }
@@ -95,18 +195,18 @@ public sealed class PluginPageModel(ICoreClient core)
             ErrorLine = null;
             StatusLine = null;
 
+            var seeds = ReadForm(payload.Form);
             if (!samePage)
             {
+                // Only fields are values: an option record's id is an option's value, and the core refuses a
+                // submit that names anything but a field.
                 _formValues.Clear();
-                foreach (var record in payload.Form)
+                foreach (var (id, value) in seeds)
                 {
-                    if (record.Id.Length > 0 && !_formValues.ContainsKey(record.Id))
-                    {
-                        _formValues[record.Id] = record.Value;
-                    }
+                    _formValues[id] = value;
                 }
             }
-            ApplyStateSummary(state);
+            ApplyState(state);
         }
         catch (FlashException e)
         {
@@ -131,7 +231,7 @@ public sealed class PluginPageModel(ICoreClient core)
             StateRecords = core.PageState(pluginId, pageNo);
             ErrorLine = null;
             StatusLine = null;
-            ApplyStateSummary(StateRecords);
+            ApplyState(StateRecords);
         }
         catch (FlashException e)
         {
@@ -151,6 +251,13 @@ public sealed class PluginPageModel(ICoreClient core)
         Changed?.Invoke();
     }
 
+    /// <summary>A recipients field's text with its last, partly typed line replaced by a picked value.</summary>
+    public static string WithSuggestion(string text, string value)
+    {
+        var cut = text.LastIndexOf('\n');
+        return string.Concat(cut < 0 ? "" : text[..(cut + 1)], value, "\n");
+    }
+
     /// <summary>Updates a file-picker form field with newline-delimited paths.</summary>
     public void SetFormAttachments(string fieldId, IReadOnlyList<string> paths)
     {
@@ -168,10 +275,11 @@ public sealed class PluginPageModel(ICoreClient core)
         }
         try
         {
-            core.FormSubmit(PluginId, PageNo, _formValues);
+            core.FormSubmit(PluginId, PageNo, SubmittedValues());
             ErrorLine = null;
+            StatusLine = null;
             StateRecords = core.PageState(PluginId, PageNo);
-            ApplyStateSummary(StateRecords);
+            ApplyState(StateRecords);
             Changed?.Invoke();
             return true;
         }
@@ -275,26 +383,103 @@ public sealed class PluginPageModel(ICoreClient core)
         Actions = [];
         StateRecords = [];
         _formValues.Clear();
+        _fields = [];
+        _fieldErrors.Clear();
+        _suggestions.Clear();
+        FormTitle = "";
+        SubmitTitle = "";
+        IsSubmitting = false;
         ErrorLine = null;
         StatusLine = null;
     }
 
-    private void ApplyStateSummary(IReadOnlyList<PageStateRecord> records)
+    // Reads the fields with their options, and returns each input field's starting value.
+    private List<(string Id, string Value)> ReadForm(IReadOnlyList<FormRecord> records)
     {
+        FormTitle = "";
+        SubmitTitle = "";
+        var options = new Dictionary<uint, List<(string, string)>>();
+        foreach (var rec in records.Where(r => r.Kind == (uint)PageFormRecordKind.Option))
+        {
+            if (!options.TryGetValue(rec.FieldNo, out var list))
+            {
+                list = [];
+                options[rec.FieldNo] = list;
+            }
+            list.Add((rec.Id, rec.Title));
+        }
+        var fields = new List<PageFormField>();
+        var seeds = new List<(string, string)>();
         foreach (var rec in records)
         {
-            if (rec.Text.Length == 0)
+            switch ((PageFormRecordKind)rec.Kind)
             {
-                continue;
+                case PageFormRecordKind.Title:
+                    FormTitle = rec.Title;
+                    break;
+                case PageFormRecordKind.Submit:
+                    SubmitTitle = rec.Title;
+                    break;
+                case PageFormRecordKind.Field when rec.Id.Length > 0 && Enum.IsDefined((PageFieldKind)rec.FieldKind):
+                    var field = new PageFormField(
+                        rec.FieldNo,
+                        rec.Id,
+                        (PageFieldKind)rec.FieldKind,
+                        rec.Title,
+                        rec.Hint,
+                        options.TryGetValue(rec.FieldNo, out var opts) ? opts : Array.Empty<(string, string)>());
+                    fields.Add(field);
+                    if (field.IsInput)
+                    {
+                        seeds.Add((rec.Id, rec.Value));
+                    }
+                    break;
+                default:
+                    break;
             }
-            // PageStateRecord.Kind == 2 carries a validation/submission error; other kinds carry status lines.
-            if (rec.Kind == 2)
+        }
+        _fields = fields;
+        return seeds;
+    }
+
+    // What the core reads: every input field and nothing else, so a value set for a key the form does not
+    // have can never make the core refuse the whole submit.
+    private Dictionary<string, string> SubmittedValues() =>
+        _fields.Where(f => f.IsInput).ToDictionary(f => f.Id, f => _formValues.GetValueOrDefault(f.Id, ""), StringComparer.Ordinal);
+
+    private void ApplyState(IReadOnlyList<PageStateRecord> records)
+    {
+        _fieldErrors.Clear();
+        _suggestions.Clear();
+        IsSubmitting = false;
+        foreach (var rec in records)
+        {
+            switch ((PageStateKind)rec.Kind)
             {
-                ErrorLine = rec.Text;
-            }
-            else if (StatusLine is null)
-            {
-                StatusLine = rec.Text;
+                case PageStateKind.Error when rec.Text.Length > 0:
+                    if (rec.FieldNo != NoField && _fields.Any(f => f.FieldNo == rec.FieldNo))
+                    {
+                        _fieldErrors[rec.FieldNo] = rec.Text;
+                    }
+                    else
+                    {
+                        ErrorLine = rec.Text;
+                    }
+                    break;
+                case PageStateKind.Suggestion:
+                    if (!_suggestions.TryGetValue(rec.FieldNo, out var list))
+                    {
+                        list = [];
+                        _suggestions[rec.FieldNo] = list;
+                    }
+                    list.Add((rec.Text, rec.Value));
+                    break;
+                case PageStateKind.Submitting:
+                    IsSubmitting = true;
+                    StatusLine = SendingLine;
+                    break;
+                default:
+                    break;
             }
         }
     }

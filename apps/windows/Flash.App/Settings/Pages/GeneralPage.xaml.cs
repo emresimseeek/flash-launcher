@@ -1,6 +1,8 @@
+using Flash.Kit.Launcher;
 using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using static Flash.App.Settings.SettingsUi;
 
@@ -37,7 +39,7 @@ internal sealed partial class GeneralPage : UserControl
             Taken = combo => _model.SetLauncherCombo(combo),
             Cleared = () => _model.ClearLauncherCombo(),
         };
-        var shortcutNote = Error(_model.ErrorOf(GeneralPageModel.ShortcutControl) ?? _model.LauncherStatus);
+        var shortcutNote = ShortcutLine(_model.ErrorOf(GeneralPageModel.ShortcutControl) ?? _model.LauncherStatus, _model.WarningOf(GeneralPageModel.ShortcutControl));
         var login = _model.Login;
         var loginSwitch = login?.Switch ?? LoginSwitch.For(LoginState.Unavailable);
         var loginToggle = Switch(loginSwitch.IsOn, "Open Flash at login", on => _ = ToggleLogin(on), "flash.settings.login");
@@ -45,6 +47,12 @@ internal sealed partial class GeneralPage : UserControl
         Body.Children.Add(Card(
             Row("Launcher shortcut", _shortcut, shortcutNote),
             Row("Open Flash at login", loginToggle, Note(loginSwitch.Note))));
+
+        // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.
+        Body.Children.Add(Heading("Appearance"));
+        Body.Children.Add(Card(
+            Row("Window size", Choices("windowsize", GeneralPageModel.WindowSizes, _model.WindowSize, _model.SetWindowSize, "flash.settings.window-size"), Error(_model.ErrorOf(GeneralPageModel.WindowSizeControl))),
+            Row("Emoji skin tone", SkinToneRow(), Error(_model.ErrorOf(GeneralPageModel.SkinToneControl)))));
 
         Body.Children.Add(Heading("Empty window"));
         var count = Field(_model.SuggestionCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "Number of suggestions", "flash.settings.suggestion-count");
@@ -62,6 +70,34 @@ internal sealed partial class GeneralPage : UserControl
             PinsRow(),
             Row("Hidden suggestions", Disabled(Button("Reset Hidden Suggestions", _model.ResetHidden), !_model.CanResetHidden), Error(_model.ErrorOf(GeneralPageModel.HiddenControl))),
             Row("Search history", Button("Clear…", ConfirmClear, automationId: "flash.settings.clear-history"), Error(_model.ErrorOf(GeneralPageModel.HistoryControl)))));
+    }
+
+    // A waving hand alone does not say which tone it is to a screen reader, so each pill carries the tone's
+    // name; the pills are square, as the Mac's tone buttons are.
+    private StackPanel SkinToneRow()
+    {
+        var tones = EmojiGrid.SkinTones;
+        var options = new List<(string, string)>();
+        foreach (var tone in tones)
+        {
+            options.Add((tone.Value, tone.Sample));
+        }
+        var row = Choices("skintone", options, _model.EmojiSkinTone, _model.SetEmojiSkinTone, "flash.settings.skin-tone");
+        row.Spacing = Flash.Design.FlashTokens.Space.Xs;
+        for (var i = 0; i < row.Children.Count && i < tones.Count; i++)
+        {
+            if (row.Children[i] is RadioButton pill)
+            {
+                pill.Width = Flash.Design.FlashTokens.Settings.TonePillSize;
+                pill.Height = Flash.Design.FlashTokens.Settings.TonePillSize;
+                pill.Padding = new Thickness(0);
+                pill.FontSize = Flash.Design.FlashTokens.Emoji.PreviewGlyphSize;
+                AutomationProperties.SetAutomationId(pill, $"flash.settings.skin-tone.{tones[i].Value}");
+                AutomationProperties.SetName(pill, tones[i].Title);
+                ToolTipService.SetToolTip(pill, tones[i].Title);
+            }
+        }
+        return row;
     }
 
     private UIElement PinsRow()

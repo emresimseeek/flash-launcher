@@ -227,7 +227,7 @@ fn image_text_abi_constants_and_flag_os_behavior() {
     let mut err = ptr::null_mut();
     // SAFETY: valid config and out pointers.
     let st = unsafe { flash_core_new(&raw const cfg, &raw mut core, &raw mut err) };
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         assert_eq!(st, FlashStatus::Ok);
         assert!(!core.is_null());
@@ -235,7 +235,7 @@ fn image_text_abi_constants_and_flag_os_behavior() {
         // SAFETY: live core created above.
         unsafe { flash_core_free(core) };
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         assert_eq!(st, FlashStatus::InvalidArgument);
         assert!(core.is_null());

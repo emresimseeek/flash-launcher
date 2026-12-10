@@ -15,7 +15,12 @@ public sealed record SettingsPageEntry(
     string SymbolName,
     Func<ICoreClient, ISettingsPageModel> CreateModel,
     IReadOnlyList<string> CoreSections,
-    Func<SettingsPageHost, ISettingsPageModel, object> CreateView);
+    Func<SettingsPageHost, ISettingsPageModel, object> CreateView)
+{
+    /// <summary>Whether the page scrolls its own parts (the Plugins page's two columns); the window then sizes it
+    /// to the viewport instead of scrolling it as a whole.</summary>
+    public bool IsSelfScrolling { get; init; }
+}
 
 /// <summary>Only one sheet at a time in the whole app: every window shares the UI thread.</summary>
 public sealed class SheetGate
@@ -34,6 +39,13 @@ public sealed class SheetGate
         return true;
     }
 
+    /// <summary>Raised when a sheet closed, so a page whose sheet had to wait can open it now.</summary>
+    public event Action? Closed;
+
     /// <summary>Gives the gate back.</summary>
-    public void Close() => IsOpen = false;
+    public void Close()
+    {
+        IsOpen = false;
+        Closed?.Invoke();
+    }
 }

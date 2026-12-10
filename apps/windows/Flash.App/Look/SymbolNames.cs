@@ -56,6 +56,7 @@ internal static class SymbolNames
         "Camera" => Symbol.Camera,
         "Calendar" => Symbol.Calendar,
         "List" => Symbol.List,
+        "SelectAll" => Symbol.SelectAll,
         _ => null,
     };
 }
