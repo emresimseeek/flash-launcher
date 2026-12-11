@@ -145,6 +145,7 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
             } else {
                 window.titleVisibility = .hidden
                 window.titlebarAppearsTransparent = true
+                window.backgroundColor = FlashColor.darkWindowBackgroundNSColor
             }
             // Kept by this controller, which drops it on close; "must be explicitly retained".
             window.isReleasedWhenClosed = false
@@ -171,6 +172,8 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
             }
             if let autosaveName = spec.autosaveName, !window.setFrameUsingName(autosaveName) {
                 window.center()
+            } else if spec.autosaveName == nil {
+                centerOnMainScreen(window)
             } else if spec.autosaveName != nil, spec.borderless, window.contentLayoutRect.size != spec.size {
                 window.setContentSize(spec.size)
                 centerOnMainScreen(window)

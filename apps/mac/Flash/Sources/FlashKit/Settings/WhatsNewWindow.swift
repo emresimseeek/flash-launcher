@@ -23,6 +23,8 @@ public struct WhatsNewView: View {
     public var body: some View {
         StitchWindowShell(width: SettingsMetrics.notesWidth, height: SettingsMetrics.notesHeight) { isDark in
             ZStack(alignment: .bottom) {
+                FlashStyle.bgWindow
+                    .allowsHitTesting(false)
                 VStack(spacing: 0) {
                     // Header bar
                     HStack(spacing: SettingsMetrics.cardGap) {
@@ -207,11 +209,14 @@ private struct NotesLineView: View {
             Text(NotesLine.inline(text))
                 .font(FlashTextStyle.onboardingCardTitle)
                 .foregroundStyle(FlashStyle.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, OnboardingMetrics.tinyGap)
         case .subheading(let text):
             Text(text.uppercased())
                 .font(FlashTextStyle.onboardingBadge)
                 .foregroundStyle(FlashStyle.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, SettingsMetrics.rowSpacing)
         case .bullet(let text):
             HStack(alignment: .firstTextBaseline, spacing: SettingsMetrics.rowSpacing) {
@@ -221,11 +226,16 @@ private struct NotesLineView: View {
                 Text(NotesLine.inline(text))
                     .font(FlashTextStyle.onboardingCaption)
                     .foregroundStyle(FlashStyle.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         case .text(let text):
             Text(NotesLine.inline(text))
                 .font(FlashTextStyle.onboardingCaption)
                 .foregroundStyle(FlashStyle.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
         case .blank:
             Spacer().frame(height: SettingsMetrics.notesBlank)
         }

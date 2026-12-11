@@ -20,6 +20,9 @@ public final class CalendarSettingsModel {
     public var accounts: [CalendarAccountRecord] = []
     public var calendars: [CalendarRecord] = []
     public var errorMessage: String?
+    public var appleCalendarConnected = false
+    public var appleCalendarBusy = false
+    @ObservationIgnored private var appleCalendarIDMap: [UInt64: String] = [:]
 
     public var showingIcloudSheet = false
     public var icloudEmail = ""
@@ -42,19 +45,59 @@ public final class CalendarSettingsModel {
     }
 
     public func reloadAccountsAndCalendars() {
+        appleCalendarConnected = AppleCalendarStore.shared.isEnabled && AppleCalendarStore.shared.isAuthorized
         do {
-            let loadedAccounts = try core.calendarAccounts()
-            let loadedCalendars = try core.calendarList(accountID: 0)
+            var loadedAccounts = try core.calendarAccounts()
+            var loadedCalendars = try core.calendarList(accountID: 0)
+            if let appleSnap = AppleCalendarStore.shared.loadSnapshot() {
+                loadedAccounts.insert(appleSnap.account, at: 0)
+                loadedCalendars.insert(contentsOf: appleSnap.calendars, at: 0)
+                appleCalendarIDMap = appleSnap.calendarIDToIdentifier
+            } else {
+                appleCalendarIDMap = [:]
+            }
             accounts = loadedAccounts
             calendars = loadedCalendars
             errorMessage = nil
             openPendingAuthorizeURLs(in: loadedAccounts)
         } catch let error as FlashError where error.kind == .notFound {
-            accounts = []
-            calendars = []
+            if let appleSnap = AppleCalendarStore.shared.loadSnapshot() {
+                accounts = [appleSnap.account]
+                calendars = appleSnap.calendars
+                appleCalendarIDMap = appleSnap.calendarIDToIdentifier
+            } else {
+                accounts = []
+                calendars = []
+                appleCalendarIDMap = [:]
+            }
         } catch {
             errorMessage = "Could not load calendar accounts."
         }
+    }
+
+    public func connectAppleCalendar() {
+        guard !appleCalendarBusy else { return }
+        appleCalendarBusy = true
+        errorMessage = nil
+        Task { @MainActor [weak self] in
+            let outcome = await AppleCalendarStore.shared.connect()
+            guard let self else { return }
+            self.appleCalendarBusy = false
+            switch outcome {
+            case .success:
+                self.appleCalendarConnected = true
+                self.reloadAccountsAndCalendars()
+            case .failure(let err):
+                self.errorMessage = err.localizedDescription
+            }
+        }
+    }
+
+    public func disconnectAppleCalendar() {
+        AppleCalendarStore.shared.disconnect()
+        appleCalendarConnected = false
+        appleCalendarIDMap = [:]
+        reloadAccountsAndCalendars()
     }
 
     public func setEnabled(_ enabled: Bool) {
@@ -124,6 +167,10 @@ public final class CalendarSettingsModel {
     }
 
     public func removeAccount(_ accountID: UInt64) {
+        if accountID == AppleCalendarStore.syntheticAccountID {
+            disconnectAppleCalendar()
+            return
+        }
         do {
             try core.calendarAccountRemove(accountID: accountID)
             errorMessage = nil
@@ -159,6 +206,13 @@ public final class CalendarSettingsModel {
     }
 
     public func setCalendarShown(_ calendar: CalendarRecord, shown: Bool) {
+        if calendar.accountID == AppleCalendarStore.syntheticAccountID,
+            let identifier = appleCalendarIDMap[calendar.calendarID]
+        {
+            AppleCalendarStore.shared.setCalendarShown(identifier: identifier, shown: shown)
+            reloadAccountsAndCalendars()
+            return
+        }
         var flags: CalendarFlags = shown ? .shown : []
         if calendar.isDefault {
             flags.insert(.defaultCalendar)

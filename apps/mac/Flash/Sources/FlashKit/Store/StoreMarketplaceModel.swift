@@ -142,21 +142,48 @@ public final class StoreMarketplaceModel {
         onActivateRow?(item.rowIndex, pick)
     }
 
-    /// Resolves an SF Symbol name for a store icon key.
-    public static func symbolName(for iconKey: String) -> String {
+    /// Resolves an SF Symbol name for a store icon key (and optional item id for official plugins).
+    public static func symbolName(for iconKey: String, itemID: String = "") -> String {
         switch iconKey {
         case "storeicon:native.projects": return "folder.badge.gearshape"
         case "storeicon:native.obsidian": return "doc.richtext"
         case "storeicon:native.homebrew": return "shippingbox"
         case "storeicon:native.onepassword", "storeicon:native.bitwarden": return "key.fill"
         case "storeicon:native.browsers": return "globe"
+        case "storeicon:native.text_in_images": return "text.viewfinder"
         case "storeicon:native.contacts": return "person.crop.circle"
+        case "storeicon:native.calendar": return "calendar"
         case "storeicon:native.reminders": return "circle"
         case "storeicon:native.apple_notes": return "note.text"
         case "storeicon:warning": return "exclamationmark.triangle.fill"
         case "storeicon:file": return "doc.text"
         case "storeicon:publish": return "arrow.up.doc"
+        default:
+            break
+        }
+        switch itemID {
+        case "store:flash/color-palette": return "paintpalette"
+        case "store:flash/google-translate": return "character.book.closed"
+        case "store:flash/notion": return "doc.text"
+        case "store:flash/pdf-tools": return "doc.richtext.fill"
+        case "store:flash/speed-test": return "speedometer"
+        case "store:flash/symbols": return "command"
+        case "store:flash/web-search": return "globe.americas"
         default: return "puzzlepiece.extension"
         }
+    }
+
+    /// Loads a cached plugin icon file when `iconKey` references a local PNG/SVG file on disk.
+    public static func cachedIconImage(for iconKey: String) -> NSImage? {
+        let path: String
+        if iconKey.hasPrefix("storeicon:path:") {
+            path = String(iconKey.dropFirst("storeicon:path:".count))
+        } else if iconKey.hasPrefix("/") {
+            path = iconKey
+        } else {
+            return nil
+        }
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        return NSImage(contentsOfFile: path)
     }
 }

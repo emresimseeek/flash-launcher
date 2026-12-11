@@ -20,30 +20,32 @@ public struct CalendarWindowView: View {
     public var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider()
+            verticalHairline
             VStack(spacing: 0) {
                 toolbar
-                Divider()
+                horizontalHairline
                 if let status = model.statusMessage, !status.isEmpty {
                     statusBanner(status)
-                    Divider()
+                    horizontalHairline
                 }
                 dayHeadersRow
-                Divider()
+                horizontalHairline
                 if hasAnyAllDayEvent {
                     allDayRow
-                    Divider()
+                    horizontalHairline
                 }
                 timeGrid
             }
             if let selected = model.selectedEvent {
-                Divider()
+                verticalHairline
                 CalendarEventInspectorView(event: selected, model: model)
             }
         }
         .background(FlashStyle.bgWindow)
         .foregroundStyle(FlashStyle.textPrimary)
+        .preferredColorScheme(.dark)
         .focusable()
+        .focusEffectDisabled()
         .onKeyPress { press in
             model.handleKeyPress(press.key, modifiers: press.modifiers) ? .handled : .ignored
         }
@@ -99,14 +101,26 @@ public struct CalendarWindowView: View {
         return "W\(week)"
     }
 
+    private var horizontalHairline: some View {
+        Rectangle()
+            .fill(FlashStyle.stitchHairline(dark: true))
+            .frame(height: CalendarMetrics.dividerWidth)
+    }
+
+    private var verticalHairline: some View {
+        Rectangle()
+            .fill(FlashStyle.stitchHairline(dark: true))
+            .frame(width: CalendarMetrics.dividerWidth)
+    }
+
     // MARK: - Left Sidebar
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: CalendarMetrics.spaceMedium) {
             CalendarMiniMonthView(model: model)
-                .padding(.top, CalendarMetrics.spaceLarge)
+                .padding(.top, CalendarMetrics.toolbarHeight)
 
-            Divider()
+            horizontalHairline
 
             Text("CALENDARS")
                 .font(FlashTextStyle.badge)
@@ -134,7 +148,7 @@ public struct CalendarWindowView: View {
             }
 
             Spacer(minLength: 0)
-            Divider()
+            horizontalHairline
             HStack(spacing: CalendarMetrics.spaceSmall) {
                 CalendarIconButton(
                     symbol: "arrow.clockwise",
@@ -154,7 +168,7 @@ public struct CalendarWindowView: View {
         }
         .padding(.horizontal, CalendarMetrics.spaceMedium)
         .frame(width: CalendarMetrics.sidebarWidth)
-        .background(FlashStyle.bgElevated)
+        .background(FlashStyle.bgSidebar)
     }
 
     private func accountGroup(_ account: CalendarAccountRecord) -> some View {
@@ -303,11 +317,11 @@ public struct CalendarWindowView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .fill(FlashStyle.bgElevated)
+                .fill(FlashStyle.stitchPillFill(dark: true))
         )
         .overlay(
             RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .strokeBorder(FlashStyle.strokeDivider, lineWidth: CalendarMetrics.dividerWidth)
+                .strokeBorder(FlashStyle.stitchHairline(dark: true), lineWidth: CalendarMetrics.dividerWidth)
         )
         .clipShape(RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous))
     }
@@ -339,11 +353,11 @@ public struct CalendarWindowView: View {
         .padding(CalendarMetrics.segmentedPad)
         .background(
             RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .fill(FlashStyle.bgElevated)
+                .fill(FlashStyle.stitchPillFill(dark: true))
         )
         .overlay(
             RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .strokeBorder(FlashStyle.strokeDivider, lineWidth: CalendarMetrics.dividerWidth)
+                .strokeBorder(FlashStyle.stitchHairline(dark: true), lineWidth: CalendarMetrics.dividerWidth)
         )
         .accessibilityIdentifier("flash.calendar.mode")
     }
@@ -376,12 +390,13 @@ public struct CalendarWindowView: View {
         .frame(width: CalendarMetrics.searchFieldWidth, height: CalendarMetrics.toolbarControlHeight)
         .background(
             RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .fill(FlashStyle.bgElevated)
+                .fill(FlashStyle.stitchPillFill(dark: true))
         )
         .overlay(
             RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
                 .strokeBorder(
-                    searchFieldFocused ? FlashStyle.accentText : FlashStyle.strokeDivider,
+                    searchFieldFocused
+                        ? FlashStyle.stitchSelectedBorder(dark: true) : FlashStyle.stitchHairline(dark: true),
                     lineWidth: CalendarMetrics.dividerWidth
                 )
         )

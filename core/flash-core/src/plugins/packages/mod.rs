@@ -4,6 +4,7 @@
 //! Settings > Integrations. Catalog data is loaded on `Scope::Packages` entry in a single runner
 //! slot and freed when the scope is left.
 
+mod live;
 pub mod parse;
 mod view;
 
@@ -24,14 +25,13 @@ use crate::error::Error;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply};
 use crate::plugins::terminals::TerminalResolver;
 use crate::program_runs::ProgramRuns;
-use crate::programs::{
-    brew_load_env, brew_op_env, default_shell_program, find_system_brew, last_non_empty_clean_line,
-};
+use crate::programs::{brew_load_env, brew_op_env, default_shell_program, find_system_brew};
 use crate::row_actions::{ActionsOut, RowPlace, Shortcut, shortcuts_of};
 use crate::search::Shared;
 use crate::settings::{Schema, SettingDescriptor, SyncRule, Value};
 use crate::sync::lock;
 
+use live::{LiveOpOutput, PackageOpKind, PendingOp};
 use parse::{
     InstalledFact, OutdatedFact, parse_installed_json, parse_name_list, parse_outdated_json,
 };
@@ -75,83 +75,6 @@ pub static PACKAGES_SCHEMA: Schema = Schema {
     check: None,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PackageOpKind {
-    InstallFormula,
-    InstallCask,
-    UpgradeFormula,
-    UpgradeCask,
-    UpgradeAll,
-}
-
-#[derive(Debug, Clone)]
-struct PendingOp {
-    stable_id: String,
-    kind: PackageOpKind,
-    name: String,
-    brew_path: PathBuf,
-}
-
-impl PendingOp {
-    fn busy_text(&self) -> String {
-        match self.kind {
-            PackageOpKind::InstallFormula | PackageOpKind::InstallCask => {
-                format!("Homebrew is busy: installing {}", self.name)
-            }
-            PackageOpKind::UpgradeFormula | PackageOpKind::UpgradeCask => {
-                format!("Homebrew is busy: upgrading {}", self.name)
-            }
-            PackageOpKind::UpgradeAll => "Homebrew is busy: upgrading all packages".to_owned(),
-        }
-    }
-
-    fn done_message(&self, result: &RunResult) -> String {
-        match result.outcome {
-            RunOutcome::Exited(0) => match self.kind {
-                PackageOpKind::InstallFormula | PackageOpKind::InstallCask => {
-                    format!("Installed {}", self.name)
-                }
-                PackageOpKind::UpgradeFormula | PackageOpKind::UpgradeCask => {
-                    format!("Upgraded {}", self.name)
-                }
-                PackageOpKind::UpgradeAll => "Upgraded your Homebrew packages".to_owned(),
-            },
-            RunOutcome::TimedOut => {
-                let mins = if self.kind == PackageOpKind::UpgradeAll {
-                    60
-                } else {
-                    30
-                };
-                format!("{} failed: Stopped after {mins} minutes", self.verb_noun())
-            }
-            RunOutcome::NotStarted => {
-                format!("{} failed: Could not start: not found", self.verb_noun())
-            }
-            _ => {
-                let line = last_non_empty_clean_line(&result.output);
-                if line.is_empty() {
-                    if let RunOutcome::Exited(code) = result.outcome {
-                        format!("{} failed with exit code {code}", self.verb_noun())
-                    } else {
-                        format!("{} failed", self.verb_noun())
-                    }
-                } else {
-                    format!("{} failed: {line}", self.verb_noun())
-                }
-            }
-        }
-    }
-
-    fn verb_noun(&self) -> &'static str {
-        match self.kind {
-            PackageOpKind::InstallFormula | PackageOpKind::InstallCask => "Install",
-            PackageOpKind::UpgradeFormula
-            | PackageOpKind::UpgradeCask
-            | PackageOpKind::UpgradeAll => "Upgrade",
-        }
-    }
-}
-
 #[derive(Default)]
 struct LoadState {
     in_flight: bool,
@@ -176,6 +99,7 @@ pub struct PackagesPlugin {
     catalog: Arc<ArcSwap<PackagesCatalog>>,
     load_state: Arc<Mutex<LoadState>>,
     pending_op: Arc<Mutex<Option<PendingOp>>>,
+    live_output: Arc<Mutex<LiveOpOutput>>,
     next_op_id: AtomicU64,
     runs: Arc<ProgramRuns>,
     search: Arc<Shared>,
@@ -206,6 +130,7 @@ impl PackagesPlugin {
             catalog: Arc::new(ArcSwap::from_pointee(PackagesCatalog::empty())),
             load_state: Arc::new(Mutex::new(LoadState::default())),
             pending_op: Arc::new(Mutex::new(None)),
+            live_output: Arc::new(Mutex::new(LiveOpOutput::default())),
             next_op_id: AtomicU64::new(1),
             runs,
             search,
@@ -684,11 +609,14 @@ impl Plugin for PackagesPlugin {
     ) -> Arc<dyn PluginView> {
         if scope == Scope::Packages {
             let busy_text = lock(&self.pending_op).as_ref().map(PendingOp::busy_text);
+            let (live_lines, done_message) = LiveOpOutput::snapshot(&self.live_output);
             Arc::new(PackagesScopeView {
                 switch_on: self.switch_on.load(Ordering::Acquire),
                 brew_found: self.brew_path.load().is_some(),
                 catalog: self.catalog.load_full(),
                 busy_text,
+                live_lines,
+                done_message,
             })
         } else {
             self.view()
@@ -715,6 +643,7 @@ impl Plugin for PackagesPlugin {
 
     fn scope_left(&self, scope: Scope) {
         if scope == Scope::Packages {
+            LiveOpOutput::clear_finished(&self.live_output);
             self.catalog.store(Arc::new(PackagesCatalog::empty()));
             let stop = {
                 let mut st = lock(&self.load_state);
@@ -743,9 +672,13 @@ impl Plugin for PackagesPlugin {
             return Err(Error::NotFound { what: "package" });
         }
         if stable_id == "brew.status" {
+            LiveOpOutput::clear_finished(&self.live_output);
             if self.switch_on.load(Ordering::Acquire) && self.brew_path.load().is_some() {
                 self.start_or_coalesce_load();
             }
+            return Ok(Action::None);
+        }
+        if stable_id.starts_with("brew.log.") {
             return Ok(Action::None);
         }
         if !self.switch_on.load(Ordering::Acquire) {
@@ -893,6 +826,11 @@ impl Plugin for PackagesPlugin {
             ),
         };
 
+        let on_chunk = Some(LiveOpOutput::begin(
+            &self.live_output,
+            op.stable_id.clone(),
+            &self.search,
+        ));
         Some(RunSpec {
             program: op.brew_path,
             args,
@@ -905,7 +843,7 @@ impl Plugin for PackagesPlugin {
                 cap_bytes: PACKAGE_OUTPUT_TAIL_BYTES,
                 with_stderr: true,
                 tail: true,
-                on_chunk: None,
+                on_chunk,
                 secret: false,
                 stderr_cap_bytes: None,
             }),
@@ -915,6 +853,7 @@ impl Plugin for PackagesPlugin {
     }
 
     fn on_program_start_failed(&self, stable_id: &str, _outcome: crate::abi::ProgramOutcome) {
+        LiveOpOutput::finish(&self.live_output, stable_id, None);
         let mut slot = lock(&self.pending_op);
         if slot.as_ref().is_some_and(|op| op.stable_id == stable_id) {
             *slot = None;
@@ -935,8 +874,10 @@ impl Plugin for PackagesPlugin {
         let Some(op) = finished else {
             return String::new();
         };
+        let msg = op.done_message(result);
+        LiveOpOutput::finish(&self.live_output, stable_id, Some(msg.clone()));
         self.search.mark_stale();
-        op.done_message(result)
+        msg
     }
 
     fn row_actions(&self, stable_id: &str, _place: RowPlace, out: &mut ActionsOut) {

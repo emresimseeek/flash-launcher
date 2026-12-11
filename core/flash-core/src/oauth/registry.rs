@@ -122,10 +122,30 @@ pub struct CustomRegistration {
     pub scope_separator: String,
 }
 
+#[cfg(test)]
 const NO_IDS: RegistrationIds = RegistrationIds {
     development: None,
     production: None,
 };
+
+const GOOGLE_CALENDAR_IDS: RegistrationIds = RegistrationIds {
+    development: option_env!("FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_ID"),
+    production: option_env!("FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_ID"),
+};
+
+const MICROSOFT_IDS: RegistrationIds = RegistrationIds {
+    development: option_env!("FLASH_OAUTH_MICROSOFT_CLIENT_ID"),
+    production: option_env!("FLASH_OAUTH_MICROSOFT_CLIENT_ID"),
+};
+
+const NOTION_IDS: RegistrationIds = RegistrationIds {
+    development: option_env!("FLASH_OAUTH_NOTION_CLIENT_ID"),
+    production: option_env!("FLASH_OAUTH_NOTION_CLIENT_ID"),
+};
+
+/// Optional build-time Google desktop OAuth client secret required by Google's token endpoint.
+pub const GOOGLE_CALENDAR_CLIENT_SECRET: Option<&str> =
+    option_env!("FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_SECRET");
 
 /// All compiled-in OAuth registrations.
 pub const REGISTRATIONS: &[Registration] = &[
@@ -133,7 +153,7 @@ pub const REGISTRATIONS: &[Registration] = &[
         id: "google-calendar",
         display_name: "Google",
         flow: FlowKind::CodePkce,
-        client_id_source: ClientIdSource::Flash(NO_IDS),
+        client_id_source: ClientIdSource::Flash(GOOGLE_CALENDAR_IDS),
         client_auth: ClientAuth::None,
         redirect: RedirectMode::LoopbackIpv4,
         authorize_url: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -162,7 +182,7 @@ pub const REGISTRATIONS: &[Registration] = &[
         id: "microsoft",
         display_name: "Microsoft",
         flow: FlowKind::CodePkce,
-        client_id_source: ClientIdSource::Flash(NO_IDS),
+        client_id_source: ClientIdSource::Flash(MICROSOFT_IDS),
         client_auth: ClientAuth::None,
         redirect: RedirectMode::LoopbackIpv4,
         authorize_url: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
@@ -186,7 +206,7 @@ pub const REGISTRATIONS: &[Registration] = &[
         id: "notion",
         display_name: "Notion",
         flow: FlowKind::CodeNoPkce,
-        client_id_source: ClientIdSource::Flash(NO_IDS),
+        client_id_source: ClientIdSource::Flash(NOTION_IDS),
         client_auth: ClientAuth::Relay(RelayProvider::Notion),
         redirect: RedirectMode::LocalhostDualStack,
         authorize_url: "https://api.notion.com/v1/oauth/authorize",

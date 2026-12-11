@@ -247,6 +247,12 @@ pub fn exchange_code(
     ];
     if !reg.is_relay() {
         fields.push(("client_id", client_id));
+        if reg.id == "google-calendar"
+            && let Some(secret) = super::registry::GOOGLE_CALENDAR_CLIENT_SECRET
+            && !secret.is_empty()
+        {
+            fields.push(("client_secret", secret));
+        }
     }
     if let Some(verifier) = code_verifier
         && !reg.is_relay()
@@ -271,6 +277,12 @@ pub fn refresh_token(
         vec![("grant_type", "refresh_token"), ("refresh_token", refresh)];
     if !reg.is_relay() {
         fields.push(("client_id", client_id));
+        if reg.id == "google-calendar"
+            && let Some(secret) = super::registry::GOOGLE_CALENDAR_CLIENT_SECRET
+            && !secret.is_empty()
+        {
+            fields.push(("client_secret", secret));
+        }
     }
     let resp = transport
         .post_form(token_url, &fields, TOKEN_REPLY_BODY_BYTES)

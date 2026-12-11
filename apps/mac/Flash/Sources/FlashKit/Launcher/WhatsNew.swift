@@ -70,11 +70,32 @@ public enum NotesLine: Equatable, Sendable {
         }
     }
 
+    /// Replaces raw GitHub pull-request and compare URLs with compact clickable Markdown links so
+    /// auto-generated release notes wrap cleanly inside the What's New window.
+    public static func compactGitHubLinks(_ text: String) -> String {
+        var out = text
+        if let prRegex = try? NSRegularExpression(
+            pattern: #"(?<!\()https://github\.com/[^/\s]+/[^/\s]+/pull/(\d+)"#)
+        {
+            let range = NSRange(out.startIndex..., in: out)
+            out = prRegex.stringByReplacingMatches(in: out, range: range, withTemplate: "[#$1]($0)")
+        }
+        if let cmpRegex = try? NSRegularExpression(
+            pattern: #"(?<!\()https://github\.com/[^/\s]+/[^/\s]+/compare/([^\s)]+)"#)
+        {
+            let range = NSRange(out.startIndex..., in: out)
+            out = cmpRegex.stringByReplacingMatches(in: out, range: range, withTemplate: "[$1]($0)")
+        }
+        return out
+    }
+
     /// The line's inline Markdown (bold, links, code); plain text when it does not parse.
     public static func inline(_ text: String) -> AttributedString {
-        (try? AttributedString(
-            markdown: text,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(text)
+        let formatted = compactGitHubLinks(text)
+        return
+            (try? AttributedString(
+                markdown: formatted,
+                options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            )) ?? AttributedString(formatted)
     }
 }

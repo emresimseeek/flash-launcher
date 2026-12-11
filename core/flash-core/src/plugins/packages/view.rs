@@ -1,6 +1,7 @@
 //! Immutable catalog and search views for [`super::PackagesPlugin`].
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use flash_search::{Hit, KeySet, NO_KEY, Query, Sink, Tier, search_keys};
@@ -14,6 +15,7 @@ use crate::row_actions::{
 use super::parse::{InstalledFact, OutdatedFact};
 
 pub(super) const SLOT_STATUS: u32 = u32::MAX;
+pub(super) const SLOT_LOG_BASE: u32 = u32::MAX - 16;
 pub(super) const SLOT_ROOT_SEARCH: u32 = 0;
 pub(super) const SLOT_ROOT_UPGRADE_ALL: u32 = 1;
 
@@ -381,6 +383,8 @@ pub(super) struct PackagesScopeView {
     pub(super) brew_found: bool,
     pub(super) catalog: Arc<PackagesCatalog>,
     pub(super) busy_text: Option<String>,
+    pub(super) live_lines: Vec<String>,
+    pub(super) done_message: Option<String>,
 }
 
 fn pinned_pkg_hit(slot: u32, score: u16) -> Hit<'static> {
@@ -405,17 +409,25 @@ impl PluginView for PackagesScopeView {
             return;
         }
         if self.busy_text.is_some()
+            || self.done_message.is_some()
             || !self.catalog.names_loaded
             || !self.catalog.facts_loaded
             || self.catalog.gap_message.is_some()
         {
             out.push(pinned_pkg_hit(SLOT_STATUS, u16::MAX));
         }
+        if q.folded.is_empty() && (self.busy_text.is_some() || self.done_message.is_some()) {
+            for i in 0..self.live_lines.len().min(8) {
+                let slot = SLOT_LOG_BASE + u32::try_from(i).unwrap_or(0);
+                let score = u16::MAX - 1 - u16::try_from(i).unwrap_or(0);
+                out.push(pinned_pkg_hit(slot, score));
+            }
+        }
         if !self.catalog.names_loaded {
             return;
         }
         if q.folded.is_empty() {
-            let mut score = u16::MAX - 1;
+            let mut score = u16::MAX - 16;
             for &idx in &self.catalog.outdated_indices {
                 out.push(pinned_pkg_hit(
                     u32::try_from(idx).unwrap_or(u32::MAX - 1),
@@ -456,26 +468,56 @@ impl PluginView for PackagesScopeView {
         scratch: &'a mut RowScratch,
     ) -> Option<Row<'a>> {
         if hit.slot == SLOT_STATUS {
-            let title = if !self.switch_on {
-                "Homebrew is off. Turn it on in Settings > Integrations."
+            let (title, subtitle, accessory) = if !self.switch_on {
+                (
+                    "Homebrew is off. Turn it on in Settings > Integrations.",
+                    "",
+                    "",
+                )
             } else if !self.brew_found {
-                "Homebrew not found"
+                ("Homebrew not found", "", "")
             } else if let Some(busy) = &self.busy_text {
-                busy.as_str()
+                let latest = self
+                    .live_lines
+                    .last()
+                    .map_or("Waiting for brew output…", String::as_str);
+                (busy.as_str(), latest, "Running…")
+            } else if let Some(done) = &self.done_message {
+                (
+                    done.as_str(),
+                    "Press Enter to refresh Homebrew status",
+                    "Done",
+                )
             } else if let Some(gap) = &self.catalog.gap_message {
-                gap.as_str()
+                (gap.as_str(), "", "")
             } else if !self.catalog.names_loaded {
-                "Loading Homebrew…"
+                ("Loading Homebrew…", "", "")
             } else {
-                "Loading installed packages…"
+                ("Loading installed packages…", "", "")
             };
             return Some(Row {
                 kind: RecordKind::Command,
                 title,
-                subtitle: "",
+                subtitle,
                 icon_key: "packages.search",
-                accessory: "",
+                accessory,
                 stable_id: "brew.status",
+                title_is_key: false,
+                arg: "",
+            });
+        }
+        if hit.slot >= SLOT_LOG_BASE && hit.slot < SLOT_STATUS {
+            let idx = (hit.slot - SLOT_LOG_BASE) as usize;
+            let line = self.live_lines.get(idx)?;
+            scratch.stable_id.clear();
+            let _ = write!(scratch.stable_id, "brew.log.{idx}");
+            return Some(Row {
+                kind: RecordKind::Command,
+                title: line.as_str(),
+                subtitle: "",
+                icon_key: "packages.upgrade_all",
+                accessory: "",
+                stable_id: &scratch.stable_id,
                 title_is_key: false,
                 arg: "",
             });

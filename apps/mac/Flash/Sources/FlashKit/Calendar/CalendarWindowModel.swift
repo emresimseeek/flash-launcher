@@ -388,16 +388,32 @@ public final class CalendarWindowModel {
     /// Preserves a fresh write status message (e.g. `"Event created"`); only clears prior load errors.
     public func reloadFromCore() {
         do {
-            accounts = try core.calendarAccounts()
-            calendars = try core.calendarList(accountID: 0)
-            events = try core.calendarEvents()
+            var loadedAccounts = try core.calendarAccounts()
+            var loadedCalendars = try core.calendarList(accountID: 0)
+            var loadedEvents = try core.calendarEvents()
+            if let appleSnap = AppleCalendarStore.shared.loadSnapshot(now: nowProvider(), calendar: calendar) {
+                loadedAccounts.insert(appleSnap.account, at: 0)
+                loadedCalendars.insert(contentsOf: appleSnap.calendars, at: 0)
+                loadedEvents.append(contentsOf: appleSnap.events)
+            }
+            accounts = loadedAccounts
+            calendars = loadedCalendars
+            events = loadedEvents
             if isLoadErrorStatus {
                 statusMessage = nil
                 isLoadErrorStatus = false
             }
         } catch {
-            statusMessage = "Calendar data is unavailable."
-            isLoadErrorStatus = true
+            if let appleSnap = AppleCalendarStore.shared.loadSnapshot(now: nowProvider(), calendar: calendar) {
+                accounts = [appleSnap.account]
+                calendars = appleSnap.calendars
+                events = appleSnap.events
+                statusMessage = nil
+                isLoadErrorStatus = false
+            } else {
+                statusMessage = "Calendar data is unavailable."
+                isLoadErrorStatus = true
+            }
         }
     }
 
@@ -411,9 +427,17 @@ public final class CalendarWindowModel {
     public func requestRefresh() {
         do {
             try core.calendarRefresh()
+            if AppleCalendarStore.shared.isEnabled {
+                reloadFromCore()
+            }
             statusMessage = nil
         } catch {
-            statusMessage = "Could not refresh calendars."
+            if AppleCalendarStore.shared.isEnabled {
+                reloadFromCore()
+                statusMessage = nil
+            } else {
+                statusMessage = "Could not refresh calendars."
+            }
         }
     }
 

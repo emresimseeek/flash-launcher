@@ -47,6 +47,7 @@ struct StitchWindowShell<Content: View>: View {
             }
 
             content(isDark)
+                .frame(width: width, height: height)
 
             shape
                 .strokeBorder(FlashStyle.onboardingWindowBorder(dark: isDark), lineWidth: PageMetrics.dividerWidth)

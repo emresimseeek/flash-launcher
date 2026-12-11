@@ -49,9 +49,6 @@ public struct StoreMarketplaceView: View {
                         .frame(height: PageMetrics.dividerWidth)
                     ScrollView {
                         VStack(alignment: .leading, spacing: StitchStoreMetrics.contentPad) {
-                            if let spotlight = model.spotlightItem {
-                                spotlightBanner(spotlight)
-                            }
                             if model.filteredItems.isEmpty {
                                 emptyState
                             } else {
@@ -85,132 +82,40 @@ public struct StoreMarketplaceView: View {
     }
 
     private var categoryBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: StitchStoreMetrics.categoryPillGap) {
-                ForEach(StoreCategory.allCases) { category in
-                    let active = model.selectedCategory == category
-                    Button {
-                        model.selectedCategory = category
-                    } label: {
-                        Text(category.rawValue)
-                            .font(active ? FlashTextStyle.onboardingCaptionMedium : FlashTextStyle.onboardingCaption)
-                            .foregroundStyle(active ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                            .padding(.horizontal, StitchStoreMetrics.categoryPillPadH)
-                            .padding(.vertical, StitchStoreMetrics.categoryPillPadV)
-                            .background(
-                                Capsule().fill(active ? FlashStyle.stitchPillFill(dark: isDark) : .clear)
-                            )
-                            .overlay(
-                                Capsule().strokeBorder(
-                                    active ? FlashStyle.stitchBorder(dark: isDark) : .clear,
-                                    lineWidth: PageMetrics.dividerWidth
-                                )
-                            )
-                    }
-                    .buttonStyle(StitchPlainButtonStyle())
-                    .accessibilityIdentifier("flash.store.cat.\(category.rawValue.lowercased())")
-                }
-            }
-            .padding(.horizontal, StitchStoreMetrics.categoryPadH)
-            .padding(.vertical, StitchStoreMetrics.categoryPadV)
-        }
-    }
-
-    private func spotlightBanner(_ item: StoreCardItem) -> some View {
-        let cardShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.cardRadius, style: .continuous)
-        let iconShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.spotlightIconRadius, style: .continuous)
-        let ctaShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.ctaRadius, style: .continuous)
-        return ZStack(alignment: .topTrailing) {
-            Circle()
-                .fill(
-                    RadialGradient(
-                        stops: FlashStyle.stitchSapphireGlowStops(dark: isDark),
-                        center: .center,
-                        startRadius: .zero,
-                        endRadius: StitchStoreMetrics.spotlightAuraRadius
-                    )
-                )
-                .frame(width: StitchStoreMetrics.spotlightAuraSize, height: StitchStoreMetrics.spotlightAuraSize)
-                .blur(radius: StitchStoreMetrics.spotlightAuraBlur)
-                .offset(x: StitchStoreMetrics.spotlightAuraOffset, y: -StitchStoreMetrics.spotlightAuraOffset)
-                .allowsHitTesting(false)
-
-            HStack(spacing: StitchStoreMetrics.contentPad) {
-                Image(systemName: StoreMarketplaceModel.symbolName(for: item.iconKey))
-                    .font(FlashTextStyle.onboardingPermGlyph)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .frame(
-                        width: StitchStoreMetrics.spotlightIconSize,
-                        height: StitchStoreMetrics.spotlightIconSize
-                    )
-                    .background(iconShape.fill(FlashStyle.stitchPillFill(dark: isDark)))
-                    .overlay(
-                        iconShape.strokeBorder(
-                            FlashStyle.stitchBorder(dark: isDark),
-                            lineWidth: PageMetrics.dividerWidth
-                        )
-                    )
-
-                VStack(alignment: .leading, spacing: PanelMetrics.spaceXS) {
-                    HStack(spacing: PanelMetrics.spaceS) {
-                        Text("FEATURED SPOTLIGHT")
-                            .font(FlashTextStyle.onboardingBadge)
-                            .tracking(StitchStoreMetrics.eyebrowTracking)
-                            .foregroundStyle(FlashStyle.stitchGrantedInk(dark: isDark))
-                        if item.isNative {
-                            Text("\u{2022} Native")
-                                .font(FlashTextStyle.onboardingBadge)
-                                .foregroundStyle(FlashStyle.textSecondary)
-                        }
-                    }
-                    Text(item.title)
-                        .font(FlashTextStyle.onboardingCardTitle)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .lineLimit(Self.singleLine)
-                    Text(item.subtitle)
-                        .font(FlashTextStyle.onboardingCaption)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .lineLimit(Self.singleLine)
-                }
-
-                Spacer(minLength: PanelMetrics.spaceS)
-
+        HStack(spacing: StitchStoreMetrics.categoryPillGap) {
+            ForEach(StoreCategory.allCases) { category in
+                let active = model.selectedCategory == category
                 Button {
-                    model.activate(item, pick: .primary)
+                    model.selectedCategory = category
                 } label: {
-                    if item.isInstalled {
-                        Text("Installed")
-                            .font(FlashTextStyle.onboardingCaptionMedium)
-                            .foregroundStyle(FlashStyle.stitchGrantedInk(dark: isDark))
-                            .padding(.horizontal, StitchStoreMetrics.ctaPadH)
-                            .padding(.vertical, StitchStoreMetrics.ctaPadV)
-                            .background(Capsule().fill(FlashStyle.stitchGrantedTint(dark: isDark)))
-                    } else {
-                        Text("Install")
-                            .font(FlashTextStyle.onboardingCaptionMedium)
-                            .foregroundStyle(FlashStyle.stitchPrimaryInk(dark: isDark))
-                            .padding(.horizontal, StitchStoreMetrics.ctaPadH)
-                            .padding(.vertical, StitchStoreMetrics.ctaPadV)
-                            .background(ctaShape.fill(FlashStyle.stitchPrimaryFill(dark: isDark)))
-                    }
+                    Text(category.rawValue)
+                        .font(active ? FlashTextStyle.onboardingCaptionMedium : FlashTextStyle.onboardingCaption)
+                        .foregroundStyle(active ? FlashStyle.textPrimary : FlashStyle.textSecondary)
+                        .padding(.horizontal, StitchStoreMetrics.categoryPillPadH)
+                        .padding(.vertical, StitchStoreMetrics.categoryPillPadV)
+                        .background(
+                            Capsule().fill(
+                                active
+                                    ? FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: true, hovered: false)
+                                    : .clear)
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(
+                                active ? FlashStyle.stitchBorder(dark: isDark) : .clear,
+                                lineWidth: PageMetrics.dividerWidth
+                            )
+                        )
                 }
                 .buttonStyle(StitchPlainButtonStyle())
+                .accessibilityIdentifier("flash.store.cat.\(category.rawValue.lowercased())")
             }
-            .padding(StitchStoreMetrics.contentPad)
+            Spacer(minLength: PanelMetrics.spaceS)
+            Text("\(model.filteredItems.count)")
+                .font(FlashTextStyle.onboardingBadgeMono)
+                .foregroundStyle(FlashStyle.textTertiary)
         }
-        .background(cardShape.fill(FlashStyle.stitchCardFill(dark: isDark)))
-        .overlay(
-            cardShape.strokeBorder(
-                FlashStyle.stitchBorder(dark: isDark),
-                lineWidth: PageMetrics.dividerWidth
-            )
-        )
-        .clipShape(cardShape)
-        .contentShape(cardShape)
-        .onTapGesture {
-            model.openDrawer(for: item)
-        }
-        .accessibilityIdentifier("flash.store.spotlight")
+        .padding(.horizontal, StitchStoreMetrics.categoryPadH)
+        .padding(.vertical, StitchStoreMetrics.categoryPadV)
     }
 
     private var emptyState: some View {
@@ -249,30 +154,11 @@ private struct StoreCardView: View {
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.cardRadius, style: .continuous)
-        let iconShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.cardIconRadius, style: .continuous)
         VStack(alignment: .leading, spacing: StitchStoreMetrics.cardGap) {
             HStack(alignment: .top) {
-                Image(systemName: StoreMarketplaceModel.symbolName(for: item.iconKey))
-                    .font(FlashTextStyle.onboardingCardTitle)
-                    .foregroundStyle(
-                        item.isNotice
-                            ? FlashStyle.stitchDangerHover(dark: isDark)
-                            : (isSelected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                    )
-                    .frame(width: StitchStoreMetrics.cardIconSize, height: StitchStoreMetrics.cardIconSize)
-                    .background(
-                        iconShape.fill(
-                            isSelected
-                                ? FlashStyle.stitchKeycapFill(dark: isDark)
-                                : FlashStyle.stitchPillFill(dark: isDark)
-                        )
-                    )
-                    .overlay(
-                        iconShape.strokeBorder(
-                            FlashStyle.stitchHairline(dark: isDark),
-                            lineWidth: PageMetrics.dividerWidth
-                        )
-                    )
+                StoreItemIconView(
+                    item: item, isSelected: isSelected, isDark: isDark, size: StitchStoreMetrics.cardIconSize,
+                    radius: StitchStoreMetrics.cardIconRadius)
 
                 Spacer(minLength: PanelMetrics.spaceXS)
 
@@ -337,7 +223,7 @@ private struct StoreCardView: View {
         .padding(StitchStoreMetrics.cardPad)
         .background(
             cardShape.fill(
-                isSelected ? FlashStyle.stitchPillFill(dark: isDark) : FlashStyle.stitchCardFill(dark: isDark)
+                FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: isSelected, hovered: isHovered)
             )
         )
         .overlay(
@@ -454,25 +340,14 @@ public struct StoreDetailDrawerView: View {
     }
 
     private var detailColumn: some View {
-        let iconShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.spotlightIconRadius, style: .continuous)
         let pillShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.ctaRadius, style: .continuous)
         let tagShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.chipRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: StitchStoreMetrics.contentPad) {
             HStack(alignment: .top, spacing: StitchStoreMetrics.drawerCodePad) {
-                Image(systemName: StoreMarketplaceModel.symbolName(for: item.iconKey))
-                    .font(FlashTextStyle.onboardingPermGlyph)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .frame(
-                        width: StitchStoreMetrics.spotlightIconSize,
-                        height: StitchStoreMetrics.spotlightIconSize
-                    )
-                    .background(iconShape.fill(FlashStyle.stitchPillFill(dark: isDark)))
-                    .overlay(
-                        iconShape.strokeBorder(
-                            FlashStyle.stitchBorder(dark: isDark),
-                            lineWidth: PageMetrics.dividerWidth
-                        )
-                    )
+                StoreItemIconView(
+                    item: item, isSelected: true, isDark: isDark,
+                    size: StitchStoreMetrics.spotlightIconSize,
+                    radius: StitchStoreMetrics.spotlightIconRadius)
 
                 VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.textStackGap) {
                     HStack(spacing: PanelMetrics.spaceS) {
@@ -704,7 +579,11 @@ public final class StoreMarketplaceHostView: NSView {
             hostingView?.removeFromSuperview()
             hostingView = nil
         } else if hostingView == nil {
+            wantsLayer = true
+            layer?.backgroundColor = FlashColor.clearCGColor
             let host = NSHostingView(rootView: StoreMarketplaceView(model: model))
+            host.wantsLayer = true
+            host.layer?.backgroundColor = FlashColor.clearCGColor
             host.frame = bounds
             host.autoresizingMask = [.width, .height]
             addSubview(host)
@@ -712,5 +591,45 @@ public final class StoreMarketplaceHostView: NSView {
         } else {
             hostingView?.frame = bounds
         }
+    }
+}
+
+private struct StoreItemIconView: View {
+    let item: StoreCardItem
+    let isSelected: Bool
+    let isDark: Bool
+    let size: CGFloat
+    let radius: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        Group {
+            if let image = StoreMarketplaceModel.cachedIconImage(for: item.iconKey) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(PanelMetrics.spaceXS)
+            } else {
+                Image(systemName: StoreMarketplaceModel.symbolName(for: item.iconKey, itemID: item.id))
+                    .font(FlashTextStyle.onboardingCardTitle)
+                    .foregroundStyle(
+                        item.isNotice
+                            ? FlashStyle.stitchDangerHover(dark: isDark)
+                            : (isSelected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
+                    )
+            }
+        }
+        .frame(width: size, height: size)
+        .background(
+            shape.fill(
+                FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: isSelected, hovered: false)
+            )
+        )
+        .overlay(
+            shape.strokeBorder(
+                FlashStyle.stitchHairline(dark: isDark),
+                lineWidth: PageMetrics.dividerWidth
+            )
+        )
     }
 }

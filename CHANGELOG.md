@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 (2026-12-11)
+
+### Highlights
+
+- **Apple Calendar (macOS EventKit) & Calendar OAuth:** Connect your Mac's Apple Calendar (including Google, iCloud, and Exchange accounts already signed in on macOS) in one click from Settings > Calendar, plus build-time OAuth client ID support for Google Calendar, Outlook, and Notion.
+- **Calendar Window Redesign:** Removed the harsh outer focus ring and system borders, aligned the sidebar under the transparent titlebar, and unified hairlines with Flash's Space Black Matte aesthetic.
+- **Store Marketplace Theme & Icons:** Replaced heavy opaque boxes and the spotlight banner with sleek translucent native glass surfaces matching the launcher panel, with distinct icons for all official plugins.
+- **Homebrew Live Output:** Running `Update All`, `Upgrade`, or `Install` now keeps the launcher open in Homebrew and streams live `brew` stdout/stderr lines in real time instead of disappearing silently.
+- **What's New Window Fix:** Clamped content width inside the 520pt window, centered on open, increased backdrop contrast, and formatted long GitHub PR/compare URLs into compact clickable links.
+
 ## 0.1.1 (2026-12-11)
 
 ### Highlights
