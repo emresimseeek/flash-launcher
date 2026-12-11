@@ -153,6 +153,10 @@ jobs:
         env:
           FLASH_CLOUD_ORIGIN: ${{ vars.FLASH_CLOUD_ORIGIN }}
           FLASH_STORE_ROOT_KEY: ${{ vars.FLASH_STORE_ROOT_KEY }}
+          FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_ID: ${{ vars.FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_ID }}
+          FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_SECRET: ${{ secrets.FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_SECRET }}
+          FLASH_OAUTH_MICROSOFT_CLIENT_ID: ${{ vars.FLASH_OAUTH_MICROSOFT_CLIENT_ID }}
+          FLASH_OAUTH_NOTION_CLIENT_ID: ${{ vars.FLASH_OAUTH_NOTION_CLIENT_ID }}
           FLASH_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           FLASH_RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
           FLASH_SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}

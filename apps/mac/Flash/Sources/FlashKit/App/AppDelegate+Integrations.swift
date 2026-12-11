@@ -240,6 +240,7 @@ extension AppDelegate {
             if let message {
                 model.actionFinished(message, kind: .program)
                 refreshStatus()
+                controller?.showTransientMessage(message)
             }
         } else if let message {
             if let notifier {

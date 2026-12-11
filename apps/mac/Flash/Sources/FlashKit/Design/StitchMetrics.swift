@@ -80,18 +80,18 @@ extension FlashTextStyle {
 
 /// Layout metrics for the Stitch Plugin Store Marketplace & 38/62 Split Detail Drawer.
 public enum StitchStoreMetrics {
-    public static let gridColumnCount: Int = 3
+    public static let gridColumnCount: Int = 2
     public static let gridGap: CGFloat = 10
-    public static let contentPad: CGFloat = 16
-    public static let bottomClearance: CGFloat = 64
-    public static let categoryPadH: CGFloat = 16
-    public static let categoryPadV: CGFloat = 10
+    public static let contentPad: CGFloat = 14
+    public static let bottomClearance: CGFloat = 56
+    public static let categoryPadH: CGFloat = 14
+    public static let categoryPadV: CGFloat = 8
     public static let categoryPillGap: CGFloat = 6
-    public static let categoryPillPadH: CGFloat = 12
-    public static let categoryPillPadV: CGFloat = 5
-    public static let cardRadius: CGFloat = 14
-    public static let cardPad: CGFloat = 14
-    public static let cardGap: CGFloat = 10
+    public static let categoryPillPadH: CGFloat = 11
+    public static let categoryPillPadV: CGFloat = 4
+    public static let cardRadius: CGFloat = 12
+    public static let cardPad: CGFloat = 12
+    public static let cardGap: CGFloat = 8
     public static let cardIconSize: CGFloat = 32
     public static let cardIconRadius: CGFloat = 8
     public static let spotlightIconSize: CGFloat = 44
@@ -176,14 +176,27 @@ extension FlashStyle {
         ]
     }
 
-    /// Store drawer left-pane dimmed window backdrop.
-    public static func stitchDrawerListBackdrop(dark: Bool) -> Color {
-        FlashTokens.Color.Bg.window.swiftUIColor(dark: dark, opacity: 0.65)
+    /// Store card subtle translucent fill matching the launcher's native glass material.
+    public static func stitchStoreSurfaceFill(dark: Bool, selected: Bool, hovered: Bool) -> Color {
+        let opacity: Double
+        if selected {
+            opacity = dark ? 0.11 : 0.09
+        } else if hovered {
+            opacity = dark ? 0.075 : 0.06
+        } else {
+            opacity = dark ? 0.04 : 0.035
+        }
+        return FlashTokens.Color.Text.primary.swiftUIColor(dark: dark).opacity(opacity)
     }
 
-    /// Store drawer right-pane surface fill.
+    /// Store drawer left-pane subtle translucent divider tint.
+    public static func stitchDrawerListBackdrop(dark: Bool) -> Color {
+        FlashTokens.Color.Text.primary.swiftUIColor(dark: dark).opacity(dark ? 0.025 : 0.02)
+    }
+
+    /// Store drawer right-pane surface fill letting the launcher glass show through cleanly.
     public static func stitchDrawerDetailBackdrop(dark: Bool) -> Color {
-        FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.94 : 0.96)
+        FlashTokens.Color.Bg.window.swiftUIColor(dark: dark, opacity: dark ? 0.18 : 0.25)
     }
 }
 
@@ -247,6 +260,25 @@ extension FlashColor {
     public static func stitchGrantedAreaNSColor(for view: NSView) -> NSColor {
         let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
         return FlashTokens.Color.Status.success.nsColor(dark: isDark, alpha: isDark ? 0.14 : 0.12)
+    }
+
+    /// Converts an EventKit `CGColor` into an `#RRGGBB` hex string using sRGB channels.
+    public static func hexString(from cgColor: CGColor?) -> String {
+        guard let cgColor,
+            let nsColor = NSColor(cgColor: cgColor)?.usingColorSpace(.sRGB)
+        else {
+            return "#3B82F6"
+        }
+        let maxChannel: CGFloat = 255.0
+        let r = Int((nsColor.redComponent * maxChannel).rounded())
+        let g = Int((nsColor.greenComponent * maxChannel).rounded())
+        let b = Int((nsColor.blueComponent * maxChannel).rounded())
+        return String(format: "#%02X%02X%02X", r, g, b)
+    }
+
+    /// Dark window background color for non-borderless hosted windows (e.g. Calendar).
+    public static var darkWindowBackgroundNSColor: NSColor {
+        FlashTokens.Color.Bg.window.nsColor(dark: true)
     }
 
     /// Warm champagne accent (`chrome.beamAccent`) for RAM donut & Network sparkline.

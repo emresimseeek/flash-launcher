@@ -391,6 +391,16 @@ extension LauncherController: SearchSessionDelegate {
             executor?.perform(.runProgram(runKey), row: row, origin: .panel)
             return
         }
+        if case .runProgram(let itemKey) = action, itemKey.hasPrefix("packages:") {
+            if session.scope != .packages {
+                enter(.packages)
+            } else if !content.field.stringValue.isEmpty {
+                content.field.stringValue = ""
+                session.textChanged("")
+            }
+            executor?.perform(action, row: row, origin: .panel)
+            return
+        }
         if case .askMasterPassword = action {
             executor?.perform(action, row: row, origin: .panel)
             return

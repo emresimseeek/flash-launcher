@@ -71,24 +71,41 @@ struct CalendarPage: View {
                     }
                 }
 
-                HStack(spacing: SettingsMetrics.rowSpacing) {
-                    Button("Add Google Calendar") {
-                        model.addOAuthAccount(provider: .google)
-                    }
-                    .disabled(!model.isEnabled)
-                    .accessibilityIdentifier("flash.settings.calendar.add-google")
+                VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
+                    if !model.appleCalendarConnected {
+                        HStack(spacing: SettingsMetrics.rowSpacing) {
+                            Button(model.appleCalendarBusy ? "Connecting\u{2026}" : "Connect Apple Calendar") {
+                                model.connectAppleCalendar()
+                            }
+                            .buttonStyle(StitchPrimaryButtonStyle())
+                            .disabled(!model.isEnabled || model.appleCalendarBusy)
+                            .accessibilityIdentifier("flash.settings.calendar.add-apple")
 
-                    Button("Add Outlook") {
-                        model.addOAuthAccount(provider: .microsoft)
+                            Text("Reads Google, iCloud & Exchange calendars on this Mac.")
+                                .font(FlashTextStyle.note)
+                                .foregroundStyle(FlashStyle.textSecondary)
+                        }
                     }
-                    .disabled(!model.isEnabled)
-                    .accessibilityIdentifier("flash.settings.calendar.add-microsoft")
 
-                    Button("Add iCloud…") {
-                        model.openIcloudSheet()
+                    HStack(spacing: SettingsMetrics.rowSpacing) {
+                        Button("Add Google Calendar") {
+                            model.addOAuthAccount(provider: .google)
+                        }
+                        .disabled(!model.isEnabled)
+                        .accessibilityIdentifier("flash.settings.calendar.add-google")
+
+                        Button("Add Outlook") {
+                            model.addOAuthAccount(provider: .microsoft)
+                        }
+                        .disabled(!model.isEnabled)
+                        .accessibilityIdentifier("flash.settings.calendar.add-microsoft")
+
+                        Button("Add iCloud…") {
+                            model.openIcloudSheet()
+                        }
+                        .disabled(!model.isEnabled)
+                        .accessibilityIdentifier("flash.settings.calendar.add-icloud")
                     }
-                    .disabled(!model.isEnabled)
-                    .accessibilityIdentifier("flash.settings.calendar.add-icloud")
                 }
             }
 
@@ -155,6 +172,9 @@ struct CalendarPage: View {
     }
 
     private func statusDescription(for account: CalendarAccountRecord) -> String {
+        if account.accountID == AppleCalendarStore.syntheticAccountID {
+            return "macOS Calendar · Connected (Google, iCloud & Exchange on this Mac)"
+        }
         if !account.statusLine.isEmpty {
             return account.statusLine
         }
