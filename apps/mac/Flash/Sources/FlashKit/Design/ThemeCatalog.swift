@@ -207,18 +207,18 @@ public enum EmojiGridMetrics {
     public static let cellSize: CGFloat = CGFloat(FlashTokens.Emoji.cellSize)
     public static let tileHeight: CGFloat = 56
     public static let gridSpacing: CGFloat = CGFloat(FlashTokens.Emoji.gridSpacing)
-    public static let cellRadius: CGFloat = 10
-    public static let pillBarHeight: CGFloat = 44
-    public static let previewBarHeight: CGFloat = 42
-    public static let previewBadgeSize: CGFloat = 30
-    public static let previewBadgeRadius: CGFloat = 7
+    public static let cellRadius: CGFloat = CGFloat(FlashTokens.Emoji.cellRadius)
+    public static let pillBarHeight: CGFloat = CGFloat(FlashTokens.Emoji.pillBarHeight)
+    public static let previewBarHeight: CGFloat = CGFloat(FlashTokens.Emoji.previewBarHeight)
+    public static let previewBadgeSize: CGFloat = CGFloat(FlashTokens.Emoji.previewBadgeSize)
+    public static let previewBadgeRadius: CGFloat = CGFloat(FlashTokens.Emoji.pillRadius)
     public static let glyphFont: Font = .system(size: 30)
     public static let previewGlyphFont: Font = .system(size: CGFloat(FlashTokens.Emoji.previewGlyphSize))
-    public static let selectionBorderWidth: CGFloat = PanelMetrics.dividerWidth
+    public static let selectionBorderWidth: CGFloat = CGFloat(FlashTokens.Emoji.selectionBorderWidth)
     public static let defaultColumns: Int = Int(FlashTokens.Emoji.columns)
-    public static let storePillHeight: CGFloat = 26
-    public static let storePillPadH: CGFloat = 10
-    public static let storePillRadius: CGFloat = 7
+    public static let storePillHeight: CGFloat = CGFloat(FlashTokens.Emoji.pillHeight)
+    public static let storePillPadH: CGFloat = CGFloat(FlashTokens.Emoji.pillPadH)
+    public static let storePillRadius: CGFloat = CGFloat(FlashTokens.Emoji.pillRadius)
     public static let singleLine: Int = 1
 }
 

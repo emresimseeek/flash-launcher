@@ -198,12 +198,10 @@ import Testing
         }
         #expect(leftOfCapsule.isEmpty, "\(leftOfCapsule)")
         #expect(content.footerSeparator.isHidden)
-        #expect(!content.bottomScrim.isHidden)
         // Rows fade into the glass through an alpha mask on the list itself, never a dark band.
         let fade = try #require(content.scroll.layer?.mask as? CAGradientLayer, "the list has a fade mask")
         #expect(fade.colors?.count == 3)
         #expect((fade.colors as? [CGColor])?.last?.alpha == 0, "the last row reaches alpha 0")
-        #expect(content.bottomScrim.layer?.backgroundColor == nil, "the anchor paints nothing")
         #expect(content.footerAlternate.frame.minX > content.enterButton.frame.maxX)
         #expect(content.footerAlternate.frame.maxX < content.footerDivider.frame.minX)
         #expect(content.footerAlternate.accessibilityIdentifier() == "flash.footer.alternate")
@@ -289,12 +287,10 @@ import Testing
         content.appearance = NSAppearance(named: .darkAqua)
         content.refreshThemeColors()
         content.body.sheenView.displayIfNeeded()
-        content.body.beamView.displayIfNeeded()
         content.actionCapsule.displayIfNeeded()
-        #expect(
-            content.actionCapsule.layer?.backgroundColor == FlashColor.capsuleBackground(for: content.actionCapsule))
+        #expect(content.actionCapsule.layer?.backgroundColor == FlashColor.clearCGColor)
         #expect(content.actionCapsule.layer?.borderColor == FlashColor.capsuleBorder(for: content.actionCapsule))
-        #expect(content.body.subviews.last === content.body.beamView)
+        #expect(content.body.subviews.last === content.body.nightlyEdgeView)
 
         FlashThemeStore.shared.apply(
             appearance: "light", theme: "warm_paper", accent: "default", windowSize: "default")

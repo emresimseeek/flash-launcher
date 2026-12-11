@@ -651,8 +651,8 @@ public final class PluginPageHost {
         clearHostedView()
         let hostParent = content.scroll.superview ?? content
         view.translatesAutoresizingMaskIntoConstraints = false
-        if content.bottomScrim.superview === hostParent {
-            hostParent.addSubview(view, positioned: .below, relativeTo: content.bottomScrim)
+        if content.footer.superview === hostParent {
+            hostParent.addSubview(view, positioned: .below, relativeTo: content.footer)
         } else {
             hostParent.addSubview(view)
         }

@@ -292,7 +292,8 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
         guard !hasBecomeKey else { return }
         hasBecomeKey = true
         self.route = route
-        probe?.write("settings key via=\(route.rawValue) \(uptimeNanoseconds() - openedAtNs)")
+        let label = spec.title.isEmpty ? "window" : spec.title.lowercased()
+        probe?.write("\(label) key via=\(route.rawValue) \(uptimeNanoseconds() - openedAtNs)")
     }
 
     public func close() {

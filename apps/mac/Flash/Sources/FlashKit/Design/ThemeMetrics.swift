@@ -10,9 +10,7 @@ public enum SettingsMetrics {
     public static let sidebarWidth: CGFloat = 232
     /// Fixed width of the installed-plugins list column in Settings > Plugins master-detail.
     public static let pluginsListWidth: CGFloat = 232
-    public static let sidebarIcon: CGFloat = 24
     public static let iconRadius = CGFloat(FlashTokens.Radius.control)
-    public static let rowMinHeight = CGFloat(FlashTokens.Settings.rowHeight)
     public static let controlMinWidth = CGFloat(FlashTokens.Settings.controlMinWidth)
     public static let sheetWidth = CGFloat(FlashTokens.Settings.sheetWidth)
     public static let listMinHeight = CGFloat(FlashTokens.Settings.listMinHeight)
@@ -20,30 +18,25 @@ public enum SettingsMetrics {
     public static let sheetPadding = CGFloat(FlashTokens.Space.xl)
     /// The page title's inset; the grouped form draws its own.
     public static let titleInset = CGFloat(FlashTokens.Space.xl)
-    public static let titleTop = CGFloat(FlashTokens.Space.l)
     public static let notesWidth: CGFloat = 520
     public static let notesHeight: CGFloat = 480
     public static let notesLineSpacing = CGFloat(FlashTokens.Space.s)
     public static let notesBulletGap = CGFloat(FlashTokens.Space.xs)
     public static let notesBlank = CGFloat(FlashTokens.Space.xs)
-    public static let notesPadding = CGFloat(FlashTokens.Space.xl)
     public static let editorMinHeight = CGFloat(FlashTokens.Settings.editorMinHeight)
     public static let editorMaxHeight = CGFloat(FlashTokens.Settings.editorMaxHeight)
-    public static let onboardingWidth: CGFloat = 460
-    public static let onboardingHeight: CGFloat = 250
+    public static let onboardingWidth = CGFloat(FlashTokens.Settings.onboardingWidth)
+    public static let onboardingHeight = CGFloat(FlashTokens.Settings.onboardingHeight)
     public static let reviewWidth: CGFloat = 500
     public static let reviewHeight: CGFloat = 420
-    public static let welcomeWidth: CGFloat = 820
-    public static let welcomeHeight: CGFloat = 540
+    public static let welcomeWidth = CGFloat(FlashTokens.Settings.welcomeWidth)
+    public static let welcomeHeight = CGFloat(FlashTokens.Settings.welcomeHeight)
     public static let rowSpacing = CGFloat(FlashTokens.Space.s)
-    public static let groupSpacing = CGFloat(FlashTokens.Space.l)
     public static let cardRadius: CGFloat = 12
     public static let headerHeight: CGFloat = 44
     public static let trafficLightClearance: CGFloat = 76
     public static let footerHeight: CGFloat = 40
     public static let headerBrandMark: CGFloat = 28
-    public static let tabBarPadding: CGFloat = 4
-    public static let tabPadH: CGFloat = 12
     public static let tabPadV: CGFloat = 5
     public static let sidebarPadH: CGFloat = 8
     public static let sidebarPadV: CGFloat = 6
@@ -64,7 +57,6 @@ public enum SettingsMetrics {
     public static let auraHeight: CGFloat = 220
     public static let auraOffsetY: CGFloat = -110
     public static let auraBlur: CGFloat = 56
-    public static let windowPadH: CGFloat = 28
     public static let windowPadV: CGFloat = 20
     public static let generalMaxWidth: CGFloat = 680
     public static let shortcutsMaxWidth: CGFloat = 840
@@ -91,37 +83,13 @@ public enum SettingsMetrics {
     public static let shortcutAliasCol: CGFloat = 96
     public static let shortcutHotkeyCol: CGFloat = 152
     public static let rowIconBox: CGFloat = 24
-    public static let sidebarSquircleSize: CGFloat = 22
-    public static let sidebarSquircleRadius: CGFloat = 5.5
     public static let moduleIconBox: CGFloat = 40
     public static let moduleIconRadius: CGFloat = 10
     public static let sheetIconBox: CGFloat = 44
     public static let sheetPaddingCompact: CGFloat = 24
     public static let avatarSize: CGFloat = 40
-    public static let welcomeMarkSize: CGFloat = 52
-    public static let welcomeCardIconSize: CGFloat = 38
-    public static let welcomeCardIconRadius: CGFloat = 10
-    public static let welcomeCardPadding: CGFloat = 18
-    public static let welcomeCardGap: CGFloat = 14
     public static let welcomeStatusDot: CGFloat = 6
-    public static let welcomeCornerGlow: CGFloat = 120
-    public static let welcomeCornerBlur: CGFloat = 28
-    public static let welcomePillPadH: CGFloat = 12
-    public static let welcomePillPadV: CGFloat = 5
-    public static let welcomeDotSpacing: CGFloat = 8
-    public static let welcomeTinyGap: CGFloat = 4
-    public static let welcomeSmallGap: CGFloat = 6
-    public static let welcomeStripIconSize: CGFloat = 28
     public static let fallbackVersion = "0.1.0"
-    public static let settingsToolbarHeight: CGFloat = 62
-    public static let settingsTabWidth: CGFloat = 78
-    public static let settingsTabHeight: CGFloat = 48
-    public static let settingsTabRadius: CGFloat = 8
-    public static let settingsTabSpacing: CGFloat = 6
-    public static let settingsTabInnerGap: CGFloat = 4
-    public static let settingsToolbarPadV: CGFloat = 8
-    public static let settingsFooterHeight: CGFloat = 28
-    public static let settingsFooterPadH: CGFloat = 24
 }
 
 /// Exact pixel metrics matching the four Stitch Onboarding screens (`820 x 540` borderless).
@@ -285,20 +253,12 @@ public enum ConfettiMetrics {
     public static let squareSide: CGFloat = 9
 }
 
-/// Token-backed metrics for the launcher panel's border beam, atmospheric sheen, row tiles, scrim, and floating action capsule.
+/// Token-backed metrics for the launcher panel's atmospheric sheen, row tiles, bottom fade, and floating action capsule.
 public enum PanelChromeMetrics {
     public static let sheenHeight: CGFloat = 130
     public static let sheenStartPoint = CGPoint(x: 0.5, y: 0.0)
     public static let sheenEndPoint = CGPoint(x: 1.0, y: 1.0)
     public static let sheenLocations: [NSNumber] = [0.0, 1.0]
-    public static let beamWidth: CGFloat = 1.5
-    public static let beamInset: CGFloat = 0.75
-    public static let beamDuration: CFTimeInterval = 7.0
-    public static let beamLocations: [NSNumber] = [0.0, 0.667, 0.806, 0.917, 1.0]
-    public static let beamStaticAngle: CGFloat = -.pi * 0.22
-    public static let beamFullTurn: CGFloat = -.pi * 2
-    public static let beamStartPoint = CGPoint(x: 0.5, y: 0.5)
-    public static let beamEndPoint = CGPoint(x: 0.5, y: 0.0)
     public static let bottomScrimHeight: CGFloat = 68
     /// The bottom fade mask runs from the top of a surface to its bottom; a layer's unit space
     /// runs bottom-up unless its geometry is flipped.
@@ -327,7 +287,6 @@ public enum PanelChromeMetrics {
     public static let menuBarGlyphSize: CGFloat = 16
     public static let rowTextGap: CGFloat = 12
     public static let rowSubtitleGap: CGFloat = 12
-    public static let keycapPaddingH: CGFloat = 5
     public static let actionsWidth: CGFloat = 340
     public static let actionsIconSize: CGFloat = 15
     public static let actionsIconGap: CGFloat = 9
@@ -403,7 +362,7 @@ public enum PageMetrics {
     public static let dividerWidth = CGFloat(FlashTokens.Launcher.dividerWidth)
 }
 
-/// Sizes for the Notion Calendar-style day and week window, from the tokens.
+/// Sizes for the day and week calendar window, from the tokens.
 public enum CalendarMetrics {
     public static let windowWidth = CGFloat(FlashTokens.Calendar.windowWidth)
     public static let windowHeight = CGFloat(FlashTokens.Calendar.windowHeight)
@@ -424,29 +383,16 @@ public enum CalendarMetrics {
     public static let spaceLarge = CGFloat(FlashTokens.Space.l)
     public static let dividerWidth = CGFloat(FlashTokens.Launcher.dividerWidth)
     public static let controlRadius = CGFloat(FlashTokens.Radius.control)
-    public static let eventFillOpacity = 0.16
-    public static let eventHoverFillOpacity = 0.23
-    public static let eventSelectedFillOpacity = 0.30
     public static let eventStrokeOpacity = 0.40
-    public static let eventSelectedStrokeOpacity = 0.90
     public static let halfHourDividerOpacity = 0.32
-    public static let todayColumnTintOpacity = 0.045
-    public static let activeWeekBandOpacity = 0.075
     public static let hoverFillOpacity = 0.08
     public static let badgeFillOpacity = 0.14
     public static let rsvpSelectedFillOpacity = 0.22
-    public static let accentBarWidth = CGFloat(FlashTokens.Page.quoteBarWidth)
-    public static let accentBarInset: CGFloat = 3
     public static let minDisplayDurationMinutes: Double = 20
     public static let minutesPerHour: Double = 60
-    public static let compactEventMaxMinutes: Double = 38
-    public static let tallEventMinMinutes: Double = 70
     public static let secondaryTimeColumnWidth = CGFloat(FlashTokens.Calendar.timeColumnWidth)
-    public static let searchFieldWidth: CGFloat = 192
     public static let miniMonthCellSize: CGFloat = 24
-    public static let miniMonthDotSize: CGFloat = 3.5
     public static let miniMonthRowSpacing: CGFloat = 2
-    public static let miniMonthBandRadius: CGFloat = 6
     public static let dragHandleHeight: CGFloat = 8
     public static let resizeGripWidth: CGFloat = 22
     public static let resizeGripHeight: CGFloat = 3
@@ -456,19 +402,11 @@ public enum CalendarMetrics {
     public static let menuBarPopoverWidth: CGFloat = 328
     public static let menuBarPopoverMaxListHeight: CGFloat = 260
     public static let menuBarHeroCornerRadius: CGFloat = 10
-    public static let nowDotSize: CGFloat = 7
-    public static let nowDotHalfSize: CGFloat = 3.5
     public static let nowBadgeHeight: CGFloat = 16
-    public static let nowBadgeRadius: CGFloat = 4
-    public static let nowBadgePadH: CGFloat = 4
     public static let hourLabelOffsetY: CGFloat = -7
     public static let createDragMinDistance: CGFloat = 6
     public static let resizeDragMinDistance: CGFloat = 4
     public static let checkboxSize: CGFloat = 13
-    public static let checkboxRadius: CGFloat = 3.5
-    public static let toolbarControlHeight: CGFloat = 28
-    public static let toolbarIconSize: CGFloat = 28
-    public static let toolbarDividerHeight: CGFloat = 14
     public static let segmentedPad: CGFloat = 2
     public static let segmentedItemPadH: CGFloat = 10
     public static let segmentedItemPadV: CGFloat = 4
@@ -477,8 +415,6 @@ public enum CalendarMetrics {
     public static let inspectorCardPad: CGFloat = 12
     public static let inspectorBadgePadH: CGFloat = 8
     public static let inspectorBadgePadV: CGFloat = 3
-    public static let todayIndicatorHeight: CGFloat = 2
-    public static let dayNumberPillSize: CGFloat = 24
     public static let closeButtonSize: CGFloat = 24
 }
 

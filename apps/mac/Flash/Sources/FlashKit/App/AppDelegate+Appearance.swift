@@ -27,8 +27,6 @@ extension AppDelegate {
         }
 
         controller?.applyAppearanceAndWindowSize(themeStore.windowSize)
-        settingsWindow?.window?.viewsNeedDisplay = true
-        settingsWindow?.window?.contentView?.needsDisplay = true
         localeFeed?.sendPluginEnv()
 
         // Keep the existing timing prefix first so existing real-app probes match, while

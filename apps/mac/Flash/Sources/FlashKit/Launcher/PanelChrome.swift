@@ -107,112 +107,6 @@ final class NightlyTopEdgeView: NSView {
     }
 }
 
-/// 1.5 pt conic sapphire-white border beam gliding around the rounded window perimeter.
-/// Paused while the panel is hidden or when Reduce Motion is active so idle CPU stays zero.
-@MainActor
-final class PanelBeamView: NSView {
-    private static let spinKey = "flash.beam.spin"
-    let conicLayer = CAGradientLayer()
-    private let ringMask = CAShapeLayer()
-    private var lastLayoutBounds: NSRect = .zero
-    private(set) var isAnimating = false
-
-    override var isFlipped: Bool { true }
-    override var wantsUpdateLayer: Bool { true }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
-        setAccessibilityElement(false)
-        conicLayer.type = .conic
-        conicLayer.startPoint = PanelChromeMetrics.beamStartPoint
-        conicLayer.endPoint = PanelChromeMetrics.beamEndPoint
-        conicLayer.locations = PanelChromeMetrics.beamLocations
-        ringMask.fillColor = nil
-        ringMask.strokeColor = FlashColor.beamMaskStroke
-        ringMask.lineWidth = PanelChromeMetrics.beamWidth
-        layer?.addSublayer(conicLayer)
-        layer?.mask = ringMask
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    override func layout() {
-        super.layout()
-        let rect = bounds
-        guard rect != lastLayoutBounds else { return }
-        lastLayoutBounds = rect
-        let side = hypot(rect.width, rect.height)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        conicLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        conicLayer.position = CGPoint(x: rect.midX, y: rect.midY)
-        let inset = PanelChromeMetrics.beamInset
-        let strokeRect = rect.insetBy(dx: inset, dy: inset)
-        let radius = max(PanelMetrics.cornerRadius - inset, 0)
-        ringMask.frame = rect
-        ringMask.path = CGPath(roundedRect: strokeRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-        CATransaction.commit()
-        applyColors()
-    }
-
-    override func updateLayer() {
-        applyColors()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    func applyColors() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        conicLayer.colors = FlashColor.panelBeamColors(for: self)
-        CATransaction.commit()
-    }
-
-    /// Starts or stops the continuous conic rotation; hidden while the panel is off-screen so
-    /// the first visible frame avoids an off-screen conic + shape-mask compositing pass.
-    func setAnimating(_ active: Bool) {
-        if !active {
-            isHidden = true
-            isAnimating = false
-            conicLayer.removeAnimation(forKey: Self.spinKey)
-            return
-        }
-        isHidden = false
-        let shouldSpin = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if shouldSpin {
-            if !isAnimating {
-                isAnimating = true
-                let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-                spin.fromValue = PanelChromeMetrics.beamStaticAngle
-                spin.toValue = PanelChromeMetrics.beamStaticAngle + PanelChromeMetrics.beamFullTurn
-                spin.duration = PanelChromeMetrics.beamDuration
-                spin.repeatCount = .infinity
-                spin.isRemovedOnCompletion = false
-                conicLayer.add(spin, forKey: Self.spinKey)
-            }
-        } else {
-            isAnimating = false
-            conicLayer.removeAnimation(forKey: Self.spinKey)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            conicLayer.transform = CATransform3DMakeRotation(PanelChromeMetrics.beamStaticAngle, 0, 0, 1)
-            CATransaction.commit()
-        }
-    }
-}
-
 /// macOS 26 Liquid Glass with a theme fill inside it. Regular glass adapts its brightness to what
 /// lies behind the window, so the fill (the glass's `contentView`) keeps the theme's polarity and
 /// the text's contrast; the tint only nudges the refraction toward the theme. It never takes the
@@ -363,27 +257,6 @@ enum BottomFadeMask {
     }
 }
 
-/// A z-order anchor right above the list surfaces: hosted pages, banners and optional surfaces are
-/// mounted below it. It draws nothing; the fade itself is `BottomFadeMask` on each surface.
-@MainActor
-final class BottomFadeScrimView: NSView {
-    override var isFlipped: Bool { true }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-}
-
 /// The floating Liquid Glass capsule behind the bottom-right primary action and Actions controls.
 @MainActor
 final class ActionCapsuleView: NSView {
@@ -430,7 +303,7 @@ final class ActionCapsuleView: NSView {
 
     func applyStyle() {
         guard let layer else { return }
-        layer.backgroundColor = FlashColor.capsuleBackground(for: self)
+        layer.backgroundColor = FlashColor.clearCGColor
         layer.borderColor = FlashColor.capsuleBorder(for: self)
         layer.borderWidth = PanelChromeMetrics.dividerWidth
         layer.cornerRadius = PanelChromeMetrics.capsuleCornerRadius
@@ -453,8 +326,7 @@ final class ActionCapsuleView: NSView {
 }
 
 /// The panel's content over its Liquid Glass, clipped to the rounded corners with the rim stroke on
-/// top. The glass is this view's backmost subview, so the clip and the rim frame it too; the conic
-/// border beam is kept parked (hidden), since the glass draws its own specular edge.
+/// top. The glass is this view's backmost subview, so the clip and the rim frame it too.
 @MainActor
 final class PanelClipView: NSView {
     let glassView = GlassBackdropView(
@@ -462,7 +334,6 @@ final class PanelClipView: NSView {
         bottomFill: { LauncherGlass.panelFillBottom(for: $0) },
         tint: { LauncherGlass.panelTint(for: $0) }, lift: { LauncherGlass.lift(for: $0) })
     let sheenView = PanelSheenView()
-    let beamView = PanelBeamView()
     let nightlyEdgeView = NightlyTopEdgeView()
     var isNightly = AppReleaseChannel.current.isNightly {
         didSet {
@@ -482,7 +353,6 @@ final class PanelClipView: NSView {
         addSubview(glassView)
         addSubview(sheenView)
         addSubview(nightlyEdgeView)
-        addSubview(beamView)
     }
 
     @available(*, unavailable)
@@ -490,14 +360,11 @@ final class PanelClipView: NSView {
         nil
     }
 
-    /// Keeps the Nightly top edge and conic border beam above every content subview, with
-    /// `beamView` always last.
-    func keepBeamOnTop() {
-        nightlyEdgeView.removeFromSuperview()
-        addSubview(nightlyEdgeView)
-        if subviews.last !== beamView {
-            beamView.removeFromSuperview()
-            addSubview(beamView)
+    /// Keeps the Nightly top edge above every content subview.
+    func keepNightlyEdgeOnTop() {
+        if subviews.last !== nightlyEdgeView {
+            nightlyEdgeView.removeFromSuperview()
+            addSubview(nightlyEdgeView)
         }
     }
 
@@ -511,7 +378,6 @@ final class PanelClipView: NSView {
             x: PanelMetrics.cornerRadius, y: 0,
             width: max(bounds.width - PanelMetrics.cornerRadius * 2, 0),
             height: PanelChromeMetrics.nightlyEdgeHeight)
-        beamView.frame = bounds
     }
 
     override func updateLayer() {

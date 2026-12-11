@@ -8,12 +8,12 @@ import Testing
     }
 
     @Test func shortClipPreviewIsUnchanged() {
-        let text = String(repeating: "a", count: MenuBarPopoverMetrics.previewMaxChars)
+        let text = String(repeating: "a", count: MenuContent.previewMaxChars)
         #expect(MenuContent.singleLinePreview(text) == text)
     }
 
     @Test func longClipPreviewIsCutWithAnEllipsis() {
-        let max = MenuBarPopoverMetrics.previewMaxChars
+        let max = MenuContent.previewMaxChars
         let preview = MenuContent.singleLinePreview(String(repeating: "b", count: max + 10))
         #expect(preview == String(repeating: "b", count: max) + "\u{2026}")
     }

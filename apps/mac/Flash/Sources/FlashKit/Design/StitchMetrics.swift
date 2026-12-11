@@ -1,13 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Metrics left from the old menu bar popover that other views still share.
-public enum MenuBarPopoverMetrics {
-    public static let textStackGap: CGFloat = 2
-    /// Characters of the latest clip shown in the native menu item title.
-    public static let previewMaxChars: Int = 40
-}
-
 extension FlashStyle {
     /// Semantic granted/success green (`status.success`).
     public static func stitchGrantedInk(dark: Bool) -> Color {
@@ -28,26 +21,14 @@ extension FlashTextStyle {
 
 /// Layout metrics for the Stitch Plugin Store Marketplace & 38/62 Split Detail Drawer.
 public enum StitchStoreMetrics {
-    public static let gridColumnCount: Int = 2
     public static let gridGap: CGFloat = 10
     public static let contentPad: CGFloat = 14
     public static let bottomClearance: CGFloat = 16
-    public static let categoryPadH: CGFloat = 14
-    public static let categoryPadV: CGFloat = 8
-    public static let categoryPillGap: CGFloat = 6
-    public static let categoryPillPadH: CGFloat = 11
-    public static let categoryPillPadV: CGFloat = 4
     public static let cardRadius: CGFloat = 12
     public static let cardPad: CGFloat = 12
     public static let cardGap: CGFloat = 8
-    public static let cardIconSize: CGFloat = 32
-    public static let cardIconRadius: CGFloat = 8
     public static let spotlightIconSize: CGFloat = 44
     public static let spotlightIconRadius: CGFloat = 12
-    public static let spotlightAuraSize: CGFloat = 192
-    public static let spotlightAuraRadius: CGFloat = 96
-    public static let spotlightAuraBlur: CGFloat = 32
-    public static let spotlightAuraOffset: CGFloat = 48
     public static let badgePadH: CGFloat = 8
     public static let badgePadV: CGFloat = 3
     public static let ctaPadH: CGFloat = 14
@@ -62,7 +43,6 @@ public enum StitchStoreMetrics {
     public static let chipPadH: CGFloat = 10
     public static let chipPadV: CGFloat = 4
     public static let chipRadius: CGFloat = 6
-    public static let footerTopPad: CGFloat = 8
     /// In-launcher Store list (`All Extensions`): dense two-line rows.
     public static let listRowHeight: CGFloat = 56
     public static let listRowInsetH: CGFloat = 8
@@ -90,21 +70,6 @@ extension FlashStyle {
     /// Primary CTA foreground (crisp light ink on the coral accent).
     public static func stitchPrimaryInk(dark: Bool) -> Color {
         FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true)
-    }
-
-    /// Coral tinted badge/pill background (`16%` alpha) for active Store categories & Install buttons.
-    public static func stitchAccentTint(dark: Bool) -> Color {
-        FlashStyle.accentFill.opacity(dark ? 0.16 : 0.12)
-    }
-
-    /// Coral subtle border (`34%` alpha) for selected Store cards & active coral pills.
-    public static func stitchAccentBorder(dark: Bool) -> Color {
-        FlashStyle.accentFill.opacity(dark ? 0.36 : 0.30)
-    }
-
-    /// Semantic green badge tint background (`15%` alpha).
-    public static func stitchGrantedTint(dark: Bool) -> Color {
-        stitchGrantedInk(dark: dark).opacity(0.15)
     }
 
     /// Stitch surface card fill (`bg.card`).
@@ -251,11 +216,6 @@ extension FlashColor {
         let g = Int((nsColor.greenComponent * maxChannel).rounded())
         let b = Int((nsColor.blueComponent * maxChannel).rounded())
         return String(format: "#%02X%02X%02X", r, g, b)
-    }
-
-    /// Dark window background color for non-borderless hosted windows (e.g. Calendar).
-    public static var darkWindowBackgroundNSColor: NSColor {
-        FlashTokens.Color.Bg.window.nsColor(dark: true)
     }
 
     /// Warm champagne accent (`chrome.beamAccent`) for RAM donut & Network sparkline.

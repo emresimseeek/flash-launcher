@@ -64,14 +64,6 @@ import Testing
         #expect(actions.backdrop.resolvedLift == nil)
     }
 
-    @Test func theBorderBeamStaysParkedOnScreen() {
-        let content = listPanel()
-        content.setPanelVisible(true)
-        #expect(content.body.beamView.isHidden)
-        #expect(!content.body.beamView.isAnimating)
-        #expect(content.body.subviews.last === content.body.beamView)
-    }
-
     @Test func theCapsuleAndTheActionListAreGlassToo() {
         let content = listPanel()
         let capsule = content.actionCapsule

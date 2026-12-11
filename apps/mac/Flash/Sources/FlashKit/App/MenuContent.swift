@@ -211,12 +211,15 @@ public struct MenuContent: View {
         }
     }
 
+    /// Characters of the latest clip shown in the native menu item title.
+    static let previewMaxChars: Int = 40
+
     static func singleLinePreview(_ text: String) -> String {
         let compact = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if compact.count <= MenuBarPopoverMetrics.previewMaxChars {
+        if compact.count <= previewMaxChars {
             return compact
         }
-        return String(compact.prefix(MenuBarPopoverMetrics.previewMaxChars)) + "\u{2026}"
+        return String(compact.prefix(previewMaxChars)) + "\u{2026}"
     }
 
     /// Plugins that can be removed from the menu: excludes loading entries (empty id) and
