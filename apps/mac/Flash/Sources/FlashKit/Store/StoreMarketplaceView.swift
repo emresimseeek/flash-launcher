@@ -354,6 +354,8 @@ private struct StoreCardView: View {
         .onHover { isHovered = $0 }
         .onTapGesture(perform: onOpen)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen() }
         .accessibilityIdentifier("flash.store.card.\(item.id)")
     }
 
@@ -393,8 +395,6 @@ public struct StoreDetailDrawerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("flash.store.drawer")
     }
 
     private var compactListColumn: some View {
@@ -479,6 +479,8 @@ public struct StoreDetailDrawerView: View {
                         Text(item.title)
                             .font(FlashTextStyle.onboardingCardTitle)
                             .foregroundStyle(FlashStyle.textPrimary)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("flash.store.drawer")
                         Text(item.isNative ? "Built-in" : "Extension")
                             .font(FlashTextStyle.onboardingBadgeMono)
                             .foregroundStyle(FlashStyle.textSecondary)
