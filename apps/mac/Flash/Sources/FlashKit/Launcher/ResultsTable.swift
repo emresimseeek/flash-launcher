@@ -142,6 +142,8 @@ enum RowLayout {
     static let labelGap = CGFloat(FlashTokens.Space.m)
     /// From the kind label to the number column.
     static let numberGap = CGFloat(FlashTokens.Space.s)
+    /// Inside the accent badge, on each side of its words.
+    static let badgePadding = CGFloat(FlashTokens.Space.s)
     static let keycapWidth = CGFloat(FlashTokens.Launcher.rowKeycapWidth)
     static let keycapHeight = CGFloat(FlashTokens.Launcher.keycapHeight)
     /// The share of the text width a title may take on a row that also shows a subtitle.
@@ -192,6 +194,7 @@ public final class ResultsTableView: NSTableView {
         refusesFirstResponder = true
         allowsEmptySelection = true
         allowsMultipleSelection = false
+        selectionHighlightStyle = .none
         backgroundColor = .clear
         gridStyleMask = []
         columnAutoresizingStyle = .uniformColumnAutoresizingStyle
@@ -204,8 +207,8 @@ public final class ResultsTableView: NSTableView {
     }
 }
 
-/// A row with the token selection fill (never the accent), and the hover fill while the pointer
-/// is over it. The fills are dynamic colours, so drawing resolves them for the row's appearance;
+/// A row with the whisper selection pill (never the accent, never a boxed border), and
+/// the hover whisper while the pointer is over it. The fills resolve for the row's appearance;
 /// `resolvedFill` is the selection fill for the current appearance. Hovering never moves the
 /// keyboard's selection.
 @MainActor
@@ -213,7 +216,6 @@ public final class ResultRowView: NSTableRowView {
     /// The launcher's row views go through the table's reuse queue under this identifier.
     public static let identifier = NSUserInterfaceItemIdentifier("flash.result.row")
     public private(set) var resolvedFill: CGColor?
-    private let fill: NSColor
     private let isElevated: Bool
     private let pillLayer = CALayer()
     /// The pointer is over the row.
@@ -224,7 +226,6 @@ public final class ResultRowView: NSTableRowView {
     /// `elevated` for the action list, whose surface is the elevated background.
     public init(elevated: Bool = false) {
         isElevated = elevated
-        fill = elevated ? FlashColor.fillSelectedElevated : FlashColor.fillSelected
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -298,14 +299,17 @@ public final class ResultRowView: NSTableRowView {
             pillLayer.isHidden = false
             pillLayer.frame = pillRect
             pillLayer.cornerRadius = pillRadius
-            pillLayer.backgroundColor = resolvedFill ?? FlashColor.cgColor(fill, for: self)
-            pillLayer.borderWidth = PanelChromeMetrics.dividerWidth
-            pillLayer.borderColor = FlashColor.cgColor(FlashColor.rowSelectionBorder(for: self), for: self)
+            pillLayer.cornerCurve = .continuous
+            pillLayer.backgroundColor = resolvedFill ?? FlashColor.rowSelectionFill(elevated: isElevated, for: self)
+            let border = FlashColor.cgColor(FlashColor.rowSelectionBorder(for: self), for: self)
+            pillLayer.borderWidth = border.alpha > 0 ? PanelChromeMetrics.dividerWidth : 0
+            pillLayer.borderColor = border
         } else if isHovered {
             pillLayer.isHidden = false
             pillLayer.frame = pillRect
             pillLayer.cornerRadius = pillRadius
-            pillLayer.backgroundColor = FlashColor.cgColor(FlashColor.fillHover, for: self)
+            pillLayer.cornerCurve = .continuous
+            pillLayer.backgroundColor = FlashColor.rowHoverFill(for: self)
             pillLayer.borderWidth = 0
             pillLayer.borderColor = nil
         } else {
@@ -333,7 +337,7 @@ public final class ResultRowView: NSTableRowView {
     }
 
     private func resolveColors() {
-        resolvedFill = FlashColor.cgColor(fill, for: self)
+        resolvedFill = FlashColor.rowSelectionFill(elevated: isElevated, for: self)
     }
 
     public override var isSelected: Bool {
@@ -367,10 +371,14 @@ extension ResultRow {
     }
 }
 
-/// Rounded-lg (28x28) container box framing a launcher row's icon.
+/// Clean container framing a launcher row's icon: completely borderless for full-color app icons
+/// and vibrant glossy gradient squircle tiles for built-in SF Symbol commands.
 @MainActor
 final class RowIconTileView: NSView {
     private(set) var isSelected = false
+    private(set) var isFullColorIcon = false
+    private(set) var tone: FlashIconTone = .indigo
+    private let gradientLayer = CAGradientLayer()
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
@@ -378,6 +386,8 @@ final class RowIconTileView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
+        gradientLayer.startPoint = FlashIconTone.gradientStartPoint
+        gradientLayer.endPoint = FlashIconTone.gradientEndPoint
         setAccessibilityElement(false)
     }
 
@@ -392,12 +402,54 @@ final class RowIconTileView: NSView {
         needsDisplay = true
     }
 
+    func setFullColorIcon(_ fullColor: Bool) {
+        guard fullColor != isFullColorIcon else { return }
+        isFullColorIcon = fullColor
+        needsDisplay = true
+    }
+
+    func setTone(_ newTone: FlashIconTone) {
+        guard newTone != tone else { return }
+        tone = newTone
+        needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradientLayer.frame = bounds
+        CATransaction.commit()
+    }
+
     override func updateLayer() {
         guard let layer else { return }
-        layer.backgroundColor = FlashColor.iconTileBackground(selected: isSelected, for: self)
-        layer.borderColor = FlashColor.iconTileBorder(selected: isSelected, for: self)
-        layer.borderWidth = PanelChromeMetrics.dividerWidth
+        if gradientLayer.superlayer !== layer {
+            layer.insertSublayer(gradientLayer, at: 0)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         layer.cornerRadius = PanelChromeMetrics.rowIconTileRadius
+        layer.cornerCurve = .continuous
+        if isFullColorIcon {
+            gradientLayer.isHidden = true
+            layer.masksToBounds = false
+            layer.backgroundColor = nil
+            layer.borderColor = nil
+            layer.borderWidth = 0
+        } else {
+            gradientLayer.isHidden = false
+            gradientLayer.frame = bounds
+            gradientLayer.cornerRadius = PanelChromeMetrics.rowIconTileRadius
+            gradientLayer.cornerCurve = .continuous
+            gradientLayer.colors = tone.cgGradientColors
+            layer.masksToBounds = true
+            layer.backgroundColor = nil
+            layer.borderColor =
+                isSelected ? FlashIconTone.selectedSpecularBorderCGColor : FlashIconTone.specularBorderCGColor
+            layer.borderWidth = PanelChromeMetrics.dividerWidth
+        }
+        CATransaction.commit()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -419,6 +471,8 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
     /// Rows 1-9 of a list carry their ⌘ digit; the column is reserved on every row, so the kind
     /// labels line up whether a row has a digit or not.
     let keycap = KeycapView("", elevated: false)
+    /// The accent pill behind the kind label of a badged row.
+    let badge = NSView()
     private var row: ResultRow?
     private var isSelected = false
     private var isOutputLine = false
@@ -438,10 +492,13 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
         kind.setAccessibilityIdentifier("flash.row.kind")
         folder.font = FlashFont.subtitle
         folder.lineBreakMode = .byTruncatingMiddle
-        kind.font = FlashFont.badge
+        kind.font = FlashFont.kindLabel
         kind.alignment = .right
         iconTile.addSubview(icon)
-        for view in [iconTile, title, folder, kind, keycap] {
+        badge.wantsLayer = true
+        badge.isHidden = true
+        badge.setAccessibilityElement(false)
+        for view in [iconTile, title, folder, badge, kind, keycap] {
             addSubview(view)
         }
         // Read as part of the row's label, not as an element of its own.
@@ -459,12 +516,20 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
     /// The digit of the row's ⌘ key (1-9), nil past the ninth row.
     public private(set) var digit: Int?
 
+    /// The row's accessory is drawn as an accent badge: the release-notes row after an update.
+    public private(set) var isBadged = false
+
     func show(
         _ row: ResultRow, image: NSImage?, folderText: String, digit: Int? = nil, showsKind: Bool = true,
-        stacked: Bool = false
+        stacked: Bool = false, badged: Bool = false
     ) {
         self.row = row
         self.digit = digit
+        let badge = badged && !row.accessory.isEmpty && !stacked
+        if badge != isBadged {
+            isBadged = badge
+            applyBadgeStyle()
+        }
         let outputLine = row.kind == ResultRow.outputLineKind && row.iconKey.isEmpty
         self.isOutputLine = outputLine
         self.isTemplateIcon = image?.isTemplate == true
@@ -478,12 +543,14 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
         folder.stringValue = folderText
         kind.stringValue = row.accessory.isEmpty ? (showsKind ? kindLabel(for: row.kind) : "") : row.accessory
         icon.image = outputLine ? nil : image
-        icon.contentTintColor =
-            isTemplateIcon ? (isSelected ? FlashColor.textOnSelection : FlashColor.textSecondary) : nil
+        icon.contentTintColor = isTemplateIcon ? FlashIconTone.glyphNSColor : nil
+        iconTile.setTone(FlashIconTone.forResultRow(row))
+        iconTile.setFullColorIcon(!isTemplateIcon && image != nil)
         iconTile.isHidden = outputLine
         icon.isHidden = outputLine
         keycap.glyph = digit.map(Self.digitKeycap) ?? ""
-        keycap.isHidden = digit == nil
+        // Resting rows carry no keycap noise: the ⌘ digit shows on the active row only.
+        keycap.isHidden = digit == nil || !isSelected
         var axLabel = digit.map { "\(row.title), Command \($0)" } ?? row.title
         if !row.accessory.isEmpty {
             axLabel += ", \(row.accessory)"
@@ -505,16 +572,45 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
         return ShortcutText.render(Shortcut(.letter(Character(String(digit))), hasPrimary: true))
     }
 
+    /// The accent badge (fill, rim, ink) or the plain kind label; colours are resolved per
+    /// appearance because layer colours do not follow it.
+    private func applyBadgeStyle() {
+        badge.isHidden = !isBadged
+        kind.alignment = isBadged ? .center : .right
+        kind.font = isBadged ? FlashFont.footerMedium : FlashFont.kindLabel
+        if isBadged {
+            badge.layer?.backgroundColor = FlashColor.releaseBadgeFill(for: badge)
+            badge.layer?.borderColor = FlashColor.releaseBadgeBorder(for: badge)
+            badge.layer?.borderWidth = PanelMetrics.dividerWidth
+            badge.layer?.cornerCurve = .continuous
+            kind.textColor = FlashColor.releaseBadgeText
+        } else {
+            // A reused cell must not keep the accent ink on the next row's plain kind label.
+            kind.textColor = isSelected ? LauncherGlass.mutedSelected : LauncherGlass.muted
+        }
+        needsLayout = true
+    }
+
+    public override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if isBadged { applyBadgeStyle() }
+    }
+
     func applyRowState(selected: Bool) {
         let changed = selected != isSelected
         isSelected = selected
-        let secondary = selected ? FlashColor.textOnSelectionSecondary : FlashColor.textSecondary
-        folder.textColor = secondary
-        kind.textColor = secondary
+        folder.textColor = selected ? LauncherGlass.mutedSelected : LauncherGlass.subtitle
+        let muted = selected ? LauncherGlass.mutedSelected : LauncherGlass.muted
+        kind.textColor = isBadged ? FlashColor.releaseBadgeText : muted
         iconTile.setSelected(selected)
         keycap.isElevated = selected
+        let hideKeycap = digit == nil || !selected || isStacked
+        if keycap.isHidden != hideKeycap {
+            keycap.isHidden = hideKeycap
+            needsLayout = true
+        }
         if isTemplateIcon {
-            icon.contentTintColor = selected ? FlashColor.textOnSelection : FlashColor.textSecondary
+            icon.contentTintColor = FlashIconTone.glyphNSColor
         }
         if changed, let row {
             title.attributedStringValue = attributedTitle(
@@ -556,18 +652,21 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
             return
         }
         let subtitleLine = FlashFont.lineHeight(FlashFont.subtitle)
-        let badgeLine = FlashFont.lineHeight(FlashFont.badge)
-        if !keycap.isHidden {
-            let keycapWidth = max(RowLayout.keycapWidth, keycap.fittingWidth)
-            keycap.frame = NSRect(
-                x: bounds.width - RowLayout.trailing - keycapWidth,
-                y: RowLayout.keycapY(in: height),
-                width: keycapWidth, height: RowLayout.keycapHeight)
-        }
+        let kindLine = FlashFont.lineHeight(FlashFont.kindLabel)
+        // The ⌘ digit column is kept on every row and only the selected row fills it, so the kind
+        // labels line up and nothing on a row moves when the selection reaches it.
+        let keycapWidth = max(RowLayout.keycapWidth, keycap.fittingWidth)
+        let columnEnd = bounds.width - RowLayout.trailing
+        keycap.frame = NSRect(
+            x: columnEnd - keycapWidth, y: RowLayout.keycapY(in: height), width: keycapWidth,
+            height: RowLayout.keycapHeight)
+        let reservesColumn = !isOutputLine
         let kindText = kind.stringValue
         let kindWidth: CGFloat
         if kindText.isEmpty {
             kindWidth = 0
+        } else if isBadged {
+            kindWidth = RowLayout.textWidth(kind) + 2 * RowLayout.badgePadding
         } else if let cached = Self.kindWidthCache[kindText] {
             kindWidth = cached
         } else {
@@ -575,9 +674,22 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
             Self.kindWidthCache[kindText] = measured
             kindWidth = measured
         }
-        let kindEnd = bounds.width - RowLayout.trailing - RowLayout.keycapWidth - RowLayout.numberGap
-        kind.frame = NSRect(
-            x: kindEnd - kindWidth, y: RowLayout.centred(badgeLine, in: height), width: kindWidth, height: badgeLine)
+        let kindEnd = reservesColumn ? keycap.frame.minX - RowLayout.numberGap : columnEnd
+        if isBadged {
+            let badgeHeight = RowLayout.keycapHeight
+            badge.frame = NSRect(
+                x: kindEnd - kindWidth, y: RowLayout.centred(badgeHeight, in: height), width: kindWidth,
+                height: badgeHeight)
+            badge.layer?.cornerRadius = badgeHeight / 2
+            let badgeLine = FlashFont.lineHeight(FlashFont.footerMedium)
+            kind.frame = NSRect(
+                x: badge.frame.minX, y: RowLayout.centred(badgeLine, in: height), width: kindWidth,
+                height: badgeLine)
+        } else {
+            kind.frame = NSRect(
+                x: kindEnd - kindWidth, y: RowLayout.centred(kindLine, in: height), width: kindWidth,
+                height: kindLine)
+        }
         let textStart = isOutputLine ? RowLayout.leading : RowLayout.textStart
         let textEnd =
             isOutputLine && kindWidth == 0 && keycap.isHidden
@@ -608,7 +720,8 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
     }
 }
 
-/// Label that renders section headers in tracked uppercase while keeping the raw title for VoiceOver and AX queries.
+/// Label that renders Title Case section headers (`Suggestions`, `Commands`) while
+/// keeping the raw title for VoiceOver and AX queries.
 @MainActor
 final class SectionHeaderTextField: NSTextField {
     var rawTitle = ""
@@ -616,10 +729,10 @@ final class SectionHeaderTextField: NSTextField {
     func showHeader(_ title: String) {
         rawTitle = title
         attributedStringValue = NSAttributedString(
-            string: title.localizedUppercase,
+            string: title,
             attributes: [
                 .font: FlashFont.sectionHeader,
-                .foregroundColor: FlashColor.textSecondary,
+                .foregroundColor: LauncherGlass.muted,
                 .kern: FlashFont.sectionHeaderKerning,
             ])
         setAccessibilityLabel("\(title), section")
@@ -630,7 +743,7 @@ final class SectionHeaderTextField: NSTextField {
     }
 }
 
-/// A section header line of the empty window ("Pinned", "Suggested"): uppercase tracked label,
+/// A section header line of the empty window ("Pinned", "Suggestions"): a quiet Title Case label,
 /// never selected, announced as a section. A header below rows is taller by the section gap, so its
 /// text sits at the bottom, on the header's own height.
 @MainActor
@@ -642,7 +755,7 @@ public final class SectionHeaderCellView: NSTableCellView {
         super.init(frame: frameRect)
         identifier = Self.identifier
         label.font = FlashFont.sectionHeader
-        label.textColor = FlashColor.textSecondary
+        label.textColor = LauncherGlass.muted
         // The real-app steps tell a section's name from a row title by this identifier.
         label.setAccessibilityIdentifier(PanelContentView.headerIdentifier)
         addSubview(label)

@@ -1,4 +1,5 @@
-//! Client-side encrypted-at-rest account sync engine running on the `flash.cloud` worker thread.
+//! Account sync engine running on the `flash.cloud` worker thread. Records are encrypted at rest on
+//! Flash's servers; the client does not encrypt them, so sync is not end-to-end.
 //!
 //! Nothing here logs item keys, record ids, names, keywords, texts, links, fragments, digests,
 //! `account_ref`, conflict titles/previews, or response bodies.

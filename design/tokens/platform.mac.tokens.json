@@ -2,15 +2,15 @@
   "$description": "Values that follow macOS rules. platform.windows.tokens.json must define the same tokens.",
   "radius": {
     "$type": "dimension",
-    "window": { "$value": "18px", "$description": "The launcher panel draws its own corners." },
-    "popover": { "$value": "14px" },
-    "row": { "$value": "12px", "$description": "Selected and hovered row fill." },
-    "control": { "$value": "8px" },
-    "keycap": { "$value": "6px" }
+    "window": { "$value": "26px", "$description": "The launcher panel's outer corner: the macOS 26 window radius, drawn continuous on its glass and clip." },
+    "popover": { "$value": "12px" },
+    "row": { "$value": "12px", "$description": "Selected and hovered row fill, continuous." },
+    "control": { "$value": "7px" },
+    "keycap": { "$value": "5px" }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "26px", "$description": "A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs." },
-    "tintOpacity": { "$type": "number", "$value": 0.94, "$description": "The window colour drawn over the panel material at this opacity, above the material and below the content; gives Space Black matte glass depth while keeping hover and selected fills distinct." }
+    "tintOpacity": { "$type": "number", "$value": 0.42, "$description": "The window colour at the top of the panel's Liquid Glass, at this opacity: the search bar lets the desktop glow through, as measured against the reference over a swirled wallpaper; the fill deepens toward the bottom so the rows keep their contrast." }
   },
   "icon": {
     "rasterSize": { "$type": "number", "$value": 64, "$description": "Icon cache size in physical pixels (not points), the size the Mac's icon cache keeps." }

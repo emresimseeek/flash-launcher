@@ -60,13 +60,36 @@ public struct HostedWindowSpec: Sendable {
     public var size: NSSize
     public var autosaveName: String?
     public var borderless: Bool
+    /// The smallest the user may resize to; the opening size when `nil`.
+    public var minSize: NSSize?
+    /// An empty unified toolbar: macOS then centres the traffic lights 26 pt down, with room
+    /// around them, instead of tucking them 16 pt into the corner.
+    public var unifiedToolbar: Bool
+    /// A titled window's own corner radius. macOS gives every titled window the same ~16 pt corner
+    /// whatever its toolbar or sidebar (measured on screen); with a radius set the window turns
+    /// clear and its content is clipped to this continuous corner, which the system rim and shadow
+    /// then follow, while the traffic lights stay the real ones. `nil` keeps the system corner.
+    public var cornerRadius: CGFloat?
+    /// The SwiftUI content gets no safe area at all, so a view drawing its own chrome under the
+    /// unified toolbar is laid out from the window's top edge. With the toolbar's safe area in
+    /// place, every `.background(_:)` whose top lands on the toolbar's bottom line extends up
+    /// over the toolbar (its default `ignoresSafeAreaEdges` is `.all`) and hides it.
+    public var contentIgnoresSafeArea: Bool
 
-    public init(title: String, identifier: String, size: NSSize, autosaveName: String?, borderless: Bool = false) {
+    public init(
+        title: String, identifier: String, size: NSSize, autosaveName: String?, borderless: Bool = false,
+        minSize: NSSize? = nil, unifiedToolbar: Bool = false, cornerRadius: CGFloat? = nil,
+        contentIgnoresSafeArea: Bool = false
+    ) {
         self.title = title
         self.identifier = identifier
         self.size = size
         self.autosaveName = autosaveName
         self.borderless = borderless
+        self.minSize = minSize
+        self.unifiedToolbar = unifiedToolbar
+        self.cornerRadius = cornerRadius
+        self.contentIgnoresSafeArea = contentIgnoresSafeArea
     }
 }
 
@@ -133,7 +156,7 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
             let window = HostedWindow(
                 contentRect: NSRect(origin: .zero, size: spec.size),
                 styleMask: styleMask, backing: .buffered, defer: false)
-            window.appearance = NSAppearance(named: .darkAqua)
+            window.appearance = FlashThemeStore.shared.preferredNSAppearance
             window.title = spec.title
             window.identifier = NSUserInterfaceItemIdentifier(spec.identifier)
             window.setAccessibilityIdentifier(spec.identifier)
@@ -145,20 +168,37 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
             } else {
                 window.titleVisibility = .hidden
                 window.titlebarAppearsTransparent = true
-                window.backgroundColor = FlashColor.darkWindowBackgroundNSColor
+                window.backgroundColor = FlashColor.bgWindow
+                if spec.cornerRadius != nil {
+                    window.isOpaque = false
+                    window.backgroundColor = .clear
+                }
+                if spec.unifiedToolbar {
+                    window.toolbar = NSToolbar(identifier: "\(spec.identifier).toolbar")
+                    window.toolbarStyle = .unified
+                }
             }
             // Kept by this controller, which drops it on close; "must be explicitly retained".
             window.isReleasedWhenClosed = false
             let host = NSHostingController(rootView: view())
+            if spec.contentIgnoresSafeArea {
+                host.safeAreaRegions = []
+            }
             if spec.borderless {
                 host.view.wantsLayer = true
                 host.view.layer?.backgroundColor = FlashColor.clearCGColor
+            } else if let radius = spec.cornerRadius {
+                host.view.wantsLayer = true
+                host.view.layer?.backgroundColor = FlashColor.clearCGColor
+                host.view.layer?.cornerRadius = radius
+                host.view.layer?.cornerCurve = .continuous
+                host.view.layer?.masksToBounds = true
             }
             // No size from the SwiftUI side: from a root minimum the hosting controller sets the
             // window's smallest content size with the title bar's and toolbar's safe area added, so
             // the window opened taller than its token. The window's own `contentMinSize` cannot
             // hold the token either, because the hosting controller writes it again on layout; the
-            // delegate's `windowWillResize` keeps the token size as the smallest.
+            // delegate's `windowWillResize` keeps the window's own minimum (the token size by default).
             host.sizingOptions = []
             window.contentViewController = host
             // After the content view controller, which resizes the window to its content.
@@ -178,6 +218,7 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
                 window.setContentSize(spec.size)
                 centerOnMainScreen(window)
             }
+            fitOnScreen(window)
             self.window = window
             retained = model
             registry.open.insert(ObjectIdentifier(self))
@@ -212,6 +253,19 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
         let x = (frame.minX + (frame.width - spec.size.width) / SettingsMetrics.centerDivisor).rounded()
         let y = (frame.minY + (frame.height - window.frame.size.height) / SettingsMetrics.centerDivisor).rounded()
         window.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    /// A window larger than the screen's usable area (a small display) shrinks to fit it, never
+    /// below its minimum, and moves fully onto the screen.
+    private func fitOnScreen(_ window: NSWindow) {
+        guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let minimum = spec.minSize ?? spec.size
+        var frame = window.frame
+        frame.size.width = min(frame.width, max(visible.width, minimum.width))
+        frame.size.height = min(frame.height, max(visible.height, minimum.height))
+        frame.origin.x = min(max(frame.minX, visible.minX), max(visible.maxX - frame.width, visible.minX))
+        frame.origin.y = min(max(frame.minY, visible.minY), max(visible.maxY - frame.height, visible.minY))
+        if frame != window.frame { window.setFrame(frame, display: false) }
     }
 
     private func fallback(step: Int) {
@@ -254,7 +308,8 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
     }
 
     public func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        NSSize(width: max(frameSize.width, spec.size.width), height: max(frameSize.height, spec.size.height))
+        let minimum = spec.minSize ?? spec.size
+        return NSSize(width: max(frameSize.width, minimum.width), height: max(frameSize.height, minimum.height))
     }
 
     public func windowDidResignKey(_ notification: Notification) {

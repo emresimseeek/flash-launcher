@@ -180,7 +180,7 @@ pub const UI_SCHEMA: Schema = Schema {
             key: "theme",
             kind: SettingKind::String,
             default: "\"default\"",
-            doc: "Curated look: \"default\", \"midnight\", \"nord\", \"warm_paper\" or \"high_contrast\".",
+            doc: "Curated look: \"default\" (Flash Dark), \"flash_classic\", \"midnight\", \"sunset\" or \"light\"; the older \"nord\", \"warm_paper\" and \"high_contrast\" are still accepted and show as \"default\".",
             check: Some(check_theme),
             sync: SyncRule::PLAIN,
         },
@@ -342,8 +342,17 @@ fn check_appearance(value: &Value) -> Result<(), &'static str> {
 fn check_theme(value: &Value) -> Result<(), &'static str> {
     one_of(
         value,
-        &["default", "midnight", "nord", "warm_paper", "high_contrast"],
-        "must be \"default\", \"midnight\", \"nord\", \"warm_paper\" or \"high_contrast\"",
+        &[
+            "default",
+            "flash_classic",
+            "midnight",
+            "sunset",
+            "light",
+            "nord",
+            "warm_paper",
+            "high_contrast",
+        ],
+        "must be \"default\", \"flash_classic\", \"midnight\", \"sunset\" or \"light\"",
     )
 }
 

@@ -1,71 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// Layout metrics for the Stitch Menu Bar Extra popover (320 pt smoked-glass card).
+/// Metrics left from the old menu bar popover that other views still share.
 public enum MenuBarPopoverMetrics {
-    public static let width: CGFloat = 320
-    public static let cornerRadius: CGFloat = 16
-    public static let outerPadding: CGFloat = 10
-    public static let sectionSpacing: CGFloat = 8
-    public static let rowSpacing: CGFloat = 2
-    public static let cardRadius: CGFloat = 12
-    public static let rowRadius: CGFloat = 8
-    public static let cardPadX: CGFloat = 12
-    public static let cardPadY: CGFloat = 10
-    public static let clipPadY: CGFloat = 8
-    public static let rowPadX: CGFloat = 10
-    public static let rowPadY: CGFloat = 8
-    public static let dotSize: CGFloat = 8
-    public static let dotGap: CGFloat = 10
-    public static let pillPadX: CGFloat = 10
-    public static let pillPadY: CGFloat = 4
-    public static let footerPadTop: CGFloat = 6
-    public static let footerPadX: CGFloat = 4
-    public static let shortcutGap: CGFloat = 4
     public static let textStackGap: CGFloat = 2
-    public static let copiedResetMs: Int = 1_400
-    public static let previewMaxChars: Int = 160
+    /// Characters of the latest clip shown in the native menu item title.
+    public static let previewMaxChars: Int = 40
 }
 
 extension FlashStyle {
-    /// Menu bar popover card fill (slightly translucent in dark, warm cream card in light).
-    public static func menuBarCardFill(dark: Bool) -> Color {
-        FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.90 : 1.0)
-    }
-
-    /// Menu bar latest-clipboard preview card fill.
-    public static func menuBarClipFill(dark: Bool) -> Color {
-        FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.72 : 1.0)
-    }
-
-    /// Menu bar primary active row fill (`bg-obsidian-pill` / `bg-cream-pill`).
-    public static func menuBarPrimaryRowFill(dark: Bool) -> Color {
-        FlashTokens.Color.Fill.control.swiftUIColor(dark: dark)
-    }
-
-    /// Menu bar hover row fill (`bg-obsidian-card` / `bg-cream-card`).
-    public static func menuBarHoverFill(dark: Bool) -> Color {
-        FlashTokens.Color.Bg.card.swiftUIColor(dark: dark)
-    }
-
-    /// Menu bar small pill button fill (`Pause` / `Resume`).
-    public static func menuBarActionPillFill(dark: Bool, hovered: Bool) -> Color {
-        if dark {
-            return hovered
-                ? FlashTokens.Color.Fill.controlPressed.swiftUIColor(dark: true)
-                : FlashTokens.Color.Fill.control.swiftUIColor(dark: true)
-        }
-        return hovered
-            ? FlashTokens.Color.Fill.control.swiftUIColor(dark: false)
-            : FlashTokens.Color.Bg.window.swiftUIColor(dark: false)
-    }
-
     /// Semantic granted/success green (`status.success`).
     public static func stitchGrantedInk(dark: Bool) -> Color {
         FlashTokens.Color.Status.success.swiftUIColor(dark: dark)
     }
 
-    /// Semantic red hover colour for destructive footer actions (`Quit`).
+    /// Semantic red hover colour for destructive actions.
     public static func stitchDangerHover(dark: Bool) -> Color {
         dark
             ? FlashTokens.Color.Status.danger.swiftUIColor(dark: true)
@@ -75,7 +24,6 @@ extension FlashStyle {
 
 extension FlashTextStyle {
     public static let onboardingBadgeMono = Font.system(size: 11, weight: .medium, design: .monospaced)
-    public static let onboardingCaptionMono = Font.system(size: 12, weight: .regular, design: .monospaced)
 }
 
 /// Layout metrics for the Stitch Plugin Store Marketplace & 38/62 Split Detail Drawer.
@@ -83,7 +31,7 @@ public enum StitchStoreMetrics {
     public static let gridColumnCount: Int = 2
     public static let gridGap: CGFloat = 10
     public static let contentPad: CGFloat = 14
-    public static let bottomClearance: CGFloat = 56
+    public static let bottomClearance: CGFloat = 16
     public static let categoryPadH: CGFloat = 14
     public static let categoryPadV: CGFloat = 8
     public static let categoryPillGap: CGFloat = 6
@@ -115,17 +63,43 @@ public enum StitchStoreMetrics {
     public static let chipPadV: CGFloat = 4
     public static let chipRadius: CGFloat = 6
     public static let footerTopPad: CGFloat = 8
+    /// In-launcher Store list (`All Extensions`): dense two-line rows.
+    public static let listRowHeight: CGFloat = 56
+    public static let listRowInsetH: CGFloat = 8
+    public static let listRowRadius: CGFloat = 10
+    public static let listRowPadH: CGFloat = 8
+    public static let listIconSize: CGFloat = 22
+    public static let listIconRadius: CGFloat = 5.5
+    public static let listIconGap: CGFloat = 12
+    public static let listTextGap: CGFloat = 2
+    public static let listTrailingGap: CGFloat = 14
+    public static let listStatusIconGap: CGFloat = 4
+    public static let listHeaderHeight: CGFloat = 30
+    public static let listHeaderPadH: CGFloat = 16
+    public static let listHeaderTop: CGFloat = 4
+    public static let listBottomClearance: CGFloat = 52
+    public static let listMenuGap: CGFloat = 6
 }
 
 extension FlashStyle {
-    /// Stitch inverted primary CTA background (`text.primary`).
+    /// Primary coral CTA background (`accent.fill`).
     public static func stitchPrimaryFill(dark: Bool) -> Color {
-        FlashTokens.Color.Text.primary.swiftUIColor(dark: dark)
+        FlashStyle.accentFill
     }
 
-    /// Stitch inverted primary CTA foreground (`bg.window`).
+    /// Primary CTA foreground (crisp light ink on the coral accent).
     public static func stitchPrimaryInk(dark: Bool) -> Color {
-        FlashTokens.Color.Bg.window.swiftUIColor(dark: dark)
+        FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true)
+    }
+
+    /// Coral tinted badge/pill background (`16%` alpha) for active Store categories & Install buttons.
+    public static func stitchAccentTint(dark: Bool) -> Color {
+        FlashStyle.accentFill.opacity(dark ? 0.16 : 0.12)
+    }
+
+    /// Coral subtle border (`34%` alpha) for selected Store cards & active coral pills.
+    public static func stitchAccentBorder(dark: Bool) -> Color {
+        FlashStyle.accentFill.opacity(dark ? 0.36 : 0.30)
     }
 
     /// Semantic green badge tint background (`15%` alpha).
@@ -148,45 +122,34 @@ extension FlashStyle {
         FlashTokens.Color.Fill.controlPressed.swiftUIColor(dark: dark)
     }
 
-    /// Stitch subtle hairline border for cards (`highlight` 5.5% dark / `stroke.divider` light).
+    /// Subtle hairline border for cards (`highlight` 7% dark / `stroke.divider` light).
     public static func stitchHairline(dark: Bool) -> Color {
         dark
-            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.055)
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.07)
             : FlashTokens.Color.Stroke.divider.swiftUIColor(dark: false)
     }
 
-    /// Stitch standard border for pills/cards (`highlight` 8.5% dark / `stroke.divider` light).
+    /// Standard border for pills/cards (`highlight` 11% dark / `stroke.divider` light).
     public static func stitchBorder(dark: Bool) -> Color {
         dark
-            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.085)
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.11)
             : FlashTokens.Color.Stroke.divider.swiftUIColor(dark: false)
     }
 
-    /// Stitch selected monochrome rim (`beamGlint` 14% dark / 24% light).
+    /// Selected coral-tinted glass rim (`accent.fill` 44% dark / 38% light).
     public static func stitchSelectedBorder(dark: Bool) -> Color {
-        FlashTokens.Color.Chrome.beamGlint.swiftUIColor(dark: dark, opacity: dark ? 0.14 : 0.24)
+        FlashStyle.accentFill.opacity(dark ? 0.44 : 0.38)
     }
 
-    /// Stitch Spotlight / Target card warm champagne radial glow gradient stops.
-    public static func stitchSapphireGlowStops(dark: Bool) -> [Gradient.Stop] {
-        let color = FlashTokens.Color.Chrome.sheen.swiftUIColor(dark: dark)
-        return [
-            .init(color: color.opacity(dark ? 0.09 : 0.10), location: 0.0),
-            .init(color: color.opacity(0.0), location: 0.72),
-        ]
-    }
-
-    /// Store card subtle translucent fill matching the launcher's native glass material.
+    /// Store card subtle obsidian translucent fill matching Flash Dark glass.
     public static func stitchStoreSurfaceFill(dark: Bool, selected: Bool, hovered: Bool) -> Color {
-        let opacity: Double
         if selected {
-            opacity = dark ? 0.11 : 0.09
-        } else if hovered {
-            opacity = dark ? 0.075 : 0.06
-        } else {
-            opacity = dark ? 0.04 : 0.035
+            return FlashTokens.Color.Fill.selected.swiftUIColor(dark: dark, opacity: dark ? 0.92 : 0.94)
         }
-        return FlashTokens.Color.Text.primary.swiftUIColor(dark: dark).opacity(opacity)
+        if hovered {
+            return FlashTokens.Color.Fill.hover.swiftUIColor(dark: dark, opacity: dark ? 0.86 : 0.90)
+        }
+        return FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.78 : 0.86)
     }
 
     /// Store drawer left-pane subtle translucent divider tint.
@@ -197,6 +160,20 @@ extension FlashStyle {
     /// Store drawer right-pane surface fill letting the launcher glass show through cleanly.
     public static func stitchDrawerDetailBackdrop(dark: Bool) -> Color {
         FlashTokens.Color.Bg.window.swiftUIColor(dark: dark, opacity: dark ? 0.18 : 0.25)
+    }
+
+    /// Launcher list selection pill: a whisper of white over the launcher glass.
+    public static func launcherRowSelectedFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.08)
+            : FlashTokens.Color.Fill.selected.swiftUIColor(dark: false)
+    }
+
+    /// Launcher list hover pill: half the selection's whisper.
+    public static func launcherRowHoverFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.045)
+            : FlashTokens.Color.Fill.hover.swiftUIColor(dark: false)
     }
 }
 

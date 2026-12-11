@@ -116,6 +116,10 @@ public final class ActionListView: NSView {
     let headerDivider = NSView()
     let divider = NSView()
     private let filterStrip = NSView()
+    /// The list's Liquid Glass, matching the launcher's, with the elevated surface as its fill.
+    let backdrop = GlassBackdropView(
+        cornerRadius: CGFloat(FlashTokens.Radius.popover), fill: { LauncherGlass.actionsFill(for: $0) },
+        tint: { LauncherGlass.actionsTint(for: $0) }, lift: { LauncherGlass.lift(for: $0) })
     private let filterIcon = NSImageView()
     private var all: [PanelActionItem] = []
     public private(set) var shown: [PanelActionItem] = []
@@ -144,6 +148,8 @@ public final class ActionListView: NSView {
         layer?.cornerRadius = CGFloat(FlashTokens.Radius.popover)
         layer?.masksToBounds = true
         layer?.borderWidth = PanelMetrics.dividerWidth
+        layer?.cornerCurve = .continuous
+        addSubview(backdrop)
         // As its window's content view it is an element of its own, or AX would skip to its children.
         setAccessibilityElement(true)
         setAccessibilityIdentifier("flash.actions")
@@ -170,17 +176,19 @@ public final class ActionListView: NSView {
         field.setAccessibilityIdentifier("flash.actions.query")
         field.delegate = self
         addSubview(field)
-        header.font = FlashFont.actionHeader
-        header.textColor = FlashColor.textPrimary
+        header.font = FlashFont.sectionHeader
+        header.textColor = FlashColor.textSecondary
         header.lineBreakMode = .byTruncatingTail
         header.setAccessibilityIdentifier("flash.actions.header")
         addSubview(header)
-        kindBadge.font = FlashFont.badge
-        kindBadge.textColor = FlashColor.textSecondary
+        kindBadge.font = FlashFont.sectionHeader
+        kindBadge.textColor = FlashColor.textTertiary
         kindBadge.alignment = .right
         kindBadge.setAccessibilityElement(false)
         addSubview(kindBadge)
         headerDivider.wantsLayer = true
+        // The action list title sits on the popover's glass with no rule under it.
+        headerDivider.isHidden = true
         addSubview(headerDivider)
         divider.wantsLayer = true
         addSubview(divider)
@@ -192,6 +200,7 @@ public final class ActionListView: NSView {
         table.setAccessibilityIdentifier("flash.actions.table")
         table.rowHeight = Self.rowHeight
         table.intercellSpacing = .zero
+        table.selectionHighlightStyle = .none
         table.backgroundColor = .clear
         table.style = .plain
         table.refusesFirstResponder = true
@@ -344,7 +353,9 @@ public final class ActionListView: NSView {
     }
 
     private func resolveColors() {
-        layer?.backgroundColor = FlashColor.cgColor(FlashColor.bgElevated, for: self)
+        // The glass and its fill are the surface; the layer only clips and draws the rim.
+        layer?.backgroundColor = FlashColor.clearCGColor
+        backdrop.applyColors()
         layer?.borderColor = FlashColor.cgColor(FlashColor.strokeOverlay, for: self)
         let divColor = FlashColor.cgColor(FlashColor.strokeDivider, for: self)
         headerDivider.layer?.backgroundColor = divColor
@@ -357,6 +368,7 @@ public final class ActionListView: NSView {
     public override func layout() {
         super.layout()
         let line = PanelMetrics.dividerWidth
+        backdrop.frame = bounds
         let fieldTop = bounds.height - Self.fieldHeight
         filterStrip.frame = NSRect(x: 0, y: fieldTop, width: bounds.width, height: Self.fieldHeight)
         divider.frame = NSRect(x: 0, y: fieldTop - line, width: bounds.width, height: line)
@@ -372,11 +384,11 @@ public final class ActionListView: NSView {
             width: max(bounds.width - inset - fieldX, 0), height: fieldLine)
         let headerBox = Self.headerHeight + Self.padding
         let badgeWidth = kindBadge.stringValue.isEmpty ? 0 : RowLayout.textWidth(kindBadge)
-        let badgeLine = FlashFont.lineHeight(FlashFont.badge)
+        let badgeLine = FlashFont.lineHeight(FlashFont.sectionHeader)
         kindBadge.frame = NSRect(
             x: bounds.width - inset - badgeWidth, y: RowLayout.centred(badgeLine, in: headerBox),
             width: badgeWidth, height: badgeLine)
-        let headerLine = FlashFont.lineHeight(FlashFont.actionHeader)
+        let headerLine = FlashFont.lineHeight(FlashFont.sectionHeader)
         let headerEnd = badgeWidth == 0 ? bounds.width - inset : kindBadge.frame.minX - CGFloat(FlashTokens.Space.s)
         header.frame = NSRect(
             x: inset, y: RowLayout.centred(headerLine, in: headerBox),

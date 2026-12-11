@@ -162,15 +162,28 @@ public final class StoreMarketplaceModel {
             break
         }
         switch itemID {
-        case "store:flash/color-palette": return "paintpalette"
-        case "store:flash/google-translate": return "character.book.closed"
-        case "store:flash/notion": return "doc.text"
+        case "store:flash/color-palette": return "paintpalette.fill"
+        case "store:flash/google-translate": return "character.book.closed.fill"
+        case "store:flash/notion": return "doc.text.fill"
         case "store:flash/pdf-tools": return "doc.richtext.fill"
         case "store:flash/speed-test": return "speedometer"
         case "store:flash/symbols": return "command"
-        case "store:flash/web-search": return "globe.americas"
-        default: return "puzzlepiece.extension"
+        case "store:flash/web-search": return "globe.americas.fill"
+        default:
+            break
         }
+        let lowered = "\(iconKey) \(itemID)".lowercased()
+        if lowered.contains("homebrew") || lowered.contains("brew") { return "shippingbox.fill" }
+        if lowered.contains("linear") { return "square.stack.3d.up.fill" }
+        if lowered.contains("github") { return "chevron.left.forwardslash.chevron.right" }
+        if lowered.contains("spotify") { return "music.note" }
+        if lowered.contains("docker") { return "cube.box.fill" }
+        if lowered.contains("calendar") { return "calendar" }
+        if lowered.contains("project") { return "folder.badge.gearshape" }
+        if lowered.contains("obsidian") { return "doc.richtext.fill" }
+        if lowered.contains("onepassword") || lowered.contains("bitwarden") { return "key.fill" }
+        if lowered.contains("browser") { return "globe" }
+        return "puzzlepiece.extension.fill"
     }
 
     /// Loads a cached plugin icon file when `iconKey` references a local PNG/SVG file on disk.

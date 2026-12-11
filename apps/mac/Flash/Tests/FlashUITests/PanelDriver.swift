@@ -137,15 +137,16 @@ func closeSettings(_ flash: LaunchedFlash) throws {
     }
 }
 
-/// Navigates the 5-tab Stitch Settings window (`General | Extensions | Shortcuts | Account | Advanced`)
-/// to `page` and waits for its page root to appear.
+/// Navigates the Settings sidebar (account row, General, Shortcuts, Advanced, Import & Export, then
+/// every extension) to `page` and waits for its page root to appear.
 func showSettingsPage(_ page: String, in window: AXUIElement) throws {
     let topTab: (tab: String, pageID: String)? =
         switch page {
         case "general": ("general", "general")
         case "commands": ("shortcuts", "commands")
         case "account": ("account", "account")
-        case "advanced", "import-export": ("advanced", "advanced")
+        case "advanced": ("advanced", "advanced")
+        case "import-export": ("import-export", "import-export")
         default: nil
         }
 

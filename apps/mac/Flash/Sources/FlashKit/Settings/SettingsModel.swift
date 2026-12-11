@@ -182,6 +182,8 @@ public final class SettingsModel {
     public var announcer: Announcer?
     public static let minRemPx = 1
     public static let maxRemPx = 1000
+    public static let minPasswordLength = 8
+    public static let maxPasswordLength = 128
     public static let clearCalcHistoryQuestion = "Delete all calculator history? This cannot be undone."
 
     public var isLearning = true
@@ -733,7 +735,7 @@ public final class SettingsModel {
     }
 
     public func setPasswordLength(_ length: Int) {
-        let clamped = min(max(length, 8), 128)
+        let clamped = min(max(length, Self.minPasswordLength), Self.maxPasswordLength)
         write(.passwordLength) { () throws(FlashError) in
             try core.setSetting("devtools.password_length", "\(clamped)")
         }

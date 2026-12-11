@@ -146,6 +146,40 @@ func realCoreLists(_ name: String) async throws -> [(String, [RowAction])] {
         }
     }
 
+    /// The rows the real core puts in the empty window and in root results draw their own symbol,
+    /// never the generic ⌘: a key the app has no entry for shows up here by name.
+    @Test func everyRootCommandRowHasItsOwnSymbol() async throws {
+        let rows = try CoreRows("root-command-symbols")
+        var seen: Set<String> = []
+        func check(_ block: any RowBlock, _ context: String) {
+            for index in 0..<block.count {
+                guard let row = block.row(at: index), row.kind == ResultRow.commandKind else { continue }
+                seen.insert(row.iconKey)
+                #expect(
+                    CommandSymbols.ownSymbol(forIconKey: row.iconKey) != nil,
+                    "\(context): \(row.title) sends \(row.iconKey), which has no symbol")
+            }
+        }
+        rows.session.clear()
+        rows.session.homeRequest = {
+            HomeRequest(showsWhatsNew: true, fillRows: UInt32(PanelMetrics.maxVisibleRows), includeRecent: true)
+        }
+        rows.session.refreshHome()
+        check(try #require(rows.session.block), "home")
+        for query in ["search snippets", "search quicklinks", "store", "what's new", "clipboard", "paste", "qr"] {
+            rows.session.textChanged(query)
+            let found = await eventually {
+                guard let block = rows.session.block else { return false }
+                return block.queryNo == rows.session.latestQueryNo && block.count > 0
+            }
+            #expect(found, "no rows for \(query)")
+            check(try #require(rows.session.block), query)
+        }
+        for key in ["flash.whats_new", "flash.settings", "clipboard.history"] {
+            #expect(seen.contains(key), "\(key) is not a key the core sends; seen: \(seen.sorted())")
+        }
+    }
+
     @Test func commandListMatchesTheCore() async throws {
         let scratch = Scratch("command-list-core")
         let box = SessionBox()
@@ -155,7 +189,7 @@ func realCoreLists(_ name: String) async throws -> [(String, [RowAction])] {
         // Every listed command has a symbol of its own that this macOS can draw.
         for entry in list {
             let symbol = CommandSymbols.symbol(forIconKey: entry.iconKey)
-            #expect(symbol != CommandSymbols.fallbackSymbol, "\(entry.iconKey) has no symbol")
+            #expect(CommandSymbols.ownSymbol(forIconKey: entry.iconKey) != nil, "\(entry.iconKey) has no symbol")
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)")
         }
         let allScratch = Scratch("command-list-core-all")
@@ -194,7 +228,9 @@ func realCoreLists(_ name: String) async throws -> [(String, [RowAction])] {
                 revealPath: "/Applications/Obsidian.app"),
         ])
         let allList = try allCore.commandList()
-        #expect(Set(CommandSymbols.byIconKey.keys) == Set(allList.map(\.iconKey)), "no symbol for a gone command")
+        let coreKeys = Set(allList.map(\.iconKey))
+        let mapped = Set(CommandSymbols.byIconKey.keys)
+        #expect(mapped == coreKeys, "no symbol for a gone command: \(mapped.symmetricDifference(coreKeys).sorted())")
         for (key, symbol) in CommandSymbols.byRowIconKey {
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(key) -> \(symbol)")
         }

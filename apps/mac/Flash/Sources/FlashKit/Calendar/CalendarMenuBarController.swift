@@ -191,6 +191,8 @@ public final class CalendarMenuBarController: NSObject {
         guard let button = host.anchorButton(key: Self.statusItemKey) else { return }
         let pop = popover ?? makePopover()
         popover = pop
+        // The popover is reused, so it takes the theme current at each show.
+        pop.appearance = FlashThemeStore.shared.preferredNSAppearance
         updatePopoverContent(nowSeconds: Int64(now().timeIntervalSince1970))
         pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
@@ -200,7 +202,7 @@ public final class CalendarMenuBarController: NSObject {
         let pop = NSPopover()
         pop.behavior = .transient
         pop.animates = true
-        pop.appearance = NSAppearance(named: .darkAqua)
+        pop.appearance = FlashThemeStore.shared.preferredNSAppearance
         return pop
     }
 

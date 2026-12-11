@@ -18,25 +18,25 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
 
 @MainActor
 @Suite struct DesignTokenTests {
-    @Test func spaceBlackMatteTokensAreNeutralDarkWithChampagneAccents() {
-        #expect(FlashThemeMode.default.displayName == "Space Black")
-        #expect(FlashTokens.Color.Bg.window.dark == 0x0B0B0B)
-        #expect(FlashTokens.Color.Bg.sidebar.dark == 0x0A0A0A)
-        #expect(FlashTokens.Color.Bg.card.dark == 0x0F0F0F)
-        #expect(FlashTokens.Color.Bg.elevated.dark == 0x0C0C0C)
-        #expect(FlashTokens.Color.Fill.hover.dark == 0x121212)
-        #expect(FlashTokens.Color.Fill.selected.dark == 0x1D1D1D)
-        #expect(FlashTokens.Color.Fill.control.dark == 0x171717)
-        #expect(FlashTokens.Color.Fill.keycap.dark == 0x2D2D2D)
-        #expect(FlashTokens.Color.Accent.fill.dark == 0xD6CFC2)
-        #expect(FlashTokens.Color.Accent.onFill.dark == 0x060606)
-        #expect(FlashTokens.Color.Accent.text.dark == 0xE5DEC9)
-        #expect(FlashTokens.Color.Chrome.sheen.dark == 0xEBE1CD)
-        #expect(FlashTokens.Color.Chrome.beamAccent.dark == 0xE2D9C8)
-        #expect(FlashTokens.Color.Chrome.beamGlint.dark == 0xF5EFE4)
-        #expect(FlashTokens.Launcher.tintOpacity == 0.94)
+    @Test func flashDarkTokensAreNeutralObsidianWithCoralAccents() {
+        #expect(FlashThemeMode.default.displayName == "Flash Dark")
+        #expect(FlashTokens.Color.Bg.window.dark == 0x141414)
+        #expect(FlashTokens.Color.Bg.sidebar.dark == 0x101010)
+        #expect(FlashTokens.Color.Bg.card.dark == 0x1E1E1E)
+        #expect(FlashTokens.Color.Bg.elevated.dark == 0x1C1C1C)
+        #expect(FlashTokens.Color.Fill.hover.dark == 0x222222)
+        #expect(FlashTokens.Color.Fill.selected.dark == 0x2B2B2B)
+        #expect(FlashTokens.Color.Fill.control.dark == 0x262626)
+        #expect(FlashTokens.Color.Fill.keycap.dark == 0x3B3B3B)
+        #expect(FlashTokens.Color.Accent.fill.dark == 0xFF6363)
+        #expect(FlashTokens.Color.Accent.onFill.dark == 0x0D0D10)
+        #expect(FlashTokens.Color.Accent.text.dark == 0xFFA8A8)
+        #expect(FlashTokens.Color.Chrome.sheen.dark == 0xFFFFFF)
+        #expect(FlashTokens.Color.Chrome.beamAccent.dark == 0xFFFFFF)
+        #expect(FlashTokens.Color.Chrome.beamGlint.dark == 0xFFFFFF)
+        #expect(FlashTokens.Launcher.tintOpacity == 0.42)
 
-        // Core matte surfaces must stay strictly neutral (R == G == B) with zero blue cast.
+        // Flash Dark surfaces are strictly neutral: no warm or cool cast.
         let neutralSurfaces: [UInt32] = [
             FlashTokens.Color.Bg.window.dark,
             FlashTokens.Color.Bg.sidebar.dark,
@@ -56,6 +56,60 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
             let b = rgb & 0xFF
             #expect(r == g && g == b)
         }
+    }
+
+    /// The brief's anchors for each curated theme, read from `color.themePalette.*`.
+    @Test func curatedThemePalettesKeepTheirAnchors() {
+        typealias P = FlashTokens.Color.ThemePalette
+        #expect(P.FlashClassic.bgWindow.dark == 0x0F0F12)
+        #expect(P.FlashClassic.bgCard.dark == 0x16161B)
+        #expect(P.FlashClassic.accentFill.dark == 0xE8D5B5)
+        #expect(P.FlashClassic.accentText.dark == 0x6E9EFF)
+        #expect(P.Midnight.bgWindow.dark == 0x0E111C)
+        #expect(P.Midnight.bgCard.dark == 0x171C2E)
+        #expect(P.Sunset.bgWindow.dark == 0x181210)
+        #expect(P.Sunset.bgCard.dark == 0x241B17)
+        #expect(P.FlashLight.bgWindow.light == 0xF5F5F7)
+        #expect(P.FlashLight.bgCard.light == 0xFFFFFF)
+        // A curated theme has one polarity, so both halves of every token agree.
+        for mode in FlashThemeMode.allCases {
+            for role in FlashColorRole.allCases {
+                guard let token = mode.palette?.token(for: role) else { continue }
+                #expect(token.light == token.dark)
+            }
+        }
+        #expect(FlashThemeMode.default.palette == nil)
+        #expect(FlashThemeMode.darkThemes + FlashThemeMode.lightThemes == FlashThemeMode.allCases)
+    }
+
+    /// A theme recolours base role tokens through their light/dark pair; this pins which other
+    /// tokens share a pair today (accent glows follow the accent) and that the rest stay put, so a
+    /// token edit cannot silently theme something unrelated.
+    @Test func themeRemapTouchesOnlyRolesAndTheirIntendedAliases() throws {
+        defer { FlashThemeStore.shared.resetToDefaults() }
+        let rolePairs = Set(FlashColorRole.allCases.map { FlashThemeStore.defaultSurfaceToken(for: $0).pairKey })
+        let followers: [FlashThemedColor] = [
+            FlashTokens.Color.AccentPalette.Ember.fill, FlashTokens.Color.AccentPalette.Ember.text,
+            FlashTokens.Color.Chrome.cardGlow, FlashTokens.Color.Chrome.heroGlow,
+            FlashTokens.Color.OnboardingAura.step1Primary, FlashTokens.Color.Calendar.miniMonthAnchorRing,
+            FlashTokens.Color.Chrome.beamGlint,
+        ]
+        for token in followers { #expect(rolePairs.contains(token.pairKey)) }
+        let independent: [FlashThemedColor] = [
+            FlashTokens.Color.Chrome.highlight, FlashTokens.Color.Chrome.shadow, FlashTokens.Color.Chrome.sheen,
+            FlashTokens.Color.Qr.module, FlashTokens.Color.Qr.background, FlashTokens.Color.Hud.bg,
+            FlashTokens.Color.Toast.bg, FlashTokens.Color.Badge.neutralBg,
+        ]
+        for token in independent {
+            #expect(!rolePairs.contains(token.pairKey))
+        }
+        FlashThemeStore.shared.apply(theme: "flash_classic")
+        for token in independent {
+            #expect(try rgb(token.nsColor, .darkAqua) == token.dark)
+        }
+        #expect(
+            try rgb(FlashTokens.Color.Chrome.cardGlow.nsColor, .darkAqua)
+                == FlashTokens.Color.ThemePalette.FlashClassic.accentFill.dark)
     }
 
     @Test func themedColoursResolvePerAppearanceAndIncreaseContrastKeepsItsBase() throws {
@@ -79,7 +133,7 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
     }
 
     @Test func fontPointSizesMatchTheTokens() {
-        #expect(FlashFont.title.pointSize == CGFloat(FlashTokens.Font.Size.body))
+        #expect(FlashFont.title.pointSize == CGFloat(FlashTypeScale.rowSize))
         #expect(FlashFont.search.pointSize == CGFloat(FlashTokens.Font.Size.search))
     }
 
@@ -101,14 +155,15 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
         let cell = ResultCellView(frame: row.bounds)
         cell.show(ResultRow(title: "Safari", kind: ResultRow.appKind), image: nil, folderText: "/Applications")
         row.addSubview(cell)
-        #expect(cell.kind.textColor === FlashColor.textSecondary)
+        #expect(cell.kind.textColor === LauncherGlass.muted)
+        #expect(cell.folder.textColor === LauncherGlass.subtitle)
         row.isSelected = true
-        #expect(cell.kind.textColor === FlashColor.textOnSelectionSecondary)
-        #expect(cell.folder.textColor === FlashColor.textOnSelectionSecondary)
+        #expect(cell.kind.textColor === LauncherGlass.mutedSelected)
+        #expect(cell.folder.textColor === LauncherGlass.mutedSelected)
         let title = cell.title.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil)
         #expect((title as? NSColor) === FlashColor.textOnSelection)
         row.isSelected = false
-        #expect(cell.kind.textColor === FlashColor.textSecondary)
+        #expect(cell.kind.textColor === LauncherGlass.muted)
     }
 
     @Test func keycapsKeepTheirMinimumWidthAndGrowWithTheGlyph() {

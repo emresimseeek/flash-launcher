@@ -617,9 +617,9 @@ when nothing changed), so a changed folder stops until it is installed again.
   (`FlashHostServices`) only on the cloud worker, never on search, keystroke, or UI threads;
   `origin`, `session`, `schedule`, and `api` handle OAuth device-code sign-in, token refresh,
   account profile reads, and 2FA/recovery notices.
-- **Encrypted sync (`core/flash-core/src/sync_engine`).** Client-side encrypted-at-rest account
-  sync runs on the `flash.cloud` worker thread (`cycle`, `apply`, `api`, `ids`, `values`, `notes`,
-  `list_block`, `worker_glue`). Local edits coalesce into batched pushes (splitting on HTTP 413)
+- **Account sync (`core/flash-core/src/sync_engine`).** Encrypted at rest on Flash's servers, not
+  end-to-end. Runs on the `flash.cloud` worker thread (`cycle`, `apply`, `api`, `ids`, `values`,
+  `notes`, `list_block`, `worker_glue`). Local edits coalesce into batched pushes (splitting on HTTP 413)
   and pull via cursor pagination (falling back to full resync on HTTP 409), with conflict fetch
   and resolution. Covers settings, snippets, quicklinks, plugins, and notes/tasks without logging
   item keys, record content, or conflict previews.

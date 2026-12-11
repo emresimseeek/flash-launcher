@@ -7,6 +7,11 @@ struct EmojiGridView: View {
     @Bindable var model: EmojiGridModel
 
     var body: some View {
+        rootContent.flashThemed()
+    }
+
+    /// The view itself; `body` adds the active theme (`FlashThemedRoot`).
+    @ViewBuilder private var rootContent: some View {
         VStack(spacing: 0) {
             categoryPillBar
             dividerLine

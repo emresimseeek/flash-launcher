@@ -327,7 +327,7 @@ private func deliverRoot(
         table.layoutSubtreeIfNeeded()
         let header = table.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SectionHeaderCellView
         #expect(header?.label.rawTitle == "Files")
-        #expect(header?.textField?.stringValue == "FILES")
+        #expect(header?.textField?.stringValue == "Files")
         #expect(!f.controller.tableNeedsReload)
     }
 
@@ -602,7 +602,7 @@ private func deliverRoot(
             #expect(f.controller.content.header.isHidden, "no fixed label over \(header) rows")
             let line = f.controller.tableView(f.controller.content.table, viewFor: nil, row: 0)
             #expect((line as? SectionHeaderCellView)?.label.rawTitle == header)
-            #expect((line as? SectionHeaderCellView)?.label.stringValue == header.localizedUppercase)
+            #expect((line as? SectionHeaderCellView)?.label.stringValue == header, "Title Case section header")
             esc(f)
             esc(f)
         }

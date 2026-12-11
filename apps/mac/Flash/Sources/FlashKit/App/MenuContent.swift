@@ -2,420 +2,115 @@ import AppKit
 import FlashCore
 import SwiftUI
 
-/// The Stitch 320 pt smoked-obsidian Menu Bar Extra popover.
+/// The menu bar item's native pull-down menu (`MenuBarExtra` with the `.menu` style), so AppKit
+/// draws every row, check mark, submenu and key equivalent the way system menus look.
 public struct MenuContent: View {
     let model: AppModel
     let actions: MenuActions
-    @Environment(\.dismiss) private var dismiss
-    @State private var copiedClip = false
-    @State private var hoveredRow: String?
-    @State private var hoveredPause = false
-    @State private var hoveredPrefs = false
-    @State private var hoveredQuit = false
 
     public init(model: AppModel, actions: MenuActions) {
         self.model = model
         self.actions = actions
     }
 
-    private var isDark: Bool { true }
-
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.cornerRadius, style: .continuous)
-        ZStack {
-            shape.fill(FlashStyle.onboardingWindowFill(dark: isDark))
-
-            VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.sectionSpacing) {
-                if model.releaseChannel.isNightly {
-                    nightlyHeaderBanner
-                }
-
-                if let ready = model.updateState.readyUpdate {
-                    updateReadyCard(ready)
-                }
-
-                if let timer = model.activeTimer {
-                    activeTimerCard(timer)
-                }
-
-                quickCommandsSection
-
-                if hasAlertsOrDeveloperSection {
-                    alertsAndDeveloperSection
-                }
-
-                if let clip = model.latestClipboardText, !clip.isEmpty {
-                    latestClipboardCard(clip)
-                }
-
-                footerBar
-            }
-            .padding(MenuBarPopoverMetrics.outerPadding)
-
-            shape
-                .strokeBorder(FlashStyle.onboardingWindowBorder(dark: isDark), lineWidth: PageMetrics.dividerWidth)
-                .allowsHitTesting(false)
-
-            OnboardingBeamBorder(
-                cornerRadius: MenuBarPopoverMetrics.cornerRadius,
-                duration: OnboardingMetrics.windowBeamDuration,
-                isDark: isDark,
-                intense: false
-            )
-            .allowsHitTesting(false)
-        }
-        .frame(width: MenuBarPopoverMetrics.width)
-        .clipShape(shape)
-        .foregroundStyle(FlashStyle.textPrimary)
-        .preferredColorScheme(.dark)
-        .onAppear {
-            actions.refreshMicMute()
-        }
-    }
-
-    // MARK: Nightly Banner & Update Ready Card
-
-    private var nightlyHeaderBanner: some View {
-        let pillShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.rowRadius, style: .continuous)
-        return HStack(spacing: MenuBarPopoverMetrics.dotGap) {
-            Circle()
-                .fill(FlashStyle.onboardingWaitingColor(dark: isDark))
-                .frame(width: MenuBarPopoverMetrics.dotSize, height: MenuBarPopoverMetrics.dotSize)
-            Text("Flash Nightly")
-                .font(FlashTextStyle.onboardingBadge)
-                .foregroundStyle(FlashStyle.onboardingWaitingColor(dark: isDark))
-            if let commit = model.buildCommit {
-                Text(commit)
-                    .font(FlashTextStyle.onboardingBadgeMono)
-                    .foregroundStyle(FlashStyle.textTertiary)
-            }
-            Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
-            Text("Pre-release")
-                .font(FlashTextStyle.onboardingBadge)
-                .foregroundStyle(FlashStyle.textTertiary)
-        }
-        .padding(.horizontal, MenuBarPopoverMetrics.cardPadX)
-        .padding(.vertical, MenuBarPopoverMetrics.pillPadY)
-        .background(pillShape.fill(FlashStyle.onboardingWaitingFill(dark: isDark)))
-        .overlay(
-            pillShape.strokeBorder(
-                FlashStyle.onboardingWaitingBorder(dark: isDark),
-                lineWidth: PageMetrics.dividerWidth)
-        )
-    }
-
-    private func updateReadyCard(_ update: ReadyUpdate) -> some View {
-        let cardShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.cardRadius, style: .continuous)
-        let pillShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.rowRadius, style: .continuous)
-        return HStack(spacing: MenuBarPopoverMetrics.sectionSpacing) {
-            HStack(spacing: MenuBarPopoverMetrics.dotGap) {
-                Circle()
-                    .fill(FlashStyle.onboardingGrantedColor(dark: isDark))
-                    .frame(width: MenuBarPopoverMetrics.dotSize, height: MenuBarPopoverMetrics.dotSize)
-                VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.textStackGap) {
-                    Text("Update ready")
-                        .font(FlashTextStyle.onboardingCaptionMedium)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .lineLimit(1)
-                    Text(update.shortLabel)
-                        .font(FlashTextStyle.onboardingBadgeMono)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
-            if !update.releaseNotes.isEmpty {
-                Button {
-                    dismiss()
-                    actions.openUpdateNotes()
-                } label: {
-                    Text("Notes")
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                }
-                .buttonStyle(StitchPlainButtonStyle())
+        // macOS menus show a `Label` as its title alone unless this style asks for the icon too.
+        Group {
+            launchSection
+            Divider()
+            scopesSection
+            Divider()
+            communitySection
+            Divider()
+            appSection
+            Divider()
+            Button {
+                actions.openLogFolder()
+            } label: {
+                Label("Reveal Logs", systemImage: "folder")
             }
             Button {
-                dismiss()
-                actions.installUpdate()
+                actions.quit()
             } label: {
-                Text("Install & Restart")
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.onboardingGrantedColor(dark: isDark))
-                    .padding(.horizontal, MenuBarPopoverMetrics.pillPadX)
-                    .padding(.vertical, MenuBarPopoverMetrics.pillPadY)
-                    .background(pillShape.fill(FlashStyle.onboardingGrantedIconFill(dark: isDark)))
-                    .overlay(
-                        pillShape.strokeBorder(
-                            FlashStyle.onboardingGrantedBorder(dark: isDark),
-                            lineWidth: PageMetrics.dividerWidth)
-                    )
+                Label("Quit Flash", systemImage: "power")
             }
-            .buttonStyle(StitchPlainButtonStyle())
+            .keyboardShortcut("q", modifiers: .command)
         }
-        .padding(.horizontal, MenuBarPopoverMetrics.cardPadX)
-        .padding(.vertical, MenuBarPopoverMetrics.cardPadY)
-        .background(cardShape.fill(FlashStyle.menuBarCardFill(dark: isDark)))
-        .overlay(
-            cardShape.strokeBorder(
-                FlashStyle.onboardingGrantedBorder(dark: isDark),
-                lineWidth: PageMetrics.dividerWidth)
-        )
+        .labelStyle(.titleAndIcon)
     }
 
-    // MARK: Active Timer Mini-Card
+    // MARK: Launch, status and alerts
 
-    private func activeTimerCard(_ timer: MenuTimerSnapshot) -> some View {
-        let cardShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.cardRadius, style: .continuous)
-        let pillShape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.rowRadius, style: .continuous)
-        return HStack(spacing: MenuBarPopoverMetrics.sectionSpacing) {
-            HStack(spacing: MenuBarPopoverMetrics.dotGap) {
-                Circle()
-                    .fill(timer.isRunning ? FlashStyle.stitchGrantedInk(dark: isDark) : FlashStyle.textTertiary)
-                    .frame(width: MenuBarPopoverMetrics.dotSize, height: MenuBarPopoverMetrics.dotSize)
-                VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.textStackGap) {
-                    Text(timer.title)
-                        .font(FlashTextStyle.onboardingCaptionMedium)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .lineLimit(1)
-                    Text(timer.remainingText)
-                        .font(FlashTextStyle.onboardingBadgeMono)
-                        .monospacedDigit()
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .lineLimit(1)
+    @ViewBuilder
+    private var launchSection: some View {
+        // The launcher hotkey is global and user-chosen, so it goes in the title rather than a key
+        // equivalent, which would claim a second, menu-local binding.
+        Button {
+            actions.open()
+        } label: {
+            Label(model.hotkeyDisplay.map { "Open Flash (\($0))" } ?? "Open Flash", systemImage: "bolt.fill")
+        }
+        if model.releaseChannel.isNightly {
+            Text(nightlyLine)
+        }
+        if let ready = model.updateState.readyUpdate {
+            Button {
+                actions.installUpdate()
+            } label: {
+                Label("Install Update & Restart (\(ready.shortLabel))", systemImage: "arrow.down.circle.fill")
+            }
+            if !ready.releaseNotes.isEmpty {
+                Button {
+                    actions.openUpdateNotes()
+                } label: {
+                    Label("View Update Notes", systemImage: "doc.text")
                 }
             }
-            Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
+        }
+        if let timer = model.activeTimer {
+            Text("\(timer.title) \u{00B7} \(timer.remainingText)")
             Button {
                 actions.toggleActiveTimer(timer.id)
             } label: {
-                Text(timer.primaryVerb)
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .padding(.horizontal, MenuBarPopoverMetrics.pillPadX)
-                    .padding(.vertical, MenuBarPopoverMetrics.pillPadY)
-                    .background(
-                        pillShape.fill(FlashStyle.menuBarActionPillFill(dark: isDark, hovered: hoveredPause))
-                    )
-                    .overlay(
-                        pillShape.strokeBorder(
-                            FlashStyle.onboardingCardBorder(dark: isDark, selected: true),
-                            lineWidth: PageMetrics.dividerWidth
-                        )
-                    )
+                Label("\(timer.primaryVerb) Timer", systemImage: timer.isRunning ? "pause.fill" : "play.fill")
             }
-            .buttonStyle(StitchPlainButtonStyle())
-            .onHover { hoveredPause = $0 }
         }
-        .padding(.horizontal, MenuBarPopoverMetrics.cardPadX)
-        .padding(.vertical, MenuBarPopoverMetrics.cardPadY)
-        .background(cardShape.fill(FlashStyle.menuBarCardFill(dark: isDark)))
-        .overlay(
-            cardShape.strokeBorder(
-                FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
-                lineWidth: PageMetrics.dividerWidth
-            )
-        )
-    }
-
-    // MARK: Quick Commands
-
-    private var quickCommandsSection: some View {
-        VStack(spacing: MenuBarPopoverMetrics.rowSpacing) {
-            quickCommandRow(
-                id: "open",
-                title: "Open Flash",
-                shortcut: model.hotkeyDisplay ?? "⌥ Space",
-                isPrimary: true
-            ) {
-                dismiss()
-                actions.open()
-            }
-            quickCommandRow(
-                id: "clipboard",
-                title: "Clipboard History",
-                shortcut: model.menuShortcuts.clipboard,
-                isPrimary: false
-            ) {
-                dismiss()
-                actions.openScope("clipboard")
-            }
-            quickCommandRow(
-                id: "files",
-                title: "Search Files",
-                shortcut: model.menuShortcuts.files,
-                isPrimary: false
-            ) {
-                dismiss()
-                actions.openScope("files")
-            }
-            quickCommandRow(
-                id: "quicklinks",
-                title: "Quicklinks",
-                shortcut: model.menuShortcuts.quicklinks,
-                isPrimary: false
-            ) {
-                dismiss()
-                actions.openScope("quicklinks")
-            }
+        ForEach(Array(alertItems.enumerated()), id: \.offset) { _, item in
+            alertRow(item)
         }
     }
 
-    private func quickCommandRow(
-        id: String,
-        title: String,
-        shortcut: String?,
-        isPrimary: Bool,
-        action: @escaping @MainActor () -> Void
-    ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.rowRadius, style: .continuous)
-        let isHovered = hoveredRow == id
-        let fill: Color =
-            if isPrimary {
-                FlashStyle.menuBarPrimaryRowFill(dark: isDark)
-            } else if isHovered {
-                FlashStyle.menuBarHoverFill(dark: isDark)
-            } else {
-                .clear
-            }
-        return Button(action: action) {
-            HStack {
-                Text(title)
-                    .font(isPrimary ? FlashTextStyle.onboardingCaptionMedium : FlashTextStyle.onboardingCaption)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
-                if let shortcut, !shortcut.isEmpty {
-                    Text(shortcut)
-                        .font(FlashTextStyle.onboardingBadgeMono)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                }
-            }
-            .padding(.horizontal, MenuBarPopoverMetrics.rowPadX)
-            .padding(.vertical, MenuBarPopoverMetrics.rowPadY)
-            .contentShape(shape)
-            .background(shape.fill(fill))
-            .overlay(
-                shape.strokeBorder(
-                    isPrimary ? FlashStyle.onboardingCardBorder(dark: isDark, selected: false) : .clear,
-                    lineWidth: PageMetrics.dividerWidth
-                )
-            )
-        }
-        .buttonStyle(StitchPlainButtonStyle())
-        .onHover { hovering in
-            hoveredRow = hovering ? id : (hoveredRow == id ? nil : hoveredRow)
-        }
+    private var nightlyLine: String {
+        let commit = model.buildCommit.map { " (\($0))" } ?? ""
+        return "Flash Nightly\(commit) \u{00B7} Pre-release"
     }
 
-    // MARK: Alerts & Developer Items (shown only when present)
-
-    private var secondaryMenuItems: [MenuItem] {
+    /// The model's attention lines; plugin management lives under Tools instead.
+    private var alertItems: [MenuItem] {
         model.menuItems.filter { item in
             switch item {
-            case .open, .expandSnippets, .welcome, .settings, .openLogFolder, .quit:
-                return false
-            case .permission, .filesAccess, .automation, .accountAttention, .localPlugins, .status, .note:
+            case .permission, .filesAccess, .automation, .accountAttention, .status, .note:
                 return true
+            case .open, .expandSnippets, .welcome, .settings, .localPlugins, .openLogFolder, .quit:
+                return false
             }
         }
-    }
-
-    private var hasAlertsOrDeveloperSection: Bool {
-        !secondaryMenuItems.isEmpty
-    }
-
-    private var alertsAndDeveloperSection: some View {
-        let shape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.cardRadius, style: .continuous)
-        return VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.rowSpacing) {
-            ForEach(Array(secondaryMenuItems.enumerated()), id: \.offset) { _, item in
-                secondaryRow(item)
-            }
-        }
-        .padding(.horizontal, MenuBarPopoverMetrics.rowPadX)
-        .padding(.vertical, MenuBarPopoverMetrics.rowPadY)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(FlashStyle.menuBarCardFill(dark: isDark)))
-        .overlay(
-            shape.strokeBorder(
-                FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
-                lineWidth: PageMetrics.dividerWidth
-            )
-        )
     }
 
     @ViewBuilder
-    private func secondaryRow(_ item: MenuItem) -> some View {
+    private func alertRow(_ item: MenuItem) -> some View {
         switch item {
-        case .permission(let text):
-            alertButton(text) {
-                dismiss()
-                actions.permission()
-            }
-        case .filesAccess(let text):
-            alertButton(text) {
-                dismiss()
-                actions.filesSettings()
-            }
-        case .automation(let text):
-            alertButton(text) {
-                dismiss()
-                actions.appActionsSettings()
-            }
+        // Short titles keep the menu narrow; the pane each one opens explains the problem.
+        case .permission:
+            alertButton("Grant Snippet Permissions\u{2026}", action: actions.permission)
+        case .filesAccess:
+            alertButton("Allow Full Disk Access\u{2026}", action: actions.filesSettings)
+        case .automation:
+            alertButton("Allow Automation\u{2026}", action: actions.appActionsSettings)
         case .accountAttention:
-            alertButton(item.title) {
-                dismiss()
-                actions.accountSettings()
-            }
-        case .localPlugins(let plugins):
-            Menu(item.title) {
-                Button("Install Folder…") {
-                    dismiss()
-                    actions.installPlugin()
-                }
-                Button("Install from Git…") {
-                    dismiss()
-                    actions.installGitPlugin()
-                }
-                Button("Install flash CLI…") {
-                    dismiss()
-                    actions.installCli()
-                }
-                if !plugins.isEmpty {
-                    Divider()
-                    ForEach(Array(plugins.enumerated()), id: \.offset) { _, plugin in
-                        let label =
-                            plugin.name.isEmpty ? (plugin.id.isEmpty ? plugin.folder : plugin.id) : plugin.name
-                        if !plugin.id.isEmpty {
-                            Toggle(
-                                label,
-                                isOn: Binding(
-                                    get: { plugin.state != .off && plugin.state != .crashed },
-                                    set: { actions.setPluginEnabled(plugin.id, $0) }))
-                        } else {
-                            Text(label)
-                        }
-                    }
-                    let removable = Self.removablePlugins(plugins)
-                    if !removable.isEmpty {
-                        Divider()
-                        ForEach(removable, id: \.id) { plugin in
-                            let label = plugin.name.isEmpty ? plugin.id : plugin.name
-                            Button("Remove \(label)…") {
-                                dismiss()
-                                actions.removePlugin(plugin.id)
-                            }
-                        }
-                    }
-                }
-            }
-            .menuStyle(.borderlessButton)
-            .font(FlashTextStyle.onboardingBadge)
-            .foregroundStyle(FlashStyle.textPrimary)
+            alertButton(item.title, action: actions.accountSettings)
         case .status(let text), .note(let text):
             Text(text)
-                .font(FlashTextStyle.onboardingBadge)
-                .foregroundStyle(FlashStyle.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         default:
             EmptyView()
         }
@@ -423,122 +118,96 @@ public struct MenuContent: View {
 
     private func alertButton(_ text: String, action: @escaping @MainActor () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: MenuBarPopoverMetrics.shortcutGap) {
-                Text(text)
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: MenuBarPopoverMetrics.shortcutGap)
-                Image(systemName: "chevron.right")
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.textTertiary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Label(text, systemImage: "exclamationmark.triangle.fill")
         }
-        .buttonStyle(StitchPlainButtonStyle())
     }
 
-    // MARK: Latest Clipboard Preview
+    // MARK: Scopes and tools
 
-    private func latestClipboardCard(_ clip: String) -> some View {
-        let shape = RoundedRectangle(cornerRadius: MenuBarPopoverMetrics.cardRadius, style: .continuous)
-        let preview = Self.singleLinePreview(clip)
-        return HStack(spacing: MenuBarPopoverMetrics.sectionSpacing) {
-            VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.textStackGap) {
-                Text("Latest Clipboard")
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                Text(preview)
-                    .font(FlashTextStyle.onboardingCaptionMono)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
+    @ViewBuilder
+    private var scopesSection: some View {
+        scopeButton("Clipboard History", systemImage: "doc.on.clipboard", scope: "clipboard")
+        scopeButton("Search Files", systemImage: "magnifyingglass", scope: "files")
+        scopeButton("Quicklinks", systemImage: "link", scope: "quicklinks")
+        if let clip = model.latestClipboardText, !clip.isEmpty {
             Button {
                 actions.copyLatestClipboard(clip)
-                copiedClip = true
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(MenuBarPopoverMetrics.copiedResetMs))
-                    copiedClip = false
-                }
             } label: {
-                Text(copiedClip ? "Copied" : "Copy")
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(
-                        copiedClip
-                            ? FlashStyle.stitchGrantedInk(dark: isDark)
-                            : FlashStyle.textSecondary
-                    )
+                Label("Copy \u{201C}\(Self.singleLinePreview(clip))\u{201D}", systemImage: "doc.on.doc")
             }
-            .buttonStyle(StitchPlainButtonStyle())
         }
-        .padding(.horizontal, MenuBarPopoverMetrics.cardPadX)
-        .padding(.vertical, MenuBarPopoverMetrics.clipPadY)
-        .background(shape.fill(FlashStyle.menuBarClipFill(dark: isDark)))
-        .overlay(
-            shape.strokeBorder(
-                FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
-                lineWidth: PageMetrics.dividerWidth
-            )
-        )
+        // Top level because it is a core launcher switch, and the real-app UI suite presses it
+        // from the menu's first level through AX.
+        Toggle(isOn: Binding(get: { model.isExpandOn }, set: { actions.setExpand($0) })) {
+            Label("Expand Snippets", systemImage: "text.insert")
+        }
+        toolsMenu
     }
 
-    // MARK: Footer Controls
+    private func scopeButton(_ title: String, systemImage: String, scope: String) -> some View {
+        Button {
+            actions.openScope(scope)
+        } label: {
+            Label(title, systemImage: systemImage)
+        }
+    }
 
-    private var footerBar: some View {
-        VStack(spacing: MenuBarPopoverMetrics.footerPadTop) {
-            Rectangle()
-                .fill(FlashStyle.onboardingCardBorder(dark: isDark, selected: false))
-                .frame(height: PageMetrics.dividerWidth)
+    // MARK: Community, app and updates
 
-            HStack(spacing: MenuBarPopoverMetrics.sectionSpacing) {
-                Button {
-                    dismiss()
-                    actions.settings()
-                } label: {
-                    HStack(spacing: MenuBarPopoverMetrics.shortcutGap) {
-                        Text("Preferences…")
-                            .font(FlashTextStyle.onboardingCaption)
-                        Text("⌘ ,")
-                            .font(FlashTextStyle.onboardingBadgeMono)
-                    }
-                    .foregroundStyle(hoveredPrefs ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-                .onHover { hoveredPrefs = $0 }
+    @ViewBuilder
+    private var communitySection: some View {
+        Button {
+            FlashProject.openRepository()
+        } label: {
+            Label("Star on GitHub", systemImage: "star.fill")
+        }
+        .accessibilityIdentifier("flash.menu.github-star")
+        Button {
+            FlashProject.openDocumentation()
+        } label: {
+            Label("Documentation", systemImage: "book")
+        }
+        Button {
+            FlashProject.openIssues()
+        } label: {
+            Label("Report an Issue…", systemImage: "exclamationmark.bubble")
+        }
+    }
 
-                Menu {
-                    moreOptionsMenuItems(dismiss: dismiss)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(FlashStyle.textTertiary)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .accessibilityLabel("More Options")
+    @ViewBuilder
+    private var appSection: some View {
+        Button {
+            actions.openWhatsNew()
+        } label: {
+            Label("What's New in Flash", systemImage: "sparkles")
+        }
+        Button {
+            actions.checkForUpdates()
+        } label: {
+            Label(updateMenuTitle, systemImage: "arrow.triangle.2.circlepath")
+        }
+        Button {
+            actions.welcome()
+        } label: {
+            Label("Welcome to Flash…", systemImage: "hand.wave")
+        }
+        Button {
+            actions.settings()
+        } label: {
+            Label("Settings…", systemImage: "gearshape")
+        }
+        .keyboardShortcut(",", modifiers: .command)
+    }
 
-                Spacer(minLength: MenuBarPopoverMetrics.sectionSpacing)
-
-                Button {
-                    dismiss()
-                    actions.quit()
-                } label: {
-                    HStack(spacing: MenuBarPopoverMetrics.shortcutGap) {
-                        Text("Quit")
-                            .font(FlashTextStyle.onboardingCaption)
-                        Text("⌘ Q")
-                            .font(FlashTextStyle.onboardingBadgeMono)
-                    }
-                    .foregroundStyle(
-                        hoveredQuit ? FlashStyle.stitchDangerHover(dark: isDark) : FlashStyle.textSecondary
-                    )
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-                .onHover { hoveredQuit = $0 }
-            }
-            .padding(.horizontal, MenuBarPopoverMetrics.footerPadX)
+    private var updateMenuTitle: String {
+        switch model.updateState {
+        case .checking: "Checking for Updates\u{2026}"
+        case .downloading(let version): "Downloading \(version)\u{2026}"
+        case .ready(let update): "Update Ready (\(update.shortLabel))"
+        case .installing: "Installing Update\u{2026}"
+        case .upToDate: "Up to Date \u{2014} Check Again"
+        case .failed: "Update Check Failed \u{2014} Retry"
+        case .idle: "Check for Updates\u{2026}"
         }
     }
 
@@ -547,7 +216,7 @@ public struct MenuContent: View {
         if compact.count <= MenuBarPopoverMetrics.previewMaxChars {
             return compact
         }
-        return String(compact.prefix(MenuBarPopoverMetrics.previewMaxChars))
+        return String(compact.prefix(MenuBarPopoverMetrics.previewMaxChars)) + "\u{2026}"
     }
 
     /// Plugins that can be removed from the menu: excludes loading entries (empty id) and

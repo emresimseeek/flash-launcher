@@ -651,8 +651,8 @@ private func checkLook(
     let text = String(format: "%.2f", ratio)
     let miss = ratio < floor ? "\(look): the selected row is \(text):1 against an unselected one, under \(floor)" : nil
     let (_, mark) = try element("flash.search.mark", flash)
-    // A quarter in from the plate's left edge: the centre pixel lies on one of the mark's blades
-    // (measured on the 44-px PNGs), while this point is plate in Obsidian Dark.
+    // A quarter in from the mark's left edge: the mark is a translucent glyph with no plate, so
+    // this point is the smoked glass behind it, which must stay dark whatever the appearance.
     let probe = CGRect(x: mark.minX + mark.width / 4 - 1, y: mark.midY - 1, width: 2, height: 2)
     guard let plate = median(shot.colors(in: probe)) else { throw UIFailure("no mark pixels") }
     try hidePanel(flash)

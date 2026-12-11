@@ -26,17 +26,17 @@ import Testing
 
     @Test func placeholderAndHintMatchThePage() {
         let icon = NSImage(size: NSSize(width: 4, height: 4))
-        let content = PanelContentView(appIcon: { icon }, footerMark: { nil })
+        let content = PanelContentView(appIcon: { icon })
         content.frame = NSRect(x: 0, y: 0, width: PanelMetrics.width, height: PanelMetrics.height)
         content.show(.list)
         content.layoutSubtreeIfNeeded()
         #expect(content.field.placeholderAttributedString?.string == "Search for apps and commands\u{2026}")
-        #expect(content.searchMark.image === icon && content.searchMark.contentTintColor == nil)
+        #expect(content.searchMark.image === icon && content.searchMark.contentTintColor == LauncherGlass.mark)
         #expect(content.searchMark.frame.minX == CGFloat(FlashTokens.Launcher.contentInset))
         #expect(content.searchMark.frame.width == CGFloat(FlashTokens.Launcher.searchIconSize))
         #expect(content.hint.accessibilityLabel() == "Clipboard, ⇥")
         #expect(content.hint.frame.maxX == PanelMetrics.width - CGFloat(FlashTokens.Launcher.contentInset))
-        #expect(content.hintLabel.textColor == FlashColor.textTertiary)
+        #expect(content.hintLabel.textColor == LauncherGlass.hint)
         // One line tall and centred: a 32-point field types at its top (see the layout).
         #expect(content.field.frame.height == FlashFont.lineHeight(FlashFont.search))
         #expect(content.field.frame.maxX == content.hint.frame.minX - CGFloat(FlashTokens.Space.m))
@@ -178,11 +178,9 @@ import Testing
         #expect(plain.name.textColor == FlashColor.textPrimary)
     }
 
-    @Test func footerHasNoNameLabel() {
-        let mark = NSImage(size: NSSize(width: 4, height: 4))
-        mark.isTemplate = true
-        let content = PanelContentView(appIcon: { nil }, footerMark: { mark })
-        #expect(content.footerMark.image === mark && content.footerMark.contentTintColor == FlashColor.accentFill)
+    @Test func footerHasNoNameLabel() throws {
+        let content = PanelContentView(appIcon: { nil })
+        content.setReleaseChannel(.stable, commit: nil)
         let labels = content.footer.subviews.compactMap { $0 as? NSTextField }.map(\.stringValue)
         #expect(!labels.contains("Flash"), "\(labels)")
         content.frame = NSRect(x: 0, y: 0, width: PanelMetrics.width, height: PanelMetrics.height)
@@ -192,9 +190,20 @@ import Testing
         let buttonHeight = CGFloat(FlashTokens.Launcher.footerButtonHeight)
         #expect(content.enterButton.frame.height == buttonHeight && content.actionsButton.frame.height == buttonHeight)
         #expect(content.enterButton.layer?.cornerRadius == buttonHeight / 2)
-        #expect(content.footerMark.isHidden)
+        // The Flash mark sits only in the search row: at rest nothing is drawn left of the capsule,
+        // and rows fade under the floating capsule instead of stopping at a hairline.
+        #expect(!content.footer.subviews.contains { $0 is NSImageView })
+        let leftOfCapsule = content.footer.subviews.filter {
+            !$0.isHidden && $0 !== content.actionCapsule && $0.frame.maxX <= content.actionCapsule.frame.minX
+        }
+        #expect(leftOfCapsule.isEmpty, "\(leftOfCapsule)")
         #expect(content.footerSeparator.isHidden)
         #expect(!content.bottomScrim.isHidden)
+        // Rows fade into the glass through an alpha mask on the list itself, never a dark band.
+        let fade = try #require(content.scroll.layer?.mask as? CAGradientLayer, "the list has a fade mask")
+        #expect(fade.colors?.count == 3)
+        #expect((fade.colors as? [CGColor])?.last?.alpha == 0, "the last row reaches alpha 0")
+        #expect(content.bottomScrim.layer?.backgroundColor == nil, "the anchor paints nothing")
         #expect(content.footerAlternate.frame.minX > content.enterButton.frame.maxX)
         #expect(content.footerAlternate.frame.maxX < content.footerDivider.frame.minX)
         #expect(content.footerAlternate.accessibilityIdentifier() == "flash.footer.alternate")
@@ -258,7 +267,7 @@ import Testing
 
     @Test func sheenAndActionCapsuleFollowThemeAndSelection() {
         defer { FlashThemeStore.shared.resetToDefaults() }
-        let content = PanelContentView(appIcon: { nil }, footerMark: { nil })
+        let content = PanelContentView(appIcon: { nil })
         content.frame = NSRect(x: 0, y: 0, width: PanelMetrics.width, height: PanelMetrics.height)
         content.show(.list)
         content.showEnterAction(nil)

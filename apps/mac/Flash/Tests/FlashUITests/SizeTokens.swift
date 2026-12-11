@@ -62,7 +62,7 @@ enum SizeTokens {
 
     /// Full visible rows in the responsive base panel (matches `PanelMetrics.visibleRows(forPanelHeight:)`).
     static func expectedVisibleRows(forPanelHeight panelHeight: CGFloat) -> Int {
-        let rowHeight: CGFloat = 44
+        let rowHeight = value("launcher.rowHeight")
         let chrome =
             searchHeight + dividerWidth + value("launcher.listTopPadding")
             + value("launcher.sectionHeaderHeight") + value("space.s") + dividerWidth + footerHeight

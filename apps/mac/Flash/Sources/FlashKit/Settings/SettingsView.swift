@@ -2,48 +2,16 @@ import AppKit
 import FlashCore
 import SwiftUI
 
-/// The five top-level Stitch Settings tabs (`General | Extensions | Shortcuts | Account | Advanced`).
-private enum SettingsTab: String, CaseIterable, Identifiable {
-    case general = "General"
-    case extensions = "Extensions"
-    case shortcuts = "Shortcuts"
-    case account = "Account"
-    case advanced = "Advanced"
-
-    var id: String { rawValue }
-
-    var primaryPage: SettingsPage {
-        switch self {
-        case .general: .general
-        case .extensions: .clipboard
-        case .shortcuts: .commands
-        case .account: .account
-        case .advanced: .advanced
-        }
-    }
-
-    static func tab(for page: SettingsPage) -> SettingsTab {
-        switch page {
-        case .general:
-            .general
-        case .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement, .timers,
-            .calendar, .fallbacks, .integrations, .plugins, .appActions:
-            .extensions
-        case .commands:
-            .shortcuts
-        case .account:
-            .account
-        case .advanced, .importExport:
-            .advanced
-        }
-    }
-}
-
-/// Borderless Stitch smoked-obsidian / warm-cream Settings window with centered 5-tab
-/// navigation bar, tab-specific layouts (sidebar only inside Extensions), and floating Done capsule.
+/// Settings: one floating glass sidebar (traffic lights, account, core pages, every extension)
+/// beside a detail pane with back / forward buttons, over the window's flat canvas.
 public struct SettingsView: View {
     @Bindable var model: SettingsModel
     var onClose: (@MainActor () -> Void)?
+    @State private var backStack: [SettingsPage] = []
+    @State private var forwardStack: [SettingsPage] = []
+    @State private var navigatingHistory = false
+
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     public init(model: SettingsModel, onClose: (@MainActor () -> Void)? = nil) {
         self.model = model
@@ -58,33 +26,57 @@ public struct SettingsView: View {
         }
     }
 
-    private var activeTab: SettingsTab {
-        SettingsTab.tab(for: model.page)
-    }
-
-    private var appVersion: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        return "Flash v\(short ?? SettingsMetrics.fallbackVersion)"
-    }
-
-    private var headerIcon: NSImage? {
-        AppBrandIcon.image()
-    }
-
     public var body: some View {
-        StitchWindowShell(width: SettingsMetrics.width, height: SettingsMetrics.height) { isDark in
-            VStack(spacing: 0) {
-                headerBar(isDark: isDark)
-                StitchDivider(isDark: isDark)
+        ZStack {
+            // Opaque: the window itself is clear so its content can carry the rounder corner.
+            FlashStyle.bgWindow
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
-                tabBody(isDark: isDark)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            FlashStyle.settingsWindowFill(dark: isDark)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
-                footerBar(isDark: isDark)
+            HStack(spacing: 0) {
+                SettingsSidebar(model: model, isDark: isDark)
+                    .padding([.top, .leading, .bottom], SettingsSidebarMetrics.inset)
+
+                VStack(spacing: 0) {
+                    HStack {
+                        SettingsNavCapsule(
+                            canGoBack: !backStack.isEmpty, canGoForward: !forwardStack.isEmpty, isDark: isDark,
+                            onBack: goBack, onForward: goForward)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, SettingsSidebarMetrics.navCapsuleLeading)
+                    .padding(.trailing, SettingsSidebarMetrics.detailPadH)
+                    .frame(height: SettingsSidebarMetrics.detailHeaderHeight)
+
+                    pageBody
+                        .padding(.horizontal, SettingsSidebarMetrics.detailPadH)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // With the unified toolbar a scroll view reaches up under it; clipping keeps
+                        // scrolled rows below the back / forward capsule.
+                        .clipped()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, SettingsMetrics.windowPadH)
-            .padding(.vertical, SettingsMetrics.windowPadV)
+            .ignoresSafeArea()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The empty unified toolbar only places the traffic lights; its glass band must not fade
+        // in over the sidebar card when a page scrolls.
+        .scrollEdgeEffectHidden()
+        .foregroundStyle(FlashStyle.textPrimary)
+        .onChange(of: model.page) { previous, _ in
+            if navigatingHistory {
+                navigatingHistory = false
+            } else {
+                backStack.append(previous)
+                forwardStack.removeAll()
+            }
+        }
+        .flashThemed()
         .onExitCommand {
             if model.recordingTarget == nil {
                 closeWindow()
@@ -94,126 +86,37 @@ public struct SettingsView: View {
         }
     }
 
-    private func headerBar(isDark: Bool) -> some View {
-        HStack(spacing: SettingsMetrics.sheetSpacing) {
-            HStack(spacing: SettingsMetrics.sidebarRowPadH) {
-                if let icon = headerIcon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: SettingsMetrics.headerBrandMark, height: SettingsMetrics.headerBrandMark)
-                }
-                Text("Settings")
-                    .font(FlashTextStyle.onboardingCardTitle)
-                    .foregroundStyle(FlashStyle.textPrimary)
-            }
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: SettingsMetrics.sidebarRowGap) {
-                ForEach(SettingsTab.allCases) { tab in
-                    let isSelected = activeTab == tab
-                    Button {
-                        selectTab(tab)
-                    } label: {
-                        Text(tab.rawValue)
-                            .font(
-                                isSelected ? FlashTextStyle.onboardingCaptionMedium : FlashTextStyle.onboardingCaption
-                            )
-                            .foregroundStyle(isSelected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                            .padding(.horizontal, SettingsMetrics.tabPadH)
-                            .padding(.vertical, SettingsMetrics.tabPadV)
-                            .background(
-                                Capsule()
-                                    .fill(
-                                        isSelected
-                                            ? FlashStyle.onboardingCardFill(dark: isDark, selected: true)
-                                            : FlashStyle.clear
-                                    )
-                                    .overlay(
-                                        Capsule().strokeBorder(
-                                            isSelected
-                                                ? FlashStyle.onboardingCapsuleBorder(dark: isDark) : FlashStyle.clear,
-                                            lineWidth: PageMetrics.dividerWidth)
-                                    )
-                            )
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(StitchPlainButtonStyle())
-                    .accessibilityIdentifier("flash.settings.tab.\(tab.rawValue.lowercased())")
-                }
-            }
-            .padding(SettingsMetrics.tabBarPadding)
-            .background(
-                Capsule()
-                    .fill(FlashStyle.onboardingCardFill(dark: isDark, selected: false))
-                    .overlay(
-                        Capsule().strokeBorder(
-                            FlashStyle.onboardingDivider(dark: isDark), lineWidth: PageMetrics.dividerWidth)
-                    )
-            )
-
-            Spacer(minLength: 0)
-
-            StitchKeycapBadge(text: "\u{2318} ,", isDark: isDark, muted: true)
-        }
-        .padding(.bottom, SettingsMetrics.cardPadH)
-    }
-
     @ViewBuilder
-    private func tabBody(isDark: Bool) -> some View {
-        switch activeTab {
+    private var pageBody: some View {
+        switch model.page {
         case .general:
             StitchGeneralTab(model: model, isDark: isDark)
-        case .extensions:
-            StitchExtensionsTab(model: model, isDark: isDark)
-        case .shortcuts:
+        case .commands:
             StitchShortcutsTab(model: model, isDark: isDark)
         case .account:
             StitchAccountTab(model: model.account, isDark: isDark)
         case .advanced:
             StitchAdvancedTab(model: model, isDark: isDark)
+        case .importExport:
+            StitchImportExportTab(model: model.importExport, isDark: isDark)
+        case .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement, .timers, .calendar,
+            .fallbacks, .integrations, .plugins, .appActions:
+            StitchExtensionsTab(model: model, isDark: isDark)
         }
     }
 
-    private func footerBar(isDark: Bool) -> some View {
-        HStack(alignment: .center) {
-            Text(appVersion)
-                .font(FlashTextStyle.onboardingBadge)
-                .foregroundStyle(FlashStyle.textSecondary)
-                .padding(.leading, OnboardingMetrics.tinyGap)
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: OnboardingMetrics.tinyGap) {
-                StitchInvertedButton(title: "Done", keycap: "Esc", identifier: "flash.settings.done") {
-                    closeWindow()
-                }
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(SettingsMetrics.capsulePad)
-            .background(
-                Capsule()
-                    .fill(FlashStyle.onboardingCapsuleFill(dark: isDark))
-                    .overlay(
-                        Capsule().strokeBorder(
-                            FlashStyle.onboardingCapsuleBorder(dark: isDark), lineWidth: PageMetrics.dividerWidth)
-                    )
-                    .shadow(
-                        color: FlashStyle.onboardingCardShadow(dark: isDark),
-                        radius: SettingsMetrics.capsuleShadowRadius,
-                        y: SettingsMetrics.capsuleShadowY)
-            )
-        }
-        .frame(height: SettingsMetrics.footerHeight)
+    private func goBack() {
+        guard let target = backStack.popLast() else { return }
+        forwardStack.append(model.page)
+        navigatingHistory = target != model.page
+        model.page = target
     }
 
-    private func selectTab(_ tab: SettingsTab) {
-        if tab == .account || model.visiblePages.contains(tab.primaryPage) {
-            model.page = tab.primaryPage
-        } else if let first = model.visiblePages.first(where: { SettingsTab.tab(for: $0) == tab }) {
-            model.page = first
-        }
+    private func goForward() {
+        guard let target = forwardStack.popLast() else { return }
+        backStack.append(model.page)
+        navigatingHistory = target != model.page
+        model.page = target
     }
 }
 
@@ -222,7 +125,7 @@ struct SettingsPageLayout<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -260,6 +163,8 @@ struct RecorderButton: View {
     let identifier: String
 
     var body: some View {
-        StitchRecorderPill(model: model, control: control, combo: combo, identifier: identifier, isDark: true)
+        StitchRecorderPill(
+            model: model, control: control, combo: combo, identifier: identifier,
+            isDark: FlashThemeStore.shared.isDarkTheme)
     }
 }

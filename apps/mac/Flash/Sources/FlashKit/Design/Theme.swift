@@ -17,9 +17,20 @@ extension NSAppearance {
 }
 
 extension FlashThemedColor {
-    /// Resolves the Space Black sRGB colour for this token.
+    /// The light and dark values packed into one key, so a theme can say which base role token it
+    /// replaces without the generated type having to be `Hashable`.
+    var pairKey: UInt64 { UInt64(light) << 32 | UInt64(dark) }
+
+    /// This token under the active theme: a base role token becomes the theme's own, and the
+    /// theme's polarity picks the light or dark value.
+    private var activeRGB: UInt32 {
+        let (token, isDark) = FlashThemeStore.themed(self)
+        return isDark ? token.dark : token.light
+    }
+
+    /// The active theme's sRGB colour for this token.
     var nsColor: NSColor {
-        Self.srgb(dark)
+        Self.srgb(activeRGB)
     }
 
     static func srgb(_ rgb: UInt32) -> NSColor {
@@ -32,18 +43,21 @@ extension FlashThemedColor {
         return Color(.sRGB, red: channel(16), green: channel(8), blue: channel(0), opacity: 1.0)
     }
 
+    // `isDark` stays in these signatures for the helpers that branch on it, but the colour itself
+    // follows the active theme: every theme has a fixed polarity, and many callers still pass the
+    // `true` they had when Flash was dark-only.
     func nsColor(dark isDark: Bool, alpha: CGFloat = 1) -> NSColor {
-        let base = Self.srgb(isDark ? dark : light)
+        let base = Self.srgb(activeRGB)
         return alpha < 1 ? base.withAlphaComponent(alpha) : base
     }
 
     func cgColor(dark isDark: Bool, alpha: CGFloat = 1) -> CGColor {
-        let base = Self.srgb(isDark ? dark : light).cgColor
+        let base = Self.srgb(activeRGB).cgColor
         return alpha < 1 ? (base.copy(alpha: alpha) ?? base) : base
     }
 
     func swiftUIColor(dark isDark: Bool, opacity: Double = 1.0) -> Color {
-        let base = Self.swiftUIColor(isDark ? dark : light)
+        let base = Self.swiftUIColor(activeRGB)
         return opacity < 1.0 ? base.opacity(opacity) : base
     }
 }
@@ -93,17 +107,63 @@ public enum FlashColor {
         return out
     }
 
-    /// The launcher's material tint: the window colour at the platform's tint opacity, laid over the
-    /// material so the selected fill keeps its contrast whatever lies behind the panel.
+    /// The fill inside the launcher's Liquid Glass: the window colour at the platform's tint opacity.
+    /// Regular glass adapts its own brightness to the wallpaper, so without this fill white rows on
+    /// a bright desktop (or dark rows on a dark one) lose their contrast.
     @MainActor
-    public static func materialTint(for view: NSView) -> CGColor {
+    public static func panelGlassFill(for view: NSView) -> CGColor {
         let base = cgColor(bgWindow, for: view)
         return base.copy(alpha: CGFloat(FlashTokens.Launcher.tintOpacity)) ?? base
     }
 
-    private static let darkSheenAlpha: CGFloat = 0.10
+    /// The fill's opacity at the panel's bottom edge, and the `⌘K` list's whole fill: the rows and
+    /// the list sit over other text, so they keep the denser fill the top of the panel gives up.
+    static let glassBaseAlpha: CGFloat = 0.62
 
-    /// Top warm champagne studio sheen gradient colours for the panel's search-row zone.
+    /// The bottom stop of the launcher's fill gradient: the same colour as `panelGlassFill`, denser.
+    @MainActor
+    public static func panelGlassFillBottom(for view: NSView) -> CGColor {
+        let base = cgColor(bgWindow, for: view)
+        return base.copy(alpha: glassBaseAlpha) ?? base
+    }
+
+    private static let glassTintAlpha: CGFloat = 0.12
+
+    /// The colour the launcher's glass itself is tinted toward (`NSGlassEffectView.tintColor`).
+    @MainActor
+    public static func panelGlassTint(for view: NSView) -> NSColor {
+        let resolved = NSColor(cgColor: cgColor(bgWindow, for: view)) ?? bgWindow
+        return resolved.withAlphaComponent(glassTintAlpha)
+    }
+
+    /// The fill inside the `⌘K` list's glass: the elevated surface at the panel's base opacity.
+    @MainActor
+    public static func actionsGlassFill(for view: NSView) -> CGColor {
+        let base = cgColor(bgElevated, for: view)
+        return base.copy(alpha: glassBaseAlpha) ?? base
+    }
+
+    private static let capsuleGlassFillAlpha: CGFloat = 0.30
+
+    /// The fill inside the floating action capsule's glass: lighter than the panel so the capsule
+    /// reads as a jewel above the rows rather than a hole in the panel.
+    @MainActor
+    public static func capsuleGlassFill(for view: NSView) -> CGColor {
+        let base = cgColor(bgCard, for: view)
+        return base.copy(alpha: capsuleGlassFillAlpha) ?? base
+    }
+
+    /// The bottom fade's mask stops: rows stay opaque, then reach alpha 0 at the panel's bottom edge,
+    /// so they dissolve into the glass instead of under a dark band.
+    public static let bottomFadeMaskColors: [CGColor] = [
+        FlashTokens.Color.Chrome.highlight.cgColor(dark: true),
+        FlashTokens.Color.Chrome.highlight.cgColor(dark: true),
+        clearCGColor,
+    ]
+
+    private static let darkSheenAlpha: CGFloat = 0.025
+
+    /// Subtle coral-tinted top studio glass reflection for the panel's search-row zone.
     @MainActor
     public static func panelSheenColors(for view: NSView) -> [CGColor] {
         let peak = FlashTokens.Color.Chrome.sheen.cgColor(dark: true, alpha: darkSheenAlpha)
@@ -114,7 +174,7 @@ public enum FlashColor {
     /// Nightly channel amber top-edge reflection (Option A): clear -> amber -> bright amber -> amber -> clear.
     @MainActor
     public static func nightlyEdgeColors(for view: NSView) -> [CGColor] {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         let clear = NSColor.clear.cgColor
         let edge = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.35 : 0.45)
         let peak = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.90 : 0.85)
@@ -124,14 +184,14 @@ public enum FlashColor {
     /// Nightly channel subtle warm amber panel border colour.
     @MainActor
     public static func nightlyBorder(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         return FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.34 : 0.42)
     }
 
     /// Nightly channel subtle warm amber search-row sheen.
     @MainActor
     public static func nightlySheenColors(for view: NSView) -> [CGColor] {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         let peak = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.12 : 0.10)
         let fade = FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: 0)
         return [peak, fade]
@@ -140,19 +200,19 @@ public enum FlashColor {
     /// Nightly footer pill fill, border and ink colours.
     @MainActor
     public static func nightlyPillBackground(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         return FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.14 : 0.12)
     }
 
     @MainActor
     public static func nightlyPillBorder(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         return FlashTokens.Color.Status.warning.cgColor(dark: isDark, alpha: isDark ? 0.32 : 0.34)
     }
 
     @MainActor
     public static func nightlyAccent(for view: NSView) -> NSColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         return FlashTokens.Color.Status.warning.nsColor(dark: isDark)
     }
 
@@ -162,19 +222,19 @@ public enum FlashColor {
     /// Update-ready footer pill fill, border and ink colours (calm emerald status success).
     @MainActor
     public static func updatePillBackground(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         return FlashTokens.Color.Status.success.cgColor(dark: isDark, alpha: isDark ? 0.16 : 0.12)
     }
 
     @MainActor
     public static func updatePillBorder(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         return FlashTokens.Color.Status.success.cgColor(dark: isDark, alpha: isDark ? 0.36 : 0.34)
     }
 
     @MainActor
     public static func updateAccent(for view: NSView) -> NSColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = FlashThemeStore.shared.isDarkTheme
         return FlashTokens.Color.Status.success.nsColor(dark: isDark)
     }
 
@@ -196,126 +256,156 @@ public enum FlashColor {
         FlashTokens.Color.Confetti.coral.cgColor(dark: true),
     ]
 
-    /// Conic border-beam gradient stops framing the floating Space Black panel.
+    /// Refined glass rim highlight framing the floating Flash Dark panel.
     @MainActor
     public static func panelBeamColors(for view: NSView) -> [CGColor] {
         let clear = NSColor.clear.cgColor
-        let accent = FlashTokens.Color.Chrome.beamAccent.cgColor(dark: true, alpha: 0.50)
-        let glint = FlashTokens.Color.Chrome.beamGlint.cgColor(dark: true, alpha: 0.92)
+        let accent = FlashTokens.Color.Chrome.beamAccent.cgColor(dark: true, alpha: 0.10)
+        let glint = FlashTokens.Color.Chrome.beamGlint.cgColor(dark: true, alpha: 0.18)
         return [clear, clear, accent, glint, clear]
     }
 
-    /// Bottom vertical fade-scrim stops dissolving scrolling rows smoothly beneath the floating capsule.
+    /// The launcher footer has no bar of its own: rows scroll under a floating capsule.
     @MainActor
-    public static func bottomScrimColors(for view: NSView) -> [CGColor] {
-        let base = cgColor(bgWindow, for: view)
-        let top = base.copy(alpha: 0.0) ?? base
-        let mid = base.copy(alpha: 0.68) ?? base
-        let bottom = base.copy(alpha: 1.0) ?? base
-        return [top, mid, bottom]
+    public static func launcherFooterBackground(for view: NSView) -> CGColor {
+        clearCGColor
     }
 
-    /// Floating frosted-glass backdrop colour for the bottom-right Action Capsule.
+    /// The floating action capsule's own layer stays clear: its Liquid Glass and the glass fill
+    /// inside it are the surface.
     @MainActor
     public static func capsuleBackground(for view: NSView) -> CGColor {
-        let store = FlashThemeStore.shared
-        let isDark = store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
-        if store.theme == .default {
-            let base = isDark ? FlashTokens.Color.Fill.control.cgColor(dark: true) : cgColor(bgWindow, for: view)
-            return base.copy(alpha: isDark ? 0.92 : 0.96) ?? base
-        }
-        let base = cgColor(bgCard, for: view)
-        return base.copy(alpha: 0.94) ?? base
+        clearCGColor
     }
 
-    /// Hairline border around the floating Action Capsule.
+    /// Floating action capsule: a crisp 1 px specular hairline.
     @MainActor
     public static func capsuleBorder(for view: NSView) -> CGColor {
+        FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: LauncherGlass.capsuleRimAlpha)
+    }
+
+    /// The launcher's crisp outer specular rim (macOS 26 Liquid Glass edge).
+    @MainActor
+    public static func panelRim(for view: NSView) -> CGColor {
         let store = FlashThemeStore.shared
-        if store.theme == .default, store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark) {
-            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: 0.13)
+        if store.isDarkTheme {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: LauncherGlass.rimAlpha)
         }
-        return cgColor(strokeControl, for: view)
+        return cgColor(strokeOverlay, for: view)
+    }
+
+    /// Glass-over-glass selection pill: a translucent veil of white on dark themes and of ink on
+    /// light ones, so the panel's glass keeps showing through the selected row.
+    @MainActor
+    public static func rowSelectionFill(elevated: Bool, for view: NSView) -> CGColor {
+        let store = FlashThemeStore.shared
+        if store.isDarkTheme {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: elevated ? 0.11 : 0.10)
+        }
+        return FlashTokens.Color.Chrome.shadow.cgColor(dark: false, alpha: elevated ? 0.08 : 0.07)
+    }
+
+    /// The hover pill: half the selection's veil.
+    @MainActor
+    public static func rowHoverFill(for view: NSView) -> CGColor {
+        let store = FlashThemeStore.shared
+        if store.isDarkTheme {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: 0.05)
+        }
+        return FlashTokens.Color.Chrome.shadow.cgColor(dark: false, alpha: 0.035)
     }
 
     /// Ambient drop-shadow colour beneath the floating Action Capsule and Actions Popover.
     @MainActor
     public static func floatingShadowColor(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
-        return FlashTokens.Color.Chrome.shadow.cgColor(dark: isDark, alpha: isDark ? 0.60 : 0.14)
+        let isDark = FlashThemeStore.shared.isDarkTheme
+        return FlashTokens.Color.Chrome.shadow.cgColor(dark: isDark, alpha: isDark ? 0.45 : 0.14)
     }
 
-    /// Crisp 1 px hairline border drawn around a selected launcher or action row pill.
+    /// Selected rows carry no box border in any theme: the translucent veil alone marks them.
     @MainActor
     public static func rowSelectionBorder(for view: NSView) -> NSColor {
-        let store = FlashThemeStore.shared
-        if store.theme == .default, store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark) {
-            return FlashTokens.Color.Chrome.highlight.nsColor(dark: true, alpha: 0.07)
-        }
-        return strokeDivider
+        .clear
     }
 
-    /// Rounded-lg (28x28) row icon container tile fill.
+    /// The release-notes row's badge after an update: a quiet glass pill (a breath of the text
+    /// colour with a hairline rim), so it reads as native chrome rather than an alert.
+    @MainActor
+    public static func releaseBadgeFill(for view: NSView) -> CGColor {
+        let base = cgColor(textPrimary, for: view)
+        return base.copy(alpha: FlashThemeStore.shared.isDarkTheme ? 0.08 : 0.06) ?? base
+    }
+
+    @MainActor
+    public static func releaseBadgeBorder(for view: NSView) -> CGColor {
+        let base = cgColor(textPrimary, for: view)
+        return base.copy(alpha: FlashThemeStore.shared.isDarkTheme ? 0.14 : 0.12) ?? base
+    }
+
+    /// The badge's label: the row's own secondary ink, one step brighter than a plain kind label.
+    public static let releaseBadgeText = textPrimary
+
+    /// Translucent rounded-lg (28x28) row icon container tile fill for monochrome command icons.
     @MainActor
     public static func iconTileBackground(selected: Bool, for view: NSView) -> CGColor {
         let store = FlashThemeStore.shared
-        let isDark = store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
-        if store.theme == .default {
-            if isDark {
-                return selected ? FlashTokens.Color.Fill.controlPressed.cgColor(dark: true) : cgColor(bgCard, for: view)
-            }
-            return selected ? cgColor(bgWindow, for: view) : cgColor(bgCard, for: view)
+        let isDark = store.isDarkTheme
+        if isDark {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: selected ? 0.10 : 0.055)
         }
         return cgColor(selected ? fillControl : bgCard, for: view)
     }
 
-    /// Rounded-lg (28x28) row icon container tile hairline border.
+    /// Subtle hairline border for monochrome command icon tiles.
     @MainActor
     public static func iconTileBorder(selected: Bool, for view: NSView) -> CGColor {
         let store = FlashThemeStore.shared
-        if store.theme == .default, store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark) {
-            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: selected ? 0.10 : 0.06)
+        if store.isDarkTheme {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: selected ? 0.10 : 0.04)
         }
         return cgColor(strokeDivider, for: view)
     }
 
-    /// Keycap fill: elevated (`fillControlPressed` / `bgWindow`) for active rows, footer & popover; subtle (`bgCard`) for resting rows.
+    /// Whisper-quiet ghost text colour for non-elevated `⌘2–⌘9` shortcuts on resting rows.
+    public static let restingKeycapText: NSColor = FlashTokens.Color.Chrome.highlight.nsColor(
+        dark: true, alpha: 0.24)
+
+    /// Frosted translucent keycap fill: borderless and clear on resting rows, crisp frosted glass on
+    /// active rows, footer hints, and the `⌘K` actions popover.
     @MainActor
     public static func keycapBackground(elevated: Bool, for view: NSView) -> CGColor {
+        guard elevated else { return clearCGColor }
         let store = FlashThemeStore.shared
-        let isDark = store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
-        if store.theme == .default {
-            if isDark {
-                return elevated ? FlashTokens.Color.Fill.controlPressed.cgColor(dark: true) : cgColor(bgCard, for: view)
-            }
-            return elevated ? cgColor(bgWindow, for: view) : cgColor(bgCard, for: view)
+        let isDark = store.isDarkTheme
+        if isDark {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: 0.035)
         }
-        return cgColor(elevated ? fillKeycap : bgCard, for: view)
+        return cgColor(fillKeycap, for: view)
     }
 
-    /// Whisper-thin hairline border on keycaps (subtle in dark mode, cream-border in light mode).
+    /// Crisp hairline border on elevated frosted keycaps; completely borderless on resting rows.
     @MainActor
     public static func keycapBorder(elevated: Bool, for view: NSView) -> CGColor {
+        guard elevated else { return clearCGColor }
         let store = FlashThemeStore.shared
-        if store.theme == .default, store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark) {
-            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: elevated ? 0.09 : 0.05)
+        if store.isDarkTheme {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: LauncherGlass.keycapBorderAlpha)
         }
         return cgColor(strokeDivider, for: view)
     }
 
-    /// Subtle darker strip behind the Actions popover's bottom filter field.
+    /// Action filter strip: the popover's own glass under a single hairline.
     @MainActor
     public static func actionsFilterBackground(for view: NSView) -> CGColor {
-        let base = cgColor(bgWindow, for: view)
-        return base.copy(alpha: 0.84) ?? base
+        clearCGColor
     }
 
     /// Active pill fill on the floating Actions button while the Actions popover is open.
     @MainActor
     public static func actionsActivePillBackground(for view: NSView) -> CGColor {
         let store = FlashThemeStore.shared
-        if store.theme == .default, store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark) {
-            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: 0.11)
+        if store.isDarkTheme {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: 0.14)
         }
         return cgColor(fillSelected, for: view)
     }
@@ -324,20 +414,17 @@ public enum FlashColor {
     @MainActor
     public static func clipboardCardBackground(for view: NSView) -> CGColor {
         let store = FlashThemeStore.shared
-        let isDark = store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark)
+        let isDark = store.isDarkTheme
         let base = cgColor(bgCard, for: view)
-        if store.theme == .default {
-            return base.copy(alpha: isDark ? 0.88 : 0.92) ?? base
-        }
-        return base
+        return base.copy(alpha: isDark ? 0.72 : 0.92) ?? base
     }
 
     /// Subtle hairline border framing the Clipboard History preview card and colour swatch.
     @MainActor
     public static func clipboardCardBorder(for view: NSView) -> CGColor {
         let store = FlashThemeStore.shared
-        if store.theme == .default, store.theme.isDark(appearanceIsDark: view.effectiveAppearance.isDark) {
-            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: 0.08)
+        if store.isDarkTheme {
+            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: 0.10)
         }
         return cgColor(strokeDivider, for: view)
     }
@@ -481,15 +568,15 @@ public enum FlashStyle {
         FlashTokens.Color.Chrome.invertedKeycap.swiftUIColor(dark: true, opacity: 0.16)
     }
 
-    // MARK: Stitch Onboarding Palette (Space Black & Warm Cream Light)
+    // MARK: Smoked Graphite Glass Palette
 
     public static func onboardingWindowFill(dark: Bool) -> Color {
-        FlashTokens.Color.Bg.window.swiftUIColor(dark: dark, opacity: dark ? 0.96 : 0.98)
+        FlashTokens.Color.Bg.window.swiftUIColor(dark: dark, opacity: dark ? 0.91 : 0.98)
     }
 
     public static func onboardingWindowBorder(dark: Bool) -> Color {
         dark
-            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.09)
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.11)
             : FlashTokens.Color.Stroke.divider.swiftUIColor(dark: false)
     }
 
@@ -498,8 +585,8 @@ public enum FlashStyle {
     }
 
     public static func onboardingBeamStops(dark: Bool, intense: Bool = false) -> [Gradient.Stop] {
-        let accentAlpha = intense ? 0.55 : 0.50
-        let glintAlpha = intense ? 0.95 : 0.88
+        let accentAlpha = intense ? 0.28 : 0.18
+        let glintAlpha = intense ? 0.45 : 0.30
         return [
             .init(color: .clear, location: 0.0),
             .init(color: .clear, location: intense ? 0.63 : 0.667),
@@ -579,17 +666,19 @@ public enum FlashStyle {
 
     public static func onboardingCardFill(dark: Bool, selected: Bool) -> Color {
         if selected {
-            return FlashTokens.Color.Fill.control.swiftUIColor(dark: dark)
+            return FlashTokens.Color.Fill.selected.swiftUIColor(dark: dark, opacity: dark ? 0.92 : 1.0)
         }
-        return FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.90 : 0.94)
+        return FlashTokens.Color.Bg.card.swiftUIColor(dark: dark, opacity: dark ? 0.86 : 0.94)
     }
 
     public static func onboardingCardBorder(dark: Bool, selected: Bool) -> Color {
         if dark {
-            return FlashTokens.Color.Chrome.beamGlint.swiftUIColor(dark: true, opacity: selected ? 0.22 : 0.12)
+            return selected
+                ? FlashTokens.Color.Accent.fill.swiftUIColor(dark: true, opacity: 0.42)
+                : FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.085)
         }
         return selected
-            ? FlashTokens.Color.Chrome.beamGlint.swiftUIColor(dark: false, opacity: 0.22)
+            ? FlashTokens.Color.Accent.fill.swiftUIColor(dark: false, opacity: 0.42)
             : FlashTokens.Color.Stroke.divider.swiftUIColor(dark: false)
     }
 
@@ -709,7 +798,7 @@ public enum FlashStyle {
     public static func settingsTopAura(dark: Bool) -> [Gradient.Stop] {
         [
             .init(
-                color: FlashTokens.Color.Chrome.sheen.swiftUIColor(dark: dark, opacity: 0.10),
+                color: FlashTokens.Color.Chrome.sheen.swiftUIColor(dark: dark, opacity: 0.06),
                 location: 0.0),
             .init(color: .clear, location: 0.72),
         ]
@@ -717,14 +806,14 @@ public enum FlashStyle {
 
     public static func settingsToggleTrack(on: Bool, dark: Bool) -> Color {
         on
-            ? FlashTokens.Color.Text.primary.swiftUIColor(dark: dark)
+            ? FlashStyle.accentFill
             : FlashTokens.Color.Fill.controlPressed.swiftUIColor(dark: dark)
     }
 
     public static func settingsToggleKnob(on: Bool, dark: Bool) -> Color {
         on
-            ? FlashTokens.Color.Bg.window.swiftUIColor(dark: dark)
-            : FlashTokens.Color.Text.secondary.swiftUIColor(dark: dark)
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true)
+            : FlashTokens.Color.Text.onControlSecondary.swiftUIColor(dark: dark)
     }
 
     public static func settingsSubtleHeaderFill(dark: Bool) -> Color {
