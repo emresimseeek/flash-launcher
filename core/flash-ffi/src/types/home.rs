@@ -14,6 +14,8 @@ pub struct FlashPinRecord {
 
 /// `FlashHomeRequest.flags` bit: put the release-notes row first.
 pub const FLASH_HOME_FLAG_WHATS_NEW: u32 = 1;
+/// `FlashHomeRequest.flags` bit: include up to 5 most recently launched items above `Suggested`.
+pub const FLASH_HOME_FLAG_RECENT: u32 = 2;
 /// Size of the first version of `FlashHomeSections`; `flash_home` needs at least this many bytes.
 pub const FLASH_HOME_SECTIONS_V1_SIZE: u32 = 16;
 
@@ -61,6 +63,9 @@ pub struct FlashHomeSections {
     /// Seconds until the next Up Next window boundary changes (`0` when no calendar timing applies).
     /// Written only when `sections_size >= 32`.
     pub upcoming_valid_s: u32,
+    /// Most recently launched items shown right after `pinned` and before `suggested` when
+    /// `FLASH_HOME_FLAG_RECENT` is set. Written only when `sections_size >= 36`.
+    pub recent: u32,
 }
 
 /// `struct_size` of `FlashHomeRequest` from which `fill_rows` is read.
@@ -72,13 +77,14 @@ const _: () =
 const _: () = assert!(
     std::mem::offset_of!(FlashHomeRequest, fill_rows) == FLASH_HOME_REQUEST_V1_SIZE as usize
 );
-const _: () = assert!(std::mem::size_of::<FlashHomeSections>() == 32);
+const _: () = assert!(std::mem::size_of::<FlashHomeSections>() == 36);
 const _: () = assert!(
     std::mem::offset_of!(FlashHomeSections, commands) == FLASH_HOME_SECTIONS_V1_SIZE as usize
 );
 const _: () = assert!(std::mem::offset_of!(FlashHomeSections, notices) == 20);
 const _: () = assert!(std::mem::offset_of!(FlashHomeSections, upcoming) == 24);
 const _: () = assert!(std::mem::offset_of!(FlashHomeSections, upcoming_valid_s) == 28);
+const _: () = assert!(std::mem::offset_of!(FlashHomeSections, recent) == 32);
 const _: () = assert!(std::mem::align_of::<FlashHomeSections>() == 4);
 const _: () = assert!(std::mem::align_of::<FlashHomeRequest>() == 4);
 const _: () = assert!(std::mem::align_of::<FlashPinRecord>() == 4);
@@ -124,6 +130,7 @@ impl From<flash_core::HomeSections> for FlashHomeSections {
             notices: s.notices,
             upcoming: s.upcoming,
             upcoming_valid_s: s.upcoming_valid_s,
+            recent: s.recent,
         }
     }
 }

@@ -12,6 +12,7 @@ namespace Flash.Core;
 /// <param name="Notices">Store safety/staleness notice rows shown at the top of the home block.</param>
 /// <param name="Upcoming">Up Next calendar event rows right after Notices.</param>
 /// <param name="UpcomingValidSeconds">Seconds until the Up Next section expires (0 when none).</param>
+/// <param name="Recent">Most recently launched items shown right after Pinned and before Suggested.</param>
 public readonly record struct HomeSections(
     int FlashRows,
     int Pinned,
@@ -19,7 +20,8 @@ public readonly record struct HomeSections(
     int Commands = 0,
     int Notices = 0,
     int Upcoming = 0,
-    int UpcomingValidSeconds = 0);
+    int UpcomingValidSeconds = 0,
+    int Recent = 0);
 
 /// <summary>How the rows of one search block split into its parts, in row order.</summary>
 /// <param name="Results">Rows 0 .. Results - 1.</param>
@@ -40,14 +42,24 @@ public sealed partial class Core
     /// <param name="whatsNew">Put the release-notes row first.</param>
     /// <param name="fillRows">Add flash's own commands after the suggestions until the block holds this many
     /// rows, at most 64; 0 keeps the three-part block.</param>
+    /// <param name="includeRecent">Include up to 5 most recently launched items above Suggested.</param>
     public unsafe (ResultBlock Block, HomeSections Sections) Home(
-        uint suggestionLimit = 0, bool whatsNew = false, uint fillRows = 0)
+        uint suggestionLimit = 0, bool whatsNew = false, uint fillRows = 0, bool includeRecent = false)
     {
+        uint flags = 0;
+        if (whatsNew)
+        {
+            flags |= NativeMethods.FLASH_HOME_FLAG_WHATS_NEW;
+        }
+        if (includeRecent)
+        {
+            flags |= NativeMethods.FLASH_HOME_FLAG_RECENT;
+        }
         var request = new FlashHomeRequest
         {
             struct_size = (uint)sizeof(FlashHomeRequest),
             suggestion_limit = suggestionLimit,
-            flags = whatsNew ? NativeMethods.FLASH_HOME_FLAG_WHATS_NEW : 0,
+            flags = flags,
             fill_rows = fillRows,
         };
         FlashResultHeader* block = null;
@@ -77,7 +89,8 @@ public sealed partial class Core
             (int)sections.commands,
             (int)sections.notices,
             (int)sections.upcoming,
-            (int)sections.upcoming_valid_s));
+            (int)sections.upcoming_valid_s,
+            (int)sections.recent));
     }
 
     /// <summary>How the rows of block <paramref name="blockNo"/> of <paramref name="queryNo"/> split into Results,

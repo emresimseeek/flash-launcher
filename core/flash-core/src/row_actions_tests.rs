@@ -364,6 +364,7 @@ fn home_rows_get_the_list_of_their_section() {
             suggestion_limit: 0,
             whats_new: true,
             fill_rows: 0,
+            ..HomeRequest::default()
         })
         .unwrap();
     let query_no = u64::from_le_bytes(block[8..16].try_into().unwrap());

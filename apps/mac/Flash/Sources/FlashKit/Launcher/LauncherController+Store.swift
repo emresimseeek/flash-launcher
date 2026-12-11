@@ -18,6 +18,18 @@ extension LauncherController {
         }
     }
 
+    /// Refreshes home safety notices and re-queries any active Store scope when the catalog or
+    /// install state updates asynchronously.
+    public func storeChanged() {
+        homeInputsChanged()
+        switch session.scope {
+        case .store, .storeSource, .storePublish:
+            session.refreshActiveStoreScope()
+        default:
+            break
+        }
+    }
+
     /// Projects the delivered block into the 3-column Store Marketplace Grid or updates the
     /// Store Source monospaced text pane.
     func syncStoreViews(block: RowBlock?) {

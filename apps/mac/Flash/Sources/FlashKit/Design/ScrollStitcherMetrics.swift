@@ -6,6 +6,14 @@ import Foundation
 public enum ScrollStitcherMetrics {
     /// Safety caps and overlap-detection algorithm constants.
     public static let maxFrames = 32
+    public static let autoScrollMaxFrames = 16
+    public static let autoScrollHideDelayUs: useconds_t = 250_000
+    public static let autoScrollSettleUs: useconds_t = 360_000
+    public static let autoScrollStepPixels: Int32 = -520
+    public static let autoScrollMinWindowSide: CGFloat = 120
+    public static let autoScrollBottomMatchMaxDelta: Double = 2.0
+    public static let autoScrollBandInsetFraction: Double = 0.2
+    public static let autoScrollSampleGrid = 24
     public static let maxOutputHeight = 16_384
     public static let maxStickyCropPx = 160
     public static let stickyStepPx = 8
@@ -61,10 +69,11 @@ public enum ScrollStitcherMetrics {
     public static let actionButtonCornerRadius: CGFloat = 7
     public static let smallButtonWidth: CGFloat = 26
     public static let smallButtonHeight: CGFloat = 22
-    public static let addClipButtonWidth: CGFloat = 116
-    public static let addFilesButtonWidth: CGFloat = 102
-    public static let captureButtonWidth: CGFloat = 118
-    public static let clearButtonWidth: CGFloat = 66
+    public static let autoScrollButtonWidth: CGFloat = 168
+    public static let addClipButtonWidth: CGFloat = 94
+    public static let addFilesButtonWidth: CGFloat = 82
+    public static let captureButtonWidth: CGFloat = 104
+    public static let clearButtonWidth: CGFloat = 56
     public static let copyButtonWidth: CGFloat = 152
     public static let saveButtonWidth: CGFloat = 116
     public static let stickyLabelWidth: CGFloat = 122

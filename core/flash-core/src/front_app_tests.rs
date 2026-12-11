@@ -183,6 +183,7 @@ fn app_aware_commands_are_never_suggested_but_pins_show_anywhere() {
             suggestion_limit: 8,
             whats_new: false,
             fill_rows: 0,
+            ..HomeRequest::default()
         })
         .unwrap();
     let parsed = read_block(&block);
@@ -203,6 +204,7 @@ fn app_aware_commands_are_never_suggested_but_pins_show_anywhere() {
             suggestion_limit: 8,
             whats_new: false,
             fill_rows: 0,
+            ..HomeRequest::default()
         })
         .unwrap();
     let parsed = read_block(&block);

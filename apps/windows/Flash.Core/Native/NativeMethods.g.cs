@@ -878,6 +878,10 @@ namespace Flash.Core.Native
         /// </summary>
         internal const uint FLASH_HOME_FLAG_WHATS_NEW = 1;
         /// <summary>
+        ///  `FlashHomeRequest.flags` bit: include up to 5 most recently launched items above `Suggested`.
+        /// </summary>
+        internal const uint FLASH_HOME_FLAG_RECENT = 2;
+        /// <summary>
         ///  Size of the first version of `FlashHomeSections`; `flash_home` needs at least this many bytes.
         /// </summary>
         internal const uint FLASH_HOME_SECTIONS_V1_SIZE = 16;
@@ -6872,6 +6876,11 @@ namespace Flash.Core.Native
         ///  Written only when `sections_size &gt;= 32`.
         /// </summary>
         public uint upcoming_valid_s;
+        /// <summary>
+        ///  Most recently launched items shown right after `pinned` and before `suggested` when
+        ///  `FLASH_HOME_FLAG_RECENT` is set. Written only when `sections_size &gt;= 36`.
+        /// </summary>
+        public uint recent;
     }
 
     /// <summary>

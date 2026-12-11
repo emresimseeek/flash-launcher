@@ -233,6 +233,16 @@ public final class SearchSession {
         delegate?.sessionDidReload(self)
     }
 
+    /// Re-runs the active Store scope query when the background store worker updates its catalog.
+    public func refreshActiveStoreScope() {
+        switch scope {
+        case .store, .storeSource, .storePublish:
+            runSearch(keepSelection: true)
+        default:
+            break
+        }
+    }
+
     private func runSearch(keepSelection: Bool) {
         do {
             switch scope {

@@ -19,7 +19,7 @@ public sealed class FallbacksTests
     {
         Assert.Equal(120, sizeof(Native.FlashConfig));
         Assert.Equal(16, sizeof(Native.FlashHomeRequest));
-        Assert.Equal(32, sizeof(Native.FlashHomeSections));
+        Assert.Equal(36, sizeof(Native.FlashHomeSections));
         Assert.Equal(20, sizeof(Native.FlashBlockSections));
         Assert.Equal(24, sizeof(Native.FlashFallbackRecord));
         Assert.Equal(13u, (uint)FlashActionKind.SearchList);

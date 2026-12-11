@@ -11,10 +11,10 @@ use crate::lists::list_export;
 use crate::results::into_raw_block;
 use crate::string::{EMPTY_STR, into_owned_str};
 use crate::types::{
-    FLASH_BLOCK_SECTIONS_V1_SIZE, FLASH_HOME_FLAG_WHATS_NEW, FLASH_HOME_REQUEST_FILL_END,
-    FLASH_HOME_REQUEST_V1_SIZE, FLASH_HOME_SECTIONS_V1_SIZE, FlashBlockSections, FlashCore,
-    FlashError, FlashHomeRequest, FlashHomeSections, FlashListHeader, FlashResultHeader,
-    FlashStatus, FlashStr,
+    FLASH_BLOCK_SECTIONS_V1_SIZE, FLASH_HOME_FLAG_RECENT, FLASH_HOME_FLAG_WHATS_NEW,
+    FLASH_HOME_REQUEST_FILL_END, FLASH_HOME_REQUEST_V1_SIZE, FLASH_HOME_SECTIONS_V1_SIZE,
+    FlashBlockSections, FlashCore, FlashError, FlashHomeRequest, FlashHomeSections,
+    FlashListHeader, FlashResultHeader, FlashStatus, FlashStr,
 };
 
 /// Builds the empty window's block now and writes it to `*out_block`, with the size of each part
@@ -114,7 +114,7 @@ pub unsafe extern "C" fn flash_home(
         } else {
             0
         };
-        if flags & !FLASH_HOME_FLAG_WHATS_NEW != 0 {
+        if flags & !(FLASH_HOME_FLAG_WHATS_NEW | FLASH_HOME_FLAG_RECENT) != 0 {
             return Err(Error::InvalidArgument {
                 what: "request.flags",
             });
@@ -123,6 +123,7 @@ pub unsafe extern "C" fn flash_home(
             suggestion_limit,
             whats_new: flags & FLASH_HOME_FLAG_WHATS_NEW != 0,
             fill_rows,
+            include_recent: flags & FLASH_HOME_FLAG_RECENT != 0,
         })?;
         let block = into_raw_block(bytes)?;
         // SAFETY: both checked above; the caller guarantees they are valid for writes.

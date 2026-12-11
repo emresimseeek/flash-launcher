@@ -338,7 +338,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             core: core ?? UnavailableCore(), performer: services.performer, scheduler: services.scheduler, log: log)
         // Flash's own commands fill the empty window to one screen of rows.
         session.homeRequest = { [weak whatsNew] in
-            HomeRequest(showsWhatsNew: whatsNew?.showsRow ?? false, fillRows: UInt32(PanelMetrics.maxVisibleRows))
+            HomeRequest(
+                showsWhatsNew: whatsNew?.showsRow ?? false,
+                fillRows: UInt32(PanelMetrics.maxVisibleRows),
+                includeRecent: true)
         }
         session.onHome = { [weak self] sections, rows, nanoseconds in
             self?.probe.write(
@@ -608,7 +611,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         case .syncChanged:
             handleSyncChanged()
         case .storeChanged:
-            controller?.homeInputsChanged()
+            controller?.storeChanged()
         case .storeNotice(let notice):
             handleStoreNotice(notice)
         case .pageState(let plugin, let pageNo):

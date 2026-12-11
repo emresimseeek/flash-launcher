@@ -417,4 +417,28 @@ struct ScrollStitcherTests {
         }
         #expect(skipped.isEmpty)
     }
+
+    @Test("One-click auto-scroll captures and stitches overlapping frames")
+    @MainActor
+    func autoScrollCapturesAndStitchesFrames() throws {
+        let frame1 = try Self.makeSyntheticFrame(width: 96, height: 90, rowSeedOffset: 0)
+        let frame2 = try Self.makeSyntheticFrame(width: 96, height: 90, rowSeedOffset: 60)
+
+        let driver = RecordingScrollStitcherDriver()
+        driver.stubAutoScrollImages = [frame1, frame2]
+        let controller = ScrollStitcherController(driver: driver)
+        controller.show()
+        controller.autoScrollActiveWindow()
+
+        #expect(driver.autoScrollCount == 1)
+        #expect(controller.model.isAutoScrolling == false)
+        #expect(controller.model.frames.count == 2)
+        #expect(controller.model.frames[0].sourceKind == .autoScroll)
+        #expect(controller.model.frames[1].detectedOverlapPx == 30)
+        #expect(controller.model.snapshot().estimatedHeight == 150)
+
+        // Identical frames trigger bottom-of-page stop; distinct frames do not.
+        #expect(LiveScrollStitcherDriver.imagesEffectivelyIdentical(frame1, frame1) == true)
+        #expect(LiveScrollStitcherDriver.imagesEffectivelyIdentical(frame1, frame2) == false)
+    }
 }

@@ -65,6 +65,8 @@ pub(crate) const FILL_COMMANDS: [&str; 8] = [
 
 /// Most rows a request may ask the commands to fill the block up to.
 pub const MAX_FILL_ROWS: u32 = 64;
+/// Maximum rows shown in the Home `Recent` section when requested.
+pub const RECENT_LIMIT: usize = 5;
 
 /// One empty-window request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -76,6 +78,8 @@ pub struct HomeRequest {
     /// Add Flash's own commands until the block holds this many rows, at most 64; 0 adds none,
     /// which keeps the three-part block.
     pub fill_rows: u32,
+    /// Include up to [`RECENT_LIMIT`] most recently launched items above `Suggested`.
+    pub include_recent: bool,
 }
 
 /// How many rows each part of a home block has, in row order.
@@ -95,6 +99,8 @@ pub struct HomeSections {
     pub upcoming: u32,
     /// Seconds until the Up Next section changes (next entry, start, or exit); 0 = never.
     pub upcoming_valid_s: u32,
+    /// Most recently launched items shown right after `pinned` and before `suggested`.
+    pub recent: u32,
 }
 
 impl HomeSections {
@@ -114,8 +120,10 @@ impl HomeSections {
         }
         let row = row - self.upcoming;
         if row < self.pinned {
-            RowPlace::Pinned
-        } else if row - self.pinned < self.suggested || self.commands == 0 {
+            return RowPlace::Pinned;
+        }
+        let row = row - self.pinned;
+        if row < self.recent + self.suggested || self.commands == 0 {
             RowPlace::Suggested
         } else {
             RowPlace::Commands
@@ -243,6 +251,49 @@ fn pinned_rows(
     rows
 }
 
+// The up-to-`wanted` most recently launched items across pinnable plugins, newest first.
+fn recent_rows(
+    sources: &[Source],
+    ranking: &RankSnapshot,
+    pins: &[&str],
+    hidden: &[&str],
+    whats_new: bool,
+    rules: &RootRules,
+    wanted: usize,
+) -> Vec<(usize, u32)> {
+    let mut rows = Vec::with_capacity(wanted);
+    if wanted == 0 {
+        return rows;
+    }
+    let hidden_set: HashSet<(&str, &str)> =
+        hidden.iter().filter_map(|k| k.split_once(':')).collect();
+    for key in ranking.recent() {
+        if rows.len() >= wanted {
+            break;
+        }
+        let Some((name, id)) = key.split_once(':') else {
+            continue;
+        };
+        if hidden_set.contains(&(name, id))
+            || pins.iter().any(|k| is_key(k, name, id))
+            || NEVER_SUGGESTED.iter().any(|k| is_key(k, name, id))
+            || rules.is_disabled_pair(name, id)
+            || (whats_new && name == "commands" && id == WHATS_NEW)
+        {
+            continue;
+        }
+        let Some(s) = sources.iter().position(|s| s.name == name) else {
+            continue;
+        };
+        if let Some(slot) = sources[s].view.slot_of(id)
+            && !rows.contains(&(s, slot))
+        {
+            rows.push((s, slot));
+        }
+    }
+    rows
+}
+
 // The `wanted` best suggestions, best first: a small sorted list kept at its size while the
 // stamps stream past, so the cost is one pass over the stamps and no sort of all of them.
 fn suggested_rows<'a>(
@@ -250,6 +301,7 @@ fn suggested_rows<'a>(
     ranking: &'a RankSnapshot,
     pins: &[&str],
     hidden: &[&str],
+    excluded: &[(usize, u32)],
     rules: &RootRules,
     wanted: usize,
 ) -> Vec<Candidate<'a>> {
@@ -278,6 +330,9 @@ fn suggested_rows<'a>(
             let Some(slot) = view.slot_of(id) else {
                 continue;
             };
+            if excluded.contains(&(s, slot)) {
+                continue;
+            }
             let candidate = Candidate {
                 stamp: *stamp,
                 source: s,
@@ -333,6 +388,19 @@ pub(crate) fn build(
     }
     let pinned = pinned_rows(&sources, &pins, req.whats_new, input.root_rules);
     let ui = input.settings.ui();
+    let recent = if req.include_recent && ui.suggestions {
+        recent_rows(
+            &sources,
+            input.ranking,
+            &pins,
+            &hidden,
+            req.whats_new,
+            input.root_rules,
+            RECENT_LIMIT,
+        )
+    } else {
+        Vec::new()
+    };
     let wanted = if !ui.suggestions {
         0
     } else if req.suggestion_limit == 0 {
@@ -345,11 +413,13 @@ pub(crate) fn build(
         input.ranking,
         &pins,
         &hidden,
+        &recent,
         input.root_rules,
         wanted,
     );
     // A cold start: nothing to show yet, so the one row that leads somewhere useful.
     if pinned.is_empty()
+        && recent.is_empty()
         && top.is_empty()
         && let Some(c) = commands
         && let Some(slot) = sources[c].view.slot_of(SETTINGS)
@@ -357,12 +427,12 @@ pub(crate) fn build(
         flash_rows.push((c, slot));
     }
     let suggested: Vec<(usize, u32)> = top.iter().map(|c| (c.source, c.slot)).collect();
-    let shown = flash_rows.len() + pinned.len() + suggested.len();
+    let shown = flash_rows.len() + pinned.len() + recent.len() + suggested.len();
     let mut fill: Vec<(usize, u32)> = Vec::new();
     if let Some(c) = commands {
         let room = (req.fill_rows as usize).saturating_sub(shown);
         let taken = |slot: u32| {
-            [&flash_rows, &pinned, &suggested]
+            [&flash_rows, &pinned, &recent, &suggested]
                 .iter()
                 .any(|part| part.contains(&(c, slot)))
         };
@@ -386,6 +456,7 @@ pub(crate) fn build(
     let sections = HomeSections {
         flash_rows: flash_written,
         pinned: write_rows(&sources, &pinned, builder, last, &mut scratch)?,
+        recent: write_rows(&sources, &recent, builder, last, &mut scratch)?,
         suggested: write_rows(&sources, &suggested, builder, last, &mut scratch)?,
         commands: write_rows(&sources, &fill, builder, last, &mut scratch)?,
         notices,

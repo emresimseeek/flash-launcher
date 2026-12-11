@@ -9,11 +9,19 @@ public struct HomeRequest: Sendable, Equatable {
     /// Add Flash's own commands after the suggestions until the block holds this many rows, at
     /// most 64; 0 keeps the three-part block.
     public var fillRows: UInt32
+    /// Include up to 5 most recently launched apps/commands in a `Recent` section above `Suggested`.
+    public var includeRecent: Bool
 
-    public init(suggestionLimit: UInt32 = 0, showsWhatsNew: Bool = false, fillRows: UInt32 = 0) {
+    public init(
+        suggestionLimit: UInt32 = 0,
+        showsWhatsNew: Bool = false,
+        fillRows: UInt32 = 0,
+        includeRecent: Bool = false
+    ) {
         self.suggestionLimit = suggestionLimit
         self.showsWhatsNew = showsWhatsNew
         self.fillRows = fillRows
+        self.includeRecent = includeRecent
     }
 }
 
@@ -33,6 +41,8 @@ public struct HomeSections: Sendable, Equatable {
     public let upcoming: Int
     /// Seconds until the Up Next section expires (`0` when no calendar boundary applies).
     public let upcomingValidSeconds: Int
+    /// Most recently launched items shown right after `pinned` and before `suggested`.
+    public let recent: Int
 
     public init(
         flashRows: Int,
@@ -41,7 +51,8 @@ public struct HomeSections: Sendable, Equatable {
         commands: Int = 0,
         notices: Int = 0,
         upcoming: Int = 0,
-        upcomingValidSeconds: Int = 0
+        upcomingValidSeconds: Int = 0,
+        recent: Int = 0
     ) {
         self.flashRows = flashRows
         self.pinned = pinned
@@ -50,6 +61,7 @@ public struct HomeSections: Sendable, Equatable {
         self.notices = notices
         self.upcoming = upcoming
         self.upcomingValidSeconds = upcomingValidSeconds
+        self.recent = recent
     }
 }
 
@@ -88,10 +100,17 @@ extension Core {
     /// any running search and is the block `activate` and `rowItemKey` resolve until a newer
     /// search is delivered; no `.results` event comes for it.
     public func home(_ request: HomeRequest = HomeRequest()) throws(FlashError) -> (ResultBlock, HomeSections) {
+        var flags: UInt32 = 0
+        if request.showsWhatsNew {
+            flags |= UInt32(FLASH_HOME_FLAG_WHATS_NEW)
+        }
+        if request.includeRecent {
+            flags |= UInt32(FLASH_HOME_FLAG_RECENT)
+        }
         var native = CFlash.FlashHomeRequest(
             struct_size: UInt32(MemoryLayout<CFlash.FlashHomeRequest>.size),
             suggestion_limit: request.suggestionLimit,
-            flags: request.showsWhatsNew ? UInt32(FLASH_HOME_FLAG_WHATS_NEW) : 0,
+            flags: flags,
             fill_rows: request.fillRows
         )
         var block: UnsafeMutablePointer<FlashResultHeader>?
@@ -114,7 +133,8 @@ extension Core {
                 flashRows: Int(sections.flash_rows), pinned: Int(sections.pinned),
                 suggested: Int(sections.suggested), commands: Int(sections.commands),
                 notices: Int(sections.notices), upcoming: Int(sections.upcoming),
-                upcomingValidSeconds: Int(sections.upcoming_valid_s))
+                upcomingValidSeconds: Int(sections.upcoming_valid_s),
+                recent: Int(sections.recent))
         )
     }
 

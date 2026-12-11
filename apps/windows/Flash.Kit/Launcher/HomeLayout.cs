@@ -10,6 +10,8 @@ public enum HomeLine
     Row,
     /// <summary>The "Pinned" header.</summary>
     PinnedHeader,
+    /// <summary>The "Recent" header.</summary>
+    RecentHeader,
     /// <summary>The "Suggested" header.</summary>
     SuggestedHeader,
     /// <summary>The cold-start hint under Flash's own row.</summary>
@@ -29,14 +31,18 @@ public static class HomeLayout
     /// <summary>The pinned section's header.</summary>
     public const string PinnedTitle = "Pinned";
 
+    /// <summary>The recent section's header.</summary>
+    public const string RecentTitle = "Recent";
+
     /// <summary>The suggested section's header.</summary>
     public const string SuggestedTitle = "Suggested";
 
     /// <summary>The cold-start line: any row's actions panel can pin it.</summary>
     public const string ColdStartHint = "Pin anything with Ctrl+K";
 
-    /// <summary>A cold start: Flash's own row and nothing pinned or suggested.</summary>
-    public static bool ShowsHint(HomeSections s) => s.FlashRows > 0 && s.Pinned == 0 && s.Suggested == 0;
+    /// <summary>A cold start: Flash's own row and nothing pinned, recent, or suggested.</summary>
+    public static bool ShowsHint(HomeSections s) =>
+        s.FlashRows > 0 && s.Pinned == 0 && s.Recent == 0 && s.Suggested == 0;
 
     /// <summary>The display lines for <paramref name="s"/> over a block of <paramref name="count"/> rows.</summary>
     public static IReadOnlyList<HomeItem> Items(HomeSections s, int count)
@@ -44,7 +50,8 @@ public static class HomeLayout
         var items = new List<HomeItem>();
         var flash = Math.Clamp(s.FlashRows, 0, count);
         var pinned = Math.Clamp(s.Pinned, 0, count - flash);
-        var suggested = Math.Clamp(s.Suggested, 0, count - flash - pinned);
+        var recent = Math.Clamp(s.Recent, 0, count - flash - pinned);
+        var suggested = Math.Clamp(s.Suggested, 0, count - flash - pinned - recent);
         for (var i = 0; i < flash; i++)
         {
             items.Add(new(HomeLine.Row, i));
@@ -61,12 +68,20 @@ public static class HomeLayout
                 items.Add(new(HomeLine.Row, flash + i));
             }
         }
+        if (recent > 0)
+        {
+            items.Add(new(HomeLine.RecentHeader, -1));
+            for (var i = 0; i < recent; i++)
+            {
+                items.Add(new(HomeLine.Row, flash + pinned + i));
+            }
+        }
         if (suggested > 0)
         {
             items.Add(new(HomeLine.SuggestedHeader, -1));
             for (var i = 0; i < suggested; i++)
             {
-                items.Add(new(HomeLine.Row, flash + pinned + i));
+                items.Add(new(HomeLine.Row, flash + pinned + recent + i));
             }
         }
         return items;
@@ -94,8 +109,8 @@ public static class HomeLayout
     public static PanelContent.Home Content(IReadOnlyList<HomeItem> items)
     {
         var rows = items.Count(i => i.Line == HomeLine.Row);
-        var headers = items.Count(i => i.Line is HomeLine.PinnedHeader or HomeLine.SuggestedHeader);
-        var gaps = headers - (items.Count > 0 && items[0].Line is HomeLine.PinnedHeader or HomeLine.SuggestedHeader ? 1 : 0);
+        var headers = items.Count(i => i.Line is HomeLine.PinnedHeader or HomeLine.RecentHeader or HomeLine.SuggestedHeader);
+        var gaps = headers - (items.Count > 0 && items[0].Line is HomeLine.PinnedHeader or HomeLine.RecentHeader or HomeLine.SuggestedHeader ? 1 : 0);
         return new PanelContent.Home(rows, headers, gaps, items.Any(i => i.Line == HomeLine.Hint));
     }
 

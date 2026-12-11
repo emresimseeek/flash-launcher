@@ -23,7 +23,7 @@ public sealed class StoreTests
         Assert.Equal(16u, Native.NativeMethods.FLASH_PLUGIN_FLAG_STORE);
         Assert.Equal(16, sizeof(Native.FlashStoreDetailLine));
         Assert.Equal(48, sizeof(Native.FlashStoreNoticeEvent));
-        Assert.Equal(32, sizeof(Native.FlashHomeSections));
+        Assert.Equal(36, sizeof(Native.FlashHomeSections));
     }
 
     private static string MakeTempDir(string tag)

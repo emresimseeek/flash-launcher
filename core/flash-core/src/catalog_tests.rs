@@ -126,6 +126,7 @@ fn pane_rows_learn() {
             suggestion_limit: 8,
             whats_new: false,
             fill_rows: 0,
+            ..HomeRequest::default()
         })
         .unwrap();
     let home = read_block(&home_bytes);
@@ -531,6 +532,7 @@ mod mac_shortcuts_tests {
                 suggestion_limit: 8,
                 whats_new: false,
                 fill_rows: 0,
+                ..HomeRequest::default()
             })
             .unwrap();
         let home = read_block(&home_bytes);
@@ -543,6 +545,7 @@ mod mac_shortcuts_tests {
                 suggestion_limit: 8,
                 whats_new: false,
                 fill_rows: 0,
+                ..HomeRequest::default()
             })
             .unwrap();
         assert_eq!(sections2.suggested, 0);

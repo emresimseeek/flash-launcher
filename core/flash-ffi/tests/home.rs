@@ -13,11 +13,11 @@ use std::sync::atomic::Ordering;
 
 use common::{events_core, flash_str, new_core, owned_app, sync, take_error, temp_dir, view};
 use flash_ffi::{
-    FLASH_HOME_FLAG_WHATS_NEW, FlashCore, FlashHomeRequest, FlashHomeSections, FlashListHeader,
-    FlashListKind, FlashResultHeader, FlashStatus, FlashStr, flash_core_free, flash_home,
-    flash_list_free, flash_pin_list, flash_pin_remove, flash_pin_set, flash_results_free,
-    flash_row_item_key, flash_string_free, flash_suggestion_hide, flash_suggestion_unhide_all,
-    flash_test_fire_event,
+    FLASH_HOME_FLAG_RECENT, FLASH_HOME_FLAG_WHATS_NEW, FlashCore, FlashHomeRequest,
+    FlashHomeSections, FlashListHeader, FlashListKind, FlashResultHeader, FlashStatus, FlashStr,
+    flash_core_free, flash_home, flash_list_free, flash_pin_list, flash_pin_remove, flash_pin_set,
+    flash_results_free, flash_row_item_key, flash_string_free, flash_suggestion_hide,
+    flash_suggestion_unhide_all, flash_test_fire_event,
 };
 
 const SENTINEL: usize = 0xAAAA_AAAA_AAAA_AAAA;
@@ -36,14 +36,14 @@ struct HomeCall {
     status: FlashStatus,
     kind: u32,
     block: *mut FlashResultHeader,
-    sections: [u8; 36],
+    sections: [u8; 40],
 }
 
 fn home_raw(core: *const FlashCore, req: *const FlashHomeRequest, sections_size: u32) -> HomeCall {
     let mut block = SENTINEL as *mut FlashResultHeader;
-    let mut sections = [0xAA_u8; 36];
+    let mut sections = [0xAA_u8; 40];
     let mut err = ptr::null_mut();
-    // SAFETY: every out is a valid local; `sections` has 36 writable bytes, at least any size
+    // SAFETY: every out is a valid local; `sections` has 40 writable bytes, at least any size
     // these tests pass.
     let status = unsafe {
         flash_home(
@@ -149,15 +149,15 @@ fn home_writes_its_block_and_at_most_its_sections_version() {
     assert_eq!(u32s(&call.sections), [16, 1, 1, 0]);
     assert_eq!(
         &call.sections[16..],
-        &[0xAA_u8; 20],
+        &[0xAA_u8; 24],
         "only 16 bytes written"
     );
     // SAFETY: freed once.
     unsafe { flash_results_free(call.block) };
-    // A larger buffer gets the 32 bytes of this version and nothing past them.
-    let call = home_raw(core, &raw const req, 36);
+    // A larger buffer gets the 36 bytes of this version and nothing past them.
+    let call = home_raw(core, &raw const req, 40);
     assert_eq!(call.status, FlashStatus::Ok);
-    assert_eq!(u32s(&call.sections), [32, 1, 1, 0]);
+    assert_eq!(u32s(&call.sections), [36, 1, 1, 0]);
     assert_eq!(
         &call.sections[16..20],
         &[0_u8; 4],
@@ -166,7 +166,8 @@ fn home_writes_its_block_and_at_most_its_sections_version() {
     assert_eq!(&call.sections[20..24], &[0_u8; 4], "no store notices");
     assert_eq!(&call.sections[24..28], &[0_u8; 4], "no upcoming events");
     assert_eq!(&call.sections[28..32], &[0_u8; 4], "no upcoming window");
-    assert_eq!(&call.sections[32..], &[0xAA_u8; 4], "only 32 bytes written");
+    assert_eq!(&call.sections[32..36], &[0_u8; 4], "no recent without flag");
+    assert_eq!(&call.sections[36..], &[0xAA_u8; 4], "only 36 bytes written");
     let block = call.block;
     let got = titles(block);
     assert!(got[0].starts_with("What's New in Flash "), "{got:?}");
@@ -206,13 +207,13 @@ fn fill_rows_is_read_only_from_a_sixteen_byte_request() {
     assert_eq!(&call.sections[16..20], &[0_u8; 4], "no commands");
     // SAFETY: freed once.
     unsafe { flash_results_free(call.block) };
-    // Read from 16 bytes it is over the cap; the failed call zeroes min(size, 32) bytes only.
+    // Read from 16 bytes it is over the cap; the failed call zeroes min(size, 36) bytes only.
     req.struct_size = 16;
-    let call = home_raw(core, &raw const req, 36);
+    let call = home_raw(core, &raw const req, 40);
     assert_eq!(call.status, FlashStatus::InvalidArgument);
-    assert_eq!(&call.sections[..32], &[0_u8; 32]);
+    assert_eq!(&call.sections[..36], &[0_u8; 36]);
     assert_eq!(
-        &call.sections[32..],
+        &call.sections[36..],
         &[0xAA_u8; 4],
         "nothing past this version's size"
     );
@@ -242,14 +243,14 @@ fn a_newer_request_size_is_read_as_its_known_prefix() {
         },
         extra: u64::MAX,
     };
-    let call = home_raw(core, (&raw const newer).cast(), 36);
+    let call = home_raw(core, (&raw const newer).cast(), 40);
     assert_eq!(call.status, FlashStatus::Ok);
     assert_eq!(
         u32s(&call.sections),
-        [32, 1, 0, 0],
+        [36, 1, 0, 0],
         "a cold start: the settings row"
     );
-    assert_eq!(&call.sections[32..], &[0xAA_u8; 4]);
+    assert_eq!(&call.sections[36..], &[0xAA_u8; 4]);
     assert_eq!(titles(call.block), ["Flash Settings"]);
     // SAFETY: freed once each.
     unsafe {
@@ -274,14 +275,14 @@ fn bad_home_arguments_are_invalid_and_reset_every_out() {
         (ptr::null(), good, 16),
         (core, short, 16),
         (core, request(13, 0), 16),
-        (core, request(0, 2), 16),
+        (core, request(0, 4), 16),
     ];
     for (c, req, size) in cases {
         let call = home_raw(c, &raw const req, size);
         assert_eq!((call.status, call.kind), (FlashStatus::InvalidArgument, 1));
         assert!(call.block.is_null(), "out_block not reset");
         assert_eq!(&call.sections[..16], &[0_u8; 16], "sections not zeroed");
-        assert_eq!(&call.sections[16..], &[0xAA_u8; 20]);
+        assert_eq!(&call.sections[16..], &[0xAA_u8; 24]);
     }
     // A NULL request.
     let call = home_raw(core, ptr::null(), 16);
@@ -292,7 +293,7 @@ fn bad_home_arguments_are_invalid_and_reset_every_out() {
     let call = home_raw(core, &raw const good, 15);
     assert_eq!(call.status, FlashStatus::InvalidArgument);
     assert!(call.block.is_null());
-    assert_eq!(call.sections, [0xAA_u8; 36]);
+    assert_eq!(call.sections, [0xAA_u8; 40]);
     // NULL out_block and NULL out_sections.
     let mut sections = FlashHomeSections::default();
     let mut block = ptr::null_mut();
@@ -326,8 +327,8 @@ fn bad_home_arguments_are_invalid_and_reset_every_out() {
     unsafe { flash_core_free(core) };
 }
 
-/// Every bit but What's New is refused, so a newer app's flag never means something else to an
-/// older core by accident.
+/// Every bit beyond the known Home flags is refused, so a newer app's flag never means something
+/// else to an older core by accident.
 #[test]
 fn unknown_flag_bit_is_invalid() {
     let core = new_core(
@@ -335,20 +336,25 @@ fn unknown_flag_bit_is_invalid() {
         None,
         ptr::null_mut(),
     );
-    for bit in 1..32 {
+    for bit in 2..32 {
         let req = request(0, 1 << bit);
         let call = home_raw(core, &raw const req, 16);
         assert_eq!(call.status, FlashStatus::InvalidArgument, "bit {bit}");
         assert!(call.block.is_null());
     }
-    let req = request(0, FLASH_HOME_FLAG_WHATS_NEW);
-    let call = home_raw(core, &raw const req, 16);
-    assert_eq!(call.status, FlashStatus::Ok);
-    // SAFETY: the block came from this call and is freed once; then the core.
-    unsafe {
-        flash_results_free(call.block);
-        flash_core_free(core);
+    for flag in [
+        FLASH_HOME_FLAG_WHATS_NEW,
+        FLASH_HOME_FLAG_RECENT,
+        FLASH_HOME_FLAG_WHATS_NEW | FLASH_HOME_FLAG_RECENT,
+    ] {
+        let req = request(0, flag);
+        let call = home_raw(core, &raw const req, 36);
+        assert_eq!(call.status, FlashStatus::Ok);
+        // SAFETY: the block came from this call and is freed once.
+        unsafe { flash_results_free(call.block) };
     }
+    // SAFETY: freed once.
+    unsafe { flash_core_free(core) };
 }
 
 #[test]

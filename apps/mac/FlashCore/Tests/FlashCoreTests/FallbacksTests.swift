@@ -18,7 +18,7 @@ private func fallbacksCore(_ name: String) throws -> (Core, EventLog) {
     @Test func theNewStructsHaveTheirBridgeSizes() {
         #expect(MemoryLayout<FlashConfig>.size == 120)
         #expect(MemoryLayout<CFlash.FlashHomeRequest>.size == 16)
-        #expect(MemoryLayout<CFlash.FlashHomeSections>.size == 32)
+        #expect(MemoryLayout<CFlash.FlashHomeSections>.size == 36)
         #expect(MemoryLayout<CFlash.FlashBlockSections>.size == 20)
         #expect(MemoryLayout<FlashFallbackRecord>.size == 24)
         #expect(FLASH_PLUGIN_FALLBACKS == 8)
