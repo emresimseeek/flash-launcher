@@ -9,6 +9,7 @@ public final class ScrollStitcherController {
     private let driver: any ScrollStitcherDriver
     private let log: LogSink?
     private var workGeneration: UInt64 = 0
+    private var autoScrollActiveFlag: AutoScrollCancelFlag?
 
     /// Invoked whenever visibility, queued frames, overlap metrics, or export state changes.
     public var onStateChange: (@MainActor (ScrollStitcherSnapshot, String) -> Void)?
@@ -36,6 +37,7 @@ public final class ScrollStitcherController {
         driver.onAddFiles = { [weak self] in _ = self?.chooseAndAddFiles() }
         driver.onDropFilePaths = { [weak self] paths in _ = self?.addFiles(atPaths: paths, source: .drop) }
         driver.onCaptureAreaFrame = { [weak self] in self?.captureAreaFrame() }
+        driver.onAutoScrollWindow = { [weak self] in self?.autoScrollActiveWindow() }
         driver.onMoveFrame = { [weak self] idx, up in _ = self?.moveFrame(at: idx, up: up) }
         driver.onDeleteFrame = { [weak self] idx in _ = self?.deleteFrame(at: idx) }
         driver.onSelectIndex = { [weak self] idx in self?.selectIndex(idx) }
@@ -75,6 +77,7 @@ public final class ScrollStitcherController {
 
     /// Closes the HUD panel and destroys it (`panel == nil`).
     public func hide() {
+        cancelAutoScroll()
         driver.hideOverlay()
         model.setShown(false)
         let snap = model.snapshot()
@@ -182,6 +185,74 @@ public final class ScrollStitcherController {
         }
     }
 
+    /// One-click auto-scroll capture of the active window behind Flash (or stops an in-flight run).
+    public func autoScrollActiveWindow() {
+        if model.isAutoScrolling {
+            cancelAutoScroll()
+            model.setStatus("Auto-scroll stopped")
+            broadcast(action: "auto_scroll_stopped")
+            return
+        }
+        model.setShown(true)
+        model.clearFrames()
+        model.setAutoScrolling(true)
+        model.setStatus("Auto-scrolling active window\u{2026}")
+        broadcast(action: "auto_scroll_start")
+
+        workGeneration &+= 1
+        let gen = workGeneration
+        let flag = AutoScrollCancelFlag()
+        autoScrollActiveFlag = flag
+        let stickyHeader = model.stickyHeaderPx
+        let stickyFooter = model.stickyFooterPx
+
+        driver.captureAutoScrollWindow(
+            maxFrames: ScrollStitcherMetrics.autoScrollMaxFrames,
+            shouldContinue: { flag.shouldContinue },
+            completion: { [weak self] captured in
+                guard let self, self.workGeneration == gen else { return }
+                self.autoScrollActiveFlag = nil
+                self.model.setAutoScrolling(false)
+                guard !captured.isEmpty else {
+                    self.model.setStatus("No active window could be captured (check Screen Recording permission)")
+                    self.broadcast(action: "auto_scroll_empty")
+                    return
+                }
+                self.driver.computeOverlaps(
+                    for: captured,
+                    stickyHeaderPx: stickyHeader,
+                    stickyFooterPx: stickyFooter
+                ) { [weak self] matches in
+                    guard let self, self.workGeneration == gen else { return }
+                    for (idx, image) in captured.enumerated() {
+                        let match =
+                            idx < matches.count
+                            ? matches[idx]
+                            : ScrollOverlapMatch(overlapPx: 0, confidencePercent: 0)
+                        if !self.model.appendFrame(image, source: .autoScroll, precomputedMatch: match) {
+                            break
+                        }
+                    }
+                    let snap = self.model.snapshot()
+                    let noun = snap.frames.count == 1 ? "frame" : "frames"
+                    self.model.setStatus(
+                        "Captured \(snap.frames.count) \(noun) (\(snap.estimatedWidth)\u{00D7}\(snap.estimatedHeight) px) \u{00B7} ready to Copy or Save"
+                    )
+                    self.broadcast(action: "auto_scroll_done")
+                }
+            }
+        )
+    }
+
+    private func cancelAutoScroll() {
+        autoScrollActiveFlag?.cancel()
+        autoScrollActiveFlag = nil
+        if model.isAutoScrolling {
+            model.setAutoScrolling(false)
+            workGeneration &+= 1
+        }
+    }
+
     @discardableResult
     public func moveFrame(at index: Int, up: Bool) -> Bool {
         guard model.moveFrameDeferringOverlap(at: index, up: up) else { return false }
@@ -267,11 +338,13 @@ public final class ScrollStitcherController {
 
     /// Unconditionally releases all in-memory frames, destroys the HUD panel, and clears callbacks.
     public func shutdown() {
+        cancelAutoScroll()
         workGeneration &+= 1
         driver.onAddClipboard = nil
         driver.onAddFiles = nil
         driver.onDropFilePaths = nil
         driver.onCaptureAreaFrame = nil
+        driver.onAutoScrollWindow = nil
         driver.onMoveFrame = nil
         driver.onDeleteFrame = nil
         driver.onSelectIndex = nil
@@ -356,5 +429,23 @@ public final class ScrollStitcherController {
             "scroll_stitcher shown=\(shownFlag) frames=\(snap.frames.count) height=\(snap.estimatedHeight) overlap=\(snap.totalOverlapPx) action=\(action)"
         )
         onStateChange?(snap, action)
+    }
+}
+
+/// Thread-safe cancellation token shared with the background auto-scroll capture loop.
+private final class AutoScrollCancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var shouldContinue: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !cancelled
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
     }
 }

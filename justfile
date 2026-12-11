@@ -1086,14 +1086,9 @@ mac-dmg:
     fi
     version="${FLASH_RELEASE_TAG:-v$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")}"
     out_dir="{{cargo_target}}/dist"
-    stage="$(mktemp -d "${TMPDIR:-/tmp}/flash-dmg.XXXXXX")"
-    trap 'rm -rf "$stage"' EXIT
     mkdir -p "$out_dir"
-    cp -R "$app" "$stage/${app_name}.app"
-    ln -s /Applications "$stage/Applications"
     dmg="$out_dir/Flash-${version}-macos-arm64.dmg"
-    rm -f "$dmg"
-    hdiutil create -volname "$app_name" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
+    bash "{{mac_pkg}}/Bundle/package-dmg.sh" "$app" "$dmg" "$channel" "$version"
     identity="${FLASH_SIGN_IDENTITY:-}"
     if [ -n "$identity" ] && [ "$identity" != "-" ]; then
         codesign --force --timestamp --sign "$identity" "$dmg" >/dev/null 2>&1 || { echo "mac-dmg: codesign failed for DMG" >&2; exit 1; }

@@ -384,6 +384,18 @@ impl Plugin for StorePlugin {
         "store"
     }
 
+    fn scope(&self) -> Scope {
+        Scope::Store
+    }
+
+    fn answers_in(&self, scope: Scope) -> bool {
+        self.enabled
+            && matches!(
+                scope,
+                Scope::Store | Scope::StoreSource | Scope::StorePublish
+            )
+    }
+
     fn runs_for(&self, scope: Scope, _folded: &FoldedQuery) -> bool {
         self.enabled
             && matches!(

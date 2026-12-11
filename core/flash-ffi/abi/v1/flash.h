@@ -1010,6 +1010,11 @@
 #define FLASH_HOME_FLAG_WHATS_NEW 1
 
 /**
+ * `FlashHomeRequest.flags` bit: include up to 5 most recently launched items above `Suggested`.
+ */
+#define FLASH_HOME_FLAG_RECENT 2
+
+/**
  * Size of the first version of `FlashHomeSections`; `flash_home` needs at least this many bytes.
  */
 #define FLASH_HOME_SECTIONS_V1_SIZE 16
@@ -7676,6 +7681,11 @@ typedef struct FlashHomeSections {
    * Written only when `sections_size >= 32`.
    */
   uint32_t upcoming_valid_s;
+  /**
+   * Most recently launched items shown right after `pinned` and before `suggested` when
+   * `FLASH_HOME_FLAG_RECENT` is set. Written only when `sections_size >= 36`.
+   */
+  uint32_t recent;
 } FlashHomeSections;
 
 /**

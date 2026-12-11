@@ -475,6 +475,7 @@ public sealed partial class LauncherWindow
     private static int ItemFor(HomeItem item) => item.Line switch
     {
         HomeLine.PinnedHeader => PinnedHeaderItem,
+        HomeLine.RecentHeader => RecentHeaderItem,
         HomeLine.SuggestedHeader => SuggestedHeaderItem,
         HomeLine.Hint => HintItem,
         _ => item.Row,
@@ -515,7 +516,7 @@ public sealed partial class LauncherWindow
     private void FillLine(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, Grid row, int item, int listIndex)
     {
         var pluginSection = item <= PluginSectionHeaderBase;
-        var header = pluginSection || item is PinnedHeaderItem or SuggestedHeaderItem;
+        var header = pluginSection || item is PinnedHeaderItem or RecentHeaderItem or SuggestedHeaderItem;
         var height = header ? FlashTokens.Launcher.SectionHeaderHeight : FlashTokens.Launcher.RowHeight;
         // A header that is not the first line has the section gap above it.
         var gap = header && listIndex > 0 ? FlashTokens.Launcher.SectionGap : 0;
@@ -529,6 +530,7 @@ public sealed partial class LauncherWindow
             : item switch
             {
                 PinnedHeaderItem => HomeLayout.PinnedTitle,
+                RecentHeaderItem => HomeLayout.RecentTitle,
                 SuggestedHeaderItem => HomeLayout.SuggestedTitle,
                 _ => HomeLayout.ColdStartHint,
             };
@@ -549,7 +551,12 @@ public sealed partial class LauncherWindow
                 title,
                 pluginSection
                     ? $"flash.header.plugin.{PluginSectionHeaderBase - item}"
-                    : item == PinnedHeaderItem ? "flash.header.pinned" : "flash.header.suggested");
+                    : item switch
+                    {
+                        PinnedHeaderItem => "flash.header.pinned",
+                        RecentHeaderItem => "flash.header.recent",
+                        _ => "flash.header.suggested",
+                    });
         }
         if (row.Children[9] is TextBlock hint)
         {

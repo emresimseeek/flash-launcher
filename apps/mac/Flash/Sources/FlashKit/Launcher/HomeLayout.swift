@@ -15,6 +15,7 @@ public enum HomeSection: Equatable, Sendable {
     case flash
     case upcoming
     case pinned
+    case recent
     case suggested
     /// Flash's own commands that fill the window after the suggestions.
     case commands
@@ -182,12 +183,16 @@ public struct HomeLayout: Equatable, Sendable {
             lines.append(.header("Pinned"))
             add(sections.pinned)
         }
+        if sections.recent > 0, next < rowCount {
+            lines.append(.header("Recent"))
+            add(sections.recent)
+        }
         if sections.suggested > 0, next < rowCount {
             lines.append(.header("Suggested"))
             add(sections.suggested)
         }
         // Under Flash's own rows and above the commands, so it stays on the first screen.
-        if sections.pinned == 0, sections.suggested == 0, sections.flashRows > 0 {
+        if sections.pinned == 0, sections.recent == 0, sections.suggested == 0, sections.flashRows > 0 {
             lines.append(.hint(Self.coldStartHint))
         }
         if sections.commands > 0, next < rowCount {
@@ -228,7 +233,9 @@ public struct HomeLayout: Equatable, Sendable {
         if row < top + sections.upcoming { return .upcoming }
         let afterUpcoming = top + sections.upcoming
         if row < afterUpcoming + sections.pinned { return .pinned }
-        if row < afterUpcoming + sections.pinned + sections.suggested || sections.commands == 0 {
+        let afterPinned = afterUpcoming + sections.pinned
+        if row < afterPinned + sections.recent { return .recent }
+        if row < afterPinned + sections.recent + sections.suggested || sections.commands == 0 {
             return .suggested
         }
         return .commands

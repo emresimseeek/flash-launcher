@@ -63,7 +63,10 @@ fn version_is_the_abi_version() {
 
 #[test]
 fn build_version_is_the_crate_version() {
-    assert_eq!(build_version(), (FlashStatus::Ok, "0.1.0".to_owned()));
+    assert_eq!(
+        build_version(),
+        (FlashStatus::Ok, env!("CARGO_PKG_VERSION").to_owned())
+    );
 }
 
 #[test]

@@ -11,7 +11,7 @@ private let slack = "apps:com.tinyspeck.slackmacgap"
     @Test func theNewStructsHaveTheirBridgeSizes() {
         #expect(MemoryLayout<FlashPinRecord>.size == 8)
         #expect(MemoryLayout<CFlash.FlashHomeRequest>.size == 16)
-        #expect(MemoryLayout<CFlash.FlashHomeSections>.size == 32)
+        #expect(MemoryLayout<CFlash.FlashHomeSections>.size == 36)
         #expect(FLASH_HOME_SECTIONS_V1_SIZE == 16)
         #expect(FLASH_HOME_FLAG_WHATS_NEW == 1)
         #expect(FLASH_ACTION_KIND_FLASH_COMMAND.rawValue == 11)

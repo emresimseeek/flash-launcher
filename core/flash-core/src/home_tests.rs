@@ -102,6 +102,7 @@ fn home_of(core: &Core, suggestion_limit: u32, whats_new: bool) -> Home {
             suggestion_limit,
             whats_new,
             fill_rows: 0,
+            ..HomeRequest::default()
         })
         .unwrap();
     decode(&block, sections)
@@ -370,6 +371,7 @@ fn limit_above_twelve_is_invalid() {
             suggestion_limit: 13,
             whats_new: false,
             fill_rows: 0,
+            ..HomeRequest::default()
         })),
         Err(ErrorKind::InvalidArgument)
     );
@@ -379,6 +381,7 @@ fn limit_above_twelve_is_invalid() {
                 suggestion_limit: 12,
                 whats_new: false,
                 fill_rows: 0,
+                ..HomeRequest::default()
             })
             .is_ok()
     );
@@ -1183,4 +1186,48 @@ fn new_system_and_flash_commands_are_listed_and_searchable() {
     let whats_new = format!("What's New in Flash {}", env!("CARGO_PKG_VERSION"));
     let (_, titles) = search(&f.core, &f.rx, "what's new");
     assert_eq!(titles.first(), Some(&whats_new));
+}
+
+#[test]
+fn home_recent_section_shows_last_five_newest_first_and_dedups_suggested() {
+    let f = start("home-recent-five");
+    // Open Safari repeatedly so it has higher frecency than everything else, then open Mail last.
+    f.uses(SAFARI, 4);
+    f.uses(MAIL, 1);
+
+    let (raw, sec) = f
+        .core
+        .home(&HomeRequest {
+            suggestion_limit: 5,
+            whats_new: false,
+            fill_rows: 0,
+            include_recent: true,
+        })
+        .unwrap();
+    let h = decode(&raw, sec);
+    assert_eq!(sec.recent, 2);
+    assert_eq!(
+        sec.suggested, 0,
+        "items already in Recent are not duplicated in Suggested"
+    );
+    assert_eq!(
+        f.keys(&h),
+        [MAIL, SAFARI],
+        "Recent must list most recently launched item first even when an older item has higher frecency"
+    );
+
+    // Without include_recent, legacy callers keep recent == 0 and frecency order in Suggested.
+    let (raw_legacy, sec_legacy) = f
+        .core
+        .home(&HomeRequest {
+            suggestion_limit: 5,
+            whats_new: false,
+            fill_rows: 0,
+            include_recent: false,
+        })
+        .unwrap();
+    let h_legacy = decode(&raw_legacy, sec_legacy);
+    assert_eq!(sec_legacy.recent, 0);
+    assert_eq!(sec_legacy.suggested, 2);
+    assert_eq!(f.keys(&h_legacy), [SAFARI, MAIL]);
 }

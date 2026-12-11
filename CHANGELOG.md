@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1 (2026-12-11)
+
+### Highlights
+
+- Fixed the in-app Plugin Store showing offline on macOS by wiring `StorePlugin` search scope answering, `scopeShown(.store)` triggers, and live `StoreChanged` refresh so all verified official plugins load immediately.
+- Added a dynamic **Recent** section (last 5 launched apps and commands, newest first) to the top of Launcher Home above Suggested.
+- Added one-click **Auto-Scroll Window** full-page capture to the Scrolling Capture Stitcher, automatically scrolling, stitching, and stopping at the bottom of the active window.
+- Redesigned the macOS DMG installer with a Retina Space Black Matte background, custom volume icon, and centered drag-to-Applications layout (with a distinct amber Nightly variant).
+
 ## 0.1.0 (2026-12-10)
 
 ### Highlights

@@ -47,7 +47,9 @@ public enum ListJumps {
     ) -> [Int] {
         guard rowCount > 0 else { return [] }
         if let home {
-            return [home.notices, home.flashRows, home.upcoming, home.pinned, home.suggested, home.commands]
+            return [
+                home.notices, home.flashRows, home.upcoming, home.pinned, home.recent, home.suggested, home.commands,
+            ]
         }
         if scope == .root, let search {
             return [search.results, search.files, search.fallbacks]

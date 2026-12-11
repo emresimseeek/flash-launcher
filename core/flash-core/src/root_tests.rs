@@ -418,6 +418,7 @@ fn a_disabled_item_leaves_search_home_and_the_fill() {
             suggestion_limit: 6,
             whats_new: false,
             fill_rows: 4,
+            ..HomeRequest::default()
         })
         .unwrap();
     let home = read_block(&bytes);

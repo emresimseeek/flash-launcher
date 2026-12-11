@@ -697,3 +697,40 @@ fn this_build_store_root_key_is_valid_when_given() {
         );
     }
 }
+
+#[test]
+fn store_scope_search_answers_via_search_worker() {
+    let dir = flash_testkit::Scratch::new("store", "scope-search");
+    let (events, rx) = crate::test_support::events::channel_sink();
+    let core = Core::new(CoreConfig {
+        data_dir: dir.path().to_path_buf(),
+        events: Some(events),
+        store: true,
+        integrations: true,
+        ..CoreConfig::default()
+    })
+    .unwrap();
+    let _ = crate::test_support::wait::barrier(&core, &rx);
+    let q = core
+        .search(&crate::search::SearchRequest {
+            text: "",
+            scope: crate::abi::Scope::Store,
+            offset: 0,
+            limit: 50,
+            plugin: "",
+            clip_kinds: 0,
+            tag: "",
+        })
+        .unwrap();
+    let got = crate::test_support::wait::wait_for(
+        &rx,
+        |e| matches!(e, crate::test_support::events::Got::Results { query_no, .. } if *query_no == q),
+    );
+    let crate::test_support::events::Got::Results { titles, .. } = got else {
+        unreachable!();
+    };
+    assert!(
+        titles.iter().any(|t| t == "Editor Projects"),
+        "Scope::Store search must return StorePlugin rows, got {titles:?}"
+    );
+}

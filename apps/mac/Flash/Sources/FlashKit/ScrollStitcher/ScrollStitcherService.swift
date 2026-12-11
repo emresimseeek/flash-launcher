@@ -13,6 +13,7 @@ public protocol ScrollStitcherDriver: AnyObject {
     var onAddFiles: (@MainActor () -> Void)? { get set }
     var onDropFilePaths: (@MainActor ([String]) -> Void)? { get set }
     var onCaptureAreaFrame: (@MainActor () -> Void)? { get set }
+    var onAutoScrollWindow: (@MainActor () -> Void)? { get set }
     var onMoveFrame: (@MainActor (Int, Bool) -> Void)? { get set }
     var onDeleteFrame: (@MainActor (Int) -> Void)? { get set }
     var onSelectIndex: (@MainActor (Int) -> Void)? { get set }
@@ -35,6 +36,11 @@ public protocol ScrollStitcherDriver: AnyObject {
         completion: @escaping @MainActor ([ScrollOverlapMatch]) -> Void
     )
     func captureAreaFrame(completion: @escaping @MainActor (CGImage?) -> Void)
+    func captureAutoScrollWindow(
+        maxFrames: Int,
+        shouldContinue: @escaping @Sendable () -> Bool,
+        completion: @escaping @MainActor ([CGImage]) -> Void
+    )
     func copyPNGToClipboard(_ image: CGImage) -> Bool
     func savePNGWithPanel(_ image: CGImage, suggestedFileName: String) -> Bool
     func showOrUpdate(snapshot: ScrollStitcherSnapshot)
@@ -65,6 +71,7 @@ public final class LiveScrollStitcherDriver: ScrollStitcherDriver {
     public var onAddFiles: (@MainActor () -> Void)?
     public var onDropFilePaths: (@MainActor ([String]) -> Void)?
     public var onCaptureAreaFrame: (@MainActor () -> Void)?
+    public var onAutoScrollWindow: (@MainActor () -> Void)?
     public var onMoveFrame: (@MainActor (Int, Bool) -> Void)?
     public var onDeleteFrame: (@MainActor (Int) -> Void)?
     public var onSelectIndex: (@MainActor (Int) -> Void)?
@@ -207,6 +214,175 @@ public final class LiveScrollStitcherDriver: ScrollStitcherDriver {
         }
     }
 
+    /// Hides the HUD briefly, captures the frontmost non-Flash onscreen window while posting
+    /// vertical wheel events until the page stops moving or `maxFrames` is reached, then restores
+    /// the pointer and hands back the captured frames.
+    public func captureAutoScrollWindow(
+        maxFrames: Int,
+        shouldContinue: @escaping @Sendable () -> Bool,
+        completion: @escaping @MainActor ([CGImage]) -> Void
+    ) {
+        let wasOrdered = ordersOnScreen && overlay?.isShown == true
+        if wasOrdered {
+            overlay?.orderOut(nil)
+        }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let limit = max(1, min(maxFrames, ScrollStitcherMetrics.maxFrames))
+        captureQueue.async {
+            usleep(ScrollStitcherMetrics.autoScrollHideDelayUs)
+            guard shouldContinue(), let target = Self.frontmostExternalWindow(excludingPID: ownPID) else {
+                Task { @MainActor in completion([]) }
+                return
+            }
+            let savedCursor = CGEvent(source: nil)?.location
+            let centerPoint = CGPoint(x: target.bounds.midX, y: target.bounds.midY)
+            defer {
+                if let savedCursor {
+                    CGWarpMouseCursorPosition(savedCursor)
+                }
+            }
+            CGWarpMouseCursorPosition(centerPoint)
+
+            var frames: [CGImage] = []
+            frames.reserveCapacity(limit)
+            for idx in 0..<limit {
+                guard shouldContinue() else { break }
+                guard let frame = Self.captureSingleWindow(windowID: target.windowID) else {
+                    break
+                }
+                if let previous = frames.last, Self.imagesEffectivelyIdentical(previous, frame) {
+                    break
+                }
+                frames.append(frame)
+                if idx + 1 >= limit || !shouldContinue() {
+                    break
+                }
+                Self.postVerticalScroll(deltaPixels: ScrollStitcherMetrics.autoScrollStepPixels)
+                usleep(ScrollStitcherMetrics.autoScrollSettleUs)
+            }
+            Task { @MainActor in completion(frames) }
+        }
+    }
+
+    private nonisolated static func frontmostExternalWindow(
+        excludingPID ownPID: Int32
+    ) -> (windowID: CGWindowID, bounds: CGRect)? {
+        guard
+            let list = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else {
+            return nil
+        }
+        let minSide = ScrollStitcherMetrics.autoScrollMinWindowSide
+        for info in list {
+            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != ownPID,
+                let windowID = info[kCGWindowNumber as String] as? CGWindowID,
+                let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                let bounds = CGRect(dictionaryRepresentation: boundsDict),
+                bounds.width >= minSide, bounds.height >= minSide
+            else {
+                continue
+            }
+            return (windowID, bounds)
+        }
+        return nil
+    }
+
+    private nonisolated static func captureSingleWindow(windowID: CGWindowID) -> CGImage? {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appending(path: "flash-autoscroll-\(UUID().uuidString).png")
+        let tempPath = tempURL.path(percentEncoded: false)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        proc.arguments = ["-l", "\(windowID)", "-x", "-o", "-t", "png", tempPath]
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            return nil
+        }
+        return withMaterializationOff {
+            guard proc.terminationStatus == 0,
+                FileManager.default.fileExists(atPath: tempPath),
+                let source = CGImageSourceCreateWithURL(tempURL as CFURL, nil)
+            else {
+                return nil
+            }
+            return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        }
+    }
+
+    private nonisolated static func postVerticalScroll(deltaPixels: Int32) {
+        if let event = CGEvent(
+            scrollWheelEvent2Source: nil,
+            units: .pixel,
+            wheelCount: 1,
+            wheel1: deltaPixels,
+            wheel2: 0,
+            wheel3: 0
+        ) {
+            event.post(tap: .cghidEventTap)
+        }
+    }
+
+    internal nonisolated static func imagesEffectivelyIdentical(_ lhs: CGImage, _ rhs: CGImage) -> Bool {
+        guard lhs.width == rhs.width, lhs.height == rhs.height, lhs.width > 0, lhs.height > 0 else {
+            return false
+        }
+        let grid = ScrollStitcherMetrics.autoScrollSampleGrid
+        guard let a = sampleCenterRGBA(lhs, grid: grid),
+            let b = sampleCenterRGBA(rhs, grid: grid),
+            a.count == b.count, !a.isEmpty
+        else {
+            return false
+        }
+        var totalDelta: Double = 0
+        let channels = ScrollStitcherMetrics.rgbChannelCount
+        let strideBytes = ScrollStitcherMetrics.bytesPerPixel
+        let pixelCount = a.count / strideBytes
+        for px in 0..<pixelCount {
+            let base = px * strideBytes
+            for c in 0..<channels {
+                totalDelta += abs(Double(a[base + c]) - Double(b[base + c]))
+            }
+        }
+        let meanDelta = totalDelta / Double(max(1, pixelCount * channels))
+        return meanDelta <= ScrollStitcherMetrics.autoScrollBottomMatchMaxDelta
+    }
+
+    private nonisolated static func sampleCenterRGBA(_ image: CGImage, grid: Int) -> [UInt8]? {
+        let inset = ScrollStitcherMetrics.autoScrollBandInsetFraction
+        let cropRect = CGRect(
+            x: Double(image.width) * inset,
+            y: Double(image.height) * inset,
+            width: max(1, Double(image.width) * (1.0 - inset * 2.0)),
+            height: max(1, Double(image.height) * (1.0 - inset * 2.0))
+        ).integral
+        let target = image.cropping(to: cropRect) ?? image
+        let bytesPerRow = grid * ScrollStitcherMetrics.bytesPerPixel
+        var buffer = [UInt8](repeating: 0, count: grid * bytesPerRow)
+        guard
+            let ctx = CGContext(
+                data: &buffer,
+                width: grid,
+                height: grid,
+                bitsPerComponent: ScrollStitcherMetrics.bitsPerComponent,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        else {
+            return nil
+        }
+        ctx.interpolationQuality = .low
+        ctx.draw(target, in: CGRect(x: 0, y: 0, width: grid, height: grid))
+        return buffer
+    }
+
     public func copyPNGToClipboard(_ image: CGImage) -> Bool {
         guard let pngData = ScrollStitcherEngine.encodePNGData(image) else {
             return false
@@ -241,6 +417,7 @@ public final class LiveScrollStitcherDriver: ScrollStitcherDriver {
             created.onAddFiles = { [weak self] in self?.onAddFiles?() }
             created.onDropFilePaths = { [weak self] paths in self?.onDropFilePaths?(paths) }
             created.onCaptureAreaFrame = { [weak self] in self?.onCaptureAreaFrame?() }
+            created.onAutoScrollWindow = { [weak self] in self?.onAutoScrollWindow?() }
             created.onMoveFrame = { [weak self] idx, up in self?.onMoveFrame?(idx, up) }
             created.onDeleteFrame = { [weak self] idx in self?.onDeleteFrame?(idx) }
             created.onSelectIndex = { [weak self] idx in self?.onSelectIndex?(idx) }
@@ -322,6 +499,7 @@ public final class RecordingScrollStitcherDriver: ScrollStitcherDriver {
     public var stubChosenPaths: [String] = []
     public var stubImagesByPath: [String: CGImage] = [:]
     public var stubCapturedImage: CGImage?
+    public var stubAutoScrollImages: [CGImage] = []
     public var allowCopy: Bool = true
     public var allowSave: Bool = true
 
@@ -329,6 +507,7 @@ public final class RecordingScrollStitcherDriver: ScrollStitcherDriver {
     public private(set) var copiedImages: [CGImage] = []
     public private(set) var savedImages: [(image: CGImage, fileName: String)] = []
     public private(set) var captureCount: Int = 0
+    public private(set) var autoScrollCount: Int = 0
     public private(set) var loadBatchCount: Int = 0
     public private(set) var overlapComputeCount: Int = 0
     public private(set) var showCount: Int = 0
@@ -340,6 +519,7 @@ public final class RecordingScrollStitcherDriver: ScrollStitcherDriver {
     public var onAddFiles: (@MainActor () -> Void)?
     public var onDropFilePaths: (@MainActor ([String]) -> Void)?
     public var onCaptureAreaFrame: (@MainActor () -> Void)?
+    public var onAutoScrollWindow: (@MainActor () -> Void)?
     public var onMoveFrame: (@MainActor (Int, Bool) -> Void)?
     public var onDeleteFrame: (@MainActor (Int) -> Void)?
     public var onSelectIndex: (@MainActor (Int) -> Void)?
@@ -389,6 +569,19 @@ public final class RecordingScrollStitcherDriver: ScrollStitcherDriver {
     public func captureAreaFrame(completion: @escaping @MainActor (CGImage?) -> Void) {
         captureCount += 1
         completion(stubCapturedImage)
+    }
+
+    public func captureAutoScrollWindow(
+        maxFrames: Int,
+        shouldContinue: @escaping @Sendable () -> Bool,
+        completion: @escaping @MainActor ([CGImage]) -> Void
+    ) {
+        autoScrollCount += 1
+        guard shouldContinue() else {
+            completion([])
+            return
+        }
+        completion(Array(stubAutoScrollImages.prefix(max(0, maxFrames))))
     }
 
     public func copyPNGToClipboard(_ image: CGImage) -> Bool {

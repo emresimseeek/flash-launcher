@@ -79,6 +79,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private const int PinnedHeaderItem = -1;
     private const int SuggestedHeaderItem = -2;
     private const int HintItem = -3;
+    private const int RecentHeaderItem = -4;
     private const int PluginSectionHeaderBase = -100;
     private System.Drawing.Point _placedAt;
     private PanelContent _content = new PanelContent.SearchOnly();

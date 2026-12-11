@@ -75,7 +75,7 @@ public sealed class CalendarTests
         Assert.Equal(56, Unsafe.SizeOf<Native.FlashCalendarAccountRecord>());
         Assert.Equal(40, Unsafe.SizeOf<Native.FlashCalendarRecord>());
         Assert.Equal(120, Unsafe.SizeOf<Native.FlashCalendarEventRecord>());
-        Assert.Equal(32, Unsafe.SizeOf<Native.FlashHomeSections>());
+        Assert.Equal(36, Unsafe.SizeOf<Native.FlashHomeSections>());
         Assert.Equal(Native.NativeMethods.FLASH_CONFIG_FLAG_CALENDAR, (ulong)CoreFeatures.Calendar);
         Assert.Equal(40u, (uint)SearchScope.Calendar);
         Assert.Equal(63u, (uint)FlashActionKind.CalendarTask);

@@ -640,9 +640,13 @@ extension LauncherController: SearchSessionDelegate {
             onWifiScope?()
         case .store:
             content.showsStoreMarketplace = true
+            try? core?.scopeShown(.store)
         case .storeSource:
             content.showsStoreSource = true
-        case .storePublish, .pluginTemplates:
+            try? core?.scopeShown(.storeSource)
+        case .storePublish:
+            try? core?.scopeShown(.storePublish)
+        case .pluginTemplates:
             break
         case .root, .files, .timers, .text, .calculator, .obsidian, .onePassword, .bitwarden,
             .snippets, .quicklinks, .webHistory, .emoji, .downloads, .recentFiles, .flashNotes, .flashTasks,

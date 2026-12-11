@@ -35,6 +35,11 @@ public final class ScrollStitcherOverlayPanel: NSPanel {
         set { contentViewBox.onCaptureAreaFrame = newValue }
     }
 
+    public var onAutoScrollWindow: (@MainActor () -> Void)? {
+        get { contentViewBox.onAutoScrollWindow }
+        set { contentViewBox.onAutoScrollWindow = newValue }
+    }
+
     public var onMoveFrame: (@MainActor (Int, Bool) -> Void)? {
         get { contentViewBox.onMoveFrame }
         set { contentViewBox.onMoveFrame = newValue }
@@ -196,6 +201,7 @@ private final class ScrollStitcherContentView: NSView {
     private let outputMetaLabel = NSTextField(labelWithString: "")
     private let closeButton = NSButton()
     private let dropZone = ScrollStitcherDropZoneView()
+    private let autoScrollButton = NSButton()
     private let addClipButton = NSButton()
     private let addFilesButton = NSButton()
     private let captureButton = NSButton()
@@ -208,7 +214,9 @@ private final class ScrollStitcherContentView: NSView {
     private let footerPlusButton = NSButton()
     private let scrollView = NSScrollView()
     private let rowsContainer = FlippedStitcherListView()
-    private let emptyLabel = NSTextField(labelWithString: "Drop screenshots, paste from clipboard, or capture frames")
+    private let emptyLabel = NSTextField(
+        labelWithString: "Click Auto-Scroll Window for a full-page capture, or drop screenshots above"
+    )
     private let copyButton = NSButton()
     private let saveButton = NSButton()
     private let footerLabel = NSTextField(labelWithString: "")
@@ -218,6 +226,7 @@ private final class ScrollStitcherContentView: NSView {
     var onAddFiles: (@MainActor () -> Void)?
     var onDropFilePaths: (@MainActor ([String]) -> Void)?
     var onCaptureAreaFrame: (@MainActor () -> Void)?
+    var onAutoScrollWindow: (@MainActor () -> Void)?
     var onMoveFrame: (@MainActor (Int, Bool) -> Void)?
     var onDeleteFrame: (@MainActor (Int) -> Void)?
     var onSelectIndex: (@MainActor (Int) -> Void)?
@@ -265,16 +274,20 @@ private final class ScrollStitcherContentView: NSView {
         footerCropLabel.stringValue = "Footer: \(snapshot.stickyFooterPx)px"
 
         let hasFrames = !snapshot.frames.isEmpty
-        clearButton.isEnabled = hasFrames
-        copyButton.isEnabled = hasFrames
-        saveButton.isEnabled = hasFrames
+        autoScrollButton.title = snapshot.isAutoScrolling ? "Stop Auto-Scroll" : "Auto-Scroll Window"
+        addClipButton.isEnabled = !snapshot.isAutoScrolling
+        addFilesButton.isEnabled = !snapshot.isAutoScrolling
+        captureButton.isEnabled = !snapshot.isAutoScrolling
+        clearButton.isEnabled = hasFrames && !snapshot.isAutoScrolling
+        copyButton.isEnabled = hasFrames && !snapshot.isAutoScrolling
+        saveButton.isEnabled = hasFrames && !snapshot.isAutoScrolling
 
         rebuildRows(snapshot: snapshot)
 
         if let status = snapshot.statusMessage, !status.isEmpty {
             footerLabel.stringValue = status
         } else {
-            footerLabel.stringValue = "Add 2+ overlapping screenshots to stitch vertically \u{00B7} Esc Close"
+            footerLabel.stringValue = "Click Auto-Scroll Window to capture a full page automatically \u{00B7} Esc Close"
         }
 
         needsLayout = true
@@ -360,9 +373,10 @@ private final class ScrollStitcherContentView: NSView {
         dropZone.onDropPaths = { [weak self] paths in self?.onDropFilePaths?(paths) }
         addSubview(dropZone)
 
-        configureButton(addClipButton, title: "Add Clipboard", action: #selector(handleAddClip))
-        configureButton(addFilesButton, title: "Add Files...", action: #selector(handleAddFiles))
-        configureButton(captureButton, title: "Capture Frame", action: #selector(handleCapture))
+        configureButton(autoScrollButton, title: "Auto-Scroll Window", action: #selector(handleAutoScroll))
+        configureButton(captureButton, title: "Capture Area", action: #selector(handleCapture))
+        configureButton(addClipButton, title: "Clipboard", action: #selector(handleAddClip))
+        configureButton(addFilesButton, title: "Files...", action: #selector(handleAddFiles))
         configureButton(clearButton, title: "Clear", action: #selector(handleClear))
     }
 
@@ -425,6 +439,8 @@ private final class ScrollStitcherContentView: NSView {
             button.layer?.backgroundColor = btnBg
             button.contentTintColor = ScrollStitcherMetrics.primaryTextColor
         }
+        autoScrollButton.layer?.backgroundColor = ScrollStitcherMetrics.accentButtonBackground
+        autoScrollButton.contentTintColor = ScrollStitcherMetrics.accentTextColor
         copyButton.layer?.backgroundColor = ScrollStitcherMetrics.accentButtonBackground
         copyButton.contentTintColor = ScrollStitcherMetrics.accentTextColor
         saveButton.layer?.backgroundColor = btnBg
@@ -435,12 +451,14 @@ private final class ScrollStitcherContentView: NSView {
         let h = ScrollStitcherMetrics.actionButtonHeight
         let gap = ScrollStitcherMetrics.itemGap
         var x = startX
+        autoScrollButton.frame = NSRect(x: x, y: y, width: ScrollStitcherMetrics.autoScrollButtonWidth, height: h)
+        x += ScrollStitcherMetrics.autoScrollButtonWidth + gap
+        captureButton.frame = NSRect(x: x, y: y, width: ScrollStitcherMetrics.captureButtonWidth, height: h)
+        x += ScrollStitcherMetrics.captureButtonWidth + gap
         addClipButton.frame = NSRect(x: x, y: y, width: ScrollStitcherMetrics.addClipButtonWidth, height: h)
         x += ScrollStitcherMetrics.addClipButtonWidth + gap
         addFilesButton.frame = NSRect(x: x, y: y, width: ScrollStitcherMetrics.addFilesButtonWidth, height: h)
         x += ScrollStitcherMetrics.addFilesButtonWidth + gap
-        captureButton.frame = NSRect(x: x, y: y, width: ScrollStitcherMetrics.captureButtonWidth, height: h)
-        x += ScrollStitcherMetrics.captureButtonWidth + gap
         clearButton.frame = NSRect(x: x, y: y, width: ScrollStitcherMetrics.clearButtonWidth, height: h)
     }
 
@@ -527,6 +545,7 @@ private final class ScrollStitcherContentView: NSView {
         }
     }
 
+    @objc private func handleAutoScroll() { onAutoScrollWindow?() }
     @objc private func handleAddClip() { onAddClipboard?() }
     @objc private func handleAddFiles() { onAddFiles?() }
     @objc private func handleCapture() { onCaptureAreaFrame?() }

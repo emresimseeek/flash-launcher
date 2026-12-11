@@ -13,10 +13,11 @@ public sealed class HomeTests
     {
         Assert.Equal(8, sizeof(Native.FlashPinRecord));
         Assert.Equal(16, sizeof(Native.FlashHomeRequest));
-        Assert.Equal(32, sizeof(Native.FlashHomeSections));
+        Assert.Equal(36, sizeof(Native.FlashHomeSections));
         // The first version stays the smallest buffer a caller may pass.
         Assert.Equal(16u, Native.NativeMethods.FLASH_HOME_SECTIONS_V1_SIZE);
         Assert.Equal(1u, Native.NativeMethods.FLASH_HOME_FLAG_WHATS_NEW);
+        Assert.Equal(2u, Native.NativeMethods.FLASH_HOME_FLAG_RECENT);
         Assert.Equal(11u, (uint)FlashActionKind.FlashCommand);
         Assert.Equal(6u, (uint)Native.FlashListKind.Pins);
     }

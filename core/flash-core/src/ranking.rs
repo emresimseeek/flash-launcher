@@ -17,6 +17,9 @@ pub(crate) type PluginStamps = HashMap<Arc<str>, f64>;
 /// Every pick for one folded query: `(item key, stamp)`.
 pub(crate) type QueryPicks = Arc<[(Arc<str>, f64)]>;
 
+/// Maximum recently launched item keys kept in RAM (newest first) for the Home Recent section.
+const MAX_RECENT_ITEMS: usize = 32;
+
 /// The RAM mirror of the ranking tables, one immutable version.
 #[derive(Debug, Default)]
 pub(crate) struct RankSnapshot {
@@ -27,6 +30,8 @@ pub(crate) struct RankSnapshot {
     frecency: HashMap<Arc<str>, Arc<PluginStamps>>,
     // Folded query -> [(item key, stamp)].
     picks: HashMap<Arc<str>, QueryPicks>,
+    // Most recently activated item keys (`plugin:stable-id`), newest first, deduplicated.
+    recent: Vec<Arc<str>>,
 }
 
 impl RankSnapshot {
@@ -43,6 +48,38 @@ impl RankSnapshot {
     pub(crate) fn picks_for(&self, folded_query: &str) -> &[(Arc<str>, f64)] {
         self.picks.get(folded_query).map_or(&[], |p| p)
     }
+
+    /// Most recently launched item keys (`plugin:stable-id`), newest first.
+    pub(crate) fn recent(&self) -> &[Arc<str>] {
+        &self.recent
+    }
+}
+
+fn push_recent(current: &[Arc<str>], item_key: &str) -> Vec<Arc<str>> {
+    let mut next = Vec::with_capacity((current.len() + 1).min(MAX_RECENT_ITEMS));
+    next.push(Arc::from(item_key));
+    for existing in current {
+        if next.len() >= MAX_RECENT_ITEMS {
+            break;
+        }
+        if &**existing != item_key {
+            next.push(Arc::clone(existing));
+        }
+    }
+    next
+}
+
+fn rename_recent(current: &[Arc<str>], old_key: &str, new_key: &str) -> Vec<Arc<str>> {
+    current
+        .iter()
+        .map(|key| {
+            if &**key == old_key {
+                Arc::from(new_key)
+            } else {
+                Arc::clone(key)
+            }
+        })
+        .collect()
 }
 
 // Keys without a ':' cannot belong to any plugin; they are kept under "" so they survive and
@@ -88,14 +125,25 @@ impl Ranking {
     /// The mirror of the rows loaded at start-up. Rows of plugins unknown today stay, because a
     /// later plugin may own them.
     pub(crate) fn from_rows(rows: RankRows) -> Ranking {
+        let mut recent_seed: Vec<(f64, Arc<str>)> = Vec::with_capacity(rows.frecency.len());
         let mut frecency: HashMap<Arc<str>, PluginStamps> = HashMap::new();
         for (item_key, stamp) in rows.frecency {
+            recent_seed.push((stamp, Arc::from(item_key.as_str())));
             let (plugin, id) = split_key(&item_key);
             frecency
                 .entry(Arc::from(plugin))
                 .or_default()
                 .insert(Arc::from(id), stamp);
         }
+        recent_seed.sort_by(|a, b| {
+            b.0.total_cmp(&a.0)
+                .then_with(|| a.1.as_ref().cmp(b.1.as_ref()))
+        });
+        let recent: Vec<Arc<str>> = recent_seed
+            .into_iter()
+            .take(MAX_RECENT_ITEMS)
+            .map(|(_, key)| key)
+            .collect();
         let mut picks: HashMap<Arc<str>, Vec<(Arc<str>, f64)>> = HashMap::new();
         for (query, item_key, stamp) in rows.picks {
             picks
@@ -110,6 +158,7 @@ impl Ranking {
                 .map(|(k, v)| (k, Arc::new(v)))
                 .collect(),
             picks: picks.into_iter().map(|(k, v)| (k, Arc::from(v))).collect(),
+            recent,
         };
         Ranking {
             current: ArcSwap::from_pointee(snapshot),
@@ -137,6 +186,7 @@ impl Ranking {
             generation: current.generation + 1,
             frecency: HashMap::new(),
             picks: HashMap::new(),
+            recent: Vec::new(),
         }));
         Ok(())
     }
@@ -174,10 +224,12 @@ impl Ranking {
             };
         picks.insert(Arc::from(folded_query), Arc::from(entries));
 
+        let recent = push_recent(&current.recent, item_key);
         self.current.store(Arc::new(RankSnapshot {
             generation: current.generation + 1,
             frecency,
             picks,
+            recent,
         }));
         send([
             WriteOp::Frecency {
@@ -204,10 +256,12 @@ impl Ranking {
         let _guard = crate::sync::lock(&self.write);
         let current = self.current.load_full();
         let (frecency, stamp) = bumped_frecency(&current, item_key, now_days);
+        let recent = push_recent(&current.recent, item_key);
         self.current.store(Arc::new(RankSnapshot {
             generation: current.generation + 1,
             frecency,
             picks: current.picks.clone(),
+            recent,
         }));
         send([WriteOp::Frecency {
             item_key: item_key.to_owned(),
@@ -264,10 +318,17 @@ impl Ranking {
         if ops.is_empty() {
             return false;
         }
+        let recent: Vec<Arc<str>> = current
+            .recent
+            .iter()
+            .filter(|key| &***key != item_key)
+            .cloned()
+            .collect();
         self.current.store(Arc::new(RankSnapshot {
             generation: current.generation + 1,
             frecency,
             picks,
+            recent,
         }));
         send(ops);
         true
@@ -333,10 +394,17 @@ impl Ranking {
         if ops.is_empty() {
             return;
         }
+        let recent: Vec<Arc<str>> = current
+            .recent
+            .iter()
+            .filter(|key| !key.starts_with(&full_prefix))
+            .cloned()
+            .collect();
         self.current.store(Arc::new(RankSnapshot {
             generation: current.generation + 1,
             frecency,
             picks,
+            recent,
         }));
         send(ops);
     }
@@ -447,10 +515,12 @@ impl Ranking {
         if moved == 0 {
             return 0;
         }
+        let recent = rename_recent(&current.recent, old_key, new_key);
         self.current.store(Arc::new(RankSnapshot {
             generation: current.generation + 1,
             frecency,
             picks,
+            recent,
         }));
         deletes.extend(puts);
         send(deletes);

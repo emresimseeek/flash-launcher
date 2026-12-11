@@ -7,6 +7,7 @@ public enum ScrollFrameSourceKind: String, Equatable, Sendable {
     case file
     case drop
     case capture
+    case autoScroll
 
     public var label: String {
         switch self {
@@ -18,6 +19,8 @@ public enum ScrollFrameSourceKind: String, Equatable, Sendable {
             return "Drop"
         case .capture:
             return "Capture"
+        case .autoScroll:
+            return "Auto-Scroll"
         }
     }
 }
@@ -102,6 +105,7 @@ public struct ScrollStitcherSnapshot: Equatable, Sendable {
     public let wasHeightClamped: Bool
     public let statusMessage: String?
     public let summaryText: String
+    public let isAutoScrolling: Bool
 
     public init(
         isShown: Bool,
@@ -114,7 +118,8 @@ public struct ScrollStitcherSnapshot: Equatable, Sendable {
         totalOverlapPx: Int,
         wasHeightClamped: Bool,
         statusMessage: String?,
-        summaryText: String
+        summaryText: String,
+        isAutoScrolling: Bool = false
     ) {
         self.isShown = isShown
         self.frames = frames
@@ -127,6 +132,7 @@ public struct ScrollStitcherSnapshot: Equatable, Sendable {
         self.wasHeightClamped = wasHeightClamped
         self.statusMessage = statusMessage
         self.summaryText = summaryText
+        self.isAutoScrolling = isAutoScrolling
     }
 }
 
@@ -136,6 +142,7 @@ public struct ScrollStitcherSnapshot: Equatable, Sendable {
 @MainActor
 public final class ScrollStitcherModel {
     public private(set) var isShown: Bool = false
+    public private(set) var isAutoScrolling: Bool = false
     public private(set) var frames: [ScrollStitcherFrame] = []
     public private(set) var selectedIndex: Int = 0
     public private(set) var stickyHeaderPx: Int = 0
@@ -154,6 +161,10 @@ public final class ScrollStitcherModel {
 
     public func setShown(_ shown: Bool) {
         isShown = shown
+    }
+
+    public func setAutoScrolling(_ running: Bool) {
+        isAutoScrolling = running
     }
 
     /// Appends a frame if under the `32`-frame OOM cap and runs overlap detection against the prior frame.
@@ -350,6 +361,7 @@ public final class ScrollStitcherModel {
 
     public func clearForShutdown() {
         isShown = false
+        isAutoScrolling = false
         frames.removeAll()
         selectedIndex = 0
         statusMessage = nil
@@ -380,7 +392,8 @@ public final class ScrollStitcherModel {
             totalOverlapPx: est.totalOverlapPx,
             wasHeightClamped: est.wasClamped,
             statusMessage: statusMessage,
-            summaryText: summaryText
+            summaryText: summaryText,
+            isAutoScrolling: isAutoScrolling
         )
     }
 

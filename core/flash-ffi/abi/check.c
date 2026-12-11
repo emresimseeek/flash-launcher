@@ -145,7 +145,7 @@ _Static_assert(offsetof(FlashHomeRequest, struct_size) == 0, "FlashHomeRequest.s
 _Static_assert(offsetof(FlashHomeRequest, suggestion_limit) == 4, "FlashHomeRequest.suggestion_limit");
 _Static_assert(offsetof(FlashHomeRequest, flags) == 8, "FlashHomeRequest.flags");
 _Static_assert(offsetof(FlashHomeRequest, fill_rows) == 12, "FlashHomeRequest.fill_rows");
-_Static_assert(sizeof(FlashHomeSections) == 32, "sizeof FlashHomeSections");
+_Static_assert(sizeof(FlashHomeSections) == 36, "sizeof FlashHomeSections");
 _Static_assert(FLASH_HOME_SECTIONS_V1_SIZE == 16, "FLASH_HOME_SECTIONS_V1_SIZE");
 _Static_assert(offsetof(FlashHomeSections, struct_size) == 0, "FlashHomeSections.struct_size");
 _Static_assert(offsetof(FlashHomeSections, flash_rows) == 4, "FlashHomeSections.flash_rows");
@@ -153,6 +153,7 @@ _Static_assert(offsetof(FlashHomeSections, pinned) == 8, "FlashHomeSections.pinn
 _Static_assert(offsetof(FlashHomeSections, suggested) == 12, "FlashHomeSections.suggested");
 _Static_assert(offsetof(FlashHomeSections, commands) == 16, "FlashHomeSections.commands");
 _Static_assert(FLASH_HOME_FLAG_WHATS_NEW == 1, "FLASH_HOME_FLAG_WHATS_NEW");
+_Static_assert(FLASH_HOME_FLAG_RECENT == 2, "FLASH_HOME_FLAG_RECENT");
 _Static_assert(FLASH_ACTION_KIND_FLASH_COMMAND == 11, "FLASH_ACTION_KIND_FLASH_COMMAND");
 _Static_assert(FLASH_LIST_KIND_PINS == 6, "FLASH_LIST_KIND_PINS");
 
@@ -490,7 +491,7 @@ _Static_assert(sizeof(FlashStoreDetailLine) == 16 && _Alignof(FlashStoreDetailLi
 _Static_assert(offsetof(FlashStoreDetailLine, kind) == 0 && offsetof(FlashStoreDetailLine, flags) == 4 && offsetof(FlashStoreDetailLine, text) == 8, "FlashStoreDetailLine offsets");
 _Static_assert(sizeof(FlashStoreNoticeEvent) == 48 && _Alignof(FlashStoreNoticeEvent) == 8, "FlashStoreNoticeEvent");
 _Static_assert(offsetof(FlashStoreNoticeEvent, struct_size) == 0 && offsetof(FlashStoreNoticeEvent, kind) == 4 && offsetof(FlashStoreNoticeEvent, notice_id) == 8 && offsetof(FlashStoreNoticeEvent, title) == 16 && offsetof(FlashStoreNoticeEvent, body) == 32, "FlashStoreNoticeEvent offsets");
-_Static_assert(sizeof(FlashHomeSections) == 32 && offsetof(FlashHomeSections, notices) == 20 && offsetof(FlashHomeSections, upcoming) == 24 && offsetof(FlashHomeSections, upcoming_valid_s) == 28, "FlashHomeSections v4");
+_Static_assert(sizeof(FlashHomeSections) == 36 && offsetof(FlashHomeSections, notices) == 20 && offsetof(FlashHomeSections, upcoming) == 24 && offsetof(FlashHomeSections, upcoming_valid_s) == 28 && offsetof(FlashHomeSections, recent) == 32, "FlashHomeSections v5");
 _Static_assert(FLASH_CONFIG_FLAG_PLUGIN_VIEWS == 140737488355328ULL, "FLASH_CONFIG_FLAG_PLUGIN_VIEWS");
 _Static_assert(FLASH_PLUGIN_EXTERNAL_PAGE_ROWS == 39, "FLASH_PLUGIN_EXTERNAL_PAGE_ROWS");
 _Static_assert(FLASH_SCOPE_PLUGIN_PAGE == 30, "FLASH_SCOPE_PLUGIN_PAGE");

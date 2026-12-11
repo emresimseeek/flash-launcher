@@ -142,6 +142,7 @@ fn home_build(c: &mut Criterion) {
         suggestion_limit: 6,
         whats_new: true,
         fill_rows: 0,
+        ..HomeRequest::default()
     };
     let (_, sections) = core.home(&req).unwrap_or_else(|e| panic!("home: {e}"));
     assert_eq!(
@@ -169,6 +170,7 @@ fn home_build_fill(c: &mut Criterion) {
         suggestion_limit: 1,
         whats_new: false,
         fill_rows: 8,
+        ..HomeRequest::default()
     };
     let (_, sections) = core.home(&req).unwrap_or_else(|e| panic!("home: {e}"));
     assert!(sections.commands > 0, "{sections:?}");
@@ -202,6 +204,7 @@ fn row_actions(c: &mut Criterion) {
         suggestion_limit: 12,
         whats_new: true,
         fill_rows: 0,
+        ..HomeRequest::default()
     };
     let (block, sections) = core.home(&req).unwrap_or_else(|e| panic!("home: {e}"));
     assert_eq!(
@@ -244,6 +247,7 @@ fn row_actions_app_full(c: &mut Criterion) {
         suggestion_limit: 12,
         whats_new: true,
         fill_rows: 0,
+        ..HomeRequest::default()
     };
     let (block, sections) = core.home(&req).unwrap_or_else(|e| panic!("home: {e}"));
     let number = |at: usize| {
