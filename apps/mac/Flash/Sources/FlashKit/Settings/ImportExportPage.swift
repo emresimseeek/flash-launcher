@@ -1,60 +1,113 @@
 import FlashCore
 import SwiftUI
 
-struct ImportExportPage: View {
+/// Import & Export: bring snippets and quicklinks in from other tools, export them or a full
+/// backup, and restore one. The import preview sheet and the restore confirmation hang off this page,
+/// because the model only asks for them.
+struct StitchImportExportTab: View {
     @Bindable var model: ImportExportModel
+    let isDark: Bool
 
     var body: some View {
-        SettingsPageLayout(title: "Import & Export") {
-            Section("Import") {
-                HStack {
-                    Button("Import File…") { model.pickImportFile() }
-                        .accessibilityIdentifier("flash.settings.import.file")
-                    Button("Import Alfred Folder…") { model.importAlfredFolder() }
-                        .accessibilityIdentifier("flash.settings.import.alfred")
-                    Button("Import Espanso Folder…") { model.importEspansoFolder() }
-                        .accessibilityIdentifier("flash.settings.import.espanso")
-                    Button("Import TextExpander CSV…") { model.pickTextExpanderCSV() }
-                        .accessibilityIdentifier("flash.settings.import.csv")
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.cardGap) {
+                StitchSettingsSection("Import", isDark: isDark) {
+                    StitchSettingRow(
+                        "Snippets & Quicklinks File",
+                        subtitle: "A Flash backup, a snippet JSON export, or macOS Text Replacements (.plist)",
+                        compact: true
+                    ) {
+                        StitchPillButton(
+                            title: "Choose File\u{2026}", isDark: isDark, identifier: "flash.settings.import.file"
+                        ) {
+                            model.pickImportFile()
+                        }
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow("Alfred", subtitle: "An exported Alfred snippets folder", compact: true) {
+                        StitchPillButton(
+                            title: "Choose Folder\u{2026}", isDark: isDark, identifier: "flash.settings.import.alfred"
+                        ) {
+                            model.importAlfredFolder()
+                        }
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow("Espanso", subtitle: "Your Espanso match folder", compact: true) {
+                        StitchPillButton(
+                            title: "Choose Folder\u{2026}", isDark: isDark, identifier: "flash.settings.import.espanso"
+                        ) {
+                            model.importEspansoFolder()
+                        }
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow("TextExpander", subtitle: "A TextExpander CSV export", compact: true) {
+                        StitchPillButton(
+                            title: "Choose CSV\u{2026}", isDark: isDark, identifier: "flash.settings.import.csv"
+                        ) {
+                            model.pickTextExpanderCSV()
+                        }
+                    }
                 }
-                Text(
-                    "Supports Raycast JSON, Flash backups, macOS Text Replacements (.plist), Alfred, Espanso, and TextExpander CSV."
-                )
-                .font(FlashTextStyle.note)
-                .foregroundStyle(FlashStyle.textSecondary)
-            }
-            Section("Export") {
-                HStack {
-                    Button("Export Snippets…") { model.saveExport(.snippetsJson) }
-                        .accessibilityIdentifier("flash.settings.export.snippets")
-                    Button("Export Quicklinks…") { model.saveExport(.quicklinksJson) }
-                        .accessibilityIdentifier("flash.settings.export.quicklinks")
-                    Button("Export Backup…") { model.saveExport(.backup) }
-                        .accessibilityIdentifier("flash.settings.export.backup")
+
+                StitchSettingsSection("Export", isDark: isDark) {
+                    StitchSettingRow("Snippets", subtitle: "Every snippet as JSON", compact: true) {
+                        StitchPillButton(
+                            title: "Export\u{2026}", isDark: isDark, identifier: "flash.settings.export.snippets"
+                        ) {
+                            model.saveExport(.snippetsJson)
+                        }
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow("Quicklinks", subtitle: "Every quicklink as JSON", compact: true) {
+                        StitchPillButton(
+                            title: "Export\u{2026}", isDark: isDark, identifier: "flash.settings.export.quicklinks"
+                        ) {
+                            model.saveExport(.quicklinksJson)
+                        }
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow(
+                        "Full Backup", subtitle: "Settings, snippets and quicklinks in one file", compact: true
+                    ) {
+                        StitchPillButton(
+                            title: "Export\u{2026}", isDark: isDark, identifier: "flash.settings.export.backup"
+                        ) {
+                            model.saveExport(.backup)
+                        }
+                    }
                 }
-            }
-            Section("Restore") {
-                Button("Restore Backup…") { model.pickRestoreBackup() }
-                    .accessibilityIdentifier("flash.settings.restore.backup")
-                Text("Flash saves an automatic pre-restore safety copy before applying a backup.")
-                    .font(FlashTextStyle.note)
-                    .foregroundStyle(FlashStyle.textSecondary)
-            }
-            if let status = model.statusMessage {
-                Section {
+
+                StitchSettingsSection("Restore", isDark: isDark) {
+                    StitchSettingRow(
+                        "Restore Backup",
+                        subtitle: "Flash saves a safety copy of your current data before applying it",
+                        compact: true
+                    ) {
+                        StitchPillButton(
+                            title: "Restore\u{2026}", isDark: isDark, identifier: "flash.settings.restore.backup"
+                        ) {
+                            model.pickRestoreBackup()
+                        }
+                    }
+                }
+
+                if let status = model.statusMessage {
                     Text(status)
-                        .font(FlashTextStyle.note)
+                        .font(FlashTextStyle.onboardingCaption)
                         .foregroundStyle(FlashStyle.textSecondary)
+                        .padding(.horizontal, SettingsMetrics.cardPadH)
                         .accessibilityIdentifier("flash.settings.importExport.status")
                 }
-            }
-            if let error = model.errorMessage {
-                Section {
-                    ControlNote(error: error, warning: nil)
+                if let error = model.errorMessage {
+                    StitchSettingsNote(error: error, warning: nil)
                         .accessibilityIdentifier("flash.settings.importExport.error")
                 }
             }
+            .frame(maxWidth: SettingsMetrics.advancedMaxWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, SettingsMetrics.cardPadV)
         }
+        .accessibilityIdentifier("flash.settings.page.import-export")
         .sheet(item: $model.pendingImport) { pending in
             ImportPreviewSheet(pending: pending) {
                 model.applyPendingImport()
@@ -63,10 +116,11 @@ struct ImportExportPage: View {
             }
         }
         .confirmationDialog(
-            "Restore backup “\(model.pendingRestore?.fileName ?? "")”?",
+            "Restore backup \u{201C}\(model.pendingRestore?.fileName ?? "")\u{201D}?",
             isPresented: Binding(
                 get: { model.pendingRestore != nil },
-                set: { if !$0 { model.cancelRestore() } })
+                set: { if !$0 { model.cancelRestore() } }),
+            titleVisibility: .visible
         ) {
             Button("Restore", role: .destructive) { model.confirmRestore() }
             Button("Cancel", role: .cancel) { model.cancelRestore() }
@@ -76,7 +130,7 @@ struct ImportExportPage: View {
     }
 }
 
-private struct ImportPreviewSheet: View {
+struct ImportPreviewSheet: View {
     let pending: ImportExportModel.PendingImport
     let apply: () -> Void
     let cancel: () -> Void

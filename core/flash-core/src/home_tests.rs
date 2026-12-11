@@ -188,7 +188,10 @@ fn ui_values_are_checked() {
     f.core.setting_set("ui.appearance", "\"light\"").unwrap();
     f.core.setting_set("ui.suggestion_count", "12").unwrap();
     for (key, value) in [
+        ("ui.theme", "\"flash_classic\""),
         ("ui.theme", "\"midnight\""),
+        ("ui.theme", "\"sunset\""),
+        ("ui.theme", "\"light\""),
         ("ui.theme", "\"nord\""),
         ("ui.theme", "\"warm_paper\""),
         ("ui.theme", "\"high_contrast\""),

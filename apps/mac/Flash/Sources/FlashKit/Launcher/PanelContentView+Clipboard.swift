@@ -4,7 +4,7 @@ extension PanelContentView {
     /// Positions whichever list-area surface is active: marketplace grid, emoji grid, store source
     /// split pane, clipboard history split pane, monitor bento, or the full-width result list.
     func layoutListArea(width: CGFloat, height: CGFloat, tableTop: CGFloat, footerTop: CGFloat, side: CGFloat) {
-        let fullListFrame = NSRect(x: side, y: tableTop, width: width - 2 * side, height: max(height - tableTop, 0))
+        let fullListFrame = NSRect(x: side, y: tableTop, width: width - 2 * side, height: max(footerTop - tableTop, 0))
         let listFrame = NSRect(
             x: side, y: tableTop, width: width - 2 * side,
             height: max(footerTop - PanelMetrics.listBottomPadding - tableTop, 0))
@@ -65,6 +65,8 @@ extension PanelContentView {
                 x: side, y: splitTop, width: max(leftWidth - 2 * side, 0),
                 height: max(footerTop - splitTop, 0))
         } else {
+            // Rows run to the panel's bottom edge, under the floating capsule and its fade; the
+            // scroll view's bottom inset lets the last row scroll clear of the capsule.
             let top = tableTop + pluginTopInset
             scroll.frame = NSRect(
                 x: side, y: top, width: width - 2 * side,

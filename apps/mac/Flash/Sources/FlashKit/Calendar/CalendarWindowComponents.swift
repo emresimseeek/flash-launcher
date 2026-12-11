@@ -1,14 +1,18 @@
 import FlashCore
 import SwiftUI
 
-/// Interactive event card rendered on the Calendar time grid with smart compact/tall density,
-/// inset accent capsule, hover elevation, and hover-revealed bottom drag-to-resize grip.
+/// One event on the time grid, cut as a modern calendar card: a tight rounded wash of the
+/// calendar's colour, an inset saturated bar, a hue-tinted title that gets the width it needs,
+/// then the time. The video glyph rides on the time row only when there is room for it, so it
+/// never squeezes the title. Editable cards grow a bottom resize grip on hover.
 struct CalendarEventBlockView: View {
     let item: CalendarPositionedEvent
     let day: Date
     let columnWidth: CGFloat
     let calendar: Calendar
     let isSelected: Bool
+    /// Drawn as a cascade rather than side by side (see `cascadedEventKeys`).
+    var isCascade = false
     let onSelect: () -> Void
     let onResizeChanged: (CGFloat) -> Void
     let onResizeEnded: (CGFloat) -> Void
@@ -16,55 +20,65 @@ struct CalendarEventBlockView: View {
     @State private var isHovered = false
 
     var body: some View {
+        // Cascade: in a clash far enough apart, the later card starts further right and
+        // runs to the column's edge, over the earlier one; a tight clash splits the column evenly.
         let count = CGFloat(max(item.columnCount, 1))
-        let colW = max(columnWidth / count - CalendarMetrics.spaceExtraSmall, CalendarMetrics.minEventHeight)
-        let x = CGFloat(item.columnIndex) * (columnWidth / count) + CalendarMetrics.spaceExtraSmall
+        let slot = columnWidth / count
+        let cascadeStep = min(columnWidth * CalendarMetrics.cardCascadeShare, slot)
+        let x =
+            CGFloat(item.columnIndex) * (isCascade ? cascadeStep : slot) + CalendarMetrics.cardInsetX
+        let colW = max(
+            (isCascade ? columnWidth - x + CalendarMetrics.cardInsetX : slot) - CalendarMetrics.cardInsetXBoth,
+            CalendarMetrics.minEventHeight)
+        let isCascaded = isCascade && item.columnIndex > 0
         let y = CGFloat(item.startMinutes / CalendarMetrics.minutesPerHour) * CalendarMetrics.hourHeight
         let h = max(
             CGFloat(item.durationMinutes / CalendarMetrics.minutesPerHour) * CalendarMetrics.hourHeight,
             CalendarMetrics.minEventHeight
         )
         let swatch = FlashStyle.swatch(hex: item.event.colorHex)
-        let isCompact = item.durationMinutes <= CalendarMetrics.compactEventMaxMinutes
-        let isTall = item.durationMinutes >= CalendarMetrics.tallEventMinMinutes
-        let fillOpacity: Double =
-            isSelected
-            ? CalendarMetrics.eventSelectedFillOpacity
-            : (isHovered ? CalendarMetrics.eventHoverFillOpacity : CalendarMetrics.eventFillOpacity)
-        let strokeOpacity: Double =
-            isSelected
-            ? CalendarMetrics.eventSelectedStrokeOpacity
-            : CalendarMetrics.eventStrokeOpacity
+        let shape = RoundedRectangle(cornerRadius: CalendarMetrics.cardRadius, style: .continuous)
 
         ZStack(alignment: .bottom) {
             Button(action: onSelect) {
-                HStack(alignment: .top, spacing: 0) {
-                    RoundedRectangle(cornerRadius: CalendarMetrics.accentBarWidth, style: .continuous)
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: CalendarMetrics.cardBarWidth / 2, style: .continuous)
                         .fill(swatch)
-                        .frame(width: CalendarMetrics.accentBarWidth)
-                        .padding(.vertical, CalendarMetrics.accentBarInset)
-                        .padding(.leading, CalendarMetrics.accentBarInset)
-
-                    if isCompact {
-                        compactContent(swatch: swatch)
-                    } else {
-                        standardContent(swatch: swatch, showLocation: isTall)
-                    }
-
-                    Spacer(minLength: 0)
+                        .frame(width: CalendarMetrics.cardBarWidth)
+                        .padding(.vertical, CalendarMetrics.cardBarInset)
+                        .padding(.leading, CalendarMetrics.cardBarInset)
+                        .frame(maxHeight: .infinity, alignment: .leading)
+                    cardText(swatch: swatch, height: h, width: colW)
+                        .padding(.leading, CalendarMetrics.cardTextLeading)
+                        .padding(.trailing, CalendarMetrics.cardTextTrailing)
+                        .padding(.top, CalendarMetrics.cardTextTop)
                 }
                 .frame(width: colW, height: h, alignment: .topLeading)
                 .background(
-                    RoundedRectangle(cornerRadius: CalendarMetrics.eventRadius, style: .continuous)
-                        .fill(swatch.opacity(fillOpacity))
+                    shape.fill(FlashStyle.calendarCardFill(swatch, hovered: isHovered, selected: isSelected))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: CalendarMetrics.eventRadius, style: .continuous)
-                        .strokeBorder(swatch.opacity(strokeOpacity), lineWidth: CalendarMetrics.dividerWidth)
+                    shape.strokeBorder(
+                        FlashStyle.calendarCardBorder(swatch, selected: isSelected),
+                        lineWidth: CalendarMetrics.dividerWidth)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: CalendarMetrics.eventRadius, style: .continuous))
+                .background(
+                    shape.fill(isCascaded ? FlashStyle.bgWindow : FlashStyle.clear)
+                )
+                .clipShape(shape)
+                .overlay(
+                    shape.stroke(
+                        isCascaded ? FlashStyle.bgWindow : FlashStyle.clear,
+                        lineWidth: CalendarMetrics.cardCascadeRimWidth)
+                )
+                .shadow(
+                    color: isSelected ? FlashStyle.calendarCardGlow(swatch) : FlashStyle.clear,
+                    radius: CalendarMetrics.cardSelectedGlowRadius
+                )
+                .contentShape(shape)
             }
             .buttonStyle(StitchPlainButtonStyle())
+            .accessibilityLabel(accessibilityText)
 
             if item.event.canEdit {
                 ZStack {
@@ -87,59 +101,88 @@ struct CalendarEventBlockView: View {
                 )
             }
         }
+        .frame(width: colW, height: h)
         .onHover { isHovered = $0 }
         .offset(x: x, y: y)
     }
 
-    private func compactContent(swatch: Color) -> some View {
-        HStack(spacing: CalendarMetrics.spaceExtraSmall) {
-            Text(item.event.title.isEmpty ? "(No title)" : item.event.title)
-                .font(FlashTextStyle.note)
-                .foregroundStyle(FlashStyle.textPrimary)
-                .lineLimit(1)
-            if item.event.hasJoinURL {
-                Image(systemName: "video.fill")
-                    .font(FlashTextStyle.badge)
-                    .foregroundStyle(swatch)
-            }
-            Spacer(minLength: 0)
-            Text(Self.shortStartLabel(item.event, calendar: calendar))
-                .font(FlashTextStyle.badge)
-                .monospacedDigit()
-                .foregroundStyle(FlashStyle.textSecondary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, CalendarMetrics.spaceSmall)
-        .padding(.vertical, CalendarMetrics.spaceExtraSmall)
+    private var title: String {
+        item.event.title.isEmpty ? "(No title)" : item.event.title
     }
 
-    private func standardContent(swatch: Color, showLocation: Bool) -> some View {
-        VStack(alignment: .leading, spacing: CalendarMetrics.miniMonthRowSpacing) {
-            HStack(spacing: CalendarMetrics.spaceExtraSmall) {
-                Text(item.event.title.isEmpty ? "(No title)" : item.event.title)
-                    .font(FlashTextStyle.subheading)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .lineLimit(1)
-                if item.event.hasJoinURL {
-                    Image(systemName: "video.fill")
-                        .font(FlashTextStyle.badge)
-                        .foregroundStyle(swatch)
+    private var accessibilityText: String {
+        "\(title), \(Self.timeRangeLabel(item.event, calendar: calendar))"
+    }
+
+    @ViewBuilder
+    private func cardText(swatch: Color, height: CGFloat, width: CGFloat) -> some View {
+        let ink = FlashStyle.calendarCardInk(swatch)
+        let secondary = FlashStyle.calendarCardSecondaryInk(swatch)
+        if height < CalendarMetrics.cardSingleLineMaxHeight {
+            // Short card: `Daily Standup 9:00`, dropping the time before the title is cut;
+            // a title that still does not fit wraps onto a second line when the card is tall enough.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: CalendarMetrics.cardInlineGap) {
+                    titleText(ink: ink, lines: 1).fixedSize()
+                    timeText(Self.shortStartLabel(item.event, calendar: calendar), ink: secondary).fixedSize()
+                }
+                titleText(ink: ink, lines: 1).fixedSize()
+                titleText(
+                    ink: ink,
+                    lines: height >= CalendarMetrics.cardShortTwoLineMinHeight
+                        && width >= CalendarMetrics.cardWrapMinWidth ? 2 : 1)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: CalendarMetrics.cardLineGap) {
+                // A narrow card truncates its title on one line rather than breaking a word in two.
+                titleText(
+                    ink: ink,
+                    lines: height >= CalendarMetrics.cardTwoLineTitleMinHeight
+                        && width >= CalendarMetrics.cardWrapMinWidth
+                        ? 2 : 1)
+                ViewThatFits(in: .horizontal) {
+                    timeRow(Self.timeRangeLabel(item.event, calendar: calendar), ink: secondary, withGlyph: true)
+                    timeRow(Self.timeRangeLabel(item.event, calendar: calendar), ink: secondary, withGlyph: false)
+                    timeRow(Self.shortStartLabel(item.event, calendar: calendar), ink: secondary, withGlyph: false)
+                }
+                if height >= CalendarMetrics.cardLocationMinHeight, !item.event.location.isEmpty {
+                    Text(item.event.location)
+                        .font(FlashTextStyle.calendarEventTime)
+                        .foregroundStyle(secondary)
+                        .lineLimit(1)
                 }
             }
-            Text(Self.timeRangeLabel(item.event, calendar: calendar))
-                .font(FlashTextStyle.note)
-                .monospacedDigit()
-                .foregroundStyle(FlashStyle.textSecondary)
-                .lineLimit(1)
-            if showLocation, !item.event.location.isEmpty {
-                Text(item.event.location)
-                    .font(FlashTextStyle.badge)
-                    .foregroundStyle(FlashStyle.textTertiary)
-                    .lineLimit(1)
+        }
+    }
+
+    private func titleText(ink: Color, lines: Int) -> some View {
+        Text(title)
+            .font(FlashTextStyle.calendarEventTitle)
+            .foregroundStyle(ink)
+            .lineLimit(lines)
+            .truncationMode(.tail)
+            .multilineTextAlignment(.leading)
+    }
+
+    private func timeText(_ text: String, ink: Color) -> some View {
+        Text(text)
+            .font(FlashTextStyle.calendarEventTime)
+            .monospacedDigit()
+            .foregroundStyle(ink)
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func timeRow(_ text: String, ink: Color, withGlyph: Bool) -> some View {
+        HStack(spacing: CalendarMetrics.cardInlineGap) {
+            timeText(text, ink: ink).fixedSize()
+            if withGlyph, item.event.hasJoinURL {
+                Image(systemName: "video.fill")
+                    .font(FlashTextStyle.calendarEventGlyph)
+                    .foregroundStyle(ink)
+                    .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, CalendarMetrics.spaceSmall)
-        .padding(.vertical, CalendarMetrics.spaceExtraSmall)
     }
 
     private static func shortStartLabel(_ ev: CalendarEventRecord, calendar: Calendar) -> String {
@@ -163,11 +206,13 @@ struct CalendarEventBlockView: View {
     }
 }
 
-/// Sleek hover-aware icon button used across the Calendar toolbar and sidebar footer.
+/// A quiet square icon button for the Calendar toolbar and sidebar: no outline, a soft fill on hover.
 struct CalendarIconButton: View {
     let symbol: String
     let accessibilityLabel: String
     let accessibilityID: String
+    /// The tooltip, naming the shortcut where there is one; the label otherwise.
+    var help: String? = nil
     let action: () -> Void
 
     @State private var isHovered = false
@@ -175,26 +220,25 @@ struct CalendarIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(FlashTextStyle.note)
+                .font(FlashTextStyle.calendarToolbar)
                 .foregroundStyle(isHovered ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                .frame(width: CalendarMetrics.toolbarIconSize, height: CalendarMetrics.toolbarIconSize)
+                .frame(width: CalendarMetrics.chromeIconButton, height: CalendarMetrics.chromeIconButton)
                 .background(
-                    RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                        .fill(
-                            isHovered
-                                ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                                : FlashStyle.clear
-                        )
+                    RoundedRectangle(cornerRadius: CalendarMetrics.chromeControlRadius, style: .continuous)
+                        .fill(isHovered ? FlashStyle.calendarControlHover : FlashStyle.clear)
                 )
+                .contentShape(Rectangle())
         }
         .buttonStyle(StitchPlainButtonStyle())
         .onHover { isHovered = $0 }
+        .help(help ?? accessibilityLabel)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityID)
     }
 }
 
-/// Hoverable calendar visibility row in the left sidebar with a Notion-style tinted square checkbox.
+/// A calendar in the sidebar list: a rounded square in the calendar's
+/// colour (filled when shown, outlined when hidden) and its name.
 struct CalendarSidebarRow: View {
     let calendarRecord: CalendarRecord
     let isVisible: Bool
@@ -204,40 +248,31 @@ struct CalendarSidebarRow: View {
 
     var body: some View {
         let swatch = FlashStyle.swatch(hex: calendarRecord.colorHex)
+        let check = RoundedRectangle(cornerRadius: CalendarMetrics.calendarCheckRadius, style: .continuous)
         Button(action: onToggle) {
             HStack(spacing: CalendarMetrics.spaceSmall) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: CalendarMetrics.checkboxRadius, style: .continuous)
-                        .fill(isVisible ? swatch : FlashStyle.clear)
-                    RoundedRectangle(cornerRadius: CalendarMetrics.checkboxRadius, style: .continuous)
-                        .strokeBorder(swatch, lineWidth: CalendarMetrics.dividerWidth)
-                    if isVisible {
-                        Image(systemName: "checkmark")
-                            .font(FlashTextStyle.badge)
-                            .foregroundStyle(FlashStyle.textOnSelection)
-                    }
+                    check.fill(isVisible ? swatch : FlashStyle.clear)
+                    check.strokeBorder(swatch, lineWidth: CalendarMetrics.calendarCheckStroke)
                 }
-                .frame(width: CalendarMetrics.checkboxSize, height: CalendarMetrics.checkboxSize)
+                .frame(width: CalendarMetrics.calendarCheckSize, height: CalendarMetrics.calendarCheckSize)
 
                 Text(calendarRecord.name)
-                    .font(FlashTextStyle.note)
+                    .font(FlashTextStyle.calendarSidebarRow)
                     .foregroundStyle(isVisible ? FlashStyle.textPrimary : FlashStyle.textTertiary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, CalendarMetrics.spaceSmall)
-            .padding(.vertical, CalendarMetrics.spaceExtraSmall)
+            .padding(.horizontal, CalendarMetrics.sidebarRowPadH)
+            .frame(height: CalendarMetrics.sidebarRowHeight)
             .background(
-                RoundedRectangle(cornerRadius: CalendarMetrics.miniMonthBandRadius, style: .continuous)
-                    .fill(
-                        isHovered
-                            ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                            : FlashStyle.clear
-                    )
+                RoundedRectangle(cornerRadius: CalendarMetrics.sidebarRowRadius, style: .continuous)
+                    .fill(isHovered ? FlashStyle.calendarControlFill : FlashStyle.clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(StitchPlainButtonStyle())
         .onHover { isHovered = $0 }
+        .accessibilityValue(isVisible ? "Shown" : "Hidden")
     }
 }

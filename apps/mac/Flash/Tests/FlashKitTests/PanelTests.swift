@@ -405,7 +405,13 @@ private let second = ScreenFrames(
             for line in [content.fieldSeparator, content.footerSeparator, content.footerDivider, actions.divider] {
                 #expect(line.layer?.backgroundColor == divider, "divider, \(name.rawValue)")
             }
-            #expect(actions.layer?.backgroundColor == (try token(FlashColor.bgElevated, name)), "\(name.rawValue)")
+            // The list's surface is its glass: the layer stays clear and the fill inside the glass
+            // is the launcher glass's own, re-resolved on every switch.
+            #expect(actions.layer?.backgroundColor == FlashColor.clearCGColor, "\(name.rawValue)")
+            let actionsFill = try #require(actions.backdrop.resolvedFill.flatMap { NSColor(cgColor: $0) })
+            #expect(actionsFill.alphaComponent == LauncherGlass.actionsFillAlpha, "\(name.rawValue)")
+            let actionsRGB = try #require(actionsFill.usingColorSpace(.sRGB))
+            #expect(actionsRGB.brightnessComponent == 0, "black, \(name.rawValue)")
             #expect(actions.layer?.borderColor == (try token(FlashColor.strokeOverlay, name)), "\(name.rawValue)")
             #expect(
                 keycap.layer?.backgroundColor == FlashColor.keycapBackground(elevated: true, for: keycap),

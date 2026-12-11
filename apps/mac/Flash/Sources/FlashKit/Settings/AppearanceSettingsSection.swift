@@ -1,7 +1,7 @@
 import FlashCore
 import SwiftUI
 
-private struct SkinToneOption: Identifiable, Sendable {
+struct SkinToneOption: Identifiable, Sendable {
     let value: String
     let title: String
     let sampleGlyph: String

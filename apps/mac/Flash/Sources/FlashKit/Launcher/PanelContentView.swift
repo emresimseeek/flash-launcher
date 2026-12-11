@@ -1,12 +1,24 @@
 import AppKit
 import FlashCore
 
-/// Everything inside the panel: the translucent surface, the search row, the list area (header,
-/// table or one message line) and the footer bar. The action list has its own window. The material
-/// stays the system's; the tokens colour only what is drawn on it.
+/// Single-line search field that tints its AppKit field editor caret with the Flash coral accent.
 @MainActor
-public final class PanelContentView: NSVisualEffectView {
-    public let field = NSTextField()
+private final class FlashSearchField: NSTextField {
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted, let editor = currentEditor() as? NSTextView {
+            editor.insertionPointColor = FlashColor.accentFill
+        }
+        return accepted
+    }
+}
+
+/// Everything inside the panel: the Liquid Glass surface, the search row, the list area (header,
+/// table or one message line) and the footer bar. The action list has its own window. The glass
+/// stays the system's; the tokens colour only what is drawn on it and the fill inside it.
+@MainActor
+public final class PanelContentView: NSView {
+    public let field: NSTextField = FlashSearchField()
     public let unlockField = NSSecureTextField()
     public let table = ResultsTableView()
     public let monitorBento = MonitorBentoView()
@@ -30,6 +42,9 @@ public final class PanelContentView: NSVisualEffectView {
         didSet {
             guard showsStoreMarketplace != oldValue else { return }
             storeMarketplace.isHidden = !showsStoreMarketplace || content != .list
+            setMounted(
+                storeMarketplace.categoryMenu, visible: showsStoreMarketplace && content == .list,
+                below: body.beamView)
             scroll.isHidden = shouldHideScroll(for: content)
             needsLayout = true
         }
@@ -120,7 +135,7 @@ public final class PanelContentView: NSVisualEffectView {
     /// The trailing hint: the clipboard's name and its key, in the root scope only.
     let hint = FlippedView()
     let hintLabel = NSTextField(labelWithString: "Clipboard")
-    let hintKey = KeycapView("⇥", elevated: false)
+    let hintKey = KeycapView("⇥")
     /// The clipboard scope's kind filter pop-up, shown in the search row's trailing area.
     public let kindFilter = NSPopUpButton(frame: .zero, pullsDown: false)
     public var onKindFilterChange: (@MainActor (ClipKinds) -> Void)?
@@ -133,7 +148,6 @@ public final class PanelContentView: NSVisualEffectView {
     let footer = FlippedView()
     let bottomScrim = BottomFadeScrimView()
     let actionCapsule = ActionCapsuleView()
-    let footerMark = NSImageView()
     let footerNightlyPill = PanelFooterPillView(
         style: .nightly, title: "Nightly", identifier: "flash.footer.nightly")
     let footerCommitLabel = NSTextField(labelWithString: "")
@@ -167,19 +181,15 @@ public final class PanelContentView: NSVisualEffectView {
     /// The search field's hint in the root scope.
     public static let rootPlaceholder = "Search for apps and commands\u{2026}"
 
-    /// `appIcon` is read once, here, so no show reads the icon; `footerMark` gives the Flash mark
-    /// as a template image. Both are injected so the logic tests pass fixed images.
+    /// `appIcon` is read once, here, so no show reads the icon; it is injected so the logic tests
+    /// pass a fixed image.
     public init(
-        announcer: Announcer? = nil, appIcon: @MainActor () -> NSImage? = { SearchMark.image() },
-        footerMark mark: @MainActor () -> NSImage? = { FlashMark.image() }
+        announcer: Announcer? = nil, appIcon: @MainActor () -> NSImage? = { FlashMark.image() }
     ) {
         actionList = ActionListView(announcer: announcer)
         super.init(frame: NSRect(x: 0, y: 0, width: PanelMetrics.width, height: PanelMetrics.searchRowHeight))
-        material = .popover
-        blendingMode = .behindWindow
-        // Flash is never the active app in mode A, so the active look is forced, not followed.
-        state = .active
-        maskImage = Self.roundedMask(radius: PanelMetrics.cornerRadius)
+        // The window is clear; the rounded, clipped body with its glass gives it its shape and shadow.
+        wantsLayer = true
 
         body.frame = bounds
         body.autoresizingMask = [.width, .height]
@@ -189,7 +199,7 @@ public final class PanelContentView: NSVisualEffectView {
 
         setUpSearchRow(appIcon: appIcon)
         setUpList()
-        setUpFooter(mark: mark)
+        setUpFooter()
         for line in [fieldSeparator, footerSeparator, footerDivider, clipboardDivider] {
             line.wantsLayer = true
         }
@@ -200,7 +210,7 @@ public final class PanelContentView: NSVisualEffectView {
         }
         body.keepBeamOnTop()
         footerSeparator.isHidden = true
-        footerMark.isHidden = true
+        bottomScrim.isHidden = false
         monitorBento.isHidden = true
         calcHero.isHidden = true
         storeMarketplace.isHidden = true
@@ -216,9 +226,9 @@ public final class PanelContentView: NSVisualEffectView {
     }
 
     private func setUpSearchRow(appIcon: @MainActor () -> NSImage?) {
-        // The app's own icon in full colour, never tinted.
+        // Flash's own mark as a translucent monochrome glyph on the glass, with no plate behind it.
         searchMark.image = appIcon()
-        searchMark.contentTintColor = nil
+        searchMark.contentTintColor = LauncherGlass.mark
         searchMark.imageScaling = .scaleProportionallyUpOrDown
         searchMark.setAccessibilityElement(true)
         searchMark.setAccessibilityRole(.image)
@@ -255,8 +265,8 @@ public final class PanelContentView: NSVisualEffectView {
         body.addSubview(unlockField)
         setUpWebPanelLabels()
 
-        hintLabel.font = FlashFont.footer
-        hintLabel.textColor = FlashColor.textTertiary
+        hintLabel.font = FlashFont.launcherHint
+        hintLabel.textColor = LauncherGlass.hint
         for view in [hintLabel, hintKey] as [NSView] {
             view.setAccessibilityElement(false)
             hint.addSubview(view)
@@ -285,7 +295,7 @@ public final class PanelContentView: NSVisualEffectView {
 
     private func setUpList() {
         header.font = FlashFont.sectionHeader
-        header.textColor = FlashColor.textSecondary
+        header.textColor = LauncherGlass.muted
         header.setAccessibilityIdentifier(Self.headerIdentifier)
         message.font = FlashFont.body
         message.textColor = FlashColor.textSecondary
@@ -322,12 +332,7 @@ public final class PanelContentView: NSVisualEffectView {
         scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: PanelChromeMetrics.listBottomInset, right: 0)
     }
 
-    private func setUpFooter(mark: @MainActor () -> NSImage?) {
-        // A template image takes the tint as its colour.
-        footerMark.image = mark()
-        footerMark.contentTintColor = FlashColor.accentFill
-        footerMark.imageScaling = .scaleProportionallyUpOrDown
-        footerMark.setAccessibilityIdentifier("flash.footer.mark")
+    private func setUpFooter() {
         footerLeadingSwatch.wantsLayer = true
         footerLeadingSwatch.layer?.cornerRadius =
             SurfaceCraftMetrics.gridInspectorSwatchDot / SurfaceCraftMetrics.gridSwatchHalfRadiusDivisor
@@ -349,13 +354,13 @@ public final class PanelContentView: NSVisualEffectView {
         footerCommitLabel.setAccessibilityIdentifier("flash.footer.commit")
         footerUpdatePill.isHidden = true
         footerUpdatePill.onPress = { [weak self] in self?.onInstallUpdate?() }
-        footerAction.font = FlashFont.footerMedium
+        footerAction.font = FlashFont.launcherAction
         footerAction.textColor = FlashColor.textPrimary
         footerAction.alignment = .right
         footerAction.lineBreakMode = .byTruncatingTail
         footerAction.setAccessibilityIdentifier("flash.footer.action")
         for label in [footerAlternate, footerActions] {
-            label.font = FlashFont.footer
+            label.font = FlashFont.launcherHint
             label.textColor = FlashColor.textSecondary
             label.alignment = .right
         }
@@ -374,7 +379,7 @@ public final class PanelContentView: NSVisualEffectView {
             self?.footerActions.textColor = on ? FlashColor.textOnSelectionSecondary : FlashColor.textSecondary
         }
         for view in [
-            footerMark, footerNightlyPill, footerCommitLabel, footerUpdatePill, footerLeadingSwatch,
+            footerNightlyPill, footerCommitLabel, footerUpdatePill, footerLeadingSwatch,
             footerLeadingLabel, actionCapsule, enterButton, footerAlternate, footerDivider, actionsButton,
         ] as [NSView] {
             footer.addSubview(view)
@@ -384,20 +389,6 @@ public final class PanelContentView: NSVisualEffectView {
     @available(*, unavailable)
     public required init?(coder: NSCoder) {
         nil
-    }
-
-    /// A stretchable rounded mask; on a window's content view it also shapes the window shadow
-    /// (NSVisualEffectView.h, `maskImage`). Its fill is mask alpha, not a colour anyone sees.
-    static func roundedMask(radius: CGFloat) -> NSImage {
-        let edge = radius * 2 + 1
-        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
-            FlashColor.textPrimary.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        image.resizingMode = .stretch
-        return image
     }
 
     @objc private func scrollerStyleChanged() {
@@ -448,6 +439,7 @@ public final class PanelContentView: NSVisualEffectView {
         setMounted(monitorBento, visible: !hideMonitor, below: bottomScrim)
         setMounted(calcHero, visible: !hideCalc, below: bottomScrim)
         setMounted(storeMarketplace, visible: !hideStore, below: bottomScrim)
+        setMounted(storeMarketplace.categoryMenu, visible: !hideStore, below: body.beamView)
         setMounted(emojiGrid, visible: !hideEmoji, below: bottomScrim)
         setMounted(mediaController, visible: !hideMedia, below: bottomScrim)
         setMounted(storeSourcePane, visible: !hideSource, below: bottomScrim)
@@ -538,7 +530,9 @@ public final class PanelContentView: NSVisualEffectView {
         footerAlternate.stringValue = alternate ?? ""
         footerAlternate.isHidden = alternate == nil || (name == nil && !keepActions)
         actionsButton.isHidden = hideActions
-        footerDivider.isHidden = hideActions || (name == nil && alternate == nil)
+        // The capsule reads `Open ↵  Actions ⌘K` with no rule; one appears only to set
+        // the ⌘↵ alternate apart.
+        footerDivider.isHidden = hideActions || alternate == nil
         needsLayout = true
     }
 
@@ -594,7 +588,7 @@ public final class PanelContentView: NSVisualEffectView {
         guard text != currentPlaceholder else { return }
         currentPlaceholder = text
         field.placeholderAttributedString = NSAttributedString(
-            string: text, attributes: [.font: FlashFont.search, .foregroundColor: FlashColor.textTertiary])
+            string: text, attributes: [.font: FlashFont.search, .foregroundColor: LauncherGlass.placeholder])
         field.setAccessibilityLabel(text)
     }
 
@@ -610,13 +604,14 @@ public final class PanelContentView: NSVisualEffectView {
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         resolveColors()
-        // The mark draws its light or dark bitmap by the appearance it is drawn in.
+        // The mark's translucent tint resolves against the appearance it is drawn in.
         searchMark.needsDisplay = true
     }
 
-    /// Starts or stops the panel's rotating conic border beam with its on-screen visibility.
+    /// The conic border beam stays parked whether or not the panel is on screen: the Liquid Glass
+    /// draws its own specular edge, and a spinning glint over it only distracts.
     public func setPanelVisible(_ visible: Bool) {
-        body.beamView.setAnimating(visible)
+        body.beamView.setAnimating(false)
     }
 
     /// Updates the optional left-hand metadata text and color dot inside the unified footer bar.
@@ -668,15 +663,18 @@ public final class PanelContentView: NSVisualEffectView {
     }
 
     func resolveColors() {
-        resolvedRim = FlashColor.cgColor(FlashColor.strokeOverlay, for: self)
+        resolvedRim = FlashColor.panelRim(for: self)
         let divider = FlashColor.cgColor(FlashColor.strokeDivider, for: self)
         for line in [fieldSeparator, footerSeparator, footerDivider, clipboardDivider] {
             line.layer?.backgroundColor = divider
         }
+        fieldSeparator.layer?.opacity = PanelChromeMetrics.searchDividerOpacity
+        footer.layer?.backgroundColor = FlashColor.launcherFooterBackground(for: self)
         clipboardPreview.resolveColors()
         footerNightlyPill.applyColors()
         footerUpdatePill.applyColors()
-        bottomScrim.needsDisplay = true
+        body.glassView.applyColors()
+        actionCapsule.backdrop.applyColors()
         actionCapsule.needsDisplay = true
         body.sheenView.needsDisplay = true
         body.beamView.needsDisplay = true
@@ -696,7 +694,7 @@ public final class PanelContentView: NSVisualEffectView {
             let hintGap = CGFloat(FlashTokens.Space.xs)
             let keyWidth = hintKey.fittingWidth
             let keyHeight = CGFloat(FlashTokens.Launcher.keycapHeight)
-            let hintLine = FlashFont.lineHeight(FlashFont.footer)
+            let hintLine = FlashFont.lineHeight(FlashFont.launcherHint)
             let labelWidth = RowLayout.textWidth(hintLabel)
             let hintWidth = labelWidth + hintGap + keyWidth
             hint.frame = NSRect(
@@ -712,9 +710,19 @@ public final class PanelContentView: NSVisualEffectView {
                 x: width - inset - filterSize.width, y: RowLayout.centred(filterSize.height, in: row),
                 width: filterSize.width, height: filterSize.height)
         }
+        let categoryMenu = storeMarketplace.categoryMenu
+        let showsCategoryMenu = !categoryMenu.isHidden && categoryMenu.superview != nil
+        if showsCategoryMenu {
+            let menuSize = categoryMenu.fittingSize
+            categoryMenu.frame = NSRect(
+                x: width - inset - menuSize.width, y: RowLayout.centred(menuSize.height, in: row),
+                width: menuSize.width, height: menuSize.height)
+        }
         // The field ends a medium gap before whichever trailing control is visible, or at the inset.
         let trailingMinX: CGFloat? =
-            if !hint.isHidden { hint.frame.minX } else if !kindFilter.isHidden { kindFilter.frame.minX } else { nil }
+            if !hint.isHidden { hint.frame.minX } else if !kindFilter.isHidden {
+                kindFilter.frame.minX
+            } else if showsCategoryMenu { categoryMenu.frame.minX } else { nil }
         let fieldEnd = trailingMinX.map { $0 - CGFloat(FlashTokens.Space.m) } ?? (width - inset)
         let fieldLine = FlashFont.lineHeight(FlashFont.search)
         field.frame = NSRect(
@@ -731,8 +739,12 @@ public final class PanelContentView: NSVisualEffectView {
         fieldSeparator.frame = NSRect(x: 0, y: row, width: width, height: PanelMetrics.dividerWidth)
         // Compact mode's search row alone has no list area under it.
         let full = height > row + PanelMetrics.dividerWidth
+        // Rows run under the floating capsule and its soft fade; surfaces that
+        // draw their own bottom edge (web, hosted pages, media) keep a hairline instead.
         let suppressScrim = showsWebPanel || showsHostedPage || showsMediaController
-        fieldSeparator.isHidden = !full
+        // The search row flows straight into the list, as in the reference; only those surfaces
+        // with their own edges keep the hairline under the field.
+        fieldSeparator.isHidden = !full || !suppressScrim
         footer.isHidden = !full
         bottomScrim.isHidden = !full || suppressScrim
         footerSeparator.isHidden = !full || !suppressScrim
@@ -783,32 +795,34 @@ public final class PanelContentView: NSVisualEffectView {
         }
         let scrimH = PanelChromeMetrics.bottomScrimHeight
         bottomScrim.frame = NSRect(x: 0, y: max(height - scrimH, 0), width: width, height: scrimH)
-        footer.frame = NSRect(x: 0, y: footerTop, width: width, height: PanelMetrics.footerHeight)
+        footer.frame = NSRect(
+            x: 0, y: height - PanelChromeMetrics.floatingFooterHeight, width: width,
+            height: PanelChromeMetrics.floatingFooterHeight)
         footerSeparator.frame = NSRect(x: 0, y: footerTop, width: width, height: PanelMetrics.dividerWidth)
         layoutFooter(width: width, inset: inset)
+        applyBottomFades(panelHeight: height, enabled: full && !suppressScrim)
     }
 
-    /// Left: the mark. Right, from the edge inwards: the Actions button (its label and keys), a
-    /// divider, the ⌘Enter words, then the Enter button (its name and keycap). The buttons wrap
-    /// their contents with the small spacing step, so the contents sit where they would without
-    /// them.
+    /// Left: only status chrome (the Nightly pill, its commit, the update pill) or a scope's own
+    /// leading label; the Flash mark already sits in the search row, so the corner stays empty
+    /// otherwise. Right, from the capsule's edge inwards: the
+    /// Actions button (its label and keys), the ⌘Enter words, then the Enter button (its name and
+    /// keycap), all on the floating capsule over the scrolling rows.
     private func layoutFooter(width: CGFloat, inset: CGFloat) {
-        let box = PanelMetrics.footerHeight
+        let box = PanelChromeMetrics.floatingFooterHeight
         let small = CGFloat(FlashTokens.Space.xs)
         let gap = CGFloat(FlashTokens.Space.s)
         let wide = CGFloat(FlashTokens.Space.m)
         let pad = CGFloat(FlashTokens.Space.s)
         let buttonHeight = PanelMetrics.footerButtonHeight
         let buttonY = RowLayout.centred(buttonHeight, in: box)
-        let line = FlashFont.lineHeight(FlashFont.footerMedium)
+        let line = FlashFont.lineHeight(FlashFont.launcherAction)
         let labelY = RowLayout.centred(line, in: buttonHeight)
         let keyHeight = CGFloat(FlashTokens.Launcher.keycapHeight)
         let keyY = RowLayout.centred(keyHeight, in: buttonHeight)
-        let mark = CGFloat(FlashTokens.Launcher.footerMarkSize)
-        footerMark.frame = NSRect(x: inset, y: RowLayout.centred(mark, in: box), width: mark, height: mark)
         let pillHeight = PanelChromeMetrics.nightlyPillHeight
         let pillY = RowLayout.centred(pillHeight, in: box)
-        var leftCursor = footerMark.isHidden ? inset : (footerMark.frame.maxX + gap)
+        var leftCursor = inset
         if !footerNightlyPill.isHidden {
             let pillWidth = footerNightlyPill.fittingWidth
             footerNightlyPill.frame = NSRect(x: leftCursor, y: pillY, width: pillWidth, height: pillHeight)
@@ -837,9 +851,10 @@ public final class PanelContentView: NSVisualEffectView {
         cachedFooterActionsWidth = actionsWidth
         inner += gap - small
         let capsulePadH = PanelChromeMetrics.capsulePadH
+        let capsuleRight = width - PanelChromeMetrics.capsuleInsetRight
         let actionsButtonWidth = inner + actionsWidth + pad
         actionsButton.frame = NSRect(
-            x: width - inset + pad - capsulePadH - actionsButtonWidth, y: buttonY, width: actionsButtonWidth,
+            x: capsuleRight - capsulePadH - actionsButtonWidth, y: buttonY, width: actionsButtonWidth,
             height: buttonHeight)
         for (key, right) in zip(footerActionKeys.reversed(), keyFrames) {
             key.frame = NSRect(
@@ -849,7 +864,7 @@ public final class PanelContentView: NSVisualEffectView {
         footerActions.frame = NSRect(x: pad, y: labelY, width: actionsWidth, height: line)
 
         var right =
-            actionsButton.isHidden ? width - inset - capsulePadH : actionsButton.frame.minX + pad - wide
+            actionsButton.isHidden ? capsuleRight - capsulePadH : actionsButton.frame.minX + pad - wide
         let dividerHeight = CGFloat(FlashTokens.Space.l)
         footerDivider.frame = NSRect(
             x: right - PanelMetrics.dividerWidth, y: RowLayout.centred(dividerHeight, in: box),

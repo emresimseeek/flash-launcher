@@ -7,6 +7,8 @@ import SwiftUI
 /// Day or Week grid mode of the native Calendar window.
 public enum CalendarViewMode: String, CaseIterable, Identifiable, Sendable {
     case day = "Day"
+    /// The working days of the shown week, so a busy week gets wider columns.
+    case workWeek = "5 Days"
     case week = "Week"
 
     public var id: String { rawValue }
@@ -110,6 +112,38 @@ public enum CalendarLayoutMath {
         return positioned
     }
 
+    /// The events drawn as a cascade (the later card starts further right and runs
+    /// to the column's edge, over the earlier one) instead of side by side. Only a two-way clash
+    /// cascades, and only when every overlapping pair in it starts at least `minStartGapMinutes`
+    /// apart, so the earlier card's title row stays visible; anything else keeps the even split.
+    public static func cascadedEventKeys(
+        _ items: [CalendarPositionedEvent], minStartGapMinutes: Double
+    ) -> Set<String> {
+        let pairs = items.filter { $0.columnCount == 2 }
+        func overlaps(_ a: CalendarPositionedEvent, _ b: CalendarPositionedEvent) -> Bool {
+            a.startMinutes < b.startMinutes + b.durationMinutes && b.startMinutes < a.startMinutes + a.durationMinutes
+        }
+        // Group overlapping cards into connected clashes, then cascade a clash only as a whole, so
+        // a full-width card never sits under a half-width one.
+        var group = Array(pairs.indices)
+        func root(_ i: Int) -> Int {
+            var i = i
+            while group[i] != i { i = group[i] }
+            return i
+        }
+        var tooClose = Set<Int>()
+        for i in pairs.indices {
+            for j in pairs.indices where j > i && overlaps(pairs[i], pairs[j]) {
+                group[root(j)] = root(i)
+                if abs(pairs[i].startMinutes - pairs[j].startMinutes) < minStartGapMinutes {
+                    tooClose.insert(i)
+                }
+            }
+        }
+        let blocked = Set(tooClose.map(root))
+        return Set(pairs.indices.filter { !blocked.contains(root($0)) }.map { pairs[$0].event.itemKey })
+    }
+
     /// Returns all-day events covering the civil date `ymd` (`YYYY-MM-DD`).
     public static func allDayEvents(_ events: [CalendarEventRecord], on ymd: String) -> [CalendarEventRecord] {
         events.filter { ev in
@@ -210,6 +244,10 @@ public final class CalendarWindowModel {
     public let calendar: Calendar
 
     public var viewMode: CalendarViewMode = .week
+    /// Hides the sidebar so the grid takes the whole window; remembered across opens.
+    public var isSidebarCollapsed: Bool {
+        didSet { defaults.set(isSidebarCollapsed, forKey: Self.sidebarCollapsedDefaultsKey) }
+    }
     public var anchorDate: Date
     public var displayedMonth: Date
     public var searchText: String = ""
@@ -241,6 +279,7 @@ public final class CalendarWindowModel {
 
     private static let nativeCalendarOwner = "native.calendar"
     public static let secondaryTimeZoneDefaultsKey = "flash.calendar.secondary_timezone"
+    public static let sidebarCollapsedDefaultsKey = "flash.calendar.sidebar_collapsed"
 
     public init(
         core: any CoreClient,
@@ -267,28 +306,48 @@ public final class CalendarWindowModel {
         self.anchorDate = today
         self.displayedMonth = Self.monthStart(for: today, calendar: calendar)
         self.secondaryTimeZoneID = defaults.string(forKey: Self.secondaryTimeZoneDefaultsKey) ?? ""
+        self.isSidebarCollapsed = defaults.bool(forKey: Self.sidebarCollapsedDefaultsKey)
     }
 
     public var now: Date { nowProvider() }
 
-    /// The days currently shown by the grid (1 day in `.day`, 7 consecutive days in `.week`).
+    /// The days currently shown by the grid: 1 in `.day`, the week's 7 in `.week`, and the week's
+    /// working days (the locale's weekend left out) in `.workWeek`.
     public var visibleDays: [Date] {
         switch viewMode {
         case .day:
             return [calendar.startOfDay(for: anchorDate)]
-        case .week:
+        case .week, .workWeek:
             let start = weekStart(for: anchorDate)
-            return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+            let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+            return viewMode == .week ? days : days.filter { !calendar.isDateInWeekend($0) }
         }
     }
 
+    public func toggleSidebar() {
+        isSidebarCollapsed.toggle()
+    }
+
     /// Title shown in the top toolbar (e.g. `"December 2026"`).
+    /// The month of the anchored day, so the toolbar and the mini month always name the same month
+    /// even when the shown week starts in the previous one.
     public var headerTitle: String {
         let fmt = DateFormatter()
         fmt.calendar = calendar
         fmt.timeZone = calendar.timeZone
         fmt.setLocalizedDateFormatFromTemplate("MMMM yyyy")
-        return fmt.string(from: visibleDays.first ?? anchorDate)
+        return fmt.string(from: anchorDate)
+    }
+
+    /// The toolbar title split in two: the month strong, the year lighter.
+    public var headerMonthYear: (month: String, year: String) {
+        let fmt = DateFormatter()
+        fmt.calendar = calendar
+        fmt.timeZone = calendar.timeZone
+        fmt.setLocalizedDateFormatFromTemplate("MMMM")
+        let month = fmt.string(from: anchorDate)
+        fmt.setLocalizedDateFormatFromTemplate("yyyy")
+        return (month, fmt.string(from: anchorDate))
     }
 
     /// Resolved secondary `TimeZone` when configured, or `nil` when single-timezone mode is active.
@@ -329,8 +388,9 @@ public final class CalendarWindowModel {
         return fmt.string(from: displayedMonth)
     }
 
+    /// Two-letter weekday names (`Su Mo Tu`), as the mini month shows them.
     public var miniMonthWeekdaySymbols: [String] {
-        let symbols = calendar.veryShortWeekdaySymbols
+        let symbols = calendar.shortStandaloneWeekdaySymbols.map { String($0.prefix(2)) }
         let start = max(0, calendar.firstWeekday - 1)
         return (0..<7).map { symbols[(start + $0) % symbols.count] }
     }
@@ -494,7 +554,7 @@ public final class CalendarWindowModel {
         viewMode = mode
     }
 
-    /// Handles window keyboard navigation (`←`, `→`, `T`, `D`, `W`, `Esc`). Returns `true` if handled.
+    /// Handles window keyboard navigation (`←`, `→`, `T`, `D`, `W`, `[`, `Esc`). Returns `true` if handled.
     @discardableResult
     public func handleKeyPress(_ key: KeyEquivalent) -> Bool {
         handleKeyPress(key, modifiers: [])
@@ -534,6 +594,9 @@ public final class CalendarWindowModel {
                 return true
             case "w", "W":
                 setViewMode(.week)
+                return true
+            case "[":
+                toggleSidebar()
                 return true
             case "n", "N":
                 openCreateEvent()

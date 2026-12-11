@@ -34,6 +34,11 @@ public struct PluginFormView: View {
     }
 
     public var body: some View {
+        rootContent.flashThemed()
+    }
+
+    /// The view itself; `body` adds the active theme (`FlashThemedRoot`).
+    @ViewBuilder private var rootContent: some View {
         VStack(spacing: .zero) {
             ScrollView {
                 VStack(alignment: .leading, spacing: StitchPagesMetrics.formFieldGap) {

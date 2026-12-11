@@ -145,7 +145,8 @@ extension AppDelegate {
             toggleVoiceNoteDictation: { [weak self] in self?.toggleVoiceNoteDictation() },
             checkForUpdates: { [weak self] in self?.checkForUpdates() },
             installUpdate: { [weak self] in self?.installReadyUpdate() },
-            openUpdateNotes: { [weak self] in self?.openUpdateNotes() })
+            openUpdateNotes: { [weak self] in self?.openUpdateNotes() },
+            openWhatsNew: { [weak self] in self?.openWhatsNew() })
     }
 
     // MARK: windows
@@ -159,7 +160,9 @@ extension AppDelegate {
                     title: "Flash Settings", identifier: "flash.settings",
                     size: NSSize(width: SettingsMetrics.width, height: SettingsMetrics.height),
                     autosaveName: nil,
-                    borderless: true),
+                    borderless: false,
+                    unifiedToolbar: true,
+                    cornerRadius: SettingsSidebarMetrics.windowCornerRadius),
                 withProbe: true)
             window.fallbackDelay = SettingsMetrics.activationDelay
             window.onClose = { [weak self] in

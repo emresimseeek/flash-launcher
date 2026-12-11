@@ -32,7 +32,7 @@ public final class QuickCaptureOverlayPanel: NSPanel {
             contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: true
+            defer: false
         )
         appearance = NSAppearance(named: .darkAqua)
         isFloatingPanel = true
@@ -40,8 +40,8 @@ public final class QuickCaptureOverlayPanel: NSPanel {
         hidesOnDeactivate = false
         ignoresMouseEvents = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        isOpaque = true
-        backgroundColor = QuickCaptureMetrics.toolbarBackground
+        isOpaque = false
+        backgroundColor = QuickCaptureMetrics.overlayClearBackground
         hasShadow = false
         isReleasedWhenClosed = false
         isMovable = false
@@ -202,6 +202,7 @@ public final class QuickCaptureOverlayPanel: NSPanel {
             if ordersOnScreen {
                 makeKeyAndOrderFront(nil)
                 makeFirstResponder(canvasView)
+                NSCursor.crosshair.set()
             }
         }
     }

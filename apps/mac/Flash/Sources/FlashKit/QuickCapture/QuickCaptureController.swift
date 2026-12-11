@@ -9,6 +9,8 @@ public final class QuickCaptureController {
     private let driver: any QuickCaptureDriver
     private let log: LogSink?
     private var currentCapture: QuickCaptureDisplayCapture?
+    private var captureToken: UInt64 = 0
+    private var pendingAction: QuickCaptureActionButton?
 
     public var onStatus: (@MainActor (String) -> Void)?
     public var onMissingScreenRecording: (@MainActor () -> Void)?
@@ -27,7 +29,13 @@ public final class QuickCaptureController {
         wireDriver()
     }
 
-    /// Freezes the active display and presents the QuickCapture selection overlay.
+    /// Pre-warms ScreenCaptureKit display filters in the background when permission is already granted.
+    public func warmUp() {
+        driver.warmCaptureCache()
+    }
+
+    /// Presents the transparent crosshair overlay synchronously (0 ms) and captures the clean desktop
+    /// behind Flash in parallel via ScreenCaptureKit so dragging starts instantaneously like macOS ⌘⇧4.
     /// When `instantCopy` is true, releasing a drag selection immediately copies the Retina crop
     /// to the clipboard and closes without showing annotation toolbars.
     public func start(instantCopy: Bool = false) {
@@ -44,26 +52,52 @@ public final class QuickCaptureController {
             return
         }
 
+        captureToken &+= 1
+        let token = captureToken
+        currentCapture = nil
+        pendingAction = nil
+
+        if let geometry = driver.activeDisplayGeometry() {
+            model.start(canvasSize: geometry.screenFrame.size, instantCopy: instantCopy)
+            let snap = model.snapshot()
+            driver.showOverlay(screenFrame: geometry.screenFrame, frozenImage: nil, snapshot: snap)
+            log?.write(
+                .info,
+                "quick_capture action=started instant=\(instantCopy ? 1 : 0) w=\(Int(geometry.screenFrame.width)) h=\(Int(geometry.screenFrame.height))"
+            )
+        }
+
         driver.captureActiveDisplay { [weak self] capture in
-            guard let self else { return }
+            guard let self, self.captureToken == token else { return }
             guard let capture else {
+                self.stop()
                 self.log?.write(.error, "quick_capture action=capture_failed")
                 self.onStatus?("Couldn't capture the screen.")
                 return
             }
             self.currentCapture = capture
-            self.model.start(canvasSize: capture.screenFrame.size, instantCopy: instantCopy)
-            let snap = self.model.snapshot()
-            self.driver.showOverlay(capture: capture, snapshot: snap)
-            self.log?.write(
-                .info,
-                "quick_capture action=started instant=\(instantCopy ? 1 : 0) w=\(Int(capture.screenFrame.width)) h=\(Int(capture.screenFrame.height))"
-            )
+            if !self.model.isActive {
+                self.model.start(canvasSize: capture.screenFrame.size, instantCopy: instantCopy)
+                let snap = self.model.snapshot()
+                self.driver.showOverlay(screenFrame: capture.screenFrame, frozenImage: capture.image, snapshot: snap)
+                self.log?.write(
+                    .info,
+                    "quick_capture action=started instant=\(instantCopy ? 1 : 0) w=\(Int(capture.screenFrame.width)) h=\(Int(capture.screenFrame.height))"
+                )
+            } else {
+                self.driver.updateOverlay(frozenImage: capture.image, snapshot: self.model.snapshot())
+            }
+            if let deferred = self.pendingAction {
+                self.pendingAction = nil
+                self.perform(deferred)
+            }
         }
     }
 
     /// Cancels the overlay immediately and releases the frozen image buffer and panel.
     public func stop() {
+        captureToken &+= 1
+        pendingAction = nil
         model.stop()
         currentCapture = nil
         driver.tearDownOverlay()
@@ -75,12 +109,28 @@ public final class QuickCaptureController {
             log?.write(.info, "quick_capture action=cancelled")
             stop()
         case .copy:
+            if currentCapture == nil {
+                pendingAction = .copy
+                return
+            }
             exportCopy()
         case .save:
+            if currentCapture == nil {
+                pendingAction = .save
+                return
+            }
             exportSave()
         case .pin:
+            if currentCapture == nil {
+                pendingAction = .pin
+                return
+            }
             exportPin()
         case .ocr:
+            if currentCapture == nil {
+                pendingAction = .ocr
+                return
+            }
             exportOCR()
         }
     }
@@ -199,7 +249,7 @@ public final class QuickCaptureController {
             guard let self else { return }
             self.model.endSelection()
             if self.model.instantCopy, self.model.selection != nil {
-                self.exportCopy()
+                self.perform(.copy)
                 return
             }
             self.pushUpdate()
@@ -208,7 +258,7 @@ public final class QuickCaptureController {
             guard let self else { return }
             self.model.selectFullScreen()
             if self.model.instantCopy, self.model.selection != nil {
-                self.exportCopy()
+                self.perform(.copy)
                 return
             }
             self.pushUpdate()

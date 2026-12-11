@@ -153,6 +153,40 @@ public enum CommandSymbols {
         "tool.color_loupe": "eyedropper",
     ]
 
+    /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
+    /// app has no entry for yet: a row then still shows what kind of thing it is, never a bare ⌘.
+    static let byNamespace: [String: String] = [
+        "window": "macwindow",
+        "store": "bag",
+        "snippets": "text.quote",
+        "quicklinks": "link",
+        "clipboard": "doc.on.clipboard",
+        "calendar": "calendar",
+        "files": "folder",
+        "system": "gearshape",
+        "flash": "bolt",
+        "timers": "timer",
+        "audio": "speaker.wave.2",
+        "network": "network",
+        "net": "network",
+        "dev": "chevron.left.forwardslash.chevron.right",
+        "text": "textformat",
+        "tool": "wrench.and.screwdriver",
+        "capture": "camera.viewfinder",
+        "screenshots": "photo.on.rectangle",
+        "browsers": "globe",
+        "security": "lock.shield",
+        "plugins": "puzzlepiece.extension",
+        "media": "music.note",
+        "notes": "note.text",
+        "reminders": "checklist",
+        "contacts": "person.crop.circle",
+        "navigation": "macwindow.on.rectangle",
+        "processes": "cpu",
+        "emoji": "face.smiling",
+        "calculator": "equal.square",
+    ]
+
     /// One symbol per non-command row icon key (audio transports, timer/pomodoro/keep-awake states, text actions, window commands).
     public static let byRowIconKey: [String: String] = [
         "projects.loading": "hourglass",
@@ -275,6 +309,8 @@ public enum CommandSymbols {
     /// Drawn when a name is missing from the symbol set of this macOS, or the core sends an icon
     /// key this app has no symbol for.
     public static let fallbackSymbol = "command"
+    /// The release-notes command's icon key.
+    public static let whatsNewIconKey = "flash.whats_new"
     public static let quicklinkSymbol = "link"
     public static let calculatorSymbol = "equal.square"
     public static let pluginSymbol = "puzzlepiece.extension"
@@ -311,8 +347,18 @@ public enum CommandSymbols {
     }
 
     /// The symbol of a command or row by its icon key.
+    /// The symbol this app chose for exactly this icon key, without the namespace fallback; the
+    /// tests hold every core command to having one.
+    public static func ownSymbol(forIconKey key: String) -> String? {
+        byIconKey[key] ?? byRowIconKey[key]
+    }
+
     public static func symbol(forIconKey key: String) -> String {
-        byIconKey[key] ?? byRowIconKey[key] ?? fallbackSymbol
+        if let exact = ownSymbol(forIconKey: key) {
+            return exact
+        }
+        let namespace = key.split(separator: ".", maxSplits: 1).first.map(String.init) ?? key
+        return byNamespace[namespace] ?? fallbackSymbol
     }
 
     /// The symbol of a non-app row; nil for apps, whose icons come from the icon cache.

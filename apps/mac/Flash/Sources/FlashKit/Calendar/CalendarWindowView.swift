@@ -1,16 +1,20 @@
 import FlashCore
 import SwiftUI
 
-/// Notion Calendar-style native macOS 3-column day/week window with mini-month navigator,
-/// multi-timezone gutter, live current-time pill, half-hour guides, drag-to-create/extend blocks,
-/// search, and docked right dark-glass inspector.
+/// Modern calendar grid day / week window: a matte sidebar under the traffic lights (mini month,
+/// accounts and their calendars), an airy toolbar, single-line day headers, a hairline time grid
+/// with a crisp current-time line, drag-to-create / resize cards, search, and the docked inspector.
+/// Every colour comes from the active theme, so it reads on dark and light themes alike.
 public struct CalendarWindowView: View {
     @Bindable var model: CalendarWindowModel
     @FocusState private var searchFieldFocused: Bool
-    @State private var hoveredToolbarItem: String?
     @State private var hoveredDayHeader: Date?
+    /// The empty half-hour under the pointer: its day and starting minute.
+    @State private var hoveredSlot: (day: Date, minute: Int)?
 
     private static let initialScrollHour = 8
+    /// Scrolled to on open: a little above 08:00, so that hour's label is not cut by the top edge.
+    private static let scrollAnchorID = "flash.calendar.scroll-anchor"
     private static let hoursInDay = 24
 
     public init(model: CalendarWindowModel) {
@@ -19,31 +23,51 @@ public struct CalendarWindowView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            sidebar
-            verticalHairline
-            VStack(spacing: 0) {
-                toolbar
-                horizontalHairline
-                if let status = model.statusMessage, !status.isEmpty {
-                    statusBanner(status)
-                    horizontalHairline
-                }
-                dayHeadersRow
-                horizontalHairline
-                if hasAnyAllDayEvent {
-                    allDayRow
-                    horizontalHairline
-                }
-                timeGrid
-            }
-            if let selected = model.selectedEvent {
+            if !model.isSidebarCollapsed {
+                sidebar
+                    .transition(.move(edge: .leading).combined(with: .opacity))
                 verticalHairline
-                CalendarEventInspectorView(event: selected, model: model)
+            }
+            // The toolbar spans the whole column, above the grid and the inspector: opening an event
+            // never takes width from it, so its row never steps down to the compact form.
+            VStack(spacing: 0) {
+                CalendarToolbar(model: model, searchFieldFocused: $searchFieldFocused)
+                horizontalHairline
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        dayHeadersRow
+                        horizontalHairline
+                        if hasAnyAllDayEvent {
+                            allDayRow
+                            horizontalHairline
+                        }
+                        timeGrid
+                    }
+                    .overlay(alignment: .bottom) {
+                        // Animated on its own: a status set in the same update that closes the
+                        // inspector must not slide the headers and columns along with it.
+                        ZStack {
+                            if let status = model.statusMessage, !status.isEmpty {
+                                statusToast(status)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+                        }
+                        .animation(.snappy, value: model.statusMessage)
+                    }
+                    if let selected = model.selectedEvent {
+                        verticalHairline
+                        CalendarEventInspectorView(event: selected, model: model)
+                    }
+                }
             }
         }
+        // The window's hosting controller adds no safe area (`CalendarWindowController.windowSpec`),
+        // so this layout starts at the window's top edge, under the unified toolbar's traffic lights.
+        // The empty unified toolbar only places the traffic lights; no glass band over the grid.
+        .scrollEdgeEffectHidden()
         .background(FlashStyle.bgWindow)
         .foregroundStyle(FlashStyle.textPrimary)
-        .preferredColorScheme(.dark)
+        .flashThemed()
         .focusable()
         .focusEffectDisabled()
         .onKeyPress { press in
@@ -95,65 +119,52 @@ public struct CalendarWindowView: View {
         return nil
     }
 
-    private var weekOfYearBadge: String? {
-        guard model.viewMode == .week else { return nil }
-        let week = model.calendar.component(.weekOfYear, from: model.anchorDate)
-        return "W\(week)"
-    }
-
     private var horizontalHairline: some View {
         Rectangle()
-            .fill(FlashStyle.stitchHairline(dark: true))
+            .fill(FlashStyle.calendarChromeLine)
             .frame(height: CalendarMetrics.dividerWidth)
     }
 
     private var verticalHairline: some View {
         Rectangle()
-            .fill(FlashStyle.stitchHairline(dark: true))
+            .fill(FlashStyle.calendarChromeLine)
             .frame(width: CalendarMetrics.dividerWidth)
     }
 
     // MARK: - Left Sidebar
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: CalendarMetrics.spaceMedium) {
+        VStack(alignment: .leading, spacing: CalendarMetrics.sidebarSectionGap) {
             CalendarMiniMonthView(model: model)
-                .padding(.top, CalendarMetrics.toolbarHeight)
-
-            horizontalHairline
-
-            Text("CALENDARS")
-                .font(FlashTextStyle.badge)
-                .foregroundStyle(FlashStyle.textTertiary)
+                .padding(.top, CalendarMetrics.trafficLightClearance)
 
             if model.accounts.isEmpty {
-                VStack(alignment: .leading, spacing: CalendarMetrics.spaceSmall) {
-                    Text("No accounts connected.")
-                        .font(FlashTextStyle.note)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                    Button("Calendar Settings\u{2026}") {
-                        model.openCalendarSettings()
-                    }
-                    .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
-                    .accessibilityIdentifier("flash.calendar.open-settings")
+                VStack(alignment: .leading, spacing: CalendarMetrics.spaceExtraSmall) {
+                    Text("No calendars connected")
+                        .font(FlashTextStyle.calendarSidebarLabel)
+                        .foregroundStyle(FlashStyle.textTertiary)
+                        .padding(.horizontal, CalendarMetrics.sidebarRowPadH)
+                    addAccountButton(identifier: "flash.calendar.open-settings")
                 }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: CalendarMetrics.spaceMedium) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: CalendarMetrics.sidebarSectionGap) {
                         ForEach(model.accounts) { account in
                             accountGroup(account)
                         }
+                        addAccountButton(identifier: "flash.calendar.add-account")
                     }
                 }
+                .clipped()
             }
 
             Spacer(minLength: 0)
-            horizontalHairline
-            HStack(spacing: CalendarMetrics.spaceSmall) {
+            HStack(spacing: CalendarMetrics.spaceExtraSmall) {
                 CalendarIconButton(
                     symbol: "arrow.clockwise",
                     accessibilityLabel: "Refresh",
                     accessibilityID: "flash.calendar.sidebar.refresh",
+                    help: "Refresh calendars",
                     action: { model.requestRefresh() }
                 )
                 Spacer(minLength: 0)
@@ -161,30 +172,55 @@ public struct CalendarWindowView: View {
                     symbol: "gearshape",
                     accessibilityLabel: "Calendar Settings",
                     accessibilityID: "flash.calendar.sidebar.settings",
+                    help: "Calendar settings",
                     action: { model.openCalendarSettings() }
                 )
             }
             .padding(.bottom, CalendarMetrics.spaceSmall)
         }
-        .padding(.horizontal, CalendarMetrics.spaceMedium)
+        .padding(.horizontal, CalendarMetrics.sidebarPadH - CalendarMetrics.sidebarRowPadH)
         .frame(width: CalendarMetrics.sidebarWidth)
+        .frame(maxHeight: .infinity)
         .background(FlashStyle.bgSidebar)
+    }
+
+    /// A quiet `+ Add calendar account` line instead of a bordered button.
+    private func addAccountButton(identifier: String) -> some View {
+        Button {
+            model.openCalendarSettings()
+        } label: {
+            HStack(spacing: CalendarMetrics.spaceSmall) {
+                Image(systemName: "plus")
+                    .font(FlashTextStyle.calendarSidebarLabel)
+                    .frame(width: CalendarMetrics.calendarCheckSize)
+                Text("Add calendar account")
+                    .font(FlashTextStyle.calendarSidebarLabel)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(FlashStyle.textTertiary)
+            .padding(.horizontal, CalendarMetrics.sidebarRowPadH)
+            .frame(height: CalendarMetrics.sidebarRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .accessibilityIdentifier(identifier)
     }
 
     private func accountGroup(_ account: CalendarAccountRecord) -> some View {
         let sources = model.calendars.filter { $0.accountID == account.accountID && $0.isShown }
-        return VStack(alignment: .leading, spacing: CalendarMetrics.miniMonthRowSpacing) {
+        return VStack(alignment: .leading, spacing: 0) {
             Text(account.address.isEmpty ? account.provider.displayName : account.address)
-                .font(FlashTextStyle.badge)
+                .font(FlashTextStyle.calendarSidebarLabel)
                 .foregroundStyle(FlashStyle.textTertiary)
                 .lineLimit(1)
-                .padding(.horizontal, CalendarMetrics.spaceSmall)
-                .padding(.bottom, CalendarMetrics.miniMonthRowSpacing)
+                .truncationMode(.middle)
+                .padding(.horizontal, CalendarMetrics.sidebarRowPadH)
+                .padding(.bottom, CalendarMetrics.spaceExtraSmall)
             if !account.statusLine.isEmpty {
                 Text(account.statusLine)
-                    .font(FlashTextStyle.note)
+                    .font(FlashTextStyle.calendarSidebarLabel)
                     .foregroundStyle(FlashStyle.statusDanger)
-                    .padding(.horizontal, CalendarMetrics.spaceSmall)
+                    .padding(.horizontal, CalendarMetrics.sidebarRowPadH)
             }
             ForEach(sources) { cal in
                 CalendarSidebarRow(
@@ -196,220 +232,16 @@ public struct CalendarWindowView: View {
         }
     }
 
-    // MARK: - Unified Space Black Toolbar
-
-    private var toolbar: some View {
-        HStack(spacing: CalendarMetrics.spaceSmall) {
-            HStack(spacing: CalendarMetrics.spaceSmall) {
-                Text(model.headerTitle)
-                    .font(FlashTextStyle.pageTitle)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("flash.calendar.title")
-
-                if let weekBadge = weekOfYearBadge {
-                    Text(weekBadge)
-                        .font(FlashTextStyle.badge)
-                        .monospacedDigit()
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .padding(.horizontal, CalendarMetrics.inspectorBadgePadH)
-                        .padding(.vertical, CalendarMetrics.inspectorBadgePadV)
-                        .background(
-                            Capsule()
-                                .fill(FlashStyle.textPrimary.opacity(CalendarMetrics.activeWeekBandOpacity))
-                        )
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            searchField
-            navigationCapsule
-            modeToggleCapsule
-
-            Button {
-                model.openCreateEvent()
-            } label: {
-                HStack(spacing: CalendarMetrics.spaceExtraSmall) {
-                    Image(systemName: "plus")
-                    Text("New")
-                }
-            }
-            .buttonStyle(StitchPrimaryButtonStyle())
-            .keyboardShortcut("n", modifiers: .command)
-            .accessibilityLabel("Create Event")
-            .accessibilityIdentifier("flash.calendar.create")
-
-            CalendarIconButton(
-                symbol: "arrow.clockwise",
-                accessibilityLabel: "Refresh Calendars",
-                accessibilityID: "flash.calendar.refresh",
-                action: { model.requestRefresh() }
-            )
-        }
-        .padding(.horizontal, CalendarMetrics.spaceLarge)
-        .frame(height: CalendarMetrics.toolbarHeight)
-    }
-
-    private var navigationCapsule: some View {
-        HStack(spacing: 0) {
-            Button {
-                model.goToToday()
-            } label: {
-                Text("Today")
-                    .font(FlashTextStyle.note)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .padding(.horizontal, CalendarMetrics.segmentedItemPadH)
-                    .frame(height: CalendarMetrics.toolbarControlHeight)
-                    .background(
-                        hoveredToolbarItem == "today"
-                            ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                            : FlashStyle.clear
-                    )
-            }
-            .buttonStyle(StitchPlainButtonStyle())
-            .onHover { hoveredToolbarItem = $0 ? "today" : (hoveredToolbarItem == "today" ? nil : hoveredToolbarItem) }
-            .accessibilityIdentifier("flash.calendar.today")
-
-            Rectangle()
-                .fill(FlashStyle.strokeDivider)
-                .frame(width: CalendarMetrics.dividerWidth, height: CalendarMetrics.toolbarDividerHeight)
-
-            Button {
-                model.navigatePrevious()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(FlashTextStyle.note)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .frame(width: CalendarMetrics.toolbarControlHeight, height: CalendarMetrics.toolbarControlHeight)
-                    .background(
-                        hoveredToolbarItem == "prev"
-                            ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                            : FlashStyle.clear
-                    )
-            }
-            .buttonStyle(StitchPlainButtonStyle())
-            .onHover { hoveredToolbarItem = $0 ? "prev" : (hoveredToolbarItem == "prev" ? nil : hoveredToolbarItem) }
-            .accessibilityLabel("Previous")
-            .accessibilityIdentifier("flash.calendar.prev")
-
-            Rectangle()
-                .fill(FlashStyle.strokeDivider)
-                .frame(width: CalendarMetrics.dividerWidth, height: CalendarMetrics.toolbarDividerHeight)
-
-            Button {
-                model.navigateNext()
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(FlashTextStyle.note)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .frame(width: CalendarMetrics.toolbarControlHeight, height: CalendarMetrics.toolbarControlHeight)
-                    .background(
-                        hoveredToolbarItem == "next"
-                            ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                            : FlashStyle.clear
-                    )
-            }
-            .buttonStyle(StitchPlainButtonStyle())
-            .onHover { hoveredToolbarItem = $0 ? "next" : (hoveredToolbarItem == "next" ? nil : hoveredToolbarItem) }
-            .accessibilityLabel("Next")
-            .accessibilityIdentifier("flash.calendar.next")
-        }
-        .background(
-            RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .fill(FlashStyle.stitchPillFill(dark: true))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .strokeBorder(FlashStyle.stitchHairline(dark: true), lineWidth: CalendarMetrics.dividerWidth)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous))
-    }
-
-    private var modeToggleCapsule: some View {
-        HStack(spacing: CalendarMetrics.segmentedPad) {
-            ForEach(CalendarViewMode.allCases) { mode in
-                let active = model.viewMode == mode
-                Button {
-                    model.viewMode = mode
-                } label: {
-                    Text(mode.rawValue)
-                        .font(FlashTextStyle.note)
-                        .foregroundStyle(active ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                        .padding(.horizontal, CalendarMetrics.segmentedItemPadH)
-                        .padding(.vertical, CalendarMetrics.segmentedItemPadV)
-                        .background(
-                            RoundedRectangle(cornerRadius: CalendarMetrics.segmentedItemRadius, style: .continuous)
-                                .fill(
-                                    active
-                                        ? FlashStyle.textPrimary.opacity(CalendarMetrics.badgeFillOpacity)
-                                        : FlashStyle.clear
-                                )
-                        )
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-            }
-        }
-        .padding(CalendarMetrics.segmentedPad)
-        .background(
-            RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .fill(FlashStyle.stitchPillFill(dark: true))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .strokeBorder(FlashStyle.stitchHairline(dark: true), lineWidth: CalendarMetrics.dividerWidth)
-        )
-        .accessibilityIdentifier("flash.calendar.mode")
-    }
-
-    private var searchField: some View {
-        HStack(spacing: CalendarMetrics.spaceExtraSmall) {
-            Image(systemName: "magnifyingglass")
-                .font(FlashTextStyle.note)
-                .foregroundStyle(searchFieldFocused ? FlashStyle.accentText : FlashStyle.textTertiary)
-            TextField("Search events", text: $model.searchText)
-                .textFieldStyle(.plain)
-                .font(FlashTextStyle.note)
-                .focused($searchFieldFocused)
-                .accessibilityIdentifier("flash.calendar.search")
-            if !model.searchText.isEmpty {
-                Button {
-                    model.searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(FlashTextStyle.note)
-                        .foregroundStyle(FlashStyle.textTertiary)
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-                .accessibilityLabel("Clear Search")
-            } else if !searchFieldFocused {
-                StitchKeycapBadge(text: "⌘K", isDark: true)
-            }
-        }
-        .padding(.horizontal, CalendarMetrics.spaceSmall)
-        .frame(width: CalendarMetrics.searchFieldWidth, height: CalendarMetrics.toolbarControlHeight)
-        .background(
-            RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .fill(FlashStyle.stitchPillFill(dark: true))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: CalendarMetrics.controlRadius, style: .continuous)
-                .strokeBorder(
-                    searchFieldFocused
-                        ? FlashStyle.stitchSelectedBorder(dark: true) : FlashStyle.stitchHairline(dark: true),
-                    lineWidth: CalendarMetrics.dividerWidth
-                )
-        )
-    }
-
-    private func statusBanner(_ message: String) -> some View {
-        HStack(spacing: CalendarMetrics.spaceSmall) {
+    /// A floating pill over the bottom of the grid; it takes no room in the layout, so nothing
+    /// above or below it moves when a message comes or goes.
+    private func statusToast(_ message: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CalendarMetrics.statusToastRadius, style: .continuous)
+        return HStack(spacing: CalendarMetrics.spaceSmall) {
             Text(message)
                 .font(FlashTextStyle.note)
                 .foregroundStyle(FlashStyle.textSecondary)
                 .lineLimit(1)
                 .accessibilityIdentifier("flash.calendar.status")
-            Spacer(minLength: 0)
             Button {
                 model.clearStatusMessage()
             } label: {
@@ -421,9 +253,18 @@ public struct CalendarWindowView: View {
             .accessibilityLabel("Dismiss Status")
             .accessibilityIdentifier("flash.calendar.status.dismiss")
         }
+        .padding(.horizontal, CalendarMetrics.statusToastPadH)
+        .padding(.vertical, CalendarMetrics.statusToastPadV)
+        .background(shape.fill(FlashStyle.bgElevated))
+        .overlay(shape.strokeBorder(FlashStyle.calendarChromeLine, lineWidth: CalendarMetrics.dividerWidth))
+        .shadow(
+            color: FlashStyle.capsuleShadow,
+            radius: CalendarMetrics.statusToastShadowRadius,
+            y: CalendarMetrics.statusToastShadowY
+        )
+        .frame(maxWidth: CalendarMetrics.statusToastMaxWidth)
         .padding(.horizontal, CalendarMetrics.spaceLarge)
-        .padding(.vertical, CalendarMetrics.spaceSmall)
-        .background(FlashStyle.bgElevated)
+        .padding(.bottom, CalendarMetrics.statusToastBottomInset)
     }
 
     // MARK: - Day Headers & All-Day Strip
@@ -436,22 +277,24 @@ public struct CalendarWindowView: View {
                 dayHeaderCell(day)
             }
         }
-        .frame(height: CalendarMetrics.dayHeaderHeight)
-        .background(FlashStyle.bgWindow)
+        .frame(height: CalendarMetrics.chromeDayHeaderHeight)
     }
 
     private var timeZoneGutterHeader: some View {
         HStack(spacing: 0) {
             if let secondaryCode = model.secondaryTimeZoneCode {
                 timezoneMenu(label: secondaryCode)
-                    .frame(width: CalendarMetrics.secondaryTimeColumnWidth)
+                    .frame(width: CalendarMetrics.secondaryTimeColumnWidth, alignment: .trailing)
                 Text(model.localTimeZoneCode)
-                    .font(FlashTextStyle.badge)
+                    .font(FlashTextStyle.calendarGutter)
                     .foregroundStyle(FlashStyle.textTertiary)
-                    .frame(width: CalendarMetrics.timeColumnWidth)
+                    .lineLimit(1)
+                    .minimumScaleFactor(CalendarMetrics.gutterLabelMinScale)
+                    .padding(.trailing, CalendarMetrics.hourLabelTrailing)
+                    .frame(width: CalendarMetrics.timeColumnWidth, alignment: .trailing)
             } else {
                 timezoneMenu(label: model.localTimeZoneCode)
-                    .frame(width: CalendarMetrics.timeColumnWidth)
+                    .frame(width: CalendarMetrics.timeColumnWidth, alignment: .trailing)
             }
         }
     }
@@ -474,20 +317,20 @@ public struct CalendarWindowView: View {
             }
         } label: {
             Text(label)
-                .font(FlashTextStyle.badge)
-                .foregroundStyle(FlashStyle.textSecondary)
-                .padding(.horizontal, CalendarMetrics.nowBadgePadH)
-                .padding(.vertical, CalendarMetrics.miniMonthRowSpacing)
-                .background(
-                    RoundedRectangle(cornerRadius: CalendarMetrics.nowBadgeRadius, style: .continuous)
-                        .fill(FlashStyle.textPrimary.opacity(CalendarMetrics.activeWeekBandOpacity))
-                )
+                .font(FlashTextStyle.calendarGutter)
+                .foregroundStyle(FlashStyle.textTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(CalendarMetrics.gutterLabelMinScale)
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.trailing, CalendarMetrics.hourLabelTrailing)
         .accessibilityLabel("Secondary Timezone")
         .accessibilityIdentifier("flash.calendar.timezone")
     }
 
+    /// `Mon 30`, and for today `Tue` plus a rounded accent badge around the number.
     private func dayHeaderCell(_ day: Date) -> some View {
         let isToday = model.isToday(day)
         let isHovered = hoveredDayHeader.map { model.calendar.isDate($0, inSameDayAs: day) } ?? false
@@ -496,63 +339,41 @@ public struct CalendarWindowView: View {
         return Button {
             model.selectDay(day)
         } label: {
-            ZStack(alignment: .bottom) {
-                HStack(spacing: 0) {
-                    Rectangle()
-                        .fill(FlashStyle.strokeDivider)
-                        .frame(width: CalendarMetrics.dividerWidth)
-                    VStack(spacing: CalendarMetrics.miniMonthRowSpacing) {
-                        Text(weekday)
-                            .font(FlashTextStyle.badge)
-                            .foregroundStyle(isToday ? FlashStyle.accentText : FlashStyle.textTertiary)
-                        Text("\(dayNum)")
-                            .font(FlashTextStyle.subheading)
-                            .monospacedDigit()
-                            .foregroundStyle(isToday ? FlashStyle.textOnSelection : FlashStyle.textPrimary)
-                            .frame(
-                                width: CalendarMetrics.dayNumberPillSize,
-                                height: CalendarMetrics.dayNumberPillSize
-                            )
-                            .background(
-                                Circle()
-                                    .fill(
-                                        isToday
-                                            ? FlashStyle.accentFill
-                                            : (isHovered
-                                                ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                                                : FlashStyle.clear)
-                                    )
-                            )
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                if isToday {
-                    Rectangle()
-                        .fill(FlashStyle.accentFill)
-                        .frame(height: CalendarMetrics.todayIndicatorHeight)
-                }
+            HStack(spacing: CalendarMetrics.dayHeaderGap) {
+                Text(weekday)
+                    .font(FlashTextStyle.calendarDayHeader)
+                    .foregroundStyle(isToday ? FlashStyle.textPrimary : FlashStyle.textSecondary)
+                Text("\(dayNum)")
+                    .font(FlashTextStyle.calendarDayNumber)
+                    .monospacedDigit()
+                    .foregroundStyle(isToday ? FlashStyle.accentOnFill : FlashStyle.textPrimary)
+                    .padding(.horizontal, isToday ? CalendarMetrics.todayBadgePadH : 0)
+                    .frame(minWidth: isToday ? CalendarMetrics.todayBadgeMinWidth : 0)
+                    .frame(height: CalendarMetrics.todayBadgeHeight)
+                    .background(
+                        RoundedRectangle(cornerRadius: CalendarMetrics.todayBadgeRadius, style: .continuous)
+                            .fill(isToday ? FlashStyle.accentFill : FlashStyle.clear)
+                    )
             }
-            .background(
-                isToday && model.viewMode == .week
-                    ? FlashStyle.accentFill.opacity(CalendarMetrics.todayColumnTintOpacity)
-                    : FlashStyle.clear
-            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(isHovered ? FlashStyle.calendarControlFill : FlashStyle.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(StitchPlainButtonStyle())
         .onHover { inside in
             hoveredDayHeader = inside ? day : (isHovered ? nil : hoveredDayHeader)
         }
+        .accessibilityAddTraits(isToday ? .isSelected : [])
         .frame(maxWidth: .infinity)
     }
 
     private var allDayRow: some View {
         HStack(alignment: .top, spacing: 0) {
             Text("All day")
-                .font(FlashTextStyle.badge)
+                .font(FlashTextStyle.calendarGutter)
                 .foregroundStyle(FlashStyle.textTertiary)
+                .padding(.trailing, CalendarMetrics.hourLabelTrailing)
                 .frame(width: totalGutterWidth, alignment: .trailing)
-                .padding(.trailing, CalendarMetrics.spaceSmall)
             ForEach(model.visibleDays, id: \.self) { day in
                 let items = model.allDayEvents(for: day)
                 VStack(alignment: .leading, spacing: CalendarMetrics.miniMonthRowSpacing) {
@@ -561,7 +382,7 @@ public struct CalendarWindowView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, CalendarMetrics.spaceExtraSmall)
+                .padding(.horizontal, CalendarMetrics.cardInsetX)
             }
         }
         .padding(.vertical, CalendarMetrics.spaceExtraSmall)
@@ -570,37 +391,32 @@ public struct CalendarWindowView: View {
     private func allDayPill(_ event: CalendarEventRecord, day: Date) -> some View {
         let swatch = FlashStyle.swatch(hex: event.colorHex)
         let isSelected = model.selectedEventKey == event.itemKey
+        let shape = RoundedRectangle(cornerRadius: CalendarMetrics.cardRadius, style: .continuous)
         return Button {
             model.selectEvent(event.itemKey, on: day)
         } label: {
-            HStack(spacing: CalendarMetrics.spaceExtraSmall) {
-                Circle()
-                    .fill(swatch)
-                    .frame(width: CalendarMetrics.miniMonthDotSize, height: CalendarMetrics.miniMonthDotSize)
-                Text(event.title.isEmpty ? "(No title)" : event.title)
-                    .font(FlashTextStyle.note)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, CalendarMetrics.spaceSmall)
-            .frame(maxWidth: .infinity, minHeight: CalendarMetrics.allDayHeight, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: CalendarMetrics.eventRadius, style: .continuous)
-                    .fill(
-                        swatch.opacity(
-                            isSelected ? CalendarMetrics.eventSelectedFillOpacity : CalendarMetrics.eventFillOpacity
-                        ))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CalendarMetrics.eventRadius, style: .continuous)
-                    .strokeBorder(
-                        swatch.opacity(
-                            isSelected
-                                ? CalendarMetrics.eventSelectedStrokeOpacity : CalendarMetrics.eventStrokeOpacity
-                        ),
-                        lineWidth: CalendarMetrics.dividerWidth
-                    )
-            )
+            Text(event.title.isEmpty ? "(No title)" : event.title)
+                .font(FlashTextStyle.calendarEventTitle)
+                .foregroundStyle(FlashStyle.calendarCardInk(swatch))
+                .lineLimit(1)
+                .padding(.leading, CalendarMetrics.cardTextLeading)
+                .padding(.trailing, CalendarMetrics.cardTextTrailing)
+                .frame(maxWidth: .infinity, minHeight: CalendarMetrics.allDayChipHeight, alignment: .leading)
+                .background(
+                    shape.fill(FlashStyle.calendarCardFill(swatch, hovered: false, selected: isSelected))
+                )
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: CalendarMetrics.cardBarWidth / 2, style: .continuous)
+                        .fill(swatch)
+                        .frame(width: CalendarMetrics.cardBarWidth)
+                        .padding(.vertical, CalendarMetrics.cardBarInset)
+                        .padding(.leading, CalendarMetrics.cardBarInset)
+                }
+                .overlay(
+                    shape.strokeBorder(
+                        FlashStyle.calendarCardBorder(swatch, selected: isSelected),
+                        lineWidth: CalendarMetrics.dividerWidth)
+                )
         }
         .buttonStyle(StitchPlainButtonStyle())
     }
@@ -617,22 +433,51 @@ public struct CalendarWindowView: View {
                     }
                 }
             }
+            // No vertical scroller: a legacy scroller (a mouse attached) took its gutter from the
+            // grid only after the first relayout, so the day columns narrowed under the fixed day
+            // headers on the first click. The wheel and trackpad still scroll the hours.
+            .scrollIndicators(.never, axes: .vertical)
             .onAppear {
-                proxy.scrollTo(Self.initialScrollHour, anchor: .top)
+                proxy.scrollTo(Self.scrollAnchorID, anchor: .top)
             }
         }
+        // With the unified toolbar a scroll view reaches up under it; clipping keeps scrolled
+        // hours below the day headers.
+        .clipped()
+    }
+
+    /// Whether an hour label would sit under the current-time pill, which then names the time.
+    private func hourHiddenByNow(_ hour: Int) -> Bool {
+        guard let nowMins = visibleNowMinutes else { return false }
+        return abs(nowMins - Double(hour) * CalendarMetrics.minutesPerHour)
+            < CalendarMetrics.hourLabelNowClearanceMinutes
+    }
+
+    private func hourLabelText(_ text: String) -> some View {
+        Text(text)
+            .font(FlashTextStyle.calendarGutter)
+            .monospacedDigit()
+            .foregroundStyle(FlashStyle.textTertiary)
+            .offset(y: CalendarMetrics.hourLabelOffsetY)
     }
 
     private var hourGutter: some View {
         let refDay = model.visibleDays.first ?? model.anchorDate
         let totalHeight = CGFloat(Self.hoursInDay) * CalendarMetrics.hourHeight
         return ZStack(alignment: .topTrailing) {
+            VStack(spacing: 0) {
+                FlashStyle.clear.frame(
+                    height: CGFloat(Self.initialScrollHour) * CalendarMetrics.hourHeight
+                        - CalendarMetrics.scrollAnchorClearance)
+                FlashStyle.clear.frame(width: CalendarMetrics.dividerWidth, height: CalendarMetrics.dividerWidth)
+                    .id(Self.scrollAnchorID)
+            }
             HStack(spacing: 0) {
                 if let secondaryTZ = model.secondaryTimeZone {
                     VStack(spacing: 0) {
                         ForEach(0..<Self.hoursInDay, id: \.self) { hour in
                             let text =
-                                hour == 0
+                                hour == 0 || hourHiddenByNow(hour)
                                 ? ""
                                 : CalendarCraftHelpers.secondaryHourLabel(
                                     hour: hour,
@@ -640,33 +485,25 @@ public struct CalendarWindowView: View {
                                     localCalendar: model.calendar,
                                     secondaryTimeZone: secondaryTZ
                                 )
-                            Text(text)
-                                .font(FlashTextStyle.badge)
-                                .monospacedDigit()
-                                .foregroundStyle(FlashStyle.textTertiary)
-                                .offset(y: CalendarMetrics.hourLabelOffsetY)
+                            hourLabelText(text)
+                                .padding(.trailing, CalendarMetrics.hourLabelTrailing)
                                 .frame(
                                     width: CalendarMetrics.secondaryTimeColumnWidth,
                                     height: CalendarMetrics.hourHeight,
                                     alignment: .topTrailing
                                 )
-                                .padding(.trailing, CalendarMetrics.spaceSmall)
                         }
                     }
                 }
                 VStack(spacing: 0) {
                     ForEach(0..<Self.hoursInDay, id: \.self) { hour in
-                        Text(hour == 0 ? "" : Self.hourLabel(hour))
-                            .font(FlashTextStyle.badge)
-                            .monospacedDigit()
-                            .foregroundStyle(FlashStyle.textTertiary)
-                            .offset(y: CalendarMetrics.hourLabelOffsetY)
+                        hourLabelText(hour == 0 || hourHiddenByNow(hour) ? "" : hourLabel(hour))
+                            .padding(.trailing, CalendarMetrics.hourLabelTrailing)
                             .frame(
                                 width: CalendarMetrics.timeColumnWidth,
                                 height: CalendarMetrics.hourHeight,
                                 alignment: .topTrailing
                             )
-                            .padding(.trailing, CalendarMetrics.spaceSmall)
                             .id(hour)
                     }
                 }
@@ -674,18 +511,18 @@ public struct CalendarWindowView: View {
 
             if let nowMins = visibleNowMinutes {
                 let y = CGFloat(nowMins / CalendarMetrics.minutesPerHour) * CalendarMetrics.hourHeight
-                Text(CalendarCraftHelpers.formatMinuteOfDay(Int(nowMins)))
-                    .font(FlashTextStyle.badge)
+                Text(clockLabel(minuteOfDay: Int(nowMins), hourOnly: false))
+                    .font(FlashTextStyle.calendarNowPill)
                     .monospacedDigit()
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .padding(.horizontal, CalendarMetrics.nowBadgePadH)
-                    .frame(height: CalendarMetrics.nowBadgeHeight)
+                    .foregroundStyle(FlashStyle.accentOnFill)
+                    .padding(.horizontal, CalendarMetrics.nowPillPadH)
+                    .frame(height: CalendarMetrics.nowPillHeight)
                     .background(
-                        RoundedRectangle(cornerRadius: CalendarMetrics.nowBadgeRadius, style: .continuous)
-                            .fill(FlashStyle.statusDanger)
+                        RoundedRectangle(cornerRadius: CalendarMetrics.nowPillRadius, style: .continuous)
+                            .fill(FlashStyle.accentFill)
                     )
                     .padding(.trailing, CalendarMetrics.spaceExtraSmall)
-                    .offset(y: y - CalendarMetrics.nowBadgeHeight / CalendarMetrics.todayIndicatorHeight)
+                    .offset(y: y - CalendarMetrics.nowPillHalfHeight)
                     .allowsHitTesting(false)
             }
         }
@@ -701,9 +538,13 @@ public struct CalendarWindowView: View {
 
         return GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                if isToday && model.viewMode == .week {
+                if isToday && model.viewMode != .day {
                     Rectangle()
-                        .fill(FlashStyle.accentFill.opacity(CalendarMetrics.todayColumnTintOpacity))
+                        .fill(FlashStyle.calendarTodayColumn)
+                        .frame(width: geo.size.width, height: totalHeight)
+                } else if model.viewMode != .day && model.calendar.isDateInWeekend(day) {
+                    Rectangle()
+                        .fill(FlashStyle.calendarWeekendColumn)
                         .frame(width: geo.size.width, height: totalHeight)
                 }
 
@@ -711,11 +552,7 @@ public struct CalendarWindowView: View {
                     ForEach(0..<Self.hoursInDay, id: \.self) { _ in
                         VStack(spacing: 0) {
                             Rectangle()
-                                .fill(FlashStyle.strokeDivider)
-                                .frame(height: CalendarMetrics.dividerWidth)
-                            Spacer(minLength: 0)
-                            Rectangle()
-                                .fill(FlashStyle.strokeDivider.opacity(CalendarMetrics.halfHourDividerOpacity))
+                                .fill(FlashStyle.calendarGridLine)
                                 .frame(height: CalendarMetrics.dividerWidth)
                             Spacer(minLength: 0)
                         }
@@ -724,13 +561,45 @@ public struct CalendarWindowView: View {
                 }
                 .contentShape(Rectangle())
                 .gesture(createSlotDragGesture(dayStart: dayStart))
+                // A plain click creates the half-hour the hover slot shows; a drag still sizes it.
+                .simultaneousGesture(
+                    SpatialTapGesture().onEnded { value in
+                        createEvent(inSlotAt: value.location.y, dayStart: dayStart)
+                    }
+                )
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let location):
+                        let start = Self.slotStartMinute(atY: location.y)
+                        // Only a new slot redraws; the pointer moving inside one changes nothing.
+                        if hoveredSlot?.minute != start || hoveredSlot?.day != dayStart {
+                            hoveredSlot = (dayStart, start)
+                        }
+                    case .ended:
+                        if let slot = hoveredSlot, model.calendar.isDate(slot.day, inSameDayAs: dayStart) {
+                            hoveredSlot = nil
+                        }
+                    }
+                }
+
+                if let slot = hoveredSlot, model.dragDraft == nil,
+                    model.calendar.isDate(slot.day, inSameDayAs: dayStart)
+                {
+                    hoverSlotView(minute: slot.minute, columnWidth: geo.size.width)
+                }
 
                 Rectangle()
-                    .fill(FlashStyle.strokeDivider)
+                    .fill(FlashStyle.calendarGridLine)
                     .frame(width: CalendarMetrics.dividerWidth, height: totalHeight)
 
-                ForEach(items) { item in
-                    eventBlock(item, day: dayStart, columnWidth: geo.size.width)
+                let cascaded = CalendarLayoutMath.cascadedEventKeys(
+                    items, minStartGapMinutes: CalendarMetrics.cascadeMinStartGapMinutes)
+                // Later columns paint last, so a cascaded card always sits over the one it clashes with.
+                ForEach(items.sorted { ($0.columnIndex, $0.startMinutes) < ($1.columnIndex, $1.startMinutes) }) {
+                    item in
+                    eventBlock(
+                        item, day: dayStart, columnWidth: geo.size.width,
+                        isCascade: cascaded.contains(item.event.itemKey))
                 }
 
                 if let draft = model.dragDraft, model.calendar.isDate(draft.day, inSameDayAs: dayStart) {
@@ -739,22 +608,60 @@ public struct CalendarWindowView: View {
 
                 if let minutes = nowMinutes {
                     let y = CGFloat(minutes / CalendarMetrics.minutesPerHour) * CalendarMetrics.hourHeight
-                    HStack(spacing: 0) {
-                        Circle()
-                            .fill(FlashStyle.statusDanger)
-                            .frame(width: CalendarMetrics.nowDotSize, height: CalendarMetrics.nowDotSize)
+                    ZStack(alignment: .leading) {
                         Rectangle()
-                            .fill(FlashStyle.statusDanger)
-                            .frame(maxWidth: .infinity, maxHeight: CalendarMetrics.nowLineHeight)
+                            .fill(FlashStyle.accentFill)
+                            .frame(width: geo.size.width, height: CalendarMetrics.nowLineWidth)
+                        Circle()
+                            .fill(FlashStyle.accentFill)
+                            .frame(width: CalendarMetrics.nowDotDiameter, height: CalendarMetrics.nowDotDiameter)
+                            .offset(x: -CalendarMetrics.nowDotRadius)
                     }
-                    .frame(width: geo.size.width)
-                    .offset(y: y - CalendarMetrics.nowDotHalfSize)
+                    .frame(width: geo.size.width, height: CalendarMetrics.nowDotDiameter)
+                    .offset(y: y - CalendarMetrics.nowDotRadius)
                     .allowsHitTesting(false)
                 }
             }
         }
         .frame(maxWidth: .infinity)
         .frame(height: totalHeight)
+    }
+
+    /// The half-hour slot under `y` in a day column, as the hover slot draws it.
+    private static func slotStartMinute(atY y: CGFloat) -> Int {
+        let slot = CalendarMetrics.hoverSlotMinutes
+        let minute = Int(y / CalendarMetrics.hourHeight * CalendarMetrics.minutesPerHour)
+        return min(max(minute / slot * slot, 0), CalendarLayoutMath.minutesPerDayCount - slot)
+    }
+
+    private func createEvent(inSlotAt y: CGFloat, dayStart: Date) {
+        let start = Self.slotStartMinute(atY: y)
+        guard let startDate = model.calendar.date(byAdding: .minute, value: start, to: dayStart),
+            let endDate = model.calendar.date(
+                byAdding: .minute, value: start + CalendarMetrics.hoverSlotMinutes, to: dayStart)
+        else { return }
+        model.openCreateEvent(startDate: startDate, endDate: endDate)
+    }
+
+    /// Click-to-create hint: a faint half-hour wash with a `+` and its start time.
+    private func hoverSlotView(minute: Int, columnWidth: CGFloat) -> some View {
+        let perMinute = CalendarMetrics.hourHeight / CGFloat(CalendarMetrics.minutesPerHour)
+        let height = CGFloat(CalendarMetrics.hoverSlotMinutes) * perMinute
+        return HStack(spacing: CalendarMetrics.spaceExtraSmall) {
+            Image(systemName: "plus")
+            Text(clockLabel(minuteOfDay: minute, hourOnly: false))
+                .monospacedDigit()
+        }
+        .font(FlashTextStyle.calendarEventTime)
+        .foregroundStyle(FlashStyle.textTertiary)
+        .padding(.leading, CalendarMetrics.cardTextLeading)
+        .frame(width: max(columnWidth - CalendarMetrics.cardInsetXBoth, 0), height: height, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: CalendarMetrics.hoverSlotRadius, style: .continuous)
+                .fill(FlashStyle.calendarHoverSlotFill)
+        )
+        .offset(x: CalendarMetrics.cardInsetX, y: CGFloat(minute) * perMinute)
+        .allowsHitTesting(false)
     }
 
     private func createSlotDragGesture(dayStart: Date) -> some Gesture {
@@ -816,38 +723,41 @@ public struct CalendarWindowView: View {
             "\(CalendarCraftHelpers.formatMinuteOfDay(draft.startMinutes)) – \(CalendarCraftHelpers.formatMinuteOfDay(draft.endMinutes))"
         return VStack(alignment: .leading, spacing: 0) {
             Text(label)
-                .font(FlashTextStyle.subheading)
-                .foregroundStyle(FlashStyle.textPrimary)
+                .font(FlashTextStyle.calendarEventTitle)
+                .foregroundStyle(FlashStyle.calendarCardInk(accent))
                 .lineLimit(1)
             Text(range)
-                .font(FlashTextStyle.note)
+                .font(FlashTextStyle.calendarEventTime)
                 .monospacedDigit()
-                .foregroundStyle(FlashStyle.textSecondary)
+                .foregroundStyle(FlashStyle.calendarCardSecondaryInk(accent))
                 .lineLimit(1)
         }
-        .padding(.horizontal, CalendarMetrics.spaceSmall)
-        .padding(.vertical, CalendarMetrics.spaceExtraSmall)
+        .padding(.leading, CalendarMetrics.cardTextLeading)
+        .padding(.trailing, CalendarMetrics.cardTextTrailing)
+        .padding(.top, CalendarMetrics.cardTextTop)
         .frame(
-            width: max(columnWidth - CalendarMetrics.spaceSmall, CalendarMetrics.minEventHeight),
+            width: max(columnWidth - CalendarMetrics.cardInsetXBoth, CalendarMetrics.minEventHeight),
             height: h,
             alignment: .topLeading
         )
         .background(
-            RoundedRectangle(cornerRadius: CalendarMetrics.eventRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: CalendarMetrics.cardRadius, style: .continuous)
                 .fill(accent.opacity(CalendarMetrics.dragGhostFillOpacity))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: CalendarMetrics.eventRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: CalendarMetrics.cardRadius, style: .continuous)
                 .strokeBorder(
                     accent.opacity(CalendarMetrics.dragGhostStrokeOpacity),
                     lineWidth: CalendarMetrics.dividerWidth
                 )
         )
-        .offset(x: CalendarMetrics.spaceExtraSmall, y: y)
+        .offset(x: CalendarMetrics.cardInsetX, y: y)
         .allowsHitTesting(false)
     }
 
-    private func eventBlock(_ item: CalendarPositionedEvent, day: Date, columnWidth: CGFloat) -> some View {
+    private func eventBlock(
+        _ item: CalendarPositionedEvent, day: Date, columnWidth: CGFloat, isCascade: Bool
+    ) -> some View {
         let startMin = Int(item.startMinutes.rounded())
         let baseEndMin = Int((item.startMinutes + item.durationMinutes).rounded())
         return CalendarEventBlockView(
@@ -856,6 +766,7 @@ public struct CalendarWindowView: View {
             columnWidth: columnWidth,
             calendar: model.calendar,
             isSelected: model.selectedEventKey == item.event.itemKey,
+            isCascade: isCascade,
             onSelect: { model.selectEvent(item.event.itemKey, on: day) },
             onResizeChanged: { translationHeight in
                 let newEnd = CalendarCraftHelpers.snappedResizeEndMinutes(
@@ -896,10 +807,29 @@ public struct CalendarWindowView: View {
         fmt.calendar = calendar
         fmt.timeZone = calendar.timeZone
         fmt.setLocalizedDateFormatFromTemplate("EEE")
-        return fmt.string(from: date).uppercased()
+        return fmt.string(from: date)
     }
 
-    private static func hourLabel(_ hour: Int) -> String {
-        String(format: "%02d:00", hour)
+    /// `9 AM` where the locale uses a 12-hour clock, `09:00` where it uses a 24-hour one.
+    private func hourLabel(_ hour: Int) -> String {
+        clockLabel(minuteOfDay: hour * Int(CalendarMetrics.minutesPerHour), hourOnly: true)
+    }
+
+    /// `9 AM` and a `10:42` pill where the locale uses a 12-hour clock (the gutter's AM / PM names the
+    /// half of the day, and the pill must fit the gutter), `09:00` / `10:42` where it uses a 24-hour one.
+    private func clockLabel(minuteOfDay: Int, hourOnly: Bool) -> String {
+        let perHour = Int(CalendarMetrics.minutesPerHour)
+        guard
+            let date = model.calendar.date(
+                bySettingHour: minuteOfDay / perHour, minute: minuteOfDay % perHour, second: 0, of: model.anchorDate)
+        else { return "" }
+        let fmt = DateFormatter()
+        fmt.calendar = model.calendar
+        fmt.timeZone = model.calendar.timeZone
+        fmt.locale = model.calendar.locale ?? .current
+        let uses12Hour = (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: fmt.locale) ?? "")
+            .contains("a")
+        fmt.dateFormat = uses12Hour ? (hourOnly ? "h a" : "h:mm") : "HH:mm"
+        return fmt.string(from: date)
     }
 }

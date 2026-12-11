@@ -19,6 +19,20 @@ public final class CalendarWindowController {
 
     public var isOpen: Bool { hosted.isOpen }
 
+    /// The window: a unified toolbar for the traffic lights, and SwiftUI content with no safe
+    /// area, because the view draws its own toolbar row under the unified one.
+    public static let windowSpec = HostedWindowSpec(
+        title: "Calendar",
+        identifier: "flash.calendar",
+        size: NSSize(width: CalendarMetrics.windowWidth, height: CalendarMetrics.windowHeight),
+        // Renamed with the 1280 x 780 default, so a frame saved at the old cramped size is
+        // not restored over it.
+        autosaveName: "FlashCalendarWindow.v2",
+        minSize: NSSize(width: CalendarMetrics.windowMinWidth, height: CalendarMetrics.windowMinHeight),
+        unifiedToolbar: true,
+        contentIgnoresSafeArea: true
+    )
+
     public var isKey: @MainActor (NSWindow) -> Bool {
         get { hosted.isKey }
         set { hosted.isKey = newValue }
@@ -46,12 +60,7 @@ public final class CalendarWindowController {
         self.openSettings = openSettings
         self.openMeetingNote = openMeetingNote
         self.hosted = HostedWindowController(
-            spec: HostedWindowSpec(
-                title: "Calendar",
-                identifier: "flash.calendar",
-                size: NSSize(width: CalendarMetrics.windowWidth, height: CalendarMetrics.windowHeight),
-                autosaveName: "FlashCalendarWindow"
-            ),
+            spec: Self.windowSpec,
             activator: activator,
             scheduler: scheduler,
             probe: probe,

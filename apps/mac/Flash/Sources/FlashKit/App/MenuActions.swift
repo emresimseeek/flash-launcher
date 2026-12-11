@@ -109,6 +109,7 @@ public struct MenuActions {
     public var checkForUpdates: @MainActor () -> Void
     public var installUpdate: @MainActor () -> Void
     public var openUpdateNotes: @MainActor () -> Void
+    public var openWhatsNew: @MainActor () -> Void
 
     public init(
         open: @escaping @MainActor () -> Void, settings: @escaping @MainActor () -> Void = {},
@@ -213,7 +214,8 @@ public struct MenuActions {
         toggleVoiceNoteDictation: @escaping @MainActor () -> Void = {},
         checkForUpdates: @escaping @MainActor () -> Void = {},
         installUpdate: @escaping @MainActor () -> Void = {},
-        openUpdateNotes: @escaping @MainActor () -> Void = {}
+        openUpdateNotes: @escaping @MainActor () -> Void = {},
+        openWhatsNew: @escaping @MainActor () -> Void = {}
     ) {
         self.open = open
         self.settings = settings
@@ -322,5 +324,6 @@ public struct MenuActions {
         self.checkForUpdates = checkForUpdates
         self.installUpdate = installUpdate
         self.openUpdateNotes = openUpdateNotes
+        self.openWhatsNew = openWhatsNew
     }
 }

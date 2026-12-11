@@ -218,7 +218,7 @@ private func homeFixture(pinned: Int = 2, suggested: Int = 1) -> ControllerFixtu
         #expect(table.numberOfRows == home.lines.count)
         let header = fixture.controller.tableView(table, viewFor: nil, row: 0) as? SectionHeaderCellView
         #expect(header?.label.rawTitle == "Pinned")
-        #expect(header?.label.stringValue == "PINNED")
+        #expect(header?.label.stringValue == "Pinned")
         fixture.session.deliver(FakeBlock(queryNo: fixture.session.latestQueryNo, titles: ["Safari", "Slack"]))
         // A block without parts lists its rows under a Results header line that scrolls with them.
         #expect(fixture.controller.layout.lines == [.header("Results"), .row(0), .row(1)])
@@ -227,7 +227,7 @@ private func homeFixture(pinned: Int = 2, suggested: Int = 1) -> ControllerFixtu
         #expect(table.numberOfRows == 3)
         let results = fixture.controller.tableView(table, viewFor: nil, row: 0) as? SectionHeaderCellView
         #expect(results?.label.rawTitle == "Results")
-        #expect(results?.label.stringValue == "RESULTS")
+        #expect(results?.label.stringValue == "Results")
     }
 
     @Test func aTypedQueryIsDroppedAtTheHide() {
@@ -322,7 +322,7 @@ private func homeFixture(pinned: Int = 2, suggested: Int = 1) -> ControllerFixtu
         #expect(panelHeight(compact: false, grown: false) == PanelMetrics.height)
         #expect(panelHeight(compact: true, grown: true) == PanelMetrics.height)
         // Compact's search row alone, until its one grow.
-        #expect(panelHeight(compact: true, grown: false) == 66)
+        #expect(panelHeight(compact: true, grown: false) == 64)
     }
 
     @Test func homeNotFoundRehomesAndRetries() {

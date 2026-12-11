@@ -74,7 +74,7 @@ fn a_stale_or_missing_mac_app_copy_fails_the_token_check() {
     let generated = std::fs::read_to_string(paths.root.join(tokens::OUTPUTS[0])).unwrap();
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), generated);
 
-    let stale = generated.replace("0xD6CFC2", "0xD6CFC1");
+    let stale = generated.replace("0xFF6363", "0xFF6362");
     assert_ne!(
         stale, generated,
         "token fixture must contain dark accent hex"

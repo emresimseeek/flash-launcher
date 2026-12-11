@@ -15,6 +15,11 @@ struct CalendarMenuBarPopoverView: View {
     let onRefresh: () -> Void
 
     var body: some View {
+        rootContent.flashThemed()
+    }
+
+    /// The view itself; `body` adds the active theme (`FlashThemedRoot`).
+    @ViewBuilder private var rootContent: some View {
         VStack(alignment: .leading, spacing: CalendarMetrics.spaceMedium) {
             headerRow
 
@@ -179,7 +184,7 @@ struct CalendarMenuBarPopoverView: View {
             Button("Open Calendar") {
                 onOpenCalendar()
             }
-            .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+            .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
             .accessibilityIdentifier("flash.calendar.menubar.open-window")
             Spacer(minLength: 0)
             Button("My Schedule") {

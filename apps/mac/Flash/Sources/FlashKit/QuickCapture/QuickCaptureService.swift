@@ -6,6 +6,18 @@ import ScreenCaptureKit
 import UniformTypeIdentifiers
 import Vision
 
+/// Synchronous active display geometry read via `NSScreen` so the transparent crosshair overlay
+/// opens on the exact keypress turn (0 ms) before `ScreenCaptureKit` completes its frame capture.
+public struct QuickCaptureDisplayGeometry: Sendable, Equatable {
+    public let screenFrame: NSRect
+    public let scale: CGFloat
+
+    public init(screenFrame: NSRect, scale: CGFloat) {
+        self.screenFrame = screenFrame
+        self.scale = scale
+    }
+}
+
 /// Frozen Retina display snapshot returned by `QuickCaptureDriver.captureActiveDisplay`.
 public struct QuickCaptureDisplayCapture: @unchecked Sendable {
     public let image: CGImage
@@ -45,8 +57,10 @@ public protocol QuickCaptureDriver: AnyObject {
 
     func hasScreenRecordingPermission() -> Bool
     func requestScreenRecordingPermission()
+    func activeDisplayGeometry() -> QuickCaptureDisplayGeometry?
+    func warmCaptureCache()
     func captureActiveDisplay(completion: @escaping @MainActor (QuickCaptureDisplayCapture?) -> Void)
-    func showOverlay(capture: QuickCaptureDisplayCapture, snapshot: QuickCaptureSnapshot)
+    func showOverlay(screenFrame: NSRect, frozenImage: CGImage?, snapshot: QuickCaptureSnapshot)
     func updateOverlay(frozenImage: CGImage?, snapshot: QuickCaptureSnapshot)
     func tearDownOverlay()
     func copyPNGToClipboard(_ pngData: Data, image: CGImage) -> Bool
@@ -66,6 +80,8 @@ public final class LiveQuickCaptureDriver: QuickCaptureDriver {
     private let ordersOnScreen: Bool
     private let ocrQueue = DispatchQueue(label: "com.flash.quickcapture.ocr", qos: .userInitiated)
     private var panel: QuickCaptureOverlayPanel?
+    private let filterCache = DisplayFilterCache()
+    private var screenObserver: NSObjectProtocol?
 
     public var isShown: Bool { panel?.isShown == true }
 
@@ -98,6 +114,14 @@ public final class LiveQuickCaptureDriver: QuickCaptureDriver {
         self.recognizer = recognizer
         self.ordersOnScreen = ordersOnScreen
         self.onPinImageHandler = onPinImage
+        let cache = self.filterCache
+        self.screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { await cache.invalidateAll() }
+        }
     }
 
     public func hasScreenRecordingPermission() -> Bool {
@@ -107,6 +131,25 @@ public final class LiveQuickCaptureDriver: QuickCaptureDriver {
     public func requestScreenRecordingPermission() {
         _ = screenAccess.request()
         _ = NSWorkspace.shared.open(QuickCaptureMetrics.screenRecordingSettingsURL)
+    }
+
+    public func activeDisplayGeometry() -> QuickCaptureDisplayGeometry? {
+        guard let screen = Self.activeScreen() else { return nil }
+        return QuickCaptureDisplayGeometry(
+            screenFrame: screen.frame,
+            scale: max(1.0, screen.backingScaleFactor)
+        )
+    }
+
+    /// Pre-warms the `SCContentFilter` cache off the main thread when Screen Recording is already
+    /// granted, removing the ~200 ms cold `SCShareableContent` enumeration from the first capture.
+    public func warmCaptureCache() {
+        guard screenAccess.isGranted else { return }
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let cache = self.filterCache
+        Task.detached(priority: .utility) {
+            await cache.warm(selfPID: selfPID)
+        }
     }
 
     public func captureActiveDisplay(completion: @escaping @MainActor (QuickCaptureDisplayCapture?) -> Void) {
@@ -119,33 +162,37 @@ public final class LiveQuickCaptureDriver: QuickCaptureDriver {
         let scale = max(1.0, screen.backingScaleFactor)
         let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
         let selfPID = ProcessInfo.processInfo.processIdentifier
+        let cache = self.filterCache
 
-        Task { @MainActor in
+        Task(priority: .userInitiated) {
             let captured = await Self.captureDisplayImage(
                 displayID: displayID,
                 logicalSize: frame.size,
                 scale: scale,
-                selfPID: selfPID
+                selfPID: selfPID,
+                cache: cache
             )
-            guard let image = captured else {
-                completion(nil)
-                return
+            await MainActor.run {
+                guard let image = captured else {
+                    completion(nil)
+                    return
+                }
+                completion(QuickCaptureDisplayCapture(image: image, screenFrame: frame, scale: scale))
             }
-            completion(QuickCaptureDisplayCapture(image: image, screenFrame: frame, scale: scale))
         }
     }
 
-    public func showOverlay(capture: QuickCaptureDisplayCapture, snapshot: QuickCaptureSnapshot) {
+    public func showOverlay(screenFrame: NSRect, frozenImage: CGImage?, snapshot: QuickCaptureSnapshot) {
         tearDownOverlay()
         let overlay = QuickCaptureOverlayPanel(
-            contentRect: capture.screenFrame,
-            frozenImage: capture.image,
+            contentRect: screenFrame,
+            frozenImage: frozenImage,
             snapshot: snapshot,
             ordersOnScreen: ordersOnScreen
         )
         wireCallbacks(on: overlay)
         panel = overlay
-        overlay.present(frozenImage: capture.image, snapshot: snapshot)
+        overlay.present(frozenImage: frozenImage, snapshot: snapshot)
     }
 
     public func updateOverlay(frozenImage: CGImage?, snapshot: QuickCaptureSnapshot) {
@@ -298,25 +345,79 @@ public final class LiveQuickCaptureDriver: QuickCaptureDriver {
         displayID: CGDirectDisplayID?,
         logicalSize: CGSize,
         scale: CGFloat,
+        selfPID: pid_t,
+        cache: DisplayFilterCache
+    ) async -> CGImage? {
+        await cache.captureImage(
+            displayID: displayID,
+            width: max(1, Int((logicalSize.width * scale).rounded())),
+            height: max(1, Int((logicalSize.height * scale).rounded())),
+            selfPID: selfPID
+        )
+    }
+}
+
+/// Actor caching per-display `SCContentFilter` objects so repeated captures bypass the slow
+/// `SCShareableContent` XPC enumeration; invalidated automatically on display configuration changes.
+private actor DisplayFilterCache {
+    private var filters: [CGDirectDisplayID: SCContentFilter] = [:]
+    private var defaultFilter: SCContentFilter?
+
+    func invalidateAll() {
+        filters.removeAll()
+        defaultFilter = nil
+    }
+
+    func warm(selfPID: pid_t) async {
+        _ = await refreshFilter(for: nil, selfPID: selfPID)
+    }
+
+    func captureImage(
+        displayID: CGDirectDisplayID?,
+        width: Int,
+        height: Int,
         selfPID: pid_t
     ) async -> CGImage? {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        else { return nil }
-        let targetDisplay: SCDisplay?
-        if let displayID {
-            targetDisplay = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first
-        } else {
-            targetDisplay = content.displays.first
-        }
-        guard let display = targetDisplay else { return nil }
-
-        let flashApps = content.applications.filter { $0.processID == selfPID }
-        let filter = SCContentFilter(display: display, excludingApplications: flashApps, exceptingWindows: [])
         let config = SCStreamConfiguration()
         config.showsCursor = false
-        config.width = max(1, Int((logicalSize.width * scale).rounded()))
-        config.height = max(1, Int((logicalSize.height * scale).rounded()))
-        return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        config.width = width
+        config.height = height
+
+        // Fast path: reuse cached SCContentFilter (skips ~200 ms SCShareableContent enumeration).
+        if let cached = filter(for: displayID),
+            let img = try? await SCScreenshotManager.captureImage(contentFilter: cached, configuration: config)
+        {
+            return img
+        }
+
+        // Fallback / cold path: enumerate once, refresh cache, and capture.
+        guard let fresh = await refreshFilter(for: displayID, selfPID: selfPID) else {
+            return nil
+        }
+        return try? await SCScreenshotManager.captureImage(contentFilter: fresh, configuration: config)
+    }
+
+    private func filter(for displayID: CGDirectDisplayID?) -> SCContentFilter? {
+        if let displayID {
+            return filters[displayID] ?? defaultFilter
+        }
+        return defaultFilter
+    }
+
+    private func refreshFilter(for displayID: CGDirectDisplayID?, selfPID: pid_t) async -> SCContentFilter? {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        else { return nil }
+        let flashApps = content.applications.filter { $0.processID == selfPID }
+        filters.removeAll()
+        for display in content.displays {
+            filters[display.displayID] = SCContentFilter(
+                display: display,
+                excludingApplications: flashApps,
+                exceptingWindows: []
+            )
+        }
+        defaultFilter = content.displays.first.flatMap { filters[$0.displayID] }
+        return filter(for: displayID)
     }
 }
 
@@ -325,7 +426,12 @@ public final class LiveQuickCaptureDriver: QuickCaptureDriver {
 public final class RecordingQuickCaptureDriver: QuickCaptureDriver {
     public var permissionGranted = true
     public var syntheticCapture: QuickCaptureDisplayCapture?
+    /// When true, `captureActiveDisplay` holds its completion until `deliverPendingCapture()` runs,
+    /// allowing tests to verify 0 ms instant overlay presentation while capture is still in flight.
+    public var defersCaptureCompletion = false
+    private var pendingCaptureCompletion: (@MainActor (QuickCaptureDisplayCapture?) -> Void)?
     public private(set) var isShown = false
+    public private(set) var lastShownFrozenImageIsNil = false
     public private(set) var lastSnapshot: QuickCaptureSnapshot?
     public private(set) var copiedPNGBytes = 0
     public private(set) var savedFileNames: [String] = []
@@ -356,13 +462,30 @@ public final class RecordingQuickCaptureDriver: QuickCaptureDriver {
 
     public func hasScreenRecordingPermission() -> Bool { permissionGranted }
     public func requestScreenRecordingPermission() {}
+    public func warmCaptureCache() {}
 
-    public func captureActiveDisplay(completion: @escaping @MainActor (QuickCaptureDisplayCapture?) -> Void) {
-        completion(syntheticCapture)
+    public func activeDisplayGeometry() -> QuickCaptureDisplayGeometry? {
+        guard let synthetic = syntheticCapture else { return nil }
+        return QuickCaptureDisplayGeometry(screenFrame: synthetic.screenFrame, scale: synthetic.scale)
     }
 
-    public func showOverlay(capture: QuickCaptureDisplayCapture, snapshot: QuickCaptureSnapshot) {
+    public func captureActiveDisplay(completion: @escaping @MainActor (QuickCaptureDisplayCapture?) -> Void) {
+        if defersCaptureCompletion {
+            pendingCaptureCompletion = completion
+        } else {
+            completion(syntheticCapture)
+        }
+    }
+
+    public func deliverPendingCapture(_ capture: QuickCaptureDisplayCapture? = nil) {
+        let cb = pendingCaptureCompletion
+        pendingCaptureCompletion = nil
+        cb?(capture ?? syntheticCapture)
+    }
+
+    public func showOverlay(screenFrame: NSRect, frozenImage: CGImage?, snapshot: QuickCaptureSnapshot) {
         isShown = true
+        lastShownFrozenImageIsNil = (frozenImage == nil)
         lastSnapshot = snapshot
     }
 

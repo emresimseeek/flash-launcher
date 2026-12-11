@@ -32,8 +32,6 @@ extension PanelContentView {
     /// waiting for an OS light/dark appearance toggle.
     public func refreshThemeColors() {
         resolveColors()
-        footerMark.contentTintColor = FlashColor.accentFill
-        footerMark.needsDisplay = true
         searchMark.needsDisplay = true
         setPlaceholder(field.placeholderAttributedString?.string ?? Self.rootPlaceholder)
         field.textColor = FlashColor.textPrimary
@@ -49,6 +47,21 @@ extension PanelContentView {
         view.needsDisplay = true
         for subview in view.subviews {
             propagateAppearance(in: subview)
+        }
+    }
+}
+
+extension PanelContentView {
+    /// Fades every scrolling surface out over the bottom band of the panel, so rows dissolve into
+    /// the glass under the floating capsule. Surfaces that draw their own bottom edge (web, hosted
+    /// pages, media) keep their hairline and get no fade.
+    func applyBottomFades(panelHeight: CGFloat, enabled: Bool) {
+        let bandTop = panelHeight - PanelChromeMetrics.bottomScrimHeight
+        for view in [scroll, storeMarketplace, emojiGrid, storeSourcePane, clipboardPreview] as [NSView] {
+            let visible = enabled && !view.isHidden && view.superview != nil && view.frame.height > 0
+            BottomFadeMask.apply(
+                to: view, fadeTop: bandTop - view.frame.minY, fadeBottom: panelHeight - view.frame.minY,
+                enabled: visible)
         }
     }
 }

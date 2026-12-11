@@ -79,7 +79,7 @@ private func imageDimensions(at url: URL) throws -> (width: Int, height: Int) {
         #expect(SessionScope.imageTools.allowsEmptyQuery)
 
         let symbol = CommandSymbols.symbol(forIconKey: "files.image_tools")
-        #expect(symbol != CommandSymbols.fallbackSymbol)
+        #expect(CommandSymbols.ownSymbol(forIconKey: "files.image_tools") == symbol)
         #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
         #expect(ActionExecutor.knownListNames.contains("image_tools"))
     }
