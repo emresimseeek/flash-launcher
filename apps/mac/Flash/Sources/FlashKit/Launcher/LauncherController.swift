@@ -261,6 +261,9 @@ public final class LauncherController: NSObject {
     public var personal = PersonalScopeHooks()
     /// "Dismiss" on the release-notes row.
     public var onDismissWhatsNew: (@MainActor () -> Void)?
+    /// True after an update until the release notes are opened or dismissed: the notes row then
+    /// leads the empty window and wears an accent badge.
+    public var isReleaseNotesPending: (@MainActor () -> Bool)?
     /// A copy the user asked for (Copy Name).
     public var onCopy: (@MainActor (String) -> Void)?
     /// Copies plain text marked as Flash's own write so clipboard history skips it (Copy Link).

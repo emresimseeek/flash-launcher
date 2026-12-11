@@ -10,7 +10,7 @@ struct PluginsPage: View {
     @State private var mediaMenuBarEnabled = NowPlayingPreferences.isMenuBarEnabled
     @State private var mediaShowLyrics = NowPlayingPreferences.showLyrics
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     var body: some View {
         HStack(alignment: .top, spacing: SettingsMetrics.cardGap) {
@@ -52,7 +52,7 @@ struct PluginsPage: View {
         StitchGlassCard(isDark: isDark) {
             VStack(spacing: 0) {
                 HStack(spacing: SettingsMetrics.rowSpacing) {
-                    Text("INSTALLED")
+                    Text("Installed")
                         .font(FlashTextStyle.onboardingBadge)
                         .foregroundStyle(FlashStyle.textSecondary)
                     Spacer(minLength: 0)
@@ -103,7 +103,7 @@ struct PluginsPage: View {
                 StitchDivider(isDark: isDark)
 
                 VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
-                    Text("MEDIA CONTROLLER")
+                    Text("Media Controller")
                         .font(FlashTextStyle.onboardingBadge)
                         .foregroundStyle(FlashStyle.textSecondary)
 
@@ -156,7 +156,7 @@ struct PluginsPage: View {
                         if selected.hasSignIn {
                             StitchDivider(isDark: isDark)
                             VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
-                                Text("CONNECTION")
+                                Text("Connection")
                                     .font(FlashTextStyle.onboardingBadge)
                                     .foregroundStyle(FlashStyle.textSecondary)
                                 PluginSignInPart(model: plugins.signIn)
@@ -168,7 +168,7 @@ struct PluginsPage: View {
                         if !plugins.settings.isEmpty {
                             StitchDivider(isDark: isDark)
                             VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
-                                Text("SETTINGS")
+                                Text("Settings")
                                     .font(FlashTextStyle.onboardingBadge)
                                     .foregroundStyle(FlashStyle.textSecondary)
                                 PluginSettingsForm(plugins: plugins, pluginId: selected.id)

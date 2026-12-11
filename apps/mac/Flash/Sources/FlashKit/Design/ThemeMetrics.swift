@@ -3,11 +3,11 @@ import Foundation
 
 /// Sizes of the settings and release-notes windows, from the tokens.
 public enum SettingsMetrics {
-    public static let width: CGFloat = 1180
-    public static let height: CGFloat = 760
+    public static let width: CGFloat = 920
+    public static let height: CGFloat = 660
     public static let activationDelay: Duration = .milliseconds(40)
     public static let centerDivisor: CGFloat = 2
-    public static let sidebarWidth: CGFloat = 280
+    public static let sidebarWidth: CGFloat = 232
     /// Fixed width of the installed-plugins list column in Settings > Plugins master-detail.
     public static let pluginsListWidth: CGFloat = 232
     public static let sidebarIcon: CGFloat = 24
@@ -37,7 +37,7 @@ public enum SettingsMetrics {
     public static let welcomeHeight: CGFloat = 540
     public static let rowSpacing = CGFloat(FlashTokens.Space.s)
     public static let groupSpacing = CGFloat(FlashTokens.Space.l)
-    public static let cardRadius: CGFloat = 14
+    public static let cardRadius: CGFloat = 12
     public static let headerHeight: CGFloat = 44
     public static let trafficLightClearance: CGFloat = 76
     public static let footerHeight: CGFloat = 40
@@ -64,14 +64,14 @@ public enum SettingsMetrics {
     public static let auraHeight: CGFloat = 220
     public static let auraOffsetY: CGFloat = -110
     public static let auraBlur: CGFloat = 56
-    public static let windowPadH: CGFloat = 40
-    public static let windowPadV: CGFloat = 28
-    public static let generalMaxWidth: CGFloat = 780
-    public static let shortcutsMaxWidth: CGFloat = 960
-    public static let accountMaxWidth: CGFloat = 900
-    public static let advancedMaxWidth: CGFloat = 840
-    public static let cardPadH: CGFloat = 20
-    public static let cardPadV: CGFloat = 16
+    public static let windowPadH: CGFloat = 28
+    public static let windowPadV: CGFloat = 20
+    public static let generalMaxWidth: CGFloat = 680
+    public static let shortcutsMaxWidth: CGFloat = 840
+    public static let accountMaxWidth: CGFloat = 780
+    public static let advancedMaxWidth: CGFloat = 740
+    public static let cardPadH: CGFloat = 16
+    public static let cardPadV: CGFloat = 14
     public static let cardCompactPadV: CGFloat = 12
     public static let cardGap: CGFloat = 16
     public static let splitGap: CGFloat = 24
@@ -82,6 +82,8 @@ public enum SettingsMetrics {
     public static let pillButtonRadius: CGFloat = 8
     public static let pillButtonPadH: CGFloat = 12
     public static let pillButtonPadV: CGFloat = 5
+    public static let cardShadowRadius: CGFloat = 6
+    public static let cardShadowY: CGFloat = 1
     public static let segmentedPad: CGFloat = 2
     public static let segmentedItemPadH: CGFloat = 10
     public static let segmentedItemPadV: CGFloat = 4
@@ -89,7 +91,10 @@ public enum SettingsMetrics {
     public static let shortcutAliasCol: CGFloat = 96
     public static let shortcutHotkeyCol: CGFloat = 152
     public static let rowIconBox: CGFloat = 24
+    public static let sidebarSquircleSize: CGFloat = 22
+    public static let sidebarSquircleRadius: CGFloat = 5.5
     public static let moduleIconBox: CGFloat = 40
+    public static let moduleIconRadius: CGFloat = 10
     public static let sheetIconBox: CGFloat = 44
     public static let sheetPaddingCompact: CGFloat = 24
     public static let avatarSize: CGFloat = 40
@@ -108,13 +113,22 @@ public enum SettingsMetrics {
     public static let welcomeSmallGap: CGFloat = 6
     public static let welcomeStripIconSize: CGFloat = 28
     public static let fallbackVersion = "0.1.0"
+    public static let raycastToolbarHeight: CGFloat = 62
+    public static let raycastTabWidth: CGFloat = 78
+    public static let raycastTabHeight: CGFloat = 48
+    public static let raycastTabRadius: CGFloat = 8
+    public static let raycastTabSpacing: CGFloat = 6
+    public static let raycastTabInnerGap: CGFloat = 4
+    public static let raycastToolbarPadV: CGFloat = 8
+    public static let raycastFooterHeight: CGFloat = 28
+    public static let raycastFooterPadH: CGFloat = 24
 }
 
 /// Exact pixel metrics matching the four Stitch Onboarding screens (`820 x 540` borderless).
 public enum OnboardingMetrics {
     public static let width: CGFloat = 820
     public static let height: CGFloat = 540
-    public static let windowCornerRadius: CGFloat = 18
+    public static let windowCornerRadius: CGFloat = 14
     public static let padH: CGFloat = 32
     public static let padV: CGFloat = 28
     public static let topSpacer: CGFloat = 24
@@ -286,30 +300,35 @@ public enum PanelChromeMetrics {
     public static let beamStartPoint = CGPoint(x: 0.5, y: 0.5)
     public static let beamEndPoint = CGPoint(x: 0.5, y: 0.0)
     public static let bottomScrimHeight: CGFloat = 68
-    public static let bottomScrimStartPoint = CGPoint(x: 0.5, y: 0.0)
-    public static let bottomScrimEndPoint = CGPoint(x: 0.5, y: 1.0)
-    public static let bottomScrimLocations: [NSNumber] = [0.0, 0.42, 0.82]
-    public static let listBottomInset: CGFloat = 58
+    /// The bottom fade mask runs from the top of a surface to its bottom; a layer's unit space
+    /// runs bottom-up unless its geometry is flipped.
+    public static func bottomFadeStart(flipped: Bool) -> CGPoint { CGPoint(x: 0.5, y: flipped ? 0 : 1) }
+    public static func bottomFadeEnd(flipped: Bool) -> CGPoint { CGPoint(x: 0.5, y: flipped ? 1 : 0) }
+    public static let listBottomInset: CGFloat = 52
     public static let capsulePadH = CGFloat(FlashTokens.Space.xs)
-    public static let capsulePadV: CGFloat = 3
-    public static let capsuleInsetRight: CGFloat = 14
-    public static let capsuleInsetBottom: CGFloat = 11
+    public static let capsulePadV: CGFloat = 5
+    public static let capsuleInsetRight: CGFloat = 8
+    public static let capsuleInsetBottom: CGFloat = 8
     public static let capsuleHeight = CGFloat(FlashTokens.Launcher.footerButtonHeight) + capsulePadV * 2
     public static let capsuleCornerRadius = capsuleHeight / 2
-    public static let capsuleShadowRadius: CGFloat = 12
-    public static let capsuleShadowOffsetY: CGFloat = -4
-    public static let capsuleShadowOpacity: Float = 0.55
-    public static let rowHeight: CGFloat = 44
-    public static let rowVerticalInset: CGFloat = 1
-    public static let rowIconTileSize: CGFloat = 28
-    public static let rowIconTileRadius = CGFloat(FlashTokens.Radius.control)
-    public static let rowTemplateGlyphSize: CGFloat = 16
-    public static let rowAppIconSize: CGFloat = 20
+    public static let capsuleShadowRadius: CGFloat = 10
+    public static let capsuleShadowOffsetY: CGFloat = -2
+    public static let capsuleShadowOpacity: Float = 0.35
+    /// The floating footer zone: the capsule and its bottom inset, over the scrolling rows.
+    public static let floatingFooterHeight = capsuleHeight + capsuleInsetBottom * 2
+    /// The hairline under the search row stays delicate over the glass (Raycast v2 barely draws one).
+    public static let searchDividerOpacity: Float = 0.6
+    public static let rowHeight = CGFloat(FlashTokens.Launcher.rowHeight)
+    public static let rowVerticalInset: CGFloat = 0
+    public static let rowIconTileSize: CGFloat = 26
+    public static let rowIconTileRadius: CGFloat = 6.5
+    public static let rowTemplateGlyphSize: CGFloat = 14.5
+    public static let rowAppIconSize: CGFloat = 26
     public static let menuBarGlyphSize: CGFloat = 16
     public static let rowTextGap: CGFloat = 12
-    public static let rowSubtitleGap: CGFloat = 8
+    public static let rowSubtitleGap: CGFloat = 12
     public static let keycapPaddingH: CGFloat = 5
-    public static let actionsWidth: CGFloat = 312
+    public static let actionsWidth: CGFloat = 340
     public static let actionsIconSize: CGFloat = 15
     public static let actionsIconGap: CGFloat = 9
     public static let actionsFilterIconSize: CGFloat = 13
@@ -335,7 +354,7 @@ public enum ClipboardPreviewMetrics {
     public static let studioMaxListWidth: CGFloat = 350
     public static let paneInsetTop: CGFloat = 12
     public static let paneInsetH: CGFloat = 14
-    public static let paneInsetBottom: CGFloat = 56
+    public static let paneInsetBottom: CGFloat = 12
     public static let cardPadding: CGFloat = 16
     public static let cardRadius = CGFloat(FlashTokens.Radius.popover)
     public static let footerTopGap: CGFloat = 10

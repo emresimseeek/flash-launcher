@@ -4,20 +4,23 @@ import SwiftUI
 /// Borderless Stitch What's New window (`560 x 480`) matching `app-whats-new-dark.html`.
 public struct WhatsNewView: View {
     let lines: [NotesLine]
+    /// Where the version and the brand icon come from: the app's own bundle outside the tests.
+    let bundle: Bundle
     var onContinue: (() -> Void)?
 
-    public init(notes: String, onContinue: (() -> Void)? = nil) {
+    public init(notes: String, bundle: Bundle = .main, onContinue: (() -> Void)? = nil) {
         lines = NotesLine.classify(notes)
+        self.bundle = bundle
         self.onContinue = onContinue
     }
 
     private var appVersion: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let short = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return "v\(short ?? SettingsMetrics.fallbackVersion)"
     }
 
     private var headerIcon: NSImage? {
-        AppBrandIcon.image()
+        AppBrandIcon.image(in: bundle)
     }
 
     public var body: some View {
@@ -81,7 +84,7 @@ public struct WhatsNewView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, SettingsMetrics.sheetPaddingCompact)
                         .padding(.top, SettingsMetrics.windowPadV)
-                        .padding(.bottom, ClipboardPreviewMetrics.paneInsetBottom)
+                        .padding(.bottom, PanelChromeMetrics.bottomScrimHeight)
                         .textSelection(.enabled)
                         .font(FlashTextStyle.onboardingCaption)
                         .foregroundStyle(FlashStyle.textPrimary)
@@ -97,9 +100,14 @@ public struct WhatsNewView: View {
                 .frame(height: PanelChromeMetrics.bottomScrimHeight)
                 .allowsHitTesting(false)
 
-                // Floating Continue pill
-                HStack {
+                // Floating Star on GitHub and Continue pills
+                HStack(spacing: SettingsMetrics.cardGap) {
                     Spacer(minLength: 0)
+                    GitHubStarButton(isDark: isDark, identifier: "flash.whats-new.star")
+                        .shadow(
+                            color: FlashStyle.onboardingCardShadow(dark: isDark),
+                            radius: SettingsMetrics.capsuleShadowRadius,
+                            y: SettingsMetrics.capsuleShadowY)
                     StitchInvertedButton(title: "Continue", keycap: "\u{21B5}", identifier: "flash.whats-new.continue")
                     {
                         if let onContinue {

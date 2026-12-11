@@ -38,7 +38,7 @@ private struct MacP0Fixture {
 struct MacP0FixesTests {
     @Test func hostedDashboardHidesResultsScrollAndRestoresOnDismiss() {
         let core = FakeCore()
-        let content = PanelContentView(appIcon: { nil }, footerMark: { nil })
+        let content = PanelContentView(appIcon: { nil })
         content.show(.list)
         #expect(!content.showsHostedPage)
 
@@ -65,7 +65,7 @@ struct MacP0FixesTests {
 
     @Test func overlaySuspensionHidesRichSplitDetailForWebPanel() {
         let core = FakeCore()
-        let content = PanelContentView(appIcon: { nil }, footerMark: { nil })
+        let content = PanelContentView(appIcon: { nil })
         content.show(.list)
 
         let info = BlockLayoutInfo(kind: .list, splitView: true)

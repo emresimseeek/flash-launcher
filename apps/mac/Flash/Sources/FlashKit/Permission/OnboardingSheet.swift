@@ -200,7 +200,7 @@ struct OnboardingView: View {
                 }
 
                 if model.showsClipboardStep {
-                    StitchDivider(isDark: isDark)
+                    StitchDivider(isDark: isDark, onboarding: true)
                     Text(model.clipboardStep)
                         .font(FlashTextStyle.onboardingCaption)
                         .foregroundStyle(FlashStyle.textSecondary)
@@ -212,7 +212,7 @@ struct OnboardingView: View {
                 }
 
                 if model.showsScreenRecordingStep {
-                    StitchDivider(isDark: isDark)
+                    StitchDivider(isDark: isDark, onboarding: true)
                     Text(model.screenRecordingStep)
                         .font(FlashTextStyle.onboardingCaption)
                         .foregroundStyle(FlashStyle.textSecondary)

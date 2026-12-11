@@ -2,7 +2,7 @@ import AppKit
 import FlashCore
 import SwiftUI
 
-/// Tab 1, General (`app-settings-dark.html`): centered glass cards with no sidebar.
+/// General: grouped glass cards, with Appearance (the theme picker) between the window and search groups.
 struct StitchGeneralTab: View {
     @Bindable var model: SettingsModel
     let isDark: Bool
@@ -49,6 +49,20 @@ struct StitchGeneralTab: View {
                         .menuStyle(.borderlessButton)
                         .fixedSize()
                     }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow("Keyboard Layout", subtitle: "Switch input source when Flash opens") {
+                        Menu {
+                            Button("Don't Change") { model.setInputSourceMacOS("") }
+                            ForEach(model.availableInputSources) { source in
+                                Button(source.localizedName) { model.setInputSourceMacOS(source.id) }
+                            }
+                        } label: {
+                            StitchMenuPillLabel(title: inputSourceTitle, isDark: isDark)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .accessibilityIdentifier("flash.settings.input-source")
+                    }
                 }
 
                 StitchGlassCard(isDark: isDark) {
@@ -75,11 +89,66 @@ struct StitchGeneralTab: View {
                     }
                 }
 
+                Text("Appearance")
+                    .font(FlashTextStyle.settingsSection)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, SettingsMetrics.cardPadH)
+                    .padding(.top, SettingsMetrics.cardPadV)
+
+                StitchGlassCard(isDark: isDark) {
+                    StitchSettingRow("Theme", subtitle: "Colours of the launcher and every Flash window") {
+                        ThemePickerButton(model: model, isDark: isDark)
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow("Accent Color", subtitle: "Switches, selection marks and links") {
+                        AccentSwatchRow(model: model)
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow("Emoji Skin Tone", subtitle: "Default tone in the emoji picker") {
+                        Menu {
+                            ForEach(SkinToneOption.all) { option in
+                                Button("\(option.sampleGlyph)  \(option.title)") {
+                                    model.setEmojiSkinTone(option.value)
+                                }
+                            }
+                        } label: {
+                            StitchMenuPillLabel(title: skinToneTitle, isDark: isDark)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .accessibilityIdentifier("flash.settings.emoji-skin-tone")
+                    }
+                }
+
                 StitchGlassCard(isDark: isDark) {
                     StitchSettingRow("Show Suggestions", subtitle: "Recent & frequent items in the empty window") {
                         StitchToggle(
                             isOn: Binding(get: { model.showsSuggestions }, set: { model.setSuggestions($0) }),
                             isDark: isDark)
+                    }
+                    if model.showsSuggestions {
+                        StitchDivider(isDark: isDark)
+                        StitchStepperRow(
+                            "Number of Suggestions", subtitle: "Rows shown before you type",
+                            valueLabel: "\(model.suggestionCount)",
+                            value: Binding(get: { model.suggestionCount }, set: { model.setSuggestionCount($0) }),
+                            in: 1...SettingsModel.maxSuggestionCount,
+                            identifier: "flash.settings.suggestion-count"
+                        )
+                        .stitchRowInset()
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow(
+                        "Hidden Suggestions", subtitle: "Bring back items you removed from the empty window",
+                        compact: true
+                    ) {
+                        StitchPillButton(
+                            title: "Reset", isDark: isDark, isDisabled: !model.hasHidden,
+                            identifier: "flash.settings.reset-hidden"
+                        ) {
+                            model.resetHidden()
+                        }
                     }
                     StitchDivider(isDark: isDark)
                     StitchSettingRow("Keep Search Open", subtitle: "Remember query briefly after hiding") {
@@ -93,6 +162,19 @@ struct StitchGeneralTab: View {
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
+                    }
+                }
+
+                if !model.pins.isEmpty {
+                    StitchSettingsSection("Pinned", isDark: isDark) {
+                        ForEach(Array(model.pins.enumerated()), id: \.element.key) { index, pin in
+                            if index > 0 { StitchDivider(isDark: isDark) }
+                            StitchPinnedRow(
+                                pin: pin, isDark: isDark,
+                                onMoveUp: { model.movePin(pin.key, up: true) },
+                                onMoveDown: { model.movePin(pin.key, up: false) },
+                                onRemove: { model.removePin(pin.key) })
+                        }
                     }
                 }
 
@@ -116,44 +198,84 @@ struct StitchGeneralTab: View {
         }
     }
 
+    private var skinToneTitle: String {
+        let option = SkinToneOption.all.first { $0.value == model.emojiSkinTone } ?? SkinToneOption.all[0]
+        return "\(option.sampleGlyph)  \(option.title)"
+    }
+
+    private var inputSourceTitle: String {
+        if model.inputSourceMacOS.isEmpty { return "Don't Change" }
+        return model.availableInputSources.first { $0.id == model.inputSourceMacOS }?.localizedName
+            ?? "\(model.inputSourceMacOS) (not enabled)"
+    }
+
     private var popToRootTitle: String {
         model.popToRootSeconds == 0 ? "Immediately" : "\(model.popToRootSeconds)s"
     }
 
+    /// The General controls whose errors show under the cards, first one wins.
+    private static let generalNoteControls: [SettingsControl] = [
+        .launcherShortcut, .loginItem, .appearance, .theme, .accent, .emojiSkinTone, .windowMode, .windowSize, .showOn,
+        .inputSourceMacOS, .suggestions, .hidden, .popToRoot, .pins,
+    ]
+
     private var firstGeneralNote: String? {
-        model.errors[.launcherShortcut]
-            ?? model.errors[.loginItem]
-            ?? model.errors[.appearance]
-            ?? model.errors[.theme]
-            ?? model.errors[.windowMode]
-            ?? model.errors[.windowSize]
+        Self.generalNoteControls.lazy.compactMap { model.errors[$0] }.first
     }
 }
 
-/// Tab 2, Extensions (`app-settings-extensions-dark.html`): 248 pt master sidebar + right module inspector.
+/// A pinned suggestion with quiet reorder and remove buttons; a missing or disabled pin is dimmed.
+private struct StitchPinnedRow: View {
+    let pin: PinnedEntry
+    let isDark: Bool
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: SettingsMetrics.rowSpacing) {
+            Text(label)
+                .font(FlashTextStyle.settingsRow)
+                .foregroundStyle(pin.isMissing || pin.isDisabled ? FlashStyle.textSecondary : FlashStyle.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            glyphButton("chevron.up", label: "Move Up", action: onMoveUp)
+            glyphButton("chevron.down", label: "Move Down", action: onMoveDown)
+            glyphButton("minus.circle", label: "Remove", action: onRemove)
+        }
+        .stitchRowInset()
+    }
+
+    private var label: String {
+        if pin.isMissing { return "\(pin.title) (\(pin.key))" }
+        if pin.isDisabled { return "\(pin.title) (disabled)" }
+        return pin.title
+    }
+
+    private func glyphButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(FlashTextStyle.settingsCaption)
+                .foregroundStyle(FlashStyle.textSecondary)
+                .frame(width: SettingsSidebarMetrics.pinButtonSize, height: SettingsSidebarMetrics.pinButtonSize)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// An extension's page in the detail pane: its header card, hotkey and alias, then its settings.
+/// The extensions themselves are listed in the window's one sidebar (`SettingsSidebar`).
 struct StitchExtensionsTab: View {
     @Bindable var model: SettingsModel
     let isDark: Bool
-    @State private var query = ""
     @State private var editingModuleAliases: CommandsRow?
 
     private static let builtInOrder: [SettingsPage] = [
         .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement,
         .timers, .calendar, .fallbacks, .integrations, .appActions,
     ]
-
-    private var builtInPages: [SettingsPage] {
-        let available = Self.builtInOrder.filter { model.visiblePages.contains($0) }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return available }
-        return available.filter { $0.rawValue.lowercased().contains(trimmed) }
-    }
-
-    private var showsPluginsEntry: Bool {
-        guard model.visiblePages.contains(.plugins) else { return false }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return trimmed.isEmpty || "plugins".contains(trimmed)
-    }
 
     private var activeModule: SettingsPage {
         if Self.builtInOrder.contains(model.page) || model.page == .plugins {
@@ -163,165 +285,105 @@ struct StitchExtensionsTab: View {
     }
 
     var body: some View {
-        HStack(spacing: SettingsMetrics.splitGap) {
-            // Left 248pt grouped extensions list
-            StitchGlassCard(isDark: isDark) {
-                VStack(spacing: 0) {
-                    StitchSearchField(placeholder: "Filter extensions\u{2026}", text: $query, isDark: isDark)
-                        .padding(SettingsMetrics.sidebarRowPadH)
-                    StitchDivider(isDark: isDark)
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: SettingsMetrics.sidebarRowGap) {
-                            if !builtInPages.isEmpty {
-                                Text("BUILT-IN")
-                                    .font(FlashTextStyle.onboardingBadge)
-                                    .foregroundStyle(FlashStyle.textSecondary)
-                                    .padding(.horizontal, SettingsMetrics.sidebarRowPadH)
-                                    .padding(.top, SettingsMetrics.sidebarPadV)
-                                    .padding(.bottom, OnboardingMetrics.tinyGap)
-
-                                ForEach(builtInPages) { page in
-                                    ExtensionSidebarRow(
-                                        page: page,
-                                        selected: activeModule == page,
-                                        isDark: isDark
-                                    ) {
-                                        model.page = page
-                                    }
-                                }
-                            }
-                            if showsPluginsEntry {
-                                Text("PLUGINS")
-                                    .font(FlashTextStyle.onboardingBadge)
-                                    .foregroundStyle(FlashStyle.textSecondary)
-                                    .padding(.horizontal, SettingsMetrics.sidebarRowPadH)
-                                    .padding(.top, SettingsMetrics.cardPadV)
-                                    .padding(.bottom, OnboardingMetrics.tinyGap)
-
-                                ExtensionSidebarRow(
-                                    page: .plugins,
-                                    selected: activeModule == .plugins,
-                                    isDark: isDark
-                                ) {
-                                    model.page = .plugins
-                                }
-                            }
+        VStack(spacing: SettingsMetrics.cardGap) {
+            if activeModule != .plugins {
+                StitchGlassCard(isDark: isDark) {
+                    HStack(spacing: SettingsMetrics.cardPadV) {
+                        if let icon = FlashCommandIcon.forSettingsPage(activeModule) {
+                            FlashCommandIconView(icon: icon, size: SettingsMetrics.moduleIconBox)
+                        } else {
+                            RaycastSquircleIcon(
+                                systemName: activeModule.symbol,
+                                tone: .forSettingsPage(activeModule),
+                                size: SettingsMetrics.moduleIconBox,
+                                cornerRadius: SettingsMetrics.moduleIconRadius
+                            )
                         }
-                        .padding(.horizontal, SettingsMetrics.sidebarPadH)
-                        .padding(.bottom, SettingsMetrics.sidebarPadH)
-                    }
-                }
-            }
-            .frame(width: SettingsMetrics.sidebarWidth)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("flash.settings.sidebar")
 
-            // Right module inspector
-            VStack(spacing: SettingsMetrics.cardGap) {
-                if activeModule != .plugins {
-                    StitchGlassCard(isDark: isDark) {
-                        HStack(spacing: SettingsMetrics.cardPadV) {
-                            ZStack {
-                                let iconShape = RoundedRectangle(
-                                    cornerRadius: OnboardingMetrics.permIconRadius, style: .continuous)
-                                iconShape
-                                    .fill(FlashStyle.onboardingIconBoxFill(dark: isDark))
-                                    .overlay(
-                                        iconShape.strokeBorder(
-                                            FlashStyle.onboardingIconBoxBorder(dark: isDark),
-                                            lineWidth: PageMetrics.dividerWidth)
-                                    )
-                                Image(systemName: activeModule.symbol)
+                        VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
+                            HStack(spacing: SettingsMetrics.rowSpacing) {
+                                Text(activeModule.rawValue)
                                     .font(FlashTextStyle.onboardingCardTitle)
                                     .foregroundStyle(FlashStyle.textPrimary)
-                            }
-                            .frame(width: SettingsMetrics.moduleIconBox, height: SettingsMetrics.moduleIconBox)
-
-                            VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
-                                HStack(spacing: SettingsMetrics.rowSpacing) {
-                                    Text(activeModule.rawValue)
-                                        .font(FlashTextStyle.onboardingCardTitle)
-                                        .foregroundStyle(FlashStyle.textPrimary)
-                                    Text("Built-in")
-                                        .font(FlashTextStyle.onboardingBadge)
-                                        .foregroundStyle(FlashStyle.textSecondary)
-                                        .padding(.horizontal, SettingsMetrics.rowSpacing)
-                                        .padding(.vertical, OnboardingMetrics.capsuleKeycapPadV)
-                                        .background(
-                                            Capsule()
-                                                .fill(FlashStyle.onboardingCardFill(dark: isDark, selected: true))
-                                                .overlay(
-                                                    Capsule().strokeBorder(
-                                                        FlashStyle.onboardingDivider(dark: isDark),
-                                                        lineWidth: PageMetrics.dividerWidth)
-                                                )
-                                        )
-                                }
-                                Text(moduleDescription(for: activeModule))
-                                    .font(FlashTextStyle.onboardingCaption)
+                                Text("Built-in")
+                                    .font(FlashTextStyle.onboardingBadge)
                                     .foregroundStyle(FlashStyle.textSecondary)
-                                    .lineLimit(1)
+                                    .padding(.horizontal, SettingsMetrics.rowSpacing)
+                                    .padding(.vertical, OnboardingMetrics.capsuleKeycapPadV)
+                                    .background(
+                                        Capsule()
+                                            .fill(FlashStyle.onboardingCardFill(dark: isDark, selected: true))
+                                            .overlay(
+                                                Capsule().strokeBorder(
+                                                    FlashStyle.onboardingDivider(dark: isDark),
+                                                    lineWidth: PageMetrics.dividerWidth)
+                                            )
+                                    )
                             }
+                            Text(moduleDescription(for: activeModule))
+                                .font(FlashTextStyle.onboardingCaption)
+                                .foregroundStyle(FlashStyle.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, SettingsMetrics.cardPadH)
+                    .padding(.vertical, SettingsMetrics.cardPadV)
+                }
+            }
+
+            if let row = primaryCommandRow(for: activeModule) {
+                StitchGlassCard(isDark: isDark) {
+                    HStack(spacing: 0) {
+                        HStack(spacing: SettingsMetrics.rowSpacing) {
+                            Text("Hotkey")
+                                .font(FlashTextStyle.onboardingCaption)
+                                .foregroundStyle(FlashStyle.textSecondary)
                             Spacer(minLength: 0)
+                            StitchRecorderPill(
+                                model: model, control: .hotkey(row.key), combo: row.hotkey,
+                                identifier: "flash.settings.ext.hotkey.\(activeModule.axName)", isDark: isDark)
                         }
                         .padding(.horizontal, SettingsMetrics.cardPadH)
-                        .padding(.vertical, SettingsMetrics.cardPadV)
-                    }
-                }
+                        .padding(.vertical, SettingsMetrics.sidebarRowPadH)
+                        .frame(maxWidth: .infinity)
 
-                if let row = primaryCommandRow(for: activeModule) {
-                    StitchGlassCard(isDark: isDark) {
-                        HStack(spacing: 0) {
-                            HStack(spacing: SettingsMetrics.rowSpacing) {
-                                Text("Hotkey")
-                                    .font(FlashTextStyle.onboardingCaption)
-                                    .foregroundStyle(FlashStyle.textSecondary)
-                                Spacer(minLength: 0)
-                                StitchRecorderPill(
-                                    model: model, control: .hotkey(row.key), combo: row.hotkey,
-                                    identifier: "flash.settings.ext.hotkey.\(activeModule.axName)", isDark: isDark)
-                            }
-                            .padding(.horizontal, SettingsMetrics.cardPadH)
-                            .padding(.vertical, SettingsMetrics.sidebarRowPadH)
-                            .frame(maxWidth: .infinity)
+                        Rectangle()
+                            .fill(FlashStyle.onboardingDivider(dark: isDark))
+                            .frame(width: PageMetrics.dividerWidth)
 
-                            Rectangle()
-                                .fill(FlashStyle.onboardingDivider(dark: isDark))
-                                .frame(width: PageMetrics.dividerWidth)
-
-                            HStack(spacing: SettingsMetrics.rowSpacing) {
-                                Text("Alias")
-                                    .font(FlashTextStyle.onboardingCaption)
-                                    .foregroundStyle(FlashStyle.textSecondary)
-                                Spacer(minLength: 0)
-                                Button {
-                                    editingModuleAliases = row
-                                } label: {
-                                    if let alias = row.aliases.first, !alias.isEmpty {
-                                        StitchKeycapBadge(text: alias, isDark: isDark)
-                                    } else {
-                                        Text("Add")
-                                            .font(FlashTextStyle.onboardingBadge)
-                                            .foregroundStyle(FlashStyle.textSecondary)
-                                    }
+                        HStack(spacing: SettingsMetrics.rowSpacing) {
+                            Text("Alias")
+                                .font(FlashTextStyle.onboardingCaption)
+                                .foregroundStyle(FlashStyle.textSecondary)
+                            Spacer(minLength: 0)
+                            Button {
+                                editingModuleAliases = row
+                            } label: {
+                                if let alias = row.aliases.first, !alias.isEmpty {
+                                    StitchKeycapBadge(text: alias, isDark: isDark)
+                                } else {
+                                    Text("Add")
+                                        .font(FlashTextStyle.onboardingBadge)
+                                        .foregroundStyle(FlashStyle.textSecondary)
                                 }
-                                .buttonStyle(StitchPlainButtonStyle())
                             }
-                            .padding(.horizontal, SettingsMetrics.cardPadH)
-                            .padding(.vertical, SettingsMetrics.sidebarRowPadH)
-                            .frame(maxWidth: .infinity)
+                            .buttonStyle(StitchPlainButtonStyle())
                         }
-                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, SettingsMetrics.cardPadH)
+                        .padding(.vertical, SettingsMetrics.sidebarRowPadH)
+                        .frame(maxWidth: .infinity)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-
-                moduleDetailView(for: activeModule)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityIdentifier("flash.settings.page.\(activeModule.axName)")
+
+            moduleDetailView(for: activeModule)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.vertical, SettingsMetrics.cardPadV)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("flash.settings.page.\(activeModule.axName)")
+        .padding(.bottom, SettingsMetrics.cardPadV)
         .sheet(item: $editingModuleAliases) { row in
             AliasEditorSheet(model: model, key: row.key, title: row.title, onDismiss: { editingModuleAliases = nil })
         }
@@ -370,47 +432,6 @@ struct StitchExtensionsTab: View {
         case .appActions: "Control permissions for other Mac apps"
         default: "Configure built-in preferences"
         }
-    }
-}
-
-private struct ExtensionSidebarRow: View {
-    let page: SettingsPage
-    let selected: Bool
-    let isDark: Bool
-    let action: () -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.sidebarRowRadius, style: .continuous)
-        Button(action: action) {
-            HStack(spacing: SettingsMetrics.rowSpacing) {
-                Image(systemName: page.symbol)
-                    .font(FlashTextStyle.onboardingCaption)
-                    .foregroundStyle(selected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                    .frame(width: SettingsMetrics.cardPadH)
-                Text(page.rawValue)
-                    .font(selected ? FlashTextStyle.onboardingCaptionMedium : FlashTextStyle.onboardingCaption)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Circle()
-                    .fill(FlashStyle.onboardingGrantedColor(dark: isDark))
-                    .frame(width: OnboardingMetrics.dotSize, height: OnboardingMetrics.dotSize)
-            }
-            .padding(.horizontal, SettingsMetrics.sidebarRowPadH)
-            .padding(.vertical, SettingsMetrics.sidebarRowPadV)
-            .background(
-                shape
-                    .fill(selected ? FlashStyle.onboardingCardFill(dark: isDark, selected: true) : FlashStyle.clear)
-                    .overlay(
-                        shape.strokeBorder(
-                            selected ? FlashStyle.onboardingCapsuleBorder(dark: isDark) : FlashStyle.clear,
-                            lineWidth: PageMetrics.dividerWidth)
-                    )
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(StitchPlainButtonStyle())
-        .accessibilityIdentifier("flash.settings.sidebar.\(page.axName)")
     }
 }
 
@@ -464,15 +485,15 @@ struct StitchShortcutsTab: View {
                 VStack(spacing: 0) {
                     // Column headers
                     HStack(spacing: SettingsMetrics.cardGap) {
-                        Text("COMMAND")
+                        Text("Command")
                             .font(FlashTextStyle.onboardingBadge)
                             .foregroundStyle(FlashStyle.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("ALIAS")
+                        Text("Alias")
                             .font(FlashTextStyle.onboardingBadge)
                             .foregroundStyle(FlashStyle.textSecondary)
                             .frame(width: SettingsMetrics.shortcutAliasCol, alignment: .center)
-                        Text("HOTKEY")
+                        Text("Hotkey")
                             .font(FlashTextStyle.onboardingBadge)
                             .foregroundStyle(FlashStyle.textSecondary)
                             .frame(width: SettingsMetrics.shortcutHotkeyCol, alignment: .trailing)
@@ -590,7 +611,7 @@ private struct ShortcutTableRow<Control: View>: View {
 
                 VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
                     Text(title)
-                        .font(FlashTextStyle.onboardingCardTitle)
+                        .font(FlashTextStyle.settingsRow)
                         .foregroundStyle(FlashStyle.textPrimary)
                         .lineLimit(1)
                     if let errorText, !errorText.isEmpty {
@@ -633,267 +654,5 @@ private struct ShortcutTableRow<Control: View>: View {
         }
         .padding(.horizontal, SettingsMetrics.cardPadH)
         .padding(.vertical, SettingsMetrics.cardCompactPadV)
-    }
-}
-
-/// Tab 4, Account (`app-settings-account-dark.html`): Profile card + Cloud Sync & Devices 2-column grid.
-struct StitchAccountTab: View {
-    @Bindable var model: AccountModel
-    let isDark: Bool
-
-    var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: SettingsMetrics.cardGap) {
-                StitchGlassCard(isDark: isDark) {
-                    accountHeaderCard
-                }
-
-                HStack(alignment: .top, spacing: SettingsMetrics.sheetSpacing) {
-                    StitchGlassCard(isDark: isDark) {
-                        cloudSyncCard
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    StitchGlassCard(isDark: isDark) {
-                        devicesCard
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(maxWidth: SettingsMetrics.accountMaxWidth)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, SettingsMetrics.cardPadV)
-        }
-        .onAppear { model.onAppear() }
-        .accessibilityIdentifier("flash.settings.page.account")
-    }
-
-    @ViewBuilder private var accountHeaderCard: some View {
-        HStack(spacing: SettingsMetrics.cardPadV) {
-            ZStack {
-                Circle()
-                    .fill(FlashStyle.onboardingIconBoxFill(dark: isDark))
-                    .overlay(
-                        Circle().strokeBorder(
-                            FlashStyle.onboardingIconBoxBorder(dark: isDark), lineWidth: PageMetrics.dividerWidth)
-                    )
-                Image(systemName: "person.fill")
-                    .font(FlashTextStyle.onboardingCardTitle)
-                    .foregroundStyle(FlashStyle.textPrimary)
-            }
-            .frame(width: SettingsMetrics.avatarSize, height: SettingsMetrics.avatarSize)
-
-            VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
-                switch model.record.state {
-                case .signedIn:
-                    Text(model.record.email.isEmpty ? "Flash Account" : model.record.email)
-                        .font(FlashTextStyle.onboardingCardTitle)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .accessibilityIdentifier("flash.account.email")
-                    Text(model.twoFactorText)
-                        .font(FlashTextStyle.onboardingCaption)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                case .awaitingApproval:
-                    Text("Approve in browser: \(model.record.userCode)")
-                        .font(FlashTextStyle.onboardingCardTitle)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .accessibilityIdentifier("flash.account.userCode")
-                    Text("Check \(model.displayVerificationHost) and confirm this code.")
-                        .font(FlashTextStyle.onboardingCaption)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                case .starting:
-                    Text("Getting sign-in code\u{2026}")
-                        .font(FlashTextStyle.onboardingCardTitle)
-                case .signingOut:
-                    Text("Signing out\u{2026}")
-                        .font(FlashTextStyle.onboardingCardTitle)
-                case .signedOut:
-                    Text("Flash Account")
-                        .font(FlashTextStyle.onboardingCardTitle)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                    if model.isServerConfigured {
-                        Text("Sign in to sync settings, snippets, and quicklinks. Flash works without one.")
-                            .font(FlashTextStyle.onboardingCaption)
-                            .foregroundStyle(FlashStyle.textSecondary)
-                        if model.record.flags.contains(.developmentServer), !model.record.serverOrigin.isEmpty {
-                            Text("Development server: \(model.record.serverOrigin)")
-                                .font(FlashTextStyle.onboardingBadge)
-                                .foregroundStyle(FlashStyle.textSecondary)
-                                .accessibilityIdentifier("flash.account.devServer")
-                        }
-                    } else {
-                        Text("Everything stays on this Mac. Sign in only if you want to sync across devices.")
-                            .font(FlashTextStyle.onboardingCaption)
-                            .foregroundStyle(FlashStyle.textSecondary)
-                    }
-                    if let message = model.actionError ?? model.reasonText, !message.isEmpty {
-                        Text(message)
-                            .font(FlashTextStyle.onboardingBadge)
-                            .foregroundStyle(FlashStyle.statusDanger)
-                            .accessibilityIdentifier("flash.account.reason")
-                    }
-                }
-            }
-
-            Spacer(minLength: SettingsMetrics.rowSpacing)
-
-            switch model.record.state {
-            case .signedOut:
-                if model.isServerConfigured {
-                    StitchInvertedButton(title: "Sign In", keycap: nil, identifier: "flash.account.signIn") {
-                        model.signIn()
-                    }
-                } else {
-                    StitchKeycapBadge(text: "Local Only", isDark: isDark, muted: true)
-                }
-            case .signedIn:
-                HStack(spacing: SettingsMetrics.rowSpacing) {
-                    StitchPillButton(title: "Manage\u{2026}", isDark: isDark, identifier: "flash.account.manage") {
-                        model.openManageAccount()
-                    }
-                    StitchPillButton(title: "Sign Out", isDark: isDark, identifier: "flash.account.signOut") {
-                        model.signOut()
-                    }
-                }
-            case .awaitingApproval:
-                HStack(spacing: SettingsMetrics.rowSpacing) {
-                    StitchPillButton(title: "Copy Code", isDark: isDark, identifier: "flash.account.copyCode") {
-                        model.copyCode()
-                    }
-                    StitchPillButton(title: "Cancel", isDark: isDark, identifier: "flash.account.cancel") {
-                        model.signOut()
-                    }
-                }
-            case .starting, .signingOut:
-                StitchPillButton(title: "Cancel", isDark: isDark, identifier: "flash.account.cancel") {
-                    model.signOut()
-                }
-            }
-        }
-        .padding(SettingsMetrics.cardPadH)
-    }
-
-    private var cloudSyncCard: some View {
-        VStack(alignment: .leading, spacing: SettingsMetrics.cardPadV) {
-            HStack {
-                VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
-                    Text("Cloud Sync")
-                        .font(FlashTextStyle.onboardingCardTitle)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                    Text("End-to-end encrypted")
-                        .font(FlashTextStyle.onboardingCaption)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                }
-                Spacer(minLength: 0)
-                StitchToggle(
-                    isOn: Binding(get: { model.isSyncEnabled }, set: { model.requestToggleSync($0) }),
-                    isDark: isDark)
-            }
-
-            StitchDivider(isDark: isDark)
-
-            VStack(spacing: SettingsMetrics.rowSpacing) {
-                syncStatusRow("Settings & Hotkeys", active: model.isSyncEnabled && model.isSyncSettingsEnabled)
-                syncStatusRow("Snippets & Quicklinks", active: model.isSyncEnabled && model.isSyncSnippetsEnabled)
-                syncStatusRow("Extensions", active: model.isSyncEnabled && model.isSyncPluginsEnabled)
-            }
-
-            StitchDivider(isDark: isDark)
-
-            HStack {
-                Text(model.syncStatusText.isEmpty ? "Local only" : model.syncStatusText)
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if model.record.state == .signedIn && model.isSyncEnabled {
-                    Button("Sync Now") { model.syncNow() }
-                        .buttonStyle(StitchPlainButtonStyle())
-                        .font(FlashTextStyle.onboardingCaptionMedium)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                }
-            }
-        }
-        .padding(SettingsMetrics.cardPadH)
-    }
-
-    private func syncStatusRow(_ title: String, active: Bool) -> some View {
-        HStack {
-            Text(title)
-                .font(FlashTextStyle.onboardingCaption)
-                .foregroundStyle(FlashStyle.textSecondary)
-            Spacer(minLength: 0)
-            HStack(spacing: OnboardingMetrics.smallGap) {
-                Circle()
-                    .fill(
-                        active
-                            ? FlashStyle.onboardingGrantedColor(dark: isDark)
-                            : FlashStyle.onboardingInactiveDot(dark: isDark)
-                    )
-                    .frame(width: OnboardingMetrics.dotSize, height: OnboardingMetrics.dotSize)
-                Text(active ? "Synced" : "Off")
-                    .font(FlashTextStyle.onboardingCaption)
-                    .foregroundStyle(active ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-            }
-        }
-    }
-
-    private var devicesCard: some View {
-        VStack(alignment: .leading, spacing: SettingsMetrics.cardPadV) {
-            HStack {
-                Text("Connected Devices")
-                    .font(FlashTextStyle.onboardingCardTitle)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                Spacer(minLength: 0)
-                Text("This Mac")
-                    .font(FlashTextStyle.keycap)
-                    .foregroundStyle(FlashStyle.textSecondary)
-            }
-
-            HStack(spacing: SettingsMetrics.sidebarRowPadH) {
-                Image(systemName: "laptopcomputer")
-                    .font(FlashTextStyle.onboardingCardTitle)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
-                    Text(Host.current().localizedName ?? "Mac")
-                        .font(FlashTextStyle.onboardingCaptionMedium)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .lineLimit(1)
-                    Text("This Mac \u{2022} Active now")
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                }
-                Spacer(minLength: 0)
-                Circle()
-                    .fill(FlashStyle.onboardingGrantedColor(dark: isDark))
-                    .frame(width: OnboardingMetrics.dotSize, height: OnboardingMetrics.dotSize)
-            }
-            .padding(.horizontal, SettingsMetrics.cardPadV)
-            .padding(.vertical, SettingsMetrics.sidebarRowPadH)
-            .background(
-                RoundedRectangle(cornerRadius: SettingsMetrics.pillButtonRadius, style: .continuous)
-                    .fill(FlashStyle.onboardingCardFill(dark: isDark, selected: true))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: SettingsMetrics.pillButtonRadius, style: .continuous)
-                            .strokeBorder(
-                                FlashStyle.onboardingDivider(dark: isDark), lineWidth: PageMetrics.dividerWidth)
-                    )
-            )
-
-            Spacer(minLength: 0)
-
-            StitchDivider(isDark: isDark)
-
-            HStack {
-                Text("End-to-end encrypted")
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                Spacer(minLength: 0)
-                Text("Verified")
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.onboardingGrantedColor(dark: isDark))
-            }
-        }
-        .padding(SettingsMetrics.cardPadH)
     }
 }

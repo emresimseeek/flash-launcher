@@ -20,6 +20,6 @@ struct FlashApp: App {
                     .accessibilityLabel(delegate.model.releaseChannel.displayName)
             }
         }
-        .menuBarExtraStyle(.window)
+        .menuBarExtraStyle(.menu)
     }
 }

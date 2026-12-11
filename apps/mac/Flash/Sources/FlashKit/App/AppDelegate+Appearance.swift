@@ -17,6 +17,14 @@ extension AppDelegate {
 
         controller?.session.isExpanded = mode != "compact"
         NSApp.appearance = themeStore.preferredNSAppearance
+        // Flash's panels (launcher, Actions) and hosted windows (Settings, Calendar, What's New) pin their own
+        // appearance, so they take the theme's too; a dynamic colour is resolved again only on a
+        // new draw, hence the repaint.
+        for window in NSApp.windows where window is FloatingPanel || window is HostedWindow {
+            window.appearance = themeStore.preferredNSAppearance
+            window.contentView?.needsDisplay = true
+            window.invalidateShadow()
+        }
 
         controller?.applyAppearanceAndWindowSize(themeStore.windowSize)
         settingsWindow?.window?.viewsNeedDisplay = true

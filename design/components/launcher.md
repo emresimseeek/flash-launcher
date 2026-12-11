@@ -9,7 +9,7 @@ y    x: 0        16   50                                     692  734 750
 66      ├──────────────────────────────────────────────────────────────────┤  divider 1
 71      │ Results                                                          │  header (4 below the divider)
 91      │ ┌──────────────────────────────────────────────────────────────┐ │  row, inset 8 each side
-        │ │ [icon] Xcode                           Application       [1] │ │  38 tall, fill.selected
+        │ │ [icon] Xcode                           Application       [1] │ │  44 tall, fill.selected
 129     │ └──────────────────────────────────────────────────────────────┘ │
         │                                                                  │  section gap 12
         │ Use “xc” with…                                                   │
@@ -26,7 +26,7 @@ y    x: 0        16   50                                     692  734 750
 | Part | Value | Token |
 |---|---|---|
 | width | 750 | `launcher.width` |
-| height | fixed `launcher.height` in every state; it never resizes while shown; the list, its messages and the ⌘K list stay inside it; compact mode: the search row alone (66) only while it shows the root with an empty query, no status line and a started core, then `launcher.height` until hidden, grown once on the first key, Tab, a scope command or a status line; the top edge at `topFraction`, moved up only when the work area is too short | `launcher.height` (475), `launcher.topFraction` (0.25 of the work area), `launcher.maxVisibleRows` (8) |
+| height | fixed `launcher.height` in every state; it never resizes while shown; the list, its messages and the ⌘K list stay inside it; compact mode: the search row alone (66) only while it shows the root with an empty query, no status line and a started core, then `launcher.height` until hidden, grown once on the first key, Tab, a scope command or a status line; the top edge at `topFraction`, moved up only when the work area is too short | `launcher.height` (475), `launcher.topFraction` (0.25 of the work area), `launcher.maxVisibleRows` (7) |
 | corners | Mac 12, Windows 8 (drawn by Windows 11) | `radius.window` |
 | background | translucent material tinted with the window colour; solid when the material is off | `color.bg.window` |
 | material tint | `color.bg.window` over the material at `launcher.tintOpacity` | `launcher.tintOpacity` |
@@ -36,8 +36,8 @@ y    x: 0        16   50                                     692  734 750
 | Part | Value | Token |
 |---|---|---|
 | height | 66 | `launcher.searchHeight` |
-| leading mark | the Flash app icon for the current appearance (light: cream plate, ember rows; dark: ember plate, cream rows), full colour, not tinted, not a symbol and not a magnifying glass, 22, at x 16 | `launcher.searchIconSize`, `launcher.contentInset` |
-| text field | from x 50, 32 tall, 18 regular | `launcher.titleInset`, `launcher.searchFieldHeight`, `font.size.search` |
+| leading mark | the Flash app icon for the current appearance (light: cream plate, ember rows; dark: ember plate, cream rows), full colour, not tinted, not a symbol and not a magnifying glass, 26 (centred on the row icons below), at x 16 | `launcher.searchIconSize`, `launcher.contentInset` |
+| text field | from x 54, 32 tall, 19.5 regular | `launcher.titleInset`, `launcher.searchFieldHeight`, `font.size.search` |
 | typed text | `color.text.primary` | |
 | placeholder | "Search for apps and commands…", `color.text.tertiary` | |
 | caret | `color.accent.fill` (a glyph pair) | |
@@ -58,10 +58,10 @@ y    x: 0        16   50                                     692  734 750
 
 | Part | Value | Token |
 |---|---|---|
-| frame | inset 8 from both window edges, 38 tall (58 with a second line) | `launcher.rowInset`, `launcher.rowHeight`, `launcher.rowHeightTwoLine` |
+| frame | inset 8 from both window edges, 44 tall (58 with a second line) | `launcher.rowInset`, `launcher.rowHeight`, `launcher.rowHeightTwoLine` |
 | corners | Mac 8, Windows 6 | `radius.row` |
 | icon | 26, at x 16 | `launcher.rowIconSize` |
-| title | at x 50, 14 regular (400); matched letters 600 in the same colour; on a row with a subtitle at most `titleMaxFraction` of the text width; file names cut in the middle | `font.size.body`, `font.weight.regular`, `font.weight.match`, `launcher.titleMaxFraction` |
+| title | at x 54, 14 regular (400); matched letters 600 in the same colour; on a row with a subtitle at most `titleMaxFraction` of the text width; file names cut in the middle | `font.size.body`, `font.weight.regular`, `font.weight.match`, `launcher.titleMaxFraction` |
 | subtitle (app folder, command source) | 11 after the title, 14 regular; an app's folder only when another app row in the same list has the same title | `launcher.subtitleGap` |
 | kind label ("Application", "Command", "Settings", "Shortcut", "Color", "Generator") | right-aligned `space.s` left of the number column, 14 regular; none on clip rows in the clipboard scope | `space.s` |
 | number column | rows 1-9 of a list show a keycap with the digit at the right edge (16 in); later rows leave the column empty; reserved on every row, so labels never move | `launcher.contentInset`, `launcher.keycapMinWidth` |

@@ -297,4 +297,47 @@ struct QuickCaptureTests {
         #expect(actions == [.copy, .pin, .ocr, .close])
         panel.tearDown()
     }
+
+    @Test(
+        "Overlay opens immediately at 0ms while capture runs asynchronously, deferring fast exports and discarding cancelled frames"
+    )
+    func instantOverlayWithAsyncCapture() {
+        let driver = RecordingQuickCaptureDriver()
+        let img = Self.makeCheckerImage(width: 200, height: 100)
+        driver.syntheticCapture = QuickCaptureDisplayCapture(
+            image: img,
+            screenFrame: NSRect(x: 0, y: 0, width: 200, height: 100),
+            scale: 1
+        )
+        driver.defersCaptureCompletion = true
+        let controller = QuickCaptureController(driver: driver)
+
+        // 1. Instant-copy drag completed BEFORE async ScreenCaptureKit frame arrives.
+        controller.start(instantCopy: true)
+        #expect(controller.isActive)
+        #expect(driver.isShown)
+        #expect(driver.lastShownFrozenImageIsNil)
+
+        driver.onBeginSelection?(CGPoint(x: 10, y: 10))
+        driver.onUpdateSelection?(CGPoint(x: 110, y: 70))
+        driver.onEndSelection?()
+        // Overlay stays active until capture lands, then copies immediately.
+        #expect(driver.copiedPNGBytes == 0)
+        driver.deliverPendingCapture()
+        #expect(!controller.isActive)
+        #expect(!driver.isShown)
+        #expect(driver.copiedPNGBytes > 0)
+
+        // 2. Cancelling with Esc BEFORE async capture arrives discards the late frame cleanly.
+        controller.start(instantCopy: false)
+        #expect(driver.isShown)
+        controller.perform(.close)
+        #expect(!controller.isActive)
+        #expect(!driver.isShown)
+        driver.deliverPendingCapture()
+        #expect(!controller.isActive)
+        #expect(!driver.isShown)
+
+        controller.shutdown()
+    }
 }

@@ -2,38 +2,71 @@ import AppKit
 import SwiftUI
 import Synchronization
 
-/// Single visual theme (`Space Black`) used across the entire macOS app.
+/// Curated look stored under `[ui] theme`, picked in Settings > General > Appearance.
+/// `Flash Dark` is the default; `Flash Classic` keeps Flash's original Space Black look.
 public enum FlashThemeMode: String, CaseIterable, Sendable, Equatable {
     case `default` = "default"
+    case flashClassic = "flash_classic"
+    case midnight = "midnight"
+    case sunset = "sunset"
+    case light = "light"
 
     public var displayName: String {
-        "Space Black"
+        switch self {
+        case .default: "Flash Dark"
+        case .flashClassic: "Flash Classic"
+        case .midnight: "Midnight"
+        case .sunset: "Sunset"
+        case .light: "Flash Light"
+        }
     }
 
-    /// Always resolves to `.darkAqua` for the single Space Black theme.
+    /// The themes the picker lists under "Dark Themes" and "Light Themes".
+    public static let darkThemes: [FlashThemeMode] = [.default, .flashClassic, .midnight, .sunset]
+    public static let lightThemes: [FlashThemeMode] = [.light]
+
+    /// Every theme has a fixed polarity, so the system appearance never mixes palettes.
     public var forcedAppearanceName: NSAppearance.Name? {
-        .darkAqua
+        self == .light ? .aqua : .darkAqua
     }
 
-    /// Always returns `true` for the single Space Black theme.
+    public var isLightTheme: Bool { self == .light }
+
+    /// Whether this theme draws dark colours; the system appearance no longer decides.
     public func isDark(appearanceIsDark: Bool) -> Bool {
-        true
+        !isLightTheme
     }
 
+    /// Unknown and retired values (`nord`, `warm_paper`, `high_contrast`) fall back to the default.
     public static func resolve(_ value: String?) -> FlashThemeMode {
-        .default
+        guard let value, let parsed = FlashThemeMode(rawValue: value) else { return .default }
+        return parsed
+    }
+
+    var palette: ThemePalette? {
+        switch self {
+        case .default: nil
+        case .flashClassic: .flashClassic
+        case .midnight: .midnight
+        case .sunset: .sunset
+        case .light: .raycastLight
+        }
     }
 
     var previewBackground: FlashThemedColor {
-        FlashTokens.Color.Bg.window
+        palette?.token(for: .bgWindow) ?? FlashTokens.Color.Bg.window
     }
 
     var previewCard: FlashThemedColor {
-        FlashTokens.Color.Bg.card
+        palette?.token(for: .bgCard) ?? FlashTokens.Color.Bg.card
     }
 
     var previewStroke: FlashThemedColor {
-        FlashTokens.Color.Stroke.control
+        palette?.token(for: .strokeControl) ?? FlashTokens.Color.Stroke.control
+    }
+
+    var previewAccent: FlashThemedColor {
+        palette?.token(for: .accentFill) ?? FlashTokens.Color.Accent.fill
     }
 }
 
@@ -200,7 +233,7 @@ public enum AppearanceControlMetrics {
     public static let tonePillSize: CGFloat = CGFloat(FlashTokens.Settings.tonePillSize)
 }
 
-/// Semantic color role resolved through `FlashThemeStore` (locked to Space Black).
+/// Semantic color role resolved through `FlashThemeStore` for the active theme and accent.
 public enum FlashColorRole: Sendable, CaseIterable {
     case accentFill
     case accentFillPressed
@@ -235,15 +268,23 @@ public enum FlashColorRole: Sendable, CaseIterable {
     case statusWarning
 }
 
-/// Holds active accent and window size selection and resolves Space Black semantic tokens.
+/// Holds the active theme, accent and window size, and resolves semantic colours through them.
 @MainActor
 @Observable
 public final class FlashThemeStore {
     public static let shared = FlashThemeStore()
-    nonisolated private static let activePalette = Mutex<(theme: FlashThemeMode, accent: FlashAccentChoice)>(
-        (
-            .default, .default
-        ))
+
+    /// What off-main colour resolution needs: the dynamic `NSColor`s and the token accessors in
+    /// `Theme.swift` read it while drawing, so it lives behind a lock rather than on the main actor.
+    struct ActivePalette: Sendable {
+        var theme: FlashThemeMode = .default
+        var accent: FlashAccentChoice = .default
+        /// Base role token (keyed by its light/dark pair) to the active theme's token. Empty for the
+        /// default theme and accent, so the common path is one lock and one failed lookup.
+        var remap: [UInt64: FlashThemedColor] = [:]
+    }
+
+    nonisolated private static let activePalette = Mutex<ActivePalette>(ActivePalette())
 
     public private(set) var theme: FlashThemeMode = .default
     public private(set) var accent: FlashAccentChoice = .default
@@ -255,26 +296,37 @@ public final class FlashThemeStore {
     private var previewBgColors: [FlashThemeMode: Color] = [:]
     private var previewCardColors: [FlashThemeMode: Color] = [:]
     private var previewStrokeColors: [FlashThemeMode: Color] = [:]
+    private var previewAccentColors: [FlashThemeMode: Color] = [:]
 
     public init() {
         rebuildStyleColors()
     }
 
-    /// Updates active UI preferences while keeping the single Space Black theme locked.
+    /// True for every theme except `Flash Light`.
+    public var isDarkTheme: Bool { !theme.isLightTheme }
+
+    /// The SwiftUI colour scheme matching the active theme.
+    public var colorScheme: ColorScheme { isDarkTheme ? .dark : .light }
+
+    /// Changes when the theme or accent changes; SwiftUI roots use it as an identity so every
+    /// colour read straight from a token is read again.
+    public var paletteID: String { "\(theme.rawValue).\(accent.rawValue)" }
+
+    /// Updates the active UI preferences; `appearance` is kept for the probe line only, since each
+    /// theme fixes its own polarity.
     public func apply(
         appearance: String? = nil,
         theme: String? = nil,
         accent: String? = nil,
         windowSize: String? = nil
     ) {
-        let previousAccent = self.accent
-        appearanceSetting = "dark"
-        self.theme = .default
+        let previous = (self.theme, self.accent)
+        if let appearance { appearanceSetting = appearance }
+        if let theme { self.theme = FlashThemeMode.resolve(theme) }
         if let accent { self.accent = FlashAccentChoice.resolve(accent) }
         if let windowSize { self.windowSize = FlashLauncherSize.resolve(windowSize) }
-        let snapshot = (self.theme, self.accent)
-        Self.activePalette.withLock { $0 = snapshot }
-        if previousAccent != self.accent || styleColors.isEmpty {
+        if previous != (self.theme, self.accent) || styleColors.isEmpty {
+            publishPalette()
             rebuildStyleColors()
         }
         revision &+= 1
@@ -285,43 +337,90 @@ public final class FlashThemeStore {
         theme = .default
         accent = .default
         windowSize = .default
-        Self.activePalette.withLock { $0 = (.default, .default) }
+        publishPalette()
         rebuildStyleColors()
         revision &+= 1
     }
 
-    /// Always `.darkAqua` for the single Space Black theme.
+    /// The appearance every Flash window takes under the active theme.
     public var preferredNSAppearance: NSAppearance? {
-        NSAppearance(named: .darkAqua)
+        theme.forcedAppearanceName.flatMap { NSAppearance(named: $0) }
+    }
+
+    private func publishPalette() {
+        let next = ActivePalette(
+            theme: theme, accent: accent, remap: Self.buildRemap(theme: theme, accent: accent))
+        Self.activePalette.withLock { $0 = next }
+    }
+
+    nonisolated private static func buildRemap(theme: FlashThemeMode, accent: FlashAccentChoice)
+        -> [UInt64: FlashThemedColor]
+    {
+        guard theme != .default || accent != .default else { return [:] }
+        var map: [UInt64: FlashThemedColor] = [:]
+        for role in FlashColorRole.allCases {
+            let base = defaultSurfaceToken(for: role)
+            let target = themedColor(for: role, theme: theme, accent: accent)
+            // Roles that share a base pair (text.primary / onSelection / onControl, accent.fill /
+            // stroke.focus) resolve to the same colour in every palette; the first one wins.
+            if target != base, map[base.pairKey] == nil {
+                map[base.pairKey] = target
+            }
+        }
+        return map
+    }
+
+    /// The active theme's replacement for a base role token, or `token` itself. Used by the token
+    /// accessors in `Theme.swift`, so helpers that read `FlashTokens.Color.*` follow the theme.
+    nonisolated static func themed(_ token: FlashThemedColor) -> (token: FlashThemedColor, isDark: Bool) {
+        activePalette.withLock { palette in
+            (palette.remap[token.pairKey] ?? token, !palette.theme.isLightTheme)
+        }
+    }
+
+    /// Whether the active theme draws dark colours; readable off the main actor.
+    nonisolated public static var activeIsDark: Bool {
+        activePalette.withLock { !$0.theme.isLightTheme }
     }
 
     private func rebuildStyleColors() {
+        let dark = isDarkTheme
+        func color(_ pair: FlashThemedColor) -> Color {
+            FlashThemedColor.swiftUIColor(dark ? pair.dark : pair.light)
+        }
         var next: [FlashColorRole: Color] = [:]
         next.reserveCapacity(FlashColorRole.allCases.count)
         for role in FlashColorRole.allCases {
-            let pair = Self.themedColor(for: role, theme: theme, accent: accent)
-            next[role] = FlashThemedColor.swiftUIColor(pair.dark)
+            next[role] = color(Self.themedColor(for: role, theme: theme, accent: accent))
         }
         styleColors = next
 
         var swatches: [FlashAccentChoice: Color] = [:]
         swatches.reserveCapacity(FlashAccentChoice.allCases.count)
         for choice in FlashAccentChoice.allCases {
-            swatches[choice] = FlashThemedColor.swiftUIColor(choice.fillToken.dark)
+            let token = choice == .default ? theme.previewAccent : choice.fillToken
+            swatches[choice] = color(token)
         }
         swatchColors = swatches
 
         var bgs: [FlashThemeMode: Color] = [:]
         var cards: [FlashThemeMode: Color] = [:]
         var strokes: [FlashThemeMode: Color] = [:]
+        var accents: [FlashThemeMode: Color] = [:]
         for mode in FlashThemeMode.allCases {
-            bgs[mode] = FlashThemedColor.swiftUIColor(mode.previewBackground.dark)
-            cards[mode] = FlashThemedColor.swiftUIColor(mode.previewCard.dark)
-            strokes[mode] = FlashThemedColor.swiftUIColor(mode.previewStroke.dark)
+            let modeDark = !mode.isLightTheme
+            func modeColor(_ pair: FlashThemedColor) -> Color {
+                FlashThemedColor.swiftUIColor(modeDark ? pair.dark : pair.light)
+            }
+            bgs[mode] = modeColor(mode.previewBackground)
+            cards[mode] = modeColor(mode.previewCard)
+            strokes[mode] = modeColor(mode.previewStroke)
+            accents[mode] = modeColor(mode.previewAccent)
         }
         previewBgColors = bgs
         previewCardColors = cards
         previewStrokeColors = strokes
+        previewAccentColors = accents
     }
 
     /// Cached per-revision SwiftUI `Color` for `role`.
@@ -330,10 +429,11 @@ public final class FlashThemeStore {
         if let cached = styleColors[role] {
             return cached
         }
-        return FlashThemedColor.swiftUIColor(themedColor(for: role).dark)
+        let pair = themedColor(for: role)
+        return FlashThemedColor.swiftUIColor(isDarkTheme ? pair.dark : pair.light)
     }
 
-    /// Accent swatch color in Space Black.
+    /// Accent swatch colour; `Default` shows the active theme's own accent.
     public func swatchColor(for choice: FlashAccentChoice) -> Color {
         _ = revision
         if let cached = swatchColors[choice] {
@@ -357,30 +457,40 @@ public final class FlashThemeStore {
         return previewStrokeColors[mode] ?? FlashThemedColor.swiftUIColor(mode.previewStroke.dark)
     }
 
+    /// The theme's own accent, for the swatch dot in the theme picker.
+    public func previewAccent(for mode: FlashThemeMode) -> Color {
+        _ = revision
+        return previewAccentColors[mode] ?? FlashThemedColor.swiftUIColor(mode.previewAccent.dark)
+    }
+
     func themedColor(for role: FlashColorRole) -> FlashThemedColor {
         Self.themedColor(for: role, theme: theme, accent: accent)
     }
 
     public func resolveNSColor(_ role: FlashColorRole, appearance: NSAppearance? = nil) -> NSColor {
         let pair = Self.themedColor(for: role, theme: theme, accent: accent)
-        return FlashThemedColor.srgb(pair.dark)
+        return FlashThemedColor.srgb(isDarkTheme ? pair.dark : pair.light)
     }
 
     nonisolated public static func dynamicNSColor(for role: FlashColorRole) -> NSColor {
         NSColor(name: nil) { _ in
-            let (theme, accent) = activePalette.withLock { $0 }
+            let (theme, accent) = activePalette.withLock { ($0.theme, $0.accent) }
             let pair = themedColor(for: role, theme: theme, accent: accent)
-            return FlashThemedColor.srgb(pair.dark)
+            return FlashThemedColor.srgb(theme.isLightTheme ? pair.light : pair.dark)
         }
     }
 
+    /// A non-default accent choice wins; otherwise the theme's palette, then the base tokens.
     nonisolated static func themedColor(
         for role: FlashColorRole,
         theme: FlashThemeMode,
         accent: FlashAccentChoice
     ) -> FlashThemedColor {
-        if let accentPair = accentToken(for: role, accent: accent) {
+        if accent != .default, let accentPair = accentToken(for: role, accent: accent) {
             return accentPair
+        }
+        if let themed = theme.palette?.token(for: role) {
+            return themed
         }
         return defaultSurfaceToken(for: role)
     }
@@ -397,7 +507,7 @@ public final class FlashThemeStore {
         }
     }
 
-    nonisolated private static func defaultSurfaceToken(for role: FlashColorRole) -> FlashThemedColor {
+    nonisolated static func defaultSurfaceToken(for role: FlashColorRole) -> FlashThemedColor {
         switch role {
         case .accentFill: FlashTokens.Color.Accent.fill
         case .accentFillPressed: FlashTokens.Color.Accent.fillPressed

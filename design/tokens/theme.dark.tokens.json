@@ -4,68 +4,68 @@
     "$type": "color",
     "bg": {
       "window": { "$value": "{brand.obsidian}", "$description": "Launcher and settings content." },
-      "sidebar": { "$value": "#0A0A0A", "$description": "Settings sidebar." },
-      "card": { "$value": "#0F0F0F", "$description": "Grouped rows in settings." },
-      "elevated": { "$value": "#0C0C0C", "$description": "Actions panel and menus." }
+      "sidebar": { "$value": "#101010", "$description": "Settings and calendar deep obsidian sidebar." },
+      "card": { "$value": "#1E1E1E", "$description": "Grouped cards in settings and store." },
+      "elevated": { "$value": "#1C1C1C", "$description": "Actions panel and elevated menus." }
     },
     "fill": {
-      "hover": { "$value": "#121212", "$description": "Row under the pointer, not selected; its text uses the onSelection roles." },
-      "selected": { "$value": "#1D1D1D", "$description": "Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles." },
-      "selectedElevated": { "$value": "#212121", "$description": "Selected row inside the Actions panel; its text uses the onSelection roles." },
-      "field": { "$value": "#0A0A0A", "$description": "Text fields in settings." },
+      "hover": { "$value": "#222222", "$description": "Row under the pointer, not selected; its text uses the onSelection roles." },
+      "selected": { "$value": "#2B2B2B", "$description": "Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles." },
+      "selectedElevated": { "$value": "#333333", "$description": "Selected row inside the Actions panel; its text uses the onSelection roles." },
+      "field": { "$value": "#121212", "$description": "Text fields in settings." },
       "code": { "$value": "{color.fill.field}", "$description": "Code blocks in compiled plugin documents." },
-      "control": { "$value": "#171717", "$description": "Buttons and switch tracks when off; text on it uses the onControl roles." },
-      "keycap": { "$value": "#2D2D2D", "$description": "Keycaps; lighter than every surface a keycap sits on, selected rows included." },
-      "controlPressed": { "$value": "#252525", "$description": "Button or keycap while pressed." }
+      "control": { "$value": "#262626", "$description": "Buttons and switch tracks when off; text on it uses the onControl roles." },
+      "keycap": { "$value": "#3B3B3B", "$description": "Keycaps; lighter than every surface a keycap sits on, selected rows included." },
+      "controlPressed": { "$value": "#303030", "$description": "Button or keycap while pressed." }
     },
     "stroke": {
-      "divider": { "$value": "#1A1A1A", "$description": "Separator lines: under the search row, above the footer and the Actions filter, between footer actions." },
-      "control": { "$value": "#262626", "$description": "1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background." },
-      "overlay": { "$value": "#2C2C2C", "$description": "1 px border of the Actions panel and menus over the launcher." },
+      "divider": { "$value": "#262626", "$description": "Separator lines: under the search row, above the footer and the Actions filter, between footer actions." },
+      "control": { "$value": "#333333", "$description": "1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background." },
+      "overlay": { "$value": "#3A3A3A", "$description": "1 px glass rim border of the launcher, Actions panel and menus." },
       "focus": { "$value": "{color.accent.fill}", "$description": "Keyboard focus ring, 2 px outside the control." }
     },
     "text": {
       "primary": { "$value": "{brand.obsidianInk}", "$description": "Titles and typed text on window, card, sidebar, elevated and field backgrounds." },
-      "secondary": { "$value": "#A1A1AA", "$description": "Subtitles, kind labels, section headers." },
-      "tertiary": { "$value": "#71717A", "$description": "Placeholder and hints only; never information the user needs." },
+      "secondary": { "$value": "#B2B2B2", "$description": "Subtitles, kind labels, section headers." },
+      "tertiary": { "$value": "#8A8A8A", "$description": "Placeholder and hints only; never information the user needs." },
       "onSelection": { "$value": "{color.text.primary}", "$description": "Titles on a hovered, pressed or selected row." },
-      "onSelectionSecondary": { "$value": "#B4B4BC", "$description": "Subtitles and labels on a hovered, pressed or selected row." },
+      "onSelectionSecondary": { "$value": "#C8C8C8", "$description": "Subtitles and labels on a hovered, pressed or selected row." },
       "onControl": { "$value": "{color.text.primary}", "$description": "Labels on buttons." },
-      "onControlSecondary": { "$value": "#C8C8D0", "$description": "Keycap glyphs and the knob of a switch that is off." },
-      "disabled": { "$value": "#52525B", "$description": "Disabled text and glyphs on the window; exempt from contrast minimums, as WCAG allows." }
+      "onControlSecondary": { "$value": "#E6E6E6", "$description": "Keycap glyphs and the knob of a switch that is off." },
+      "disabled": { "$value": "#555555", "$description": "Disabled text and glyphs on the window; exempt from contrast minimums, as WCAG allows." }
     },
     "accent": {
       "fill": { "$value": "{brand.ember}", "$description": "Switch on, primary button, progress, caret." },
       "fillPressed": { "$value": "{brand.emberPressed}", "$description": "Primary button and switch track while pressed." },
-      "onFill": { "$value": "#060606", "$description": "Text and glyphs on an accent fill." },
+      "onFill": { "$value": "#0D0D10", "$description": "Text and glyphs on an accent fill." },
       "text": { "$value": "{brand.emberTextDark}", "$description": "Links only (Hotlight in high contrast)." }
     },
     "status": {
-      "danger": { "$value": "#FB7185", "$description": "Destructive actions and errors." },
-      "success": { "$value": "#34C77B", "$description": "Status lines that report success." },
-      "warning": { "$value": "#F5B041", "$description": "Non-destructive caution labels such as Not Secure." }
+      "danger": { "$value": "#FF6363", "$description": "Destructive actions and errors." },
+      "success": { "$value": "#59D499", "$description": "Status lines that report success." },
+      "warning": { "$value": "#FFC531", "$description": "Non-destructive caution labels such as Not Secure." }
     },
     "qr": {
       "module": { "$value": "#000000", "$description": "Dark QR code module on a white quiet zone." },
       "background": { "$value": "#FFFFFF", "$description": "White QR code quiet zone and light module background." }
     },
     "chrome": {
-      "sheen": { "$value": "#EBE1CD", "$description": "Top warm champagne studio sheen tint on the launcher and onboarding." },
-      "beamAccent": { "$value": "#E2D9C8", "$description": "Conic border-beam warm champagne accent stop." },
-      "beamGlint": { "$value": "#F5EFE4", "$description": "Conic border-beam warm pearl glint and translucent hairline tint." },
+      "sheen": { "$value": "#FFFFFF", "$description": "Subtle white top glass sheen on the launcher and onboarding." },
+      "beamAccent": { "$value": "#FFFFFF", "$description": "Subtle white specular stop of the glass rim." },
+      "beamGlint": { "$value": "#FFFFFF", "$description": "Crisp cool neutral glass specular glint and translucent hairline tint." },
       "highlight": { "$value": "{brand.white}", "$description": "Pure white inner highlight, mask stroke, and tintable particle base." },
       "shadow": { "$value": "#000000", "$description": "Ambient drop-shadow base colour." },
       "invertedKeycap": { "$value": "#808080", "$description": "Neutral mid-tone base for translucent inverted keycap pills." },
-      "cardGlow": { "$value": "#E2D9C8", "$description": "Corner radial sheen tint inside matte glass permission cards." },
-      "heroGlow": { "$value": "#E2D9C8", "$description": "Warm champagne studio glow for lookup and calculator hero cards." }
+      "cardGlow": { "$value": "#FF6363", "$description": "Subtle coral corner sheen tint inside glass cards." },
+      "heroGlow": { "$value": "#FF6363", "$description": "Subtle coral studio glow for lookup and calculator hero cards." }
     },
     "onboardingAura": {
-      "step1Primary": { "$value": "#EBE1CD", "$description": "Onboarding welcome step primary radial aura tint." },
-      "step1Mid": { "$value": "#D6CFC2", "$description": "Onboarding welcome step mid radial aura tint." },
-      "step2Primary": { "$value": "#E2D9C8", "$description": "Onboarding hotkey step radial aura tint." },
-      "step3Primary": { "$value": "#D6CFC2", "$description": "Onboarding permissions step radial aura tint." },
-      "step4Primary": { "$value": "#EBE1CD", "$description": "Onboarding ready step primary radial aura tint." },
-      "step4Mid": { "$value": "#B8AFA0", "$description": "Onboarding ready step mid radial aura tint." }
+      "step1Primary": { "$value": "#FF6363", "$description": "Onboarding welcome step primary radial aura tint." },
+      "step1Mid": { "$value": "#FF8585", "$description": "Onboarding welcome step mid radial aura tint." },
+      "step2Primary": { "$value": "#FF6363", "$description": "Onboarding hotkey step radial aura tint." },
+      "step3Primary": { "$value": "#FF8585", "$description": "Onboarding permissions step radial aura tint." },
+      "step4Primary": { "$value": "#FF6363", "$description": "Onboarding ready step primary radial aura tint." },
+      "step4Mid": { "$value": "#F04D4D", "$description": "Onboarding ready step mid radial aura tint." }
     },
     "confetti": {
       "sapphireLight": { "$value": "{brand.ember}", "$description": "Onboarding confetti champagne particle colour." },
@@ -97,24 +97,24 @@
     },
     "themePalette": {
       "midnight": {
-        "bgWindow": { "$value": "#0B0F1A", "$description": "Midnight theme window surface." },
-        "bgSidebar": { "$value": "#0E1422", "$description": "Midnight theme settings sidebar." },
-        "bgCard": { "$value": "#12192B", "$description": "Midnight theme grouped card surface." },
-        "bgElevated": { "$value": "#192238", "$description": "Midnight theme elevated panel surface." },
-        "fillHover": { "$value": "#151E33", "$description": "Midnight theme hovered row fill." },
-        "fillSelected": { "$value": "#1E2B48", "$description": "Midnight theme selected row fill." },
-        "fillSelectedElevated": { "$value": "#293A60", "$description": "Midnight theme selected row in elevated panels." },
-        "fillField": { "$value": "#131B2E", "$description": "Midnight theme input field fill." },
-        "fillCode": { "$value": "#131B2E", "$description": "Midnight theme code block fill." },
-        "fillControl": { "$value": "#1A2540", "$description": "Midnight theme control fill." },
-        "fillKeycap": { "$value": "#2F3F68", "$description": "Midnight theme keycap fill." },
-        "fillControlPressed": { "$value": "#233154", "$description": "Midnight theme pressed control fill." },
-        "strokeDivider": { "$value": "#1E2942", "$description": "Midnight theme divider stroke." },
-        "strokeControl": { "$value": "#364873", "$description": "Midnight theme control border stroke." },
-        "strokeOverlay": { "$value": "#364873", "$description": "Midnight theme overlay border stroke." },
+        "bgWindow": { "$value": "#0E111C", "$description": "Midnight theme window surface." },
+        "bgSidebar": { "$value": "#0B0E17", "$description": "Midnight theme settings sidebar." },
+        "bgCard": { "$value": "#171C2E", "$description": "Midnight theme grouped card surface." },
+        "bgElevated": { "$value": "#161B2B", "$description": "Midnight theme elevated panel surface." },
+        "fillHover": { "$value": "#1A2033", "$description": "Midnight theme hovered row fill." },
+        "fillSelected": { "$value": "#222A42", "$description": "Midnight theme selected row fill." },
+        "fillSelectedElevated": { "$value": "#2A3350", "$description": "Midnight theme selected row in elevated panels." },
+        "fillField": { "$value": "#0B0E17", "$description": "Midnight theme input field fill." },
+        "fillCode": { "$value": "#0B0E17", "$description": "Midnight theme code block fill." },
+        "fillControl": { "$value": "#1C2236", "$description": "Midnight theme control fill." },
+        "fillKeycap": { "$value": "#323C5C", "$description": "Midnight theme keycap fill." },
+        "fillControlPressed": { "$value": "#262E47", "$description": "Midnight theme pressed control fill." },
+        "strokeDivider": { "$value": "#1F2539", "$description": "Midnight theme divider stroke." },
+        "strokeControl": { "$value": "#2E3752", "$description": "Midnight theme control border stroke." },
+        "strokeOverlay": { "$value": "#343E5C", "$description": "Midnight theme overlay border stroke." },
         "textPrimary": { "$value": "#F4F7FF", "$description": "Midnight theme primary text." },
         "textSecondary": { "$value": "#B3C0DE", "$description": "Midnight theme secondary text." },
-        "textTertiary": { "$value": "#8896BA", "$description": "Midnight theme placeholder and hint text." },
+        "textTertiary": { "$value": "#8494B8", "$description": "Midnight theme placeholder and hint text." },
         "textOnSelection": { "$value": "#F4F7FF", "$description": "Midnight theme text on selected rows." },
         "textOnSelectionSecondary": { "$value": "#C5D0EC", "$description": "Midnight theme secondary text on selected rows." },
         "textOnControl": { "$value": "#F4F7FF", "$description": "Midnight theme button text." },
@@ -122,7 +122,11 @@
         "textDisabled": { "$value": "#525E7D", "$description": "Midnight theme disabled text." },
         "statusDanger": { "$value": "#FF7A85", "$description": "Midnight theme danger status text." },
         "statusSuccess": { "$value": "#52D196", "$description": "Midnight theme success status text." },
-        "statusWarning": { "$value": "#F7B955", "$description": "Midnight theme warning status text." }
+        "statusWarning": { "$value": "#F7B955", "$description": "Midnight theme warning status text." },
+        "accentFill": { "$value": "#4C8DFF", "$description": "Midnight theme accent fill (switches, primary buttons, caret)." },
+        "accentFillPressed": { "$value": "#3A78EB", "$description": "Midnight theme pressed accent fill." },
+        "accentOnFill": { "$value": "#050814", "$description": "Midnight theme text on the accent fill." },
+        "accentText": { "$value": "#8AB4FF", "$description": "Midnight theme link text." }
       },
       "nord": {
         "bgWindow": { "$value": "#2E3440", "$description": "Nord theme Polar Night window surface." },
@@ -207,14 +211,110 @@
         "statusDanger": { "$value": "#FF99A1", "$description": "WCAG AAA high-contrast danger status text." },
         "statusSuccess": { "$value": "#7CE3B0", "$description": "WCAG AAA high-contrast success status text." },
         "statusWarning": { "$value": "#FFD166", "$description": "WCAG AAA high-contrast warning status text." }
+      },
+      "flashClassic": {
+        "bgWindow": { "$value": "#0F0F12", "$description": "Flash Classic theme (the original Space Black look) window surface." },
+        "bgSidebar": { "$value": "#0C0C0F", "$description": "Flash Classic theme (the original Space Black look) settings sidebar." },
+        "bgCard": { "$value": "#16161B", "$description": "Flash Classic theme (the original Space Black look) grouped card surface." },
+        "bgElevated": { "$value": "#18181D", "$description": "Flash Classic theme (the original Space Black look) elevated panel surface." },
+        "fillHover": { "$value": "#1B1B21", "$description": "Flash Classic theme (the original Space Black look) hovered row fill." },
+        "fillSelected": { "$value": "#24242B", "$description": "Flash Classic theme (the original Space Black look) selected row fill." },
+        "fillSelectedElevated": { "$value": "#2B2B33", "$description": "Flash Classic theme (the original Space Black look) selected row in elevated panels." },
+        "fillField": { "$value": "#0C0C0F", "$description": "Flash Classic theme (the original Space Black look) input field fill." },
+        "fillCode": { "$value": "#0C0C0F", "$description": "Flash Classic theme (the original Space Black look) code block fill." },
+        "fillControl": { "$value": "#1E1E24", "$description": "Flash Classic theme (the original Space Black look) control fill." },
+        "fillKeycap": { "$value": "#34343D", "$description": "Flash Classic theme (the original Space Black look) keycap fill." },
+        "fillControlPressed": { "$value": "#2A2A31", "$description": "Flash Classic theme (the original Space Black look) pressed control fill." },
+        "strokeDivider": { "$value": "#212127", "$description": "Flash Classic theme (the original Space Black look) divider stroke." },
+        "strokeControl": { "$value": "#2E2E36", "$description": "Flash Classic theme (the original Space Black look) control border stroke." },
+        "strokeOverlay": { "$value": "#34343C", "$description": "Flash Classic theme (the original Space Black look) overlay border stroke." },
+        "textPrimary": { "$value": "#F4F4F5", "$description": "Flash Classic theme (the original Space Black look) primary text." },
+        "textSecondary": { "$value": "#A1A1AA", "$description": "Flash Classic theme (the original Space Black look) secondary text." },
+        "textTertiary": { "$value": "#7A7A84", "$description": "Flash Classic theme (the original Space Black look) placeholder and hint text." },
+        "textOnSelection": { "$value": "#F4F4F5", "$description": "Flash Classic theme (the original Space Black look) text on selected rows." },
+        "textOnSelectionSecondary": { "$value": "#B4B4BC", "$description": "Flash Classic theme (the original Space Black look) secondary text on selected rows." },
+        "textOnControl": { "$value": "#F4F4F5", "$description": "Flash Classic theme (the original Space Black look) button text." },
+        "textOnControlSecondary": { "$value": "#C8C8D0", "$description": "Flash Classic theme (the original Space Black look) keycap text." },
+        "textDisabled": { "$value": "#52525B", "$description": "Flash Classic theme (the original Space Black look) disabled text." },
+        "statusDanger": { "$value": "#FB7185", "$description": "Flash Classic theme (the original Space Black look) danger status text." },
+        "statusSuccess": { "$value": "#34C77B", "$description": "Flash Classic theme (the original Space Black look) success status text." },
+        "statusWarning": { "$value": "#F5B041", "$description": "Flash Classic theme (the original Space Black look) warning status text." },
+        "accentFill": { "$value": "#E8D5B5", "$description": "Flash Classic theme (the original Space Black look) accent fill (switches, primary buttons, caret)." },
+        "accentFillPressed": { "$value": "#D6C3A3", "$description": "Flash Classic theme (the original Space Black look) pressed accent fill." },
+        "accentOnFill": { "$value": "#0B0B0E", "$description": "Flash Classic theme (the original Space Black look) text on the accent fill." },
+        "accentText": { "$value": "#6E9EFF", "$description": "Flash Classic theme (the original Space Black look) link text." }
+      },
+      "sunset": {
+        "bgWindow": { "$value": "#181210", "$description": "Sunset theme window surface." },
+        "bgSidebar": { "$value": "#130E0C", "$description": "Sunset theme settings sidebar." },
+        "bgCard": { "$value": "#241B17", "$description": "Sunset theme grouped card surface." },
+        "bgElevated": { "$value": "#211915", "$description": "Sunset theme elevated panel surface." },
+        "fillHover": { "$value": "#271D19", "$description": "Sunset theme hovered row fill." },
+        "fillSelected": { "$value": "#322620", "$description": "Sunset theme selected row fill." },
+        "fillSelectedElevated": { "$value": "#3A2C25", "$description": "Sunset theme selected row in elevated panels." },
+        "fillField": { "$value": "#130E0C", "$description": "Sunset theme input field fill." },
+        "fillCode": { "$value": "#130E0C", "$description": "Sunset theme code block fill." },
+        "fillControl": { "$value": "#2A201B", "$description": "Sunset theme control fill." },
+        "fillKeycap": { "$value": "#46372F", "$description": "Sunset theme keycap fill." },
+        "fillControlPressed": { "$value": "#382B24", "$description": "Sunset theme pressed control fill." },
+        "strokeDivider": { "$value": "#2C211C", "$description": "Sunset theme divider stroke." },
+        "strokeControl": { "$value": "#3D2F28", "$description": "Sunset theme control border stroke." },
+        "strokeOverlay": { "$value": "#45362E", "$description": "Sunset theme overlay border stroke." },
+        "textPrimary": { "$value": "#FFF6F0", "$description": "Sunset theme primary text." },
+        "textSecondary": { "$value": "#CDB8AC", "$description": "Sunset theme secondary text." },
+        "textTertiary": { "$value": "#A08A7C", "$description": "Sunset theme placeholder and hint text." },
+        "textOnSelection": { "$value": "#FFF6F0", "$description": "Sunset theme text on selected rows." },
+        "textOnSelectionSecondary": { "$value": "#DCC8BC", "$description": "Sunset theme secondary text on selected rows." },
+        "textOnControl": { "$value": "#FFF6F0", "$description": "Sunset theme button text." },
+        "textOnControlSecondary": { "$value": "#EBDDD4", "$description": "Sunset theme keycap text." },
+        "textDisabled": { "$value": "#5E4C42", "$description": "Sunset theme disabled text." },
+        "statusDanger": { "$value": "#FF7A6B", "$description": "Sunset theme danger status text." },
+        "statusSuccess": { "$value": "#6CD39A", "$description": "Sunset theme success status text." },
+        "statusWarning": { "$value": "#FFC14D", "$description": "Sunset theme warning status text." },
+        "accentFill": { "$value": "#FF8A5B", "$description": "Sunset theme accent fill (switches, primary buttons, caret)." },
+        "accentFillPressed": { "$value": "#F2743F", "$description": "Sunset theme pressed accent fill." },
+        "accentOnFill": { "$value": "#1A0E08", "$description": "Sunset theme text on the accent fill." },
+        "accentText": { "$value": "#FFB48F", "$description": "Sunset theme link text." }
+      },
+      "raycastLight": {
+        "bgWindow": { "$value": "#F5F5F7", "$description": "Raycast Light theme window surface." },
+        "bgSidebar": { "$value": "#EDEDF0", "$description": "Raycast Light theme settings sidebar." },
+        "bgCard": { "$value": "#FFFFFF", "$description": "Raycast Light theme grouped card surface." },
+        "bgElevated": { "$value": "#FFFFFF", "$description": "Raycast Light theme elevated panel surface." },
+        "fillHover": { "$value": "#E9E9EC", "$description": "Raycast Light theme hovered row fill." },
+        "fillSelected": { "$value": "#E0E0E4", "$description": "Raycast Light theme selected row fill." },
+        "fillSelectedElevated": { "$value": "#E6E6EA", "$description": "Raycast Light theme selected row in elevated panels." },
+        "fillField": { "$value": "#FFFFFF", "$description": "Raycast Light theme input field fill." },
+        "fillCode": { "$value": "#EFEFF2", "$description": "Raycast Light theme code block fill." },
+        "fillControl": { "$value": "#E8E8EB", "$description": "Raycast Light theme control fill." },
+        "fillKeycap": { "$value": "#C4C4CB", "$description": "Raycast Light theme keycap fill." },
+        "fillControlPressed": { "$value": "#DCDCE0", "$description": "Raycast Light theme pressed control fill." },
+        "strokeDivider": { "$value": "#E2E2E6", "$description": "Raycast Light theme divider stroke." },
+        "strokeControl": { "$value": "#CFCFD5", "$description": "Raycast Light theme control border stroke." },
+        "strokeOverlay": { "$value": "#D0D0D6", "$description": "Raycast Light theme overlay border stroke." },
+        "textPrimary": { "$value": "#18181B", "$description": "Raycast Light theme primary text." },
+        "textSecondary": { "$value": "#55555E", "$description": "Raycast Light theme secondary text." },
+        "textTertiary": { "$value": "#7A7A84", "$description": "Raycast Light theme placeholder and hint text." },
+        "textOnSelection": { "$value": "#18181B", "$description": "Raycast Light theme text on selected rows." },
+        "textOnSelectionSecondary": { "$value": "#45454D", "$description": "Raycast Light theme secondary text on selected rows." },
+        "textOnControl": { "$value": "#18181B", "$description": "Raycast Light theme button text." },
+        "textOnControlSecondary": { "$value": "#3F3F46", "$description": "Raycast Light theme keycap text." },
+        "textDisabled": { "$value": "#A8A8B0", "$description": "Raycast Light theme disabled text." },
+        "statusDanger": { "$value": "#C8232F", "$description": "Raycast Light theme danger status text." },
+        "statusSuccess": { "$value": "#12723F", "$description": "Raycast Light theme success status text." },
+        "statusWarning": { "$value": "#8F5000", "$description": "Raycast Light theme warning status text." },
+        "accentFill": { "$value": "#F2484C", "$description": "Raycast Light theme accent fill (switches, primary buttons, caret)." },
+        "accentFillPressed": { "$value": "#E8434A", "$description": "Raycast Light theme pressed accent fill." },
+        "accentOnFill": { "$value": "#1A0A0B", "$description": "Raycast Light theme text on the accent fill." },
+        "accentText": { "$value": "#C42B33", "$description": "Raycast Light theme link text." }
       }
     },
     "accentPalette": {
       "ember": {
-        "fill": { "$value": "{brand.ember}", "$description": "Default Flash champagne accent fill." },
-        "fillPressed": { "$value": "{brand.emberPressed}", "$description": "Default champagne pressed fill." },
-        "onFill": { "$value": "#060606", "$description": "Text on default champagne accent fill." },
-        "text": { "$value": "{brand.emberTextDark}", "$description": "Default champagne link and accent label text." }
+        "fill": { "$value": "{brand.ember}", "$description": "Default Flash coral accent fill." },
+        "fillPressed": { "$value": "{brand.emberPressed}", "$description": "Default coral pressed fill." },
+        "onFill": { "$value": "#0D0D10", "$description": "Text on default coral accent fill." },
+        "text": { "$value": "{brand.emberTextDark}", "$description": "Default coral link and accent label text." }
       },
       "blue": {
         "fill": { "$value": "#60A5FA", "$description": "Blue accent fill." },
@@ -266,10 +366,10 @@
       }
     },
     "badge": {
-      "neutralBg": { "$value": "#1E1E22", "$description": "Neutral plugin row badge fill." },
-      "neutralFg": { "$value": "#D4D4D8", "$description": "Neutral plugin row badge label." },
-      "accentBg": { "$value": "#2B2418", "$description": "Accent plugin row badge fill." },
-      "accentFg": { "$value": "#F5D9A6", "$description": "Accent plugin row badge label." },
+      "neutralBg": { "$value": "#24242A", "$description": "Neutral plugin row badge fill." },
+      "neutralFg": { "$value": "#D4D4DC", "$description": "Neutral plugin row badge label." },
+      "accentBg": { "$value": "#2E1618", "$description": "Accent plugin row badge fill." },
+      "accentFg": { "$value": "#FFA8A8", "$description": "Accent plugin row badge label." },
       "successBg": { "$value": "#10281B", "$description": "Success plugin row badge fill." },
       "successFg": { "$value": "#7CE3B0", "$description": "Success plugin row badge label." },
       "warningBg": { "$value": "#2C200B", "$description": "Warning plugin row badge fill." },
@@ -282,15 +382,15 @@
       "orangeFg": { "$value": "#FFAD76", "$description": "Orange plugin row badge label." }
     },
     "hud": {
-      "bg": { "$value": "#0D0D0F", "$description": "Space Black Matte floating HUD surface." },
-      "border": { "$value": "#2E2E34", "$description": "Floating HUD hairline border." },
-      "text": { "$value": "#F5F5F7", "$description": "Floating HUD confirmation label." }
+      "bg": { "$value": "#111113", "$description": "Deep Raycast Dark floating HUD surface." },
+      "border": { "$value": "#2E2E35", "$description": "Floating HUD hairline border." },
+      "text": { "$value": "#FFFFFF", "$description": "Floating HUD confirmation label." }
     },
     "toast": {
-      "bg": { "$value": "#141417", "$description": "In-launcher live toast banner surface." },
-      "border": { "$value": "#2B2B31", "$description": "In-launcher live toast border." },
-      "title": { "$value": "#F5F5F7", "$description": "In-launcher live toast heading." },
-      "message": { "$value": "#B8B8C0", "$description": "In-launcher live toast detail text." }
+      "bg": { "$value": "#17171A", "$description": "In-launcher live toast banner surface." },
+      "border": { "$value": "#2B2B32", "$description": "In-launcher live toast border." },
+      "title": { "$value": "#FFFFFF", "$description": "In-launcher live toast heading." },
+      "message": { "$value": "#B4B4BE", "$description": "In-launcher live toast detail text." }
     }
   }
 }

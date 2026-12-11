@@ -24,7 +24,7 @@ public sealed class BridgeTests
     {
         Assert.Equal(1u, FlashCore.AbiVersion());
         Assert.Equal(NativeMethods.FLASH_ABI_VERSION, FlashCore.AbiVersion());
-        Assert.Equal("0.1.2", FlashCore.BuildVersion());
+        Assert.Equal("0.1.3", FlashCore.BuildVersion());
     }
 
     // The new numbers and the event payload size, as the header has them.
@@ -71,7 +71,7 @@ public sealed class BridgeTests
         var error = Assert.Throws<FlashException>(TestHooks.ForcePanic);
         Assert.Equal(FlashErrorKind.Internal, error.Kind);
         Assert.Contains("forced panic", error.Details, StringComparison.Ordinal);
-        Assert.Equal("0.1.2", FlashCore.BuildVersion());
+        Assert.Equal("0.1.3", FlashCore.BuildVersion());
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class BridgeTests
         DisposeBlocks(core);
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        Assert.Equal("0.1.2", FlashCore.BuildVersion());
+        Assert.Equal("0.1.3", FlashCore.BuildVersion());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

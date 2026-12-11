@@ -2,13 +2,13 @@ import AppKit
 import FlashCore
 import SwiftUI
 
-/// Stitch 3-column Store Marketplace Card Grid with monochrome category pills, Featured Spotlight
-/// banner with sapphire glow, semantic green Installed pills, and 38/62 split detail/source drawer.
+/// Raycast v2 in-launcher Store: a quiet `All Extensions` header with an `All Categories` menu,
+/// then a dense vertical list (icon, title over a muted one-line description, install status and
+/// type on the right) with the launcher's whisper selection pill. Click or Enter opens the
+/// detail drawer.
 public struct StoreMarketplaceView: View {
     @Bindable var model: StoreMarketplaceModel
     @Environment(\.colorScheme) private var colorScheme
-
-    private static let singleLine = 1
 
     public init(model: StoreMarketplaceModel) {
         self.model = model
@@ -18,14 +18,12 @@ public struct StoreMarketplaceView: View {
         FlashThemeStore.shared.theme.isDark(appearanceIsDark: colorScheme == .dark)
     }
 
-    private var columns: [GridItem] {
-        Array(
-            repeating: GridItem(.flexible(), spacing: StitchStoreMetrics.gridGap),
-            count: StitchStoreMetrics.gridColumnCount
-        )
+    public var body: some View {
+        rootContent.flashThemed()
     }
 
-    public var body: some View {
+    /// The view itself; `body` adds the active theme (`FlashThemedRoot`).
+    @ViewBuilder private var rootContent: some View {
         ZStack {
             if let active = model.drawerItem {
                 StoreDetailDrawerView(
@@ -42,37 +40,36 @@ public struct StoreMarketplaceView: View {
                     }
                 )
             } else {
-                VStack(spacing: .zero) {
-                    categoryBar
-                    Rectangle()
-                        .fill(FlashStyle.stitchHairline(dark: isDark))
-                        .frame(height: PageMetrics.dividerWidth)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: StitchStoreMetrics.contentPad) {
-                            if model.filteredItems.isEmpty {
-                                emptyState
-                            } else {
-                                LazyVGrid(columns: columns, spacing: StitchStoreMetrics.gridGap) {
+                VStack(alignment: .leading, spacing: .zero) {
+                    listHeader
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
+                            LazyVStack(spacing: .zero) {
+                                if model.filteredItems.isEmpty {
+                                    emptyState
+                                } else {
                                     ForEach(Array(model.filteredItems.enumerated()), id: \.element.id) { idx, item in
-                                        StoreCardView(
+                                        StoreListRowView(
                                             item: item,
                                             isSelected: idx == model.selectedIndex,
                                             isDark: isDark,
                                             onOpen: {
                                                 model.selectedIndex = idx
                                                 model.openDrawer(for: item)
-                                            },
-                                            onPrimaryAction: {
-                                                model.activate(item, pick: .primary)
                                             }
                                         )
+                                        .id(item.id)
                                     }
                                 }
                             }
+                            .padding(.horizontal, StitchStoreMetrics.listRowInsetH)
+                            .padding(.bottom, StitchStoreMetrics.listBottomClearance)
                         }
-                        .padding(.horizontal, StitchStoreMetrics.contentPad)
-                        .padding(.top, StitchStoreMetrics.contentPad)
-                        .padding(.bottom, StitchStoreMetrics.bottomClearance)
+                        .onChange(of: model.selectedIndex) { _, index in
+                            let items = model.filteredItems
+                            guard items.indices.contains(index) else { return }
+                            proxy.scrollTo(items[index].id)
+                        }
                     }
                 }
             }
@@ -81,41 +78,17 @@ public struct StoreMarketplaceView: View {
         .accessibilityIdentifier("flash.store.marketplace")
     }
 
-    private var categoryBar: some View {
-        HStack(spacing: StitchStoreMetrics.categoryPillGap) {
-            ForEach(StoreCategory.allCases) { category in
-                let active = model.selectedCategory == category
-                Button {
-                    model.selectedCategory = category
-                } label: {
-                    Text(category.rawValue)
-                        .font(active ? FlashTextStyle.onboardingCaptionMedium : FlashTextStyle.onboardingCaption)
-                        .foregroundStyle(active ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                        .padding(.horizontal, StitchStoreMetrics.categoryPillPadH)
-                        .padding(.vertical, StitchStoreMetrics.categoryPillPadV)
-                        .background(
-                            Capsule().fill(
-                                active
-                                    ? FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: true, hovered: false)
-                                    : .clear)
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(
-                                active ? FlashStyle.stitchBorder(dark: isDark) : .clear,
-                                lineWidth: PageMetrics.dividerWidth
-                            )
-                        )
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-                .accessibilityIdentifier("flash.store.cat.\(category.rawValue.lowercased())")
-            }
+    /// Raycast's Title Case section label; the category menu sits in the search row (`StoreCategoryMenu`).
+    private var listHeader: some View {
+        HStack(spacing: StitchStoreMetrics.listMenuGap) {
+            Text(model.selectedCategory == .all ? "All Extensions" : model.selectedCategory.rawValue)
+                .font(FlashTextStyle.storeSection)
+                .foregroundStyle(FlashStyle.textSecondary)
             Spacer(minLength: PanelMetrics.spaceS)
-            Text("\(model.filteredItems.count)")
-                .font(FlashTextStyle.onboardingBadgeMono)
-                .foregroundStyle(FlashStyle.textTertiary)
         }
-        .padding(.horizontal, StitchStoreMetrics.categoryPadH)
-        .padding(.vertical, StitchStoreMetrics.categoryPadV)
+        .padding(.horizontal, StitchStoreMetrics.listHeaderPadH)
+        .padding(.top, StitchStoreMetrics.listHeaderTop)
+        .frame(height: StitchStoreMetrics.listHeaderHeight)
     }
 
     private var emptyState: some View {
@@ -141,102 +114,60 @@ public struct StoreMarketplaceView: View {
     }
 }
 
-private struct StoreCardView: View {
+/// One Raycast v2 Store row: 22 pt squircle icon, title over a muted one-line description, then the
+/// install status (icon + word) and the plugin type on the right.
+private struct StoreListRowView: View {
     let item: StoreCardItem
     let isSelected: Bool
     let isDark: Bool
     let onOpen: () -> Void
-    let onPrimaryAction: () -> Void
     @State private var isHovered = false
 
-    private static let descriptionLines = 2
     private static let singleLine = 1
 
     var body: some View {
-        let cardShape = RoundedRectangle(cornerRadius: StitchStoreMetrics.cardRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: StitchStoreMetrics.cardGap) {
-            HStack(alignment: .top) {
-                StoreItemIconView(
-                    item: item, isSelected: isSelected, isDark: isDark, size: StitchStoreMetrics.cardIconSize,
-                    radius: StitchStoreMetrics.cardIconRadius)
-
-                Spacer(minLength: PanelMetrics.spaceXS)
-
-                Button(action: onPrimaryAction) {
-                    Text(badgeLabel)
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(
-                            item.isInstalled
-                                ? FlashStyle.stitchGrantedInk(dark: isDark)
-                                : FlashStyle.textSecondary
-                        )
-                        .padding(.horizontal, StitchStoreMetrics.badgePadH)
-                        .padding(.vertical, StitchStoreMetrics.badgePadV)
-                        .background(
-                            Capsule().fill(
-                                item.isInstalled
-                                    ? FlashStyle.stitchGrantedTint(dark: isDark)
-                                    : (isDark
-                                        ? FlashStyle.stitchPillFill(dark: true)
-                                        : FlashStyle.onboardingWindowFill(dark: false))
-                            )
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(
-                                item.isInstalled ? .clear : FlashStyle.stitchBorder(dark: isDark),
-                                lineWidth: PageMetrics.dividerWidth
-                            )
-                        )
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-            }
-
-            VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.textStackGap) {
+        let shape = RoundedRectangle(cornerRadius: StitchStoreMetrics.listRowRadius, style: .continuous)
+        HStack(spacing: StitchStoreMetrics.listIconGap) {
+            StoreItemIconView(
+                item: item, isSelected: isSelected, isDark: isDark, size: StitchStoreMetrics.listIconSize,
+                radius: StitchStoreMetrics.listIconRadius)
+            VStack(alignment: .leading, spacing: StitchStoreMetrics.listTextGap) {
                 Text(item.title)
-                    .font(FlashTextStyle.onboardingCardTitle)
+                    .font(FlashTextStyle.storeTitle)
                     .foregroundStyle(FlashStyle.textPrimary)
                     .lineLimit(Self.singleLine)
                 Text(item.subtitle)
-                    .font(FlashTextStyle.onboardingCaption)
+                    .font(FlashTextStyle.storeTitle)
                     .foregroundStyle(FlashStyle.textSecondary)
-                    .lineLimit(Self.descriptionLines)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(Self.singleLine)
+                    .truncationMode(.tail)
             }
-
-            Spacer(minLength: .zero)
-
-            VStack(spacing: StitchStoreMetrics.footerTopPad) {
-                Rectangle()
-                    .fill(FlashStyle.stitchHairline(dark: isDark))
-                    .frame(height: PageMetrics.dividerWidth)
-                HStack {
-                    Text(item.isNative ? "Built-in" : "Extension")
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                    Spacer(minLength: PanelMetrics.spaceXS)
-                    Text("Details \u{2192}")
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(isSelected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: StitchStoreMetrics.listTrailingGap) {
+                HStack(spacing: StitchStoreMetrics.listStatusIconGap) {
+                    Image(systemName: statusSymbol)
+                        .font(FlashTextStyle.storeTitle)
+                        .foregroundStyle(statusTint)
+                    Text(statusLabel)
+                        .font(FlashTextStyle.storeTitle)
+                        .foregroundStyle(item.isInstalled ? FlashStyle.textSecondary : FlashStyle.textPrimary)
                 }
+                Text(item.isNative ? "Built-in" : "Extension")
+                    .font(FlashTextStyle.storeTitle)
+                    .foregroundStyle(FlashStyle.textTertiary)
             }
+            .lineLimit(Self.singleLine)
+            .fixedSize()
         }
-        .padding(StitchStoreMetrics.cardPad)
+        .padding(.horizontal, StitchStoreMetrics.listRowPadH)
+        .frame(height: StitchStoreMetrics.listRowHeight)
         .background(
-            cardShape.fill(
-                FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: isSelected, hovered: isHovered)
-            )
-        )
-        .overlay(
-            cardShape.strokeBorder(
+            shape.fill(
                 isSelected
-                    ? FlashStyle.stitchSelectedBorder(dark: isDark)
-                    : (isHovered
-                        ? FlashStyle.stitchBorder(dark: isDark)
-                        : FlashStyle.stitchHairline(dark: isDark)),
-                lineWidth: PageMetrics.dividerWidth
-            )
+                    ? FlashStyle.raycastRowSelectedFill(dark: isDark)
+                    : (isHovered ? FlashStyle.raycastRowHoverFill(dark: isDark) : FlashStyle.clear))
         )
-        .contentShape(cardShape)
+        .contentShape(shape)
         .onHover { isHovered = $0 }
         .onTapGesture(perform: onOpen)
         .accessibilityElement(children: .combine)
@@ -245,11 +176,21 @@ private struct StoreCardView: View {
         .accessibilityIdentifier("flash.store.card.\(item.id)")
     }
 
-    private var badgeLabel: String {
+    private var statusLabel: String {
         if !item.accessory.isEmpty {
             return item.accessory
         }
-        return "Install"
+        return item.isNotice ? "" : "Install"
+    }
+
+    private var statusSymbol: String {
+        if item.accessory == "Update" { return "arrow.triangle.2.circlepath" }
+        return item.isInstalled ? "checkmark.circle.fill" : "arrow.down.circle"
+    }
+
+    private var statusTint: Color {
+        if item.accessory == "Update" { return FlashStyle.accentText }
+        return item.isInstalled ? FlashStyle.stitchGrantedInk(dark: isDark) : FlashStyle.textSecondary
     }
 }
 
@@ -316,9 +257,7 @@ public struct StoreDetailDrawerView: View {
                     .padding(StitchStoreMetrics.drawerCodePad)
                     .background(
                         shape.fill(
-                            active
-                                ? FlashStyle.stitchPillFill(dark: isDark)
-                                : FlashStyle.stitchCardFill(dark: isDark)
+                            FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: active, hovered: false)
                         )
                     )
                     .overlay(
@@ -548,6 +487,8 @@ public struct StoreDetailDrawerView: View {
 @MainActor
 public final class StoreMarketplaceHostView: NSView {
     public let model = StoreMarketplaceModel()
+    /// The `All Categories` menu, which the launcher mounts at the right of its search row.
+    public private(set) lazy var categoryMenu: NSView = NSHostingView(rootView: StoreCategoryMenu(model: model))
     private var hostingView: NSHostingView<StoreMarketplaceView>?
 
     public override var isHidden: Bool {
@@ -602,34 +543,65 @@ private struct StoreItemIconView: View {
     let radius: CGFloat
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        Group {
-            if let image = StoreMarketplaceModel.cachedIconImage(for: item.iconKey) {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(PanelMetrics.spaceXS)
-            } else {
-                Image(systemName: StoreMarketplaceModel.symbolName(for: item.iconKey, itemID: item.id))
-                    .font(FlashTextStyle.onboardingCardTitle)
-                    .foregroundStyle(
-                        item.isNotice
-                            ? FlashStyle.stitchDangerHover(dark: isDark)
-                            : (isSelected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
+        if let image = StoreMarketplaceModel.cachedIconImage(for: item.iconKey) {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFit()
+                .padding(PanelMetrics.spaceXS)
+                .frame(width: size, height: size)
+                .background(
+                    shape.fill(
+                        FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: isSelected, hovered: false)
                     )
-            }
+                )
+                .overlay(
+                    shape.strokeBorder(
+                        FlashStyle.stitchHairline(dark: isDark),
+                        lineWidth: PageMetrics.dividerWidth
+                    )
+                )
+        } else {
+            RaycastSquircleIcon(
+                systemName: StoreMarketplaceModel.symbolName(for: item.iconKey, itemID: item.id),
+                tone: .forStoreItem(
+                    iconKey: item.iconKey, itemID: item.id, title: item.title, isNotice: item.isNotice),
+                size: size,
+                cornerRadius: radius
+            )
         }
-        .frame(width: size, height: size)
-        .background(
-            shape.fill(
-                FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: isSelected, hovered: false)
-            )
-        )
-        .overlay(
-            shape.strokeBorder(
-                FlashStyle.stitchHairline(dark: isDark),
-                lineWidth: PageMetrics.dividerWidth
-            )
-        )
+    }
+}
+
+/// Raycast's Store search-row menu: a list glyph, the category name and a chevron.
+struct StoreCategoryMenu: View {
+    @Bindable var model: StoreMarketplaceModel
+
+    private var title: String {
+        model.selectedCategory == .all ? "All Categories" : model.selectedCategory.rawValue
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(StoreCategory.allCases) { category in
+                Button(category == .all ? "All Categories" : category.rawValue) {
+                    model.selectedCategory = category
+                }
+                .accessibilityIdentifier("flash.store.cat.\(category.rawValue.lowercased())")
+            }
+        } label: {
+            HStack(spacing: StitchStoreMetrics.listMenuGap) {
+                Image(systemName: "list.bullet.rectangle")
+                    .font(FlashTextStyle.storeTitle)
+                Text(title)
+                    .font(FlashTextStyle.storeTitle)
+            }
+            .foregroundStyle(FlashStyle.textSecondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .accessibilityIdentifier("flash.store.categories")
+        .flashThemed()
     }
 }

@@ -6,21 +6,29 @@ import SwiftUI
 @MainActor
 public enum FlashFont {
     public static let search = font(FlashTokens.Font.Size.search, FlashTokens.Font.Weight.regular)
-    /// Row titles: medium (`14px`), matched letters in semibold (`600`).
-    public static let title = font(FlashTokens.Font.Size.body, FlashTokens.Font.Weight.medium)
-    public static let titleMatch = font(FlashTokens.Font.Size.body, FlashTokens.Font.Weight.match)
+    /// Raycast v2 row titles: a light, crisp `14.5 pt` regular; only matched letters step up to
+    /// semibold (`600`), so a resting list never reads as a wall of bold titles.
+    public static let title = font(RaycastType.rowSize, FlashTokens.Font.Weight.regular)
+    public static let titleMatch = font(RaycastType.rowSize, FlashTokens.Font.Weight.match)
     public static let body = font(FlashTokens.Font.Size.body, FlashTokens.Font.Weight.regular)
-    public static let subtitle = font(FlashTokens.Font.Size.sectionHeader, FlashTokens.Font.Weight.regular)
+    /// The muted subtitle right after a row title, at the title's own size (Raycast v2).
+    public static let subtitle = font(RaycastType.rowSize, FlashTokens.Font.Weight.regular)
+    /// The quiet `Command` / `Application` kind label in a row's right column.
+    public static let kindLabel = font(RaycastType.rowSize, FlashTokens.Font.Weight.regular)
     public static let badge = font(FlashTokens.Font.Size.keycap, FlashTokens.Font.Weight.medium)
-    public static let actionItem = font(FlashTokens.Font.Size.footer, FlashTokens.Font.Weight.medium)
+    public static let actionItem = font(FlashTokens.Font.Size.footer, FlashTokens.Font.Weight.regular)
     public static let actionHeader = font(FlashTokens.Font.Size.sectionHeader, FlashTokens.Font.Weight.medium)
     public static let footer = font(FlashTokens.Font.Size.sectionHeader, FlashTokens.Font.Weight.regular)
     public static let footerMedium = font(FlashTokens.Font.Size.sectionHeader, FlashTokens.Font.Weight.medium)
-    public static let sectionHeader = font(FlashTokens.Font.Size.keycap, FlashTokens.Font.Weight.medium)
-    public static let sectionHeaderKerning: CGFloat = 0.7
-    public static let keycap = NSFont.monospacedSystemFont(
-        ofSize: CGFloat(FlashTokens.Font.Size.keycap),
-        weight: nsWeight(FlashTokens.Font.Weight.medium))
+    /// The launcher's search-row scope hint and the floating capsule's labels (`Actions`).
+    public static let launcherHint = font(FlashTokens.Font.Size.footer, FlashTokens.Font.Weight.regular)
+    /// The capsule's primary action (`Open Command`).
+    public static let launcherAction = font(FlashTokens.Font.Size.footer, FlashTokens.Font.Weight.medium)
+    /// Title Case section headers (`Suggestions`, `Commands`): small, medium, never tracked caps.
+    public static let sectionHeader = font(RaycastType.sectionSize, FlashTokens.Font.Weight.medium)
+    public static let sectionHeaderKerning: CGFloat = 0
+    /// Footer and popover keycap glyphs (`↵`, `⌘`, `K`) in the system face, like Raycast's.
+    public static let keycap = font(FlashTokens.Font.Size.keycap, FlashTokens.Font.Weight.medium)
     /// Monospaced preview body for code, paths, and structured data inside Clipboard History.
     public static let clipboardPreview = NSFont.monospacedSystemFont(
         ofSize: CGFloat(FlashTokens.Font.Size.sectionHeader),
@@ -110,14 +118,46 @@ public enum FlashFont {
     }
 }
 
+/// Raycast v2 Dark type scale for the Mac shells (sizes measured from Raycast's own captures and
+/// matched to SF Pro widths).
+public enum RaycastType {
+    /// Launcher row title, subtitle and kind label.
+    public static let rowSize = 14.5
+    /// Launcher list section header (`Suggestions`).
+    public static let sectionSize = 12.0
+    /// Settings body rows, sidebar items and store titles.
+    public static let settingsSize = 13.0
+    /// Settings row descriptions and store subtitles.
+    public static let captionSize = 11.5
+    /// Settings sidebar account caption (`Account`).
+    public static let microSize = 11.0
+}
+
 /// SwiftUI fonts at token sizes and weights.
 public enum FlashTextStyle {
+    /// Raycast v2 Settings: row title, sidebar item and plain value text.
+    public static let settingsRow = make(RaycastType.settingsSize, FlashTokens.Font.Weight.regular)
+    /// Raycast v2 Settings: section titles (`Customize Search`) and the sidebar account name.
+    public static let settingsSection = make(RaycastType.settingsSize, FlashTokens.Font.Weight.medium)
+    /// Raycast v2 Settings: row description under a title.
+    public static let settingsCaption = make(RaycastType.captionSize, FlashTokens.Font.Weight.regular)
+    /// Raycast v2 Settings: the `Account` caption under the sidebar name.
+    public static let settingsMicro = make(RaycastType.microSize, FlashTokens.Font.Weight.regular)
+    /// Raycast v2 Settings: the history chevrons in the floating nav capsule.
+    public static let settingsNavGlyph = make(RaycastType.settingsSize, FlashTokens.Font.Weight.medium)
+    /// Raycast v2 Store list: row title and description share one size, colour sets them apart.
+    public static let storeTitle = make(RaycastType.rowSize, FlashTokens.Font.Weight.regular)
+    /// Raycast v2 Store list: `All Extensions` header and the category menu.
+    public static let storeSection = make(RaycastType.sectionSize, FlashTokens.Font.Weight.medium)
+    /// Raycast v2 Store list: the category menu's small chevron.
+    public static let storeChevron = make(RaycastType.microSize - 2, FlashTokens.Font.Weight.match)
     public static let pageTitle = make(FlashTokens.Font.Size.settingsTitle, FlashTokens.Font.Weight.medium)
     public static let onboardingHero = make(28, FlashTokens.Font.Weight.match)
     public static let onboardingTitle = make(24, FlashTokens.Font.Weight.match)
     public static let onboardingBody = make(14, FlashTokens.Font.Weight.regular)
     public static let onboardingCardTitle = make(14, FlashTokens.Font.Weight.medium)
     public static let onboardingCardTitleLarge = make(16, FlashTokens.Font.Weight.medium)
+    public static let raycastTabIcon = make(17, FlashTokens.Font.Weight.medium)
     public static let onboardingLabel = make(13, FlashTokens.Font.Weight.medium)
     public static let onboardingCaption = make(12, FlashTokens.Font.Weight.regular)
     public static let onboardingCaptionMedium = make(12, FlashTokens.Font.Weight.medium)
@@ -164,6 +204,30 @@ public enum FlashTextStyle {
     public static let cleanKeyboardTimer = Font.system(
         size: CGFloat(FlashTokens.Font.Size.body), weight: FlashFont.swiftUIWeight(FlashTokens.Font.Weight.medium)
     ).monospacedDigit()
+
+    /// Notion Calendar-style window: `December` in the toolbar, its year a step lighter.
+    public static let calendarMonth = make(19, FlashTokens.Font.Weight.match)
+    public static let calendarYear = make(19, FlashTokens.Font.Weight.regular)
+    /// The quiet `W50` beside the month, and the toolbar's `Today` / `Week` words.
+    public static let calendarToolbarMuted = make(12.5, FlashTokens.Font.Weight.regular)
+    public static let calendarToolbar = make(12.5, FlashTokens.Font.Weight.medium)
+    /// `Mon 15` day headers and the today badge's number.
+    public static let calendarDayHeader = make(12.5, FlashTokens.Font.Weight.regular)
+    public static let calendarDayNumber = make(12.5, FlashTokens.Font.Weight.medium)
+    /// Hour gutter labels, the time zone label and the current-time pill.
+    public static let calendarGutter = make(10.5, FlashTokens.Font.Weight.regular)
+    public static let calendarNowPill = make(10.5, FlashTokens.Font.Weight.medium)
+    /// Event cards: a crisp medium title over a lighter time.
+    public static let calendarEventTitle = make(11.5, FlashTokens.Font.Weight.medium)
+    public static let calendarEventTime = make(10.5, FlashTokens.Font.Weight.regular)
+    public static let calendarEventGlyph = make(8.5, FlashTokens.Font.Weight.medium)
+    /// Sidebar: mini month header, weekday letters and days, account labels and calendar rows.
+    public static let calendarMiniTitle = make(13, FlashTokens.Font.Weight.match)
+    public static let calendarMiniWeekday = make(10.5, FlashTokens.Font.Weight.regular)
+    public static let calendarMiniDay = make(11.5, FlashTokens.Font.Weight.regular)
+    public static let calendarMiniToday = make(11.5, FlashTokens.Font.Weight.match)
+    public static let calendarSidebarLabel = make(11.5, FlashTokens.Font.Weight.regular)
+    public static let calendarSidebarRow = make(12.5, FlashTokens.Font.Weight.regular)
 
     // Private so the rest of the app can reach a font only through a named role.
     private static func make(_ size: Double, _ weight: Int) -> Font {

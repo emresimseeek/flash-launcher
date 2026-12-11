@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Compact Notion Calendar-style mini-month grid placed at the top of the left sidebar.
-/// Highlights the active week row in Week mode, shows event dots, and jumps directly to any clicked day.
+/// Notion Calendar's mini month at the top of the sidebar: month and year with up / down steppers,
+/// two-letter weekdays, rounded-square days, today in the accent and a grey band behind the shown
+/// week. Clicking a day jumps the grid to it.
 struct CalendarMiniMonthView: View {
     @Bindable var model: CalendarWindowModel
     @State private var hoveredDate: Date?
@@ -11,40 +12,34 @@ struct CalendarMiniMonthView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: CalendarMetrics.spaceSmall) {
-            HStack(spacing: CalendarMetrics.spaceExtraSmall) {
+            HStack(spacing: 0) {
                 Text(model.miniMonthTitle)
-                    .font(FlashTextStyle.subheading)
+                    .font(FlashTextStyle.calendarMiniTitle)
                     .foregroundStyle(FlashStyle.textPrimary)
                     .lineLimit(1)
+                    .padding(.leading, CalendarMetrics.sidebarRowPadH)
                     .accessibilityIdentifier("flash.calendar.minimonth.title")
                 Spacer(minLength: 0)
                 monthStepButton(
-                    delta: -1,
-                    symbol: "chevron.left",
-                    label: "Previous Month",
-                    id: "flash.calendar.minimonth.prev"
-                )
+                    delta: -1, symbol: "chevron.up", label: "Previous Month", id: "flash.calendar.minimonth.prev")
                 monthStepButton(
-                    delta: 1,
-                    symbol: "chevron.right",
-                    label: "Next Month",
-                    id: "flash.calendar.minimonth.next"
-                )
+                    delta: 1, symbol: "chevron.down", label: "Next Month", id: "flash.calendar.minimonth.next")
             }
 
-            HStack(spacing: 0) {
-                ForEach(Array(model.miniMonthWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol)
-                        .font(FlashTextStyle.badge)
-                        .foregroundStyle(FlashStyle.textTertiary)
-                        .frame(maxWidth: .infinity)
+            VStack(spacing: CalendarMetrics.miniRowGap) {
+                HStack(spacing: 0) {
+                    ForEach(Array(model.miniMonthWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                        Text(symbol)
+                            .font(FlashTextStyle.calendarMiniWeekday)
+                            .foregroundStyle(FlashStyle.textTertiary)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
-            }
+                .frame(height: CalendarMetrics.miniCellSize)
 
-            VStack(spacing: CalendarMetrics.miniMonthRowSpacing) {
                 ForEach(Array(weekRows.enumerated()), id: \.offset) { _, row in
-                    let isActiveWeek =
-                        model.viewMode == .week
+                    let isShownWeek =
+                        model.viewMode != .day
                         && row.contains { model.calendar.isDate($0.date, inSameDayAs: model.anchorDate) }
                     HStack(spacing: 0) {
                         ForEach(row, id: \.date) { cell in
@@ -52,14 +47,9 @@ struct CalendarMiniMonthView: View {
                                 .frame(maxWidth: .infinity)
                         }
                     }
-                    .padding(.vertical, CalendarMetrics.miniMonthRowSpacing)
                     .background(
-                        RoundedRectangle(cornerRadius: CalendarMetrics.miniMonthBandRadius, style: .continuous)
-                            .fill(
-                                isActiveWeek
-                                    ? FlashStyle.textPrimary.opacity(CalendarMetrics.activeWeekBandOpacity)
-                                    : FlashStyle.clear
-                            )
+                        RoundedRectangle(cornerRadius: CalendarMetrics.miniBandRadius, style: .continuous)
+                            .fill(isShownWeek ? FlashStyle.calendarWeekBand : FlashStyle.clear)
                     )
                 }
             }
@@ -85,17 +75,14 @@ struct CalendarMiniMonthView: View {
             model.shiftMiniMonth(by: delta)
         } label: {
             Image(systemName: symbol)
-                .font(FlashTextStyle.note)
-                .foregroundStyle(hovered ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                .frame(width: CalendarMetrics.miniMonthCellSize, height: CalendarMetrics.miniMonthCellSize)
+                .font(FlashTextStyle.calendarMiniWeekday)
+                .foregroundStyle(hovered ? FlashStyle.textPrimary : FlashStyle.textTertiary)
+                .frame(width: CalendarMetrics.miniCellSize, height: CalendarMetrics.miniCellSize)
                 .background(
-                    RoundedRectangle(cornerRadius: CalendarMetrics.miniMonthBandRadius, style: .continuous)
-                        .fill(
-                            hovered
-                                ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                                : FlashStyle.clear
-                        )
+                    RoundedRectangle(cornerRadius: CalendarMetrics.miniCellRadius, style: .continuous)
+                        .fill(hovered ? FlashStyle.calendarControlFill : FlashStyle.clear)
                 )
+                .contentShape(Rectangle())
         }
         .buttonStyle(StitchPlainButtonStyle())
         .onHover { isInside in
@@ -107,48 +94,29 @@ struct CalendarMiniMonthView: View {
 
     private func dayCell(_ cell: CalendarMiniMonthCell) -> some View {
         let isToday = model.isToday(cell.date)
-        let isSelected = model.calendar.isDate(cell.date, inSameDayAs: model.anchorDate)
+        let isAnchor = model.calendar.isDate(cell.date, inSameDayAs: model.anchorDate)
         let isHovered = hoveredDate.map { model.calendar.isDate($0, inSameDayAs: cell.date) } ?? false
-        let hasEvents = model.hasEvents(on: cell.date)
+        let ink: Color =
+            isToday
+            ? FlashStyle.accentOnFill
+            : (cell.isInDisplayedMonth ? FlashStyle.textPrimary : FlashStyle.textTertiary)
+        let fill: Color =
+            isToday
+            ? FlashStyle.accentFill
+            : ((isAnchor && model.viewMode == .day) || isHovered ? FlashStyle.calendarControlHover : FlashStyle.clear)
         return Button {
             model.selectDay(cell.date)
         } label: {
-            VStack(spacing: CalendarMetrics.miniMonthRowSpacing) {
-                Text("\(cell.dayNumber)")
-                    .font(FlashTextStyle.note)
-                    .monospacedDigit()
-                    .foregroundStyle(
-                        isToday
-                            ? FlashStyle.textOnSelection
-                            : (cell.isInDisplayedMonth ? FlashStyle.textPrimary : FlashStyle.textTertiary)
-                    )
-                    .frame(width: CalendarMetrics.miniMonthCellSize, height: CalendarMetrics.miniMonthCellSize)
-                    .background(
-                        Circle()
-                            .fill(
-                                isToday
-                                    ? FlashStyle.accentFill
-                                    : (isHovered
-                                        ? FlashStyle.textPrimary.opacity(CalendarMetrics.hoverFillOpacity)
-                                        : FlashStyle.clear)
-                            )
-                    )
-                    .overlay(
-                        Circle()
-                            .strokeBorder(
-                                isSelected && !isToday ? FlashStyle.accentText : FlashStyle.clear,
-                                lineWidth: CalendarMetrics.dividerWidth
-                            )
-                    )
-                Circle()
-                    .fill(
-                        hasEvents
-                            ? (isToday ? FlashStyle.accentText : FlashStyle.textSecondary)
-                            : FlashStyle.clear
-                    )
-                    .frame(width: CalendarMetrics.miniMonthDotSize, height: CalendarMetrics.miniMonthDotSize)
-            }
-            .contentShape(Rectangle())
+            Text("\(cell.dayNumber)")
+                .font(isToday ? FlashTextStyle.calendarMiniToday : FlashTextStyle.calendarMiniDay)
+                .monospacedDigit()
+                .foregroundStyle(ink)
+                .frame(width: CalendarMetrics.miniCellSize, height: CalendarMetrics.miniCellSize)
+                .background(
+                    RoundedRectangle(cornerRadius: CalendarMetrics.miniCellRadius, style: .continuous)
+                        .fill(fill)
+                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(StitchPlainButtonStyle())
         .onHover { inside in

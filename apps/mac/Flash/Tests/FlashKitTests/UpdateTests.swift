@@ -284,6 +284,11 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         view.setReleaseChannel(.nightly, commit: "9dc8943")
         #expect(!view.footerNightlyPill.isHidden)
         #expect(!view.footerCommitLabel.isHidden)
+        view.frame = NSRect(x: 0, y: 0, width: PanelMetrics.width, height: PanelMetrics.height)
+        view.show(.list)
+        view.layoutSubtreeIfNeeded()
+        // With no mark disc in the corner, the status pill opens the footer at the content inset.
+        #expect(view.footerNightlyPill.frame.minX == CGFloat(FlashTokens.Launcher.contentInset))
 
         let ready = ReadyUpdate(
             version: "0.2.0",

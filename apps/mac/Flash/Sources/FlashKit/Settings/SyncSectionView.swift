@@ -132,7 +132,7 @@ struct SyncSectionView: View {
     }
 }
 
-private struct EnableSyncSheet: View {
+struct EnableSyncSheet: View {
     let onTurnOn: () -> Void
     let onCancel: () -> Void
 
@@ -160,7 +160,7 @@ private struct EnableSyncSheet: View {
     }
 }
 
-private struct EraseSyncSheet: View {
+struct EraseSyncSheet: View {
     let onErase: () -> Void
     let onCancel: () -> Void
 
@@ -187,7 +187,7 @@ private struct EraseSyncSheet: View {
     }
 }
 
-private struct SyncConflictsSheet: View {
+struct SyncConflictsSheet: View {
     @Bindable var model: AccountModel
 
     var body: some View {

@@ -15,7 +15,7 @@ private func tempDirectory(_ name: String) -> URL {
     @Test func versionsAreTheAbiAndTheBuild() throws {
         #expect(try Flash.abiVersion() == 1)
         #expect(try Flash.abiVersion() == UInt32(FLASH_ABI_VERSION))
-        #expect(try Flash.buildVersion() == "0.1.2")
+        #expect(try Flash.buildVersion() == "0.1.3")
     }
 
     // The new numbers and the event payload size, as the header has them.
@@ -62,7 +62,7 @@ private func tempDirectory(_ name: String) -> URL {
         let error = #expect(throws: FlashError.self) { try Flash.testForcePanic() }
         #expect(error?.kind == .internal)
         #expect(error?.details.contains("forced panic") == true)
-        #expect(try Flash.buildVersion() == "0.1.2")
+        #expect(try Flash.buildVersion() == "0.1.3")
     }
 
     @Test func dummyBlockReadsInPlace() throws {

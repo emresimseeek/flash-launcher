@@ -67,7 +67,7 @@ public static class FlashTokens
         public const double HalfHourDividerOpacity = 0.32;
 
         /// <summary>calendar.hourHeight</summary>
-        public const double HourHeight = 56;
+        public const double HourHeight = 60;
 
         /// <summary>calendar.minEventHeight</summary>
         public const double MinEventHeight = 22;
@@ -94,19 +94,19 @@ public static class FlashTokens
         public const double ResizeGripWidth = 22;
 
         /// <summary>calendar.sidebarWidth</summary>
-        public const double SidebarWidth = 220;
+        public const double SidebarWidth = 212;
 
         /// <summary>calendar.timeColumnWidth</summary>
-        public const double TimeColumnWidth = 58;
+        public const double TimeColumnWidth = 50;
 
         /// <summary>calendar.toolbarHeight</summary>
         public const double ToolbarHeight = 44;
 
         /// <summary>calendar.windowHeight</summary>
-        public const double WindowHeight = 680;
+        public const double WindowHeight = 780;
 
         /// <summary>calendar.windowWidth</summary>
-        public const double WindowWidth = 1020;
+        public const double WindowWidth = 1280;
     }
 
     /// <summary>The cleanKeyboard tokens.</summary>
@@ -148,16 +148,16 @@ public static class FlashTokens
         public static class Accent
         {
             /// <summary>Switch on, primary button, progress, caret.</summary>
-            public static readonly ThemedColor Fill = new(0x264B8C, 0xD6CFC2, "SystemColorHighlightColor");
+            public static readonly ThemedColor Fill = new(0xC92A32, 0xFF6363, "SystemColorHighlightColor");
 
             /// <summary>Primary button and switch track while pressed.</summary>
-            public static readonly ThemedColor FillPressed = new(0x1D3B73, 0xC4BCB0, "SystemColorHighlightColor");
+            public static readonly ThemedColor FillPressed = new(0xAA1F27, 0xF04D4D, "SystemColorHighlightColor");
 
             /// <summary>Text and glyphs on an accent fill.</summary>
-            public static readonly ThemedColor OnFill = new(0xFAF7F0, 0x060606, "SystemColorHighlightTextColor");
+            public static readonly ThemedColor OnFill = new(0xFAF7F0, 0x0D0D10, "SystemColorHighlightTextColor");
 
             /// <summary>Links only (Hotlight in high contrast).</summary>
-            public static readonly ThemedColor Text = new(0x264B8C, 0xE5DEC9, "SystemColorHotlightColor");
+            public static readonly ThemedColor Text = new(0xC42B33, 0xFFA8A8, "SystemColorHotlightColor");
         }
 
         /// <summary>The accentPalette tokens.</summary>
@@ -182,17 +182,17 @@ public static class FlashTokens
             /// <summary>The ember tokens.</summary>
             public static class Ember
             {
-                /// <summary>Default Flash champagne accent fill.</summary>
-                public static readonly ThemedColor Fill = new(0x264B8C, 0xD6CFC2, "SystemColorHighlightColor");
+                /// <summary>Default Flash coral accent fill.</summary>
+                public static readonly ThemedColor Fill = new(0xC92A32, 0xFF6363, "SystemColorHighlightColor");
 
-                /// <summary>Default champagne pressed fill.</summary>
-                public static readonly ThemedColor FillPressed = new(0x1D3B73, 0xC4BCB0, "SystemColorHighlightColor");
+                /// <summary>Default coral pressed fill.</summary>
+                public static readonly ThemedColor FillPressed = new(0xAA1F27, 0xF04D4D, "SystemColorHighlightColor");
 
-                /// <summary>Text on default champagne accent fill.</summary>
-                public static readonly ThemedColor OnFill = new(0xFAF7F0, 0x060606, "SystemColorHighlightTextColor");
+                /// <summary>Text on default coral accent fill.</summary>
+                public static readonly ThemedColor OnFill = new(0xFAF7F0, 0x0D0D10, "SystemColorHighlightTextColor");
 
-                /// <summary>Default champagne link and accent label text.</summary>
-                public static readonly ThemedColor Text = new(0x264B8C, 0xE5DEC9, "SystemColorHotlightColor");
+                /// <summary>Default coral link and accent label text.</summary>
+                public static readonly ThemedColor Text = new(0xC42B33, 0xFFA8A8, "SystemColorHotlightColor");
             }
 
             /// <summary>The graphite tokens.</summary>
@@ -312,10 +312,10 @@ public static class FlashTokens
         public static class Badge
         {
             /// <summary>Accent plugin row badge fill.</summary>
-            public static readonly ThemedColor AccentBg = new(0xF7EFE0, 0x2B2418, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor AccentBg = new(0xF7EFE0, 0x2E1618, "SystemColorButtonFaceColor");
 
             /// <summary>Accent plugin row badge label.</summary>
-            public static readonly ThemedColor AccentFg = new(0x6B4308, 0xF5D9A6, "SystemColorButtonTextColor");
+            public static readonly ThemedColor AccentFg = new(0x6B4308, 0xFFA8A8, "SystemColorButtonTextColor");
 
             /// <summary>Danger plugin row badge fill.</summary>
             public static readonly ThemedColor DangerBg = new(0xFCE5E7, 0x2E1216, "SystemColorButtonFaceColor");
@@ -324,10 +324,10 @@ public static class FlashTokens
             public static readonly ThemedColor DangerFg = new(0x9E1622, 0xFF99A1, "SystemColorButtonTextColor");
 
             /// <summary>Neutral plugin row badge fill.</summary>
-            public static readonly ThemedColor NeutralBg = new(0xEBECEF, 0x1E1E22, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor NeutralBg = new(0xEBECEF, 0x24242A, "SystemColorButtonFaceColor");
 
             /// <summary>Neutral plugin row badge label.</summary>
-            public static readonly ThemedColor NeutralFg = new(0x2E3038, 0xD4D4D8, "SystemColorButtonTextColor");
+            public static readonly ThemedColor NeutralFg = new(0x2E3038, 0xD4D4DC, "SystemColorButtonTextColor");
 
             /// <summary>Orange plugin row badge fill.</summary>
             public static readonly ThemedColor OrangeBg = new(0xFDECE0, 0x2E1A0E, "SystemColorButtonFaceColor");
@@ -357,40 +357,40 @@ public static class FlashTokens
         /// <summary>The bg tokens.</summary>
         public static class Bg
         {
-            /// <summary>Grouped rows in settings.</summary>
-            public static readonly ThemedColor Card = new(0xF2EDE3, 0x0F0F0F, "SystemColorWindowColor");
+            /// <summary>Grouped cards in settings and store.</summary>
+            public static readonly ThemedColor Card = new(0xF2EDE3, 0x1E1E1E, "SystemColorWindowColor");
 
-            /// <summary>Actions panel and menus.</summary>
-            public static readonly ThemedColor Elevated = new(0xFAF7F0, 0x0C0C0C, "SystemColorWindowColor");
+            /// <summary>Actions panel and elevated menus.</summary>
+            public static readonly ThemedColor Elevated = new(0xFAF7F0, 0x1C1C1C, "SystemColorWindowColor");
 
-            /// <summary>Settings sidebar.</summary>
-            public static readonly ThemedColor Sidebar = new(0xF2EDE3, 0x0A0A0A, "SystemColorWindowColor");
+            /// <summary>Settings and calendar deep obsidian sidebar.</summary>
+            public static readonly ThemedColor Sidebar = new(0xF2EDE3, 0x101010, "SystemColorWindowColor");
 
             /// <summary>Launcher and settings content.</summary>
-            public static readonly ThemedColor Window = new(0xFAF7F0, 0x0B0B0B, "SystemColorWindowColor");
+            public static readonly ThemedColor Window = new(0xFAF7F0, 0x141414, "SystemColorWindowColor");
         }
 
         /// <summary>The calendar tokens.</summary>
         public static class Calendar
         {
             /// <summary>Ring around the selected day in the calendar mini month when it is not today.</summary>
-            public static readonly ThemedColor MiniMonthAnchorRing = new(0x264B8C, 0xE5DEC9, "SystemColorHighlightColor");
+            public static readonly ThemedColor MiniMonthAnchorRing = new(0xC42B33, 0xFFA8A8, "SystemColorHighlightColor");
         }
 
         /// <summary>The chrome tokens.</summary>
         public static class Chrome
         {
-            /// <summary>Conic border-beam warm champagne accent stop.</summary>
-            public static readonly ThemedColor BeamAccent = new(0x264B8C, 0xE2D9C8, "SystemColorHighlightColor");
+            /// <summary>Subtle white specular stop of the glass rim.</summary>
+            public static readonly ThemedColor BeamAccent = new(0xC92A32, 0xFFFFFF, "SystemColorHighlightColor");
 
-            /// <summary>Conic border-beam warm pearl glint and translucent hairline tint.</summary>
-            public static readonly ThemedColor BeamGlint = new(0x1C1917, 0xF5EFE4, "SystemColorWindowTextColor");
+            /// <summary>Crisp cool neutral glass specular glint and translucent hairline tint.</summary>
+            public static readonly ThemedColor BeamGlint = new(0x1C1917, 0xFFFFFF, "SystemColorWindowTextColor");
 
-            /// <summary>Corner radial sheen tint inside matte glass permission cards.</summary>
-            public static readonly ThemedColor CardGlow = new(0x264B8C, 0xE2D9C8, "SystemColorHighlightColor");
+            /// <summary>Subtle coral corner sheen tint inside glass cards.</summary>
+            public static readonly ThemedColor CardGlow = new(0xC92A32, 0xFF6363, "SystemColorHighlightColor");
 
-            /// <summary>Warm champagne studio glow for lookup and calculator hero cards.</summary>
-            public static readonly ThemedColor HeroGlow = new(0x264B8C, 0xE2D9C8, "SystemColorHighlightColor");
+            /// <summary>Subtle coral studio glow for lookup and calculator hero cards.</summary>
+            public static readonly ThemedColor HeroGlow = new(0xC92A32, 0xFF6363, "SystemColorHighlightColor");
 
             /// <summary>Pure white inner highlight, mask stroke, and tintable particle base.</summary>
             public static readonly ThemedColor Highlight = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowTextColor");
@@ -401,8 +401,8 @@ public static class FlashTokens
             /// <summary>Ambient drop-shadow base colour.</summary>
             public static readonly ThemedColor Shadow = new(0x1C1917, 0x000000, "SystemColorWindowTextColor");
 
-            /// <summary>Top warm champagne studio sheen tint on the launcher and onboarding.</summary>
-            public static readonly ThemedColor Sheen = new(0x264B8C, 0xEBE1CD, "SystemColorHighlightColor");
+            /// <summary>Subtle white top glass sheen on the launcher and onboarding.</summary>
+            public static readonly ThemedColor Sheen = new(0xC92A32, 0xFFFFFF, "SystemColorHighlightColor");
         }
 
         /// <summary>The confetti tokens.</summary>
@@ -412,7 +412,7 @@ public static class FlashTokens
             public static readonly ThemedColor Coral = new(0xFB7185, 0xFB7185, "SystemColorHighlightColor");
 
             /// <summary>Onboarding confetti emerald particle colour.</summary>
-            public static readonly ThemedColor Emerald = new(0x34C77B, 0x34C77B, "SystemColorHighlightColor");
+            public static readonly ThemedColor Emerald = new(0x34C77B, 0x59D499, "SystemColorHighlightColor");
 
             /// <summary>Onboarding confetti gold particle colour.</summary>
             public static readonly ThemedColor Gold = new(0xFBBF24, 0xFBBF24, "SystemColorHighlightColor");
@@ -421,7 +421,7 @@ public static class FlashTokens
             public static readonly ThemedColor Sapphire = new(0x2E62C4, 0xE5DEC9, "SystemColorHighlightColor");
 
             /// <summary>Onboarding confetti champagne particle colour.</summary>
-            public static readonly ThemedColor SapphireLight = new(0xD6CFC2, 0xD6CFC2, "SystemColorHighlightColor");
+            public static readonly ThemedColor SapphireLight = new(0xFF6363, 0xFF6363, "SystemColorHighlightColor");
 
             /// <summary>Onboarding confetti violet particle colour.</summary>
             public static readonly ThemedColor Violet = new(0xA78BFA, 0xA78BFA, "SystemColorHighlightColor");
@@ -434,63 +434,63 @@ public static class FlashTokens
         public static class Fill
         {
             /// <summary>Code blocks in compiled plugin documents.</summary>
-            public static readonly ThemedColor Code = new(0xF5F0E6, 0x0A0A0A, "SystemColorWindowColor");
+            public static readonly ThemedColor Code = new(0xF5F0E6, 0x121212, "SystemColorWindowColor");
 
             /// <summary>Buttons and switch tracks when off; text on it uses the onControl roles.</summary>
-            public static readonly ThemedColor Control = new(0xE9E3D5, 0x171717, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor Control = new(0xE9E3D5, 0x262626, "SystemColorButtonFaceColor");
 
             /// <summary>Button or keycap while pressed.</summary>
-            public static readonly ThemedColor ControlPressed = new(0xDFD8C8, 0x252525, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor ControlPressed = new(0xDFD8C8, 0x303030, "SystemColorButtonFaceColor");
 
             /// <summary>Text fields in settings.</summary>
-            public static readonly ThemedColor Field = new(0xFFFFFF, 0x0A0A0A, "SystemColorWindowColor");
+            public static readonly ThemedColor Field = new(0xFFFFFF, 0x121212, "SystemColorWindowColor");
 
             /// <summary>Row under the pointer, not selected; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor Hover = new(0xF2EDE3, 0x121212, "SystemColorHighlightColor");
+            public static readonly ThemedColor Hover = new(0xF2EDE3, 0x222222, "SystemColorHighlightColor");
 
             /// <summary>Keycaps; lighter than every surface a keycap sits on, selected rows included.</summary>
-            public static readonly ThemedColor Keycap = new(0xD5CEBE, 0x2D2D2D, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor Keycap = new(0xD5CEBE, 0x3B3B3B, "SystemColorButtonFaceColor");
 
             /// <summary>Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor Selected = new(0xE9E3D5, 0x1D1D1D, "SystemColorHighlightColor");
+            public static readonly ThemedColor Selected = new(0xE9E3D5, 0x2B2B2B, "SystemColorHighlightColor");
 
             /// <summary>Selected row inside the Actions panel; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor SelectedElevated = new(0xE9E3D5, 0x212121, "SystemColorHighlightColor");
+            public static readonly ThemedColor SelectedElevated = new(0xE9E3D5, 0x333333, "SystemColorHighlightColor");
         }
 
         /// <summary>The hud tokens.</summary>
         public static class Hud
         {
-            /// <summary>Space Black Matte floating HUD surface.</summary>
-            public static readonly ThemedColor Bg = new(0x18181B, 0x0D0D0F, "SystemColorWindowColor");
+            /// <summary>Deep Raycast Dark floating HUD surface.</summary>
+            public static readonly ThemedColor Bg = new(0x18181B, 0x111113, "SystemColorWindowColor");
 
             /// <summary>Floating HUD hairline border.</summary>
-            public static readonly ThemedColor Border = new(0x323238, 0x2E2E34, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Border = new(0x323238, 0x2E2E35, "SystemColorWindowTextColor");
 
             /// <summary>Floating HUD confirmation label.</summary>
-            public static readonly ThemedColor Text = new(0xFAFAFA, 0xF5F5F7, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Text = new(0xFAFAFA, 0xFFFFFF, "SystemColorWindowTextColor");
         }
 
         /// <summary>The onboardingAura tokens.</summary>
         public static class OnboardingAura
         {
             /// <summary>Onboarding welcome step mid radial aura tint.</summary>
-            public static readonly ThemedColor Step1Mid = new(0x264B8C, 0xD6CFC2, "SystemColorWindowColor");
+            public static readonly ThemedColor Step1Mid = new(0xC92A32, 0xFF8585, "SystemColorWindowColor");
 
             /// <summary>Onboarding welcome step primary radial aura tint.</summary>
-            public static readonly ThemedColor Step1Primary = new(0x264B8C, 0xEBE1CD, "SystemColorWindowColor");
+            public static readonly ThemedColor Step1Primary = new(0xC92A32, 0xFF6363, "SystemColorWindowColor");
 
             /// <summary>Onboarding hotkey step radial aura tint.</summary>
-            public static readonly ThemedColor Step2Primary = new(0x264B8C, 0xE2D9C8, "SystemColorWindowColor");
+            public static readonly ThemedColor Step2Primary = new(0xC92A32, 0xFF6363, "SystemColorWindowColor");
 
             /// <summary>Onboarding permissions step radial aura tint.</summary>
-            public static readonly ThemedColor Step3Primary = new(0x264B8C, 0xD6CFC2, "SystemColorWindowColor");
+            public static readonly ThemedColor Step3Primary = new(0xC92A32, 0xFF8585, "SystemColorWindowColor");
 
             /// <summary>Onboarding ready step mid radial aura tint.</summary>
-            public static readonly ThemedColor Step4Mid = new(0x264B8C, 0xB8AFA0, "SystemColorWindowColor");
+            public static readonly ThemedColor Step4Mid = new(0xC92A32, 0xF04D4D, "SystemColorWindowColor");
 
             /// <summary>Onboarding ready step primary radial aura tint.</summary>
-            public static readonly ThemedColor Step4Primary = new(0x264B8C, 0xEBE1CD, "SystemColorWindowColor");
+            public static readonly ThemedColor Step4Primary = new(0xC92A32, 0xFF6363, "SystemColorWindowColor");
         }
 
         /// <summary>The qr tokens.</summary>
@@ -529,62 +529,156 @@ public static class FlashTokens
         public static class Status
         {
             /// <summary>Destructive actions and errors.</summary>
-            public static readonly ThemedColor Danger = new(0xC82832, 0xFB7185, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Danger = new(0xC82832, 0xFF6363, "SystemColorWindowTextColor");
 
             /// <summary>Status lines that report success.</summary>
-            public static readonly ThemedColor Success = new(0x176B41, 0x34C77B, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Success = new(0x176B41, 0x59D499, "SystemColorWindowTextColor");
 
             /// <summary>Non-destructive caution labels such as Not Secure.</summary>
-            public static readonly ThemedColor Warning = new(0x944900, 0xF5B041, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Warning = new(0x944900, 0xFFC531, "SystemColorWindowTextColor");
         }
 
         /// <summary>The stroke tokens.</summary>
         public static class Stroke
         {
             /// <summary>1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background.</summary>
-            public static readonly ThemedColor Control = new(0xDCD4C3, 0x262626, "SystemColorButtonTextColor");
+            public static readonly ThemedColor Control = new(0xDCD4C3, 0x333333, "SystemColorButtonTextColor");
 
             /// <summary>Separator lines: under the search row, above the footer and the Actions filter, between footer actions.</summary>
-            public static readonly ThemedColor Divider = new(0xE0D9CA, 0x1A1A1A, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Divider = new(0xE0D9CA, 0x262626, "SystemColorWindowTextColor");
 
             /// <summary>Keyboard focus ring, 2 px outside the control.</summary>
-            public static readonly ThemedColor Focus = new(0x264B8C, 0xD6CFC2, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Focus = new(0xC92A32, 0xFF6363, "SystemColorWindowTextColor");
 
-            /// <summary>1 px border of the Actions panel and menus over the launcher.</summary>
-            public static readonly ThemedColor Overlay = new(0xD5CDBB, 0x2C2C2C, "SystemColorWindowTextColor");
+            /// <summary>1 px glass rim border of the launcher, Actions panel and menus.</summary>
+            public static readonly ThemedColor Overlay = new(0xD5CDBB, 0x3A3A3A, "SystemColorWindowTextColor");
         }
 
         /// <summary>The text tokens.</summary>
         public static class Text
         {
             /// <summary>Disabled text and glyphs on the window; exempt from contrast minimums, as WCAG allows.</summary>
-            public static readonly ThemedColor Disabled = new(0xA8A095, 0x52525B, "SystemColorGrayTextColor");
+            public static readonly ThemedColor Disabled = new(0xA8A095, 0x555555, "SystemColorGrayTextColor");
 
             /// <summary>Labels on buttons.</summary>
-            public static readonly ThemedColor OnControl = new(0x1C1917, 0xF4F4F5, "SystemColorButtonTextColor");
+            public static readonly ThemedColor OnControl = new(0x1C1917, 0xFFFFFF, "SystemColorButtonTextColor");
 
             /// <summary>Keycap glyphs and the knob of a switch that is off.</summary>
-            public static readonly ThemedColor OnControlSecondary = new(0x3A3631, 0xC8C8D0, "SystemColorButtonTextColor");
+            public static readonly ThemedColor OnControlSecondary = new(0x3A3631, 0xE6E6E6, "SystemColorButtonTextColor");
 
             /// <summary>Titles on a hovered, pressed or selected row.</summary>
-            public static readonly ThemedColor OnSelection = new(0x1C1917, 0xF4F4F5, "SystemColorHighlightTextColor");
+            public static readonly ThemedColor OnSelection = new(0x1C1917, 0xFFFFFF, "SystemColorHighlightTextColor");
 
             /// <summary>Subtitles and labels on a hovered, pressed or selected row.</summary>
-            public static readonly ThemedColor OnSelectionSecondary = new(0x4D4841, 0xB4B4BC, "SystemColorHighlightTextColor");
+            public static readonly ThemedColor OnSelectionSecondary = new(0x4D4841, 0xC8C8C8, "SystemColorHighlightTextColor");
 
             /// <summary>Titles and typed text on window, card, sidebar, elevated and field backgrounds.</summary>
-            public static readonly ThemedColor Primary = new(0x1C1917, 0xF4F4F5, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Primary = new(0x1C1917, 0xFFFFFF, "SystemColorWindowTextColor");
 
             /// <summary>Subtitles, kind labels, section headers.</summary>
-            public static readonly ThemedColor Secondary = new(0x635E56, 0xA1A1AA, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Secondary = new(0x635E56, 0xB2B2B2, "SystemColorWindowTextColor");
 
             /// <summary>Placeholder and hints only; never information the user needs.</summary>
-            public static readonly ThemedColor Tertiary = new(0x7D776E, 0x71717A, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Tertiary = new(0x7D776E, 0x8A8A8A, "SystemColorWindowTextColor");
         }
 
         /// <summary>The themePalette tokens.</summary>
         public static class ThemePalette
         {
+            /// <summary>The flashClassic tokens.</summary>
+            public static class FlashClassic
+            {
+                /// <summary>Flash Classic theme (the original Space Black look) accent fill (switches, primary buttons, caret).</summary>
+                public static readonly ThemedColor AccentFill = new(0xE8D5B5, 0xE8D5B5, "SystemColorHighlightColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) pressed accent fill.</summary>
+                public static readonly ThemedColor AccentFillPressed = new(0xD6C3A3, 0xD6C3A3, "SystemColorHighlightColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) text on the accent fill.</summary>
+                public static readonly ThemedColor AccentOnFill = new(0x0B0B0E, 0x0B0B0E, "SystemColorHighlightTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) link text.</summary>
+                public static readonly ThemedColor AccentText = new(0x6E9EFF, 0x6E9EFF, "SystemColorHotlightColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) grouped card surface.</summary>
+                public static readonly ThemedColor BgCard = new(0x16161B, 0x16161B, "SystemColorWindowColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) elevated panel surface.</summary>
+                public static readonly ThemedColor BgElevated = new(0x18181D, 0x18181D, "SystemColorWindowColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) settings sidebar.</summary>
+                public static readonly ThemedColor BgSidebar = new(0x0C0C0F, 0x0C0C0F, "SystemColorWindowColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) window surface.</summary>
+                public static readonly ThemedColor BgWindow = new(0x0F0F12, 0x0F0F12, "SystemColorWindowColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) code block fill.</summary>
+                public static readonly ThemedColor FillCode = new(0x0C0C0F, 0x0C0C0F, "SystemColorWindowColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) control fill.</summary>
+                public static readonly ThemedColor FillControl = new(0x1E1E24, 0x1E1E24, "SystemColorButtonFaceColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) pressed control fill.</summary>
+                public static readonly ThemedColor FillControlPressed = new(0x2A2A31, 0x2A2A31, "SystemColorButtonFaceColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) input field fill.</summary>
+                public static readonly ThemedColor FillField = new(0x0C0C0F, 0x0C0C0F, "SystemColorWindowColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) hovered row fill.</summary>
+                public static readonly ThemedColor FillHover = new(0x1B1B21, 0x1B1B21, "SystemColorHighlightColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) keycap fill.</summary>
+                public static readonly ThemedColor FillKeycap = new(0x34343D, 0x34343D, "SystemColorButtonFaceColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) selected row fill.</summary>
+                public static readonly ThemedColor FillSelected = new(0x24242B, 0x24242B, "SystemColorHighlightColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) selected row in elevated panels.</summary>
+                public static readonly ThemedColor FillSelectedElevated = new(0x2B2B33, 0x2B2B33, "SystemColorHighlightColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) danger status text.</summary>
+                public static readonly ThemedColor StatusDanger = new(0xFB7185, 0xFB7185, "SystemColorWindowTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) success status text.</summary>
+                public static readonly ThemedColor StatusSuccess = new(0x34C77B, 0x34C77B, "SystemColorWindowTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) warning status text.</summary>
+                public static readonly ThemedColor StatusWarning = new(0xF5B041, 0xF5B041, "SystemColorWindowTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) control border stroke.</summary>
+                public static readonly ThemedColor StrokeControl = new(0x2E2E36, 0x2E2E36, "SystemColorButtonTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) divider stroke.</summary>
+                public static readonly ThemedColor StrokeDivider = new(0x212127, 0x212127, "SystemColorWindowTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) overlay border stroke.</summary>
+                public static readonly ThemedColor StrokeOverlay = new(0x34343C, 0x34343C, "SystemColorWindowTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) disabled text.</summary>
+                public static readonly ThemedColor TextDisabled = new(0x52525B, 0x52525B, "SystemColorGrayTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) button text.</summary>
+                public static readonly ThemedColor TextOnControl = new(0xF4F4F5, 0xF4F4F5, "SystemColorButtonTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) keycap text.</summary>
+                public static readonly ThemedColor TextOnControlSecondary = new(0xC8C8D0, 0xC8C8D0, "SystemColorButtonTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelection = new(0xF4F4F5, 0xF4F4F5, "SystemColorHighlightTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) secondary text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelectionSecondary = new(0xB4B4BC, 0xB4B4BC, "SystemColorHighlightTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) primary text.</summary>
+                public static readonly ThemedColor TextPrimary = new(0xF4F4F5, 0xF4F4F5, "SystemColorWindowTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) secondary text.</summary>
+                public static readonly ThemedColor TextSecondary = new(0xA1A1AA, 0xA1A1AA, "SystemColorWindowTextColor");
+
+                /// <summary>Flash Classic theme (the original Space Black look) placeholder and hint text.</summary>
+                public static readonly ThemedColor TextTertiary = new(0x7A7A84, 0x7A7A84, "SystemColorWindowTextColor");
+            }
+
             /// <summary>The highContrast tokens.</summary>
             public static class HighContrast
             {
@@ -670,41 +764,53 @@ public static class FlashTokens
             /// <summary>The midnight tokens.</summary>
             public static class Midnight
             {
+                /// <summary>Midnight theme accent fill (switches, primary buttons, caret).</summary>
+                public static readonly ThemedColor AccentFill = new(0x4C8DFF, 0x4C8DFF, "SystemColorHighlightColor");
+
+                /// <summary>Midnight theme pressed accent fill.</summary>
+                public static readonly ThemedColor AccentFillPressed = new(0x3A78EB, 0x3A78EB, "SystemColorHighlightColor");
+
+                /// <summary>Midnight theme text on the accent fill.</summary>
+                public static readonly ThemedColor AccentOnFill = new(0x050814, 0x050814, "SystemColorHighlightTextColor");
+
+                /// <summary>Midnight theme link text.</summary>
+                public static readonly ThemedColor AccentText = new(0x8AB4FF, 0x8AB4FF, "SystemColorHotlightColor");
+
                 /// <summary>Midnight theme grouped card surface.</summary>
-                public static readonly ThemedColor BgCard = new(0x12192B, 0x12192B, "SystemColorWindowColor");
+                public static readonly ThemedColor BgCard = new(0x171C2E, 0x171C2E, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme elevated panel surface.</summary>
-                public static readonly ThemedColor BgElevated = new(0x192238, 0x192238, "SystemColorWindowColor");
+                public static readonly ThemedColor BgElevated = new(0x161B2B, 0x161B2B, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme settings sidebar.</summary>
-                public static readonly ThemedColor BgSidebar = new(0x0E1422, 0x0E1422, "SystemColorWindowColor");
+                public static readonly ThemedColor BgSidebar = new(0x0B0E17, 0x0B0E17, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme window surface.</summary>
-                public static readonly ThemedColor BgWindow = new(0x0B0F1A, 0x0B0F1A, "SystemColorWindowColor");
+                public static readonly ThemedColor BgWindow = new(0x0E111C, 0x0E111C, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme code block fill.</summary>
-                public static readonly ThemedColor FillCode = new(0x131B2E, 0x131B2E, "SystemColorWindowColor");
+                public static readonly ThemedColor FillCode = new(0x0B0E17, 0x0B0E17, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme control fill.</summary>
-                public static readonly ThemedColor FillControl = new(0x1A2540, 0x1A2540, "SystemColorButtonFaceColor");
+                public static readonly ThemedColor FillControl = new(0x1C2236, 0x1C2236, "SystemColorButtonFaceColor");
 
                 /// <summary>Midnight theme pressed control fill.</summary>
-                public static readonly ThemedColor FillControlPressed = new(0x233154, 0x233154, "SystemColorButtonFaceColor");
+                public static readonly ThemedColor FillControlPressed = new(0x262E47, 0x262E47, "SystemColorButtonFaceColor");
 
                 /// <summary>Midnight theme input field fill.</summary>
-                public static readonly ThemedColor FillField = new(0x131B2E, 0x131B2E, "SystemColorWindowColor");
+                public static readonly ThemedColor FillField = new(0x0B0E17, 0x0B0E17, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme hovered row fill.</summary>
-                public static readonly ThemedColor FillHover = new(0x151E33, 0x151E33, "SystemColorHighlightColor");
+                public static readonly ThemedColor FillHover = new(0x1A2033, 0x1A2033, "SystemColorHighlightColor");
 
                 /// <summary>Midnight theme keycap fill.</summary>
-                public static readonly ThemedColor FillKeycap = new(0x2F3F68, 0x2F3F68, "SystemColorButtonFaceColor");
+                public static readonly ThemedColor FillKeycap = new(0x323C5C, 0x323C5C, "SystemColorButtonFaceColor");
 
                 /// <summary>Midnight theme selected row fill.</summary>
-                public static readonly ThemedColor FillSelected = new(0x1E2B48, 0x1E2B48, "SystemColorHighlightColor");
+                public static readonly ThemedColor FillSelected = new(0x222A42, 0x222A42, "SystemColorHighlightColor");
 
                 /// <summary>Midnight theme selected row in elevated panels.</summary>
-                public static readonly ThemedColor FillSelectedElevated = new(0x293A60, 0x293A60, "SystemColorHighlightColor");
+                public static readonly ThemedColor FillSelectedElevated = new(0x2A3350, 0x2A3350, "SystemColorHighlightColor");
 
                 /// <summary>Midnight theme danger status text.</summary>
                 public static readonly ThemedColor StatusDanger = new(0xFF7A85, 0xFF7A85, "SystemColorWindowTextColor");
@@ -716,13 +822,13 @@ public static class FlashTokens
                 public static readonly ThemedColor StatusWarning = new(0xF7B955, 0xF7B955, "SystemColorWindowTextColor");
 
                 /// <summary>Midnight theme control border stroke.</summary>
-                public static readonly ThemedColor StrokeControl = new(0x364873, 0x364873, "SystemColorButtonTextColor");
+                public static readonly ThemedColor StrokeControl = new(0x2E3752, 0x2E3752, "SystemColorButtonTextColor");
 
                 /// <summary>Midnight theme divider stroke.</summary>
-                public static readonly ThemedColor StrokeDivider = new(0x1E2942, 0x1E2942, "SystemColorWindowTextColor");
+                public static readonly ThemedColor StrokeDivider = new(0x1F2539, 0x1F2539, "SystemColorWindowTextColor");
 
                 /// <summary>Midnight theme overlay border stroke.</summary>
-                public static readonly ThemedColor StrokeOverlay = new(0x364873, 0x364873, "SystemColorWindowTextColor");
+                public static readonly ThemedColor StrokeOverlay = new(0x343E5C, 0x343E5C, "SystemColorWindowTextColor");
 
                 /// <summary>Midnight theme disabled text.</summary>
                 public static readonly ThemedColor TextDisabled = new(0x525E7D, 0x525E7D, "SystemColorGrayTextColor");
@@ -746,7 +852,7 @@ public static class FlashTokens
                 public static readonly ThemedColor TextSecondary = new(0xB3C0DE, 0xB3C0DE, "SystemColorWindowTextColor");
 
                 /// <summary>Midnight theme placeholder and hint text.</summary>
-                public static readonly ThemedColor TextTertiary = new(0x8896BA, 0x8896BA, "SystemColorWindowTextColor");
+                public static readonly ThemedColor TextTertiary = new(0x8494B8, 0x8494B8, "SystemColorWindowTextColor");
             }
 
             /// <summary>The nord tokens.</summary>
@@ -829,6 +935,194 @@ public static class FlashTokens
 
                 /// <summary>Nord theme placeholder and hint text.</summary>
                 public static readonly ThemedColor TextTertiary = new(0xA9B5C6, 0xA9B5C6, "SystemColorWindowTextColor");
+            }
+
+            /// <summary>The raycastLight tokens.</summary>
+            public static class RaycastLight
+            {
+                /// <summary>Raycast Light theme accent fill (switches, primary buttons, caret).</summary>
+                public static readonly ThemedColor AccentFill = new(0xF2484C, 0xF2484C, "SystemColorHighlightColor");
+
+                /// <summary>Raycast Light theme pressed accent fill.</summary>
+                public static readonly ThemedColor AccentFillPressed = new(0xE8434A, 0xE8434A, "SystemColorHighlightColor");
+
+                /// <summary>Raycast Light theme text on the accent fill.</summary>
+                public static readonly ThemedColor AccentOnFill = new(0x1A0A0B, 0x1A0A0B, "SystemColorHighlightTextColor");
+
+                /// <summary>Raycast Light theme link text.</summary>
+                public static readonly ThemedColor AccentText = new(0xC42B33, 0xC42B33, "SystemColorHotlightColor");
+
+                /// <summary>Raycast Light theme grouped card surface.</summary>
+                public static readonly ThemedColor BgCard = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowColor");
+
+                /// <summary>Raycast Light theme elevated panel surface.</summary>
+                public static readonly ThemedColor BgElevated = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowColor");
+
+                /// <summary>Raycast Light theme settings sidebar.</summary>
+                public static readonly ThemedColor BgSidebar = new(0xEDEDF0, 0xEDEDF0, "SystemColorWindowColor");
+
+                /// <summary>Raycast Light theme window surface.</summary>
+                public static readonly ThemedColor BgWindow = new(0xF5F5F7, 0xF5F5F7, "SystemColorWindowColor");
+
+                /// <summary>Raycast Light theme code block fill.</summary>
+                public static readonly ThemedColor FillCode = new(0xEFEFF2, 0xEFEFF2, "SystemColorWindowColor");
+
+                /// <summary>Raycast Light theme control fill.</summary>
+                public static readonly ThemedColor FillControl = new(0xE8E8EB, 0xE8E8EB, "SystemColorButtonFaceColor");
+
+                /// <summary>Raycast Light theme pressed control fill.</summary>
+                public static readonly ThemedColor FillControlPressed = new(0xDCDCE0, 0xDCDCE0, "SystemColorButtonFaceColor");
+
+                /// <summary>Raycast Light theme input field fill.</summary>
+                public static readonly ThemedColor FillField = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowColor");
+
+                /// <summary>Raycast Light theme hovered row fill.</summary>
+                public static readonly ThemedColor FillHover = new(0xE9E9EC, 0xE9E9EC, "SystemColorHighlightColor");
+
+                /// <summary>Raycast Light theme keycap fill.</summary>
+                public static readonly ThemedColor FillKeycap = new(0xC4C4CB, 0xC4C4CB, "SystemColorButtonFaceColor");
+
+                /// <summary>Raycast Light theme selected row fill.</summary>
+                public static readonly ThemedColor FillSelected = new(0xE0E0E4, 0xE0E0E4, "SystemColorHighlightColor");
+
+                /// <summary>Raycast Light theme selected row in elevated panels.</summary>
+                public static readonly ThemedColor FillSelectedElevated = new(0xE6E6EA, 0xE6E6EA, "SystemColorHighlightColor");
+
+                /// <summary>Raycast Light theme danger status text.</summary>
+                public static readonly ThemedColor StatusDanger = new(0xC8232F, 0xC8232F, "SystemColorWindowTextColor");
+
+                /// <summary>Raycast Light theme success status text.</summary>
+                public static readonly ThemedColor StatusSuccess = new(0x12723F, 0x12723F, "SystemColorWindowTextColor");
+
+                /// <summary>Raycast Light theme warning status text.</summary>
+                public static readonly ThemedColor StatusWarning = new(0x8F5000, 0x8F5000, "SystemColorWindowTextColor");
+
+                /// <summary>Raycast Light theme control border stroke.</summary>
+                public static readonly ThemedColor StrokeControl = new(0xCFCFD5, 0xCFCFD5, "SystemColorButtonTextColor");
+
+                /// <summary>Raycast Light theme divider stroke.</summary>
+                public static readonly ThemedColor StrokeDivider = new(0xE2E2E6, 0xE2E2E6, "SystemColorWindowTextColor");
+
+                /// <summary>Raycast Light theme overlay border stroke.</summary>
+                public static readonly ThemedColor StrokeOverlay = new(0xD0D0D6, 0xD0D0D6, "SystemColorWindowTextColor");
+
+                /// <summary>Raycast Light theme disabled text.</summary>
+                public static readonly ThemedColor TextDisabled = new(0xA8A8B0, 0xA8A8B0, "SystemColorGrayTextColor");
+
+                /// <summary>Raycast Light theme button text.</summary>
+                public static readonly ThemedColor TextOnControl = new(0x18181B, 0x18181B, "SystemColorButtonTextColor");
+
+                /// <summary>Raycast Light theme keycap text.</summary>
+                public static readonly ThemedColor TextOnControlSecondary = new(0x3F3F46, 0x3F3F46, "SystemColorButtonTextColor");
+
+                /// <summary>Raycast Light theme text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelection = new(0x18181B, 0x18181B, "SystemColorHighlightTextColor");
+
+                /// <summary>Raycast Light theme secondary text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelectionSecondary = new(0x45454D, 0x45454D, "SystemColorHighlightTextColor");
+
+                /// <summary>Raycast Light theme primary text.</summary>
+                public static readonly ThemedColor TextPrimary = new(0x18181B, 0x18181B, "SystemColorWindowTextColor");
+
+                /// <summary>Raycast Light theme secondary text.</summary>
+                public static readonly ThemedColor TextSecondary = new(0x55555E, 0x55555E, "SystemColorWindowTextColor");
+
+                /// <summary>Raycast Light theme placeholder and hint text.</summary>
+                public static readonly ThemedColor TextTertiary = new(0x7A7A84, 0x7A7A84, "SystemColorWindowTextColor");
+            }
+
+            /// <summary>The sunset tokens.</summary>
+            public static class Sunset
+            {
+                /// <summary>Sunset theme accent fill (switches, primary buttons, caret).</summary>
+                public static readonly ThemedColor AccentFill = new(0xFF8A5B, 0xFF8A5B, "SystemColorHighlightColor");
+
+                /// <summary>Sunset theme pressed accent fill.</summary>
+                public static readonly ThemedColor AccentFillPressed = new(0xF2743F, 0xF2743F, "SystemColorHighlightColor");
+
+                /// <summary>Sunset theme text on the accent fill.</summary>
+                public static readonly ThemedColor AccentOnFill = new(0x1A0E08, 0x1A0E08, "SystemColorHighlightTextColor");
+
+                /// <summary>Sunset theme link text.</summary>
+                public static readonly ThemedColor AccentText = new(0xFFB48F, 0xFFB48F, "SystemColorHotlightColor");
+
+                /// <summary>Sunset theme grouped card surface.</summary>
+                public static readonly ThemedColor BgCard = new(0x241B17, 0x241B17, "SystemColorWindowColor");
+
+                /// <summary>Sunset theme elevated panel surface.</summary>
+                public static readonly ThemedColor BgElevated = new(0x211915, 0x211915, "SystemColorWindowColor");
+
+                /// <summary>Sunset theme settings sidebar.</summary>
+                public static readonly ThemedColor BgSidebar = new(0x130E0C, 0x130E0C, "SystemColorWindowColor");
+
+                /// <summary>Sunset theme window surface.</summary>
+                public static readonly ThemedColor BgWindow = new(0x181210, 0x181210, "SystemColorWindowColor");
+
+                /// <summary>Sunset theme code block fill.</summary>
+                public static readonly ThemedColor FillCode = new(0x130E0C, 0x130E0C, "SystemColorWindowColor");
+
+                /// <summary>Sunset theme control fill.</summary>
+                public static readonly ThemedColor FillControl = new(0x2A201B, 0x2A201B, "SystemColorButtonFaceColor");
+
+                /// <summary>Sunset theme pressed control fill.</summary>
+                public static readonly ThemedColor FillControlPressed = new(0x382B24, 0x382B24, "SystemColorButtonFaceColor");
+
+                /// <summary>Sunset theme input field fill.</summary>
+                public static readonly ThemedColor FillField = new(0x130E0C, 0x130E0C, "SystemColorWindowColor");
+
+                /// <summary>Sunset theme hovered row fill.</summary>
+                public static readonly ThemedColor FillHover = new(0x271D19, 0x271D19, "SystemColorHighlightColor");
+
+                /// <summary>Sunset theme keycap fill.</summary>
+                public static readonly ThemedColor FillKeycap = new(0x46372F, 0x46372F, "SystemColorButtonFaceColor");
+
+                /// <summary>Sunset theme selected row fill.</summary>
+                public static readonly ThemedColor FillSelected = new(0x322620, 0x322620, "SystemColorHighlightColor");
+
+                /// <summary>Sunset theme selected row in elevated panels.</summary>
+                public static readonly ThemedColor FillSelectedElevated = new(0x3A2C25, 0x3A2C25, "SystemColorHighlightColor");
+
+                /// <summary>Sunset theme danger status text.</summary>
+                public static readonly ThemedColor StatusDanger = new(0xFF7A6B, 0xFF7A6B, "SystemColorWindowTextColor");
+
+                /// <summary>Sunset theme success status text.</summary>
+                public static readonly ThemedColor StatusSuccess = new(0x6CD39A, 0x6CD39A, "SystemColorWindowTextColor");
+
+                /// <summary>Sunset theme warning status text.</summary>
+                public static readonly ThemedColor StatusWarning = new(0xFFC14D, 0xFFC14D, "SystemColorWindowTextColor");
+
+                /// <summary>Sunset theme control border stroke.</summary>
+                public static readonly ThemedColor StrokeControl = new(0x3D2F28, 0x3D2F28, "SystemColorButtonTextColor");
+
+                /// <summary>Sunset theme divider stroke.</summary>
+                public static readonly ThemedColor StrokeDivider = new(0x2C211C, 0x2C211C, "SystemColorWindowTextColor");
+
+                /// <summary>Sunset theme overlay border stroke.</summary>
+                public static readonly ThemedColor StrokeOverlay = new(0x45362E, 0x45362E, "SystemColorWindowTextColor");
+
+                /// <summary>Sunset theme disabled text.</summary>
+                public static readonly ThemedColor TextDisabled = new(0x5E4C42, 0x5E4C42, "SystemColorGrayTextColor");
+
+                /// <summary>Sunset theme button text.</summary>
+                public static readonly ThemedColor TextOnControl = new(0xFFF6F0, 0xFFF6F0, "SystemColorButtonTextColor");
+
+                /// <summary>Sunset theme keycap text.</summary>
+                public static readonly ThemedColor TextOnControlSecondary = new(0xEBDDD4, 0xEBDDD4, "SystemColorButtonTextColor");
+
+                /// <summary>Sunset theme text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelection = new(0xFFF6F0, 0xFFF6F0, "SystemColorHighlightTextColor");
+
+                /// <summary>Sunset theme secondary text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelectionSecondary = new(0xDCC8BC, 0xDCC8BC, "SystemColorHighlightTextColor");
+
+                /// <summary>Sunset theme primary text.</summary>
+                public static readonly ThemedColor TextPrimary = new(0xFFF6F0, 0xFFF6F0, "SystemColorWindowTextColor");
+
+                /// <summary>Sunset theme secondary text.</summary>
+                public static readonly ThemedColor TextSecondary = new(0xCDB8AC, 0xCDB8AC, "SystemColorWindowTextColor");
+
+                /// <summary>Sunset theme placeholder and hint text.</summary>
+                public static readonly ThemedColor TextTertiary = new(0xA08A7C, 0xA08A7C, "SystemColorWindowTextColor");
             }
 
             /// <summary>The warmPaper tokens.</summary>
@@ -918,16 +1212,16 @@ public static class FlashTokens
         public static class Toast
         {
             /// <summary>In-launcher live toast banner surface.</summary>
-            public static readonly ThemedColor Bg = new(0xFFFFFF, 0x141417, "SystemColorWindowColor");
+            public static readonly ThemedColor Bg = new(0xFFFFFF, 0x17171A, "SystemColorWindowColor");
 
             /// <summary>In-launcher live toast border.</summary>
-            public static readonly ThemedColor Border = new(0xD4D4DA, 0x2B2B31, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Border = new(0xD4D4DA, 0x2B2B32, "SystemColorWindowTextColor");
 
             /// <summary>In-launcher live toast detail text.</summary>
-            public static readonly ThemedColor Message = new(0x4A4A52, 0xB8B8C0, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Message = new(0x4A4A52, 0xB4B4BE, "SystemColorWindowTextColor");
 
             /// <summary>In-launcher live toast heading.</summary>
-            public static readonly ThemedColor Title = new(0x141417, 0xF5F5F7, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Title = new(0x141417, 0xFFFFFF, "SystemColorWindowTextColor");
         }
 
         /// <summary>The visual tokens.</summary>
@@ -1095,7 +1389,7 @@ public static class FlashTokens
             public const double Output = 13;
 
             /// <summary>font.size.search</summary>
-            public const double Search = 18;
+            public const double Search = 19.5;
 
             /// <summary>font.size.sectionHeader</summary>
             public const double SectionHeader = 12;
@@ -1219,10 +1513,10 @@ public static class FlashTokens
         public const double ListTopPadding = 4;
 
         /// <summary>Full rows one screen of the list shows; equals floor((height - searchHeight - dividerWidth - listTopPadding - sectionHeaderHeight - the list's bottom padding - footerHeight) / rowHeight); a Mac logic test holds it to launcher.height.</summary>
-        public const double MaxVisibleRows = 8;
+        public const double MaxVisibleRows = 7;
 
         /// <summary>launcher.rowHeight</summary>
-        public const double RowHeight = 38;
+        public const double RowHeight = 44;
 
         /// <summary>launcher.rowHeightTwoLine</summary>
         public const double RowHeightTwoLine = 58;
@@ -1239,11 +1533,11 @@ public static class FlashTokens
         /// <summary>launcher.searchFieldHeight</summary>
         public const double SearchFieldHeight = 32;
 
-        /// <summary>launcher.searchHeight</summary>
-        public const double SearchHeight = 66;
+        /// <summary>The search row (the macOS main-window header height).</summary>
+        public const double SearchHeight = 64;
 
-        /// <summary>launcher.searchIconSize</summary>
-        public const double SearchIconSize = 22;
+        /// <summary>Same as launcher.rowIconSize, so the search mark and the row icons share one centre line.</summary>
+        public const double SearchIconSize = 26;
 
         /// <summary>launcher.sectionGap</summary>
         public const double SectionGap = 12;
@@ -1294,7 +1588,7 @@ public static class FlashTokens
         public const double TintOpacity = 0;
 
         /// <summary>Left edge of row titles and of the search text.</summary>
-        public const double TitleInset = 50;
+        public const double TitleInset = 54;
 
         /// <summary>A row that has a subtitle gives its title at most this share of the text width, so the folder and the kind label stay visible; a row without one is not capped.</summary>
         public const double TitleMaxFraction = 0.6;

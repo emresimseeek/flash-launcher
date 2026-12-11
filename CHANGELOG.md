@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.3 (2026-12-11)
+
+### Highlights
+
+- **macOS 26 Liquid Glass Launcher & Bespoke Icons:** Rebuilt the launcher surface with native `NSGlassEffectView` smoked-obsidian glass, 26pt continuous corners, proportional 44pt rows with 26pt layered command icons, translucent borderless search mark, inline command subtitles, transparent bottom-row fade, and a floating 36pt action capsule.
+- **5 Built-In Themes & Live Picker:** Added `Flash Dark` (new default), `Flash Classic`, `Midnight`, `Sunset`, and `Flash Light` in Settings > General > Appearance with instant live recoloring across every open window.
+- **Redesigned Settings Window & Bug Fixes:** Replaced the top tab bar with a unified floating dark glass sidebar, back/forward navigation capsule, borderless cards, restored all General and Advanced controls, and fixed Import & Export preview/restore and Account Cloud Sync confirmation dialogs.
+- **Spacious Calendar Window & Click-Shift Fix:** Upgraded Calendar to a 1280x780 grid with collapsible sidebar (`[`), `Day` / `5 Days` / `Week` modes, hover-to-create half-hour slots, non-overlapping event cards, full-width stable toolbar above the inspector, and floating bottom status toast.
+- **Native macOS Menu Bar Menu:** Replaced the cramped popover with a native macOS `.menu` bar dropdown featuring grouped `Tools` submenus, quick scopes, `Star on GitHub`, `Settings`, `Reveal Logs`, and `Quit`.
+- **0 ms QuickCapture Crosshair & GitHub Star Links:** QuickCapture crosshair now opens synchronously at 0 ms while ScreenCaptureKit runs in parallel; added `Star on GitHub` links in What's New, Menu Bar, and Settings > Advanced plus a highlighted post-update What's New row.
+
 ## 0.1.2 (2026-12-11)
 
 ### Highlights

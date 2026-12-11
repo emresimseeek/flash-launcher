@@ -446,11 +446,14 @@ struct WelcomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var closeHovered = false
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OnboardingMetrics.windowCornerRadius, style: .continuous)
         ZStack {
+            SettingsGlassBackdrop()
+                .allowsHitTesting(false)
+
             shape.fill(FlashStyle.onboardingWindowFill(dark: isDark))
 
             stepAura
@@ -504,19 +507,11 @@ struct WelcomeView: View {
                     FlashStyle.onboardingWindowInnerHighlight(dark: isDark), lineWidth: PageMetrics.dividerWidth
                 )
                 .allowsHitTesting(false)
-
-            OnboardingBeamBorder(
-                cornerRadius: OnboardingMetrics.windowCornerRadius,
-                duration: OnboardingMetrics.windowBeamDuration,
-                isDark: isDark,
-                intense: false
-            )
-            .allowsHitTesting(false)
         }
         .frame(width: OnboardingMetrics.width, height: OnboardingMetrics.height)
         .clipShape(shape)
         .foregroundStyle(FlashStyle.textPrimary)
-        .preferredColorScheme(.dark)
+        .flashThemed()
     }
 
     @ViewBuilder private var stepTopSpacer: some View {

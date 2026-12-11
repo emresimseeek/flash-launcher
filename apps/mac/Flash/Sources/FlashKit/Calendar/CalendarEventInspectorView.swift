@@ -203,7 +203,7 @@ struct CalendarEventInspectorView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+            .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
             .accessibilityIdentifier("flash.calendar.inspector.meeting-note")
         }
     }
@@ -274,7 +274,7 @@ struct CalendarEventInspectorView: View {
 
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: CalendarMetrics.spaceExtraSmall) {
-            Text("NOTES")
+            Text("Notes")
                 .font(FlashTextStyle.badge)
                 .foregroundStyle(FlashStyle.textTertiary)
             Text(event.notes)
@@ -317,7 +317,7 @@ struct CalendarEventInspectorView: View {
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
             }
-            .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+            .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
             .accessibilityLabel("Copy Details")
             .accessibilityIdentifier("flash.calendar.inspector.copy-details")
 
@@ -327,7 +327,7 @@ struct CalendarEventInspectorView: View {
                 } label: {
                     Label("Link", systemImage: "link")
                 }
-                .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+                .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
                 .accessibilityLabel("Copy Link")
                 .accessibilityIdentifier("flash.calendar.inspector.copy-link")
             }
@@ -338,7 +338,7 @@ struct CalendarEventInspectorView: View {
                 } label: {
                     Label("Web", systemImage: "arrow.up.right.square")
                 }
-                .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+                .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
                 .accessibilityLabel("Browser")
                 .accessibilityIdentifier("flash.calendar.inspector.browser")
             }
@@ -357,7 +357,7 @@ struct CalendarEventInspectorView: View {
                             model.openEditEvent(event, allEvents: true)
                         }
                     } label: {
-                        StitchMenuPillLabel(title: "Edit\u{2026}", isDark: true)
+                        StitchMenuPillLabel(title: "Edit\u{2026}", isDark: FlashThemeStore.shared.isDarkTheme)
                     }
                     .menuStyle(.borderlessButton)
                     .accessibilityIdentifier("flash.calendar.inspector.edit")
@@ -365,7 +365,7 @@ struct CalendarEventInspectorView: View {
                     Button("Edit\u{2026}") {
                         model.openEditEvent(event, allEvents: false)
                     }
-                    .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+                    .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
                     .accessibilityIdentifier("flash.calendar.inspector.edit")
                 }
             }
@@ -383,7 +383,7 @@ struct CalendarEventInspectorView: View {
                                 confirmCancelScope = .allEvents
                             }
                         } label: {
-                            StitchMenuPillLabel(title: "Cancel\u{2026}", isDark: true)
+                            StitchMenuPillLabel(title: "Cancel\u{2026}", isDark: FlashThemeStore.shared.isDarkTheme)
                         }
                         .menuStyle(.borderlessButton)
                         .accessibilityIdentifier("flash.calendar.inspector.cancel")
@@ -391,7 +391,7 @@ struct CalendarEventInspectorView: View {
                         Button("Cancel Meeting\u{2026}", role: .destructive) {
                             confirmCancelScope = .singleOrThis
                         }
-                        .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+                        .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
                         .accessibilityIdentifier("flash.calendar.inspector.cancel")
                     }
                 } else if event.isRecurring {
@@ -403,7 +403,7 @@ struct CalendarEventInspectorView: View {
                             model.deleteEvent(event, allEvents: true, confirmed: true)
                         }
                     } label: {
-                        StitchMenuPillLabel(title: "Delete", isDark: true)
+                        StitchMenuPillLabel(title: "Delete", isDark: FlashThemeStore.shared.isDarkTheme)
                     }
                     .menuStyle(.borderlessButton)
                     .accessibilityIdentifier("flash.calendar.inspector.delete")
@@ -411,7 +411,7 @@ struct CalendarEventInspectorView: View {
                     Button("Delete", role: .destructive) {
                         model.deleteEvent(event, allEvents: false, confirmed: true)
                     }
-                    .buttonStyle(StitchSecondaryButtonStyle(isDark: true))
+                    .buttonStyle(StitchSecondaryButtonStyle(isDark: FlashThemeStore.shared.isDarkTheme))
                     .accessibilityIdentifier("flash.calendar.inspector.delete")
                 }
             }

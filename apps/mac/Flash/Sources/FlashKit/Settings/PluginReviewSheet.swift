@@ -43,7 +43,7 @@ struct PluginReviewSheet: View {
 
                 StitchGlassCard(isDark: isDark) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("REQUESTED CAPABILITIES")
+                        Text("Requested Capabilities")
                             .font(FlashTextStyle.onboardingBadge)
                             .foregroundStyle(FlashStyle.textSecondary)
                             .padding(.horizontal, SettingsMetrics.cardPadH)

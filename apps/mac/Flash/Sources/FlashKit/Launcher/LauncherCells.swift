@@ -34,7 +34,8 @@ extension LauncherController {
                 displayResult, image: image(for: result), folderText: secondaryText(for: result),
                 digit: (session.scope.isOutput || isCompactClip) ? nil : (row < Self.digitRows ? row + 1 : nil),
                 showsKind: !isCompactClip && !session.scope.isOutput,
-                stacked: isCompactClip)
+                stacked: isCompactClip,
+                badged: result.iconKey == CommandSymbols.whatsNewIconKey && (isReleaseNotesPending?() ?? false))
         }
     }
 
@@ -96,8 +97,13 @@ extension LauncherController {
             }
             return CommandSymbols.image(symbol: CommandSymbols.fallbackSymbol, description: result.title)
         }
+        // A row's own picture (app, file, plugin, thumbnail) always wins; only rows that would get
+        // a bare symbol are given a layered command icon.
         return decorations?.icon(for: result, appearance: content.table.effectiveAppearance)
             ?? CommandSymbols.systemAppIcon(for: result.kind)
+            ?? FlashCommandIcon.forResultRow(result).map {
+                FlashCommandIconCache.image($0, points: PanelChromeMetrics.rowAppIconSize)
+            }
             ?? CommandSymbols.symbol(for: result).flatMap {
                 CommandSymbols.image(symbol: $0, description: result.title)
             }
@@ -111,6 +117,9 @@ extension LauncherController {
         }
         if result.isFileOrFolder {
             return shortenedHome(result.subtitle, home: homeFolder)
+        }
+        if result.kind == ResultRow.commandKind, result.subtitle.isEmpty {
+            return CommandGroupLabel.label(forStableID: result.iconKey, title: result.title) ?? ""
         }
         return result.subtitle
     }

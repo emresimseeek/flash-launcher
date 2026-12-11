@@ -185,6 +185,7 @@ extension PanelContentView {
         setMounted(monitorBento, visible: false, below: bottomScrim)
         setMounted(calcHero, visible: false, below: bottomScrim)
         setMounted(storeMarketplace, visible: false, below: bottomScrim)
+        setMounted(storeMarketplace.categoryMenu, visible: false, below: body.beamView)
         setMounted(emojiGrid, visible: false, below: bottomScrim)
         setMounted(mediaController, visible: false, below: bottomScrim)
         setMounted(storeSourcePane, visible: false, below: bottomScrim)

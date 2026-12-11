@@ -13,7 +13,7 @@ import Testing
 
         for key in ["dev.docker", "clipboard.paste_stack", "clipboard.paste_stack_next"] {
             let symbol = CommandSymbols.symbol(forIconKey: key)
-            #expect(symbol != CommandSymbols.fallbackSymbol, "\(key) missing symbol")
+            #expect(CommandSymbols.ownSymbol(forIconKey: key) != nil, "\(key) missing symbol")
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)")
         }
 

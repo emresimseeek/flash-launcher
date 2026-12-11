@@ -51,6 +51,7 @@ extension AppDelegate {
             controller.handlePluginToast(toast)
         }
         quickCapture = editor
+        editor.warmUp()
     }
 
     /// Starts the interactive QuickCapture screenshot & annotation overlay.

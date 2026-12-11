@@ -892,4 +892,34 @@ final class CloseRecorder: NSObject, NSWindowDelegate {
         onboarding.close()
         welcome.close()
     }
+
+    @Test func everyThemeInThePickerIsSavedAndAppliedLive() {
+        defer { FlashThemeStore.shared.resetToDefaults() }
+        let core = FakeCore()
+        let model = SettingsModel(core: core, loginItem: FakeLoginItem(), store: MemoryStore(), recorder: nil)
+        let store = FlashThemeStore.shared
+        // Stands in for AppDelegate.applyUISettings, which the app wires to `onAppearance`.
+        model.onAppearance = { _ in store.apply(theme: model.theme) }
+        #expect(FlashThemeMode.resolve(model.theme) == .default)
+        for mode in FlashThemeMode.darkThemes + FlashThemeMode.lightThemes {
+            model.setTheme(mode.rawValue)
+            #expect(core.state.withLock { $0.settings["ui.theme"] } == "\"\(mode.rawValue)\"")
+            #expect(store.theme == mode)
+            #expect(store.isDarkTheme == !mode.isLightTheme)
+            model.reloadAll()
+            #expect(model.theme == mode.rawValue)
+        }
+        #expect(FlashThemeMode.default.displayName == "Flash Dark")
+        #expect(FlashThemeMode.flashClassic.displayName == "Flash Classic")
+        #expect(FlashThemeMode.light.displayName == "Flash Light")
+    }
+
+    /// The unified sidebar lists every page the detail pane shows as an extension, so none is
+    /// unreachable now that the old top tab bar is gone.
+    @Test func theUnifiedSidebarReachesEveryExtensionPage() {
+        let core: Set<SettingsPage> = [.general, .commands, .account, .advanced, .importExport]
+        let extensions = Set(SettingsPage.allCases).subtracting(core)
+        #expect(Set(SettingsSidebar.extensionPages) == extensions)
+        #expect(SettingsSidebar.extensionPages.count == extensions.count, "no page listed twice")
+    }
 }

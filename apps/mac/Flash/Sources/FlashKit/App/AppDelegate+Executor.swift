@@ -250,6 +250,7 @@ extension AppDelegate {
         controller.core = core
         controller.onOpenSettings = { [weak self] target in self?.openSettings(target) }
         controller.onDismissWhatsNew = { [weak self] in self?.whatsNew?.markSeen() }
+        controller.isReleaseNotesPending = { [weak self] in self?.whatsNew?.showsRow ?? false }
         wireLinks(controller: controller)
         controller.onActionStatus = { [weak self] text in
             self?.model.actionFinished(text, kind: .pins)

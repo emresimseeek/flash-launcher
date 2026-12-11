@@ -1,15 +1,31 @@
 import AppKit
 import SwiftUI
 
-/// Floating smoked-obsidian Stitch glass window shell with top Midnight Sapphire
-/// atmospheric sheen and rotating 1.5 pt conic border beam.
+/// Native macOS `.hudWindow` frosted glass backdrop for Settings and What's New shells.
+struct SettingsGlassBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = .hudWindow
+        nsView.blendingMode = .behindWindow
+        nsView.state = .active
+    }
+}
+
+/// Floating Raycast-inspired smoked-glass window shell with crisp 1 px glass rim.
 struct StitchWindowShell<Content: View>: View {
     let width: CGFloat
     let height: CGFloat
     let showSheen: Bool
     @ViewBuilder let content: (Bool) -> Content
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     init(
         width: CGFloat = SettingsMetrics.width,
@@ -26,6 +42,9 @@ struct StitchWindowShell<Content: View>: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OnboardingMetrics.windowCornerRadius, style: .continuous)
         ZStack {
+            SettingsGlassBackdrop()
+                .allowsHitTesting(false)
+
             shape.fill(FlashStyle.onboardingWindowFill(dark: isDark))
 
             if showSheen {
@@ -59,23 +78,16 @@ struct StitchWindowShell<Content: View>: View {
                     FlashStyle.onboardingWindowInnerHighlight(dark: isDark), lineWidth: PageMetrics.dividerWidth
                 )
                 .allowsHitTesting(false)
-
-            OnboardingBeamBorder(
-                cornerRadius: OnboardingMetrics.windowCornerRadius,
-                duration: OnboardingMetrics.windowBeamDuration,
-                isDark: isDark,
-                intense: false
-            )
-            .allowsHitTesting(false)
         }
         .frame(width: width, height: height)
         .clipShape(shape)
         .foregroundStyle(FlashStyle.textPrimary)
-        .preferredColorScheme(.dark)
+        .flashThemed()
     }
 }
 
-/// Stitch rounded-card-lg (`14 pt`) container card with 1 px hairline border.
+/// A grouped settings card: a faint lift over the canvas with no outline, so the pane reads
+/// calm; light themes get a breath of shadow instead.
 struct StitchGlassCard<Content: View>: View {
     let isDark: Bool
     @ViewBuilder let content: Content
@@ -85,23 +97,26 @@ struct StitchGlassCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             content
         }
-        .background(shape.fill(FlashStyle.onboardingCardFill(dark: isDark, selected: false)))
-        .overlay(
-            shape.strokeBorder(
-                FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
-                lineWidth: PageMetrics.dividerWidth)
+        .background(
+            shape.fill(FlashStyle.settingsCardFill(dark: isDark))
+                .shadow(
+                    color: FlashStyle.settingsCardShadow(dark: isDark), radius: SettingsMetrics.cardShadowRadius,
+                    y: SettingsMetrics.cardShadowY)
         )
         .clipShape(shape)
     }
 }
 
-/// Horizontal hairline divider inside a `StitchGlassCard`.
+/// Horizontal hairline divider inside a `StitchGlassCard`; onboarding keeps its firmer line.
 struct StitchDivider: View {
     let isDark: Bool
+    var onboarding = false
 
     var body: some View {
         Rectangle()
-            .fill(FlashStyle.onboardingDivider(dark: isDark))
+            .fill(
+                onboarding ? FlashStyle.onboardingDivider(dark: isDark) : FlashStyle.settingsCardDivider(dark: isDark)
+            )
             .frame(height: PageMetrics.dividerWidth)
     }
 }
@@ -124,11 +139,11 @@ struct StitchSettingRow<Control: View>: View {
         HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
             VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
                 Text(title)
-                    .font(FlashTextStyle.onboardingCardTitle)
+                    .font(FlashTextStyle.settingsRow)
                     .foregroundStyle(FlashStyle.textPrimary)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(FlashTextStyle.onboardingCaption)
+                        .font(FlashTextStyle.settingsCaption)
                         .foregroundStyle(FlashStyle.textSecondary)
                         .lineLimit(2)
                 }
@@ -250,10 +265,12 @@ struct StitchPillButton: View {
     }
 }
 
-/// Inverted monochrome primary pill button (`Done Esc`, `Continue ↵`, `Sign In`, `Open System Settings`).
+/// Primary Raycast coral pill button (`Continue ↵`, `Sign In`, `Open System Settings`)
+/// or sleek dark-glass secondary dismiss pill (`Done Esc` when `prominent == false`).
 struct StitchInvertedButton: View {
     let title: String
     let keycap: String?
+    var prominent: Bool = true
     var identifier: String? = nil
     let action: () -> Void
 
@@ -273,10 +290,24 @@ struct StitchInvertedButton: View {
                         )
                 }
             }
-            .foregroundStyle(FlashStyle.bgWindow)
+            .foregroundStyle(
+                prominent ? FlashStyle.stitchPrimaryInk(dark: true) : FlashStyle.textPrimary
+            )
             .padding(.horizontal, SettingsMetrics.capsuleButtonPadH)
             .padding(.vertical, SettingsMetrics.capsuleButtonPadV)
-            .background(Capsule().fill(FlashStyle.textPrimary))
+            .background(
+                Capsule()
+                    .fill(
+                        prominent
+                            ? FlashStyle.stitchPrimaryFill(dark: true)
+                            : FlashStyle.onboardingCardFill(dark: true, selected: true)
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(
+                            prominent ? FlashStyle.clear : FlashStyle.onboardingWindowBorder(dark: true),
+                            lineWidth: PageMetrics.dividerWidth)
+                    )
+            )
             .contentShape(Capsule())
         }
         .buttonStyle(StitchPlainButtonStyle())
@@ -393,7 +424,7 @@ struct StitchRecorderPill: View {
                     .overlay(
                         shape.strokeBorder(
                             isRecording
-                                ? FlashStyle.textPrimary
+                                ? FlashStyle.accentFill
                                 : FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
                             lineWidth: PageMetrics.dividerWidth)
                     )
@@ -439,7 +470,7 @@ struct StitchSectionCard<Content: View>: View {
     let footer: String?
     @ViewBuilder let content: Content
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -450,10 +481,10 @@ struct StitchSectionCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
             if let title, !title.isEmpty {
-                Text(title.uppercased())
-                    .font(FlashTextStyle.onboardingBadge)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .padding(.horizontal, OnboardingMetrics.tinyGap)
+                Text(title)
+                    .font(FlashTextStyle.settingsSection)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                    .padding(.horizontal, SettingsMetrics.cardPadH)
             }
             StitchGlassCard(isDark: isDark) {
                 VStack(alignment: .leading, spacing: SettingsMetrics.cardPadV) {
@@ -465,9 +496,9 @@ struct StitchSectionCard<Content: View>: View {
             }
             if let footer, !footer.isEmpty {
                 Text(footer)
-                    .font(FlashTextStyle.onboardingCaption)
+                    .font(FlashTextStyle.settingsCaption)
                     .foregroundStyle(FlashStyle.textSecondary)
-                    .padding(.horizontal, OnboardingMetrics.tinyGap)
+                    .padding(.horizontal, SettingsMetrics.cardPadH)
             }
         }
     }
@@ -494,7 +525,7 @@ private struct StitchToggleBody: View {
         } else {
             HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
                 configuration.label
-                    .font(FlashTextStyle.onboardingCardTitle)
+                    .font(FlashTextStyle.settingsRow)
                     .foregroundStyle(FlashStyle.textPrimary)
                 Spacer(minLength: SettingsMetrics.rowSpacing)
                 switchButton
@@ -545,7 +576,7 @@ struct StitchPrimaryButtonStyle: ButtonStyle {
 private struct StitchPrimaryButtonBody: View {
     let configuration: ButtonStyle.Configuration
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.pillButtonRadius, style: .continuous)
@@ -622,34 +653,17 @@ struct StitchInputFieldStyle: TextFieldStyle {
     }
 }
 
-/// Shared Stitch pill dropdown label (`30 Days ▾`, `Mouse Screen ▾`).
+/// Shared dropdown label (`30 Days ⌄`, `Mouse Screen ⌄`): the value in body text. A borderless
+/// `Menu` keeps only its label's text and draws its own chevron, so this adds no box or glyph.
 struct StitchMenuPillLabel: View {
     let title: String
     let isDark: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.pillButtonRadius, style: .continuous)
-        HStack(spacing: OnboardingMetrics.smallGap) {
-            Text(title)
-                .font(FlashTextStyle.onboardingCaption)
-                .foregroundStyle(FlashStyle.textPrimary)
-                .lineLimit(1)
-            Text("\u{25BE}")
-                .font(FlashTextStyle.onboardingBadge)
-                .foregroundStyle(FlashStyle.textSecondary)
-        }
-        .padding(.horizontal, SettingsMetrics.pillButtonPadH)
-        .padding(.vertical, SettingsMetrics.pillButtonPadV)
-        .background(
-            shape
-                .fill(FlashStyle.onboardingCardFill(dark: isDark, selected: true))
-                .overlay(
-                    shape.strokeBorder(
-                        FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
-                        lineWidth: PageMetrics.dividerWidth)
-                )
-        )
-        .contentShape(shape)
+        Text(title)
+            .font(FlashTextStyle.settingsRow)
+            .foregroundStyle(FlashStyle.textPrimary)
+            .lineLimit(1)
     }
 }
 
@@ -661,7 +675,7 @@ struct StitchMenuPicker<Value: Hashable>: View {
     @Binding var selection: Value
     var identifier: String? = nil
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     private var currentLabel: String {
         options.first(where: { $0.value == selection })?.label ?? ""
@@ -685,11 +699,11 @@ struct StitchMenuPicker<Value: Hashable>: View {
         HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
             VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
                 Text(title)
-                    .font(FlashTextStyle.onboardingCardTitle)
+                    .font(FlashTextStyle.settingsRow)
                     .foregroundStyle(FlashStyle.textPrimary)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(FlashTextStyle.onboardingCaption)
+                        .font(FlashTextStyle.settingsCaption)
                         .foregroundStyle(FlashStyle.textSecondary)
                 }
             }
@@ -717,7 +731,7 @@ struct StitchStepperRow: View {
     let range: ClosedRange<Int>
     var identifier: String? = nil
 
-    private var isDark: Bool { true }
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     init(
         _ title: String,
@@ -740,11 +754,11 @@ struct StitchStepperRow: View {
         HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
             VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
                 Text(title)
-                    .font(FlashTextStyle.onboardingCardTitle)
+                    .font(FlashTextStyle.settingsRow)
                     .foregroundStyle(FlashStyle.textPrimary)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(FlashTextStyle.onboardingCaption)
+                        .font(FlashTextStyle.settingsCaption)
                         .foregroundStyle(FlashStyle.textSecondary)
                 }
             }

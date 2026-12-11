@@ -10,7 +10,7 @@ open class FloatingPanel: NSPanel {
         super.init(
             contentRect: contentRect, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: flag)
         isFloatingPanel = true
-        appearance = NSAppearance(named: .darkAqua)
+        appearance = FlashThemeStore.shared.preferredNSAppearance
         level = .floating
         // Panels hide on deactivate by default, but Flash is never the active app in mode A.
         hidesOnDeactivate = false
@@ -153,7 +153,7 @@ public final class KeycapView: NSView {
     public var isElevated: Bool {
         didSet {
             guard isElevated != oldValue else { return }
-            label.textColor = isElevated ? FlashColor.textOnControlSecondary : FlashColor.textSecondary
+            label.textColor = isElevated ? FlashColor.textSecondary : FlashColor.restingKeycapText
             needsDisplay = true
         }
     }
@@ -164,7 +164,7 @@ public final class KeycapView: NSView {
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         label.font = FlashFont.keycap
-        label.textColor = elevated ? FlashColor.textOnControlSecondary : FlashColor.textSecondary
+        label.textColor = elevated ? FlashColor.textSecondary : FlashColor.restingKeycapText
         label.alignment = .center
         label.stringValue = glyph
         addSubview(label)
