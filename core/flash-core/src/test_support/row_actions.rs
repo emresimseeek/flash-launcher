@@ -383,6 +383,16 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("dictation.to_note", "Dictate to Note"),
     ("dictation.history", "Show Dictation History"),
     ("dictation.vocabulary", "Run Command"),
+    ("ai.quick", "Ask AI"),
+    ("ai.chat", "Open AI Chat"),
+    ("ai.commands", "Open AI Commands"),
+    ("ai.quick_fix", "Run Quick Fix"),
+    ("ai.models", "Open AI Settings"),
+    ("ai.dictate", "Dictate to AI"),
+    ("ai.improve_writing", "Run Command"),
+    ("ai.summarize", "Run Command"),
+    ("ai.explain", "Run Command"),
+    ("ai.find_bugs", "Run Command"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {

@@ -102,6 +102,8 @@ public enum DictationTarget
     Cursor,
     /// <summary>In a new note.</summary>
     Note,
+    /// <summary>As a prompt for Flash AI (Dictate to AI).</summary>
+    Ai,
 }
 
 /// <summary>The recorder's phase.</summary>
@@ -131,7 +133,8 @@ public sealed class DictationController(
     Func<DictationSettings> settings,
     Action<string> status,
     Func<long>? clockMs = null,
-    bool localRuntimeAvailable = false)
+    bool localRuntimeAvailable = false,
+    Action<string>? aiSink = null)
 {
     private readonly Func<long> _clock = clockMs ?? (() => Environment.TickCount64);
     private AudioSnapshot? _audio;
@@ -194,7 +197,12 @@ public sealed class DictationController(
             status("Dictation could not start: no microphone or speech engine");
             return false;
         }
-        status(target == DictationTarget.Note ? "Dictating to a note…" : "Dictating…");
+        status(target switch
+        {
+            DictationTarget.Note => "Dictating to a note…",
+            DictationTarget.Ai => "Dictating to AI…",
+            _ => "Dictating…",
+        });
         return true;
     }
 
@@ -285,7 +293,19 @@ public sealed class DictationController(
             formatted = new FormattedDictation(transcript.Trim(), "raw");
         }
         Style = formatted.Style;
-        if (_target == DictationTarget.Note)
+        if (_target == DictationTarget.Ai)
+        {
+            if (aiSink is null)
+            {
+                status("Flash AI is not available");
+            }
+            else
+            {
+                aiSink(formatted.Text);
+                status("Dictation sent to AI");
+            }
+        }
+        else if (_target == DictationTarget.Note)
         {
             try
             {

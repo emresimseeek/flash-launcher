@@ -63,6 +63,8 @@ public enum FlashEvent: Sendable {
     case focusChanged
     /// Offline Dictation history changed.
     case dictationChanged
+    /// Flash AI stream, chats, commands, models, or memories changed.
+    case aiChanged
 }
 
 /// Visual style for a plugin toast notification.
@@ -150,6 +152,8 @@ private func decodeEvent(kind: UInt32, payload: UnsafeRawPointer?) -> FlashEvent
         return .focusChanged
     case FLASH_EVENT_KIND_DICTATION_CHANGED.rawValue:
         return .dictationChanged
+    case FLASH_EVENT_KIND_AI_CHANGED.rawValue:
+        return .aiChanged
     case FLASH_EVENT_KIND_PLUGIN_HOST_CALL.rawValue:
         guard let payload else { return nil }
         let structSize = payload.load(as: UInt32.self)

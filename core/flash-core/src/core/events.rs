@@ -114,6 +114,8 @@ pub enum Event {
     FocusChanged,
     /// Offline Dictation history changed; open dictation views refresh.
     DictationChanged,
+    /// Flash AI stream, chats, commands, models, or memories changed; open AI views refresh.
+    AiChanged,
 }
 
 /// What one typed key means for the app: almost always nothing.

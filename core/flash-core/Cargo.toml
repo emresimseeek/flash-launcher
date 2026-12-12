@@ -28,6 +28,7 @@ flash-plugin-scaffold.workspace = true
 flash-plugin-capabilities.workspace = true
 flash-pages.workspace = true
 flash-http.workspace = true
+flash-ai.workspace = true
 flash-types = { workspace = true, features = ["signed-index"] }
 ring.workspace = true
 serde_json.workspace = true

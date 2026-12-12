@@ -56,6 +56,8 @@ public final class DictationController {
     public var onStatus: (@MainActor (String) -> Void)?
     /// Recording or transcribing started or ended.
     public var onActiveChange: (@MainActor (Bool) -> Void)?
+    /// Takes the text of a `.handoff` dictation; used once, then cleared.
+    public var onHandoff: (@MainActor (String) -> Void)?
 
     public init(
         core: CoreClient, engineFor: @escaping @MainActor (DictationEngineKind) -> DictationEngine,
@@ -241,6 +243,12 @@ public final class DictationController {
             }
         case .note:
             saveToNote(formatted.text)
+        case .handoff:
+            let handoff = onHandoff
+            onHandoff = nil
+            handoff?(formatted.text)
+            // A prompt for Flash AI is not a dictation into an app, so it stays out of the history.
+            return
         }
         _ = try? core.dictationCommandJSON(
             DictationJSON.historyAdd(

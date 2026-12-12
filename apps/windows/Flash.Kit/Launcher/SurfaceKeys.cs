@@ -26,6 +26,8 @@ public enum SurfaceKeyAction
     OpenKindFilter,
     /// <summary>The clipboard history opens, searching what was typed.</summary>
     OpenClipboard,
+    /// <summary>Quick AI opens with what was typed (<c>ai.quick_ai_tab</c> on and the query not empty).</summary>
+    OpenQuickAi,
 }
 
 /// <summary>The modifiers and open parts a surface key arrives with.</summary>
@@ -34,12 +36,14 @@ public enum SurfaceKeyAction
 /// <param name="IsAltDown">Whether Alt is held.</param>
 /// <param name="IsActionsOpen">Whether the actions panel is open over the list.</param>
 /// <param name="IsKindListOpen">Whether the clip kind list is dropped down.</param>
+/// <param name="QuickAiTab">Whether <c>ai.quick_ai_tab</c> is on, so Tab on a typed root query asks the AI.</param>
 public readonly record struct SurfaceKeyState(
     bool IsShiftDown,
     bool IsControlDown,
     bool IsAltDown,
     bool IsActionsOpen,
-    bool IsKindListOpen);
+    bool IsKindListOpen,
+    bool QuickAiTab = false);
 
 /// <summary>
 /// The surface keys, as on the Mac: Tab on the root query opens the clipboard history with what was typed; Tab and
@@ -86,6 +90,11 @@ public static class SurfaceKeys
         if (key == SurfaceKeyName.Tab && !session.InScope)
         {
             var isPlain = state is { IsShiftDown: false, IsControlDown: false, IsAltDown: false, IsActionsOpen: false };
+            // Opted in, a typed query is a question for Quick AI; an empty one still opens the history.
+            if (isPlain && state.QuickAiTab && !string.IsNullOrWhiteSpace(session.Text))
+            {
+                return SurfaceKeyAction.OpenQuickAi;
+            }
             return isPlain ? SurfaceKeyAction.OpenClipboard : SurfaceKeyAction.Swallow;
         }
         if (key == SurfaceKeyName.Tab && (session.InEmojiScope || session.InClipboardScope))

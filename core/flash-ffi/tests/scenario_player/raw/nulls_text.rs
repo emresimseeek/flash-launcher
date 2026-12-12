@@ -286,6 +286,14 @@ pub(super) fn null_outs_text_tools(
                 "flash_dictation_command_json.out_json",
                 flash_ffi::flash_dictation_command_json(core, fs(b"{}"), ptr::null_mut(), e),
             ),
+            (
+                "flash_ai_state_json.out_json",
+                flash_ffi::flash_ai_state_json(core, ptr::null_mut(), e),
+            ),
+            (
+                "flash_ai_command_json.out_json",
+                flash_ffi::flash_ai_command_json(core, fs(b"{}"), ptr::null_mut(), e),
+            ),
         ]);
     }
 }

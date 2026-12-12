@@ -122,7 +122,11 @@ extension LauncherController: NSTextFieldDelegate {
             if commandSelector == #selector(NSResponder.insertTab(_:)), held.isEmpty, session.scope == .root,
                 !actionsAreOpen
             {
-                enter(.clipboard, carrying: content.field.stringValue)
+                let typed = content.field.stringValue
+                if !typed.isEmpty, onQuickAiTab?(typed) == true {
+                    return true
+                }
+                enter(.clipboard, carrying: typed)
             }
             return true
         case #selector(NSResponder.cancelOperation(_:)):

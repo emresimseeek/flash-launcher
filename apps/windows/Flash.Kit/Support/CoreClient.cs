@@ -351,6 +351,12 @@ public interface ICoreClient
 
     /// <summary>Runs one JSON Dictation command and returns the core's JSON answer.</summary>
     string DictationCommandJson(string commandJson) => throw new FlashException(FlashErrorKind.Internal, "Dictation is not available", "");
+
+    /// <summary>The Flash AI state as the core's JSON (settings, providers, models, stream); it never holds a key.</summary>
+    string AiStateJson() => throw new FlashException(FlashErrorKind.Internal, "AI is not available", "");
+
+    /// <summary>Runs one JSON Flash AI command and returns the core's JSON answer.</summary>
+    string AiCommandJson(string commandJson) => throw new FlashException(FlashErrorKind.Internal, "AI is not available", "");
 }
 
 /// <summary>The real core behind <see cref="ICoreClient"/>.</summary>
@@ -680,6 +686,12 @@ public sealed class CoreClient(Core.Core core) : ICoreClient
 
     /// <inheritdoc />
     public string DictationCommandJson(string commandJson) => core.DictationCommandJson(commandJson);
+
+    /// <inheritdoc />
+    public string AiStateJson() => core.AiStateJson();
+
+    /// <inheritdoc />
+    public string AiCommandJson(string commandJson) => core.AiCommandJson(commandJson);
 }
 
 /// <summary>

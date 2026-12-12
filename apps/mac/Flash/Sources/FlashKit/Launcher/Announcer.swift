@@ -55,6 +55,7 @@ public enum SettingsTarget: Equatable, Sendable {
     case advanced
     case focus
     case dictation
+    case ai
 }
 
 /// The texts a file action shows in the panel.

@@ -61,6 +61,8 @@ public enum DictationTarget: Equatable, Sendable {
     case cursor(bundleID: String?)
     /// Appended to today's Flash Note.
     case note
+    /// Handed to another Flash surface (Quick AI, AI Chat) through `DictationController.onHandoff`.
+    case handoff
 }
 
 /// The whisper.cpp model sizes Flash offers, each a file from the whisper.cpp project's model

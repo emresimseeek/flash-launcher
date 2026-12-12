@@ -182,6 +182,8 @@ public final class LauncherController: NSObject {
     public var core: CoreClient?
     /// Opens the settings window (on an item's page).
     public var onOpenSettings: (@MainActor (SettingsTarget) -> Void)?
+    /// Tab on a typed Root Search query; true when Quick AI took it, false leaves Tab to Clipboard History.
+    public var onQuickAiTab: (@MainActor (String) -> Bool)?
     /// Opens Settings > Quicklinks pre-filled with a file path and name.
     public var onSaveAsQuicklink: (@MainActor (_ name: String, _ path: String) -> Void)?
     /// Opens Settings > Snippets pre-filled with clip text.

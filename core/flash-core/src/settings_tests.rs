@@ -17,10 +17,10 @@ use crate::error::{Error, ErrorKind};
 use crate::image_text::TEXT_IN_IMAGES_SCHEMA;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::settings::{
-    AUTO_QUIT_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA,
-    DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA,
-    NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA, Schema,
-    SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file, parse,
+    AI_SCHEMA, AUTO_QUIT_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA,
+    CORE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA,
+    NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA,
+    Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -158,6 +158,7 @@ const SCHEMAS: &[&Schema] = &[
     &CLIPBOARD_HISTORY_SCHEMA,
     &FOCUS_SCHEMA,
     &DICTATION_SCHEMA,
+    &AI_SCHEMA,
 ];
 
 struct Fixture {
@@ -324,6 +325,10 @@ fn a_wrong_kind_names_its_line_and_column() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "asserts the full ordered descriptor table across all core sections"
+)]
 fn descriptors_come_core_first_then_plugins_in_declared_order() {
     let f = start("descriptors", None);
     let keys: Vec<String> = f
@@ -405,6 +410,18 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "dictation.auto_styling",
             "dictation.vocabulary",
             "dictation.app_styles",
+            "ai.enabled",
+            "ai.default_provider",
+            "ai.default_model",
+            "ai.quick_ai_tab",
+            "ai.temperature",
+            "ai.reasoning_effort",
+            "ai.ollama_url",
+            "ai.lmstudio_url",
+            "ai.mlx_url",
+            "ai.profile",
+            "ai.memory_enabled",
+            "ai.system_prompt",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -854,6 +871,18 @@ fn describe_order_keeps_existing_indexes() {
             "dictation.auto_styling",
             "dictation.vocabulary",
             "dictation.app_styles",
+            "ai.enabled",
+            "ai.default_provider",
+            "ai.default_model",
+            "ai.quick_ai_tab",
+            "ai.temperature",
+            "ai.reasoning_effort",
+            "ai.ollama_url",
+            "ai.lmstudio_url",
+            "ai.mlx_url",
+            "ai.profile",
+            "ai.memory_enabled",
+            "ai.system_prompt",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

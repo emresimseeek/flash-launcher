@@ -1,0 +1,674 @@
+//! Streaming HTTP execution and local model discovery built on `flash-http`.
+
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use flash_http::{HttpClient, HttpRequest, HttpTimeouts, LocalHttpClient, LocalScope};
+use serde_json::{Value, json};
+
+use crate::sse::{extract_error_message, parse_stream_line};
+use crate::{AiError, AiModel, AiProviderConfig, AiProviderKind, AiRequest, AiRole, StreamDelta};
+
+const STREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const STREAM_TOTAL_TIMEOUT: Duration = Duration::from_secs(180);
+const DISCOVER_CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const DISCOVER_TOTAL_TIMEOUT: Duration = Duration::from_secs(4);
+const ANTHROPIC_VERSION: &str = "2023-06-01";
+const OPENROUTER_REFERER: &str = "https://flashlauncher.app";
+const OPENROUTER_TITLE: &str = "Flash";
+
+/// Parses a local loopback base URL (`http://127.0.0.1:11434`, `http://localhost:1234`, etc.)
+/// into `(normalized_base_url, declared_endpoint)` where `declared_endpoint` is `host:port`.
+pub fn parse_loopback_base(raw: &str) -> Result<(String, String), AiError> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let (scheme, rest) = if let Some(r) = trimmed.strip_prefix("http://") {
+        ("http", r)
+    } else if let Some(r) = trimmed.strip_prefix("https://") {
+        ("https", r)
+    } else {
+        return Err(AiError::InvalidEndpoint(
+            "must start with http:// or https://".into(),
+        ));
+    };
+    let authority = rest.split('/').next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') || authority.contains('%') {
+        return Err(AiError::InvalidEndpoint("invalid host or port".into()));
+    }
+    let default_port: u16 = if scheme == "https" { 443 } else { 80 };
+    let (host, port) = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ipv6, tail)) = after_open.split_once(']') else {
+            return Err(AiError::InvalidEndpoint("invalid IPv6 host".into()));
+        };
+        let port = if let Some(p_str) = tail.strip_prefix(':') {
+            p_str
+                .parse::<u16>()
+                .map_err(|_| AiError::InvalidEndpoint("invalid port".into()))?
+        } else if tail.is_empty() {
+            default_port
+        } else {
+            return Err(AiError::InvalidEndpoint("invalid IPv6 authority".into()));
+        };
+        (ipv6.to_ascii_lowercase(), port)
+    } else if let Some((h, p_str)) = authority.rsplit_once(':') {
+        let port = p_str
+            .parse::<u16>()
+            .map_err(|_| AiError::InvalidEndpoint("invalid port".into()))?;
+        (h.to_ascii_lowercase(), port)
+    } else {
+        (authority.to_ascii_lowercase(), default_port)
+    };
+
+    let is_loopback = host == "localhost"
+        || host == "::1"
+        || host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    if !is_loopback {
+        return Err(AiError::InvalidEndpoint(
+            "local AI endpoints must target localhost or 127.0.0.1".into(),
+        ));
+    }
+    let endpoint = if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    Ok((format!("{scheme}://{endpoint}"), endpoint))
+}
+
+/// Builds the outbound `HttpRequest` for one AI completion call.
+pub fn build_chat_request(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+) -> Result<(HttpRequest, String), AiError> {
+    if req.model.trim().is_empty() {
+        return Err(AiError::InvalidRequest("model must not be empty"));
+    }
+    if req.messages.is_empty() {
+        return Err(AiError::InvalidRequest("messages must not be empty"));
+    }
+    if req.provider.is_local() {
+        return build_local_chat_request(req, cfg);
+    }
+    let key = cfg
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| AiError::MissingApiKey(req.provider.display_name()))?
+        .to_owned();
+    build_cloud_chat_request(req, key)
+}
+
+fn build_local_chat_request(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+) -> Result<(HttpRequest, String), AiError> {
+    let raw_base = if cfg.base_url.trim().is_empty() {
+        req.provider.default_base_url()
+    } else {
+        cfg.base_url.as_str()
+    };
+    let (base, endpoint) = parse_loopback_base(raw_base)?;
+    let (path, body) = match req.provider {
+        AiProviderKind::Ollama => ("/api/chat", build_ollama_body(req)),
+        _ => ("/v1/chat/completions", build_openai_body(req, false)),
+    };
+    Ok((
+        HttpRequest {
+            method: "POST".into(),
+            url: format!("{base}{path}"),
+            headers: vec![["content-type".into(), "application/json".into()]],
+            body: Some(body),
+        },
+        endpoint,
+    ))
+}
+
+fn build_cloud_chat_request(
+    req: &AiRequest,
+    key: String,
+) -> Result<(HttpRequest, String), AiError> {
+    match req.provider {
+        AiProviderKind::OpenAi => {
+            let host = req.provider.cloud_host().unwrap_or("api.openai.com");
+            let is_reasoning = req.model.starts_with("o1")
+                || req.model.starts_with("o3")
+                || req.model.starts_with("o4");
+            let body = build_openai_body(req, is_reasoning);
+            Ok((
+                HttpRequest {
+                    method: "POST".into(),
+                    url: format!("https://{host}/v1/chat/completions"),
+                    headers: vec![
+                        ["content-type".into(), "application/json".into()],
+                        ["authorization".into(), format!("Bearer {key}")],
+                    ],
+                    body: Some(body),
+                },
+                host.to_owned(),
+            ))
+        }
+        AiProviderKind::OpenRouter => {
+            let host = req.provider.cloud_host().unwrap_or("openrouter.ai");
+            let body = build_openai_body(req, false);
+            Ok((
+                HttpRequest {
+                    method: "POST".into(),
+                    url: format!("https://{host}/api/v1/chat/completions"),
+                    headers: vec![
+                        ["content-type".into(), "application/json".into()],
+                        ["authorization".into(), format!("Bearer {key}")],
+                        ["http-referer".into(), OPENROUTER_REFERER.into()],
+                        ["x-title".into(), OPENROUTER_TITLE.into()],
+                    ],
+                    body: Some(body),
+                },
+                host.to_owned(),
+            ))
+        }
+        AiProviderKind::Anthropic => {
+            let host = req.provider.cloud_host().unwrap_or("api.anthropic.com");
+            let body = build_anthropic_body(req);
+            Ok((
+                HttpRequest {
+                    method: "POST".into(),
+                    url: format!("https://{host}/v1/messages"),
+                    headers: vec![
+                        ["content-type".into(), "application/json".into()],
+                        ["x-api-key".into(), key],
+                        ["anthropic-version".into(), ANTHROPIC_VERSION.into()],
+                    ],
+                    body: Some(body),
+                },
+                host.to_owned(),
+            ))
+        }
+        AiProviderKind::Gemini => {
+            let host = req
+                .provider
+                .cloud_host()
+                .unwrap_or("generativelanguage.googleapis.com");
+            let safe_model: String = req
+                .model
+                .trim()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                .collect();
+            if safe_model.is_empty() {
+                return Err(AiError::InvalidRequest("invalid Gemini model name"));
+            }
+            let body = build_gemini_body(req);
+            Ok((
+                HttpRequest {
+                    method: "POST".into(),
+                    url: format!(
+                        "https://{host}/v1beta/models/{safe_model}:streamGenerateContent?alt=sse"
+                    ),
+                    headers: vec![
+                        ["content-type".into(), "application/json".into()],
+                        ["x-goog-api-key".into(), key],
+                    ],
+                    body: Some(body),
+                },
+                host.to_owned(),
+            ))
+        }
+        AiProviderKind::Ollama | AiProviderKind::LmStudio | AiProviderKind::Mlx => {
+            Err(AiError::InvalidRequest("expected cloud provider"))
+        }
+    }
+}
+
+fn build_ollama_body(req: &AiRequest) -> Vec<u8> {
+    let mut messages = Vec::new();
+    if !req.system_prompt.trim().is_empty() {
+        messages.push(json!({
+            "role": "system",
+            "content": req.system_prompt,
+        }));
+    }
+    for m in &req.messages {
+        let mut obj = json!({
+            "role": role_name(m.role),
+            "content": m.content,
+        });
+        if let Some(img) = &m.image
+            && let Some(map) = obj.as_object_mut()
+        {
+            map.insert("images".into(), json!([img.base64_data]));
+        }
+        messages.push(obj);
+    }
+    serde_json::to_vec(&json!({
+        "model": req.model,
+        "messages": messages,
+        "stream": true,
+        "options": {
+            "temperature": req.temperature,
+        }
+    }))
+    .unwrap_or_default()
+}
+
+fn build_openai_body(req: &AiRequest, is_reasoning: bool) -> Vec<u8> {
+    let mut messages = Vec::new();
+    if !req.system_prompt.trim().is_empty() {
+        messages.push(json!({
+            "role": if is_reasoning { "developer" } else { "system" },
+            "content": req.system_prompt,
+        }));
+    }
+    for m in &req.messages {
+        if let Some(img) = &m.image
+            && m.role == AiRole::User
+        {
+            let data_url = format!("data:{};base64,{}", img.mime_type, img.base64_data);
+            messages.push(json!({
+                "role": "user",
+                "content": [
+                    { "type": "text", "text": m.content },
+                    { "type": "image_url", "image_url": { "url": data_url } }
+                ]
+            }));
+        } else {
+            messages.push(json!({
+                "role": role_name(m.role),
+                "content": m.content,
+            }));
+        }
+    }
+    let mut payload = json!({
+        "model": req.model,
+        "messages": messages,
+        "stream": true,
+    });
+    if let Some(map) = payload.as_object_mut() {
+        if is_reasoning {
+            map.insert(
+                "reasoning_effort".into(),
+                json!(req.reasoning_effort.as_str()),
+            );
+        } else {
+            map.insert("temperature".into(), json!(req.temperature));
+        }
+    }
+    serde_json::to_vec(&payload).unwrap_or_default()
+}
+
+fn build_anthropic_body(req: &AiRequest) -> Vec<u8> {
+    let mut messages = Vec::new();
+    for m in &req.messages {
+        if m.role == AiRole::System {
+            continue;
+        }
+        if let Some(img) = &m.image
+            && m.role == AiRole::User
+        {
+            messages.push(json!({
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": img.mime_type,
+                            "data": img.base64_data,
+                        }
+                    },
+                    { "type": "text", "text": m.content }
+                ]
+            }));
+        } else {
+            messages.push(json!({
+                "role": role_name(m.role),
+                "content": m.content,
+            }));
+        }
+    }
+    let mut payload = json!({
+        "model": req.model,
+        "max_tokens": 4096,
+        "stream": true,
+        "temperature": req.temperature,
+        "messages": messages,
+    });
+    if !req.system_prompt.trim().is_empty()
+        && let Some(map) = payload.as_object_mut()
+    {
+        map.insert("system".into(), json!(req.system_prompt));
+    }
+    serde_json::to_vec(&payload).unwrap_or_default()
+}
+
+fn build_gemini_body(req: &AiRequest) -> Vec<u8> {
+    let mut contents = Vec::new();
+    for m in &req.messages {
+        if m.role == AiRole::System {
+            continue;
+        }
+        let role = match m.role {
+            AiRole::Assistant => "model",
+            AiRole::User | AiRole::System => "user",
+        };
+        let mut parts = vec![json!({ "text": m.content })];
+        if let Some(img) = &m.image
+            && m.role == AiRole::User
+        {
+            parts.push(json!({
+                "inline_data": {
+                    "mime_type": img.mime_type,
+                    "data": img.base64_data,
+                }
+            }));
+        }
+        contents.push(json!({ "role": role, "parts": parts }));
+    }
+    let mut payload = json!({
+        "contents": contents,
+        "generationConfig": {
+            "temperature": req.temperature,
+        }
+    });
+    if !req.system_prompt.trim().is_empty()
+        && let Some(map) = payload.as_object_mut()
+    {
+        map.insert(
+            "system_instruction".into(),
+            json!({ "parts": [{ "text": req.system_prompt }] }),
+        );
+    }
+    serde_json::to_vec(&payload).unwrap_or_default()
+}
+
+const fn role_name(role: AiRole) -> &'static str {
+    match role {
+        AiRole::System => "system",
+        AiRole::User => "user",
+        AiRole::Assistant => "assistant",
+    }
+}
+
+/// Streams a chat completion from a local or cloud provider, invoking `on_text` per text delta.
+///
+/// Returns `Ok(true)` when finished normally, or `Ok(false)` when stopped via `cancel`.
+pub fn stream_chat<F>(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+    cancel: &AtomicBool,
+    mut on_text: F,
+) -> Result<bool, AiError>
+where
+    F: FnMut(&str) -> bool,
+{
+    let (http_req, target) = build_chat_request(req, cfg)?;
+    let timeouts = HttpTimeouts {
+        connect: STREAM_CONNECT_TIMEOUT,
+        total: STREAM_TOTAL_TIMEOUT,
+    };
+    let mut stream_err: Option<String> = None;
+    let mut got_done = false;
+    let mut callback_stopped = false;
+    let provider = req.provider;
+    let mut line_handler = |line: &str| -> bool {
+        match parse_stream_line(provider, line) {
+            Ok(Some(StreamDelta::Text(chunk))) => {
+                if !on_text(&chunk) {
+                    callback_stopped = true;
+                    return false;
+                }
+                true
+            }
+            Ok(Some(StreamDelta::Done)) => {
+                got_done = true;
+                false
+            }
+            Ok(None) => true,
+            Err(msg) => {
+                stream_err = Some(msg);
+                false
+            }
+        }
+    };
+
+    let summary = if provider.is_local() {
+        let client = LocalHttpClient::new(&cfg.flash_version, timeouts, LocalScope::Loopback);
+        client.send_lines(&http_req, &[target], cancel, &mut line_handler)?
+    } else {
+        let client =
+            HttpClient::new_with_proxy(&cfg.flash_version, timeouts, cfg.proxy_choice.clone());
+        client.send_lines(&http_req, &[target], cancel, &mut line_handler)?
+    };
+
+    if let Some(msg) = stream_err {
+        return Err(AiError::Protocol(msg));
+    }
+    if !(200..300).contains(&summary.status) && !summary.cancelled {
+        return Err(AiError::ProviderStatus {
+            status: summary.status,
+            message: extract_error_message(&summary.error_body),
+        });
+    }
+    Ok(got_done || (!summary.cancelled && !callback_stopped))
+}
+
+/// Queries a local loopback provider (Ollama `/api/tags`, LM Studio/MLX `/v1/models`) for
+/// installed models. Returns an empty list cleanly if the server is not running.
+pub fn discover_local_models(
+    provider: AiProviderKind,
+    base_url: &str,
+    flash_version: &str,
+) -> Result<Vec<AiModel>, AiError> {
+    if !provider.is_local() {
+        return Ok(Vec::new());
+    }
+    let raw_base = if base_url.trim().is_empty() {
+        provider.default_base_url()
+    } else {
+        base_url
+    };
+    let (base, endpoint) = parse_loopback_base(raw_base)?;
+    let path = match provider {
+        AiProviderKind::Ollama => "/api/tags",
+        AiProviderKind::LmStudio | AiProviderKind::Mlx => "/v1/models",
+        _ => return Ok(Vec::new()),
+    };
+    let client = LocalHttpClient::new(
+        flash_version,
+        HttpTimeouts {
+            connect: DISCOVER_CONNECT_TIMEOUT,
+            total: DISCOVER_TOTAL_TIMEOUT,
+        },
+        LocalScope::Loopback,
+    );
+    let resp = client.send(
+        &HttpRequest {
+            method: "GET".into(),
+            url: format!("{base}{path}"),
+            headers: Vec::new(),
+            body: None,
+        },
+        &[endpoint],
+    )?;
+    if !(200..300).contains(&resp.status) {
+        return Ok(Vec::new());
+    }
+    let Ok(v) = serde_json::from_slice::<Value>(&resp.body) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    match provider {
+        AiProviderKind::Ollama => {
+            if let Some(models) = v.get("models").and_then(Value::as_array) {
+                for item in models {
+                    if let Some(id) = item.get("name").and_then(Value::as_str) {
+                        let lower = id.to_ascii_lowercase();
+                        let vision = lower.contains("vision")
+                            || lower.contains("llava")
+                            || lower.contains("gemma3")
+                            || lower.contains("qwen2.5vl");
+                        out.push(AiModel {
+                            id: id.to_owned(),
+                            name: format!("{id} (Ollama)"),
+                            provider,
+                            supports_vision: vision,
+                            local_discovered: true,
+                        });
+                    }
+                }
+            }
+        }
+        AiProviderKind::LmStudio | AiProviderKind::Mlx => {
+            if let Some(data) = v.get("data").and_then(Value::as_array) {
+                for item in data {
+                    if let Some(id) = item.get("id").and_then(Value::as_str) {
+                        let lower = id.to_ascii_lowercase();
+                        let vision = lower.contains("vision") || lower.contains("vl");
+                        out.push(AiModel {
+                            id: id.to_owned(),
+                            name: format!("{id} ({})", provider.display_name()),
+                            provider,
+                            supports_vision: vision,
+                            local_discovered: true,
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::AtomicBool;
+    use std::thread;
+
+    use super::*;
+    use crate::{AiImageAttachment, AiMessageInput, ReasoningEffort};
+
+    fn sample_req(provider: AiProviderKind, model: &str) -> AiRequest {
+        AiRequest {
+            provider,
+            model: model.into(),
+            system_prompt: "Be concise.".into(),
+            messages: vec![AiMessageInput {
+                role: AiRole::User,
+                content: "Hello".into(),
+                image: Some(AiImageAttachment {
+                    mime_type: "image/png".into(),
+                    base64_data: "iVBORw0KGgo=".into(),
+                }),
+            }],
+            temperature: 0.5,
+            reasoning_effort: ReasoningEffort::Medium,
+        }
+    }
+
+    #[test]
+    fn rejects_non_loopback_local_urls() {
+        assert!(parse_loopback_base("http://127.0.0.1:11434").is_ok());
+        assert!(parse_loopback_base("http://localhost:1234/").is_ok());
+        assert!(parse_loopback_base("http://192.168.1.50:11434").is_err());
+        assert!(parse_loopback_base("https://example.com").is_err());
+    }
+
+    #[test]
+    fn builds_valid_multimodal_payloads_for_all_providers() {
+        for (provider, model) in [
+            (AiProviderKind::Ollama, "llama3.2-vision"),
+            (AiProviderKind::LmStudio, "local-model"),
+            (AiProviderKind::OpenAi, "gpt-4o-mini"),
+            (AiProviderKind::Anthropic, "claude-sonnet-4-5"),
+            (AiProviderKind::Gemini, "gemini-2.5-flash"),
+            (AiProviderKind::OpenRouter, "openai/gpt-4o-mini"),
+        ] {
+            let cfg = AiProviderConfig {
+                base_url: provider.default_base_url().into(),
+                api_key: if provider.is_local() {
+                    None
+                } else {
+                    Some("test-key".into())
+                },
+                flash_version: "0.2.0".into(),
+                proxy_choice: flash_http::ProxyChoice::default(),
+            };
+            let (http_req, _target) = build_chat_request(&sample_req(provider, model), &cfg)
+                .unwrap_or_else(|e| panic!("{provider:?}: {e}"));
+            let body: Value = serde_json::from_slice(http_req.body.as_deref().unwrap_or(&[]))
+                .unwrap_or(Value::Null);
+            assert!(body.is_object(), "{provider:?} body should be JSON object");
+        }
+    }
+
+    #[test]
+    fn streams_ndjson_from_real_loopback_ollama_mock() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+        let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
+        let handle = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
+            let mut buf = [0_u8; 4096];
+            let _ = sock.read(&mut buf);
+            let body = concat!(
+                "{\"message\":{\"content\":\"Hello \"},\"done\":false}\n",
+                "{\"message\":{\"content\":\"Flash!\"},\"done\":false}\n",
+                "{\"message\":{\"content\":\"\"},\"done\":true}\n"
+            );
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes());
+        });
+
+        let req = sample_req(AiProviderKind::Ollama, "llama3.2");
+        let cfg = AiProviderConfig {
+            base_url: format!("http://{addr}"),
+            api_key: None,
+            flash_version: "0.2.0".into(),
+            proxy_choice: flash_http::ProxyChoice::default(),
+        };
+        let cancel = AtomicBool::new(false);
+        let mut received = String::new();
+        let finished = stream_chat(&req, &cfg, &cancel, |chunk| {
+            received.push_str(chunk);
+            true
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        let _ = handle.join();
+        assert!(finished);
+        assert_eq!(received, "Hello Flash!");
+    }
+
+    #[test]
+    fn discovers_models_from_real_loopback_ollama_mock() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+        let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
+        let handle = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
+            let mut buf = [0_u8; 2048];
+            let _ = sock.read(&mut buf);
+            let body = r#"{"models":[{"name":"llama3.2:latest"},{"name":"llava:7b"}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes());
+        });
+
+        let models =
+            discover_local_models(AiProviderKind::Ollama, &format!("http://{addr}"), "0.2.0")
+                .unwrap_or_else(|e| panic!("{e}"));
+        let _ = handle.join();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "llama3.2:latest");
+        assert!(!models[0].supports_vision);
+        assert_eq!(models[1].id, "llava:7b");
+        assert!(models[1].supports_vision);
+    }
+}
