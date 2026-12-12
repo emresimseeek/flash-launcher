@@ -342,6 +342,15 @@ public interface ICoreClient
 
     /// <summary>Saves a new note and returns its id.</summary>
     string NotesSave(string title, string body) => "";
+
+    /// <summary>The live Flash Focus state as the core's JSON; a core without Focus refuses.</summary>
+    string FocusStateJson() => throw new FlashException(FlashErrorKind.Internal, "Focus is not available", "");
+
+    /// <summary>Runs one JSON Focus command and returns the core's JSON answer.</summary>
+    string FocusCommandJson(string commandJson) => throw new FlashException(FlashErrorKind.Internal, "Focus is not available", "");
+
+    /// <summary>Runs one JSON Dictation command and returns the core's JSON answer.</summary>
+    string DictationCommandJson(string commandJson) => throw new FlashException(FlashErrorKind.Internal, "Dictation is not available", "");
 }
 
 /// <summary>The real core behind <see cref="ICoreClient"/>.</summary>
@@ -662,6 +671,15 @@ public sealed class CoreClient(Core.Core core) : ICoreClient
 
     /// <inheritdoc />
     public string NotesSave(string title, string body) => core.NotesSave(title, body);
+
+    /// <inheritdoc />
+    public string FocusStateJson() => core.FocusStateJson();
+
+    /// <inheritdoc />
+    public string FocusCommandJson(string commandJson) => core.FocusCommandJson(commandJson);
+
+    /// <inheritdoc />
+    public string DictationCommandJson(string commandJson) => core.DictationCommandJson(commandJson);
 }
 
 /// <summary>

@@ -58,6 +58,10 @@ internal static class SymbolNames
         "List" => Symbol.List,
         "SelectAll" => Symbol.SelectAll,
         "Save" => Symbol.Save,
+        "Target" => Symbol.Target,
+        "Pause" => Symbol.Pause,
+        "Accept" => Symbol.Accept,
+        "Memo" => Symbol.Memo,
         _ => null,
     };
 }

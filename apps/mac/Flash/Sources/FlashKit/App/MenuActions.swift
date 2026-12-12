@@ -110,6 +110,10 @@ public struct MenuActions {
     public var installUpdate: @MainActor () -> Void
     public var openUpdateNotes: @MainActor () -> Void
     public var openWhatsNew: @MainActor () -> Void
+    /// Flash Focus and Dictation; set after `init`, so the long initializer stays as it is.
+    public var focusPauseResume: @MainActor () -> Void = {}
+    public var focusSnooze: @MainActor (Int) -> Void = { _ in }
+    public var focusComplete: @MainActor () -> Void = {}
 
     public init(
         open: @escaping @MainActor () -> Void, settings: @escaping @MainActor () -> Void = {},

@@ -703,7 +703,8 @@ extension ScenarioPlayer {
             events[l].append(Ev(kind: "sync_changed"))
         case .pluginAction, .pluginsChanged, .programDone, .secretReady, .vaultState, .pluginSecretsWanted,
             .storeChanged, .storeNotice, .pageState, .pluginImage, .pluginMenuChanged, .oauthChanged,
-            .imageTextWanted, .calendarChanged, .notesChanged, .pluginHostCall, .pluginToast:
+            .imageTextWanted, .calendarChanged, .notesChanged, .pluginHostCall, .pluginToast,
+            .focusChanged, .dictationChanged:
             // No scenario expects them; the Rust player drops them too.
             return
         }

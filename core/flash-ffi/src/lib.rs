@@ -19,8 +19,10 @@ pub mod capture;
 pub mod clipboard;
 pub mod core;
 pub mod devtools;
+pub mod dictation;
 pub mod error;
 pub mod files;
+pub mod focus;
 pub mod front_app;
 pub mod home;
 pub mod import_export;
@@ -91,11 +93,13 @@ pub use crate::clipboard::{
 };
 pub use crate::core::{flash_core_free, flash_core_new, flash_locale_set};
 pub use crate::devtools::flash_color_picked;
+pub use crate::dictation::flash_dictation_command_json;
 pub use crate::error::flash_error_free;
 pub use crate::files::{
     flash_files_changed, flash_files_set_blocked, flash_index_roots, flash_index_scan,
     flash_index_set_priority, flash_index_status, flash_projects_supply,
 };
+pub use crate::focus::{flash_focus_command_json, flash_focus_state_json};
 pub use crate::front_app::{
     flash_file_selection_set, flash_front_app_set, flash_front_tab_set, flash_now_playing_set,
 };

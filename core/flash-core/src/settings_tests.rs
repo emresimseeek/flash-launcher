@@ -18,9 +18,9 @@ use crate::image_text::TEXT_IN_IMAGES_SCHEMA;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::settings::{
     AUTO_QUIT_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA,
-    HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA,
-    QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA,
-    Value, Warning, default_file, parse,
+    DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA,
+    NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA, Schema,
+    SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -156,6 +156,8 @@ const SCHEMAS: &[&Schema] = &[
     &QUICKLINKS_SCHEMA,
     &PASTE_SCHEMA,
     &CLIPBOARD_HISTORY_SCHEMA,
+    &FOCUS_SCHEMA,
+    &DICTATION_SCHEMA,
 ];
 
 struct Fixture {
@@ -386,6 +388,23 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "clipboard_history.retention_days",
             "clipboard_history.encrypt_at_rest",
             "clipboard_history.app_tags",
+            "focus.default_duration_min",
+            "focus.default_mode",
+            "focus.snooze_policy",
+            "focus.restore_terminated_apps",
+            "focus.pair_focus_dimmer",
+            "focus.pair_ambient_noise",
+            "focus.pair_pomodoro",
+            "focus.show_menubar_countdown",
+            "dictation.enabled",
+            "dictation.engine",
+            "dictation.whisper_model",
+            "dictation.hotkey_mode",
+            "dictation.duck_audio",
+            "dictation.keep_history",
+            "dictation.auto_styling",
+            "dictation.vocabulary",
+            "dictation.app_styles",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -818,6 +837,23 @@ fn describe_order_keeps_existing_indexes() {
             "clipboard_history.retention_days",
             "clipboard_history.encrypt_at_rest",
             "clipboard_history.app_tags",
+            "focus.default_duration_min",
+            "focus.default_mode",
+            "focus.snooze_policy",
+            "focus.restore_terminated_apps",
+            "focus.pair_focus_dimmer",
+            "focus.pair_ambient_noise",
+            "focus.pair_pomodoro",
+            "focus.show_menubar_countdown",
+            "dictation.enabled",
+            "dictation.engine",
+            "dictation.whisper_model",
+            "dictation.hotkey_mode",
+            "dictation.duck_audio",
+            "dictation.keep_history",
+            "dictation.auto_styling",
+            "dictation.vocabulary",
+            "dictation.app_styles",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

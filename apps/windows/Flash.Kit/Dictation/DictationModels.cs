@@ -1,0 +1,249 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Flash.Kit.Focus;
+using Flash.Kit.Settings;
+
+namespace Flash.Kit.Dictation;
+
+/// <summary>The core's string values of the <c>[dictation]</c> choices, with what the user reads.</summary>
+public static class DictationValues
+{
+    /// <summary>The system speech engine (the setting keeps the core's shared name).</summary>
+    public const string SystemSpeech = "apple_speech";
+
+    /// <summary>The local whisper.cpp engine.</summary>
+    public const string WhisperLocal = "whisper_local";
+
+    /// <summary>The engines in picker order.</summary>
+    public static IReadOnlyList<(string Value, string Label)> Engines { get; } = [(SystemSpeech, "System Speech"), (WhisperLocal, "Local whisper.cpp")];
+
+    /// <summary>The local models in picker order.</summary>
+    public static IReadOnlyList<(string Value, string Label)> Models { get; } = [("tiny", "Tiny"), ("base", "Base"), ("small", "Small")];
+
+    /// <summary>The hotkey modes in picker order.</summary>
+    public static IReadOnlyList<(string Value, string Label)> HotkeyModes { get; } = [("toggle", "Toggle"), ("hold", "Hold"), ("double_tap", "Double-Tap")];
+
+    /// <summary>The audio behaviours in picker order.</summary>
+    public static IReadOnlyList<(string Value, string Label)> DuckModes { get; } = [("off", "Off"), ("duck", "Duck"), ("mute", "Mute")];
+
+    /// <summary>The styles in picker order.</summary>
+    public static IReadOnlyList<(string Value, string Label)> Styles { get; } = [("formal", "Formal"), ("casual", "Casual"), ("code", "Code"), ("raw", "Raw")];
+
+    /// <summary>Why Dictate cannot start with <paramref name="settings"/> in this build, or null. The local whisper.cpp
+    /// runtime is not bundled yet, and falling back to the system recognizer would break the promise that local
+    /// audio stays on this PC, so the local engine refuses instead.</summary>
+    public static string? EngineRefusal(DictationSettings settings, bool localRuntimeAvailable) =>
+        settings.Engine == WhisperLocal && !localRuntimeAvailable
+            ? "The local whisper.cpp engine is not in this build yet. Pick System Speech in Settings › Dictation."
+            : null;
+
+    /// <summary><paramref name="raw"/> when it is one of <paramref name="choices"/>, else <paramref name="fallback"/>.</summary>
+    public static string Pick(string? raw, IReadOnlyList<(string Value, string Label)> choices, string fallback)
+    {
+        var value = raw?.Trim().ToLowerInvariant();
+        return choices.Any(c => c.Value == value) ? value! : fallback;
+    }
+
+    /// <summary>The label of <paramref name="value"/> among <paramref name="choices"/>.</summary>
+    public static string Label(string value, IReadOnlyList<(string Value, string Label)> choices) =>
+        choices.FirstOrDefault(c => c.Value == value).Label ?? value;
+}
+
+/// <summary>How the Dictate hotkey starts and stops a recording.</summary>
+public enum DictationHotkeyMode
+{
+    /// <summary>One press starts, the next stops.</summary>
+    Toggle,
+    /// <summary>Records while the key is held.</summary>
+    Hold,
+    /// <summary>Two quick presses start, one press stops.</summary>
+    DoubleTap,
+}
+
+/// <summary>What happens to system audio while recording.</summary>
+public enum DuckMode
+{
+    /// <summary>Nothing.</summary>
+    Off,
+    /// <summary>The volume is lowered.</summary>
+    Duck,
+    /// <summary>The output is muted.</summary>
+    Mute,
+}
+
+/// <summary><c>[dictation]</c> as the app uses it.</summary>
+public sealed record DictationSettings
+{
+    /// <summary>Whether Dictate runs.</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>The engine value.</summary>
+    public string Engine { get; init; } = DictationValues.SystemSpeech;
+
+    /// <summary>The local model value.</summary>
+    public string WhisperModel { get; init; } = "base";
+
+    /// <summary>The hotkey mode.</summary>
+    public DictationHotkeyMode HotkeyMode { get; init; } = DictationHotkeyMode.Toggle;
+
+    /// <summary>The audio behaviour.</summary>
+    public DuckMode Duck { get; init; } = DuckMode.Duck;
+
+    /// <summary>Whether finished dictations are kept.</summary>
+    public bool KeepHistory { get; init; } = true;
+
+    /// <summary>Whether the target app picks the style.</summary>
+    public bool AutoStyling { get; init; } = true;
+
+    /// <summary>Reads the settings through <paramref name="read"/> (a key to its TOML fragment, or null).</summary>
+    public static DictationSettings Read(Func<string, string?> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        bool Bool(string key, bool fallback) => read(key) is { } f && Toml.Bool(f) is { } b ? b : fallback;
+        string? Str(string key) => read(key) is { } f ? Toml.String(f) : null;
+        return new DictationSettings
+        {
+            Enabled = Bool("dictation.enabled", true),
+            Engine = DictationValues.Pick(Str("dictation.engine"), DictationValues.Engines, DictationValues.SystemSpeech),
+            WhisperModel = DictationValues.Pick(Str("dictation.whisper_model"), DictationValues.Models, "base"),
+            HotkeyMode = ParseHotkeyMode(Str("dictation.hotkey_mode")),
+            Duck = ParseDuck(Str("dictation.duck_audio")),
+            KeepHistory = Bool("dictation.keep_history", true),
+            AutoStyling = Bool("dictation.auto_styling", true),
+        };
+    }
+
+    /// <summary>The hotkey mode a setting value names; unknown is toggle.</summary>
+    public static DictationHotkeyMode ParseHotkeyMode(string? raw) => raw?.Trim().ToLowerInvariant() switch
+    {
+        "hold" => DictationHotkeyMode.Hold,
+        "double_tap" => DictationHotkeyMode.DoubleTap,
+        _ => DictationHotkeyMode.Toggle,
+    };
+
+    /// <summary>The audio behaviour a setting value names; unknown is duck, the core's default.</summary>
+    public static DuckMode ParseDuck(string? raw) => raw?.Trim().ToLowerInvariant() switch
+    {
+        "off" => DuckMode.Off,
+        "mute" => DuckMode.Mute,
+        _ => DuckMode.Duck,
+    };
+}
+
+/// <summary>One saved dictation (camel case, as the core lists it). The text is the user's: never logged.</summary>
+public sealed record DictationHistoryItem
+{
+    /// <summary>The stable id.</summary>
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    /// <summary>The formatted text.</summary>
+    [JsonPropertyName("text")]
+    public string Text { get; set; } = "";
+
+    /// <summary>The app it was dictated into.</summary>
+    [JsonPropertyName("appId")]
+    public string AppId { get; set; } = "";
+
+    /// <summary>The style applied.</summary>
+    [JsonPropertyName("style")]
+    public string Style { get; set; } = "raw";
+
+    /// <summary>The recording length.</summary>
+    [JsonPropertyName("durationMs")]
+    public long DurationMs { get; set; }
+
+    /// <summary>Unix ms it was saved.</summary>
+    [JsonPropertyName("createdAtMs")]
+    public long CreatedAtMs { get; set; }
+}
+
+/// <summary>The answer of <c>format_text</c>.</summary>
+/// <param name="Text">The formatted text.</param>
+/// <param name="Style">The style the core applied.</param>
+public sealed record FormattedDictation(
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("style")] string Style);
+
+/// <summary>The answer of <c>history_add</c>.</summary>
+/// <param name="Saved">Whether the core kept it (history off, or blank text, keeps nothing).</param>
+/// <param name="Item">The saved item, or null.</param>
+public sealed record DictationSaveAnswer(
+    [property: JsonPropertyName("saved")] bool Saved,
+    [property: JsonPropertyName("item")] DictationHistoryItem? Item);
+
+/// <summary>Reads the core's Dictation answers and writes its commands, with no reflection (NativeAOT).</summary>
+public static class DictationJson
+{
+    /// <summary><c>format_text</c> for a transcript and its target app.</summary>
+    public static string Format(string text, string appId, string? styleOverride = null) => FocusJson.Command("format_text", w =>
+    {
+        w.WriteString("text", text);
+        w.WriteString("app_id", appId);
+        if (styleOverride is not null)
+        {
+            w.WriteString("style_override", styleOverride);
+        }
+    });
+
+    /// <summary><c>history_add</c>.</summary>
+    public static string HistoryAdd(string text, string appId, string style, long durationMs) => FocusJson.Command("history_add", w =>
+    {
+        w.WriteString("text", text);
+        w.WriteString("app_id", appId);
+        w.WriteString("style", style);
+        w.WriteNumber("duration_ms", durationMs);
+    });
+
+    /// <summary><c>history_list</c>.</summary>
+    public static string HistoryList(int? limit = null) => FocusJson.Command("history_list", w =>
+    {
+        if (limit is { } n)
+        {
+            w.WriteNumber("limit", n);
+        }
+    });
+
+    /// <summary><c>history_delete</c>.</summary>
+    public static string HistoryDelete(string id) => FocusJson.Command("history_delete", w => w.WriteString("id", id));
+
+    /// <summary>A command with only its op (<c>history_clear</c>, <c>default_vocabulary</c>).</summary>
+    public static string Op(string op) => FocusJson.Op(op);
+
+    /// <summary>A <c>format_text</c> answer.</summary>
+    public static FormattedDictation Formatted(string json) =>
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.FormattedDictation) ?? new FormattedDictation("", "raw");
+
+    /// <summary>A <c>history_add</c> answer.</summary>
+    public static DictationSaveAnswer Saved(string json) =>
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationSaveAnswer) ?? new DictationSaveAnswer(false, null);
+
+    /// <summary>A <c>history_list</c> answer.</summary>
+    public static IReadOnlyList<DictationHistoryItem> History(string json) =>
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.ListDictationHistoryItem) ?? [];
+
+    /// <summary>A <c>default_vocabulary</c> answer.</summary>
+    public static IReadOnlyList<string> Vocabulary(string json) =>
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.ListString) ?? [];
+}
+
+/// <summary>The source-generated serializer for the Dictation payloads.</summary>
+[JsonSerializable(typeof(FormattedDictation))]
+[JsonSerializable(typeof(DictationSaveAnswer))]
+[JsonSerializable(typeof(List<DictationHistoryItem>))]
+[JsonSerializable(typeof(List<string>))]
+internal sealed partial class DictationJsonContext : JsonSerializerContext;
+
+/// <summary>The waveform pill's place: the same top-centre dock and size as the Read Aloud pill, so the HUDs match.</summary>
+public static class DictationPill
+{
+    /// <summary>The pill's rectangle in pixels inside <paramref name="area"/> (x, y, width, height) at <paramref name="scale"/>.</summary>
+    public static (int X, int Y, int Width, int Height) Bounds((int X, int Y, int Width, int Height) area, double scale)
+    {
+        var b = Flash.Kit.Speech.ReadAloudModel.TopCenterBounds(new Flash.Kit.Speech.ReadAloudBounds(area.X, area.Y, area.Width, area.Height), scale);
+        return (b.X, b.Y, b.Width, b.Height);
+    }
+
+    /// <summary>What the pill reads for a style.</summary>
+    public static string StyleBadge(string style) => DictationValues.Label(style, DictationValues.Styles);
+}

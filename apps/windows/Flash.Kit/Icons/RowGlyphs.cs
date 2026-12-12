@@ -164,6 +164,16 @@ public static class RowGlyphs
         ["tool.display_inspector"] = "Preview",
         ["tool.mic_mute"] = "Mute",
         ["tool.color_loupe"] = "Edit",
+        ["focus.start"] = "Target",
+        ["focus.toggle"] = "Sync",
+        ["focus.pause"] = "Pause",
+        ["focus.complete"] = "Accept",
+        ["focus.edit"] = "Edit",
+        ["focus.categories"] = "List",
+        ["dictation.dictate"] = "Microphone",
+        ["dictation.to_note"] = "Document",
+        ["dictation.history"] = "Memo",
+        ["dictation.vocabulary"] = "Font",
     };
 
     /// <summary>A command whose icon key has no symbol here.</summary>

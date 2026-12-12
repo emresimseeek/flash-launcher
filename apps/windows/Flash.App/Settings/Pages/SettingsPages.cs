@@ -36,6 +36,10 @@ internal static class SettingsPages
         {
             IsSelfScrolling = true,
         });
+        registry.Register(new("focus", "Focus", "Target", core => new FocusPageModel(core, services), FocusPageModel.Sections,
+            (host, model) => new FocusPage(host, (FocusPageModel)model)));
+        registry.Register(new("dictation", "Dictation", "Microphone", core => new DictationPageModel(core, services), DictationPageModel.Sections,
+            (host, model) => new DictationPage(host, (DictationPageModel)model)));
         registry.Register(new("advanced", "Advanced", "Repair", core => new AdvancedPageModel(core, services), new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes" },
             (host, model) => new AdvancedPage(host, (AdvancedPageModel)model)));
         registry.Check(name => SymbolOf(name) is not null);

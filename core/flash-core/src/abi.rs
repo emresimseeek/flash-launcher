@@ -380,6 +380,8 @@ impl PluginId {
     pub const ENV_DIFF: u16 = 96;
     /// Offline HTTP/cURL & Query-String Inspector (`Scope::HttpInspector`, `FLASH_CONFIG_FLAG2_PACK30_D`).
     pub const HTTP_INSPECTOR: u16 = 97;
+    /// Flash Focus live session status row in Root Search.
+    pub const FOCUS: u16 = 98;
     /// Ids from here through 0xFFFF are given to no plugin: bridge v1 published them as reserved,
     /// and plugin ids are never reused.
     pub const RESERVED_FIRST: u16 = 0x8000;
@@ -433,6 +435,10 @@ pub enum EventKind {
     /// A plugin system capability requested an asynchronous OS RPC call; answered via
     /// `flash_plugin_host_reply`.
     PluginHostCall = 24,
+    /// Flash Focus session or category state changed; payload is NULL.
+    FocusChanged = 26,
+    /// Offline Dictation history or state changed; payload is NULL.
+    DictationChanged = 27,
 }
 
 pub use crate::plugins::external::host_rpc::{

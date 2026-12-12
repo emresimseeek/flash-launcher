@@ -40,12 +40,14 @@ pub(crate) mod dangling_tests;
 pub mod devtools;
 #[cfg(test)]
 mod devtools_tests;
+pub mod dictation;
 #[cfg(test)]
 mod e2e_tests;
 mod error;
 pub mod export;
 #[cfg(test)]
 mod fallbacks_tests;
+pub mod focus;
 pub mod front_app;
 #[cfg(test)]
 mod front_app_tests;

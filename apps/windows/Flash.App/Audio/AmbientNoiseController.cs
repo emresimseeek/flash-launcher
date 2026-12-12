@@ -40,6 +40,9 @@ internal sealed partial class AmbientNoiseController : IAmbientNoiseDriver, IDis
     /// <summary>Current concise status line.</summary>
     public string Summary => _model.FormatSummary();
 
+    /// <summary>Whether ambient noise plays.</summary>
+    public bool IsPlaying => _model.IsPlaying;
+
     /// <summary>Toggles mixer HUD visibility without unexpectedly stopping playing audio.</summary>
     public void ToggleMixerHud()
     {

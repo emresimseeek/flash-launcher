@@ -80,6 +80,8 @@ pub(crate) fn search_channel_sink() -> (EventSink, Receiver<SearchEvent>) {
             | Event::ImageTextWanted(_)
             | Event::CalendarChanged { .. }
             | Event::NotesChanged
+            | Event::FocusChanged
+            | Event::DictationChanged
             | Event::PluginHostCall(_)
             | Event::PluginToast(_) => return,
         };

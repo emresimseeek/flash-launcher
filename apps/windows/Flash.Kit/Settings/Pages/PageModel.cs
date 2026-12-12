@@ -82,6 +82,18 @@ public sealed class SettingsServices
 
     /// <summary>Restarts the Hyper key's hook.</summary>
     public Action RestartHyperKey { get; init; } = () => { };
+
+    /// <summary>The running Focus enforcement; null sends session commands to the core directly.</summary>
+    public Flash.Kit.Focus.FocusController? Focus { get; init; }
+
+    /// <summary>The local speech models; null hides their rows.</summary>
+    public Flash.Kit.Dictation.WhisperModelManager? WhisperModels { get; init; }
+
+    /// <summary>Copies text to the clipboard (a dictation from the history).</summary>
+    public Action<string> CopyText { get; init; } = _ => { };
+
+    /// <summary>Pastes text into the app in front (a dictation from the history).</summary>
+    public Action<string> PasteText { get; init; } = _ => { };
 }
 
 /// <summary>The common part of every page model: the change event and the error line per control.</summary>

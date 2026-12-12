@@ -131,6 +131,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartExecutor();
         StartKeys();
         StartErgonomics();
+        StartFocus();
         ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {
@@ -697,6 +698,9 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         {
             case TrayCommand.OpenCalendar or TrayCommand.JoinMeeting or TrayCommand.OpenSchedule or TrayCommand.RefreshCalendars:
                 RunCalendarTrayCommand(command, argument);
+                break;
+            case TrayCommand.FocusPauseResume or TrayCommand.FocusSnooze or TrayCommand.FocusComplete:
+                RunFocusTrayCommand(command);
                 break;
             case TrayCommand.OpenFlash:
                 _controller?.Show(ShowSource.Tray);

@@ -216,6 +216,10 @@ public partial class App : IAnnouncerHost, IRowActionHost
         PluginSecrets = _core is not null ? _secrets.Plugins : null,
         Media = MediaSettings,
         ClearWebsiteData = ClearWebsiteData,
+        Focus = _focus,
+        WhisperModels = WhisperModels(),
+        CopyText = text => ((IActionPerformers)this).CopyText(text, line => ((IActionHost)this).SetActionStatus(line)),
+        PasteText = text => ((IActionPerformers)this).PasteText(text, line => ((IActionHost)this).SetActionStatus(line)),
     };
 
     // The folder picker of the Files page, owned by the settings window.

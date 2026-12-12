@@ -73,6 +73,8 @@ pub(crate) enum Got {
     ImageTextWanted(crate::abi::ImageTextRequest),
     CalendarChanged(u32),
     NotesChanged,
+    FocusChanged,
+    DictationChanged,
     #[expect(
         dead_code,
         reason = "matched in tests that inspect plugin host RPC calls"
@@ -127,6 +129,8 @@ pub(crate) fn got(event: Event) -> Got {
         Event::ImageTextWanted(req) => Got::ImageTextWanted(req),
         Event::CalendarChanged { notices } => Got::CalendarChanged(notices),
         Event::NotesChanged => Got::NotesChanged,
+        Event::FocusChanged => Got::FocusChanged,
+        Event::DictationChanged => Got::DictationChanged,
         Event::PluginHostCall(req) => Got::PluginHostCall(req),
         Event::PluginToast(t) => Got::PluginToast(t),
     }

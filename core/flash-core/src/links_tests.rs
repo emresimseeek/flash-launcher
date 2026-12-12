@@ -368,6 +368,16 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "notes.daily",
     "windows.save_layout",
     "apps.auto_quit",
+    "focus.start",
+    "focus.toggle",
+    "focus.pause",
+    "focus.complete",
+    "focus.edit",
+    "focus.categories",
+    "dictation.dictate",
+    "dictation.to_note",
+    "dictation.history",
+    "dictation.vocabulary",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

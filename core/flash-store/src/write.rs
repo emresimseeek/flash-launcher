@@ -12,7 +12,14 @@ use crate::calendar::{
     put_calendar_account, put_calendar_source, replace_calendar_source_events,
 };
 use crate::clips::{ClipPut, put_clip, touch_clip};
+use crate::dictation::{
+    DictationHistoryRow, clear_dictation_history, delete_dictation_history, put_dictation_history,
+};
 use crate::error::StoreError;
+use crate::focus::{
+    FocusCategoryRow, FocusSessionRow, clear_focus_session, delete_focus_category,
+    put_focus_category, put_focus_session,
+};
 use crate::notes::{
     FlashNoteRow, FlashTaskRow, put_flash_note, put_flash_task, soft_delete_flash_note,
     soft_delete_flash_task,
@@ -310,6 +317,26 @@ pub enum WriteOp {
         /// Plugin identifier (`author/name`).
         plugin_id: String,
     },
+    /// Upserts one Flash Focus category.
+    FocusCategoryPut(FocusCategoryRow),
+    /// Deletes one Flash Focus category by id.
+    FocusCategoryDelete {
+        /// Category identifier.
+        id: String,
+    },
+    /// Persists the active/paused/snoozed Flash Focus session singleton.
+    FocusSessionPut(FocusSessionRow),
+    /// Clears the Flash Focus session singleton (returning to idle).
+    FocusSessionClear,
+    /// Inserts one offline Dictation history entry (auto-pruning older rows beyond the cap).
+    DictationHistoryPut(DictationHistoryRow),
+    /// Deletes one Dictation history entry by id.
+    DictationHistoryDelete {
+        /// History entry identifier.
+        id: String,
+    },
+    /// Deletes all Dictation history entries.
+    DictationHistoryClear,
 }
 
 impl WriteOp {
@@ -485,6 +512,10 @@ impl WriterConn {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "central WriteOp match dispatch across store tables"
+)]
 fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), StoreError> {
     let write_quicklinks = |e| StoreError::sqlite("writing quicklinks", e);
     let write_clips = |e| StoreError::sqlite("writing clipboard rows", e);
@@ -579,6 +610,13 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
         WriteOp::PluginCommandMetaPut { .. }
         | WriteOp::PluginCommandMetaDelete { .. }
         | WriteOp::PluginCommandMetaClearPlugin { .. } => apply_plugin_meta_op(tx, op),
+        WriteOp::FocusCategoryPut(_)
+        | WriteOp::FocusCategoryDelete { .. }
+        | WriteOp::FocusSessionPut(_)
+        | WriteOp::FocusSessionClear
+        | WriteOp::DictationHistoryPut(_)
+        | WriteOp::DictationHistoryDelete { .. }
+        | WriteOp::DictationHistoryClear => apply_focus_dictation_op(tx, op),
         WriteOp::Frecency { .. }
         | WriteOp::Pick { .. }
         | WriteOp::FrecencyDelete { .. }
@@ -688,6 +726,28 @@ fn apply_plugin_meta_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<
             clear_plugin_command_meta_for_plugin(tx, plugin_id)
                 .map_err(|e| StoreError::sqlite("clearing plugin command metadata", e))
         }
+        _ => Ok(()),
+    }
+}
+
+fn apply_focus_dictation_op(
+    tx: &rusqlite::Transaction<'_>,
+    op: &WriteOp,
+) -> Result<(), StoreError> {
+    let write_focus = |e| StoreError::sqlite("writing focus rows", e);
+    let write_dictation = |e| StoreError::sqlite("writing dictation rows", e);
+    match op {
+        WriteOp::FocusCategoryPut(row) => put_focus_category(tx, row).map_err(write_focus),
+        WriteOp::FocusCategoryDelete { id } => delete_focus_category(tx, id).map_err(write_focus),
+        WriteOp::FocusSessionPut(row) => put_focus_session(tx, row).map_err(write_focus),
+        WriteOp::FocusSessionClear => clear_focus_session(tx).map_err(write_focus),
+        WriteOp::DictationHistoryPut(row) => {
+            put_dictation_history(tx, row).map_err(write_dictation)
+        }
+        WriteOp::DictationHistoryDelete { id } => {
+            delete_dictation_history(tx, id).map_err(write_dictation)
+        }
+        WriteOp::DictationHistoryClear => clear_dictation_history(tx).map_err(write_dictation),
         _ => Ok(()),
     }
 }

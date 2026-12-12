@@ -163,6 +163,22 @@ extension AppDelegate {
             saveCurrentWindowLayout()
         case "auto_quit_settings":
             openAutoQuitSettings()
+        case "focus_start":
+            startFocus()
+        case "focus_toggle":
+            toggleFocus()
+        case "focus_pause":
+            pauseOrResumeFocus()
+        case "focus_complete":
+            completeFocus()
+        case "focus_edit", "focus_categories":
+            openSettings(.focus)
+        case "dictate":
+            runDictation(toNote: false)
+        case "dictate_to_note":
+            runDictation(toNote: true)
+        case "dictation_history", "dictation_vocabulary":
+            openSettings(.dictation)
         default:
             services.log.write(.info, "an unknown Flash command was asked for")
         }

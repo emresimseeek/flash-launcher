@@ -2792,6 +2792,17 @@ namespace Flash.Core.Native
         internal static extern FlashStatus flash_color_picked(FlashCore* core, uint rgba, FlashAction* out_action, FlashError** out_err);
 
         /// <summary>
+        ///  Executes one JSON-encoded Dictation command (`cmd_json`) and writes the JSON response to
+        ///  `*out_json` (free with `flash_string_free`).
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+        ///  `out_json` and `out_err` must be NULL or valid for writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_dictation_command_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_dictation_command_json(FlashCore* core, FlashStr cmd_json, FlashStr* out_json, FlashError** out_err);
+
+        /// <summary>
         ///  Frees an error object returned through any `out_err`. NULL is a no-op. Each error object must
         ///  be freed exactly once. Thread-safe: any thread may free an error object, including one created
         ///  on another thread.
@@ -2950,6 +2961,28 @@ namespace Flash.Core.Native
         /// </summary>
         [DllImport(__DllName, EntryPoint = "flash_index_set_priority", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern FlashStatus flash_index_set_priority(FlashCore* core, uint priority, FlashError** out_err);
+
+        /// <summary>
+        ///  Writes the current Flash Focus session state as a UTF-8 JSON string to `*out_json`
+        ///  (free with `flash_string_free`).
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+        ///  writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_focus_state_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_focus_state_json(FlashCore* core, FlashStr* out_json, FlashError** out_err);
+
+        /// <summary>
+        ///  Executes one JSON-encoded Flash Focus command (`cmd_json`) and writes the JSON response to
+        ///  `*out_json` (free with `flash_string_free`).
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+        ///  `out_json` and `out_err` must be NULL or valid for writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_focus_command_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_focus_command_json(FlashCore* core, FlashStr cmd_json, FlashStr* out_json, FlashError** out_err);
 
         /// <summary>
         ///  Reports the frontmost application's OS identifier to the core (RAM only, never logged).
@@ -10621,6 +10654,14 @@ namespace Flash.Core.Native
         ///  live toast (`is_hud == 0`) or a floating HUD (`is_hud != 0`).
         /// </summary>
         PluginToast = 25,
+        /// <summary>
+        ///  The payload is NULL: Flash Focus session or category state changed.
+        /// </summary>
+        FocusChanged = 26,
+        /// <summary>
+        ///  The payload is NULL: offline Dictation history changed.
+        /// </summary>
+        DictationChanged = 27,
     }
 
     /// <summary>

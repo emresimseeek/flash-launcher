@@ -126,6 +126,8 @@ public final class SettingsModel {
     @ObservationIgnored public let rates: RatesSettingsModel
     @ObservationIgnored public let web: WebSettingsModel
     @ObservationIgnored public let ergonomics: ErgonomicsSettingsModel
+    @ObservationIgnored public let focusSettings: FocusSettingsModel
+    @ObservationIgnored public let dictationSettings: DictationSettingsModel
     public var pendingQuicklinkDraft: QuicklinkDraft?
     public var appActions: AppActionsSettingsModel?
     public var snippetStatus: SnippetStatus = .noSnippets
@@ -237,6 +239,8 @@ public final class SettingsModel {
         rates = RatesSettingsModel(core: core)
         web = WebSettingsModel(core: core)
         ergonomics = ErgonomicsSettingsModel(core: core)
+        focusSettings = FocusSettingsModel(core: core)
+        dictationSettings = DictationSettingsModel(core: core)
         self.account = account ?? AccountModel(core: core)
         plugins = PluginsSettingsModel(
             core: core,
@@ -365,6 +369,10 @@ public final class SettingsModel {
             passwordSymbols = core.boolSetting("devtools.password_symbols") ?? defaultBool("devtools.password_symbols")
         case "hyperkey", "auto_quit", "quicklinks", "paste":
             ergonomics.reload(section: section)
+        case "focus":
+            focusSettings.reload()
+        case "dictation":
+            dictationSettings.reload()
         case "fallbacks":
             reloadFallbacks()
         case "root":
@@ -885,6 +893,10 @@ public final class SettingsModel {
             page = .appActions
         case .advanced:
             page = .advanced
+        case .focus:
+            page = .focus
+        case .dictation:
+            page = .dictation
         case .plugins(let id, let field):
             if id == "native.calendar" {
                 page = .calendar
@@ -922,6 +934,8 @@ public final class SettingsModel {
         rates.detach()
         appActions?.onDisappear()
         ergonomics.detach()
+        focusSettings.detach()
+        dictationSettings.detach()
         web.detach()
         account.detach()
     }

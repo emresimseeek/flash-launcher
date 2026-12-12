@@ -99,6 +99,9 @@ pub(super) struct Builtins {
     pub(super) screenshots: Option<Arc<ScreenshotsPlugin>>,
     pub(super) calendar: Option<Arc<crate::calendar::CalendarService>>,
     pub(super) calendar_plugin: Option<Arc<crate::plugins::calendar::CalendarPlugin>>,
+    pub(super) focus: Option<Arc<crate::focus::FocusService>>,
+    pub(super) focus_plugin: Option<Arc<crate::focus::FocusPlugin>>,
+    pub(super) dictation: Option<Arc<crate::dictation::DictationService>>,
     pub(super) capture: Option<Arc<CapturePlugin>>,
     pub(super) personal: PersonalBuiltins,
     pub(super) small_wins: SmallWinsBuiltins,
@@ -465,6 +468,12 @@ pub(super) fn build_default_plugins(
         build_shell_packages_plugins(config, &runtime, clock);
     let (passwords, op_plugin, bw_plugin) = build_password_plugins(config, &runtime, clock);
     let personal = build_personal_plugins(config, &runtime, &commands, clock, random.clone());
+    let focus = Arc::new(crate::focus::FocusService::new(Arc::clone(clock)));
+    let dictation = Arc::new(crate::dictation::DictationService::new(Arc::clone(clock)));
+    let focus_plugin = Arc::new(crate::focus::FocusPlugin::new(
+        Arc::clone(&focus),
+        Arc::clone(&dictation),
+    ));
     let small_wins = build_small_wins_plugins(config, &quicklinks, &files);
     let pack16_a = build_pack16_a_plugins(config, &files, clock, &calculator, &terminal_resolver);
     let pack16_b = build_pack16_b_plugins(config, &files, &file_selection, &runtime.search);
@@ -500,6 +509,9 @@ pub(super) fn build_default_plugins(
         screenshots: Some(screenshots),
         calendar: Some(calendar),
         calendar_plugin: Some(calendar_plugin),
+        focus: Some(focus),
+        focus_plugin: Some(focus_plugin),
+        dictation: Some(dictation),
         capture,
         personal,
         small_wins,
@@ -684,5 +696,6 @@ fn collect_default_plugins(
     builtins.pack30_c.push_plugins(&mut plugins);
     builtins.pack30_d.push_plugins(&mut plugins);
     push_plugin(&mut plugins, builtins.calendar_plugin.as_ref());
+    push_plugin(&mut plugins, builtins.focus_plugin.as_ref());
     plugins
 }

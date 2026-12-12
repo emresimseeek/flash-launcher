@@ -373,6 +373,16 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("notes.daily", "Open Daily Note"),
     ("windows.save_layout", "Save Current Layout"),
     ("apps.auto_quit", "Open Auto-Quit Settings"),
+    ("focus.start", "Start Focus"),
+    ("focus.toggle", "Toggle Focus"),
+    ("focus.pause", "Pause or Resume"),
+    ("focus.complete", "Complete Focus"),
+    ("focus.edit", "Edit Focus"),
+    ("focus.categories", "Open Focus Settings"),
+    ("dictation.dictate", "Start Dictation"),
+    ("dictation.to_note", "Dictate to Note"),
+    ("dictation.history", "Show Dictation History"),
+    ("dictation.vocabulary", "Run Command"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {

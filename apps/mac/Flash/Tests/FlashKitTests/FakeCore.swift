@@ -173,6 +173,14 @@ final class FakeCore: CoreClient {
         var imageTextResult: Result<FlashAction, FlashError> = .success(.none)
         var onImageTextRecognized: (@Sendable () -> Void)?
         var captureRunCalls: [String] = []
+        /// Every Focus and dictation command JSON, in order.
+        var focusCommands: [String] = []
+        var dictationCommands: [String] = []
+        /// The reply to `focusStateJSON` and, by `op`, to `focusCommandJSON`; a missing op answers `{}`.
+        var focusState = "{\"status\":\"idle\"}"
+        var focusReplies: [String: String] = [:]
+        var focusFailures: [String: FlashError] = [:]
+        var dictationReplies: [String: String] = [:]
     }
 
     let state = Mutex(State())
@@ -1029,5 +1037,42 @@ final class FakeCore: CoreClient {
             $0.captureRunCalls.append(itemKey)
             return UInt64($0.captureRunCalls.count)
         }
+    }
+}
+
+extension FakeCore {
+    /// The `op` of one command JSON, so replies can be scripted per op.
+    static func op(of json: String) -> String {
+        guard let data = json.data(using: .utf8),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return "" }
+        return object["op"] as? String ?? ""
+    }
+
+    func focusStateJSON() throws(FlashError) -> String {
+        state.withLock { $0.focusState }
+    }
+
+    func focusCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        let op = Self.op(of: commandJSON)
+        let answer: Result<String, FlashError> = state.withLock {
+            $0.focusCommands.append(commandJSON)
+            if let failure = $0.focusFailures[op] { return .failure(failure) }
+            return .success($0.focusReplies[op] ?? "{}")
+        }
+        return try answer.get()
+    }
+
+    func dictationCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        let op = Self.op(of: commandJSON)
+        return state.withLock {
+            $0.dictationCommands.append(commandJSON)
+            return $0.dictationReplies[op] ?? "{}"
+        }
+    }
+
+    /// The commands sent with `op`, in order.
+    func focusCommands(op: String) -> [String] {
+        state.withLock { $0.focusCommands.filter { Self.op(of: $0) == op } }
     }
 }

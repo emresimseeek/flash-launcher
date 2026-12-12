@@ -54,10 +54,13 @@ public partial class App
         ApplyScreenRecorderAppearance(appearance);
         ApplyVoiceNoteAppearance(appearance);
         ApplyNotesAppearance(appearance);
+        ApplyDictationAppearance(appearance);
     }
 
     private void DisposeAllOverlays()
     {
+        DisposeFocus();
+        DisposeDictation();
         RestoreWindowPinOpacity();
         DisposeFocusDimmer();
         CloseScreenRuler();

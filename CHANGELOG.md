@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6 (2026-12-12)
+
+### Highlights
+
+- **Flash Focus (`[focus]`):** Native Block and Allow (Whitelist) focus session engine in Rust core with reusable Focus Categories (JSON import/export), configurable Snooze (`1m`, `3m`, `5m`, `10m`, or strict `No Snooze`), gentle app closing with automatic Restore Terminated Apps on session completion, live Root Search status row, Menu Bar / System Tray countdown, optional auto-pairing with Focus Dimmer, Ambient Noise, and Pomodoro, and macOS Focus Filter `AppIntent` support.
+- **Offline System-Wide Dictation (`[dictation]`):** Cursor-anywhere `Dictate` and `Dictate to Note` commands with a non-activating floating Liquid Glass / WinUI waveform pill that never steals focus, macOS on-device Apple Speech + downloadable local `whisper.cpp` GGML models (`tiny`/`base`/`small`), configurable `Toggle` / `Hold` / `Double-Tap` trigger rules, automatic system audio ducking/muting with exact restore, 50+ built-in + custom technical vocabulary canonicalizer, app-aware auto-styling (`Formal`, `Casual`, `Code`, `Raw`), and local on-device Dictation History.
+
 ## 0.1.5 (2026-12-12)
 
 ### Highlights

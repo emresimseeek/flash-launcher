@@ -31,7 +31,7 @@ extension AppDelegate {
     // MARK: menu
 
     public var menuActions: MenuActions {
-        MenuActions(
+        var actions = MenuActions(
             open: { [weak self] in self?.controller?.show() },
             settings: { [weak self] in self?.openSettings(.general) },
             openLogFolder: { [weak self] in self?.openLogFolder() },
@@ -147,6 +147,10 @@ extension AppDelegate {
             installUpdate: { [weak self] in self?.installReadyUpdate() },
             openUpdateNotes: { [weak self] in self?.openUpdateNotes() },
             openWhatsNew: { [weak self] in self?.openWhatsNew() })
+        actions.focusPauseResume = { [weak self] in self?.focus?.pauseOrResume() }
+        actions.focusSnooze = { [weak self] minutes in self?.focus?.snooze(minutes: minutes) }
+        actions.focusComplete = { [weak self] in self?.focus?.complete() }
+        return actions
     }
 
     // MARK: windows
@@ -225,6 +229,7 @@ extension AppDelegate {
             wireFiles(model.files)
             wireAppActions(model)
             wireErgonomics(model)
+            wireFocusAndDictationSettings(model)
             model.windows.installedApps = { [weak self] in
                 self?.discovery?.installedApps ?? []
             }

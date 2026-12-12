@@ -44,6 +44,7 @@ flash_contacts_set(FlashCore*, FlashContactRecord*, nuint, nuint, FlashError**) 
 flash_core_flush(FlashCore*, uint, FlashError**) -> FlashStatus
 flash_core_free(FlashCore*) -> void
 flash_core_new(FlashConfig*, FlashCore**, FlashError**) -> FlashStatus
+flash_dictation_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
 flash_disabled_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
 flash_error_free(FlashError*) -> void
 flash_export(FlashCore*, uint, FlashListHeader**, FlashError**) -> FlashStatus
@@ -52,6 +53,8 @@ flash_fallback_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
 flash_file_selection_set(FlashCore*, FlashFileSelectionRecord*, nuint, nuint, FlashError**) -> FlashStatus
 flash_files_changed(FlashCore*, FlashFileBatch*, uint*, FlashError**) -> FlashStatus
 flash_files_set_blocked(FlashCore*, FlashPathList*, FlashError**) -> FlashStatus
+flash_focus_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
+flash_focus_state_json(FlashCore*, FlashStr*, FlashError**) -> FlashStatus
 flash_form_submit(FlashCore*, byte*, nuint, uint, FlashFormValue*, nuint, FlashError**) -> FlashStatus
 flash_form_suggest(FlashCore*, byte*, nuint, uint, uint, byte*, nuint, FlashError**) -> FlashStatus
 flash_front_app_set(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus

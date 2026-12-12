@@ -11,7 +11,8 @@ public enum ClipTagFilter {
     /// case-insensitively the way the core matches them, and sorted for a stable menu.
     public static func tags(fromAppTags rules: [String: String]) -> [String] {
         var out: [String] = []
-        let candidates = rules.values.flatMap { $0.split(separator: ",") }.map(String.init) + [jsonTag]
+        let orderedValues = rules.keys.sorted().compactMap { rules[$0] }
+        let candidates = orderedValues.flatMap { $0.split(separator: ",") }.map(String.init) + [jsonTag]
         for raw in candidates {
             let tag = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tag.isEmpty, !out.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) else {

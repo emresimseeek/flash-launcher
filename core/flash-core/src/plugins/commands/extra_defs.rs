@@ -116,3 +116,57 @@ pub(super) const COPY_LATEST_SCREENSHOT: Command = grouped(
     "Copy Latest Screenshot",
     CommandGroup::Screenshots,
 );
+pub(super) const IP_ADDRESS: Command = grouped(
+    "network.ip",
+    "IP Address",
+    &["My IP", "Local IP", "IP", "Network Address"],
+    CommandAction::ShowList("ip_addresses"),
+    "Show IP Addresses",
+    CommandGroup::IpAddresses,
+);
+pub(super) const BLUETOOTH_DEVICES: Command = grouped(
+    "bluetooth.devices",
+    "Bluetooth Devices",
+    &[
+        "Bluetooth",
+        "Connect Bluetooth",
+        "Disconnect Bluetooth",
+        "Bluetooth Headphones",
+        "Headphones",
+    ],
+    CommandAction::ShowList("bluetooth"),
+    "Show Bluetooth Devices",
+    CommandGroup::Bluetooth,
+);
+pub(super) const WIFI_NETWORKS: Command = grouped(
+    "wifi.networks",
+    "Wi-Fi",
+    &["WiFi", "Wi-Fi Networks", "Wireless", "Join Network"],
+    CommandAction::ShowList("wifi"),
+    "Show Wi-Fi",
+    CommandGroup::Wifi,
+);
+pub(super) const TOGGLE_WIFI: Command = grouped(
+    "wifi.toggle",
+    "Toggle Wi-Fi",
+    &["Turn Wi-Fi Off", "Turn Wi-Fi On", "Wi-Fi Off", "Wi-Fi On"],
+    CommandAction::System("wifi_toggle"),
+    RUN_COMMAND,
+    CommandGroup::Wifi,
+);
+pub(super) const TOGGLE_DARK_MODE: Command = grouped(
+    "system.toggle_dark_mode",
+    "Toggle Dark Mode",
+    &["Dark Mode", "Light Mode", "Appearance"],
+    CommandAction::System("toggle_dark_mode"),
+    RUN_COMMAND,
+    CommandGroup::DarkMode,
+);
+pub(super) const STORE_OPEN: Command = grouped(
+    "store.open",
+    "Store",
+    &["plugins", "plugin store", "install plugins"],
+    CommandAction::ShowList("store"),
+    "Open Store",
+    CommandGroup::Store,
+);

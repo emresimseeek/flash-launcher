@@ -31,7 +31,10 @@ internal sealed unsafe class SourceAppResolver : IProcessLookup
         return result == WIN32_ERROR.ERROR_SUCCESS && length > 1 ? new string(buffer, 0, (int)length - 1) : null;
     });
 
-    public string? ExeName(uint process) => WithProcess(process, handle =>
+    public string? ExeName(uint process) => ExePath(process) is { } path ? Path.GetFileName(path) : null;
+
+    /// <summary>The full path of the process's executable, or null.</summary>
+    public string? ExePath(uint process) => WithProcess(process, handle =>
     {
         var buffer = stackalloc char[NameLimit];
         uint length = NameLimit;
@@ -39,7 +42,7 @@ internal sealed unsafe class SourceAppResolver : IProcessLookup
         {
             return null;
         }
-        return Path.GetFileName(new string(buffer, 0, (int)length));
+        return new string(buffer, 0, (int)length);
     });
 
     private static uint ProcessOf(HWND window)

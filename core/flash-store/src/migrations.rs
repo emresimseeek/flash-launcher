@@ -400,6 +400,51 @@ CREATE INDEX flash_tasks_active ON flash_tasks (completed, due_date, priority DE
         owner: "clipboard",
         sql: "ALTER TABLE clip ADD COLUMN tags TEXT NOT NULL DEFAULT '';",
     },
+    // Flash Focus categories/session state and offline Dictation history.
+    Step {
+        owner: "focus_dictation",
+        sql: "CREATE TABLE focus_categories (
+    id            TEXT    PRIMARY KEY,
+    name          TEXT    NOT NULL,
+    mode          INTEGER NOT NULL,
+    apps_json     TEXT    NOT NULL,
+    urls_json     TEXT    NOT NULL,
+    pair_dimmer   INTEGER NOT NULL DEFAULT 0,
+    pair_ambient  INTEGER NOT NULL DEFAULT 0,
+    pair_pomodoro INTEGER NOT NULL DEFAULT 0,
+    updated_at    INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE focus_session (
+    singleton         INTEGER PRIMARY KEY CHECK (singleton = 1),
+    state             INTEGER NOT NULL,
+    category_id       TEXT    NOT NULL,
+    category_name     TEXT    NOT NULL,
+    mode              INTEGER NOT NULL,
+    started_at        INTEGER NOT NULL,
+    ends_at           INTEGER NOT NULL,
+    paused_at         INTEGER NOT NULL,
+    snooze_until      INTEGER NOT NULL,
+    snooze_policy     INTEGER NOT NULL,
+    apps_json         TEXT    NOT NULL,
+    urls_json         TEXT    NOT NULL,
+    restore_apps_json TEXT    NOT NULL,
+    pair_dimmer       INTEGER NOT NULL DEFAULT 0,
+    pair_ambient      INTEGER NOT NULL DEFAULT 0,
+    pair_pomodoro     INTEGER NOT NULL DEFAULT 0
+) STRICT;
+
+CREATE TABLE dictation_history (
+    id          TEXT    PRIMARY KEY,
+    text        TEXT    NOT NULL,
+    app_id      TEXT    NOT NULL,
+    style       TEXT    NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_dictation_history_created ON dictation_history(created_at DESC);",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -457,6 +502,7 @@ mod tests {
         (24, 0xecf0_288b_e8bf_54c9),
         (25, 0x4311_e30c_61e0_813c),
         (26, 0x8a10_441b_175c_d2f2),
+        (27, 0x2bda_6b04_c8fd_262a),
     ];
 
     #[test]
@@ -527,6 +573,6 @@ mod tests {
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 26);
+        assert_eq!(super::known(), 27);
     }
 }

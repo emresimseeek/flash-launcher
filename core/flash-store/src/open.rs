@@ -588,7 +588,7 @@ mod tests {
 
     /// Every table of a migrated database as `sqlite_schema` lists them, the FTS5 shadow tables
     /// included.
-    const ALL_TABLES: [&str; 42] = [
+    const ALL_TABLES: [&str; 45] = [
         "calc_history",
         "calendar_account",
         "calendar_attendee",
@@ -600,6 +600,7 @@ mod tests {
         "clip_fts_data",
         "clip_fts_docsize",
         "clip_fts_idx",
+        "dictation_history",
         "flash_notes",
         "flash_notes_fts",
         "flash_notes_fts_config",
@@ -607,6 +608,8 @@ mod tests {
         "flash_notes_fts_docsize",
         "flash_notes_fts_idx",
         "flash_tasks",
+        "focus_categories",
+        "focus_session",
         "frecency",
         "plugin_command_meta",
         "query_picks",
@@ -664,7 +667,7 @@ mod tests {
         // A second start runs no step again.
         let again = open(&dir, DAY).unwrap();
         assert!(again.moved_aside.is_none());
-        assert_eq!(pragma::<u32>(&again.writer.conn, "user_version"), 26);
+        assert_eq!(pragma::<u32>(&again.writer.conn, "user_version"), 27);
     }
 
     fn write_garbage(dir: &Path) {
@@ -813,7 +816,7 @@ mod tests {
         }
         let before = std::fs::read(dir.join(DB_FILE)).unwrap();
         match open(&dir, DAY) {
-            Err(StoreError::TooNew { found, known }) => assert_eq!((found, known), (999, 26)),
+            Err(StoreError::TooNew { found, known }) => assert_eq!((found, known), (999, 27)),
             other => panic!("expected TooNew, got {other:?}"),
         }
         assert_eq!(std::fs::read(dir.join(DB_FILE)).unwrap(), before);
@@ -835,7 +838,7 @@ mod tests {
         }
         let started = start(&dir, DAY, 20_001.0, 300.0).unwrap();
         assert!(started.moved_aside.is_none());
-        assert_eq!(pragma::<u32>(&started.writer.conn, "user_version"), 26);
+        assert_eq!(pragma::<u32>(&started.writer.conn, "user_version"), 27);
         assert_eq!(started.rows.frecency, vec![("apps:a".into(), 20_000.0)]);
         assert_eq!(started.rows.picks.len(), 1);
         assert_eq!(started.quicklinks.len(), 0);

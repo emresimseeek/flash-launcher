@@ -32,6 +32,20 @@ internal sealed partial class FloatingTimerController : IFloatingTimerDriver, ID
     /// <summary>Current concise status line.</summary>
     public string Summary => _model.FormatStatus();
 
+    /// <summary>Whether the timer counts now.</summary>
+    public bool IsRunning => _model.State == FloatingTimerState.Running;
+
+    /// <summary>Stops the timer and hides the pill (a Focus session that started it ended).</summary>
+    public void Stop()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _model.Reset(this);
+        HideHud();
+    }
+
     /// <summary>Toggles pill visibility, starting the default timer if idle and hidden.</summary>
     public void ToggleHud()
     {

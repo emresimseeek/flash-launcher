@@ -77,4 +77,8 @@ pub(crate) enum Notice {
     PluginHostCall(crate::abi::PluginHostCallRequest),
     /// A plugin emitted a live toast or floating HUD notification (`api >= 1.12`).
     PluginToast(crate::core::PluginToastPayload),
+    /// Flash Focus session or categories changed.
+    FocusChanged,
+    /// Offline Dictation history changed.
+    DictationChanged,
 }

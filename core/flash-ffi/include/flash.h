@@ -2645,6 +2645,14 @@ enum FlashEventKind
    * live toast (`is_hud == 0`) or a floating HUD (`is_hud != 0`).
    */
   FLASH_EVENT_KIND_PLUGIN_TOAST = 25,
+  /**
+   * The payload is NULL: Flash Focus session or category state changed.
+   */
+  FLASH_EVENT_KIND_FOCUS_CHANGED = 26,
+  /**
+   * The payload is NULL: offline Dictation history changed.
+   */
+  FLASH_EVENT_KIND_DICTATION_CHANGED = 27,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum FlashEventKind FlashEventKind;
@@ -7190,6 +7198,12 @@ typedef struct FlashClipItem {
  * `FLASH_EVENT_KIND_PLUGIN_TOAST`: a `const FlashPluginToastEvent *`, borrowed for the callback
  * only and never freed: an external plugin emitted a live launcher toast (`is_hud == 0`) or a
  * floating HUD (`is_hud != 0`).
+ *
+ * `FLASH_EVENT_KIND_FOCUS_CHANGED`: NULL. The active Flash Focus session or category list
+ * changed; re-read `flash_focus_state_json`.
+ *
+ * `FLASH_EVENT_KIND_DICTATION_CHANGED`: NULL. Offline dictation history or custom vocabulary
+ * changed; re-read via `flash_dictation_command_json`.
  *
  * Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
  * must be ignored and their payload neither read nor freed.
@@ -11742,6 +11756,19 @@ FlashStatus flash_color_picked(const struct FlashCore *core,
                                struct FlashError **out_err);
 
 /**
+ * Executes one JSON-encoded Dictation command (`cmd_json`) and writes the JSON response to
+ * `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_dictation_command_json(const struct FlashCore *core,
+                                         struct FlashStr cmd_json,
+                                         struct FlashStr *out_json,
+                                         struct FlashError **out_err);
+
+/**
  * Frees an error object returned through any `out_err`. NULL is a no-op. Each error object must
  * be freed exactly once. Thread-safe: any thread may free an error object, including one created
  * on another thread.
@@ -11906,6 +11933,31 @@ FlashStatus flash_projects_supply(const struct FlashCore *core,
  */
 FlashStatus flash_index_set_priority(const struct FlashCore *core,
                                      uint32_t priority,
+                                     struct FlashError **out_err);
+
+/**
+ * Writes the current Flash Focus session state as a UTF-8 JSON string to `*out_json`
+ * (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+ * writing their target types.
+ */
+FlashStatus flash_focus_state_json(const struct FlashCore *core,
+                                   struct FlashStr *out_json,
+                                   struct FlashError **out_err);
+
+/**
+ * Executes one JSON-encoded Flash Focus command (`cmd_json`) and writes the JSON response to
+ * `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_focus_command_json(const struct FlashCore *core,
+                                     struct FlashStr cmd_json,
+                                     struct FlashStr *out_json,
                                      struct FlashError **out_err);
 
 /**

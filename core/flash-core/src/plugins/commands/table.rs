@@ -1,9 +1,14 @@
 //! Static macOS and Windows built-in command tables.
 
 use super::extra_defs::{
-    COPY_LATEST_SCREENSHOT, NOW_PLAYING, PASTE_LATEST_SCREENSHOT, PLUGINS_CREATE,
-    PUBLIC_IP_ADDRESS, SEARCH_BOOKMARKS, SEARCH_BROWSER_HISTORY, SEARCH_BROWSER_TABS,
-    SEARCH_SCREENSHOTS, STORE_CHECK, STORE_PUBLISH, WEB_HISTORY,
+    BLUETOOTH_DEVICES, COPY_LATEST_SCREENSHOT, IP_ADDRESS, NOW_PLAYING, PASTE_LATEST_SCREENSHOT,
+    PLUGINS_CREATE, PUBLIC_IP_ADDRESS, SEARCH_BOOKMARKS, SEARCH_BROWSER_HISTORY,
+    SEARCH_BROWSER_TABS, SEARCH_SCREENSHOTS, STORE_CHECK, STORE_OPEN, STORE_PUBLISH,
+    TOGGLE_DARK_MODE, TOGGLE_WIFI, WEB_HISTORY, WIFI_NETWORKS,
+};
+use super::m3_defs::{
+    DICTATION_DICTATE, DICTATION_HISTORY, DICTATION_TO_NOTE, DICTATION_VOCABULARY,
+    FOCUS_CATEGORIES, FOCUS_COMPLETE, FOCUS_EDIT, FOCUS_PAUSE, FOCUS_START, FOCUS_TOGGLE,
 };
 use super::pack16_a_defs::{
     BROWSE_FOLDERS, DEV_TESTER, GIT_REPOS, LARGE_FILES, REGEX_TESTER, SSH_HOSTS,
@@ -433,64 +438,10 @@ const SYSTEM_MONITOR: Command = grouped(
     "Show System Monitor",
     CommandGroup::Monitor,
 );
-const IP_ADDRESS: Command = grouped(
-    "network.ip",
-    "IP Address",
-    &["My IP", "Local IP", "IP", "Network Address"],
-    CommandAction::ShowList("ip_addresses"),
-    "Show IP Addresses",
-    CommandGroup::IpAddresses,
-);
-const BLUETOOTH_DEVICES: Command = grouped(
-    "bluetooth.devices",
-    "Bluetooth Devices",
-    &[
-        "Bluetooth",
-        "Connect Bluetooth",
-        "Disconnect Bluetooth",
-        "Bluetooth Headphones",
-        "Headphones",
-    ],
-    CommandAction::ShowList("bluetooth"),
-    "Show Bluetooth Devices",
-    CommandGroup::Bluetooth,
-);
-const WIFI_NETWORKS: Command = grouped(
-    "wifi.networks",
-    "Wi-Fi",
-    &["WiFi", "Wi-Fi Networks", "Wireless", "Join Network"],
-    CommandAction::ShowList("wifi"),
-    "Show Wi-Fi",
-    CommandGroup::Wifi,
-);
-const TOGGLE_WIFI: Command = grouped(
-    "wifi.toggle",
-    "Toggle Wi-Fi",
-    &["Turn Wi-Fi Off", "Turn Wi-Fi On", "Wi-Fi Off", "Wi-Fi On"],
-    CommandAction::System("wifi_toggle"),
-    RUN_COMMAND,
-    CommandGroup::Wifi,
-);
-const TOGGLE_DARK_MODE: Command = grouped(
-    "system.toggle_dark_mode",
-    "Toggle Dark Mode",
-    &["Dark Mode", "Light Mode", "Appearance"],
-    CommandAction::System("toggle_dark_mode"),
-    RUN_COMMAND,
-    CommandGroup::DarkMode,
-);
-const STORE_OPEN: Command = grouped(
-    "store.open",
-    "Store",
-    &["plugins", "plugin store", "install plugins"],
-    CommandAction::ShowList("store"),
-    "Open Store",
-    CommandGroup::Store,
-);
 // Rows are only ever appended: a slot number is where frecency and aliases find an item inside
 // one view, and the stable ids are item keys users have written into config.toml.
-pub(crate) const MAC_COUNT: usize = 158;
-pub(crate) const WINDOWS_COUNT: usize = 152;
+pub(crate) const MAC_COUNT: usize = 168;
+pub(crate) const WINDOWS_COUNT: usize = 162;
 #[cfg(not(target_os = "windows"))]
 pub(crate) const COUNT: usize = MAC_COUNT;
 #[cfg(target_os = "windows")]
@@ -739,6 +690,16 @@ pub(crate) static MAC_COMMANDS: [Command; MAC_COUNT] = [
     CREATE_DAILY_NOTE,
     SAVE_WINDOW_LAYOUT,
     MANAGE_AUTO_QUITS,
+    FOCUS_START,
+    FOCUS_TOGGLE,
+    FOCUS_PAUSE,
+    FOCUS_COMPLETE,
+    FOCUS_EDIT,
+    FOCUS_CATEGORIES,
+    DICTATION_DICTATE,
+    DICTATION_TO_NOTE,
+    DICTATION_HISTORY,
+    DICTATION_VOCABULARY,
 ];
 
 #[cfg_attr(
@@ -976,6 +937,16 @@ pub(crate) static WINDOWS_COMMANDS: [Command; WINDOWS_COUNT] = [
     CREATE_DAILY_NOTE,
     SAVE_WINDOW_LAYOUT,
     MANAGE_AUTO_QUITS,
+    FOCUS_START,
+    FOCUS_TOGGLE,
+    FOCUS_PAUSE,
+    FOCUS_COMPLETE,
+    FOCUS_EDIT,
+    FOCUS_CATEGORIES,
+    DICTATION_DICTATE,
+    DICTATION_TO_NOTE,
+    DICTATION_HISTORY,
+    DICTATION_VOCABULARY,
 ];
 
 #[cfg(not(target_os = "windows"))]

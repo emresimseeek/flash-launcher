@@ -72,6 +72,15 @@ internal sealed unsafe partial class TrayIcon(HWND owner) : ITrayShell, IDisposa
         return Call(NOTIFY_ICON_MESSAGE.NIM_MODIFY, ref data);
     }
 
+    /// <summary>NIM_MODIFY with a new standard tooltip (cut to the 127 characters szTip holds); returns 0, or 1
+    /// when the shell refused it.</summary>
+    public int SetTip(string tip)
+    {
+        var data = Data(NOTIFY_ICON_DATA_FLAGS.NIF_TIP | NOTIFY_ICON_DATA_FLAGS.NIF_SHOWTIP);
+        data.szTip = tip.Length > 127 ? tip[..127] : tip;
+        return Call(NOTIFY_ICON_MESSAGE.NIM_MODIFY, ref data);
+    }
+
     /// <inheritdoc />
     public int Delete()
     {
