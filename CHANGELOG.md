@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.4 (2026-12-12)
+
+### Highlights
+
+- **Native Hyper Key (`[hyperkey]`):** Hold Caps Lock as a dedicated Hyper modifier (`⌃⌥⇧⌘` on macOS, `Ctrl+Alt+Shift+Win` on Windows, shown as `✦` in keycaps) with configurable quick-tap behavior (`Escape`, `Caps Lock`, or `Nothing`), optional Shift toggle, live diagnostics card, and automatic cleanup on quit.
+- **Auto-Quit for Idle Background Apps (`[auto_quit]`):** Opt-in background idle monitor using sleep-safe monotonic clocks, system/foreground/exclusion guards, per-app idle timeouts, gentle close requests (`terminate` / `WM_CLOSE`), and the `Manage Auto-Quits` command.
+- **Window Management Upgrades:** Added outer `Screen Edge Gap` (0–64 pt), macOS `Respect Stage Manager` strip protection, and the `Save Current Window Layout` command across macOS and Windows.
+- **Flash Notes & Tasks Polish:** Added `Create Daily Note` (`YYYY-MM-DD`), `Hide While Screen Sharing` (`sharingType = .none` / `SetWindowDisplayAffinity`), `Move Checked Tasks Down`, and pinned notes surfaced directly in Root Search (`notes.show_pinned_in_root`).
+- **Quicklinks, Scientific Calculator & Ergonomics:** Added opt-in privacy-first Quicklink favicons (off by default, public DNS only, SHA-256 disk names), non-clipboard selected-text argument prefill, scientific calculator functions/constants/factorial (`sqrt`, trig, `log`, `pi`, `tau`, `e`, `n!`), configurable Escape behavior (`Back` or `Close`), and per-app paste modes including direct Unicode typing.
+- **Desktop & Plugin Quality-of-Life:** Modified local plugins now show an actionable `Review Changes` row in Root Search and plugin scopes; macOS Settings, Calendar, and Notes appear in the Dock and `⌘Tab` while open; Accessibility grants refresh live without restarting Flash; manual update checks report status cleanly without redundant buttons.
+
 ## 0.1.3 (2026-12-11)
 
 ### Highlights
