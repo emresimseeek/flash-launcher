@@ -111,6 +111,10 @@ public final class WindowSettingsModel {
     @ObservationIgnored public var previewPlace: (@Sendable (WindowRequest) throws(FlashError) -> WindowPlacement)?
 
     public var gap: Int = 0
+    /// `windows.screen_gap`: margin at the screen edges (0 uses `gap`).
+    public var screenGap: Int = 0
+    /// `windows.respect_stage_manager`.
+    public var respectStageManager = true
     public var repeatMode: String = "none"
     public var commands: [WindowCommandRow] = []
     public var layouts: [WindowLayoutRow] = []
@@ -142,6 +146,8 @@ public final class WindowSettingsModel {
 
     public func reload() {
         gap = core.intSetting("windows.gap") ?? 0
+        screenGap = core.intSetting("windows.screen_gap") ?? 0
+        respectStageManager = core.boolSetting("windows.respect_stage_manager") ?? true
         repeatMode = core.stringSetting("windows.repeat") ?? "none"
         let hotkeys = Dictionary(uniqueKeysWithValues: ((try? core.hotkeys()) ?? []).map { ($0.itemKey, $0.combo) })
         let problems = hotkeyProblems()
@@ -179,6 +185,27 @@ public final class WindowSettingsModel {
         do {
             try core.setSetting("windows.gap", String(clamped))
             gap = clamped
+            errorText = nil
+        } catch {
+            errorText = error.message
+        }
+    }
+
+    public func setScreenGap(_ value: Int) {
+        let clamped = max(0, min(64, value))
+        do {
+            try core.setSetting("windows.screen_gap", String(clamped))
+            screenGap = clamped
+            errorText = nil
+        } catch {
+            errorText = error.message
+        }
+    }
+
+    public func setRespectStageManager(_ on: Bool) {
+        do {
+            try core.setSetting("windows.respect_stage_manager", TomlList.encodeBool(on))
+            respectStageManager = on
             errorText = nil
         } catch {
             errorText = error.message

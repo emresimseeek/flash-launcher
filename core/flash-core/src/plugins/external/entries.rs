@@ -28,6 +28,8 @@ pub const ENTRIES_NAME: &str = "plugins";
 const OPEN: RowAction = RowAction::activate(Pick::Primary, ENTER, "Open", "Open");
 const SET_UP: RowAction =
     RowAction::activate(Pick::Primary, ENTER, "Set Up Plugin", "Set Up Plugin");
+const REVIEW_CHANGES: RowAction =
+    RowAction::activate(Pick::Primary, ENTER, "Review Changes", "Review Changes");
 const CONFIGURE_PLUGIN: RowAction = RowAction {
     kind: RowActionKind::ConfigurePlugin,
     pick: Pick::Primary,
@@ -47,6 +49,12 @@ const ENTRY_TABLE: [ActionSpec; 4] = [
 ];
 const SETUP_ENTRY_TABLE: [ActionSpec; 4] = [
     ActionSpec::Fixed(SET_UP),
+    ActionSpec::Fixed(CONFIGURE_PLUGIN),
+    ActionSpec::Fixed(ADD_ALIAS),
+    ActionSpec::Fixed(SET_HOTKEY),
+];
+const CHANGED_ENTRY_TABLE: [ActionSpec; 4] = [
+    ActionSpec::Fixed(REVIEW_CHANGES),
     ActionSpec::Fixed(CONFIGURE_PLUGIN),
     ActionSpec::Fixed(ADD_ALIAS),
     ActionSpec::Fixed(SET_HOTKEY),
@@ -546,7 +554,7 @@ impl Plugin for ExternalEntries {
             .command_by_id(stable_id)
             .or_else(|| view.first_command_for_plugin(stable_id))
         {
-            if cmd.state == PluginState::NeedsSetup {
+            if matches!(cmd.state, PluginState::NeedsSetup | PluginState::Changed) {
                 return Ok(Action::OpenPluginSettings(cmd.plugin_id.clone()));
             }
             return match cmd.mode {
@@ -576,7 +584,7 @@ impl Plugin for ExternalEntries {
         let entry = view
             .by_id(stable_id)
             .ok_or(Error::NotFound { what: "plugin" })?;
-        if entry.state == PluginState::NeedsSetup {
+        if matches!(entry.state, PluginState::NeedsSetup | PluginState::Changed) {
             return Ok(Action::OpenPluginSettings(entry.id.clone()));
         }
         Ok(Action::OpenPlugin(format!("{}\n{arg}", entry.id)))
@@ -613,6 +621,8 @@ impl Plugin for ExternalEntries {
         {
             if cmd.state == PluginState::NeedsSetup {
                 out.extend(&SETUP_ENTRY_TABLE);
+            } else if cmd.state == PluginState::Changed {
+                out.extend(&CHANGED_ENTRY_TABLE);
             } else if cmd.mode == CommandMode::NoView {
                 out.extend(&NO_VIEW_ENTRY_TABLE);
             } else {
@@ -638,6 +648,8 @@ impl Plugin for ExternalEntries {
         let entry = view.by_id(stable_id);
         if entry.is_some_and(|e| e.state == PluginState::NeedsSetup) {
             out.extend(&SETUP_ENTRY_TABLE);
+        } else if entry.is_some_and(|e| e.state == PluginState::Changed) {
+            out.extend(&CHANGED_ENTRY_TABLE);
         } else {
             out.extend(&ENTRY_TABLE);
         }

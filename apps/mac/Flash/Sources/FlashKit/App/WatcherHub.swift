@@ -139,6 +139,10 @@ public final class WatcherHub {
     /// Called only on the edge when power/display/session transitions from active to paused
     /// (sleep, display sleep, user switch); never on Low Power Mode or thermal changes.
     public var onPowerPaused: (@MainActor () -> Void)?
+    /// Other features that follow the front app (Hyper key pause, Auto-Quit clocks).
+    public var activationObservers: [@MainActor (String?) -> Void] = []
+    /// Other features that follow the Accessibility grant (the Hyper key tap).
+    public var accessObservers: [@MainActor () -> Void] = []
     private var lastPowerPaused = false
 
     /// Prompt handler for keyword-triggered `{argument}` snippets.
@@ -503,6 +507,7 @@ public final class WatcherHub {
     /// A grant may have changed: the snippet watcher reads both checks again.
     public func accessMayHaveChanged() {
         snippets?.retry()
+        for observer in accessObservers { observer() }
     }
 
     public func clipboardScopeOpened() {
@@ -523,6 +528,7 @@ public final class WatcherHub {
     /// reads are checked again.
     public func activated(_ bundleID: String?) {
         lane.bumpOther(abort: true)
+        for observer in activationObservers { observer(bundleID) }
         history.activated(bundleID)
         snippets?.isSystemSettingsFrontmost = bundleID == SnippetWatcher.systemSettingsID
         secure?.check()

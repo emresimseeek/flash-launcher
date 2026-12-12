@@ -281,13 +281,14 @@ extension LauncherController {
     }
 
     /// The status line a plugin scope shows in place of rows when its plugin is not ready; nil when
-    /// ready or needing setup (so the core's interactive "Set Up …" row renders in the list and
-    /// accepts Enter). Uses the core's detail text when present, falling back to a state phrase.
+    /// ready, needing setup, or changed (so the core's interactive "Set Up …" or "Review Changes
+    /// for …" row renders in the list and accepts Enter). Uses the core's detail text when present,
+    /// falling back to a state phrase.
     public static func pluginStatusText(for plugin: InstalledPlugin?) -> String? {
         guard let plugin else {
             return "This plugin is no longer installed"
         }
-        if plugin.state == .ready || plugin.state == .needsSetup {
+        if plugin.state == .ready || plugin.state == .needsSetup || plugin.state == .changed {
             return nil
         }
         if !plugin.detail.isEmpty {

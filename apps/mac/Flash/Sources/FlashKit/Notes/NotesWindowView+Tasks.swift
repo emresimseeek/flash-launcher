@@ -124,6 +124,23 @@ extension NotesWindowView {
                 .accessibilityIdentifier("flash.tasks.filter.\(filter.rawValue)")
             }
             Spacer(minLength: 0)
+            Button {
+                model.setMoveCheckedTasksDown(!model.moveCheckedTasksDown)
+            } label: {
+                Image(
+                    systemName: model.moveCheckedTasksDown
+                        ? "arrow.down.to.line.circle.fill" : "arrow.down.to.line.circle"
+                )
+                .font(FlashTextStyle.onboardingCaption)
+                .foregroundStyle(model.moveCheckedTasksDown ? FlashStyle.accentText : FlashStyle.textSecondary)
+                .frame(width: NotesMetrics.pillHeight, height: NotesMetrics.pillHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .help(model.moveCheckedTasksDown ? "Completed tasks stay in All, at the bottom" : "Move Checked Tasks Down")
+            .accessibilityLabel("Move Checked Tasks Down")
+            .accessibilityValue(model.moveCheckedTasksDown ? "On" : "Off")
+            .accessibilityIdentifier("flash.tasks.move-checked-down")
         }
         .padding(.horizontal, NotesMetrics.spaceMedium)
         .padding(.vertical, NotesMetrics.spaceSmall)

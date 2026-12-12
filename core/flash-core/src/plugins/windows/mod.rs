@@ -93,6 +93,22 @@ pub const WINDOWS_SCHEMA: Schema = Schema {
             check: Some(check_repeat),
             sync: SyncRule::PLAIN,
         },
+        SettingDescriptor {
+            key: "screen_gap",
+            kind: SettingKind::Integer,
+            default: "0",
+            doc: "Outer margin in points around screen edges (0 falls back to gap).",
+            check: Some(check_gap),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "respect_stage_manager",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Keep placed windows clear of the macOS Stage Manager strip when visible.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
     ],
     check: None,
 };
@@ -111,10 +127,23 @@ fn check_repeat(value: &Value) -> Result<(), &'static str> {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 struct WindowSettings {
     gap: u32,
+    screen_gap: u32,
+    respect_stage_manager: bool,
     repeat: RepeatMode,
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            gap: 0,
+            screen_gap: 0,
+            respect_stage_manager: true,
+            repeat: RepeatMode::None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -344,8 +373,20 @@ impl WindowsPlugin {
             Some(Value::String(s)) => RepeatMode::parse(s).unwrap_or(RepeatMode::None),
             _ => RepeatMode::None,
         };
+        let screen_gap = match values.get("screen_gap") {
+            Some(Value::Integer(n)) if (0..=MAX_GAP_POINTS).contains(n) => {
+                u32::try_from(*n).unwrap_or(0)
+            }
+            _ => 0,
+        };
+        let respect_stage_manager = match values.get("respect_stage_manager") {
+            Some(Value::Boolean(b)) => *b,
+            _ => true,
+        };
         let mut guard = lock(&self.settings);
         guard.gap = gap;
+        guard.screen_gap = screen_gap;
+        guard.respect_stage_manager = respect_stage_manager;
         guard.repeat = repeat;
     }
 
@@ -359,10 +400,26 @@ impl WindowsPlugin {
         match req.target {
             PlaceTarget::Command(id) => {
                 if let Some(builtin) = builtin_by_id(id) {
+                    let mut adjusted = [WindowScreen {
+                        frame: WindowRect {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 1.0,
+                            height: 1.0,
+                        },
+                        visible: WindowRect {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 1.0,
+                            height: 1.0,
+                        },
+                        scale: 1.0,
+                    }; MAX_SCREENS];
+                    let screens_ref = apply_screen_gap(req.screens, settings, &mut adjusted);
                     let mut mem = lock(&self.memory);
                     return Ok(mem.place_builtin(
                         builtin.kind,
-                        req.screens,
+                        screens_ref,
                         req.window,
                         req.window_token,
                         settings.gap,
@@ -810,4 +867,33 @@ impl Plugin for WindowsPlugin {
             out,
         );
     }
+}
+
+fn apply_screen_gap<'a>(
+    screens: &'a [WindowScreen],
+    settings: WindowSettings,
+    adjusted: &'a mut [WindowScreen; MAX_SCREENS],
+) -> &'a [WindowScreen] {
+    if settings.screen_gap == 0 || settings.screen_gap == settings.gap {
+        return screens;
+    }
+    let delta_pts = f64::from(settings.screen_gap) - f64::from(settings.gap);
+    for (dst, src) in adjusted.iter_mut().zip(screens.iter()) {
+        let d = delta_pts * src.scale;
+        let max_x = ((src.visible.width - 1.0) / 2.0).max(0.0);
+        let max_y = ((src.visible.height - 1.0) / 2.0).max(0.0);
+        let dx = d.clamp(-max_x, max_x);
+        let dy = d.clamp(-max_y, max_y);
+        *dst = WindowScreen {
+            frame: src.frame,
+            visible: WindowRect {
+                x: src.visible.x + dx,
+                y: src.visible.y + dy,
+                width: (src.visible.width - 2.0 * dx).max(1.0),
+                height: (src.visible.height - 2.0 * dy).max(1.0),
+            },
+            scale: src.scale,
+        };
+    }
+    &adjusted[..screens.len()]
 }

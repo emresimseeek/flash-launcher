@@ -17,9 +17,10 @@ use crate::error::{Error, ErrorKind};
 use crate::image_text::TEXT_IN_IMAGES_SCHEMA;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::settings::{
-    CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA, HOME_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA,
-    ROOT_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning,
-    default_file, parse,
+    AUTO_QUIT_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA,
+    LAUNCHER_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA,
+    SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file,
+    parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -149,6 +150,11 @@ const SCHEMAS: &[&Schema] = &[
     &CLOUD_SCHEMA,
     &SYNC_SCHEMA,
     &TEXT_IN_IMAGES_SCHEMA,
+    &HYPERKEY_SCHEMA,
+    &AUTO_QUIT_SCHEMA,
+    &NOTES_SCHEMA,
+    &QUICKLINKS_SCHEMA,
+    &PASTE_SCHEMA,
 ];
 
 struct Fixture {
@@ -354,6 +360,7 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "launcher.show_on",
             "launcher.pop_to_root_seconds",
             "launcher.input_source_macos",
+            "launcher.escape_behavior",
             "network.proxy",
             "cloud.origin",
             "sync.enabled",
@@ -362,6 +369,19 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "sync.quicklinks",
             "sync.plugins",
             "text_in_images.enabled",
+            "hyperkey.enabled",
+            "hyperkey.tap_action",
+            "hyperkey.include_shift",
+            "auto_quit.enabled",
+            "auto_quit.idle_minutes",
+            "auto_quit.excluded_apps",
+            "auto_quit.app_timeouts",
+            "notes.hide_when_sharing",
+            "notes.move_checked_tasks_down",
+            "notes.show_pinned_in_root",
+            "quicklinks.favicon_provider",
+            "quicklinks.pass_selected_text",
+            "paste.app_shortcuts",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -382,7 +402,7 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
     );
     let (last_key, _) = f.core.setting_descriptor(21).unwrap();
     assert_eq!(last_key, "root.disabled");
-    assert!(f.core.setting_descriptor(34).is_none());
+    assert!(f.core.setting_descriptor(keys.len()).is_none());
 }
 
 #[test]
@@ -684,6 +704,10 @@ fn learning_must_be_a_boolean() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "explicit pinned list of every describe-order key"
+)]
 fn describe_order_keeps_existing_indexes() {
     let dir = crate::test_support::start::temp_dir_in("flash-core-settings", "describe-order");
     let (sink, _rx) = crate::test_support::events::channel_sink();
@@ -733,6 +757,8 @@ fn describe_order_keeps_existing_indexes() {
             "text.copy_fallback",
             "windows.gap",
             "windows.repeat",
+            "windows.screen_gap",
+            "windows.respect_stage_manager",
             "root.sources_off",
             "root.sensitivity",
             "root.disabled",
@@ -742,6 +768,7 @@ fn describe_order_keeps_existing_indexes() {
             "launcher.show_on",
             "launcher.pop_to_root_seconds",
             "launcher.input_source_macos",
+            "launcher.escape_behavior",
             "projects.enabled",
             "obsidian.enabled",
             "shell.history",
@@ -771,6 +798,19 @@ fn describe_order_keeps_existing_indexes() {
             "reminders.enabled",
             "app_notes.enabled",
             "emoji.skin_tone",
+            "hyperkey.enabled",
+            "hyperkey.tap_action",
+            "hyperkey.include_shift",
+            "auto_quit.enabled",
+            "auto_quit.idle_minutes",
+            "auto_quit.excluded_apps",
+            "auto_quit.app_timeouts",
+            "notes.hide_when_sharing",
+            "notes.move_checked_tasks_down",
+            "notes.show_pinned_in_root",
+            "quicklinks.favicon_provider",
+            "quicklinks.pass_selected_text",
+            "paste.app_shortcuts",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

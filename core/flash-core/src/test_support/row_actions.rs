@@ -370,6 +370,9 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("tool.mic_mute", "Toggle"),
     ("tool.color_loupe", "Open Tool"),
     ("capture.copy", "Capture Area to Clipboard"),
+    ("notes.daily", "Open Daily Note"),
+    ("windows.save_layout", "Save Current Layout"),
+    ("apps.auto_quit", "Open Auto-Quit Settings"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
@@ -389,11 +392,14 @@ pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
                 )
         })
         .collect();
-    // Windows appended Capture Area after its newest row, where the Mac table had it long before.
-    if !is_mac && let Some(at) = verbs.iter().position(|(id, _)| *id == "capture.area") {
+    // Windows appended Capture Area right before Capture Copy, where the Mac table had it earlier.
+    if !is_mac
+        && let Some(at) = verbs.iter().position(|(id, _)| *id == "capture.area")
+        && let Some(copy_at) = verbs.iter().position(|(id, _)| *id == "capture.copy")
+    {
         let area = verbs.remove(at);
-        let copy_at = verbs.len() - 1;
-        verbs.insert(copy_at, area);
+        let insert_at = if at < copy_at { copy_at - 1 } else { copy_at };
+        verbs.insert(insert_at, area);
     }
     verbs
 }

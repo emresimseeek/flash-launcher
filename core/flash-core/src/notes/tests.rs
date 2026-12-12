@@ -720,3 +720,63 @@ fn sync_cycle_holds_malformed_remote_notes_and_tasks_without_poisoning_state() {
     assert_eq!(db_tasks.len(), 1);
     assert_eq!(db_tasks[0].due_date, valid_task.due_date);
 }
+
+#[test]
+fn pinned_notes_surface_in_root_search_only_when_enabled_and_keep_cold_start_lazy() {
+    let clock = Arc::new(CoreClock::fixed(T0));
+    let (core, rx) = notes_core("notes-pinned-root", &clock);
+    // Empty root search must NOT eagerly load the SQLite notes mirror.
+    let q0 = core.search(&req("", Scope::Root)).unwrap();
+    let _ = next_results(&rx, q0);
+    assert!(
+        !core.personal.notes.as_ref().unwrap().is_loaded(),
+        "empty root search must keep notes lazy"
+    );
+
+    let pinned = core
+        .notes_save(NoteSaveInput {
+            id: "",
+            title: "Release Checklist",
+            body: "Tag and verify signed build",
+            pinned: true,
+        })
+        .unwrap();
+    let _unpinned = core
+        .notes_save(NoteSaveInput {
+            id: "",
+            title: "Release Scratchpad",
+            body: "Temporary draft",
+            pinned: false,
+        })
+        .unwrap();
+
+    let q1 = core.search(&req("Release", Scope::Root)).unwrap();
+    let (b1, rows1) = next_results(&rx, q1);
+    let note_rows: Vec<(u32, _)> = rows1
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.plugin == PluginId::FLASH_NOTES)
+        .map(|(i, r)| (u32::try_from(i).unwrap(), r))
+        .collect();
+    assert_eq!(
+        note_rows.len(),
+        1,
+        "only pinned note appears in root search"
+    );
+    assert_eq!(note_rows[0].1.title, "Release Checklist");
+    assert_eq!(note_rows[0].1.accessory, "Pinned");
+    let open = core
+        .activate(q1, b1, note_rows[0].0, Pick::Primary)
+        .unwrap();
+    assert_eq!(open.kind(), ActionKind::OpenFlashNotesWindow);
+    assert_eq!(open.into_arg(), pinned.id);
+
+    core.setting_set("notes.show_pinned_in_root", "false")
+        .unwrap();
+    let q2 = core.search(&req("Release", Scope::Root)).unwrap();
+    let (_, rows2) = next_results(&rx, q2);
+    assert!(
+        !rows2.iter().any(|r| r.plugin == PluginId::FLASH_NOTES),
+        "turning off notes.show_pinned_in_root hides pinned notes from root search"
+    );
+}

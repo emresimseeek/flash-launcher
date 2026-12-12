@@ -221,6 +221,7 @@ public struct NotesWindowView: View {
             if model.activeTab == .notes {
                 notesToolbarControls
             }
+            hideWhenSharingButton
             pinOnTopButton
         }
         .padding(.horizontal, NotesMetrics.spaceMedium)
@@ -332,6 +333,25 @@ public struct NotesWindowView: View {
         .buttonStyle(StitchPlainButtonStyle())
         .help(help)
         .accessibilityIdentifier(identifier)
+    }
+
+    private var hideWhenSharingButton: some View {
+        Button {
+            model.setHideWhenSharing(!model.hideWhenSharing)
+        } label: {
+            Image(systemName: model.hideWhenSharing ? "eye.slash.fill" : "eye")
+                .font(FlashTextStyle.onboardingCaption)
+                .foregroundStyle(model.hideWhenSharing ? FlashStyle.accentText : FlashStyle.textSecondary)
+                .frame(width: NotesMetrics.pillHeight, height: NotesMetrics.pillHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: NotesMetrics.pillRadius, style: .continuous)
+                        .fill(model.hideWhenSharing ? FlashStyle.fillSelected : FlashStyle.clear)
+                )
+        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .help(model.hideWhenSharing ? "Hidden While Screen Sharing: On" : "Hidden While Screen Sharing: Off")
+        .accessibilityLabel(model.hideWhenSharing ? "Show While Screen Sharing" : "Hide While Screen Sharing")
+        .accessibilityIdentifier("flash.notes.hide-when-sharing")
     }
 
     private var pinOnTopButton: some View {

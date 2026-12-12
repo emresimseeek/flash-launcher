@@ -52,7 +52,11 @@ internal static unsafe class Win32WindowManager
     }
 
     /// <summary>Applies a built-in window management placement command to <paramref name="target"/>.</summary>
-    public static string? PlaceWindow(HWND target, string command)
+    public static string? PlaceWindow(HWND target, string command) => PlaceWindow(target, command, 0);
+
+    /// <summary>As <see cref="PlaceWindow(HWND, string)"/>, with <paramref name="screenGap"/> logical pixels kept clear of the
+    /// screen edges, scaled to the window's DPI.</summary>
+    public static string? PlaceWindow(HWND target, string command, int screenGap)
     {
         if (target == HWND.Null || !PInvoke.IsWindow(target))
         {
@@ -79,7 +83,9 @@ internal static unsafe class Win32WindowManager
             rect.top,
             rect.right - rect.left,
             rect.bottom - rect.top);
-        if (WindowPlacement.Compute(command, work, current) is not { } placement)
+        var dpi = PInvoke.GetDpiForWindow(target);
+        var gap = screenGap <= 0 ? 0 : (int)Math.Round(screenGap * (dpi == 0 ? 1.0 : dpi / 96.0));
+        if (WindowPlacement.Compute(command, work, current, gap) is not { } placement)
         {
             AppLog.Info("window command not known");
             return null;

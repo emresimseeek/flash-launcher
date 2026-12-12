@@ -43,6 +43,10 @@ struct StitchAdvancedTab: View {
 
                 StitchAdvancedCalculatorSection(model: model, isDark: isDark)
 
+                AutoQuitSettingsSection(ergonomics: model.ergonomics, isDark: isDark)
+
+                PerAppPasteSection(ergonomics: model.ergonomics, isDark: isDark)
+
                 StitchSettingsSection("Generated Passwords", isDark: isDark) {
                     StitchStepperRow(
                         "Length", subtitle: "Characters in each generated password",

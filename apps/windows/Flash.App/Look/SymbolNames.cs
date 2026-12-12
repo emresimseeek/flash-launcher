@@ -57,6 +57,7 @@ internal static class SymbolNames
         "Calendar" => Symbol.Calendar,
         "List" => Symbol.List,
         "SelectAll" => Symbol.SelectAll,
+        "Save" => Symbol.Save,
         _ => null,
     };
 }

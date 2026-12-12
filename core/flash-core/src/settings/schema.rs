@@ -319,6 +319,14 @@ pub const LAUNCHER_SCHEMA: Schema = Schema {
             check: Some(check_input_source_macos),
             sync: SyncRule::PLAIN,
         },
+        SettingDescriptor {
+            key: "escape_behavior",
+            kind: SettingKind::String,
+            default: "\"back\"",
+            doc: "What pressing Escape does inside a nested view: \"back\" steps back first; \"close\" closes Flash and pops to root immediately.",
+            check: Some(check_escape_behavior),
+            sync: SyncRule::PLAIN,
+        },
     ],
     check: None,
 };
@@ -388,6 +396,10 @@ fn check_navigation_keys(value: &Value) -> Result<(), &'static str> {
         &["standard", "vim"],
         "must be \"standard\" or \"vim\"",
     )
+}
+
+fn check_escape_behavior(value: &Value) -> Result<(), &'static str> {
+    one_of(value, &["back", "close"], "must be \"back\" or \"close\"")
 }
 
 fn check_show_on(value: &Value) -> Result<(), &'static str> {

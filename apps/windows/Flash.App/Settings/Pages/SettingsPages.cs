@@ -18,7 +18,7 @@ internal static class SettingsPages
         Action<string>? copyTransient = null)
     {
         var registry = new SettingsPageRegistry();
-        registry.Register(new("general", "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home", "emoji" },
+        registry.Register(new("general", "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home", "emoji", "launcher" },
             (host, model) => new GeneralPage(host, (GeneralPageModel)model, recorder())));
         registry.Register(new("commands", "Commands", "Keyboard", core => new CommandsPageModel(core, services), new[] { "commands" },
             (host, model) => new CommandsPage(host, (CommandsPageModel)model, recorder())));
@@ -36,7 +36,7 @@ internal static class SettingsPages
         {
             IsSelfScrolling = true,
         });
-        registry.Register(new("advanced", "Advanced", "Repair", core => new AdvancedPageModel(core, services), new[] { "core", "calculator" },
+        registry.Register(new("advanced", "Advanced", "Repair", core => new AdvancedPageModel(core, services), new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes" },
             (host, model) => new AdvancedPage(host, (AdvancedPageModel)model)));
         registry.Check(name => SymbolOf(name) is not null);
         return registry;

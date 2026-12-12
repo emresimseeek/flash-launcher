@@ -437,6 +437,11 @@ struct StitchRecorderPill: View {
 
     private var keycapTokens: [String]? {
         guard let combo, !combo.isEmpty else { return nil }
+        if let parsed = try? Combo(parsing: combo),
+            let hyper = HyperKeyDisplay.keycapTokens(for: parsed, hyperMask: model.ergonomics.hyperCarbonMask)
+        {
+            return hyper
+        }
         let display = (try? Combo(parsing: combo))?.display ?? combo
         let parts = display.split(separator: "+").map { part -> String in
             switch part {

@@ -9,6 +9,7 @@ mod date_forms;
 mod eval;
 mod format;
 pub mod locale;
+mod math_fns;
 mod parse;
 mod percent;
 mod places;

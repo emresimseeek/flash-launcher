@@ -4,7 +4,7 @@ using System.Text;
 namespace Flash.Kit.Settings;
 
 /// <summary>The few TOML value fragments the settings read and write through the core.</summary>
-public static class Toml
+public static partial class Toml
 {
     /// <summary>A TOML basic string, quotes, backslashes and control characters escaped.</summary>
     public static string Quote(string text)

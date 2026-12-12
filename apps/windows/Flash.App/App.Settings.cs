@@ -66,7 +66,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         _timing.Line($"login fake={(fake ? 1 : 0)}");
     }
 
-    private string? ComboRefusal(Combo combo) => ComboRules.Refusal(combo, LauncherKeys.Reserved, _characters);
+    private string? ComboRefusal(Combo combo) => ComboRules.Refusal(combo, LauncherKeys.Reserved, _characters, HyperMask);
 
     // Each registration gets its own id on the owner window, the thread that owns it.
     private void StartCommandHotkeys()
@@ -193,7 +193,9 @@ public partial class App : IAnnouncerHost, IRowActionHost
         Prefetch = () => _prefetch?.Request(),
         Shell = new ShellOpener(),
         Paths = _paths,
-        RecorderRefusal = combo => ComboRules.RecorderRefusal(combo, LauncherKeys.Reserved, _characters),
+        RecorderRefusal = combo => ComboRules.RecorderRefusal(combo, LauncherKeys.Reserved, _characters, HyperMask),
+        HyperKeyStatus = HyperKeyStatus,
+        RestartHyperKey = RestartHyperKey,
         TrialRegister = TrialRegister,
         ClipboardState = ClipboardStateLine,
         SnippetsState = SnippetsStateLine,

@@ -41,6 +41,16 @@ pub(super) fn split_filter_cursor(tag: &str) -> (Option<String>, Option<String>)
 pub const ROWS_NAME: &str = "pluginrows";
 const SETUP_ROW_ID: &str = "__setup__";
 const SETUP_ARG: &str = "setup";
+const CHANGED_ROW_ID: &str = "__changed__";
+const CHANGED_ARG: &str = "changed";
+
+struct ActionPromptRow {
+    plugin_id: String,
+    row_id: &'static str,
+    arg: &'static str,
+    title: String,
+    subtitle: String,
+}
 
 /// One query's view of one plugin's scope.
 struct ScopeView {
@@ -54,7 +64,7 @@ struct ScopeView {
     cursor: Option<String>,
     sends_query: bool,
     shows_rows: bool,
-    setup_row: Option<(String, String, String)>,
+    setup_row: Option<ActionPromptRow>,
     // From the core's own reply state, never the request, so the host widens the text only where
     // the plugin asked for it.
     multiline: bool,
@@ -62,12 +72,12 @@ struct ScopeView {
 
 impl PluginView for ScopeView {
     fn search<'v>(&'v self, q: &mut Query<'_>, out: &mut Sink<'v>) {
-        if let Some((_, title, _)) = &self.setup_row {
+        if let Some(prompt) = &self.setup_row {
             out.push(Hit {
                 tier: Tier::Exact,
                 score: order_score(0),
                 title_len: 0,
-                key: title,
+                key: &prompt.title,
                 plugin: PluginId::EXTERNAL_ROWS,
                 slot: 0,
                 key_index: NO_KEY,
@@ -117,18 +127,18 @@ impl PluginView for ScopeView {
         _input: &RowInput<'a>,
         scratch: &'a mut RowScratch,
     ) -> Option<Row<'a>> {
-        if let Some((plugin_id, title, subtitle)) = &self.setup_row {
+        if let Some(prompt) = &self.setup_row {
             scratch.clear();
-            scratch.stable_id.push_str(plugin_id);
+            scratch.stable_id.push_str(&prompt.plugin_id);
             scratch.stable_id.push(ROW_ID_SEPARATOR);
-            scratch.stable_id.push_str(SETUP_ROW_ID);
-            scratch.arg.push_str(SETUP_ARG);
+            scratch.stable_id.push_str(prompt.row_id);
+            scratch.arg.push_str(prompt.arg);
             let RowScratch { stable_id, arg, .. } = scratch;
             return Some(Row {
                 kind: RecordKind::Plugin,
-                title,
-                subtitle,
-                icon_key: plugin_id,
+                title: &prompt.title,
+                subtitle: &prompt.subtitle,
+                icon_key: &prompt.plugin_id,
                 accessory: "",
                 stable_id,
                 title_is_key: false,
@@ -271,9 +281,9 @@ impl Plugin for ExternalRows {
         if pick == Pick::PlainText {
             return Err(Error::InvalidArgument { what: "pick" });
         }
-        if arg == SETUP_ARG
-            && let Some((plugin_id, row_id)) = split_stable_id(stable_id)
-            && row_id == SETUP_ROW_ID
+        if let Some((plugin_id, row_id)) = split_stable_id(stable_id)
+            && ((arg == SETUP_ARG && row_id == SETUP_ROW_ID)
+                || (arg == CHANGED_ARG && row_id == CHANGED_ROW_ID))
         {
             return Ok(Action::OpenPluginSettings(plugin_id.to_owned()));
         }
@@ -338,6 +348,15 @@ impl Plugin for ExternalRows {
             ));
             return;
         }
+        if arg == CHANGED_ARG {
+            out.push(RowAction::activate(
+                Pick::Primary,
+                ENTER,
+                "Review Changes",
+                "Review Changes",
+            ));
+            return;
+        }
         let Ok((snapshot, row_id)) = self.resolve(stable_id, arg) else {
             return;
         };
@@ -389,7 +408,37 @@ fn scope_view(
             cursor: None,
             sends_query: false,
             shows_rows: false,
-            setup_row: Some((entry.id.clone(), title, subtitle)),
+            setup_row: Some(ActionPromptRow {
+                plugin_id: entry.id.clone(),
+                row_id: SETUP_ROW_ID,
+                arg: SETUP_ARG,
+                title,
+                subtitle,
+            }),
+            multiline: false,
+        };
+    }
+    if entry.state == crate::abi::PluginState::Changed {
+        let title = format!("Review Changes for {}\u{2026}", entry.name);
+        let subtitle = "Changed since it was installed — press Enter to review".to_owned();
+        return ScopeView {
+            slot: None,
+            snapshot: Arc::default(),
+            host: None,
+            query_no,
+            command: None,
+            args: Vec::new(),
+            filter: None,
+            cursor: None,
+            sends_query: false,
+            shows_rows: false,
+            setup_row: Some(ActionPromptRow {
+                plugin_id: entry.id.clone(),
+                row_id: CHANGED_ROW_ID,
+                arg: CHANGED_ARG,
+                title,
+                subtitle,
+            }),
             multiline: false,
         };
     }

@@ -17,13 +17,22 @@ internal sealed unsafe class SendInputInjector : IInputInjector
                 type = INPUT_TYPE.INPUT_KEYBOARD,
                 Anonymous = new()
                 {
-                    ki = new KEYBDINPUT
-                    {
-                        wVk = (VIRTUAL_KEY)strokes[i].VirtualKey,
-                        dwFlags = (strokes[i].Up ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : 0)
-                            | (VirtualKeys.IsExtended(strokes[i].VirtualKey) ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0),
-                        dwExtraInfo = InputTag.Value,
-                    },
+                    // A Unicode stroke carries its UTF-16 unit in wScan with wVk 0, as KEYEVENTF_UNICODE requires.
+                    ki = strokes[i].Unicode != '\0'
+                        ? new KEYBDINPUT
+                        {
+                            wVk = 0,
+                            wScan = strokes[i].Unicode,
+                            dwFlags = KEYBD_EVENT_FLAGS.KEYEVENTF_UNICODE | (strokes[i].Up ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : 0),
+                            dwExtraInfo = InputTag.Value,
+                        }
+                        : new KEYBDINPUT
+                        {
+                            wVk = (VIRTUAL_KEY)strokes[i].VirtualKey,
+                            dwFlags = (strokes[i].Up ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : 0)
+                                | (VirtualKeys.IsExtended(strokes[i].VirtualKey) ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0),
+                            dwExtraInfo = InputTag.Value,
+                        },
                 },
             };
         }

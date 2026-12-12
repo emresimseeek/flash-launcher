@@ -70,6 +70,15 @@ public struct Combo: Equatable, Sendable {
         return (names + [Combo.keyDisplay(code)]).joined(separator: "+")
     }
 
+    /// The key alone, as `display` ends ("Space", "K").
+    public var keyDisplayName: String { Combo.keyDisplay(code) }
+
+    /// True when the modifiers are exactly `hyperMask`, the set an active Hyper key sends.
+    public func isHyper(mask hyperMask: UInt32?) -> Bool {
+        guard let hyperMask else { return false }
+        return carbonModifiers == hyperMask
+    }
+
     private static func keyDisplay(_ code: String) -> String {
         if let rest = code.suffix(afterPrefix: "Key") ?? code.suffix(afterPrefix: "Digit") {
             return String(rest)

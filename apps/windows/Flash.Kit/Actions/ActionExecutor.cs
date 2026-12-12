@@ -207,6 +207,17 @@ public interface IActionPerformers
     {
     }
 
+    /// <summary>Opens today's note in the Notes &amp; Tasks window, creating it when missing (<c>notes.daily</c>).</summary>
+    void OpenDailyNote() => OpenNotesWindow("");
+
+    /// <summary>Captures every visible window into a new numbered layout (<c>windows.save_layout</c>).</summary>
+    void SaveWindowLayout()
+    {
+    }
+
+    /// <summary>Opens Settings where Auto-Quit lives (<c>apps.auto_quit</c>).</summary>
+    void OpenAutoQuitSettings() => OpenSettings();
+
     /// <summary>Plays or pauses the Now Playing track whose token is <paramref name="token"/>;
     /// <paramref name="done"/> gets the failure line or null, on the UI thread.</summary>
     void TogglePlayback(string token, Action<string?> done) => done(null);
@@ -659,6 +670,15 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
                 break;
             case "reload_apps":
                 performers.ReloadApps();
+                break;
+            case "notes_daily":
+                performers.OpenDailyNote();
+                break;
+            case "windows_save_layout":
+                performers.SaveWindowLayout();
+                break;
+            case "auto_quit_settings":
+                performers.OpenAutoQuitSettings();
                 break;
             default:
                 performers.RunHostTool(name);

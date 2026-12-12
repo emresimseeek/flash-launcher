@@ -18,11 +18,19 @@ public static class WindowPlacement
 {
     /// <summary>Computes the target placement for <paramref name="command"/> within <paramref name="workArea"/>,
     /// or null when the command name is not recognized.</summary>
-    public static WindowPlacementResult? Compute(string command, WorkRect workArea, WorkRect current)
+    public static WindowPlacementResult? Compute(string command, WorkRect workArea, WorkRect current) => Compute(command, workArea, current, 0);
+
+    /// <summary>As <see cref="Compute(string, WorkRect, WorkRect)"/>, keeping <paramref name="screenGap"/> pixels clear of the
+    /// work area's edges (<c>windows.screen_gap</c>); maximize, minimize and restore are left to Windows.</summary>
+    public static WindowPlacementResult? Compute(string command, WorkRect workArea, WorkRect current, int screenGap)
     {
         if (workArea.Width <= 0 || workArea.Height <= 0)
         {
             return null;
+        }
+        if (command is not ("maximize" or "minimize" or "restore"))
+        {
+            workArea = Inset(workArea, screenGap);
         }
         var halfW = workArea.Width / 2;
         var halfH = workArea.Height / 2;
@@ -53,6 +61,17 @@ public static class WindowPlacement
             "make_smaller" => Resize(workArea, current, 0.9),
             _ => null,
         };
+    }
+
+    /// <summary><paramref name="area"/> shrunk by <paramref name="gap"/> on every side; a gap that would leave less than
+    /// half the area is not applied.</summary>
+    public static WorkRect Inset(WorkRect area, int gap)
+    {
+        if (gap <= 0 || gap * 4 >= area.Width || gap * 4 >= area.Height)
+        {
+            return area;
+        }
+        return new(area.Left + gap, area.Top + gap, area.Width - (gap * 2), area.Height - (gap * 2));
     }
 
     private static WindowPlacementResult Center(WorkRect workArea, WorkRect current)

@@ -27,9 +27,9 @@ use super::pack36_f_defs::{DIR_COMPARE, GITIGNORE_GEN};
 use super::personal_defs::{
     ADD_REMINDER, CALENDAR_CREATE, CALENDAR_JOIN_NEXT, CALENDAR_SCHEDULE, CALENDAR_WINDOW,
     CAPTURE_AREA, CAPTURE_COPY, CAPTURE_SCREEN, CAPTURE_TEXT, CAPTURE_WINDOW, CLEAN_KEYBOARD,
-    CREATE_APP_NOTE_MAC, CREATE_APP_NOTE_WIN, FLASH_NOTES, FLASH_TASKS, OPEN_FLOATING_NOTES,
-    RECENT_FILES, SEARCH_APP_NOTES_MAC, SEARCH_APP_NOTES_WIN, SEARCH_CONTACTS, SEARCH_DOWNLOADS,
-    SEARCH_EMOJI, SEARCH_REMINDERS,
+    CREATE_APP_NOTE_MAC, CREATE_APP_NOTE_WIN, CREATE_DAILY_NOTE, FLASH_NOTES, FLASH_TASKS,
+    MANAGE_AUTO_QUITS, OPEN_FLOATING_NOTES, RECENT_FILES, SAVE_WINDOW_LAYOUT, SEARCH_APP_NOTES_MAC,
+    SEARCH_APP_NOTES_WIN, SEARCH_CONTACTS, SEARCH_DOWNLOADS, SEARCH_EMOJI, SEARCH_REMINDERS,
 };
 use super::tools_defs::{
     TOOL_AMBIENT_NOISE, TOOL_AUDIO_MIXER, TOOL_AUTO_THEME, TOOL_BATTERY_HEALTH, TOOL_BLUETOOTH_HUD,
@@ -489,8 +489,8 @@ const STORE_OPEN: Command = grouped(
 );
 // Rows are only ever appended: a slot number is where frecency and aliases find an item inside
 // one view, and the stable ids are item keys users have written into config.toml.
-pub(crate) const MAC_COUNT: usize = 155;
-pub(crate) const WINDOWS_COUNT: usize = 149;
+pub(crate) const MAC_COUNT: usize = 158;
+pub(crate) const WINDOWS_COUNT: usize = 152;
 #[cfg(not(target_os = "windows"))]
 pub(crate) const COUNT: usize = MAC_COUNT;
 #[cfg(target_os = "windows")]
@@ -736,6 +736,9 @@ pub(crate) static MAC_COMMANDS: [Command; MAC_COUNT] = [
     TOOL_MIC_MUTE,
     TOOL_COLOR_LOUPE,
     CAPTURE_COPY,
+    CREATE_DAILY_NOTE,
+    SAVE_WINDOW_LAYOUT,
+    MANAGE_AUTO_QUITS,
 ];
 
 #[cfg_attr(
@@ -970,6 +973,9 @@ pub(crate) static WINDOWS_COMMANDS: [Command; WINDOWS_COUNT] = [
     TOOL_COLOR_LOUPE,
     CAPTURE_AREA,
     CAPTURE_COPY,
+    CREATE_DAILY_NOTE,
+    SAVE_WINDOW_LAYOUT,
+    MANAGE_AUTO_QUITS,
 ];
 
 #[cfg(not(target_os = "windows"))]

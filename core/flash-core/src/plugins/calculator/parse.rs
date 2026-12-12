@@ -21,6 +21,7 @@ use super::DecimalSeparator;
 use super::bases::{
     Base, base_from_radix, exact_integer_magnitude, is_base_target_start, lookup_base_name,
 };
+use super::math_fns::{MAX_FN_ARGS, eval_math_fn, factorial, lookup_math_const, lookup_math_fn};
 use super::percent::{apply_percent_op, as_percent_of, lookup_percent_op};
 use super::quantity::{
     ConvertedTarget, Quantity, ResolvedUnit, add_sub, convert_to_target, mul_div, power, unary_sign,
@@ -93,6 +94,8 @@ enum Tok<'a> {
     Slash,
     Caret,
     Percent,
+    Bang,
+    ArgSep,
     Open,
     Close,
     End,
@@ -401,6 +404,15 @@ impl<'a> Parser<'a> {
             b'/' => Tok::Slash,
             b'^' => Tok::Caret,
             b'%' => Tok::Percent,
+            b'!' => Tok::Bang,
+            b';' => Tok::ArgSep,
+            b',' if self.sep == DecimalSeparator::Dot
+                || bytes
+                    .get(self.pos + 1)
+                    .is_some_and(|&n| matches!(n, b' ' | b'\t')) =>
+            {
+                Tok::ArgSep
+            }
             b'(' => Tok::Open,
             b')' => Tok::Close,
             b'0' => return self.zero_or_base_literal(),
@@ -593,21 +605,37 @@ impl<'a> Parser<'a> {
     }
 
     fn postfix(&mut self) -> Option<Quantity> {
-        let primary = self.primary()?;
-        if self.peek()? != Tok::Percent {
-            return Some(primary);
+        let mut val = self.primary()?;
+        loop {
+            match self.peek()? {
+                Tok::Percent => {
+                    if val.unit.is_some() {
+                        return None;
+                    }
+                    self.next()?;
+                    self.has_trigger = true;
+                    let v = val.v / 100.0;
+                    if !v.is_finite() {
+                        return None;
+                    }
+                    val = Quantity {
+                        v,
+                        unit: None,
+                        is_bare_percent: true,
+                    };
+                }
+                Tok::Bang => {
+                    if val.unit.is_some() {
+                        return None;
+                    }
+                    self.next()?;
+                    self.has_trigger = true;
+                    let f = factorial(val.v)?;
+                    val = Quantity::plain(f)?;
+                }
+                _ => return Some(val),
+            }
         }
-        if primary.unit.is_some() {
-            return None;
-        }
-        self.next()?;
-        self.has_trigger = true;
-        let v = primary.v / 100.0;
-        v.is_finite().then_some(Quantity {
-            v,
-            unit: None,
-            is_bare_percent: true,
-        })
     }
 
     fn primary(&mut self) -> Option<Quantity> {
@@ -618,6 +646,45 @@ impl<'a> Parser<'a> {
                     TrailingUnit::Unit(unit) => Quantity::with_unit(v, unit),
                     TrailingUnit::None => Quantity::plain(v),
                 }
+            }
+            Tok::Word(word) => {
+                if self.peek() == Some(Tok::Open)
+                    && let Some(func) = lookup_math_fn(word)
+                {
+                    self.next()?; // `(`
+                    self.enter()?;
+                    let mut args = [0.0_f64; MAX_FN_ARGS];
+                    let mut count = 0_usize;
+                    if self.peek()? != Tok::Close {
+                        loop {
+                            if count >= MAX_FN_ARGS {
+                                return None;
+                            }
+                            let arg = self.sum()?;
+                            if arg.unit.is_some() {
+                                return None;
+                            }
+                            args[count] = arg.v;
+                            count += 1;
+                            match self.peek()? {
+                                Tok::ArgSep => {
+                                    self.next()?;
+                                }
+                                Tok::Close => break,
+                                _ => return None,
+                            }
+                        }
+                    }
+                    if self.next()? != Tok::Close {
+                        return None;
+                    }
+                    self.leave();
+                    self.has_trigger = true;
+                    let out = eval_math_fn(func, &args[..count])?;
+                    return Quantity::plain(out);
+                }
+                let constant = lookup_math_const(word)?;
+                Quantity::plain(constant)
             }
             Tok::BaseLit(val) => {
                 self.has_trigger = true;
@@ -702,9 +769,9 @@ fn word_start_len(bytes: &[u8], pos: usize) -> Option<usize> {
     if b.is_ascii_alphabetic() {
         return Some(1);
     }
-    // `°` (C2 B0), `µ` (C2 B5), `μ` (CE BC).
+    // `°` (C2 B0), `µ` (C2 B5), `μ` (CE BC), `π` (CF 80), `τ` (CF 84).
     match bytes.get(pos..pos + 2) {
-        Some([0xC2, 0xB0 | 0xB5] | [0xCE, 0xBC]) => Some(2),
+        Some([0xC2, 0xB0 | 0xB5] | [0xCE, 0xBC] | [0xCF, 0x80 | 0x84]) => Some(2),
         _ => None,
     }
 }

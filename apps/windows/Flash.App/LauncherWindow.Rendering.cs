@@ -616,7 +616,7 @@ public sealed partial class LauncherWindow
             // no row ever got its icon.
             // A row with an icon file (an app, a clip's thumbnail or source app) draws it; any other draws
             // its symbol in the same box.
-            var icon = Icon(record.IconKey);
+            var icon = (record.Kind == Flash.Kit.Actions.RecordKinds.Quicklink ? Icon(FaviconCache.KeyPrefix + record.Subtitle) : null) ?? Icon(record.IconKey);
             var symbol = icon is null && RowGlyphs.For(record.Kind, record.IconKey) is { } name ? SymbolNames.Of(name) : null;
             row.Children[1].SetValue(Image.SourceProperty, icon);
             row.Children[10].Visibility = symbol is null ? Visibility.Collapsed : Visibility.Visible;

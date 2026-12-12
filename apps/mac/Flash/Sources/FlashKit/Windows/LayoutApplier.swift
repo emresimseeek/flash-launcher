@@ -205,7 +205,7 @@ public final class LayoutApplier {
         layouts: @escaping @Sendable () throws(FlashError) -> [WindowLayout],
         place: @escaping @Sendable (WindowRequest) throws(FlashError) -> WindowPlacement,
         screens: @escaping @MainActor () -> [WindowScreen] = {
-            ScreenCoordinates.flipToAX(screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+            ScreenCoordinates.liveScreens()
         },
         ownPID: pid_t = ProcessInfo.processInfo.processIdentifier,
         recordMode: Bool = false,

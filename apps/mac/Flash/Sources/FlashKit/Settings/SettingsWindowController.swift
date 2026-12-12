@@ -75,11 +75,15 @@ public struct HostedWindowSpec: Sendable {
     /// place, every `.background(_:)` whose top lands on the toolbar's bottom line extends up
     /// over the toolbar (its default `ignoresSafeAreaEdges` is `.all`) and hides it.
     public var contentIgnoresSafeArea: Bool
+    /// Show Flash in the Dock and ⌘Tab App Switcher while this window is open so users can return
+    /// to it after switching to a browser or another app; automatically reverts to accessory mode
+    /// once the last Dock-visible hosted window closes.
+    public var showsInDock: Bool
 
     public init(
         title: String, identifier: String, size: NSSize, autosaveName: String?, borderless: Bool = false,
         minSize: NSSize? = nil, unifiedToolbar: Bool = false, cornerRadius: CGFloat? = nil,
-        contentIgnoresSafeArea: Bool = false
+        contentIgnoresSafeArea: Bool = false, showsInDock: Bool = false
     ) {
         self.title = title
         self.identifier = identifier
@@ -90,6 +94,7 @@ public struct HostedWindowSpec: Sendable {
         self.unifiedToolbar = unifiedToolbar
         self.cornerRadius = cornerRadius
         self.contentIgnoresSafeArea = contentIgnoresSafeArea
+        self.showsInDock = showsInDock
     }
 }
 
@@ -227,6 +232,10 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
         // move since the last open never leaves the window off-centre.
         if spec.autosaveName == nil, let window {
             centerOnMainScreen(window)
+        }
+        if spec.showsInDock, !registry.isRegular {
+            registry.isRegular = true
+            activator.setRegularPolicy(true)
         }
         openedAtNs = uptimeNanoseconds()
         hasBecomeKey = false

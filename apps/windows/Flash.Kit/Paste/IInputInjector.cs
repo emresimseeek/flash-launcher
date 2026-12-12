@@ -1,7 +1,8 @@
 namespace Flash.Kit.Paste;
 
-/// <summary>One key event Flash injects: a virtual key, down or up.</summary>
-public readonly record struct KeyStroke(ushort VirtualKey, bool Up);
+/// <summary>One key event Flash injects: a virtual key, down or up; with <paramref name="Unicode"/> set the event
+/// is a KEYEVENTF_UNICODE one carrying that UTF-16 unit and <paramref name="VirtualKey"/> is 0.</summary>
+public readonly record struct KeyStroke(ushort VirtualKey, bool Up, char Unicode = '\0');
 
 /// <summary>Sends tagged key events and reads which modifiers the user holds.</summary>
 public interface IInputInjector
@@ -43,6 +44,8 @@ public static class VirtualKeys
     public const ushort Back = 0x08;
     /// <summary>The V key.</summary>
     public const ushort V = 0x56;
+    /// <summary>VK_INSERT, an E0-prefixed key on the navigation cluster.</summary>
+    public const ushort Insert = 0x2D;
 
     /// <summary>
     /// The modifiers whose state the paste waits on, each side on its own: a key-up of the generic code
@@ -51,7 +54,7 @@ public static class VirtualKeys
     public static readonly ushort[] Modifiers = [LeftShift, RightShift, LeftControl, RightControl, LeftAlt, RightAlt, LeftWin, RightWin];
 
     /// <summary>Whether the key sits behind the E0 prefix, which only the extended-key flag can say.</summary>
-    public static bool IsExtended(ushort vk) => vk is RightControl or RightAlt or LeftWin or RightWin;
+    public static bool IsExtended(ushort vk) => vk is RightControl or RightAlt or LeftWin or RightWin or Insert;
 }
 
 /// <summary>

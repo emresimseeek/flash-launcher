@@ -97,7 +97,7 @@ public final class EventPaster: Paster, OwnPasteboardWrites {
 
     private let pasteboard: PasteboardAccess
     private let poster: EventPoster
-    private let layout: KeyLayout
+    let layout: KeyLayout
     private let gate: PostEventGate
     private let scheduler: Scheduler
     private let probe: TimingProbe?
@@ -112,6 +112,10 @@ public final class EventPaster: Paster, OwnPasteboardWrites {
     /// A save `prepareTemporaryPaste` made for the next temporary paste.
     private var prepared: [SavedItem]??
     private var preparedAt: Int?
+    /// Which paste keys the front app wants; nil is plain ⌘V.
+    public var pasteModeResolver: (@MainActor () -> AppPasteMode)?
+    /// Posts typed text for `.type`; nil makes `.type` fall back to ⌘V.
+    public var typer: InjectorPoster?
 
     public init(services: PasteServices, guardState: PasteboardGuard? = nil) {
         self.pasteboard = services.pasteboard
@@ -139,6 +143,11 @@ public final class EventPaster: Paster, OwnPasteboardWrites {
             preparedAt = nil
         }
         guard gate.allow() else { return .needsAccess }
+        if pasteMode() == .type, let typer, Self.canType(text) {
+            typeDirectly(text, with: typer)
+            afterPost?()
+            return .started
+        }
         // Read at run time, every paste: a save would read the clipboard, and under any behaviour
         // but "Allow" that read can raise the "Paste from Other Apps" alert.
         let behavior = pasteboard.accessBehavior
@@ -169,7 +178,7 @@ public final class EventPaster: Paster, OwnPasteboardWrites {
         }
         let owned = pasteboard.write(text, markers: [ClipMarkers.transient, ClipMarkers.own])
         guardState.beginTemporaryPaste(owned: owned, saved: saved, savedAt: savedAt)
-        let keys = PostedKey.press(keyCode: layout.pasteKey(), flags: .maskCommand, tap: .cgSessionEventTap)
+        let keys = pasteKeys()
         postWhenModifiersAreUp(keys, poster: poster, scheduler: scheduler) { [weak self] in
             guard let self else { return }
             let posted = uptimeNanoseconds()
@@ -235,7 +244,7 @@ public final class EventPaster: Paster, OwnPasteboardWrites {
         guard gate.allow() else { return .needsAccess }
         dropPendingRestore()
         guard pasteboard.writeClip(clip) != nil else { return .fileGone }
-        let keys = PostedKey.press(keyCode: layout.pasteKey(), flags: .maskCommand, tap: .cgSessionEventTap)
+        let keys = pasteKeys()
         postWhenModifiersAreUp(keys, poster: poster, scheduler: scheduler) {}
         return .started
     }
@@ -274,7 +283,7 @@ public final class EventPaster: Paster, OwnPasteboardWrites {
         }
         guard let owned = write() else { return .fileGone }
         guardState.beginTemporaryPaste(owned: owned, saved: saved, savedAt: savedAt)
-        let keys = PostedKey.press(keyCode: layout.pasteKey(), flags: .maskCommand, tap: .cgSessionEventTap)
+        let keys = pasteKeys()
         postWhenModifiersAreUp(keys, poster: poster, scheduler: scheduler) { [weak self] in
             guard let self else { return }
             let stillOwned = self.guardState.markPostDone(for: owned)

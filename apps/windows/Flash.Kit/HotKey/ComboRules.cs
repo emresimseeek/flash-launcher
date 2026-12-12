@@ -37,12 +37,18 @@ public static class ComboRules
     ];
 
     /// <summary>Why <paramref name="combo"/> cannot be registered, or null. <paramref name="actionShortcuts"/>
-    /// are the shortcuts of the actions panel's current source.</summary>
-    public static string? Refusal(Combo combo, IEnumerable<Combo> actionShortcuts, IComboCharacters? characters)
+    /// are the shortcuts of the actions panel's current source. <paramref name="hyperMask"/> is the Hyper key's
+    /// modifier set while it is on: a combo with exactly those modifiers is the Hyper key's own and may hold Win.</summary>
+    public static string? Refusal(Combo combo, IEnumerable<Combo> actionShortcuts, IComboCharacters? characters, HotKeyModifiers hyperMask = HotKeyModifiers.None)
     {
         if (combo.Code == "F12")
         {
             return F12Text;
+        }
+        var isHyper = hyperMask != HotKeyModifiers.None && (combo.Modifiers & ~HotKeyModifiers.NoRepeat) == hyperMask;
+        if (isHyper)
+        {
+            return KeyCodes.For(combo.Code) is KeyTarget.Unsupported ? UnsupportedText : null;
         }
         if (combo.Modifiers.HasFlag(HotKeyModifiers.Win))
         {
@@ -65,14 +71,14 @@ public static class ComboRules
     }
 
     /// <summary>The recorder's own first check: a key alone is only a shortcut when it is F1-F24.</summary>
-    public static string? RecorderRefusal(Combo combo, IEnumerable<Combo> actionShortcuts, IComboCharacters? characters)
+    public static string? RecorderRefusal(Combo combo, IEnumerable<Combo> actionShortcuts, IComboCharacters? characters, HotKeyModifiers hyperMask = HotKeyModifiers.None)
     {
         var modifiers = combo.Modifiers & (HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift | HotKeyModifiers.Win);
         if (modifiers == HotKeyModifiers.None && !IsFunctionKey(combo.Code))
         {
             return NeedsModifierText;
         }
-        return Refusal(combo, actionShortcuts, characters);
+        return Refusal(combo, actionShortcuts, characters, hyperMask);
     }
 
     private static bool IsFunctionKey(string code) =>

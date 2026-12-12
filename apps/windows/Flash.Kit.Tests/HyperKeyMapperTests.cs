@@ -17,7 +17,7 @@ public sealed class HyperKeyMapperTests
     [Fact]
     public void QuickCapsLockTapEmitsNormalCapsLockToggle()
     {
-        var mapper = new HyperKeyMapper(tapThresholdMs: 250);
+        var mapper = new HyperKeyMapper(tapThresholdMs: 250) { TapAction = HyperTapAction.CapsLock };
         mapper.IsEnabled = true;
 
         var down = mapper.ProcessKey(HyperKeyMapper.VkCapital, true, 1000);

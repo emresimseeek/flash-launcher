@@ -69,10 +69,26 @@ public sealed class PasteService(IClipboardIo io, IInputInjector input, IForegro
     /// <summary>The registered formats, registered on first use.</summary>
     public ClipFormats Ids => _ids ??= ClipFormats.Register(io);
 
-    /// <summary>Pastes text that is not the user's own copy, then gives the clipboard back.</summary>
+    /// <summary>The paste keys the app in front takes (<c>paste.app_shortcuts</c>), asked on the clipboard thread
+    /// right before the keys go; null pastes with Ctrl+V everywhere.</summary>
+    public Func<AppPasteMode>? ModeResolver { get; set; }
+
+    private AppPasteMode Mode() => ModeResolver?.Invoke() ?? AppPasteMode.CtrlV;
+
+    /// <summary>Pastes text that is not the user's own copy, then gives the clipboard back. An app set to
+    /// <see cref="AppPasteMode.Type"/> gets short text typed instead, and the clipboard is never opened.</summary>
     public void PasteTemporary(string text, Action<string?> done)
     {
         var trace = new Trace(TimingProbe.Now());
+        if (Mode() == AppPasteMode.Type && AppPasteModes.CanType(text))
+        {
+            Send(trace, line =>
+            {
+                End(trace, "0", trace.Target);
+                done(line);
+            }, typed: text);
+            return;
+        }
         checkNow();
         OpenThen(WriteTries, _writeGap, () =>
         {
@@ -374,7 +390,7 @@ public sealed class PasteService(IClipboardIo io, IInputInjector input, IForegro
             done(written ? null : BusyText);
         }, () => done(BusyText));
 
-    private void Send(Trace trace, Action<string?> done)
+    private void Send(Trace trace, Action<string?> done, string? typed = null)
     {
         var started = clock();
         void Poll()
@@ -399,12 +415,12 @@ public sealed class PasteService(IClipboardIo io, IInputInjector input, IForegro
                 return;
             }
             trace.Target = "medium";
-            WaitModifiers(trace, done);
+            WaitModifiers(trace, done, typed);
         }
         Poll();
     }
 
-    private void WaitModifiers(Trace trace, Action<string?> done) =>
+    private void WaitModifiers(Trace trace, Action<string?> done, string? typed) =>
         WaitHeld(held =>
         {
             // The wait may have let the user click the desktop or another app: the window that gets
@@ -422,13 +438,11 @@ public sealed class PasteService(IClipboardIo io, IInputInjector input, IForegro
                 done(ElevatedText);
                 return;
             }
-            // Keys still held would turn Ctrl+V into another shortcut, so they are released first.
-            var strokes = new List<KeyStroke>(held.Count + 4);
+            // Keys still held would turn the paste keys into another shortcut, so they are released first.
+            var keys = typed is not null ? AppPasteModes.TypeKeys(typed) : AppPasteModes.PasteKeys(Mode());
+            var strokes = new List<KeyStroke>(held.Count + keys.Count);
             strokes.AddRange(held.Select(vk => new KeyStroke(vk, Up: true)));
-            strokes.Add(new(VirtualKeys.Control, false));
-            strokes.Add(new(VirtualKeys.V, false));
-            strokes.Add(new(VirtualKeys.V, true));
-            strokes.Add(new(VirtualKeys.Control, true));
+            strokes.AddRange(keys);
             trace.Send = TimingProbe.Now();
             var inserted = input.Send(strokes);
             done(inserted < strokes.Count ? KeysBlockedText : null);

@@ -23,6 +23,7 @@ internal sealed partial class GeneralPage : UserControl
         _recorder = recorder;
         InitializeComponent();
         model.Changed += () => DispatcherQueue.TryEnqueue(Build);
+        model.Ergonomics.Changed += () => DispatcherQueue.TryEnqueue(Build);
         Build();
     }
 
@@ -47,6 +48,9 @@ internal sealed partial class GeneralPage : UserControl
         Body.Children.Add(Card(
             Row("Launcher shortcut", _shortcut, shortcutNote),
             Row("Open Flash at login", loginToggle, Note(loginSwitch.Note))));
+
+        Body.Children.Add(Heading("Launcher"));
+        Body.Children.Add(ErgonomicsSections.EscapeCard(_model.Ergonomics));
 
         // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.
         Body.Children.Add(Heading("Appearance"));

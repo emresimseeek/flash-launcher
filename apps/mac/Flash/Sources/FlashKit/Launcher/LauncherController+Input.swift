@@ -126,6 +126,10 @@ extension LauncherController: NSTextFieldDelegate {
             }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
+            if launcherOptions.escapeCloses, !quickLook.isOpen, !actionsAreOpen {
+                hide(.escape)
+                return true
+            }
             if dismissActivePageIfPresent() {
                 return true
             } else if quickLook.isOpen {

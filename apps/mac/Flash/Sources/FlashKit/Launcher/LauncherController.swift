@@ -302,6 +302,10 @@ public final class LauncherController: NSObject {
     public var frontAppName: @MainActor () -> String? = { NSWorkspace.shared.frontmostApplication?.localizedName }
     public internal(set) var shownOverApp: String?
     public internal(set) var shownOverPid: pid_t?
+    /// Reads the selection of the app shown over (Accessibility only); nil while
+    /// `quicklinks.pass_selected_text` is off.
+    public var readSelectionForArgument:
+        (@MainActor (_ pid: pid_t, _ done: @escaping @MainActor (String?) -> Void) -> Void)?
     /// Reads the frontmost app's name and pid when the panel opens; injectable for tests.
     public var frontAppInfo: @MainActor () -> FrontApp? = { FrontApp.frontmost() }
     /// State for the `.text` scope (source header, cut fallback header, miss message).

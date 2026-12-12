@@ -230,10 +230,15 @@ public final class IconCache: RowDecorations {
     public var thumbnails: ClipThumbnails?
     /// Type icons for file and folder rows.
     public var fileIcons = FileIcons()
+    /// Website icons for Quicklink rows; nil or provider off keeps the generic icon.
+    public var favicons: FaviconCache?
 
     public func icon(for row: ResultRow, appearance: NSAppearance) -> NSImage? {
         if row.kind == ResultRow.pluginKind || row.kind == ResultRow.pluginItemKind {
             return pluginIcon(forID: row.iconKey)
+        }
+        if row.kind == ResultRow.quicklinkKind, let favicon = favicons?.image(forURLTemplate: row.subtitle) {
+            return favicon
         }
         if row.isFileOrFolder {
             return fileIcons.icon(name: row.title, isFolder: row.kind == ResultRow.dirKind, appearance: appearance)

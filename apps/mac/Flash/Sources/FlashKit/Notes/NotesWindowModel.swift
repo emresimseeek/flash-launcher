@@ -86,9 +86,15 @@ public final class NotesWindowModel {
 
     /// Invoked whenever the user toggles Always on Top so the window controller updates `window.level`.
     @ObservationIgnored public var onAlwaysOnTopChanged: (@MainActor (Bool) -> Void)?
+    /// Invoked when the user flips Hide While Screen Sharing so the controller updates `sharingType`.
+    @ObservationIgnored public var onHideWhenSharingChanged: (@MainActor (Bool) -> Void)?
 
     public var activeTab: NotesWindowTab = .notes
     public var isAlwaysOnTop: Bool = true
+    /// `notes.hide_when_sharing`.
+    public var hideWhenSharing: Bool = false
+    /// `notes.move_checked_tasks_down`: All keeps completed tasks, below the open ones.
+    public var moveCheckedTasksDown: Bool = false
     public var isSidebarVisible: Bool = true
     public var statusMessage: String?
 
@@ -159,10 +165,18 @@ public final class NotesWindowModel {
         case .upcoming:
             return tasks.filter { !$0.isCompleted && !$0.dueDate.isEmpty && $0.dueDate > today }
         case .all:
-            return tasks.filter { !$0.isCompleted }
+            return Self.orderedForAll(tasks, moveCheckedDown: moveCheckedTasksDown)
         case .completed:
             return tasks.filter { $0.isCompleted }
         }
+    }
+
+    /// All: open tasks only, or open tasks then completed ones (each group in core order) when
+    /// checked tasks move down.
+    public static func orderedForAll(_ tasks: [FlashTaskItem], moveCheckedDown: Bool) -> [FlashTaskItem] {
+        let open = tasks.filter { !$0.isCompleted }
+        guard moveCheckedDown else { return open }
+        return open + tasks.filter(\.isCompleted)
     }
 
     public func taskCount(for filter: FlashTaskFilter) -> Int {
@@ -327,6 +341,63 @@ public final class NotesWindowModel {
         guard isAlwaysOnTop != enabled else { return }
         isAlwaysOnTop = enabled
         onAlwaysOnTopChanged?(enabled)
+    }
+
+    /// Reads `[notes]` from the core (open and on `settingsChanged("notes")`).
+    public func reloadSettings() {
+        hideWhenSharing = core.boolSetting("notes.hide_when_sharing") ?? false
+        moveCheckedTasksDown = core.boolSetting("notes.move_checked_tasks_down") ?? false
+    }
+
+    public func setHideWhenSharing(_ hide: Bool) {
+        guard persist("notes.hide_when_sharing", hide) else { return }
+        hideWhenSharing = hide
+        onHideWhenSharingChanged?(hide)
+    }
+
+    public func setMoveCheckedTasksDown(_ on: Bool) {
+        guard persist("notes.move_checked_tasks_down", on) else { return }
+        moveCheckedTasksDown = on
+    }
+
+    private func persist(_ key: String, _ value: Bool) -> Bool {
+        do {
+            try core.setSetting(key, TomlList.encodeBool(value))
+            return true
+        } catch {
+            statusMessage = "Could not save the setting."
+            return false
+        }
+    }
+
+    /// Opens today's note, titled with the local date (`2026-12-12`), creating it when no note has
+    /// that exact title yet.
+    public func openOrCreateDailyNote() {
+        flushAutosaveIfNeeded()
+        activeTab = .notes
+        let title = todayString
+        if let existing = notes.first(where: { $0.title == title }) {
+            editorMode = .edit
+            loadDraft(from: existing)
+            return
+        }
+        do {
+            let id = try core.notesSave(id: "", title: title, body: "", pinned: false)
+            notes = try core.notesList()
+            editorMode = .edit
+            if let created = notes.first(where: { $0.id == id }) {
+                loadDraft(from: created)
+            } else {
+                selectedNoteID = id
+                draftTitle = title
+                draftBody = ""
+                draftPinned = false
+                isDirty = false
+            }
+            statusMessage = nil
+        } catch {
+            statusMessage = "Could not create today's note."
+        }
     }
 
     // MARK: Notes actions

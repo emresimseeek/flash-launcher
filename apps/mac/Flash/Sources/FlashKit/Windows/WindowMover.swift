@@ -133,7 +133,7 @@ public final class WindowMover {
         access: WindowAccess = SystemWindowAccess(),
         place: @escaping @Sendable (WindowRequest) throws(FlashError) -> WindowPlacement,
         screens: @escaping @MainActor () -> [WindowScreen] = {
-            ScreenCoordinates.flipToAX(screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+            ScreenCoordinates.liveScreens()
         },
         frontPID: @escaping @MainActor () -> pid_t = {
             NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0

@@ -30,6 +30,33 @@ public enum ScreenCoordinates {
         )
     }
 
+    /// Narrows each usable area by the Stage Manager strip, on the left or (Dock on the left) the
+    /// right. Unchanged when the setting is off, Stage Manager is off, or its strip auto-hides.
+    public static func applyingStageManagerInset(
+        screens: [WindowScreen], enabled: Bool, stageManagerActive: Bool, autoHide: Bool, dockOnLeft: Bool,
+        stripWidth: Double = WindowPlacementMetrics.stageManagerStripWidth
+    ) -> [WindowScreen] {
+        guard enabled, stageManagerActive, !autoHide, stripWidth > 0 else { return screens }
+        return screens.map { screen in
+            let inset = min(stripWidth, max(0, screen.visible.width - 1))
+            var visible = screen.visible
+            if !dockOnLeft { visible.x += inset }
+            visible.width -= inset
+            return WindowScreen(frame: screen.frame, visible: visible, scale: screen.scale)
+        }
+    }
+
+    /// The screens in AX space with the Stage Manager inset applied when `respectStageManager`.
+    @MainActor
+    public static func liveScreens(respectStageManager: Bool = StageManagerState.respect) -> [WindowScreen] {
+        let screens = flipToAX(screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+        guard respectStageManager else { return screens }
+        let state = StageManagerState.read()
+        return applyingStageManagerInset(
+            screens: screens, enabled: true, stageManagerActive: state.isActive, autoHide: state.autoHide,
+            dockOnLeft: state.dockOnLeft)
+    }
+
     /// True when `window` spans a screen's full width (within 1 pt) and reaches more than 1 pt
     /// above that screen's usable top (into the menu bar strip). A maximized window lies inside
     /// `visible` and never matches, even when the menu bar and Dock auto-hide (`visible == frame`).
@@ -629,5 +656,35 @@ public final class SystemWindowAccess: WindowAccess, @unchecked Sendable {
         case .apiDisabled: return .apiDisabled
         default: return .failed(err.rawValue)
         }
+    }
+}
+
+/// Stage Manager's own preferences (`com.apple.WindowManager`) and the Dock side, read per move.
+public struct StageManagerState: Equatable, Sendable {
+    /// `[windows] respect_stage_manager`, set by the app when the section loads.
+    @MainActor public static var respect = true
+
+    public var isActive: Bool
+    public var autoHide: Bool
+    public var dockOnLeft: Bool
+
+    public init(isActive: Bool, autoHide: Bool, dockOnLeft: Bool) {
+        self.isActive = isActive
+        self.autoHide = autoHide
+        self.dockOnLeft = dockOnLeft
+    }
+
+    public static func read() -> StageManagerState {
+        let domain = "com.apple.WindowManager" as CFString
+        // Another process writes these; without a sync the cached values can be stale.
+        CFPreferencesAppSynchronize(domain)
+        CFPreferencesAppSynchronize("com.apple.dock" as CFString)
+        func bool(_ key: String, _ app: CFString) -> Bool {
+            (CFPreferencesCopyAppValue(key as CFString, app) as? NSNumber)?.boolValue ?? false
+        }
+        let orientation = CFPreferencesCopyAppValue("orientation" as CFString, "com.apple.dock" as CFString) as? String
+        return StageManagerState(
+            isActive: bool("GloballyEnabled", domain), autoHide: bool("AutoHide", domain),
+            dockOnLeft: orientation == "left")
     }
 }

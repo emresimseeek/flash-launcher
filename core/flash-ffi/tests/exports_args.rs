@@ -233,13 +233,14 @@ fn setting_describe_rejects_bad_arguments_and_fills_the_info() {
         assert_eq!(status(s, err), INVALID);
         // [core] has two keys, [commands] three, [calculator] five, [clipboard] two, [snippets] four,
         // [files] four, [ui] seven, [home] two, [fallbacks] two, [plugins] twelve, [timers] five,
-        // [text] one, [windows] two, [root] three, [devtools] two, [launcher] four, [translate]
+        // [text] one, [windows] four, [root] three, [devtools] two, [launcher] five, [translate]
         // three, [projects] one, [obsidian] one, [shell] one, [terminals] one, [packages] one,
         // [onepassword] two, [bitwarden] three, [network] one, [cloud] one, [sync] five,
         // [store] two, [browsers] one, [web] one, [screenshots] one, [text_in_images] one,
-        // [contacts] one, [calendar] two, [reminders] one, [app_notes] one, and [emoji] one, so
-        // index 92 is past the end.
-        let s = flash_ffi::flash_setting_describe(core.0, 92, &raw mut info, size, &raw mut err);
+        // [contacts] one, [calendar] two, [reminders] one, [app_notes] one, [emoji] one,
+        // [hyperkey] three, [auto_quit] four, [notes] three, [quicklinks] two, and [paste] one,
+        // so index 108 is past the end.
+        let s = flash_ffi::flash_setting_describe(core.0, 108, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::NotFound, 2));
         let s = flash_ffi::flash_setting_describe(core.0, 48, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));

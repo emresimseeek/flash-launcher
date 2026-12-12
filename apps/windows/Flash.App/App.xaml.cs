@@ -129,6 +129,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartClipboard();
         StartExecutor();
         StartKeys();
+        StartErgonomics();
         ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {
@@ -536,7 +537,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     string? IActionPerformers.FocusWindow(string token) => Win32WindowManager.FocusWindow(token);
 
     string? IActionPerformers.PlaceWindow(string command) =>
-        Win32WindowManager.PlaceWindow(PInvoke.GetForegroundWindow(), command);
+        Win32WindowManager.PlaceWindow(PInvoke.GetForegroundWindow(), command, ScreenGap);
 
     void IActionPerformers.PasteSnippet(string template, Action<string?> done)
     {
@@ -556,14 +557,43 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         {
             return "That link could not be opened";
         }
+        // An empty argument starts with the selected text when the prefill is on; the read is asynchronous, so a
+        // failure then reaches the tray line instead of this return.
+        if (_passSelectedText && _core.Quicklinks().FirstOrDefault(q => q.Id == qid) is { } link && link.UrlTemplate.Contains('{', StringComparison.Ordinal))
+        {
+            SelectionForQuicklink(link, selection =>
+            {
+                if (RenderAndOpenQuicklink(qid, selection) is { } failed)
+                {
+                    _executor?.ReportFinished(failed);
+                }
+            });
+            return null;
+        }
+        return RenderAndOpenQuicklink(qid, null);
+    }
+
+    private string? RenderAndOpenQuicklink(long qid, string? selection)
+    {
+        if (_core is null)
+        {
+            return "That link could not be opened";
+        }
         try
         {
-            var rendered = _core.RenderQuicklink(qid, LocalRenderRequest());
+            var request = selection is null ? LocalRenderRequest() : LocalRenderRequest() with { ArgumentValues = new[] { selection } };
+            var rendered = _core.RenderQuicklink(qid, request);
             return rendered.Kind == QuicklinkLinkKind.Path
                 ? ((IActionPerformers)this).OpenFile(rendered.Link)
                 : Uri.TryCreate(rendered.Link, UriKind.Absolute, out var url) && ((IActionPerformers)this).OpenUrl(url)
                     ? null
                     : "That link could not be opened";
+        }
+        catch (FlashException e) when (selection is not null)
+        {
+            // A link with more than its one {query} argument takes no single prefill; it opens as before.
+            AppLog.Info($"quicklink prefill not used kind={e.Kind}");
+            return RenderAndOpenQuicklink(qid, null);
         }
         catch (FlashException e)
         {
@@ -746,6 +776,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
 
     void IQuitSteps.StopWatchers()
     {
+        StopErgonomics();
         _watchers?.Stop();
         _scheduler?.Stop();
     }

@@ -125,6 +125,7 @@ public final class SettingsModel {
     @ObservationIgnored public let plugins: PluginsSettingsModel
     @ObservationIgnored public let rates: RatesSettingsModel
     @ObservationIgnored public let web: WebSettingsModel
+    @ObservationIgnored public let ergonomics: ErgonomicsSettingsModel
     public var pendingQuicklinkDraft: QuicklinkDraft?
     public var appActions: AppActionsSettingsModel?
     public var snippetStatus: SnippetStatus = .noSnippets
@@ -235,6 +236,7 @@ public final class SettingsModel {
         importExport = ImportExportModel(core: core)
         rates = RatesSettingsModel(core: core)
         web = WebSettingsModel(core: core)
+        ergonomics = ErgonomicsSettingsModel(core: core)
         self.account = account ?? AccountModel(core: core)
         plugins = PluginsSettingsModel(
             core: core,
@@ -361,6 +363,8 @@ public final class SettingsModel {
         case "devtools":
             passwordLength = core.intSetting("devtools.password_length") ?? defaultInt("devtools.password_length")
             passwordSymbols = core.boolSetting("devtools.password_symbols") ?? defaultBool("devtools.password_symbols")
+        case "hyperkey", "auto_quit", "quicklinks", "paste":
+            ergonomics.reload(section: section)
         case "fallbacks":
             reloadFallbacks()
         case "root":
@@ -374,6 +378,7 @@ public final class SettingsModel {
                 core.intSetting("launcher.pop_to_root_seconds") ?? defaultInt("launcher.pop_to_root_seconds")
             inputSourceMacOS =
                 core.stringSetting("launcher.input_source_macos") ?? defaultString("launcher.input_source_macos")
+            ergonomics.reload(section: "launcher")
             if !deferInputSources {
                 inputSourcesLoaded = true
                 availableInputSources = inputSourcesProvider()
@@ -878,6 +883,8 @@ public final class SettingsModel {
             page = .integrations
         case .appActions:
             page = .appActions
+        case .advanced:
+            page = .advanced
         case .plugins(let id, let field):
             if id == "native.calendar" {
                 page = .calendar
@@ -914,6 +921,7 @@ public final class SettingsModel {
         importExport.detach()
         rates.detach()
         appActions?.onDisappear()
+        ergonomics.detach()
         web.detach()
         account.detach()
     }

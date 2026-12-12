@@ -311,3 +311,108 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         #expect(!view.footerUpdatePill.isHidden)
     }
 }
+
+/// A manual "Check for Updates" always ends with one `onManualCheckFinished`; background polls never
+/// report, and a ready update answers a second manual check without downloading again.
+@MainActor
+@Suite struct UpdateManualCheckTests {
+    private static let sampleSHA = String(repeating: "b", count: 64)
+    private static let base = "https://github.com/emresimseeek/flash-launcher/releases/download/v0.3.0"
+
+    private func readyTransport() -> FakeUpdateTransport {
+        let transport = FakeUpdateTransport()
+        let dmgURL = URL(string: "\(Self.base)/Flash-v0.3.0-macos-arm64.dmg")!
+        let sumsURL = URL(string: "\(Self.base)/SHA256SUMS.txt")!
+        let releaseJSON = """
+            {
+              "tag_name": "v0.3.0",
+              "prerelease": false,
+              "body": "## 0.3.0",
+              "assets": [
+                {"name": "Flash-v0.3.0-macos-arm64.dmg", "browser_download_url": "\(dmgURL.absoluteString)"},
+                {"name": "SHA256SUMS.txt", "browser_download_url": "\(sumsURL.absoluteString)"}
+              ]
+            }
+            """
+        transport.getHandler = { url, _ in
+            if url == sumsURL {
+                return UpdateHTTPResponse(
+                    statusCode: 200, etag: nil, data: Data("\(Self.sampleSHA)  Flash-v0.3.0-macos-arm64.dmg\n".utf8))
+            }
+            return UpdateHTTPResponse(statusCode: 200, etag: nil, data: Data(releaseJSON.utf8))
+        }
+        return transport
+    }
+
+    private func service(_ transport: FakeUpdateTransport) -> UpdateService {
+        UpdateService(
+            channel: .stable, currentVersion: "0.1.0", currentCommit: "abc1234",
+            bundleURL: URL(filePath: "/Applications/Flash.app"), store: MemoryStore(), timers: ManualTimers(),
+            transport: transport, verifier: FakeUpdateVerifier(), installer: FakeUpdateInstaller())
+    }
+
+    @Test func manualCheckReportsUpToDate() async {
+        let transport = FakeUpdateTransport()
+        transport.getHandler = { _, _ in UpdateHTTPResponse(statusCode: 304, etag: nil, data: Data()) }
+        let service = service(transport)
+        var finished: [UpdateState] = []
+        service.onManualCheckFinished = { finished.append($0) }
+        await service.performCheck(userInitiated: true)
+        #expect(finished == [.upToDate])
+    }
+
+    @Test func manualCheckReportsFailure() async {
+        let transport = FakeUpdateTransport()
+        transport.getHandler = { _, _ in UpdateHTTPResponse(statusCode: 500, etag: nil, data: Data()) }
+        let service = service(transport)
+        var finished: [UpdateState] = []
+        service.onManualCheckFinished = { finished.append($0) }
+        await service.performCheck(userInitiated: true)
+        #expect(finished.count == 1)
+        if case .failed = finished.first {
+        } else {
+            Issue.record("expected .failed, got \(finished)")
+        }
+    }
+
+    @Test func manualCheckReportsReady() async {
+        let service = service(readyTransport())
+        var finished: [UpdateState] = []
+        service.onManualCheckFinished = { finished.append($0) }
+        await service.performCheck(userInitiated: true)
+        #expect(finished.count == 1)
+        #expect(finished.first?.readyUpdate?.version == "0.3.0")
+    }
+
+    @Test func backgroundChecksNeverReport() async {
+        let transport = FakeUpdateTransport()
+        transport.getHandler = { _, _ in UpdateHTTPResponse(statusCode: 500, etag: nil, data: Data()) }
+        let service = service(transport)
+        var finished: [UpdateState] = []
+        service.onManualCheckFinished = { finished.append($0) }
+        await service.performCheck(userInitiated: false)
+        let ready = self.service(readyTransport())
+        ready.onManualCheckFinished = { finished.append($0) }
+        await ready.performCheck(userInitiated: false)
+        #expect(ready.state.readyUpdate != nil)
+        #expect(finished.isEmpty)
+    }
+
+    @Test func recheckWhileReadyReportsWithoutDownloadingAgain() async {
+        let transport = readyTransport()
+        let service = service(transport)
+        await service.performCheck(userInitiated: false)
+        #expect(service.state.readyUpdate != nil)
+        let downloads = transport.downloadedURLs.count
+        let gets = transport.receivedETags.count
+        var finished: [UpdateState] = []
+        service.onManualCheckFinished = { finished.append($0) }
+        service.checkNow(userInitiated: true)
+        #expect(finished.count == 1)
+        #expect(finished.first?.readyUpdate?.version == "0.3.0")
+        #expect(transport.downloadedURLs.count == downloads)
+        #expect(transport.receivedETags.count == gets)
+        service.checkNow(userInitiated: false)
+        #expect(finished.count == 1)
+    }
+}

@@ -30,7 +30,8 @@ public final class CalendarWindowController {
         autosaveName: "FlashCalendarWindow.v2",
         minSize: NSSize(width: CalendarMetrics.windowMinWidth, height: CalendarMetrics.windowMinHeight),
         unifiedToolbar: true,
-        contentIgnoresSafeArea: true
+        contentIgnoresSafeArea: true,
+        showsInDock: true
     )
 
     public var isKey: @MainActor (NSWindow) -> Bool {

@@ -181,10 +181,12 @@ public struct MenuContent: View {
         } label: {
             Label("What's New in Flash", systemImage: "sparkles")
         }
-        Button {
-            actions.checkForUpdates()
-        } label: {
-            Label(updateMenuTitle, systemImage: "arrow.triangle.2.circlepath")
+        if model.updateState.readyUpdate == nil {
+            Button {
+                actions.checkForUpdates()
+            } label: {
+                Label(updateMenuTitle, systemImage: "arrow.triangle.2.circlepath")
+            }
         }
         Button {
             actions.welcome()
