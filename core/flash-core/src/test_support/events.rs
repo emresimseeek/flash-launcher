@@ -75,6 +75,7 @@ pub(crate) enum Got {
     NotesChanged,
     FocusChanged,
     DictationChanged,
+    AiChanged,
     #[expect(
         dead_code,
         reason = "matched in tests that inspect plugin host RPC calls"
@@ -131,6 +132,7 @@ pub(crate) fn got(event: Event) -> Got {
         Event::NotesChanged => Got::NotesChanged,
         Event::FocusChanged => Got::FocusChanged,
         Event::DictationChanged => Got::DictationChanged,
+        Event::AiChanged => Got::AiChanged,
         Event::PluginHostCall(req) => Got::PluginHostCall(req),
         Event::PluginToast(t) => Got::PluginToast(t),
     }

@@ -265,6 +265,7 @@ impl Core {
         }
         self.attach_sync(writer_handle.clone());
         self.attach_focus_and_dictation(writer_handle.clone())?;
+        self.attach_ai(writer_handle.clone())?;
         if let Some(store) = &self.store {
             store
                 .runtime()
@@ -422,6 +423,36 @@ impl Core {
         );
         Ok(())
     }
+
+    fn attach_ai(&self, writer: WriterHandle) -> Result<(), Error> {
+        let reader = flash_store::open_reader(&db_dir(&self.data_dir))?;
+        let commands = reader.load_ai_commands()?;
+        let chats = reader.load_ai_chats()?;
+        let mut messages = Vec::with_capacity(chats.len());
+        for chat in &chats {
+            let rows = reader.load_ai_messages(&chat.id)?;
+            messages.push((chat.id.clone(), rows));
+        }
+        let memories = reader.load_ai_memories()?;
+        let quick_history = reader.load_ai_quick_history()?;
+        let snap = self.settings.snapshot();
+        self.ai.attach(
+            writer,
+            Arc::clone(&self.search),
+            self.host_services.clone(),
+            crate::ai::AiSettings::from_snapshot(&snap),
+            commands,
+            chats,
+            messages,
+            memories,
+            quick_history,
+        );
+        let ai_for_hook = Arc::clone(&self.ai);
+        self.settings.set_ai_hook(Arc::new(move |next_snap| {
+            ai_for_hook.on_settings_changed(next_snap);
+        }));
+        Ok(())
+    }
 }
 
 #[expect(
@@ -473,6 +504,10 @@ fn build_core(
     let dictation = builtins
         .dictation
         .unwrap_or_else(|| Arc::new(crate::dictation::DictationService::new(Arc::clone(&clock))));
+    let ai = Arc::new(crate::ai::AiService::new(
+        Arc::clone(&clock),
+        env!("CARGO_PKG_VERSION").to_owned(),
+    ));
     Core {
         id,
         data_dir: config.data_dir,
@@ -534,6 +569,7 @@ fn build_core(
         calendar_enabled: config.calendar,
         focus,
         dictation,
+        ai,
         image_text,
         clipboard: builtins.clipboard,
         snippets: builtins.snippets,

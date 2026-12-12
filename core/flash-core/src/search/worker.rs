@@ -359,6 +359,7 @@ impl Worker {
                     Notice::NotesChanged => Event::NotesChanged,
                     Notice::FocusChanged => Event::FocusChanged,
                     Notice::DictationChanged => Event::DictationChanged,
+                    Notice::AiChanged => Event::AiChanged,
                     Notice::TimersChanged => Event::PluginAction {
                         plugin: String::new(),
                         action: crate::action::Action::TimersChanged,

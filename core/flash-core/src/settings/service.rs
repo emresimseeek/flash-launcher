@@ -13,6 +13,7 @@ use super::ergonomics_schema::{
 };
 use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
 use super::m3_schema::{DICTATION_SCHEMA, FOCUS_SCHEMA};
+use super::m4_schema::AI_SCHEMA;
 use super::parse::{
     SettingsSnapshot, Warning, default_file, not_utf8, parse, read, syntax_error, validate,
 };
@@ -73,6 +74,7 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "clipboard_history",
     "focus",
     "dictation",
+    "ai",
 ];
 
 /// Where a settings write came from, so sync echo-suppresses its own writes.
@@ -89,6 +91,8 @@ pub(crate) type SyncSettingsHook =
     Arc<dyn Fn(&SettingsSnapshot, &SettingsSnapshot, SettingsOrigin) + Send + Sync>;
 /// Callback invoked when `[text_in_images] enabled` changes.
 pub(crate) type TextInImagesHook = Arc<dyn Fn(bool) + Send + Sync>;
+/// Callback invoked when `[ai]` settings change.
+pub(crate) type AiSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 
 /// Typed `[sync]` switches read from a [`SettingsSnapshot`].
 #[expect(
@@ -202,6 +206,8 @@ pub(crate) struct SettingsService {
     sync_hook: Mutex<Option<SyncSettingsHook>>,
     // Notified when `[text_in_images] enabled` changes.
     text_in_images_hook: Mutex<Option<TextInImagesHook>>,
+    // Notified when `[ai]` changes.
+    ai_hook: Mutex<Option<AiSettingsHook>>,
     core_id: u64,
 }
 
@@ -259,6 +265,8 @@ fn late_section_entry(
             .find(|(s, _)| s.section == "focus")
             .map(|&(_, index)| index);
         Some((&DICTATION_SCHEMA, owner))
+    } else if section == AI_SCHEMA.section {
+        Some((&AI_SCHEMA, None))
     } else {
         plugin_schemas
             .iter()
@@ -346,6 +354,7 @@ impl SettingsService {
             rates: Mutex::new(None),
             sync_hook: Mutex::new(None),
             text_in_images_hook: Mutex::new(None),
+            ai_hook: Mutex::new(None),
             core_id,
         };
         service.load_initial();
@@ -358,6 +367,11 @@ impl SettingsService {
     /// Registers a callback invoked when `[text_in_images] enabled` changes.
     pub(crate) fn set_text_in_images_hook(&self, hook: TextInImagesHook) {
         *crate::sync::lock(&self.text_in_images_hook) = Some(hook);
+    }
+
+    /// Registers a callback invoked when `[ai]` settings change.
+    pub(crate) fn set_ai_hook(&self, hook: AiSettingsHook) {
+        *crate::sync::lock(&self.ai_hook) = Some(hook);
     }
 
     /// Returns whether `[text_in_images] enabled` is currently true.
@@ -790,6 +804,13 @@ impl SettingsService {
             .any(|&i| self.schemas[i].section == TEXT_IN_IMAGES_SCHEMA.section)
         {
             self.notify_text_in_images(&current);
+        }
+        if changed
+            .iter()
+            .any(|&i| self.schemas[i].section == AI_SCHEMA.section)
+            && let Some(hook) = crate::sync::lock(&self.ai_hook).clone()
+        {
+            hook(&current);
         }
         self.notify_plugins(&changed, &current);
         let empty_plugin_settings = super::value::Table::new();

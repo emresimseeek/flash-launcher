@@ -132,6 +132,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartKeys();
         StartErgonomics();
         StartFocus();
+        StartAi();
         ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {

@@ -10,6 +10,10 @@ use super::m3_defs::{
     DICTATION_DICTATE, DICTATION_HISTORY, DICTATION_TO_NOTE, DICTATION_VOCABULARY,
     FOCUS_CATEGORIES, FOCUS_COMPLETE, FOCUS_EDIT, FOCUS_PAUSE, FOCUS_START, FOCUS_TOGGLE,
 };
+use super::m4_defs::{
+    AI_CHAT, AI_COMMANDS, AI_DICTATE, AI_EXPLAIN, AI_FIND_BUGS, AI_IMPROVE_WRITING, AI_MODELS,
+    AI_QUICK, AI_QUICK_FIX, AI_SUMMARIZE,
+};
 use super::pack16_a_defs::{
     BROWSE_FOLDERS, DEV_TESTER, GIT_REPOS, LARGE_FILES, REGEX_TESTER, SSH_HOSTS,
 };
@@ -440,8 +444,8 @@ const SYSTEM_MONITOR: Command = grouped(
 );
 // Rows are only ever appended: a slot number is where frecency and aliases find an item inside
 // one view, and the stable ids are item keys users have written into config.toml.
-pub(crate) const MAC_COUNT: usize = 168;
-pub(crate) const WINDOWS_COUNT: usize = 162;
+pub(crate) const MAC_COUNT: usize = 178;
+pub(crate) const WINDOWS_COUNT: usize = 172;
 #[cfg(not(target_os = "windows"))]
 pub(crate) const COUNT: usize = MAC_COUNT;
 #[cfg(target_os = "windows")]
@@ -700,6 +704,16 @@ pub(crate) static MAC_COMMANDS: [Command; MAC_COUNT] = [
     DICTATION_TO_NOTE,
     DICTATION_HISTORY,
     DICTATION_VOCABULARY,
+    AI_QUICK,
+    AI_CHAT,
+    AI_COMMANDS,
+    AI_QUICK_FIX,
+    AI_MODELS,
+    AI_DICTATE,
+    AI_IMPROVE_WRITING,
+    AI_SUMMARIZE,
+    AI_EXPLAIN,
+    AI_FIND_BUGS,
 ];
 
 #[cfg_attr(
@@ -947,6 +961,16 @@ pub(crate) static WINDOWS_COMMANDS: [Command; WINDOWS_COUNT] = [
     DICTATION_TO_NOTE,
     DICTATION_HISTORY,
     DICTATION_VOCABULARY,
+    AI_QUICK,
+    AI_CHAT,
+    AI_COMMANDS,
+    AI_QUICK_FIX,
+    AI_MODELS,
+    AI_DICTATE,
+    AI_IMPROVE_WRITING,
+    AI_SUMMARIZE,
+    AI_EXPLAIN,
+    AI_FIND_BUGS,
 ];
 
 #[cfg(not(target_os = "windows"))]

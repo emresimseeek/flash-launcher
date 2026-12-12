@@ -285,7 +285,7 @@ struct StitchExtensionsTab: View {
 
     private static let builtInOrder: [SettingsPage] = [
         .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement,
-        .timers, .calendar, .focus, .dictation, .fallbacks, .integrations, .appActions,
+        .timers, .calendar, .focus, .dictation, .ai, .fallbacks, .integrations, .appActions,
     ]
 
     private var activeModule: SettingsPage {
@@ -418,6 +418,7 @@ struct StitchExtensionsTab: View {
         case .calendar: CalendarPage(model: model.calendar)
         case .focus: FocusSettingsPage(model: model.focusSettings)
         case .dictation: DictationSettingsPage(model: model.dictationSettings)
+        case .ai: AiSettingsPage(model: model.aiSettings)
         case .fallbacks: FallbacksPage(model: model)
         case .integrations: IntegrationsPage(model: model)
         case .plugins: PluginsPage(model: model, plugins: model.plugins)
@@ -441,6 +442,7 @@ struct StitchExtensionsTab: View {
         case .calendar: "Calendar accounts and upcoming meeting reminders"
         case .focus: "Block distractions, snooze, and reopen apps when you are done"
         case .dictation: "Offline dictation into any app, vocabulary, and history"
+        case .ai: "Local models, your own API keys, AI Commands, and memory"
         case .fallbacks: "Web searches when nothing on your Mac matches"
         case .integrations: "Editor projects, Obsidian vaults, and browsers"
         case .plugins: "Install, configure, and review community extensions"

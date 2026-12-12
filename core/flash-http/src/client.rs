@@ -2,7 +2,8 @@
 //! explicit `proxy(None)`, own redirect loop, and bounded body reads.
 
 use std::fmt;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use flash_plugin_protocol::limits::{
@@ -37,6 +38,23 @@ impl Default for HttpTimeouts {
             total: Duration::from_millis(NET_TOTAL_MS),
         }
     }
+}
+
+/// Maximum request body size for streaming endpoints (accommodates multimodal vision payloads).
+pub const MAX_STREAM_REQUEST_BYTES: usize = 8 * 1024 * 1024;
+
+/// Maximum error body bytes retained on a non-2xx streaming response.
+const MAX_STREAM_ERROR_BYTES: usize = 64 * 1024;
+
+/// Result of a line-streaming HTTP call (`send_lines`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpStreamSummary {
+    /// Final HTTP status code.
+    pub status: u16,
+    /// Bounded UTF-8 error body when `status` is not 2xx (empty on 2xx).
+    pub error_body: Vec<u8>,
+    /// True when the caller stopped the stream early via `cancel` or callback return.
+    pub cancelled: bool,
 }
 
 /// One validated outbound plugin HTTPS request.
@@ -293,6 +311,66 @@ impl HttpClient {
                 headers: resp_headers,
                 body: resp_body,
             });
+        }
+        Err(HttpError::Denied("too many redirects"))
+    }
+
+    /// Executes `req` against `declared_hosts` and streams UTF-8 lines incrementally to `on_line`.
+    ///
+    /// On non-2xx status codes, reads a bounded error body and returns without invoking `on_line`.
+    /// Stops cleanly when `cancel` becomes `true` or `on_line` returns `false`.
+    pub fn send_lines<F>(
+        &self,
+        req: &HttpRequest,
+        declared_hosts: &[String],
+        cancel: &AtomicBool,
+        on_line: F,
+    ) -> Result<HttpStreamSummary, HttpError>
+    where
+        F: FnMut(&str) -> bool,
+    {
+        let mut method = validate_method(&req.method)?;
+        let mut headers = validate_headers(&req.headers)?;
+        let mut body = req.body.clone();
+        if let Some(bytes) = &body
+            && bytes.len() > MAX_STREAM_REQUEST_BYTES
+        {
+            return Err(HttpError::Quota("request body exceeds limit"));
+        }
+        let (mut current_uri, _host) = validate_url(&req.url, declared_hosts)?;
+        let mut current_origin = origin_of(&current_uri);
+
+        for hop in 0..=NET_REDIRECTS {
+            if cancel.load(Ordering::Acquire) {
+                return Ok(HttpStreamSummary {
+                    status: 0,
+                    error_body: Vec::new(),
+                    cancelled: true,
+                });
+            }
+            let mut resp = self.execute_once(&method, &current_uri, &headers, body.as_deref())?;
+            let status = resp.status().as_u16();
+            if is_redirect(status)
+                && let Some(loc_val) = resp.headers().get(http::header::LOCATION)
+            {
+                if hop == NET_REDIRECTS {
+                    return Err(HttpError::Denied("too many redirects"));
+                }
+                let loc = loc_val
+                    .to_str()
+                    .map_err(|_| HttpError::Denied("invalid redirect location"))?;
+                let next_raw = resolve_location(&current_uri, loc)?;
+                let (next_uri, _next_host) = validate_url(&next_raw, declared_hosts)?;
+                let next_origin = origin_of(&next_uri);
+                if next_origin != current_origin {
+                    strip_sensitive_headers(&mut headers);
+                }
+                apply_redirect_method(status, &mut method, &mut body);
+                current_uri = next_uri;
+                current_origin = next_origin;
+                continue;
+            }
+            return read_stream_lines(status, resp.body_mut(), cancel, on_line);
         }
         Err(HttpError::Denied("too many redirects"))
     }
@@ -617,6 +695,63 @@ pub(crate) fn read_bounded_body(body: &mut ureq::Body) -> Result<Vec<u8>, HttpEr
         return Err(HttpError::Quota("response body exceeds limit"));
     }
     Ok(out)
+}
+
+pub(crate) fn read_stream_lines<F>(
+    status: u16,
+    body: &mut ureq::Body,
+    cancel: &AtomicBool,
+    mut on_line: F,
+) -> Result<HttpStreamSummary, HttpError>
+where
+    F: FnMut(&str) -> bool,
+{
+    if !(200..300).contains(&status) {
+        let mut reader = body.as_reader().take(MAX_STREAM_ERROR_BYTES as u64);
+        let mut error_body = Vec::new();
+        let _ = reader.read_to_end(&mut error_body);
+        return Ok(HttpStreamSummary {
+            status,
+            error_body,
+            cancelled: false,
+        });
+    }
+    let mut reader = BufReader::new(body.as_reader().take((CAP_REPLY_BODY_BYTES + 1) as u64));
+    let mut line = String::new();
+    let mut total_bytes: usize = 0;
+    loop {
+        if cancel.load(Ordering::Acquire) {
+            return Ok(HttpStreamSummary {
+                status,
+                error_body: Vec::new(),
+                cancelled: true,
+            });
+        }
+        line.clear();
+        let n = reader
+            .read_line(&mut line)
+            .map_err(|_| HttpError::Network("stream read failed"))?;
+        if n == 0 {
+            break;
+        }
+        total_bytes = total_bytes.saturating_add(n);
+        if total_bytes > CAP_REPLY_BODY_BYTES {
+            return Err(HttpError::Quota("streaming response exceeded limit"));
+        }
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if !on_line(trimmed) {
+            return Ok(HttpStreamSummary {
+                status,
+                error_body: Vec::new(),
+                cancelled: true,
+            });
+        }
+    }
+    Ok(HttpStreamSummary {
+        status,
+        error_body: Vec::new(),
+        cancelled: false,
+    })
 }
 
 pub(crate) fn map_ureq_error(err: &ureq::Error) -> HttpError {

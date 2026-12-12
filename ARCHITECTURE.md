@@ -248,8 +248,8 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   (Results, Files, fallback rows, and `pinned` for clipboard blocks), and `flash_fallback_list` every eligible
   fallback entry. Short-lived programs (Apple Shortcuts, discovery probes, CLI checks) run through the unified
   `flash_plugin_host::run` runner with process-group/Job-Object containment, in-memory socket/pipe capture, and
-  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 231 exports:
-  212 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
+  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 233 exports:
+  214 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
 
 ### Result block
 

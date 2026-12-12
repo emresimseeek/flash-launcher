@@ -62,6 +62,11 @@ internal static class SymbolNames
         "Pause" => Symbol.Pause,
         "Accept" => Symbol.Accept,
         "Memo" => Symbol.Memo,
+        "Comment" => Symbol.Comment,
+        "Message" => Symbol.Message,
+        "AlignLeft" => Symbol.AlignLeft,
+        "Help" => Symbol.Help,
+        "Find" => Symbol.Find,
         _ => null,
     };
 }

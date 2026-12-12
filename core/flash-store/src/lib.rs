@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod ai;
 mod calc_history;
 mod calendar;
 mod clips;
@@ -32,6 +33,10 @@ mod web_history;
 mod windows;
 mod write;
 
+pub use crate::ai::{
+    AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiQuickHistoryRow, MAX_AI_MEMORIES,
+    MAX_AI_QUICK_HISTORY,
+};
 pub use crate::calc_history::{CalcHistoryPut, CalcHistoryRow};
 pub use crate::calendar::{
     CalendarAccountRow, CalendarAttendeeRow, CalendarEventRow, CalendarSourceRow,

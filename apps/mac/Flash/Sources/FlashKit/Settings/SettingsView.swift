@@ -100,7 +100,7 @@ public struct SettingsView: View {
         case .importExport:
             StitchImportExportTab(model: model.importExport, isDark: isDark)
         case .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement, .timers, .calendar,
-            .focus, .dictation, .fallbacks, .integrations, .plugins, .appActions:
+            .focus, .dictation, .ai, .fallbacks, .integrations, .plugins, .appActions:
             StitchExtensionsTab(model: model, isDark: isDark)
         }
     }

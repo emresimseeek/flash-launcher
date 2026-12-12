@@ -445,6 +445,60 @@ CREATE TABLE dictation_history (
 
 CREATE INDEX idx_dictation_history_created ON dictation_history(created_at DESC);",
     },
+    // Flash AI workspace tables (custom commands, chats, messages, memories, Quick AI history).
+    Step {
+        owner: "ai",
+        sql: "CREATE TABLE ai_commands (
+    id          TEXT    PRIMARY KEY,
+    title       TEXT    NOT NULL,
+    prompt      TEXT    NOT NULL,
+    icon        TEXT    NOT NULL,
+    provider    TEXT    NOT NULL DEFAULT '',
+    model       TEXT    NOT NULL DEFAULT '',
+    temperature TEXT    NOT NULL DEFAULT '',
+    updated_at  INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE ai_chats (
+    id         TEXT    PRIMARY KEY,
+    title      TEXT    NOT NULL,
+    provider   TEXT    NOT NULL DEFAULT '',
+    model      TEXT    NOT NULL DEFAULT '',
+    pinned     INTEGER NOT NULL DEFAULT 0,
+    archived   INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE ai_messages (
+    id           TEXT    PRIMARY KEY,
+    chat_id      TEXT    NOT NULL,
+    role         TEXT    NOT NULL,
+    content      TEXT    NOT NULL,
+    model        TEXT    NOT NULL DEFAULT '',
+    context_tags TEXT    NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_ai_messages_chat ON ai_messages(chat_id, created_at ASC);
+
+CREATE TABLE ai_memories (
+    id         TEXT    PRIMARY KEY,
+    content    TEXT    NOT NULL,
+    created_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE ai_quick_history (
+    id         TEXT    PRIMARY KEY,
+    prompt     TEXT    NOT NULL,
+    response   TEXT    NOT NULL,
+    provider   TEXT    NOT NULL DEFAULT '',
+    model      TEXT    NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_ai_quick_history_created ON ai_quick_history(created_at DESC);",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -503,6 +557,7 @@ mod tests {
         (25, 0x4311_e30c_61e0_813c),
         (26, 0x8a10_441b_175c_d2f2),
         (27, 0x2bda_6b04_c8fd_262a),
+        (28, 0x78ba_56de_88f4_4cb1),
     ];
 
     #[test]
@@ -573,6 +628,6 @@ mod tests {
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 27);
+        assert_eq!(super::known(), 28);
     }
 }

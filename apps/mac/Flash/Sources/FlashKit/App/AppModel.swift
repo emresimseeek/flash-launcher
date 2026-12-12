@@ -188,6 +188,14 @@ public final class AppModel {
     @ObservationIgnored public let nativeCalendarRouter = NativeCalendarRouter()
     /// On-demand floating Markdown Notes & Tasks window controller; nil until wired and idle until opened.
     @ObservationIgnored public var notesWindow: NotesWindowController?
+    /// Flash AI: Quick AI, AI Chat and AI Commands; holds no window or stream while idle.
+    @ObservationIgnored public var ai: AiController?
+    @ObservationIgnored public var aiQuick: QuickAiController?
+    @ObservationIgnored public var aiChat: AiChatWindowController?
+    /// Pastes Quick AI replies and Quick Fix results into the app that was in front.
+    @ObservationIgnored public var aiInserter: DictationInserting?
+    /// The app Quick AI was opened over, for ↩ Paste.
+    @ObservationIgnored public var aiPasteTarget: String?
     /// On-demand floating pinned image overlay controller; nil until wired and idle until pinned.
     @ObservationIgnored public var pinOverlay: PinOverlayController?
     /// On-demand floating drag-and-drop File Shelf controller; nil until wired and idle until opened.

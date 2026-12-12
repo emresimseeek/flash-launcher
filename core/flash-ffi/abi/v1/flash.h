@@ -2653,6 +2653,10 @@ enum FlashEventKind
    * The payload is NULL: offline Dictation history changed.
    */
   FLASH_EVENT_KIND_DICTATION_CHANGED = 27,
+  /**
+   * The payload is NULL: Flash AI stream, chats, commands, models, or memories changed.
+   */
+  FLASH_EVENT_KIND_AI_CHANGED = 28,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum FlashEventKind FlashEventKind;
@@ -7205,6 +7209,9 @@ typedef struct FlashClipItem {
  * `FLASH_EVENT_KIND_DICTATION_CHANGED`: NULL. Offline dictation history or custom vocabulary
  * changed; re-read via `flash_dictation_command_json`.
  *
+ * `FLASH_EVENT_KIND_AI_CHANGED`: NULL. Flash AI stream, chats, custom commands, models, or
+ * memories changed; re-read via `flash_ai_state_json` or `flash_ai_command_json`.
+ *
  * Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
  * must be ignored and their payload neither read nor freed.
  */
@@ -11150,6 +11157,31 @@ FlashStatus flash_fallback_edit(const struct FlashCore *core,
                                 uint32_t edit,
                                 uint32_t position,
                                 struct FlashError **out_err);
+
+/**
+ * Writes the current Flash AI state snapshot as a UTF-8 JSON string to `*out_json`
+ * (free with `flash_string_free`). Never contains raw API keys.
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+ * writing their target types.
+ */
+FlashStatus flash_ai_state_json(const struct FlashCore *core,
+                                struct FlashStr *out_json,
+                                struct FlashError **out_err);
+
+/**
+ * Executes one JSON-encoded Flash AI command (`cmd_json`) and writes the JSON response to
+ * `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_ai_command_json(const struct FlashCore *core,
+                                  struct FlashStr cmd_json,
+                                  struct FlashStr *out_json,
+                                  struct FlashError **out_err);
 
 /**
  * Replaces the installed apps with `count` records read `record_size` bytes apart.
