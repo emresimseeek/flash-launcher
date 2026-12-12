@@ -233,5 +233,6 @@ pub(super) fn disk_put(text: &str, at_ms: i64) -> ClipPut {
         width: 0,
         height: 0,
         image_text_wanted: false,
+        tags: String::new(),
     }
 }

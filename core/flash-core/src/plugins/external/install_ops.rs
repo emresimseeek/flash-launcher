@@ -352,10 +352,10 @@ impl ExternalPlugins {
         Ok(())
     }
 
-    /// Queues a one-shot script command on the host; never blocks.
-    pub(super) fn run_script(&self, folder_id: &str, file: &str, argument: Option<&str>) {
+    /// Queues a one-shot script command with up to 3 positional arguments; never blocks.
+    pub(super) fn run_script_args(&self, folder_id: &str, file: &str, arguments: &[String]) {
         if let Some(wired) = self.wired.get() {
-            wired.host.run_script(folder_id, file, argument);
+            wired.host.run_script_args(folder_id, file, arguments);
         }
     }
 
@@ -409,6 +409,11 @@ impl ExternalPlugins {
         match script_meta {
             Some((ScriptMode::FullOutput, title)) if self.views_enabled() => {
                 self.push_script_output_page(plugin, file, &title, outcome);
+            }
+            Some((ScriptMode::Inline, _)) => {
+                let now_ms = self.clock.get().map_or(1, |c| c.now_ms());
+                self.inline_cache.record(&stable_id, outcome, now_ms);
+                wired.search.mark_stale();
             }
             Some((ScriptMode::Compact | ScriptMode::FullOutput, _)) => {
                 wired.search.post(Notice::PluginAction {

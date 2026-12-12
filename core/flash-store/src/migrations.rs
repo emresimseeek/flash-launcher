@@ -395,6 +395,11 @@ CREATE INDEX flash_tasks_active ON flash_tasks (completed, due_date, priority DE
     PRIMARY KEY (plugin_id, command_id)
 ) STRICT, WITHOUT ROWID;",
     },
+    // LF-joined automatic/user tags on clipboard entries (encrypted when at-rest encryption is on).
+    Step {
+        owner: "clipboard",
+        sql: "ALTER TABLE clip ADD COLUMN tags TEXT NOT NULL DEFAULT '';",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -451,6 +456,7 @@ mod tests {
         (23, 0xf1a7_defc_c5a1_b1d9),
         (24, 0xecf0_288b_e8bf_54c9),
         (25, 0x4311_e30c_61e0_813c),
+        (26, 0x8a10_441b_175c_d2f2),
     ];
 
     #[test]
@@ -516,10 +522,11 @@ mod tests {
         assert_eq!(STEPS[22].owner, "calendar");
         assert_eq!(STEPS[23].owner, "notes");
         assert_eq!(STEPS[24].owner, "plugins");
+        assert_eq!(STEPS[25].owner, "clipboard");
     }
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 25);
+        assert_eq!(super::known(), 26);
     }
 }

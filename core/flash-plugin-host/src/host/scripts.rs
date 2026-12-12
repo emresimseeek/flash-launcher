@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::api::{FolderVerdict, Kill, ScriptNotStarted, ScriptOutcome};
 use crate::plog::PluginLog;
-use crate::script_run::{build_script_spec, classify_spawn_error, read_last_non_empty_line};
+use crate::script_run::{build_script_spec_args, classify_spawn_error, read_last_non_empty_line};
 
 use super::io::drain_stderr_to_log;
 use super::prep::data_dir;
@@ -17,7 +17,7 @@ use super::supervisor::earliest;
 pub(super) struct ActiveScriptRun {
     pub(super) plugin: String,
     pub(super) file: String,
-    pub(super) argument: Option<String>,
+    pub(super) arguments: Vec<String>,
     pub(super) folder: PathBuf,
     pub(super) pin: String,
     pub(super) deadline: Duration,
@@ -127,7 +127,7 @@ pub(super) fn execute_script(shared: &Arc<Shared>, run: &Arc<ActiveScriptRun>) -
     if run.cancelled.load(Ordering::Acquire) || run.timed_out.load(Ordering::Acquire) {
         return ScriptOutcome::NotStarted(ScriptNotStarted::Other);
     }
-    let spec = build_script_spec(&run.folder, &run.file, run.argument.as_deref(), &cwd);
+    let spec = build_script_spec_args(&run.folder, &run.file, &run.arguments, &cwd);
     let mut spawned = match shared.deps.spawn.spawn_script(&spec) {
         Ok(spawned) => spawned,
         Err(e) => return ScriptOutcome::NotStarted(classify_spawn_error(&e)),

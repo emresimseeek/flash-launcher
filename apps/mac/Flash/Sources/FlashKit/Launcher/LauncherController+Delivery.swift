@@ -564,6 +564,7 @@ extension LauncherController: SearchSessionDelegate {
         switch scope {
         case .clipboard:
             onClipboardScope?()
+            loadClipTags()
         case .plugin(let id), .pluginPage(let id):
             if session.scope.plugin != id {
                 session.pluginFilter = ""

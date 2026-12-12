@@ -108,6 +108,7 @@ fn late_sections_keep_their_merge_order() {
             "notes",
             "quicklinks",
             "paste",
+            "clipboard_history",
         ]
     );
     let after_home: Vec<&str> = sections

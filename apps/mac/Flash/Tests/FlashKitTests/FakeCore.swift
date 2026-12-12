@@ -56,6 +56,7 @@ final class FakeCore: CoreClient {
         var rowKeyFailure: FlashError?
         var clipboardSearches: [String] = []
         var clipboardKindFilters: [ClipKinds] = []
+        var clipboardTagFilters: [String] = []
         var pinnedClipCalls: [(id: String, pinned: Bool)] = []
         var clearClipModes: [ClipClear] = []
         var setSettings: [(String, String)] = []
@@ -204,6 +205,11 @@ final class FakeCore: CoreClient {
 
     func search(_ text: String, scope: SearchScope) throws(FlashError) -> UInt64 {
         try search(text, scope: scope, clipKinds: [])
+    }
+
+    func search(_ text: String, scope: SearchScope, clipKinds: ClipKinds, tag: String) throws(FlashError) -> UInt64 {
+        if scope == .clipboard { state.withLock { $0.clipboardTagFilters.append(tag) } }
+        return try search(text, scope: scope, clipKinds: clipKinds)
     }
 
     func search(_ text: String, scope: SearchScope, clipKinds: ClipKinds) throws(FlashError) -> UInt64 {

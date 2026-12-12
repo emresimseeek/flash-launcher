@@ -11,6 +11,7 @@ use super::edit::{Written, put_keeping_decor, section_table};
 use super::ergonomics_schema::{
     AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
 };
+use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
 use super::parse::{
     SettingsSnapshot, Warning, default_file, not_utf8, parse, read, syntax_error, validate,
 };
@@ -68,6 +69,7 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "notes",
     "quicklinks",
     "paste",
+    "clipboard_history",
 ];
 
 /// Where a settings write came from, so sync echo-suppresses its own writes.
@@ -236,6 +238,12 @@ fn late_section_entry(
         Some((&QUICKLINKS_SCHEMA, None))
     } else if section == PASTE_SCHEMA.section {
         Some((&PASTE_SCHEMA, None))
+    } else if section == CLIPBOARD_HISTORY_SCHEMA.section {
+        let owner = plugin_schemas
+            .iter()
+            .find(|(s, _)| s.section == "clipboard")
+            .map(|&(_, index)| index);
+        Some((&CLIPBOARD_HISTORY_SCHEMA, owner))
     } else {
         plugin_schemas
             .iter()

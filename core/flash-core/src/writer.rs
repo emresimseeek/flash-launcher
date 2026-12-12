@@ -19,13 +19,13 @@ use tracing::{info, warn};
 
 use crate::error::Error;
 use crate::notice::Notice;
-use crate::plugins::clipboard::{self, FORMAT_PNG};
+use crate::plugins::clipboard::{self, ClipCipher, FORMAT_PNG};
 use crate::search::Shared;
 #[cfg(test)]
 pub(crate) use crate::writer_state::WriterStats;
 pub(crate) use crate::writer_state::{
     ClipRemoveJob, Op, Queued, STOP_CAP, ScreenshotTextJob, StopSignal, SyncOp, Unstored,
-    fold_title_and_body,
+    batch_error, commit_error, fold_title_and_body, wait_flush,
 };
 
 /// How long a batch stays open after its first op: coalesces rapid bursts into one commit.
@@ -121,14 +121,15 @@ impl WriterHandle {
         let _ = self.tx.send(Op::Sweep);
     }
 
+    /// Queues background pruning of unpinned clips older than `before_ms`.
+    pub(crate) fn prune_expired_clips(&self, before_ms: i64) {
+        let _ = self.tx.send(Op::PruneExpiredClips(before_ms));
+    }
+
     /// Removes clips and waits for the writer's answer, with no timeout of its own, like
     /// `commit`.
     pub(crate) fn remove_clips(&self, job: ClipRemoveJob) -> Result<Vec<RemovedClip>, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::ClipRemove { job, ack }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::ClipRemove { job, ack })
     }
 
     /// Sets or clears a clip's pinned state on disk and waits for the writer's answer.
@@ -138,25 +139,40 @@ impl WriterHandle {
         pinned: bool,
         max_pinned: usize,
     ) -> Result<SetClipPinned, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::ClipPin {
-                hash,
-                pinned,
-                max_pinned,
-                ack,
-            }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::ClipPin {
+            hash,
+            pinned,
+            max_pinned,
+            ack,
+        })
     }
 
     /// Sets or clears a clip's title on disk and updates its FTS row.
-    pub(crate) fn set_clip_title(&self, hash: [u8; 32], title: String) -> Result<bool, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::ClipTitle { hash, title, ack }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+    pub(crate) fn set_clip_title(
+        &self,
+        hash: [u8; 32],
+        title: String,
+        skip_fts: bool,
+    ) -> Result<bool, Error> {
+        self.sync_call(|ack| SyncOp::ClipTitle {
+            hash,
+            title,
+            skip_fts,
+            ack,
+        })
+    }
+
+    /// Encrypts or decrypts all stored clipboard rows and side files synchronously on the writer.
+    pub(crate) fn migrate_clip_encryption(
+        &self,
+        cipher: Arc<ClipCipher>,
+        encrypt: bool,
+    ) -> Result<(), Error> {
+        self.sync_call(|ack| SyncOp::ClipMigrateEncryption {
+            cipher,
+            encrypt,
+            ack,
+        })
     }
 
     /// Replaces every snippet, quicklink and seed mark in one transaction (backup restore).
@@ -166,52 +182,32 @@ impl WriterHandle {
         quicklinks: Vec<flash_store::QuicklinkRow>,
         seeds: Vec<String>,
     ) -> Result<(), Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::RestoreBackup {
-                snippets,
-                quicklinks,
-                seeds,
-                ack,
-            }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::RestoreBackup {
+            snippets,
+            quicklinks,
+            seeds,
+            ack,
+        })
     }
 
     /// Deletes one calculator history entry on disk after committing any pending batch.
     pub(crate) fn delete_calc_history(&self, hash: [u8; 32]) -> Result<bool, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::CalcHistoryDelete { hash, ack }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::CalcHistoryDelete { hash, ack })
     }
 
     /// Deletes every calculator history entry on disk after committing any pending batch.
     pub(crate) fn clear_calc_history(&self) -> Result<u64, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::CalcHistoryClear { ack }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::CalcHistoryClear { ack })
     }
 
     /// Deletes one web history entry on disk after committing any pending batch.
     pub(crate) fn delete_web_history(&self, id: i64) -> Result<bool, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::WebHistoryDelete { id, ack }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::WebHistoryDelete { id, ack })
     }
 
     /// Deletes every web history entry on disk after committing any pending batch.
     pub(crate) fn clear_web_history(&self) -> Result<u64, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::WebHistoryClear { ack }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::WebHistoryClear { ack })
     }
 
     /// Prunes expired and excess web history entries on disk after committing any pending batch.
@@ -220,15 +216,11 @@ impl WriterHandle {
         min_last_ms: i64,
         max_entries: usize,
     ) -> Result<u64, Error> {
-        let (ack, answer) = mpsc::channel();
-        self.tx
-            .send(Op::Sync(SyncOp::WebHistoryPrune {
-                min_last_ms,
-                max_entries,
-                ack,
-            }))
-            .map_err(|_| Error::ShuttingDown)?;
-        answer.recv().map_err(|_| Error::ShuttingDown)?
+        self.sync_call(|ack| SyncOp::WebHistoryPrune {
+            min_last_ms,
+            max_entries,
+            ack,
+        })
     }
 
     fn sync_call<T>(
@@ -247,11 +239,13 @@ impl WriterHandle {
         hash: [u8; 32],
         state: u8,
         text: String,
+        skip_fts: bool,
     ) -> Result<ClipImageTextSaved, Error> {
         self.sync_call(|ack| SyncOp::ClipImageText {
             hash,
             state,
             text,
+            skip_fts,
             ack,
         })
     }
@@ -289,16 +283,6 @@ impl WriterHandle {
     pub(crate) fn stop_at(&self, at: Instant) {
         self.stop.raise_at(at);
         let _ = self.tx.send(Op::Stop);
-    }
-}
-
-/// Waits for a flush barrier's answer, at most `timeout`. A writer that exits without
-/// answering (shutdown dropped the barrier) is [`Error::ShuttingDown`].
-pub(crate) fn wait_flush(done: &Receiver<()>, timeout: Duration) -> Result<(), Error> {
-    match done.recv_timeout(timeout) {
-        Ok(()) => Ok(()),
-        Err(RecvTimeoutError::Timeout) => Err(Error::Timeout { what: "flushing" }),
-        Err(RecvTimeoutError::Disconnected) => Err(Error::ShuttingDown),
     }
 }
 
@@ -393,32 +377,6 @@ enum Outcome {
     Failed(StoreError),
 }
 
-/// The error a failed batch reports; corruption found here is a run-time write, not the
-/// start-up open the plain conversion names. A batch holding a clip op names the
-/// clipboard.
-fn batch_error(err: StoreError, clips: bool) -> Error {
-    match err {
-        StoreError::Corrupt => Error::DatabaseCorrupt {
-            context: if clips {
-                "writing clipboard rows"
-            } else {
-                "writing ranking rows"
-            },
-        },
-        other => Error::from(other),
-    }
-}
-
-/// The error a failed commit answers with; it names the write, not the start-up open.
-fn commit_error(err: StoreError) -> Error {
-    match err {
-        StoreError::Corrupt => Error::DatabaseCorrupt {
-            context: "writing user content",
-        },
-        other => Error::from(other),
-    }
-}
-
 impl Writer {
     fn run(&mut self) {
         loop {
@@ -449,6 +407,10 @@ impl Writer {
                     self.sweep();
                     continue;
                 }
+                Op::PruneExpiredClips(before_ms) => {
+                    self.prune_expired_clips(before_ms);
+                    continue;
+                }
             }
             self.collect();
             self.commit();
@@ -468,7 +430,17 @@ impl Writer {
                 max_pinned,
                 ack,
             } => self.run_clip_pin(hash, pinned, max_pinned, &ack),
-            SyncOp::ClipTitle { hash, title, ack } => self.run_clip_title(hash, &title, &ack),
+            SyncOp::ClipTitle {
+                hash,
+                title,
+                skip_fts,
+                ack,
+            } => self.run_clip_title(hash, &title, skip_fts, &ack),
+            SyncOp::ClipMigrateEncryption {
+                cipher,
+                encrypt,
+                ack,
+            } => self.run_clip_migrate_encryption(&cipher, encrypt, &ack),
             SyncOp::RestoreBackup {
                 snippets,
                 quicklinks,
@@ -488,11 +460,14 @@ impl Writer {
                 hash,
                 state,
                 text,
+                skip_fts,
                 ack,
             } => {
                 self.commit();
                 let outcome = self.retrying(|conn| {
-                    conn.set_clip_image_text(&hash, state, &text, fold_title_and_body)
+                    conn.set_clip_image_text(&hash, state, &text, |t, body| {
+                        (!skip_fts).then(|| fold_title_and_body(t, body)).flatten()
+                    })
                 });
                 self.finish_sync(outcome, &ack);
             }
@@ -617,10 +592,19 @@ impl Writer {
         self.finish_sync(outcome, ack);
     }
 
-    fn run_clip_title(&mut self, hash: [u8; 32], title: &str, ack: &Sender<Result<bool, Error>>) {
+    fn run_clip_title(
+        &mut self,
+        hash: [u8; 32],
+        title: &str,
+        skip_fts: bool,
+        ack: &Sender<Result<bool, Error>>,
+    ) {
         self.commit();
         let outcome = self.retrying(|conn| {
             conn.set_clip_title(&hash, title, |t, text, image_text, kind| {
+                if skip_fts {
+                    return None;
+                }
                 let body = if kind == clipboard::ClipKind::Image as u8 {
                     image_text
                 } else {
@@ -630,6 +614,35 @@ impl Writer {
             })
         });
         self.finish_sync(outcome, ack);
+    }
+
+    fn run_clip_migrate_encryption(
+        &mut self,
+        cipher: &ClipCipher,
+        encrypt: bool,
+        ack: &Sender<Result<(), Error>>,
+    ) {
+        self.commit();
+        let res = (|| -> Result<(), Error> {
+            let stored = self.conn.load_all_clips_for_migration()?;
+            let rewritten = clipboard::migrate_rows(&stored, cipher, encrypt)?;
+            self.conn.apply_clip_migration(&rewritten, encrypt)?;
+            clipboard::migrate_side_files(&self.data_dir, cipher, encrypt)?;
+            Ok(())
+        })();
+        let _ = ack.send(res);
+    }
+
+    fn prune_expired_clips(&mut self, before_ms: i64) {
+        if before_ms <= 0 {
+            return;
+        }
+        let mode = flash_store::ClipClear::UnpinnedLastUsedBefore(before_ms);
+        if let Ok(removed) = self.conn.clear_clips(mode)
+            && !removed.is_empty()
+        {
+            let _ = self.delete_side_files(&removed);
+        }
     }
 
     fn run_restore_backup(
@@ -767,6 +780,7 @@ impl Writer {
                     return;
                 }
                 Ok(Op::Sweep) => self.sweep(),
+                Ok(Op::PruneExpiredClips(before_ms)) => self.prune_expired_clips(before_ms),
                 Ok(Op::Stop) | Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                     return;
                 }
@@ -784,7 +798,7 @@ impl Writer {
                     Ok(Op::Write(op)) => self.batch.push(op),
                     Ok(Op::Clip(queued)) => self.take_clip(queued),
                     Ok(Op::Flush(ack)) => self.acks.push(ack),
-                    Ok(Op::Stop | Op::Sweep) => {}
+                    Ok(Op::Stop | Op::Sweep | Op::PruneExpiredClips(_)) => {}
                     Ok(Op::Sync(sync_op)) => self.run_sync(sync_op),
                     Err(TryRecvError::Empty | TryRecvError::Disconnected) => {
                         empty = true;
@@ -801,7 +815,7 @@ impl Writer {
             match op {
                 Op::Write(_) | Op::Clip(_) => self.dropped += 1,
                 Op::Sync(sync_op) => self.dropped += sync_op.drop_shutting_down(),
-                Op::Flush(_) | Op::Stop | Op::Sweep => {}
+                Op::Flush(_) | Op::Stop | Op::Sweep | Op::PruneExpiredClips(_) => {}
             }
         }
         let dropped = self.dropped;

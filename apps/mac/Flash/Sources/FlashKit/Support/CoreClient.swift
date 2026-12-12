@@ -35,8 +35,11 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func search(_ text: String, scope: SearchScope) throws(FlashError) -> UInt64
     /// Queues a search in `scope` narrowed by `clipKinds` (ignored outside `.clipboard`).
     func search(_ text: String, scope: SearchScope, clipKinds: ClipKinds) throws(FlashError) -> UInt64
-    /// Queues a search in `scope` narrowed by `tag` (ignored outside `.snippets`/`.quicklinks`).
+    /// Queues a search in `scope` narrowed by `tag` (`.snippets`, `.quicklinks`, `.emoji`; `.clipboard`
+    /// goes through the overload that also carries the kind filter).
     func search(_ text: String, scope: SearchScope, tag: String) throws(FlashError) -> UInt64
+    /// Queues a `.clipboard` search narrowed by both `clipKinds` and one auto-tag; either may be empty.
+    func search(_ text: String, scope: SearchScope, clipKinds: ClipKinds, tag: String) throws(FlashError) -> UInt64
     /// Queues a search in `scope` targeting `plugin` (used by `.storeSource`).
     func search(_ text: String, scope: SearchScope, plugin: String) throws(FlashError) -> UInt64
     /// Queues a plugin or plugin-page search with optional header `filter` and pagination `cursor`.
@@ -601,6 +604,12 @@ extension CoreClient {
     public func search(_ text: String, scope: SearchScope, tag: String) throws(FlashError) -> UInt64 {
         try search(text, scope: scope)
     }
+    /// Fakes without tag support still see the kind filter, so older tests keep their meaning.
+    public func search(_ text: String, scope: SearchScope, clipKinds: ClipKinds, tag: String) throws(FlashError)
+        -> UInt64
+    {
+        try search(text, scope: scope, clipKinds: clipKinds)
+    }
     @discardableResult
     public func putSnippet(_ input: SnippetInput) throws(FlashError) -> Int64 {
         if input.id == 0 {
@@ -670,6 +679,12 @@ extension Core: CoreClient {
 
     public func search(_ text: String, scope: SearchScope, tag: String) throws(FlashError) -> UInt64 {
         try search(text, scope: scope, limit: 0, offset: 0, tag: tag)
+    }
+
+    public func search(_ text: String, scope: SearchScope, clipKinds: ClipKinds, tag: String) throws(FlashError)
+        -> UInt64
+    {
+        try search(text, scope: scope, limit: 0, offset: 0, clipKinds: clipKinds, tag: tag)
     }
 
     public func search(_ text: String, scope: SearchScope, plugin: String) throws(FlashError) -> UInt64 {

@@ -6,6 +6,10 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::rules::Finding;
+use crate::script_args::{
+    DEFAULT_INLINE_REFRESH_SECS, ScriptArgument, extract_comment_directive, is_compat_ignored_key,
+    parse_argument_spec, parse_refresh_time,
+};
 
 /// Maximum leading bytes scanned for `@flash.<key>` header lines.
 pub const SCRIPT_HEADER_BYTES: usize = 8 * 1024;
@@ -57,7 +61,7 @@ pub const SCRIPT_KEYS: &[ScriptKeyDef] = &[
     ScriptKeyDef {
         key: "mode",
         required: true,
-        value: "`compact`, `silent`, or `fullOutput`",
+        value: "`compact`, `silent`, `fullOutput`, or `inline`",
     },
     ScriptKeyDef {
         key: "keyword",
@@ -72,7 +76,32 @@ pub const SCRIPT_KEYS: &[ScriptKeyDef] = &[
     ScriptKeyDef {
         key: "argument",
         required: false,
-        value: "1-64 bytes placeholder; requires `keyword`",
+        value: "1-64 bytes placeholder or JSON object; alias for `argument1`",
+    },
+    ScriptKeyDef {
+        key: "argument1",
+        required: false,
+        value: "first positional argument placeholder or JSON object (`$1`)",
+    },
+    ScriptKeyDef {
+        key: "argument2",
+        required: false,
+        value: "second positional argument placeholder or JSON object (`$2`)",
+    },
+    ScriptKeyDef {
+        key: "argument3",
+        required: false,
+        value: "third positional argument placeholder or JSON object (`$3`)",
+    },
+    ScriptKeyDef {
+        key: "refreshTime",
+        required: false,
+        value: "inline refresh interval (`10s`..`7d`, e.g. `1m`, `5m`, `1h`)",
+    },
+    ScriptKeyDef {
+        key: "packageName",
+        required: false,
+        value: "optional package group name (at most 64 bytes)",
     },
 ];
 
@@ -85,6 +114,8 @@ pub enum ScriptMode {
     Silent,
     /// Keep the panel open and display the last 256 KiB of stdout on a detail page.
     FullOutput,
+    /// Display the cached last stdout line inline on the command row and refresh periodically.
+    Inline,
 }
 
 /// A parsed, valid script command header.
@@ -98,8 +129,14 @@ pub struct ScriptHeader {
     pub keyword: Option<String>,
     /// Optional description.
     pub description: Option<String>,
-    /// Optional argument placeholder (only present when `keyword` is present).
+    /// First argument placeholder (kept for backwards compatibility; mirrors `arguments[0]`).
     pub argument: Option<String>,
+    /// Declared positional arguments (`$1`, `$2`, `$3`).
+    pub arguments: Vec<ScriptArgument>,
+    /// Refresh interval in seconds for `inline` mode (`None` for other modes).
+    pub refresh_time_secs: Option<u64>,
+    /// Optional package / category group name.
+    pub package_name: Option<String>,
 }
 
 /// One valid, runnable script command in a folder.
@@ -228,9 +265,10 @@ pub fn read_script_header(
     Ok(parse_script_header(&text, rel_name, include_warnings))
 }
 
-/// Parses `@flash.<key> <value>` lines from header text (at most [`SCRIPT_HEADER_BYTES`]).
+/// Parses `@flash.<key> <value>` lines (or community `@<ns>.<key> <value>` headers when no
+/// `@flash.schemaVersion` is present) from header text (at most [`SCRIPT_HEADER_BYTES`]).
 ///
-/// Returns `None` when no `@flash.schemaVersion` line is present.
+/// Returns `None` when no `schemaVersion` directive is present.
 #[must_use]
 pub fn parse_script_header(
     text: &str,
@@ -238,27 +276,43 @@ pub fn parse_script_header(
     include_warnings: bool,
 ) -> Option<ParsedHeader> {
     let slice = cut_utf8(text, SCRIPT_HEADER_BYTES);
-    let mut seen: HashMap<&str, (usize, String)> = HashMap::new();
-    let mut findings = Vec::new();
-    let mut has_schema = false;
+    let mut directives: Vec<(usize, &str, &str, &str)> = Vec::new();
+    let mut flash_schema = false;
+    let mut compat_ns: Option<&str> = None;
 
     for (idx, raw_line) in slice.lines().enumerate() {
-        let line_no = idx + 1;
         let line = raw_line.trim_end_matches('\r');
-        let Some((key, value)) = parse_header_line(line) else {
+        let Some((ns, key, value)) = extract_comment_directive(line) else {
             continue;
         };
         if key == "schemaVersion" {
-            has_schema = true;
+            if ns == "flash" {
+                flash_schema = true;
+            } else if compat_ns.is_none() {
+                compat_ns = Some(ns);
+            }
+        }
+        directives.push((idx + 1, ns, key, value));
+    }
+
+    let active_ns = if flash_schema { "flash" } else { compat_ns? };
+    let is_compat = active_ns != "flash";
+
+    let mut seen: HashMap<&str, (usize, String)> = HashMap::new();
+    let mut findings = Vec::new();
+
+    for (line_no, ns, key, value) in directives {
+        if ns != active_ns {
+            continue;
         }
         if !is_known_key(key) {
-            if include_warnings {
+            if !(is_compat && is_compat_ignored_key(key)) && include_warnings {
                 findings.push(Finding::warning(
                     "script/unknown-key",
                     rel_name,
                     line_no,
                     1,
-                    format!("unknown header key \"@flash.{key}\""),
+                    format!("unknown header key \"@{active_ns}.{key}\""),
                 ));
             }
             continue;
@@ -269,48 +323,15 @@ pub fn parse_script_header(
                 rel_name,
                 line_no,
                 1,
-                format!("duplicate header key \"@flash.{key}\""),
+                format!("duplicate header key \"@{active_ns}.{key}\""),
             ));
             continue;
         }
         seen.insert(key, (line_no, value.to_owned()));
     }
 
-    if !has_schema {
-        return None;
-    }
-
-    let header = validate_header_fields(&seen, rel_name, &mut findings);
+    let header = validate_header_fields(&seen, rel_name, is_compat, &mut findings);
     Some(ParsedHeader { header, findings })
-}
-
-fn parse_header_line(line: &str) -> Option<(&str, &str)> {
-    let trimmed = line.trim_start_matches([' ', '\t']);
-    let after_comment = if let Some(rest) = trimmed.strip_prefix('#') {
-        rest
-    } else if let Some(rest) = trimmed.strip_prefix("//") {
-        rest
-    } else if let Some(rest) = trimmed.strip_prefix("--") {
-        rest
-    } else if let Some(rest) = trimmed.strip_prefix("::") {
-        rest
-    } else if let Some(rest) = trimmed.strip_prefix("REM")
-        && rest.starts_with([' ', '\t'])
-    {
-        rest
-    } else {
-        return None;
-    };
-    let after_ws = after_comment.trim_start_matches([' ', '\t']);
-    let after_prefix = after_ws.strip_prefix("@flash.")?;
-    let (key, rest) = match after_prefix.find([' ', '\t']) {
-        Some(pos) => (&after_prefix[..pos], &after_prefix[pos..]),
-        None => (after_prefix, ""),
-    };
-    if key.is_empty() {
-        return None;
-    }
-    Some((key, rest.trim()))
 }
 
 fn is_known_key(key: &str) -> bool {
@@ -320,6 +341,7 @@ fn is_known_key(key: &str) -> bool {
 fn validate_header_fields(
     seen: &HashMap<&str, (usize, String)>,
     rel_name: &str,
+    is_compat: bool,
     findings: &mut Vec<Finding>,
 ) -> Option<ScriptHeader> {
     let errors_before = count_errors(findings);
@@ -328,17 +350,23 @@ fn validate_header_fields(
     let mode = check_mode(seen, rel_name, findings);
     let keyword = check_keyword(seen, rel_name, findings);
     let description = check_description(seen, rel_name, findings);
-    let argument = check_argument(seen, rel_name, findings);
+    let package_name = check_package_name(seen, rel_name, findings);
+    let arguments = check_arguments(seen, rel_name, is_compat, findings);
+    let refresh_time_secs = check_refresh_time(seen, mode, rel_name, findings);
 
     if count_errors(findings) > errors_before {
         return None;
     }
+    let argument = arguments.first().map(|a| a.placeholder.clone());
     Some(ScriptHeader {
         title: title?,
         mode: mode?,
         keyword,
         description,
         argument,
+        arguments,
+        refresh_time_secs,
+        package_name,
     })
 }
 
@@ -410,13 +438,14 @@ fn check_mode(
         Some((_, val)) if val == "compact" => Some(ScriptMode::Compact),
         Some((_, val)) if val == "silent" => Some(ScriptMode::Silent),
         Some((_, val)) if val == "fullOutput" => Some(ScriptMode::FullOutput),
+        Some((_, val)) if val == "inline" => Some(ScriptMode::Inline),
         Some((line, _)) => {
             findings.push(Finding::error(
                 "script/header",
                 rel_name,
                 *line,
                 1,
-                "mode must be \"compact\", \"silent\", or \"fullOutput\"",
+                "mode must be \"compact\", \"silent\", \"fullOutput\", or \"inline\"",
             ));
             None
         }
@@ -472,32 +501,102 @@ fn check_description(
     Some(val.clone())
 }
 
-fn check_argument(
+fn check_package_name(
     seen: &HashMap<&str, (usize, String)>,
     rel_name: &str,
     findings: &mut Vec<Finding>,
 ) -> Option<String> {
-    let (line, val) = seen.get("argument")?;
-    if !seen.contains_key("keyword") {
-        findings.push(Finding::error(
-            "script/argument-without-keyword",
-            rel_name,
-            *line,
-            1,
-            "@flash.argument requires @flash.keyword",
-        ));
-    }
-    if val.is_empty() || val.len() > SCRIPT_ARGUMENT_BYTES || val.chars().any(char::is_control) {
+    let (line, val) = seen.get("packageName")?;
+    if val.len() > SCRIPT_TITLE_BYTES || val.chars().any(char::is_control) {
         findings.push(Finding::error(
             "script/header",
             rel_name,
             *line,
             1,
-            "argument: 1-64 bytes without control characters",
+            "packageName: at most 64 bytes without control characters",
         ));
         return None;
     }
-    Some(val.clone())
+    (!val.is_empty()).then(|| val.clone())
+}
+
+fn check_arguments(
+    seen: &HashMap<&str, (usize, String)>,
+    rel_name: &str,
+    is_compat: bool,
+    findings: &mut Vec<Finding>,
+) -> Vec<ScriptArgument> {
+    if seen.contains_key("argument") && seen.contains_key("argument1") {
+        let line = seen.get("argument1").map_or(1, |(l, _)| *l);
+        findings.push(Finding::error(
+            "script/header",
+            rel_name,
+            line,
+            1,
+            "cannot declare both \"argument\" and \"argument1\"",
+        ));
+        return Vec::new();
+    }
+    let slots = [
+        seen.get("argument").or_else(|| seen.get("argument1")),
+        seen.get("argument2"),
+        seen.get("argument3"),
+    ];
+    let has_legacy_arg = seen.contains_key("argument");
+    if has_legacy_arg && !is_compat && !seen.contains_key("keyword") {
+        let line = seen.get("argument").map_or(1, |(l, _)| *l);
+        findings.push(Finding::error(
+            "script/argument-without-keyword",
+            rel_name,
+            line,
+            1,
+            "@flash.argument requires @flash.keyword",
+        ));
+    }
+    let mut out = Vec::new();
+    let mut saw_missing = false;
+    for slot in slots {
+        let Some((line, val)) = slot else {
+            saw_missing = true;
+            continue;
+        };
+        if saw_missing {
+            findings.push(Finding::error(
+                "script/header",
+                rel_name,
+                *line,
+                1,
+                "arguments must be numbered sequentially starting at argument1",
+            ));
+            continue;
+        }
+        match parse_argument_spec(val) {
+            Ok(spec) => out.push(spec),
+            Err(msg) => findings.push(Finding::error("script/header", rel_name, *line, 1, msg)),
+        }
+    }
+    out
+}
+
+fn check_refresh_time(
+    seen: &HashMap<&str, (usize, String)>,
+    mode: Option<ScriptMode>,
+    rel_name: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<u64> {
+    if let Some((line, val)) = seen.get("refreshTime") {
+        match parse_refresh_time(val) {
+            Ok(secs) => Some(secs),
+            Err(msg) => {
+                findings.push(Finding::error("script/header", rel_name, *line, 1, msg));
+                None
+            }
+        }
+    } else if mode == Some(ScriptMode::Inline) {
+        Some(DEFAULT_INLINE_REFRESH_SECS)
+    } else {
+        None
+    }
 }
 
 /// Runnability status of a script file on the current OS.

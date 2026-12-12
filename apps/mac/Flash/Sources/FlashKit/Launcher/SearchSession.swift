@@ -46,7 +46,8 @@ public final class SearchSession {
     }
     /// Kind filter active in `.clipboard` scope; empty means every kind. Reset when leaving the scope.
     public private(set) var clipKinds: ClipKinds = []
-    /// Tag filter active in `.snippets` / `.quicklinks` scopes; empty means every tag.
+    /// Tag filter active in `.snippets` / `.quicklinks` / `.emoji` / `.clipboard` scopes; empty means
+    /// every tag. Reset when leaving the scope.
     public private(set) var tagFilter = ""
     /// The line that stands in for a plugin scope's rows while its plugin is not ready; the panel
     /// sets it. The rows it covers take no key.
@@ -247,7 +248,8 @@ public final class SearchSession {
         do {
             switch scope {
             case .root: latestQueryNo = try core.rootSearch(text)
-            case .clipboard: latestQueryNo = try core.search(text, scope: .clipboard, clipKinds: clipKinds)
+            case .clipboard:
+                latestQueryNo = try core.search(text, scope: .clipboard, clipKinds: clipKinds, tag: tagFilter)
             case .files:
                 // An empty query in the files scope lists nothing: the panel shows the index's state.
                 guard !queryIsEmpty else { return }
@@ -273,9 +275,10 @@ public final class SearchSession {
         }
     }
 
-    /// Sets the tag filter for `.snippets` / `.quicklinks` / `.emoji` and re-runs the query.
+    /// Sets the tag filter for `.snippets` / `.quicklinks` / `.emoji` / `.clipboard` and re-runs the query.
     public func setTagFilter(_ tag: String) {
-        guard scope == .snippets || scope == .quicklinks || scope == .emoji, tag != tagFilter else { return }
+        let tagged = scope == .snippets || scope == .quicklinks || scope == .emoji || scope == .clipboard
+        guard tagged, tag != tagFilter else { return }
         tagFilter = tag
         heldItemKey = nil
         selection = 0
@@ -287,6 +290,18 @@ public final class SearchSession {
     public func setClipKinds(_ kinds: ClipKinds) {
         guard scope == .clipboard, kinds != clipKinds else { return }
         clipKinds = kinds
+        heldItemKey = nil
+        selection = 0
+        selectionTouched = false
+        runSearch(keepSelection: false)
+    }
+
+    /// Sets the clipboard kind and tag filters together, so switching from one to the other in the
+    /// pop-up runs one query instead of two.
+    public func setClipFilter(kinds: ClipKinds, tag: String) {
+        guard scope == .clipboard, kinds != clipKinds || tag != tagFilter else { return }
+        clipKinds = kinds
+        tagFilter = tag
         heldItemKey = nil
         selection = 0
         selectionTouched = false

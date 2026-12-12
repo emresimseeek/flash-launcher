@@ -307,7 +307,7 @@ public final class SettingsModel {
         switch section {
         case "snippets":
             snippetEditor.reloadSettings()
-        case "clipboard", "text", "text_in_images":
+        case "clipboard", "clipboard_history", "text", "text_in_images":
             clipboard.reload()
         case "files":
             files.reload()

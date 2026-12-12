@@ -12,8 +12,13 @@ namespace Flash.App.Look;
 /// </summary>
 internal static class TokenColor
 {
-    /// <summary>The role's Dark value when <paramref name="dark"/>, its Light value otherwise.</summary>
-    public static Color For(ThemedColor role, bool dark) => FromRgb(dark ? role.Dark : role.Light);
+    /// <summary>The role's Dark value when <paramref name="dark"/>, its Light value otherwise, after the active
+    /// theme and accent replaced it: a base token read here follows the theme like the XAML brushes do.</summary>
+    public static Color For(ThemedColor role, bool dark)
+    {
+        var themed = Flash.Kit.Look.ActiveTheme.Current.Remap(role);
+        return FromRgb(dark ? themed.Dark : themed.Light);
+    }
 
     /// <summary>An opaque colour from a 0xRRGGBB token value.</summary>
     public static Color FromRgb(uint rgb) =>

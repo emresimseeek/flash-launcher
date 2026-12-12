@@ -2,21 +2,58 @@
 //! [`crate::writer`].
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(test)]
 use std::sync::atomic::{AtomicU64, AtomicUsize};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use flash_store::{ClipClear, ClipImageTextSaved, RemovedClip, SetClipPinned, WriteOp};
+use flash_store::{ClipClear, ClipImageTextSaved, RemovedClip, SetClipPinned, StoreError, WriteOp};
 
 use crate::error::Error;
-use crate::plugins::clipboard::SideFile;
+use crate::plugins::clipboard::{ClipCipher, SideFile};
 
 /// How long a stopping writer keeps draining queued ops: caps shutdown wait time.
 pub(crate) const STOP_CAP: Duration = Duration::from_secs(2);
+
+/// Waits for a flush barrier's answer, at most `timeout`. A writer that exits without
+/// answering (shutdown dropped the barrier) is [`Error::ShuttingDown`].
+pub(crate) fn wait_flush(done: &Receiver<()>, timeout: Duration) -> Result<(), Error> {
+    match done.recv_timeout(timeout) {
+        Ok(()) => Ok(()),
+        Err(RecvTimeoutError::Timeout) => Err(Error::Timeout { what: "flushing" }),
+        Err(RecvTimeoutError::Disconnected) => Err(Error::ShuttingDown),
+    }
+}
+
+/// The error a failed batch reports; corruption found here is a run-time write, not the
+/// start-up open the plain conversion names. A batch holding a clip op names the
+/// clipboard.
+pub(crate) fn batch_error(err: StoreError, clips: bool) -> Error {
+    match err {
+        StoreError::Corrupt => Error::DatabaseCorrupt {
+            context: if clips {
+                "writing clipboard rows"
+            } else {
+                "writing ranking rows"
+            },
+        },
+        other => Error::from(other),
+    }
+}
+
+/// The error a failed commit answers with; it names the write, not the start-up open.
+pub(crate) fn commit_error(err: StoreError) -> Error {
+    match err {
+        StoreError::Corrupt => Error::DatabaseCorrupt {
+            context: "writing user content",
+        },
+        other => Error::from(other),
+    }
+}
 
 /// Folds an optional user title and body text into one FTS5 index string.
 pub(crate) fn fold_title_and_body(title: &str, body: &str) -> Option<String> {
@@ -57,7 +94,14 @@ pub(crate) enum SyncOp {
     ClipTitle {
         hash: [u8; 32],
         title: String,
+        skip_fts: bool,
         ack: Sender<Result<bool, Error>>,
+    },
+    /// Encrypt or decrypt every stored clip row, update or wipe `clip_fts`, and migrate side files.
+    ClipMigrateEncryption {
+        cipher: Arc<ClipCipher>,
+        encrypt: bool,
+        ack: Sender<Result<(), Error>>,
     },
     /// Replace all snippets, quicklinks, and seed marks in one transaction (backup restore).
     RestoreBackup {
@@ -92,6 +136,7 @@ pub(crate) enum SyncOp {
         hash: [u8; 32],
         state: u8,
         text: String,
+        skip_fts: bool,
         ack: Sender<Result<ClipImageTextSaved, Error>>,
     },
     /// Save OCR text and state on a screenshot file and update `screenshot_fts`.
@@ -134,7 +179,9 @@ impl SyncOp {
                 let _ = ack.send(Err(Error::ShuttingDown));
                 1
             }
-            Self::RestoreBackup { ack, .. } | Self::ImageTextClearAll { ack } => {
+            Self::RestoreBackup { ack, .. }
+            | Self::ImageTextClearAll { ack }
+            | Self::ClipMigrateEncryption { ack, .. } => {
                 let _ = ack.send(Err(Error::ShuttingDown));
                 1
             }
@@ -166,6 +213,8 @@ pub(crate) enum Op {
     Sync(SyncOp),
     /// Deletes orphan side files; queued once as the first op after start.
     Sweep,
+    /// Removes expired unpinned clips older than this Unix-ms cutoff (best-effort background op).
+    PruneExpiredClips(i64),
     /// Wakes the thread after [`StopSignal`] was raised.
     Stop,
 }

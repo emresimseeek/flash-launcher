@@ -52,6 +52,20 @@ public struct LiveVisionTextSession: VisionTextSession {
         level: ImageTextLevel,
         preferredLanguages: [String]
     ) throws -> [TextObservationBox] {
+        do {
+            return try performRecognition(at: url, level: level, preferredLanguages: preferredLanguages)
+        } catch  where level == .accurate {
+            // When macOS's Neural Engine / E5 runtime rejects `.accurate` (for example under
+            // background execution restrictions), fall back to `.fast` so OCR still succeeds.
+            return try performRecognition(at: url, level: .fast, preferredLanguages: preferredLanguages)
+        }
+    }
+
+    private func performRecognition(
+        at url: URL,
+        level: ImageTextLevel,
+        preferredLanguages: [String]
+    ) throws -> [TextObservationBox] {
         let request = VNRecognizeTextRequest()
         switch level {
         case .accurate:

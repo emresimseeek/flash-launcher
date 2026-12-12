@@ -238,9 +238,9 @@ fn setting_describe_rejects_bad_arguments_and_fills_the_info() {
         // [onepassword] two, [bitwarden] three, [network] one, [cloud] one, [sync] five,
         // [store] two, [browsers] one, [web] one, [screenshots] one, [text_in_images] one,
         // [contacts] one, [calendar] two, [reminders] one, [app_notes] one, [emoji] one,
-        // [hyperkey] three, [auto_quit] four, [notes] three, [quicklinks] two, and [paste] one,
-        // so index 108 is past the end.
-        let s = flash_ffi::flash_setting_describe(core.0, 108, &raw mut info, size, &raw mut err);
+        // [hyperkey] three, [auto_quit] four, [notes] three, [quicklinks] two, [paste] one, and
+        // [clipboard_history] three, so index 111 is past the end.
+        let s = flash_ffi::flash_setting_describe(core.0, 111, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::NotFound, 2));
         let s = flash_ffi::flash_setting_describe(core.0, 48, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));

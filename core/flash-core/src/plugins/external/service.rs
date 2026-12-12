@@ -29,7 +29,7 @@ use super::installed::{
 };
 use super::loader::Loader;
 use super::rows::RowsSlot;
-use super::scripts::{ScriptFolderRead, ScriptFolders};
+use super::scripts::{InlineOutputCache, ScriptFolderRead, ScriptFolders};
 use super::secrets::SecretsStore;
 use super::trust_service::StagedGit;
 use super::wiring::{
@@ -179,6 +179,7 @@ pub struct ExternalPlugins {
     pub(super) pending_command_args: Arc<PendingCommandArgs>,
     pub(super) active_commands: Mutex<HashMap<String, Option<String>>>,
     pub(super) oauth: OnceLock<Arc<crate::oauth::OAuthService>>,
+    pub(super) inline_cache: Arc<InlineOutputCache>,
 }
 
 pub(super) use crate::sync::lock;
@@ -237,6 +238,7 @@ impl ExternalPlugins {
             pending_command_args: Arc::new(PendingCommandArgs::default()),
             active_commands: Mutex::new(HashMap::new()),
             oauth: OnceLock::new(),
+            inline_cache: Arc::new(InlineOutputCache::default()),
         })
     }
 
@@ -576,11 +578,13 @@ impl ExternalPlugins {
             let rows_changed = !same(same_shown) || script_rows_changed || command_rows_changed;
             let list_changed = rows_changed || !same(|a, b| a.is_running == b.is_running);
             if list_changed {
-                self.view.store(Arc::new(InstalledView::build_with_commands(
+                self.view.store(Arc::new(InstalledView::build_full(
                     entries,
                     script_rows,
                     command_rows,
                     Some(Arc::clone(&wired.host)),
+                    Arc::clone(&self.inline_cache),
+                    self.clock.get().cloned(),
                 )));
             }
             (list_changed, rows_changed)

@@ -22,6 +22,7 @@ fn image(n: u8, at_ms: i64) -> ClipPut {
         width: 0,
         height: 0,
         image_text_wanted: false,
+        tags: String::new(),
     }
 }
 

@@ -33,6 +33,7 @@ public static class CoreStart
         | CoreFeatures.CalculatorHistory
         | CoreFeatures.DevTools
         | CoreFeatures.SnippetTemplates
+        | CoreFeatures.SnippetExpansionModes
         | CoreFeatures.TertiaryKey
         | CoreFeatures.ClipActions
         | CoreFeatures.Fallbacks
@@ -50,6 +51,7 @@ public static class CoreStart
         | CoreFeatures.Rates
         | CoreFeatures.ClipTools
         | CoreFeatures.QrCodes
+        | CoreFeatures.QrDecode
         | CoreFeatures.Windows
         | CoreFeatures.WindowLayouts
         | CoreFeatures.OpenWindows
@@ -81,6 +83,8 @@ public static class CoreStart
         | CoreFeatures.CreatePlugin
         | CoreFeatures.Sync
         | CoreFeatures.PluginSecrets
+        | CoreFeatures.PluginOAuth
+        | CoreFeatures.TextInImages
         | CoreFeatures.WebPanel;
 
     /// <summary>Extension opt-in core features enabled on Windows.</summary>
@@ -89,13 +93,16 @@ public static class CoreStart
         | CoreFeatures2.SmallWins
         | CoreFeatures2.Notes
         | CoreFeatures2.Pack16A
+        | CoreFeatures2.Pack16B
         | CoreFeatures2.PluginCoreCaps
         | CoreFeatures2.PluginCommands
         | CoreFeatures2.Pack16C
         | CoreFeatures2.Pack16D
+        | CoreFeatures2.Pack16E
         | CoreFeatures2.PluginRichUi
         | CoreFeatures2.PluginVisuals
         | CoreFeatures2.Pack16F
+        | CoreFeatures2.Pack16G
         | CoreFeatures2.Pack36A
         | CoreFeatures2.Pack36B
         | CoreFeatures2.Pack36C
@@ -108,14 +115,35 @@ public static class CoreStart
         | CoreFeatures2.Pack30D
         | CoreFeatures2.HostTools;
 
+    /// <summary>The sandbox helper's folder beside the app; the CLI shares it so neither collides with Flash.exe.</summary>
+    public const string HelperFolder = "helpers";
+
+    /// <summary>The sandbox helper's file name on Windows.</summary>
+    public const string BoxHelperFile = "flash-box.exe";
+
+    /// <summary>
+    /// The packaged sandbox helper under <paramref name="appDir"/>, as the absolute path the core requires, or
+    /// null when it is not there: a build without it still starts, with sandboxed plugins reporting no box.
+    /// </summary>
+    public static string? ResolveBoxHelper(string appDir, Func<string, bool>? exists = null)
+    {
+        if (string.IsNullOrEmpty(appDir))
+        {
+            return null;
+        }
+        var path = Path.GetFullPath(Path.Combine(appDir, HelperFolder, BoxHelperFile));
+        return (exists ?? File.Exists)(path) ? path : null;
+    }
+
     /// <summary>The launcher shortcut's default as the core writes it, used when there is no core to ask.</summary>
     public const string DefaultHotkeySetting = "\"alt+Space\"";
 
     /// <summary>
     /// Checks the ABI and creates the core on <paramref name="dataDir"/>, keeping its secrets and the
-    /// plugins' secret settings in <paramref name="secrets"/>.
+    /// plugins' secret settings in <paramref name="secrets"/>. <paramref name="boxHelper"/> is the sandbox
+    /// helper from <see cref="ResolveBoxHelper"/>; null leaves sandboxed plugins without one.
     /// </summary>
-    public static CoreStartResult Open(string dataDir, Action<FlashEvent> onEvent, SynchronizationContext? context, SecretVault secrets)
+    public static CoreStartResult Open(string dataDir, Action<FlashEvent> onEvent, SynchronizationContext? context, SecretVault secrets, string? boxHelper = null)
     {
         try
         {
@@ -143,6 +171,7 @@ public static class CoreStart
                 RandomKey = randomKey,
                 Features2 = DefaultFeatures2,
                 HostServices = secrets.Host,
+                BoxHelper = boxHelper,
             });
             answers.Attach(new CoreClient(core));
             return new(core, null);

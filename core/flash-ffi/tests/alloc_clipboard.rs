@@ -32,6 +32,12 @@ fn clip_core(
     let dir = common::temp_dir(name);
     {
         let mut writer = store_writer(&dir);
+        let base_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1_764_000_000_000_i64, |d| {
+                i64::try_from(d.as_millis()).unwrap_or(1_764_000_000_000)
+            })
+            - 100_000;
         let puts: Vec<flash_store::ClipPut> = (0_i64..)
             .zip(texts)
             .map(|(i, text)| flash_store::ClipPut {
@@ -41,10 +47,11 @@ fn clip_core(
                 fts_body: Some(flash_search::fold(text)),
                 formats: 0,
                 source_app: String::new(),
-                at_ms: 1_764_000_000_000 + i,
+                at_ms: base_ms + i,
                 width: 0,
                 height: 0,
                 image_text_wanted: false,
+                tags: String::new(),
             })
             .collect();
         writer.put_clips(&puts).unwrap();

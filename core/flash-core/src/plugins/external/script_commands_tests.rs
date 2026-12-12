@@ -203,3 +203,94 @@ fn full_output_script_degrades_to_show_message_when_views_disabled() {
         )
     });
 }
+
+#[test]
+fn inline_script_renders_cached_live_output_and_multi_arg_community_import_works() {
+    let f = fixture("scripts-v2");
+    let sdir = f.data.path().join("v2-scripts");
+    fs::create_dir_all(&sdir).unwrap();
+    write_script(
+        &sdir,
+        "status.sh",
+        "#!/bin/sh\n# @flash.schemaVersion 1\n# @flash.title Live Status\n# @flash.mode inline\n# @flash.refreshTime 1m\necho ok\n",
+    );
+    write_script(
+        &sdir,
+        "status.cmd",
+        "REM @flash.schemaVersion 1\nREM @flash.title Live Status\nREM @flash.mode inline\nREM @flash.refreshTime 1m\necho ok\n",
+    );
+    write_script(
+        &sdir,
+        "deploy.sh",
+        "#!/bin/sh\n# @tool.schemaVersion 1\n# @tool.title Community Deploy\n# @tool.mode compact\n# @tool.keyword dep\n# @tool.packageName Ops\n# @tool.argument1 { \"type\": \"text\", \"placeholder\": \"Env\" }\n# @tool.argument2 { \"type\": \"text\", \"placeholder\": \"Note\", \"optional\": true, \"percentEncoded\": true }\necho ok\n",
+    );
+    write_script(
+        &sdir,
+        "deploy.cmd",
+        "REM @tool.schemaVersion 1\nREM @tool.title Community Deploy\nREM @tool.mode compact\nREM @tool.keyword dep\nREM @tool.packageName Ops\nREM @tool.argument1 { \"type\": \"text\", \"placeholder\": \"Env\" }\nREM @tool.argument2 { \"type\": \"text\", \"placeholder\": \"Note\", \"optional\": true, \"percentEncoded\": true }\necho ok\n",
+    );
+
+    f.core.scripts_install(sdir.to_str().unwrap()).unwrap();
+
+    // 1. Inline script: simulate host finishing a run, then search shows cached output in accessory.
+    let status_file = if cfg!(windows) {
+        "status.cmd"
+    } else {
+        "status.sh"
+    };
+    f.host.events().script_finished(
+        "scripts/v2-scripts",
+        status_file,
+        ScriptOutcome::Exited {
+            code: 0,
+            last_line: "42 GB free".to_owned(),
+        },
+    );
+    let qno = f
+        .core
+        .search(&crate::search::SearchRequest {
+            text: "Live Status",
+            scope: Scope::Root,
+            limit: 0,
+            offset: 0,
+            plugin: "",
+            clip_kinds: 0,
+            tag: "",
+        })
+        .unwrap();
+    let got = f.wait_got(
+        "inline_results",
+        |g| matches!(g, Got::Results { query_no, .. } if *query_no == qno),
+    );
+    match got {
+        Got::Results { rows, .. } => {
+            let row = rows
+                .iter()
+                .find(|r| r.title == "Live Status")
+                .expect("inline script row present");
+            assert_eq!(row.accessory, "42 GB free");
+        }
+        other => panic!("unexpected event {other:?}"),
+    }
+
+    // 2. Imported community script with optional 2nd argument runs with 1 arg or 2 args.
+    let (q1, b1, titles1) = f.search("dep", Scope::Root, "");
+    assert_eq!(
+        titles1.first().map(String::as_str),
+        Some("Community Deploy")
+    );
+    assert_eq!(
+        f.core.activate(q1, b1, 0, Pick::Primary).unwrap(),
+        Action::SetQuery("dep ".to_owned())
+    );
+    let (q2, b2, _) = f.search("dep prod", Scope::Root, "");
+    assert_eq!(
+        f.core.activate(q2, b2, 0, Pick::Primary).unwrap(),
+        Action::Pending
+    );
+    let (q3, b3, _) = f.search("dep prod hello world", Scope::Root, "");
+    assert_eq!(
+        f.core.activate(q3, b3, 0, Pick::Primary).unwrap(),
+        Action::Pending
+    );
+}

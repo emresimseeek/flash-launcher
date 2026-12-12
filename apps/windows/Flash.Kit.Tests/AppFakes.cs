@@ -157,7 +157,10 @@ internal sealed class FakeCore : ICoreClient
 
     public void RemoveQuicklink(long id) => Calls.Add("remove quicklink");
 
-    public string GetSetting(string key) => "";
+    /// <summary>Setting fragments a test sets; any other key reads empty.</summary>
+    public Dictionary<string, string> SettingValues { get; } = new(StringComparer.Ordinal);
+
+    public string GetSetting(string key) => SettingValues.GetValueOrDefault(key, "");
 
     public void SetSetting(string key, string value) => Calls.Add($"set {key}");
 

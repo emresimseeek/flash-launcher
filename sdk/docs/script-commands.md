@@ -14,10 +14,15 @@ without `@flash.schemaVersion` are ignored.
 |---|---|---|
 | `schemaVersion` | yes | `1` |
 | `title` | yes | 1-64 bytes, no control characters |
-| `mode` | yes | `compact`, `silent`, or `fullOutput` |
+| `mode` | yes | `compact`, `silent`, `fullOutput`, or `inline` |
 | `keyword` | no | 1-16 letters, digits or `-` |
 | `description` | no | at most 256 bytes, no control characters |
-| `argument` | no | 1-64 bytes placeholder; requires `keyword` |
+| `argument` | no | 1-64 bytes placeholder or JSON object; alias for `argument1` |
+| `argument1` | no | first positional argument placeholder or JSON object (`$1`) |
+| `argument2` | no | second positional argument placeholder or JSON object (`$2`) |
+| `argument3` | no | third positional argument placeholder or JSON object (`$3`) |
+| `refreshTime` | no | inline refresh interval (`10s`..`7d`, e.g. `1m`, `5m`, `1h`) |
+| `packageName` | no | optional package group name (at most 64 bytes) |
 <!-- /flash:table -->
 
 Example (`backup.sh`):

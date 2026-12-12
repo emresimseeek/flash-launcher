@@ -1,0 +1,68 @@
+using Flash.Kit.Look;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+
+namespace Flash.App.Look;
+
+/// <summary>
+/// Puts the chosen theme and accent into the token brushes every window reads. The brushes are the same
+/// instances everywhere a ThemeResource names them, so a new colour reaches open windows without rebuilding
+/// them. The HighContrast dictionary is never touched: Windows' contrast colours still win there.
+/// </summary>
+internal static class ThemeApplier
+{
+    /// <summary>The theme each window root takes: dark for every theme but Flash Light.</summary>
+    public static ElementTheme ElementTheme => ActiveTheme.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
+
+    /// <summary>Makes <paramref name="resolution"/> current and repaints the token brushes in
+    /// <paramref name="resources"/>; nothing is repainted when neither the theme nor the accent changed.</summary>
+    public static void Apply(ResourceDictionary resources, ThemeResolution resolution)
+    {
+        if (!ActiveTheme.Set(resolution))
+        {
+            return;
+        }
+        foreach (var themes in TokenThemeDictionaries(resources))
+        {
+            Repaint(themes, "Light", resolution, dark: false);
+            Repaint(themes, "Dark", resolution, dark: true);
+        }
+    }
+
+    private static void Repaint(IDictionary<object, object> themes, string key, ThemeResolution resolution, bool dark)
+    {
+        if (!themes.TryGetValue(key, out var found) || found is not ResourceDictionary dictionary)
+        {
+            return;
+        }
+        foreach (var role in Enum.GetValues<ColorRole>())
+        {
+            // Already resolved, so the pair is not remapped a second time through TokenColor.For.
+            var pair = resolution.Color(role);
+            var color = TokenColor.FromRgb(dark ? pair.Dark : pair.Light);
+            if (dictionary.TryGetValue($"Flash{role}Brush", out var brush) && brush is SolidColorBrush solid)
+            {
+                solid.Color = color;
+            }
+            // Code that reads the colour resource itself gets the new value from its next lookup.
+            if (dictionary.ContainsKey($"Flash{role}Color"))
+            {
+                dictionary[$"Flash{role}Color"] = color;
+            }
+        }
+    }
+
+    // The generated token dictionary is a merged dictionary of the app's resources; only dictionaries that hold
+    // the token brushes are repainted, so WinUI's own resources stay as they are.
+    private static IEnumerable<IDictionary<object, object>> TokenThemeDictionaries(ResourceDictionary root)
+    {
+        foreach (var merged in root.MergedDictionaries)
+        {
+            if (merged.ThemeDictionaries.TryGetValue("Dark", out var dark) && dark is ResourceDictionary d
+                && d.ContainsKey($"Flash{ColorRole.BgWindow}Brush"))
+            {
+                yield return merged.ThemeDictionaries;
+            }
+        }
+    }
+}

@@ -28,15 +28,15 @@ internal sealed partial class AcrylicBackdrop : SystemBackdrop
     /// <summary>Sets whether the window counts as active for the material.</summary>
     public void SetInputActive(bool active) => _config.IsInputActive = active;
 
-    /// <summary>Applies the Space Black window tint token to the acrylic controller.</summary>
+    /// <summary>Tints the acrylic with the active theme's window colour, in <paramref name="theme"/>'s polarity.</summary>
     public void ApplyTheme(ElementTheme theme)
     {
-        _ = theme;
-        _theme = ElementTheme.Dark;
-        _config.Theme = SystemBackdropTheme.Dark;
+        _theme = theme == ElementTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
+        var dark = _theme == ElementTheme.Dark;
+        _config.Theme = dark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light;
         if (_controller is { } c)
         {
-            var window = TokenColor.For(FlashTokens.Color.Bg.Window, dark: true);
+            var window = TokenColor.For(FlashTokens.Color.Bg.Window, dark);
             c.TintColor = window;
             c.FallbackColor = window;
         }

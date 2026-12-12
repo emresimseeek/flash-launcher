@@ -90,6 +90,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     {
         StartLog();
         StartCore();
+        ApplyThemePalette();
         _owner = new OwnerWindow(this);
         _trayIcon = new TrayIcon(_owner.Handle);
         _tray = new TrayController(_trayIcon);
@@ -172,6 +173,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartWhatsNew();
         ApplyAppearance();
         StartPrefetch();
+        StartLinks();
         // Settled waits for the panel's first composed frame and, in timing mode, the first icons, the
         // timing rescan and the package check after it, so no start-up work overlaps a measurement.
         _settleParts = _timing.IsOn && _core is not null ? 4 : 1;

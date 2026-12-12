@@ -1,5 +1,7 @@
 using Flash.Core;
 using Flash.Kit.Clipboard;
+using Flash.Kit.Settings;
+using Flash.Kit.Support;
 
 namespace Flash.Kit.Launcher;
 
@@ -7,6 +9,12 @@ public sealed partial class SearchSession
 {
     /// <summary>The clipboard scope's kind filter; every kind outside the scope.</summary>
     public ClipKindFilter ClipFilter { get; private set; } = ClipKindFilter.All;
+
+    /// <summary>The clipboard scope's tag filter; empty (every tag) outside the scope or while a kind is picked.</summary>
+    public string ClipTag { get; private set; } = "";
+
+    /// <summary>The tags the clipboard filter offers, read from the per-app tag rules on each entry into the scope.</summary>
+    public IReadOnlyList<string> ClipTags { get; private set; } = [];
 
     /// <summary>The emoji scope's category tag; empty (every category) outside the scope.</summary>
     public string EmojiCategory { get; private set; } = "";
@@ -33,6 +41,7 @@ public sealed partial class SearchSession
                 SetEmojiCategory(EmojiGrid.StepCategory(EmojiCategory, delta));
                 return true;
             case SearchScope.Clipboard:
+                // Tab steps the kinds only; a picked tag counts as All, so the first step leaves it.
                 SetClipFilter(ClipKindFilters.Step(ClipFilter, delta));
                 return true;
             default:
@@ -51,14 +60,30 @@ public sealed partial class SearchSession
         Rerun();
     }
 
-    /// <summary>Picks a clip kind filter (the picker); the scope's query runs again from the first clip.</summary>
+    /// <summary>Picks a clip kind filter (the picker); a picked tag is dropped, and the scope's query runs again
+    /// from the first clip.</summary>
     public void SetClipFilter(ClipKindFilter filter)
     {
-        if (!InClipboardScope || filter == ClipFilter)
+        if (!InClipboardScope || (filter == ClipFilter && ClipTag.Length == 0))
         {
             return;
         }
         ClipFilter = filter;
+        ClipTag = "";
+        Rerun();
+    }
+
+    /// <summary>Picks a clip tag (one of the picker's tag entries); the kind filter goes back to every kind, as on
+    /// the Mac, and the scope's query runs again from the first clip.</summary>
+    public void SetClipTag(string tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        if (!InClipboardScope || (tag == ClipTag && ClipFilter == ClipKindFilter.All))
+        {
+            return;
+        }
+        ClipFilter = ClipKindFilter.All;
+        ClipTag = tag;
         Rerun();
     }
 
@@ -73,15 +98,33 @@ public sealed partial class SearchSession
         Changed?.Invoke();
     }
 
-    // A built-in scope's search with the scope's own filter.
+    // A built-in scope's search with the scope's own filter. Typed text always reaches the core as typed: a tag is
+    // only ever picked, so "#ff00aa" stays a colour query.
     private ulong ScopeSearch(string text) =>
-        core.Search(text, Scope, ClipKindFilters.Kinds(ClipFilter), EmojiCategory);
+        core.Search(text, Scope, ClipKindFilters.Kinds(ClipFilter), InClipboardScope ? ClipTag : EmojiCategory);
 
     // Every scope entry and exit starts its filters over, as the Mac app's scopes do.
     private void ResetFilters()
     {
         ClipFilter = ClipKindFilter.All;
+        ClipTag = "";
         EmojiCategory = "";
+        ClipTags = InClipboardScope ? ReadClipTags() : [];
+    }
+
+    // The core lists no tags, so the picker offers what the capture rules can put on a clip; read on each entry so
+    // a rule added in Settings shows without a relaunch.
+    private IReadOnlyList<string> ReadClipTags()
+    {
+        try
+        {
+            return ClipTagFilter.Tags(Toml.StringMap(core.GetSetting(ClipTagFilter.SettingKey)));
+        }
+        catch (FlashException e)
+        {
+            AppLog.Info($"clip tags not read kind={e.Kind}");
+            return ClipTagFilter.Tags(null);
+        }
     }
 
     // The emoji grid moves by tile and by grid line, a line being the session's column count of tiles.

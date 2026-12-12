@@ -7,6 +7,7 @@ use std::sync::Arc;
 use flash_store::RemovedClip;
 
 use super::files::side_paths;
+use super::intelligence::COPY_FORMATTED_JSON;
 use super::mirror::{ClipView, SlotMeta};
 use super::{ClipboardPlugin, FORMAT_HTML, FORMAT_RTF, hex};
 use crate::abi::{Pick, TEXT_INPUT_MAX_BYTES};
@@ -238,6 +239,9 @@ pub(crate) fn push_clip_tool_actions(
     if features.clip_tools {
         out.push(RENAME_CLIP);
         if meta.kind == ClipKind::Text {
+            if meta.is_json {
+                out.push(COPY_FORMATTED_JSON);
+            }
             if (meta.text_bytes as usize) <= EDIT_TEXT_MAX_BYTES {
                 out.push(EDIT_CLIP);
             }
@@ -439,6 +443,74 @@ impl ClipSettings {
 }
 
 impl ClipboardPlugin {
+    /// Sets or clears a clip's user-assigned title on disk and updates the mirror; not a use.
+    pub(crate) fn set_title(&self, hex_id: &str, raw_title: &str) -> Result<(), Error> {
+        let hash = super::parse_hex(hex_id).ok_or_else(super::invalid_id)?;
+        let title = check_clip_title(raw_title)?;
+        let att = self.attached()?;
+        let _guard = super::lock(&self.lock);
+        let (stored_title, skip_fts) = match self.active_cipher() {
+            Some(cipher) => (cipher.encrypt_text(title)?, true),
+            None => (title.to_owned(), false),
+        };
+        if !att.writer.set_clip_title(hash, stored_title, skip_fts)? {
+            return Err(Error::NotFound { what: "clip" });
+        }
+        let current = self.current.load_full();
+        if current.slot_of_hash(&hash).is_some()
+            && let Some(row) = self
+                .with_app_reader(|r| Ok(r.clip_head_by_hash(&hash)?))?
+                .and_then(|r| self.decrypt_row(r))
+        {
+            let next = current.with_replaced(&super::mirror::entry_from_row(&row), self.cap());
+            self.current.store(Arc::new(next));
+        }
+        self.apply_unstored(att);
+        att.shared.mark_stale();
+        Ok(())
+    }
+
+    /// Deletes every unpinned clip last used within `within_ms` of the core clock's now.
+    pub(crate) fn delete_recent(&self, within_ms: i64) -> Result<u64, Error> {
+        if !(MIN_RECENT_WINDOW_MS..=MAX_RECENT_WINDOW_MS).contains(&within_ms) {
+            return Err(Error::InvalidArgument { what: "within_ms" });
+        }
+        let att = self.attached()?;
+        let since_ms = att.clock.now_ms().saturating_sub(within_ms);
+        let _guard = super::lock(&self.lock);
+        let removed = att
+            .writer
+            .remove_clips(crate::writer::ClipRemoveJob::DeleteRecent(since_ms))?;
+        self.removals
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        let current = self.current.load_full();
+        let next = current.retain(|_, last, pinned| pinned || last < since_ms, self.cap());
+        self.current.store(Arc::new(next));
+        self.apply_unstored(att);
+        att.shared.mark_stale();
+        Ok(u64::try_from(removed.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Returns the next clip in the Paste Sequentially snapshot, or `Action::None` if empty.
+    pub(crate) fn paste_sequence_next(&self) -> Action {
+        let Ok(att) = self.attached() else {
+            return Action::None;
+        };
+        let now_ms = att.clock.now_ms();
+        let timeout_s = self.settings.load().paste_sequence_timeout_s;
+        let view = self.current.load();
+        match super::lock(&self.sequence).next(&view, now_ms, timeout_s) {
+            Some(hex_id) => Action::PasteClipUnrecorded(hex_id),
+            None => Action::None,
+        }
+    }
+
+    /// Resets the Paste Sequentially snapshot so the next run starts from the newest clip.
+    pub(crate) fn paste_sequence_reset(&self) -> Action {
+        super::lock(&self.sequence).reset();
+        Action::None
+    }
+
     /// Wires the shared RAM-only paste stack so `Add to Paste Stack` can enqueue clips.
     pub(crate) fn attach_paste_stack(&self, stack: Arc<PasteStackState>) {
         let _ = self.paste_stack.set(stack);

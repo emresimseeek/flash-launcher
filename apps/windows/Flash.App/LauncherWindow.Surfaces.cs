@@ -33,6 +33,7 @@ public sealed partial class LauncherWindow
     private ClipPreviewLoader? _clipLoader;
     private bool _areSurfacesReady;
     private bool _isUpdatingKind;
+    private IReadOnlyList<string> _kindFilterTags = [];
     private bool _isCalcHeroShown;
     private bool _isStudioShown;
     private string? _inspectedClip;
@@ -74,9 +75,17 @@ public sealed partial class LauncherWindow
         filter.SelectionChanged += (_, _) =>
         {
             var index = filter.SelectedIndex;
-            if (!_isUpdatingKind && index >= 0 && index < ClipKindFilters.All.Count)
+            if (_isUpdatingKind || index < 0)
+            {
+                return;
+            }
+            if (index < ClipKindFilters.All.Count)
             {
                 _session?.SetClipFilter(ClipKindFilters.All[index]);
+            }
+            else if (ClipTagFilter.TagAt(index, _kindFilterTags) is { } tag)
+            {
+                _session?.SetClipTag(tag);
             }
         };
         // The list closed by Enter, Esc or a click hands the keys back to the search field.
@@ -397,12 +406,26 @@ public sealed partial class LauncherWindow
         }
         var shown = _session is { InClipboardScope: true } && !_multilineUp;
         filter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        var index = _session is null ? 0 : ClipKindFilters.IndexOf(_session.ClipFilter);
+        var tags = _session?.ClipTags ?? [];
+        _isUpdatingKind = true;
+        // The tag entries follow the rules read on scope entry; the kind entries never change.
+        if (!tags.SequenceEqual(_kindFilterTags, StringComparer.Ordinal))
+        {
+            while (filter.Items.Count > ClipKindFilters.All.Count)
+            {
+                filter.Items.RemoveAt(filter.Items.Count - 1);
+            }
+            foreach (var tag in tags)
+            {
+                filter.Items.Add(ClipTagFilter.Title(tag));
+            }
+            _kindFilterTags = tags;
+        }
+        var index = _session is null ? 0 : ClipTagFilter.PickerIndex(_session.ClipFilter, _session.ClipTag, tags);
         if (filter.SelectedIndex != index)
         {
-            _isUpdatingKind = true;
             filter.SelectedIndex = index;
-            _isUpdatingKind = false;
         }
+        _isUpdatingKind = false;
     }
 }

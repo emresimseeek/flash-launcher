@@ -1,3 +1,4 @@
+using System.Globalization;
 using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
 using Microsoft.UI.Xaml;
@@ -6,7 +7,8 @@ using static Flash.App.Settings.SettingsUi;
 
 namespace Flash.App.Settings.Pages;
 
-/// <summary>Clipboard: the watcher's state, clearing the history and the ignored apps.</summary>
+/// <summary>Clipboard: the watcher's state, clearing the history, how long clips are kept, encryption at rest,
+/// the per-app auto-tags and the ignored apps.</summary>
 internal sealed partial class ClipboardPage : UserControl
 {
     private readonly SettingsPageHost _host;
@@ -30,7 +32,14 @@ internal sealed partial class ClipboardPage : UserControl
         Body.Children.Add(Card(
             Row(_model.State, null),
             Row("Clipboard history", Button("Clear History…", ConfirmClear, automationId: "flash.settings.clear-clipboard"),
-                _model.ClearedLine is not null ? Note(_model.ClearedLine) : Error(_model.ErrorOf("clear")))));
+                _model.ClearedLine is not null ? Note(_model.ClearedLine) : Error(_model.ErrorOf("clear"))),
+            RetentionRow(),
+            Row("Encrypt clipboard history at rest",
+                Switch(_model.EncryptAtRest, "Encrypt clipboard history at rest", _model.SetEncryptAtRest, "flash.settings.clipboard-encrypt"),
+                _model.ErrorOf("encrypt") is { } encryptError ? Error(encryptError) : Note(ClipboardPageModel.EncryptNote))));
+
+        Body.Children.Add(Heading("Per-App Auto-Tags"));
+        Body.Children.Add(Card(AppTagsSection()));
 
         Body.Children.Add(Heading("Ignored apps"));
         var ignored = _model.Ignored;
@@ -51,6 +60,38 @@ internal sealed partial class ClipboardPage : UserControl
             Button("Remove", () => _model.RemoveIgnored(list.SelectedIndex))));
         stack.Children.Add(Error(_model.ErrorOf("ignored")));
         Body.Children.Add(Card(stack));
+    }
+
+    // A value written by hand outside the list still shows as picked, as the Auto-Quit minutes do.
+    private Grid RetentionRow()
+    {
+        var days = ClipboardPageModel.RetentionChoices.Select(c => c.Days).ToList();
+        if (!days.Contains(_model.RetentionDays))
+        {
+            days.Add(_model.RetentionDays);
+        }
+        var options = days.Select(d => (d.ToString(CultureInfo.InvariantCulture), ClipboardPageModel.RetentionLabel(d))).ToList();
+        return Row("Keep history for", Choices("retention", options, _model.RetentionDays.ToString(CultureInfo.InvariantCulture),
+            v => _model.SetRetentionDays(int.Parse(v, CultureInfo.InvariantCulture)), automationId: "flash.settings.clipboard-retention"),
+            _model.ErrorOf("retention") is { } error ? Error(error) : Note("Pinned items are always kept."));
+    }
+
+    private StackPanel AppTagsSection()
+    {
+        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
+        stack.Children.Add(Note(ClipboardPageModel.AppTagsNote));
+        foreach (var rule in _model.AppTagRules)
+        {
+            var title = _nameOf(rule.AppId) ?? rule.AppId;
+            stack.Children.Add(Row(title, Buttons(Text(rule.Value), Button("Remove", () => _model.RemoveAppTagRule(rule.AppId)))));
+        }
+        var app = Field("", "App id (code.exe or an app's AUMID)", "flash.settings.clipboard-tag-app");
+        var tags = Field("", "Tags, separated by commas", "flash.settings.clipboard-tag-tags");
+        stack.Children.Add(app);
+        stack.Children.Add(tags);
+        stack.Children.Add(Button("Add", () => _ = _model.SetAppTagRule(app.Text, tags.Text), automationId: "flash.settings.clipboard-tag-add"));
+        stack.Children.Add(Error(_model.ErrorOf("appTags")));
+        return stack;
     }
 
     private void ConfirmClear()

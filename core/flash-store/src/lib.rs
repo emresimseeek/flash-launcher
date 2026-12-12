@@ -10,6 +10,7 @@
 mod calc_history;
 mod calendar;
 mod clips;
+mod clips_crypto;
 mod error;
 pub mod foreign;
 pub mod migrations;
@@ -38,6 +39,7 @@ pub use crate::clips::{
     IMAGE_TEXT_NOT_READ, IMAGE_TEXT_NOT_WANTED, IMAGE_TEXT_READ, IMAGE_TEXT_WANTED, RemovedClip,
     START_CLIPS, SetClipPinned,
 };
+pub use crate::clips_crypto::{ClipRewrittenRow, ClipStoredRow};
 pub use crate::error::StoreError;
 pub use crate::foreign::{
     ForeignDbError, PrivateCopyRead, ZedWorkspaceRow, read_private_copy, read_vscode_recent_json,
@@ -97,6 +99,7 @@ pub(crate) mod test_support {
             width: 0,
             height: 0,
             image_text_wanted: false,
+            tags: String::new(),
         }
     }
 

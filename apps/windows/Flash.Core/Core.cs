@@ -284,6 +284,10 @@ public sealed record CoreConfig
 
     /// <summary>Extension opt-in core features enabled at start-up.</summary>
     public CoreFeatures2 Features2 { get; init; } = CoreFeatures2.None;
+
+    /// <summary>Absolute path to the <c>flash-box</c> sandbox helper; null or empty leaves sandboxed
+    /// plugins in <see cref="PluginState.NoBox"/>.</summary>
+    public string? BoxHelper { get; init; }
 }
 
 /// <summary>The core handle. Every member is safe to call from any thread.</summary>
@@ -306,15 +310,19 @@ public sealed partial class Core : IDisposable
         try
         {
             var path = Encoding.UTF8.GetBytes(options.DataDir);
+            var boxPath = string.IsNullOrEmpty(options.BoxHelper) ? [] : Encoding.UTF8.GetBytes(options.BoxHelper);
             Native.FlashCore* created = null;
             FlashError* error = null;
             FlashHostServices hostTable = hostHandle.IsAllocated ? HostServicesTrampolines.MakeTable(hostHandle) : default;
             fixed (byte* dir = path)
+            fixed (byte* box = boxPath)
             {
                 var config = new FlashConfig
                 {
                     struct_size = (uint)sizeof(FlashConfig),
                     data_dir = new FlashStr { ptr = dir, len = (nuint)path.Length },
+                    // An empty array pins as NULL with length 0, which the core reads as "no helper".
+                    box_helper = new FlashStr { ptr = box, len = (nuint)boxPath.Length },
                     callback = &OnNativeEvent,
                     ctx = (void*)GCHandle.ToIntPtr(listener),
                     decimal_separator = (options.DecimalSeparator ?? CurrentDecimalSeparator()) == DecimalSeparator.Comma

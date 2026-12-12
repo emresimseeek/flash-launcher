@@ -46,10 +46,16 @@ pub(crate) struct Entry {
     pub(crate) pinned: bool,
     pub(crate) head_is_whole: bool,
     pub(crate) has_image_text: bool,
+    pub(crate) is_json: bool,
+    pub(crate) tags: String,
 }
 
 /// Per-slot metadata read by `ClipboardPlugin::row_actions` from RAM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent per-clip metadata flags read by row_actions"
+)]
 pub(crate) struct SlotMeta {
     pub(crate) kind: ClipKind,
     pub(crate) pinned: bool,
@@ -57,6 +63,7 @@ pub(crate) struct SlotMeta {
     pub(crate) text_bytes: u32,
     pub(crate) can_save_as_snippet: bool,
     pub(crate) has_image_text: bool,
+    pub(crate) is_json: bool,
 }
 
 impl Entry {
@@ -216,6 +223,9 @@ pub(crate) fn entry_from_row(row: &ClipRow) -> Entry {
             .text_head
             .chars()
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'));
+    let is_json = kind == ClipKind::Text
+        && row.head_is_whole
+        && super::intelligence::is_formattable_json(&row.text_head);
     Entry {
         hash: row.hash,
         last_used_at: row.last_used_at,
@@ -231,6 +241,8 @@ pub(crate) fn entry_from_row(row: &ClipRow) -> Entry {
         pinned: row.pinned,
         head_is_whole: row.head_is_whole,
         has_image_text: row.has_image_text,
+        is_json,
+        tags: row.tags.clone(),
     }
 }
 
@@ -249,12 +261,14 @@ pub(super) struct SlotFields {
     head_is_whole: bool,
     can_save_as_snippet: bool,
     has_image_text: bool,
+    is_json: bool,
     text_bytes: u32,
     // Arena ranges (start, end).
     pub(super) title: (u32, u32),
     user_title: (u32, u32),
     icon_key: (u32, u32),
     pub(super) hex: (u32, u32),
+    pub(super) tags: (u32, u32),
 }
 
 impl SlotFields {
@@ -262,7 +276,7 @@ impl SlotFields {
         self.kind == ClipKind::Image as u8
     }
 
-    fn kind_matches(self, clip_kinds: u32) -> bool {
+    pub(super) fn kind_matches(self, clip_kinds: u32) -> bool {
         clip_kinds == 0 || ((1_u32 << u32::from(self.kind.saturating_sub(1))) & clip_kinds) != 0
     }
 }
@@ -363,7 +377,15 @@ impl ClipView {
             text_bytes: m.text_bytes,
             can_save_as_snippet: m.can_save_as_snippet,
             has_image_text: m.has_image_text,
+            is_json: m.is_json,
         })
+    }
+
+    pub(super) fn slot_matches(&self, slot: u32, clip_kinds: u32, tag: &str) -> bool {
+        let Some(m) = self.slots.get(slot as usize) else {
+            return false;
+        };
+        m.kind_matches(clip_kinds) && super::intelligence::clip_matches_tag(self.text(m.tags), tag)
     }
 
     /// Up to `max` clip hashes in recency order (newest first, ignoring pins) for Paste Sequentially.
@@ -628,6 +650,7 @@ impl ClipView {
                         user_title: range(&mut arena, self.text(old.user_title)),
                         icon_key: range(&mut arena, self.text(old.icon_key)),
                         hex: range(&mut arena, self.text(old.hex)),
+                        tags: range(&mut arena, self.text(old.tags)),
                         ..*old
                     }
                 }
@@ -640,11 +663,13 @@ impl ClipView {
                     head_is_whole: e.head_is_whole,
                     can_save_as_snippet: e.can_save_as_snippet,
                     has_image_text: e.has_image_text,
+                    is_json: e.is_json,
                     text_bytes: e.text_bytes,
                     title: range(&mut arena, &e.title),
                     user_title: range(&mut arena, &e.user_title),
                     icon_key: range(&mut arena, &e.icon_key),
                     hex: range(&mut arena, &hex(&e.hash)),
+                    tags: range(&mut arena, &e.tags),
                 },
             };
             slots.push(m);
@@ -706,15 +731,16 @@ impl ClipView {
         &self.disk
     }
 
-    pub(crate) fn search_with_kinds<'v>(
+    pub(crate) fn search_with_filter<'v>(
         &'v self,
         q: &mut Query<'_>,
         out: &mut Sink<'v>,
         clip_kinds: u32,
+        tag: &str,
     ) {
         if q.folded.is_empty() {
             for &slot in &self.pinned_slots {
-                if !self.slots[slot as usize].kind_matches(clip_kinds) {
+                if !self.slot_matches(slot, clip_kinds, tag) {
                     continue;
                 }
                 let mut hit = self.mirror_hit(slot, Tier::Pinned);
@@ -724,7 +750,7 @@ impl ClipView {
             let mut pushed = 0_usize;
             for &slot in &self.order {
                 let m = &self.slots[slot as usize];
-                if m.pinned || !m.kind_matches(clip_kinds) {
+                if m.pinned || !self.slot_matches(slot, clip_kinds, tag) {
                     continue;
                 }
                 let mut hit = self.mirror_hit(slot, Tier::Exact);
@@ -737,7 +763,7 @@ impl ClipView {
             }
             return;
         }
-        let used_fuzzy = if clip_kinds == 0 {
+        let used_fuzzy = if clip_kinds == 0 && tag.is_empty() {
             let matched = search_substrings_by_recency(
                 &self.keys,
                 PluginId::CLIPBOARD,
@@ -761,10 +787,10 @@ impl ClipView {
                 false
             }
         } else {
-            self.search_filtered(q, out, clip_kinds)
+            self.search_filtered(q, out, clip_kinds, tag)
         };
         if !self.pinned_slots.is_empty() && !out.cancelled() {
-            self.raise_matching_pins(q, out, clip_kinds, used_fuzzy);
+            self.raise_matching_pins(q, out, clip_kinds, tag, used_fuzzy);
         }
     }
 
@@ -773,17 +799,18 @@ impl ClipView {
         q: &mut Query<'_>,
         out: &mut Sink<'v>,
         clip_kinds: u32,
+        tag: &str,
     ) -> bool {
         let mut matched = 0_usize;
         let chunk = q.chunk.max(1);
-        for (index, m) in self.slots.iter().enumerate() {
+        for (index, _) in self.slots.iter().enumerate() {
             if index % chunk == 0 && out.cancelled() {
                 return false;
             }
-            if !m.kind_matches(clip_kinds) {
+            let slot = u32::try_from(index).unwrap_or(u32::MAX);
+            if !self.slot_matches(slot, clip_kinds, tag) {
                 continue;
             }
-            let slot = u32::try_from(index).unwrap_or(u32::MAX);
             let key_index = self.keys.title_key(slot);
             let key = self.keys.key(key_index);
             if !q.folded.atoms().all(|atom| key.contains(atom)) {
@@ -799,14 +826,14 @@ impl ClipView {
             return false;
         }
         let mut heads: Vec<(u32, &str)> = Vec::new();
-        for (index, m) in self.slots.iter().enumerate() {
+        for (index, _) in self.slots.iter().enumerate() {
             if index % chunk == 0 && out.cancelled() {
                 return true;
             }
-            if !m.kind_matches(clip_kinds) {
+            let slot = u32::try_from(index).unwrap_or(u32::MAX);
+            if !self.slot_matches(slot, clip_kinds, tag) {
                 continue;
             }
-            let slot = u32::try_from(index).unwrap_or(u32::MAX);
             let key = self.keys.key(self.keys.title_key(slot));
             let cut = key.floor_char_boundary(FALLBACK_HEAD_BYTES);
             heads.push((slot, key.get(..cut).unwrap_or("")));
@@ -834,11 +861,12 @@ impl ClipView {
         q: &mut Query<'_>,
         out: &mut Sink<'v>,
         clip_kinds: u32,
+        tag: &str,
         used_fuzzy: bool,
     ) {
         let mut fuzzy_pins: Vec<(u32, &str)> = Vec::new();
         for &slot in &self.pinned_slots {
-            if !self.slots[slot as usize].kind_matches(clip_kinds) {
+            if !self.slot_matches(slot, clip_kinds, tag) {
                 continue;
             }
             let key = self.keys.key(self.keys.title_key(slot));
@@ -891,7 +919,7 @@ fn newest_first(a: (i64, &[u8; 32]), b: (i64, &[u8; 32])) -> Ordering {
 
 impl PluginView for ClipView {
     fn search<'v>(&'v self, q: &mut Query<'_>, out: &mut Sink<'v>) {
-        self.search_with_kinds(q, out, 0);
+        self.search_with_filter(q, out, 0, "");
     }
 
     fn search_slow<'v>(&'v self, q: &mut Query<'_>, out: &mut Sink<'v>) {
@@ -939,38 +967,5 @@ impl PluginView for ClipView {
 
     fn slot_of(&self, stable_id: &str) -> Option<u32> {
         self.slot_of_hash(&super::parse_hex(stable_id)?)
-    }
-}
-
-/// A `ClipView` narrowed to a non-zero `clip_kinds` bitmask for one search query.
-pub(crate) struct FilteredClipView {
-    pub(crate) inner: Arc<ClipView>,
-    pub(crate) clip_kinds: u32,
-}
-
-impl PluginView for FilteredClipView {
-    fn search<'v>(&'v self, q: &mut Query<'_>, out: &mut Sink<'v>) {
-        self.inner.search_with_kinds(q, out, self.clip_kinds);
-    }
-
-    fn search_slow<'v>(&'v self, q: &mut Query<'_>, out: &mut Sink<'v>) {
-        super::fts::search(&self.inner, q, out, self.clip_kinds);
-    }
-
-    fn row<'a>(
-        &'a self,
-        hit: &Hit<'_>,
-        input: &RowInput<'a>,
-        scratch: &'a mut RowScratch,
-    ) -> Option<Row<'a>> {
-        self.inner.row(hit, input, scratch)
-    }
-
-    fn marks_atoms_in_title(&self) -> bool {
-        true
-    }
-
-    fn slot_of(&self, stable_id: &str) -> Option<u32> {
-        self.inner.slot_of(stable_id)
     }
 }

@@ -11,9 +11,11 @@ use flash_search::{Hit, KeySet, NO_KEY, Query, Sink, Tier, search_keys};
 
 use super::commands_meta::CommandRowEntry;
 use super::installed::{PluginEntry, ScriptRowEntry};
+use super::scripts::{InlineOutputCache, prepare_script_args};
 use super::service::ExternalPlugins;
 use crate::abi::{Pick, PluginId, PluginState, RecordKind, Scope};
 use crate::action::Action;
+use crate::clock::CoreClock;
 use crate::error::Error;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::row_actions::{
@@ -107,6 +109,8 @@ pub struct InstalledView {
     script_by_id_map: HashMap<String, usize>,
     command_by_id_map: HashMap<String, usize>,
     host: Option<Arc<dyn ProcessHost>>,
+    inline_cache: Arc<InlineOutputCache>,
+    clock: Option<Arc<CoreClock>>,
 }
 
 impl std::fmt::Debug for InstalledView {
@@ -138,6 +142,26 @@ impl InstalledView {
         script_rows: Vec<ScriptRowEntry>,
         command_rows: Vec<CommandRowEntry>,
         host: Option<Arc<dyn ProcessHost>>,
+    ) -> InstalledView {
+        Self::build_full(
+            entries,
+            script_rows,
+            command_rows,
+            host,
+            Arc::new(InlineOutputCache::default()),
+            None,
+        )
+    }
+
+    /// Full builder attaching the live inline-script output cache and core clock.
+    #[must_use]
+    pub fn build_full(
+        entries: Vec<PluginEntry>,
+        script_rows: Vec<ScriptRowEntry>,
+        command_rows: Vec<CommandRowEntry>,
+        host: Option<Arc<dyn ProcessHost>>,
+        inline_cache: Arc<InlineOutputCache>,
+        clock: Option<Arc<CoreClock>>,
     ) -> InstalledView {
         let mut builder = KeySet::builder();
         let mut targets = Vec::new();
@@ -198,6 +222,8 @@ impl InstalledView {
             script_by_id_map,
             command_by_id_map,
             host,
+            inline_cache,
+            clock,
         }
     }
 
@@ -376,7 +402,7 @@ impl PluginView for InstalledView {
         &'a self,
         hit: &Hit<'_>,
         input: &RowInput<'a>,
-        _scratch: &'a mut RowScratch,
+        scratch: &'a mut RowScratch,
     ) -> Option<Row<'a>> {
         let title_is_key = hit.key_index == self.keys.title_key(hit.slot);
         let with_text = hit.key_index == NO_KEY && input.folded.atom_count() >= 2;
@@ -392,7 +418,7 @@ impl PluginView for InstalledView {
             SlotTarget::Script(i) => {
                 let script = self.script_rows.get(i)?;
                 let script_arg = if script.has_argument { arg } else { "" };
-                Some(script_entry_row(script, script_arg, title_is_key))
+                Some(self.render_script_row(script, script_arg, title_is_key, scratch))
             }
             SlotTarget::Command(i) => {
                 let cmd = self.command_rows.get(i)?;
@@ -422,14 +448,14 @@ impl PluginView for InstalledView {
         &'a self,
         slot: u32,
         arg: &'a str,
-        _scratch: &'a mut RowScratch,
+        scratch: &'a mut RowScratch,
     ) -> Option<Row<'a>> {
         match self.target_of(slot)? {
             SlotTarget::Plugin(i) => Some(plugin_entry_row(self.entries.get(i)?, arg, false)),
             SlotTarget::Script(i) => {
                 let script = self.script_rows.get(i)?;
                 let script_arg = if script.has_argument { arg } else { "" };
-                Some(script_entry_row(script, script_arg, false))
+                Some(self.render_script_row(script, script_arg, false, scratch))
             }
             SlotTarget::Command(i) => {
                 let cmd = self.command_rows.get(i)?;
@@ -475,21 +501,51 @@ fn plugin_entry_row<'a>(entry: &'a PluginEntry, arg: &'a str, title_is_key: bool
     }
 }
 
-fn script_entry_row<'a>(script: &'a ScriptRowEntry, arg: &'a str, title_is_key: bool) -> Row<'a> {
-    let subtitle = if script.state == PluginState::Ready {
-        &script.subtitle
-    } else {
-        &script.state_detail
-    };
-    Row {
-        kind: RecordKind::Script,
-        title: &script.title,
-        subtitle,
-        icon_key: &script.folder_id,
-        accessory: &script.keyword,
-        stable_id: &script.stable_id,
-        title_is_key,
-        arg,
+impl InstalledView {
+    fn render_script_row<'a>(
+        &'a self,
+        script: &'a ScriptRowEntry,
+        arg: &'a str,
+        title_is_key: bool,
+        scratch: &'a mut RowScratch,
+    ) -> Row<'a> {
+        let subtitle = if script.state == PluginState::Ready {
+            &script.subtitle
+        } else {
+            &script.state_detail
+        };
+        let accessory: &'a str =
+            if script.mode == ScriptMode::Inline && script.state == PluginState::Ready {
+                let now_ms = self.clock.as_ref().map_or(1, |c| c.now_ms());
+                let (cached, should_refresh) =
+                    self.inline_cache
+                        .lookup(&script.stable_id, script.refresh_time_secs, now_ms);
+                if should_refresh
+                    && script.arguments.is_empty()
+                    && let Some(host) = &self.host
+                {
+                    host.run_script_args(&script.folder_id, &script.file, &[]);
+                }
+                if let Some(line) = cached {
+                    scratch.accessory.push_str(&line);
+                    let scratch: &'a RowScratch = scratch;
+                    scratch.accessory.as_str()
+                } else {
+                    &script.keyword
+                }
+            } else {
+                &script.keyword
+            };
+        Row {
+            kind: RecordKind::Script,
+            title: &script.title,
+            subtitle,
+            icon_key: &script.folder_id,
+            accessory,
+            stable_id: &script.stable_id,
+            title_is_key,
+            arg,
+        }
     }
 }
 
@@ -539,14 +595,23 @@ impl Plugin for ExternalEntries {
             if script.state != PluginState::Ready {
                 return Ok(self.service.script_not_ready(script));
             }
-            if script.has_argument && arg.is_empty() {
-                return Ok(Action::SetQuery(format!("{} ", script.keyword)));
+            let Some(parsed_args) = prepare_script_args(arg, &script.arguments) else {
+                if !script.keyword.is_empty() {
+                    return Ok(Action::SetQuery(format!("{} ", script.keyword)));
+                }
+                return Ok(Action::ShowMessage(
+                    "Enter required script arguments".to_owned(),
+                ));
+            };
+            if script.mode == ScriptMode::Inline {
+                self.service.inline_cache.mark_in_flight(&script.stable_id);
             }
-            let passed = script.has_argument.then_some(arg);
             self.service
-                .run_script(&script.folder_id, &script.file, passed);
+                .run_script_args(&script.folder_id, &script.file, &parsed_args);
             return Ok(match script.mode {
-                ScriptMode::Compact | ScriptMode::FullOutput => Action::Pending,
+                ScriptMode::Compact | ScriptMode::FullOutput | ScriptMode::Inline => {
+                    Action::Pending
+                }
                 ScriptMode::Silent => Action::None,
             });
         }

@@ -68,8 +68,13 @@ public static class VisualPalette
             : null;
     }
 
-    /// <summary>The value of <paramref name="role"/> in the panel's theme.</summary>
-    public static uint Of(ThemedColor role, bool dark) => dark ? role.Dark : role.Light;
+    /// <summary>The value of <paramref name="role"/> in the panel's theme, after the chosen theme and accent replaced
+    /// a base role token.</summary>
+    public static uint Of(ThemedColor role, bool dark)
+    {
+        var themed = Look.ActiveTheme.Current.Remap(role);
+        return dark ? themed.Dark : themed.Light;
+    }
 
     /// <summary>The colour <paramref name="t"/> (0..1) of the way from <paramref name="a"/> to <paramref name="b"/>.</summary>
     public static uint Lerp(uint a, uint b, double t)

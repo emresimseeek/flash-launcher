@@ -25,6 +25,7 @@ use crate::program_runs::ProgramRuns;
 use crate::ranking::Ranking;
 use crate::root::RootRulesHolder;
 use crate::search::{self, SearchStart, Shared};
+use crate::settings::CLIPBOARD_HISTORY_SCHEMA;
 use crate::settings::{SettingsService, SettingsStart};
 use crate::shortcuts::Shortcuts;
 use crate::sync::lock;
@@ -376,6 +377,12 @@ impl Core {
                 .snapshot()
                 .section(CLIPBOARD_SCHEMA.section)
                 .cloned(),
+            history_settings: self
+                .settings
+                .snapshot()
+                .section(CLIPBOARD_HISTORY_SCHEMA.section)
+                .cloned(),
+            host_services: self.host_services.clone(),
         });
         Ok(())
     }

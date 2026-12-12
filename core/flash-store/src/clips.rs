@@ -71,6 +71,8 @@ pub struct ClipRow {
     pub text_bytes: u32,
     /// True when this image clip has stored non-empty recognized text (`image_text_state = 2`).
     pub has_image_text: bool,
+    /// LF-joined tags on this clip (or encrypted envelope when at-rest encryption is enabled).
+    pub tags: String,
 }
 
 /// One clip with its whole text.
@@ -128,6 +130,8 @@ pub struct ClipPut {
     pub height: u32,
     /// True when Text in Images is enabled for this image clip (`image_text_state = 1`).
     pub image_text_wanted: bool,
+    /// LF-joined tags on this clip (or encrypted envelope when at-rest encryption is enabled).
+    pub tags: String,
 }
 
 /// Which clips `clear_clips` removes.
@@ -157,14 +161,14 @@ pub enum SetClipPinned {
 }
 
 const INSERT_CLIP: &str = "INSERT INTO clip (kind, text, hash, formats, source_app, copied_at, last_used_at, \
-     width, height, image_text_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9) ON CONFLICT (hash) DO NOTHING";
+     width, height, image_text_state, tags) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (hash) DO NOTHING";
 const TOUCH_CLIP: &str = "UPDATE clip SET last_used_at = max(last_used_at, ?2) WHERE hash = ?1";
 const MARK_IMAGE_TEXT_WANTED: &str = "UPDATE clip SET image_text_state = 1 \
      WHERE hash = ?1 AND kind = 2 AND image_text_state = 0";
 // The same hash means the same kind and the same side-file paths, which capture rewrote before
 // the row, so only the row's texts and formats are replaced.
 const HEAL_CLIP: &str = "UPDATE clip SET text = ?2, source_app = ?3, formats = ?4, \
-     last_used_at = max(last_used_at, ?5), image_text_state = ?6, image_text = '' WHERE hash = ?1";
+     last_used_at = max(last_used_at, ?5), image_text_state = ?6, image_text = '', tags = ?7 WHERE hash = ?1";
 const INSERT_FTS: &str = "INSERT INTO clip_fts (rowid, body) VALUES (?1, ?2)";
 const DELETE_FTS: &str = "DELETE FROM clip_fts WHERE rowid = ?1";
 // The last column is the whole text when the head is not all of it: a clip whose bad bytes lie
@@ -173,10 +177,11 @@ const DELETE_FTS: &str = "DELETE FROM clip_fts WHERE rowid = ?1";
 fn select_rows(tail: &str) -> String {
     format!(
         "SELECT id, kind, hash, formats, source_app, copied_at, last_used_at, \
-         substr(text, 1, {CLIP_HEAD_CHARS}), length(text) <= {CLIP_HEAD_CHARS}, \
+         CASE WHEN text LIKE 'flash:enc:v1:%' THEN text ELSE substr(text, 1, {CLIP_HEAD_CHARS}) END, \
+         length(text) <= {CLIP_HEAD_CHARS}, \
          CASE WHEN kind = {KIND_FILES} THEN length(text) - length(replace(text, char(10), '')) ELSE 0 END, \
          CASE WHEN length(text) > {CLIP_HEAD_CHARS} THEN text END, width, height, pinned, title, \
-         octet_length(text), (image_text_state = {IMAGE_TEXT_READ} AND image_text != '') \
+         octet_length(text), (image_text_state = {IMAGE_TEXT_READ} AND image_text != ''), tags \
          FROM clip {tail}"
     )
 }
@@ -266,6 +271,9 @@ fn clip_row(row: &Row<'_>) -> rusqlite::Result<Read<ClipRow>> {
     let Some(title) = text_of(row.get_ref(14)?) else {
         return Ok(Read::Unreadable);
     };
+    let Some(tags) = text_of(row.get_ref(17)?) else {
+        return Ok(Read::Unreadable);
+    };
     Ok(Read::Row(ClipRow {
         id: row.get(0)?,
         kind,
@@ -283,6 +291,7 @@ fn clip_row(row: &Row<'_>) -> rusqlite::Result<Read<ClipRow>> {
         title,
         text_bytes: u32::try_from(row.get::<_, i64>(15)?).unwrap_or(u32::MAX),
         has_image_text: row.get::<_, i64>(16)? != 0,
+        tags,
     }))
 }
 
@@ -531,6 +540,7 @@ pub(crate) fn put_clip(tx: &Transaction<'_>, put: &ClipPut) -> rusqlite::Result<
         i64::from(put.width),
         i64::from(put.height),
         want_state,
+        &put.tags,
     ))?;
     if inserted == 0 {
         if let Some(id) = unreadable_row(tx, &put.hash)? {
@@ -543,6 +553,7 @@ pub(crate) fn put_clip(tx: &Transaction<'_>, put: &ClipPut) -> rusqlite::Result<
                 i64::from(put.formats),
                 put.at_ms,
                 want_state,
+                &put.tags,
             ))?;
             tx.prepare_cached(DELETE_FTS)?.execute([id])?;
             if let Some(body) = &put.fts_body {

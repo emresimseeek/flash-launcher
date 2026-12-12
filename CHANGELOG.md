@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5 (2026-12-12)
+
+### Highlights
+
+- **Clipboard At-Rest Encryption (`[clipboard_history]`):** Opt-in ChaCha20-Poly1305 authenticated encryption for clipboard text, images, and rich-content side files using a 256-bit key stored exclusively in OS Keychain / Windows Credential Manager, with atomic in-place migration, FTS wipe and rebuild, `VACUUM` + WAL truncation, and ephemeral decrypted preview buffers wiped on exit.
+- **Clipboard Auto-Retention, Per-App Auto-Tags & JSON Formatting:** Free configurable history retention (`1 Day`, `1 Week`, `1 Month`, `3 Months`, `6 Months`, `1 Year`, `Unlimited`) preserving pinned clips, per-app auto-tagging rules with `#tag` filtering in the clipboard scope (`⌘P` / filter menu), automatic `#json` detection, and a one-click `Copy Formatted JSON` action.
+- **Script Commands 2.0:** Support for up to 3 positional inline arguments (`argument1`–`argument3` with optional, password, and percent-encoded options), `inline` live auto-refreshing script output rows (`@flash.refreshTime` from `10s` to `7d`) rendered across macOS and Windows, `@flash.packageName` grouping, and automatic import of standard community script metadata headers.
+- **Windows Parity Catch-Up:** Wired packaged `helpers\flash-box.exe` into `CoreStart` for WASM plugin sandboxing, registered the `flash://` URI protocol in `Package.appxmanifest` with cold-start and single-instance routing, enabled 7 core feature flags (`PluginOAuth`, `SnippetExpansionModes`, `QrDecode`, `TextInImages`, `BrowserTabs`, `ImageTools`, `2FA & OTP`), and brought all 5 curated themes (`Flash Dark`, `Flash Classic`, `Midnight`, `Sunset`, `Flash Light`) and 9 accent colors with live recoloring to Windows Settings.
+
 ## 0.1.4 (2026-12-12)
 
 ### Highlights
