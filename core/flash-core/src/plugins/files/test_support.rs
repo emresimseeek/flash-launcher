@@ -122,6 +122,8 @@ pub(crate) fn sink() -> (EventSink, Receiver<Seen>) {
             | Event::ImageTextWanted(_)
             | Event::CalendarChanged { .. }
             | Event::NotesChanged
+            | Event::FocusChanged
+            | Event::DictationChanged
             | Event::PluginHostCall(_)
             | Event::PluginToast(_) => return,
         };

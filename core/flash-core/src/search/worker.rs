@@ -357,6 +357,8 @@ impl Worker {
                     Notice::ImageTextWanted(req) => Event::ImageTextWanted(req),
                     Notice::CalendarChanged { notices } => Event::CalendarChanged { notices },
                     Notice::NotesChanged => Event::NotesChanged,
+                    Notice::FocusChanged => Event::FocusChanged,
+                    Notice::DictationChanged => Event::DictationChanged,
                     Notice::TimersChanged => Event::PluginAction {
                         plugin: String::new(),
                         action: crate::action::Action::TimersChanged,

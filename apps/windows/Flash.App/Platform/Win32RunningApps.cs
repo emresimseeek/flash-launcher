@@ -28,6 +28,9 @@ internal sealed unsafe class Win32RunningApps : IRunningAppsSource, IDisposable
     public string? AppIdOf(uint process) =>
         process == 0 ? null : _resolver.Aumid(process) ?? _resolver.ExeName(process)?.ToLowerInvariant();
 
+    /// <summary>The executable path of <paramref name="process"/>, or null (Focus opens it again from there).</summary>
+    public string? ExePathOf(uint process) => process == 0 ? null : _resolver.ExePath(process);
+
     /// <summary>The process of the window in front, or 0.</summary>
     public uint FrontmostProcess()
     {

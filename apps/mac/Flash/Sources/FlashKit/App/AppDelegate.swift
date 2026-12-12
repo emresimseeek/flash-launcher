@@ -422,6 +422,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startFiles(core: core, paths: paths)
             startWatcherHub(core: core, paths: paths)
             startErgonomics(core: core, paths: paths)
+            startFocusAndDictation(core: core, paths: paths)
         }
         refreshStatus()
         flushPendingLink()
@@ -632,6 +633,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             controller?.pageHost?.handlePluginImage(plugin: plugin, imageRef: imageRef)
         case .notesChanged:
             handleNotesChanged()
+        case .focusChanged:
+            focus?.coreChanged()
+            settingsModel?.focusSettings.reload()
+        case .dictationChanged:
+            settingsModel?.dictationSettings.reloadHistory()
         case .pluginHostCall(let req):
             pluginHostCallCoordinator?.handle(req)
         case .pluginToast(let toast):
@@ -719,6 +725,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownScrollStitcher()
         shutdownScreenRecorder()
         shutdownVoiceNote()
+        shutdownDictation()
+        shutdownFocus()
         notifier = nil
         settingsModel?.detach()
         settingsWindow?.close()

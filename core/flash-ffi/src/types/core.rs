@@ -109,6 +109,12 @@ use super::status::FlashStr;
 /// only and never freed: an external plugin emitted a live launcher toast (`is_hud == 0`) or a
 /// floating HUD (`is_hud != 0`).
 ///
+/// `FLASH_EVENT_KIND_FOCUS_CHANGED`: NULL. The active Flash Focus session or category list
+/// changed; re-read `flash_focus_state_json`.
+///
+/// `FLASH_EVENT_KIND_DICTATION_CHANGED`: NULL. Offline dictation history or custom vocabulary
+/// changed; re-read via `flash_dictation_command_json`.
+///
 /// Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
 /// must be ignored and their payload neither read nor freed.
 pub type FlashEventCallback =
@@ -664,6 +670,10 @@ pub enum FlashEventKind {
     /// The payload is a borrowed `const FlashPluginToastEvent *`: show or update an in-launcher
     /// live toast (`is_hud == 0`) or a floating HUD (`is_hud != 0`).
     PluginToast = 25,
+    /// The payload is NULL: Flash Focus session or category state changed.
+    FocusChanged = 26,
+    /// The payload is NULL: offline Dictation history changed.
+    DictationChanged = 27,
 }
 
 /// What a result row is.

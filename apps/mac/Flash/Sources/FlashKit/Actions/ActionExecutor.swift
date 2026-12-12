@@ -78,6 +78,8 @@ public final class ActionExecutor {
 
     /// Flash's own commands (`settings`, `whats_new`, `quit`, `reload_apps`).
     public var onFlashCommand: (@MainActor (String) -> Void)?
+    /// Where the last Flash command came from, read by commands that act differently on a hotkey.
+    public private(set) var lastFlashCommandOrigin: ActionOrigin?
     /// `SHOW_LIST`: the panel switches scope instead of hiding.
     public var onShowList: (@MainActor (String, ActionOrigin) -> Void)?
     public var onOpenAppObjects: (@MainActor (String, String, ActionOrigin) -> Void)?
@@ -278,6 +280,7 @@ public final class ActionExecutor {
             // Handled directly by the launcher while the panel stays open.
             log.write(.info, "a plugin action reached the executor")
         case .flashCommand(let name):
+            lastFlashCommandOrigin = origin
             onFlashCommand?(name)
         case .window(let id):
             onWindowCommand?(id, origin)

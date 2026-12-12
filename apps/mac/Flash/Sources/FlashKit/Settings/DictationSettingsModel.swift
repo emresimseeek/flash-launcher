@@ -1,0 +1,240 @@
+import AppKit
+import FlashCore
+import Foundation
+import Observation
+
+/// One per-app style rule row.
+public struct DictationStyleRule: Equatable, Identifiable, Sendable {
+    public var bundleID: String
+    public var style: DictationStyle
+    public var id: String { bundleID }
+}
+
+/// Settings > Dictation: `[dictation]`, the whisper.cpp models, vocabulary, per-app styles and
+/// the history. Every write goes through the core, which validates it.
+@MainActor
+@Observable
+public final class DictationSettingsModel {
+    @ObservationIgnored private var core: CoreClient
+    /// The whisper.cpp models; nil until the app hands them over (tests use a scratch folder).
+    @ObservationIgnored public var models: WhisperModelManager? {
+        didSet { refreshModels() }
+    }
+    /// Pastes a history entry into the front app; the app wires it to the dictation inserter.
+    @ObservationIgnored public var onPaste: (@MainActor (String) -> Void)?
+
+    public var isEnabled = true
+    public var engine: DictationEngineKind = .appleSpeech
+    public var whisperModel: WhisperModelSize = .base
+    public var triggerMode: DictationTriggerMode = .toggle
+    public var duckMode: DictationDuckMode = .duck
+    public var keepHistory = true
+    public var autoStyling = true
+    public var vocabulary: [String] = []
+    public var defaultVocabulary: [String] = []
+    public var vocabularyInput = ""
+    public var styleRules: [DictationStyleRule] = []
+    public var styleBundleInput = ""
+    public var styleInput: DictationStyle = .formal
+    public var history: [DictationHistoryItem] = []
+    public var installedModels: Set<WhisperModelSize> = []
+    public var downloadingModels: Set<WhisperModelSize> = []
+    public var hasWhisperBinary = false
+    public var errorText: String?
+    public var noticeText: String?
+
+    public init(core: CoreClient) {
+        self.core = core
+        reload()
+    }
+
+    public func detach() {
+        core = UnavailableCore()
+        onPaste = nil
+    }
+
+    public func reload() {
+        isEnabled = core.boolSetting("dictation.enabled") ?? true
+        engine = DictationEngineKind(rawValue: core.stringSetting("dictation.engine") ?? "") ?? .appleSpeech
+        whisperModel = WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
+        triggerMode = DictationTriggerMode(rawValue: core.stringSetting("dictation.hotkey_mode") ?? "") ?? .toggle
+        duckMode = DictationDuckMode(rawValue: core.stringSetting("dictation.duck_audio") ?? "") ?? .duck
+        keepHistory = core.boolSetting("dictation.keep_history") ?? true
+        autoStyling = core.boolSetting("dictation.auto_styling") ?? true
+        vocabulary = core.stringListSetting("dictation.vocabulary")
+        styleRules = core.stringMapSetting("dictation.app_styles")
+            .map { DictationStyleRule(bundleID: $0.key, style: DictationStyle(rawValue: $0.value) ?? .raw) }
+            .sorted { $0.bundleID < $1.bundleID }
+        if defaultVocabulary.isEmpty,
+            let json = try? core.dictationCommandJSON(FocusJSON.command("default_vocabulary"))
+        {
+            defaultVocabulary = FocusJSON.decode([String].self, json) ?? []
+        }
+        reloadHistory()
+        refreshModels()
+    }
+
+    public func reloadHistory() {
+        guard let json = try? core.dictationCommandJSON(FocusJSON.command("history_list", ["limit": 200])) else {
+            return
+        }
+        history = FocusJSON.decode([DictationHistoryItem].self, json) ?? []
+    }
+
+    // MARK: Options
+
+    public func setEnabled(_ on: Bool) {
+        if write("dictation.enabled", TomlList.encodeBool(on)) { isEnabled = on }
+    }
+
+    public func setEngine(_ kind: DictationEngineKind) {
+        if write("dictation.engine", TomlList.encodeString(kind.rawValue)) { engine = kind }
+    }
+
+    public func setWhisperModel(_ size: WhisperModelSize) {
+        if write("dictation.whisper_model", TomlList.encodeString(size.rawValue)) { whisperModel = size }
+    }
+
+    public func setTriggerMode(_ mode: DictationTriggerMode) {
+        if write("dictation.hotkey_mode", TomlList.encodeString(mode.rawValue)) { triggerMode = mode }
+    }
+
+    public func setDuckMode(_ mode: DictationDuckMode) {
+        if write("dictation.duck_audio", TomlList.encodeString(mode.rawValue)) { duckMode = mode }
+    }
+
+    public func setKeepHistory(_ on: Bool) {
+        if write("dictation.keep_history", TomlList.encodeBool(on)) { keepHistory = on }
+    }
+
+    public func setAutoStyling(_ on: Bool) {
+        if write("dictation.auto_styling", TomlList.encodeBool(on)) { autoStyling = on }
+    }
+
+    // MARK: Vocabulary
+
+    public func addTerm() {
+        let term = vocabularyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty, !vocabulary.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) else {
+            vocabularyInput = ""
+            return
+        }
+        let next = vocabulary + [term]
+        if write("dictation.vocabulary", TomlList.encode(next)) {
+            vocabulary = next
+            vocabularyInput = ""
+        }
+    }
+
+    public func removeTerm(_ term: String) {
+        let next = vocabulary.filter { $0 != term }
+        if write("dictation.vocabulary", TomlList.encode(next)) { vocabulary = next }
+    }
+
+    // MARK: Per-app styles
+
+    public func addStyleRule() {
+        let id = styleBundleInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return }
+        var map = Dictionary(uniqueKeysWithValues: styleRules.map { ($0.bundleID, $0.style.rawValue) })
+        map[id] = styleInput.rawValue
+        if writeStyles(map) { styleBundleInput = "" }
+    }
+
+    public func removeStyleRule(_ bundleID: String) {
+        var map = Dictionary(uniqueKeysWithValues: styleRules.map { ($0.bundleID, $0.style.rawValue) })
+        map[bundleID] = nil
+        _ = writeStyles(map)
+    }
+
+    private func writeStyles(_ map: [String: String]) -> Bool {
+        guard write("dictation.app_styles", TomlMap.encode(map)) else { return false }
+        styleRules = map.map { DictationStyleRule(bundleID: $0.key, style: DictationStyle(rawValue: $0.value) ?? .raw) }
+            .sorted { $0.bundleID < $1.bundleID }
+        return true
+    }
+
+    // MARK: History
+
+    public func copy(_ item: DictationHistoryItem) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(item.text, forType: .string)
+        noticeText = "Copied"
+    }
+
+    public func paste(_ item: DictationHistoryItem) {
+        onPaste?(item.text)
+    }
+
+    public func delete(_ item: DictationHistoryItem) {
+        guard command(FocusJSON.command("history_delete", ["id": item.id])) else { return }
+        history.removeAll { $0.id == item.id }
+    }
+
+    public func clearHistory() {
+        guard command(FocusJSON.command("history_clear")) else { return }
+        history = []
+    }
+
+    // MARK: Models
+
+    public func refreshModels() {
+        guard let models else {
+            installedModels = []
+            hasWhisperBinary = false
+            return
+        }
+        installedModels = Set(models.installed)
+        hasWhisperBinary = models.binaryURL() != nil
+        downloadingModels = models.downloading
+    }
+
+    /// Started only by the user's Download button; dictation never fetches anything.
+    public func download(_ size: WhisperModelSize) {
+        guard let models else { return }
+        downloadingModels.insert(size)
+        noticeText = "Downloading the \(size.rawValue) model\u{2026}"
+        Task { @MainActor [weak self] in
+            let failure = await models.download(size)
+            guard let self else { return }
+            self.refreshModels()
+            self.downloadingModels.remove(size)
+            self.errorText = failure?.message
+            self.noticeText = failure == nil ? "The \(size.rawValue) model is ready" : nil
+        }
+    }
+
+    public func deleteModel(_ size: WhisperModelSize) {
+        do {
+            try models?.delete(size)
+            errorText = nil
+        } catch {
+            errorText = "The \(size.rawValue) model could not be deleted"
+        }
+        refreshModels()
+    }
+
+    // MARK: Core
+
+    private func command(_ json: String) -> Bool {
+        do {
+            _ = try core.dictationCommandJSON(json)
+            errorText = nil
+            return true
+        } catch {
+            errorText = error.message
+            return false
+        }
+    }
+
+    private func write(_ key: String, _ fragment: String) -> Bool {
+        do {
+            try core.setSetting(key, fragment)
+            errorText = nil
+            return true
+        } catch {
+            errorText = error.message
+            return false
+        }
+    }
+}

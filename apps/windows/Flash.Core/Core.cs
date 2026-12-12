@@ -442,6 +442,14 @@ public sealed partial class Core : IDisposable
             {
                 flashEvent = new NotesChangedEvent();
             }
+            else if (kind == (uint)FlashEventKind.FocusChanged)
+            {
+                flashEvent = new FocusChangedEvent();
+            }
+            else if (kind == (uint)FlashEventKind.DictationChanged)
+            {
+                flashEvent = new DictationChangedEvent();
+            }
             else if (kind == (uint)FlashEventKind.PluginSecretsWanted && payload != null)
             {
                 flashEvent = new PluginSecretsWantedEvent(Strings.Read(*(FlashStr*)payload));

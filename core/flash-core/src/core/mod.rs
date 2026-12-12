@@ -308,6 +308,8 @@ pub struct Core {
     pub(super) pack30_d: Pack30DBuiltins,
     pub(super) calendar: Arc<CalendarService>,
     pub(super) calendar_enabled: bool,
+    pub(super) focus: Arc<crate::focus::FocusService>,
+    pub(super) dictation: Arc<crate::dictation::DictationService>,
     pub(super) image_text: Arc<ImageTextLane>,
     pub(super) shown_scope: AtomicU32,
     pub(super) passwords: Option<Arc<Passwords>>,
@@ -669,6 +671,23 @@ impl Core {
             self.search.mark_stale();
         }
         Ok(())
+    }
+    /// Returns the active/paused/idle Flash Focus session state serialized as JSON.
+    pub fn focus_state_json(&self) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.focus.state_json()
+    }
+
+    /// Executes one JSON-encoded Flash Focus command and returns its JSON result.
+    pub fn focus_command_json(&self, raw: &str) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.focus.handle_command_json(raw)
+    }
+
+    /// Executes one JSON-encoded offline Dictation command and returns its JSON result.
+    pub fn dictation_command_json(&self, raw: &str) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.dictation.handle_command_json(raw)
     }
 }
 

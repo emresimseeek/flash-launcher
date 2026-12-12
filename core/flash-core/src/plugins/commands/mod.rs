@@ -4,6 +4,7 @@
 
 mod extra_defs;
 mod groups;
+mod m3_defs;
 mod pack16_a_defs;
 mod pack16_b_defs;
 mod pack16_c_defs;

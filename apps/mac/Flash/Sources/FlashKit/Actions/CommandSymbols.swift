@@ -154,6 +154,16 @@ public enum CommandSymbols {
         "tool.display_inspector": "display",
         "tool.mic_mute": "mic.slash",
         "tool.color_loupe": "eyedropper",
+        "focus.start": "target",
+        "focus.toggle": "power.circle",
+        "focus.pause": "pause.circle",
+        "focus.complete": "checkmark.circle",
+        "focus.edit": "slider.horizontal.below.rectangle",
+        "focus.categories": "list.bullet.rectangle",
+        "dictation.dictate": "waveform",
+        "dictation.to_note": "note.text.badge.plus",
+        "dictation.history": "clock.arrow.circlepath",
+        "dictation.vocabulary": "character.book.closed",
     ]
 
     /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
@@ -188,6 +198,8 @@ public enum CommandSymbols {
         "processes": "cpu",
         "emoji": "face.smiling",
         "calculator": "equal.square",
+        "focus": "target",
+        "dictation": "waveform",
     ]
 
     /// One symbol per non-command row icon key (audio transports, timer/pomodoro/keep-awake states, text actions, window commands).

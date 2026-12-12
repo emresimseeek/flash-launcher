@@ -118,6 +118,12 @@ public partial class App
             case "color_loupe":
                 RunColorLoupeAction(ColorLoupeActionKind.Toggle);
                 break;
+            case "focus_start" or "focus_toggle" or "focus_pause" or "focus_complete" or "focus_edit" or "focus_categories":
+                RunFocusCommand(name);
+                break;
+            case "dictate" or "dictate_to_note" or "dictation_history" or "dictation_vocabulary":
+                RunDictationCommand(name);
+                break;
             default:
                 AppLog.Info("flash command not known");
                 break;

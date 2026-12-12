@@ -67,6 +67,7 @@ public struct MenuContent: View {
                 }
             }
         }
+        focusSection
         if let timer = model.activeTimer {
             Text("\(timer.title) \u{00B7} \(timer.remainingText)")
             Button {
@@ -77,6 +78,35 @@ public struct MenuContent: View {
         }
         ForEach(Array(alertItems.enumerated()), id: \.offset) { _, item in
             alertRow(item)
+        }
+    }
+
+    /// The running Focus session: its countdown line and the controls the status item also has.
+    @ViewBuilder
+    private var focusSection: some View {
+        if let focus = model.focusMenu {
+            Text(focus.line)
+            Button {
+                actions.focusPauseResume()
+            } label: {
+                Label(
+                    focus.isPaused ? "Resume Focus" : "Pause Focus",
+                    systemImage: focus.isPaused ? "play.fill" : "pause.fill")
+            }
+            if focus.status == .active, !focus.snoozeMinutes.isEmpty {
+                Menu {
+                    ForEach(focus.snoozeMinutes, id: \.self) { minutes in
+                        Button("\(minutes) min") { actions.focusSnooze(minutes) }
+                    }
+                } label: {
+                    Label("Snooze Focus", systemImage: "moon.zzz")
+                }
+            }
+            Button {
+                actions.focusComplete()
+            } label: {
+                Label("Complete Focus", systemImage: "checkmark.circle")
+            }
         }
     }
 

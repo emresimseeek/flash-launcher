@@ -152,7 +152,9 @@ func inlineEditor(_ core: FakeCore) -> SnippetEditorModel {
         }
         #expect(
             SettingsPage.allCases.map(\.rawValue) == [
-                "General", "Account", "Search", "Commands", "Timers", "Calendar", "Window Management", "Quicklinks",
+                "General", "Account", "Search", "Commands", "Timers", "Calendar", "Focus", "Dictation",
+                "Window Management",
+                "Quicklinks",
                 "Fallbacks",
                 "Clipboard",
                 "Snippets", "Files", "Integrations", "Plugins", "Import & Export", "App Actions",

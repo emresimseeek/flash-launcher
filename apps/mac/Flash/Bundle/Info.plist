@@ -50,9 +50,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Flash shows a local pre-meeting camera mirror only while the preview window is open. Flash never records or uploads video.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Flash uses your microphone only while you dictate a local voice note. Audio is processed on-device and never uploaded.</string>
+	<string>Flash uses your microphone only while you dictate, into any app, a Flash Note or a voice note. Audio is processed on this Mac and never uploaded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Flash uses on-device speech recognition only while you dictate a local voice note. Your voice never leaves this Mac.</string>
+	<string>Flash uses on-device speech recognition only while you dictate. Your voice never leaves this Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Flash connects to local network devices only when you install a plugin that declares local network access.</string>
 	<key>NSLocationUsageDescription</key>

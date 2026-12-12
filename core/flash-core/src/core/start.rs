@@ -264,6 +264,7 @@ impl Core {
             );
         }
         self.attach_sync(writer_handle.clone());
+        self.attach_focus_and_dictation(writer_handle.clone())?;
         if let Some(store) = &self.store {
             store
                 .runtime()
@@ -393,6 +394,34 @@ impl Core {
         };
         calc_history.attach(writer, db_dir(&self.data_dir));
     }
+
+    fn attach_focus_and_dictation(&self, writer: WriterHandle) -> Result<(), Error> {
+        let reader = flash_store::open_reader(&db_dir(&self.data_dir))?;
+        let categories = reader
+            .load_focus_categories()?
+            .into_iter()
+            .map(crate::focus::state::FocusCategory::from_row)
+            .collect();
+        let session = reader
+            .load_focus_session()?
+            .map(crate::focus::state::FocusSession::from_row);
+        let history = reader.load_dictation_history(flash_store::MAX_DICTATION_HISTORY)?;
+        let snap = self.settings.snapshot();
+        self.focus.attach(
+            categories,
+            session,
+            crate::focus::FocusDefaults::from_snapshot(&snap),
+            writer.clone(),
+            Arc::clone(&self.search),
+        );
+        self.dictation.attach(
+            history,
+            crate::dictation::DictationSettings::from_snapshot(&snap),
+            writer,
+            Arc::clone(&self.search),
+        );
+        Ok(())
+    }
 }
 
 #[expect(
@@ -438,6 +467,12 @@ fn build_core(
     let image_text = builtins
         .image_text
         .unwrap_or_else(|| ImageTextLane::new(Arc::clone(&search), false, false));
+    let focus = builtins
+        .focus
+        .unwrap_or_else(|| Arc::new(crate::focus::FocusService::new(Arc::clone(&clock))));
+    let dictation = builtins
+        .dictation
+        .unwrap_or_else(|| Arc::new(crate::dictation::DictationService::new(Arc::clone(&clock))));
     Core {
         id,
         data_dir: config.data_dir,
@@ -497,6 +532,8 @@ fn build_core(
         pack30_d: builtins.pack30_d,
         calendar,
         calendar_enabled: config.calendar,
+        focus,
+        dictation,
         image_text,
         clipboard: builtins.clipboard,
         snippets: builtins.snippets,

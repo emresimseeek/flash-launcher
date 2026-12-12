@@ -274,6 +274,18 @@ pub(super) fn null_outs_text_tools(
                 "flash_tasks_toggle.out_completed",
                 flash_ffi::flash_tasks_toggle(core, b"id".as_ptr(), 2, ptr::null_mut(), e),
             ),
+            (
+                "flash_focus_state_json.out_json",
+                flash_ffi::flash_focus_state_json(core, ptr::null_mut(), e),
+            ),
+            (
+                "flash_focus_command_json.out_json",
+                flash_ffi::flash_focus_command_json(core, fs(b"{}"), ptr::null_mut(), e),
+            ),
+            (
+                "flash_dictation_command_json.out_json",
+                flash_ffi::flash_dictation_command_json(core, fs(b"{}"), ptr::null_mut(), e),
+            ),
         ]);
     }
 }

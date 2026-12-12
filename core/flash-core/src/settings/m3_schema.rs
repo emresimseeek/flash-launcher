@@ -1,0 +1,302 @@
+//! Core-owned Flash Focus (`[focus]`) and Offline Dictation (`[dictation]`) settings schemas.
+//!
+//! Kept as late sections appended after `[clipboard_history]` so no earlier setting index shifts.
+
+use crate::abi::SettingKind;
+
+use super::schema::{Schema, SettingDescriptor, SyncRule};
+use super::value::Value;
+
+const MAX_VOCAB_TERMS: usize = 512;
+const MAX_TERM_BYTES: usize = 128;
+const MAX_APP_STYLE_RULES: usize = 256;
+const MAX_APP_ID_BYTES: usize = 256;
+
+/// Allowed snooze policy strings for `[focus].snooze_policy`.
+pub const ALLOWED_SNOOZE_POLICIES: &[&str] = &["none", "1m", "3m", "5m", "10m"];
+/// Allowed dictation engine strings for `[dictation].engine`.
+pub const ALLOWED_DICTATION_ENGINES: &[&str] = &["apple_speech", "whisper_local"];
+/// Allowed whisper model sizes for `[dictation].whisper_model`.
+pub const ALLOWED_WHISPER_MODELS: &[&str] = &["tiny", "base", "small"];
+/// Allowed hotkey trigger modes for `[dictation].hotkey_mode`.
+pub const ALLOWED_HOTKEY_MODES: &[&str] = &["toggle", "hold", "double_tap"];
+/// Allowed audio ducking modes while recording for `[dictation].duck_audio`.
+pub const ALLOWED_DUCK_MODES: &[&str] = &["off", "duck", "mute"];
+/// Allowed per-app dictation style profiles.
+pub const ALLOWED_APP_STYLES: &[&str] = &["formal", "casual", "code", "raw"];
+
+/// The `[focus]` section for Flash Focus session defaults and tool pairing.
+pub const FOCUS_SCHEMA: Schema = Schema {
+    section: "focus",
+    settings: &[
+        SettingDescriptor {
+            key: "default_duration_min",
+            kind: SettingKind::Integer,
+            default: "25",
+            doc: "Default Focus session length in minutes (1 to 480).",
+            check: Some(check_duration_min),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "default_mode",
+            kind: SettingKind::String,
+            default: "\"block\"",
+            doc: "Default Focus mode: \"block\" (block listed apps) or \"allow\" (allow only listed apps).",
+            check: Some(check_focus_mode),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "snooze_policy",
+            kind: SettingKind::String,
+            default: "\"5m\"",
+            doc: "Allowed snooze length during Focus: \"none\", \"1m\", \"3m\", \"5m\", or \"10m\".",
+            check: Some(check_snooze_policy),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "restore_terminated_apps",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Relaunch apps closed during a Focus session once the session completes.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "pair_focus_dimmer",
+            kind: SettingKind::Bool,
+            default: "false",
+            doc: "Automatically turn on Focus Dimmer when a Focus session starts.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "pair_ambient_noise",
+            kind: SettingKind::Bool,
+            default: "false",
+            doc: "Automatically start Ambient Noise playback when a Focus session starts.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "pair_pomodoro",
+            kind: SettingKind::Bool,
+            default: "false",
+            doc: "Automatically start a Pomodoro cycle alongside a Focus session.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "show_menubar_countdown",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Show the live Focus countdown in the menu bar / system tray while a session runs.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+    ],
+    check: None,
+};
+
+/// The `[dictation]` section for offline system-wide cursor-anywhere dictation.
+pub const DICTATION_SCHEMA: Schema = Schema {
+    section: "dictation",
+    settings: &[
+        SettingDescriptor {
+            key: "enabled",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Enable offline cursor-anywhere Dictate commands and waveform pill.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "engine",
+            kind: SettingKind::String,
+            default: "\"apple_speech\"",
+            doc: "Offline transcription engine: \"apple_speech\" (OS on-device) or \"whisper_local\" (whisper.cpp).",
+            check: Some(check_engine),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "whisper_model",
+            kind: SettingKind::String,
+            default: "\"base\"",
+            doc: "Local whisper.cpp GGML model size: \"tiny\", \"base\", or \"small\".",
+            check: Some(check_whisper_model),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "hotkey_mode",
+            kind: SettingKind::String,
+            default: "\"toggle\"",
+            doc: "Dictation hotkey activation style: \"toggle\", \"hold\", or \"double_tap\".",
+            check: Some(check_hotkey_mode),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "duck_audio",
+            kind: SettingKind::String,
+            default: "\"duck\"",
+            doc: "System audio behavior while dictating: \"off\", \"duck\", or \"mute\".",
+            check: Some(check_duck_audio),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "keep_history",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Save completed dictations in local on-device Dictation History.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "auto_styling",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Format dictated punctuation and casing based on the active target application.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "vocabulary",
+            kind: SettingKind::StringList,
+            default: "[]",
+            doc: "Custom technical terms and preferred spellings applied after transcription.",
+            check: Some(check_vocabulary),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "app_styles",
+            kind: SettingKind::StringMap,
+            default: "{}",
+            doc: "Per-app dictation style overrides (app id = \"formal\" | \"casual\" | \"code\" | \"raw\").",
+            check: Some(check_app_styles),
+            sync: SyncRule::PLAIN,
+        },
+    ],
+    check: None,
+};
+
+fn check_duration_min(value: &Value) -> Result<(), &'static str> {
+    match value.as_integer() {
+        Some(1..=480) => Ok(()),
+        _ => Err("must be between 1 and 480 minutes"),
+    }
+}
+
+fn check_focus_mode(value: &Value) -> Result<(), &'static str> {
+    match value.as_str() {
+        Some("block" | "allow") => Ok(()),
+        _ => Err("must be \"block\" or \"allow\""),
+    }
+}
+
+fn check_snooze_policy(value: &Value) -> Result<(), &'static str> {
+    match value.as_str() {
+        Some(s) if ALLOWED_SNOOZE_POLICIES.contains(&s) => Ok(()),
+        _ => Err("must be \"none\", \"1m\", \"3m\", \"5m\", or \"10m\""),
+    }
+}
+
+fn check_engine(value: &Value) -> Result<(), &'static str> {
+    match value.as_str() {
+        Some(s) if ALLOWED_DICTATION_ENGINES.contains(&s) => Ok(()),
+        _ => Err("must be \"apple_speech\" or \"whisper_local\""),
+    }
+}
+
+fn check_whisper_model(value: &Value) -> Result<(), &'static str> {
+    match value.as_str() {
+        Some(s) if ALLOWED_WHISPER_MODELS.contains(&s) => Ok(()),
+        _ => Err("must be \"tiny\", \"base\", or \"small\""),
+    }
+}
+
+fn check_hotkey_mode(value: &Value) -> Result<(), &'static str> {
+    match value.as_str() {
+        Some(s) if ALLOWED_HOTKEY_MODES.contains(&s) => Ok(()),
+        _ => Err("must be \"toggle\", \"hold\", or \"double_tap\""),
+    }
+}
+
+fn check_duck_audio(value: &Value) -> Result<(), &'static str> {
+    match value.as_str() {
+        Some(s) if ALLOWED_DUCK_MODES.contains(&s) => Ok(()),
+        _ => Err("must be \"off\", \"duck\", or \"mute\""),
+    }
+}
+
+fn check_vocabulary(value: &Value) -> Result<(), &'static str> {
+    let Value::Array(items) = value else {
+        return Err("expected a list of vocabulary terms");
+    };
+    if items.len() > MAX_VOCAB_TERMS {
+        return Err("at most 512 custom vocabulary terms");
+    }
+    for item in items {
+        let Some(term) = item.as_str() else {
+            return Err("vocabulary entries must be strings");
+        };
+        let trimmed = term.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > MAX_TERM_BYTES
+            || trimmed.chars().any(char::is_control)
+        {
+            return Err("vocabulary term is empty, too long, or contains a control character");
+        }
+    }
+    Ok(())
+}
+
+fn check_app_styles(value: &Value) -> Result<(), &'static str> {
+    let Value::Table(map) = value else {
+        return Err("expected a table of app id to style");
+    };
+    if map.len() > MAX_APP_STYLE_RULES {
+        return Err("at most 256 per-app style rules");
+    }
+    for (app, raw) in map {
+        if app.is_empty() || app.len() > MAX_APP_ID_BYTES || app.chars().any(char::is_control) {
+            return Err("an app id is empty, too long, or contains a control character");
+        }
+        let Some(style) = raw.as_str() else {
+            return Err("style value must be a string");
+        };
+        if !ALLOWED_APP_STYLES.contains(&style) {
+            return Err("style must be \"formal\", \"casual\", \"code\", or \"raw\"");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::parse;
+
+    #[test]
+    fn focus_and_dictation_schema_defaults_and_checks() {
+        let (snap, warnings) = parse("", &[&FOCUS_SCHEMA, &DICTATION_SCHEMA]).unwrap();
+        assert_eq!(warnings.len(), 0);
+        assert_eq!(
+            snap.get("focus.default_duration_min").as_deref(),
+            Some("25")
+        );
+        assert_eq!(snap.get("focus.default_mode").as_deref(), Some("\"block\""));
+        assert_eq!(snap.get("focus.snooze_policy").as_deref(), Some("\"5m\""));
+        assert_eq!(
+            snap.get("dictation.engine").as_deref(),
+            Some("\"apple_speech\"")
+        );
+        assert_eq!(
+            snap.get("dictation.duck_audio").as_deref(),
+            Some("\"duck\"")
+        );
+        assert!(check_duration_min(&Value::Integer(25)).is_ok());
+        assert!(check_duration_min(&Value::Integer(0)).is_err());
+        assert!(check_snooze_policy(&Value::String("none".into())).is_ok());
+        assert!(check_snooze_policy(&Value::String("99m".into())).is_err());
+        assert!(check_engine(&Value::String("whisper_local".into())).is_ok());
+        assert!(check_engine(&Value::String("cloud".into())).is_err());
+    }
+}

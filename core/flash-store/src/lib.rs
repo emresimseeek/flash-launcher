@@ -11,7 +11,9 @@ mod calc_history;
 mod calendar;
 mod clips;
 mod clips_crypto;
+mod dictation;
 mod error;
+mod focus;
 pub mod foreign;
 pub mod migrations;
 mod notes;
@@ -40,7 +42,9 @@ pub use crate::clips::{
     START_CLIPS, SetClipPinned,
 };
 pub use crate::clips_crypto::{ClipRewrittenRow, ClipStoredRow};
+pub use crate::dictation::{DictationHistoryRow, MAX_DICTATION_HISTORY};
 pub use crate::error::StoreError;
+pub use crate::focus::{FocusCategoryRow, FocusSessionRow};
 pub use crate::foreign::{
     ForeignDbError, PrivateCopyRead, ZedWorkspaceRow, read_private_copy, read_vscode_recent_json,
     read_zed_workspaces, sweep_private_copies,

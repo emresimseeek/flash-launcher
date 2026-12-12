@@ -110,6 +110,10 @@ pub enum Event {
     PluginHostCall(crate::abi::PluginHostCallRequest),
     /// A plugin emitted a live launcher toast or floating HUD (`api >= 1.12`).
     PluginToast(PluginToastPayload),
+    /// Flash Focus session or categories changed; menu bar and settings refresh.
+    FocusChanged,
+    /// Offline Dictation history changed; open dictation views refresh.
+    DictationChanged,
 }
 
 /// What one typed key means for the app: almost always nothing.

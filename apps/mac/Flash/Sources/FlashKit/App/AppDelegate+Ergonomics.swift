@@ -63,6 +63,8 @@ extension AppDelegate {
             hyperKey?.apply(HyperKeySettings(core: core))
         case "auto_quit":
             idleApps?.apply(AutoQuitSettings(core: core))
+        case "focus":
+            focusSettingsChanged()
         case "notes":
             notesWindow?.settingsChanged()
         case "quicklinks":

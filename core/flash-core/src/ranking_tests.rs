@@ -530,7 +530,7 @@ fn a_newer_database_fails_creation_before_anything_starts() {
     std::fs::create_dir_all(crate::db_dir(&dir)).unwrap();
     {
         let conn = db_writer(&dir);
-        conn.execute_batch("PRAGMA user_version = 27;").unwrap();
+        conn.execute_batch("PRAGMA user_version = 28;").unwrap();
     }
     let before = std::fs::read(crate::db_dir(&dir).join("flash.db")).unwrap();
     let clock = Arc::new(CoreClock::fixed(T0));
@@ -539,8 +539,8 @@ fn a_newer_database_fails_creation_before_anything_starts() {
     assert!(matches!(
         err,
         Error::DatabaseTooNew {
-            found: 27,
-            known: 26
+            found: 28,
+            known: 27
         }
     ));
     assert_eq!(

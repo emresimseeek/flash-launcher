@@ -234,9 +234,12 @@ mod tests {
     fn forbidden_words(commands: &[Command]) -> HashSet<String> {
         let mut set = HashSet::new();
         for cmd in commands {
-            // Appearance / Colors settings panes intentionally keep "Dark Mode" / "Light Mode"
-            // alt names so platforms that do not opt into dark_mode_command still find the pane.
-            if cmd.stable_id == "system.toggle_dark_mode" {
+            // Appearance / Colors and Keyboard settings panes keep "Dark Mode" / "Light Mode" /
+            // "Dictation" alt names so users can still reach those macOS system settings panes.
+            if matches!(
+                cmd.stable_id,
+                "system.toggle_dark_mode" | "dictation.history" | "dictation.vocabulary"
+            ) {
                 continue;
             }
             let title = cmd.title.to_ascii_lowercase();

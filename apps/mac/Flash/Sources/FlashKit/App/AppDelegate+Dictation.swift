@@ -1,0 +1,89 @@
+import AppKit
+import CoreGraphics
+import Foundation
+
+extension AppDelegate {
+    /// Offline dictation, stored on `model` like the other tools.
+    public var dictation: DictationController? {
+        get { model.dictation }
+        set { model.dictation = newValue }
+    }
+
+    /// The whisper.cpp models live under the data folder, beside `flash.db`.
+    static func whisperModelsRoot(dataFolder: URL) -> URL {
+        dataFolder.appending(path: "models", directoryHint: .isDirectory)
+            .appending(path: "whisper", directoryHint: .isDirectory)
+    }
+
+    func wireDictation(core: CoreClient, paths: DataPaths) {
+        let record = paths.switches.recordsSystemCommands
+        let models = WhisperModelManager(root: Self.whisperModelsRoot(dataFolder: paths.dataFolder))
+        let scheduler = services.scheduler
+        let engineFor: @MainActor (DictationEngineKind) -> DictationEngine
+        if record {
+            let scripted = RecordingDictationEngine()
+            engineFor = { _ in scripted }
+        } else {
+            engineFor = { kind in
+                switch kind {
+                case .appleSpeech:
+                    return AppleSpeechDictationEngine(scheduler: scheduler)
+                case .whisperLocal:
+                    return WhisperLocalDictationEngine(models: models) {
+                        WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
+                    }
+                }
+            }
+        }
+        let inserter: DictationInserting
+        if record || paster == nil {
+            inserter = RecordingDictationInserter()
+        } else if let paster {
+            let access = self.access ?? services.postEventAccess
+            inserter = PasteDictationInserter(paster: paster, scheduler: scheduler) { access.isGranted }
+        } else {
+            inserter = RecordingDictationInserter()
+        }
+        let pill = DictationOverlayPanel(model: DictationPillModel(), ordersOnScreen: !record)
+        let ducker = DictationAudioDucker(volume: AudioVolumeController(output: CoreAudioOutput()))
+        let log: LogSink = services.log
+        let repeating: RepeatingTimers = timers
+        let dictation = DictationController(
+            core: core, engineFor: engineFor, ducker: ducker, pill: pill, inserter: inserter, timers: repeating,
+            log: log)
+        dictation.onStatus = { [weak self] text in self?.showToolStatus(text) }
+        dictation.onActiveChange = { [weak self] active in self?.model.isDictating = active }
+        model.whisperModels = models
+        self.dictation = dictation
+    }
+
+    /// Hold mode needs the key-up, and the hotkey center only reports presses, so the pressed
+    /// command's own key is looked up once here and then read from the event system while held.
+    func dictationKeyProbe(itemKey: String) -> (@MainActor () -> Bool)? {
+        guard let core, paths?.switches.recordsSystemCommands != true,
+            let combo = ((try? core.hotkeys()) ?? []).first(where: { $0.itemKey == itemKey })?.combo,
+            let parsed = try? Combo(parsing: combo), case .key(let code) = parsed.key
+        else { return nil }
+        let key = CGKeyCode(code)
+        return { CGEventSource.keyState(.combinedSessionState, key: key) }
+    }
+
+    /// The `dictate` and `dictate_to_note` commands: the text goes to the app that was in front
+    /// before Flash, captured now, before the launcher hides.
+    public func runDictation(toNote: Bool) {
+        let fromHotkey = executor?.lastFlashCommandOrigin == .hotkey
+        let target: DictationTarget = toNote ? .note : .cursor(bundleID: pasteTargetBundleID())
+        if fromHotkey, dictation?.isActive == false {
+            dictation?.isTriggerHeld = dictationKeyProbe(
+                itemKey: toNote ? "commands:dictation.to_note" : "commands:dictation.dictate")
+        }
+        controller?.hide(.action)
+        dictation?.commandInvoked(target, fromHotkey: fromHotkey)
+    }
+
+    func shutdownDictation() {
+        dictation?.shutdown()
+        dictation = nil
+        model.isDictating = false
+    }
+}

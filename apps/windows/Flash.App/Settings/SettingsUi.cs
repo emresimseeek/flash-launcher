@@ -272,6 +272,15 @@ internal static class SettingsUi
         return stack;
     }
 
+    /// <summary>The value of the radio checked now in a <see cref="Choices"/> group, or <paramref name="fallback"/>: read at
+    /// save time, since a pick back to the first value does not call the group's callback.</summary>
+    public static string CheckedValue(StackPanel choices, IReadOnlyList<(string Value, string Label)> options, string fallback)
+    {
+        var radios = choices.Children.OfType<RadioButton>().ToList();
+        var index = radios.FindIndex(r => r.IsChecked == true);
+        return index >= 0 && index < options.Count ? options[index].Value : fallback;
+    }
+
     /// <summary>A text field.</summary>
     public static TextBox Field(string text, string placeholder, string? automationId = null)
     {

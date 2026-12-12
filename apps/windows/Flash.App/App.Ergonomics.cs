@@ -131,17 +131,7 @@ public partial class App
         var settings = AutoQuitSettings.FromFragments(
             ReadSetting("auto_quit.enabled"), ReadSetting("auto_quit.idle_minutes"), ReadSetting("auto_quit.excluded_apps"), ReadSetting("auto_quit.app_timeouts"));
         _idleApps.Apply(settings);
-        if (settings.IsEnabled)
-        {
-            if (!_runningApps.WatchForeground(id => _idleApps?.Activated(id)))
-            {
-                AppLog.Warn("auto_quit foreground watch not started");
-            }
-        }
-        else
-        {
-            _runningApps.StopWatching();
-        }
+        RefreshForegroundWatch();
     }
 
     private void ApplyFavicons(FaviconProvider provider)

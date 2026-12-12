@@ -1,0 +1,166 @@
+import Foundation
+
+/// The offline engine that turns speech into text (`[dictation] engine`).
+public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
+    case appleSpeech = "apple_speech"
+    case whisperLocal = "whisper_local"
+
+    public var title: String {
+        switch self {
+        case .appleSpeech: "Apple On-Device Speech"
+        case .whisperLocal: "Local whisper.cpp"
+        }
+    }
+}
+
+/// How the Dictate hotkey starts and stops a recording (`[dictation] hotkey_mode`).
+public enum DictationTriggerMode: String, Sendable, Equatable, CaseIterable {
+    case toggle
+    case hold
+    case doubleTap = "double_tap"
+
+    public var title: String {
+        switch self {
+        case .toggle: "Toggle"
+        case .hold: "Hold"
+        case .doubleTap: "Double-Tap"
+        }
+    }
+}
+
+/// What happens to the Mac's sound while the microphone listens (`[dictation] duck_audio`).
+public enum DictationDuckMode: String, Sendable, Equatable, CaseIterable {
+    case off, duck, mute
+
+    public var title: String {
+        switch self {
+        case .off: "Off"
+        case .duck: "Duck"
+        case .mute: "Mute"
+        }
+    }
+}
+
+/// The text style the core applies after transcription.
+public enum DictationStyle: String, Sendable, Equatable, CaseIterable, Codable {
+    case formal, casual, code, raw
+
+    public var title: String {
+        switch self {
+        case .formal: "Formal"
+        case .casual: "Casual"
+        case .code: "Code"
+        case .raw: "Raw"
+        }
+    }
+}
+
+/// Where the text of one dictation goes.
+public enum DictationTarget: Equatable, Sendable {
+    /// Pasted at the cursor of the app that was in front when dictation started.
+    case cursor(bundleID: String?)
+    /// Appended to today's Flash Note.
+    case note
+}
+
+/// The whisper.cpp model sizes Flash offers, each a file from the whisper.cpp project's model
+/// repository with the SHA-1 its `models/README.md` lists.
+public enum WhisperModelSize: String, Sendable, Equatable, CaseIterable {
+    case tiny, base, small
+
+    public var fileName: String {
+        switch self {
+        case .tiny: "ggml-tiny.en.bin"
+        case .base: "ggml-base.bin"
+        case .small: "ggml-small.bin"
+        }
+    }
+
+    public var sha1: String {
+        switch self {
+        case .tiny: "c78c86eb1a8faa21b369bcd33207cc90d64ae9df"
+        case .base: "465707469ff3a37a2b9b8d8f89f2f99de7299dac"
+        case .small: "55356645c2b361a969dfd0ef2c5a50d530afd8d5"
+        }
+    }
+
+    public var downloadURL: URL {
+        URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(fileName)")
+            ?? URL(fileURLWithPath: "/")
+    }
+
+    public var title: String {
+        switch self {
+        case .tiny: "Tiny (English, 75 MB)"
+        case .base: "Base (142 MB)"
+        case .small: "Small (466 MB)"
+        }
+    }
+}
+
+/// One saved dictation as the core lists it (camelCase).
+public struct DictationHistoryItem: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var text: String
+    public var appId: String
+    public var style: String
+    public var durationMs: Int64
+    public var createdAtMs: Int64
+
+    public init(id: String, text: String, appId: String, style: String, durationMs: Int64, createdAtMs: Int64) {
+        self.id = id
+        self.text = text
+        self.appId = appId
+        self.style = style
+        self.durationMs = durationMs
+        self.createdAtMs = createdAtMs
+    }
+
+    public var createdAt: Date { Date(timeIntervalSince1970: TimeInterval(createdAtMs) / DictationMetrics.msPerSecond) }
+}
+
+/// The core's `format_text` reply.
+public struct DictationFormatted: Codable, Sendable, Equatable {
+    public var text: String
+    public var style: String
+
+    public var parsedStyle: DictationStyle { DictationStyle(rawValue: style) ?? .raw }
+}
+
+/// What the waveform pill shows.
+public struct DictationPillState: Equatable, Sendable {
+    public enum Phase: Equatable, Sendable {
+        case listening, transcribing
+    }
+
+    public var phase: Phase
+    public var level: Double
+    public var partial: String
+    public var style: DictationStyle
+    public var target: DictationTarget
+
+    public init(
+        phase: Phase = .listening, level: Double = 0, partial: String = "", style: DictationStyle = .raw,
+        target: DictationTarget = .cursor(bundleID: nil)
+    ) {
+        self.phase = phase
+        self.level = level
+        self.partial = partial
+        self.style = style
+        self.target = target
+    }
+}
+
+/// Builds dictation command JSON for the core.
+public enum DictationJSON {
+    public static func formatText(_ text: String, appID: String, style: DictationStyle? = nil) -> String {
+        var fields: [String: Any] = ["text": text, "app_id": appID]
+        if let style { fields["style_override"] = style.rawValue }
+        return FocusJSON.command("format_text", fields)
+    }
+
+    public static func historyAdd(text: String, appID: String, style: DictationStyle, durationMs: Int64) -> String {
+        FocusJSON.command(
+            "history_add", ["text": text, "app_id": appID, "style": style.rawValue, "duration_ms": durationMs])
+    }
+}

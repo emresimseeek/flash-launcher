@@ -346,6 +346,12 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func replyPluginHostCall(reqID: UInt64, status: PluginHostReplyStatus, payload: String) throws(FlashError)
     /// Updates the host environment snapshot delivered to plugins in `start.env` and `envChanged`.
     func setPluginEnv(_ env: PluginEnv) throws(FlashError)
+    /// The Flash Focus session as the core's camelCase JSON state payload.
+    func focusStateJSON() throws(FlashError) -> String
+    /// One `{"op": ...}` Flash Focus command; the reply shape depends on the op.
+    func focusCommandJSON(_ commandJSON: String) throws(FlashError) -> String
+    /// One `{"op": ...}` dictation command (formatting, history, vocabulary).
+    func dictationCommandJSON(_ commandJSON: String) throws(FlashError) -> String
 }
 
 /// One clip as a paste or copy writes it back.
@@ -403,6 +409,15 @@ extension CoreClient {
         payload: String
     ) throws(FlashError) {}
     public func setPluginEnv(_ env: PluginEnv) throws(FlashError) {}
+    public func focusStateJSON() throws(FlashError) -> String {
+        throw FlashError(kind: .notFound, message: "focus is not available on this core")
+    }
+    public func focusCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        throw FlashError(kind: .notFound, message: "focus is not available on this core")
+    }
+    public func dictationCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        throw FlashError(kind: .notFound, message: "dictation is not available on this core")
+    }
     public func ratesStatus() throws(FlashError) -> RatesStatus {
         RatesStatus(flags: [], fiatDate: 0)
     }

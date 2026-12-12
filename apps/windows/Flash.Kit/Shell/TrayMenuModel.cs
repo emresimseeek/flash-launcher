@@ -1,4 +1,5 @@
 using Flash.Kit.Calendar;
+using Flash.Kit.Focus;
 
 namespace Flash.Kit.Shell;
 
@@ -31,6 +32,12 @@ public enum TrayCommand
     OpenSchedule,
     /// <summary>Queue a calendar sync.</summary>
     RefreshCalendars,
+    /// <summary>Pause a running Focus session, or resume a paused one.</summary>
+    FocusPauseResume,
+    /// <summary>Snooze Focus for the policy's length.</summary>
+    FocusSnooze,
+    /// <summary>Complete the Focus session now.</summary>
+    FocusComplete,
 }
 
 /// <summary>One menu row; a separator has no title. <paramref name="Checked"/> draws a check mark, and
@@ -50,10 +57,15 @@ public static class TrayMenuModel
 {
     /// <summary>The items for the registered combo's display text (null when none is held), the status
     /// line (null when all is well), the known-holder note (null when none), the snippet expand setting
-    /// (null without a core, which hides its item) and the calendar's Up Next (null when nothing is up next).</summary>
-    public static IReadOnlyList<TrayMenuItem> Items(string? registeredCombo, string? status, string? holderNote, bool? expandOn = null, CalendarTrayUpNext? upNext = null)
+    /// (null without a core, which hides its item), the calendar's Up Next (null when nothing is up next) and the
+    /// running Focus session (null when none, or its countdown is hidden).</summary>
+    public static IReadOnlyList<TrayMenuItem> Items(string? registeredCombo, string? status, string? holderNote, bool? expandOn = null, CalendarTrayUpNext? upNext = null, FocusTrayStatus? focus = null)
     {
         var items = new List<TrayMenuItem>();
+        if (focus is not null)
+        {
+            AddFocus(items, focus);
+        }
         if (upNext is not null)
         {
             AddUpNext(items, upNext);
@@ -80,6 +92,19 @@ public static class TrayMenuModel
         items.Add(new("Open Log Folder", TrayCommand.OpenLogFolder, true));
         items.Add(new("Quit Flash", TrayCommand.Quit, true));
         return items;
+    }
+
+    // A running session leads the menu, as its countdown leads the tray tooltip.
+    private static void AddFocus(List<TrayMenuItem> items, FocusTrayStatus focus)
+    {
+        items.Add(new(focus.Title, TrayCommand.None, false));
+        items.Add(new(focus.IsPaused ? "Resume Focus" : "Pause Focus", TrayCommand.FocusPauseResume, true));
+        if (focus.CanSnooze && !focus.IsPaused)
+        {
+            items.Add(new("Snooze Focus", TrayCommand.FocusSnooze, true));
+        }
+        items.Add(new("Complete Focus", TrayCommand.FocusComplete, true));
+        items.Add(new(null, TrayCommand.None, false));
     }
 
     // Up Next leads the menu, as the Mac's menu bar item stands apart from the app's own menu: the meeting,

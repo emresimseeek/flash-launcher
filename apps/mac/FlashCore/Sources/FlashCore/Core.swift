@@ -59,6 +59,10 @@ public enum FlashEvent: Sendable {
     case pluginHostCall(PluginHostCallRequest)
     /// A plugin emitted a non-blocking toast or floating HUD notification.
     case pluginToast(PluginToastEvent)
+    /// Flash Focus session or category state changed.
+    case focusChanged
+    /// Offline Dictation history changed.
+    case dictationChanged
 }
 
 /// Visual style for a plugin toast notification.
@@ -142,6 +146,10 @@ private func decodeEvent(kind: UInt32, payload: UnsafeRawPointer?) -> FlashEvent
         return .calendarChanged(notices: CalendarNotices(rawValue: raw.notices))
     case FLASH_EVENT_KIND_NOTES_CHANGED.rawValue:
         return .notesChanged
+    case FLASH_EVENT_KIND_FOCUS_CHANGED.rawValue:
+        return .focusChanged
+    case FLASH_EVENT_KIND_DICTATION_CHANGED.rawValue:
+        return .dictationChanged
     case FLASH_EVENT_KIND_PLUGIN_HOST_CALL.rawValue:
         guard let payload else { return nil }
         let structSize = payload.load(as: UInt32.self)
