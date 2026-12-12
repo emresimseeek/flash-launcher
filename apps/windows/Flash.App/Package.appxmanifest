@@ -40,6 +40,12 @@
         <uap5:Extension Category="windows.startupTask" Executable="Flash.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:StartupTask TaskId="FlashStartup" Enabled="false" DisplayName="Flash" />
         </uap5:Extension>
+        <!-- flash:// links (search and item links); the core validates each one before it opens. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="flash">
+            <uap:DisplayName>Flash</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
       </Extensions>
     </Application>
     <!-- Console developer CLI packaged under helpers\ so it never collides with Flash.exe on NTFS; hidden from Start Menu. -->

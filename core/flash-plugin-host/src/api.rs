@@ -356,6 +356,10 @@ pub trait ProcessHost: Send + Sync {
     fn suggest(&self, _plugin: &str, _view: &str, _field: &str, _text: &str) {}
     /// Runs a one-shot script command on a prep thread; never blocks.
     fn run_script(&self, _plugin: &str, _file: &str, _argument: Option<&str>) {}
+    /// Runs a one-shot script command with up to 3 positional arguments; never blocks.
+    fn run_script_args(&self, plugin: &str, file: &str, arguments: &[String]) {
+        self.run_script(plugin, file, arguments.first().map(String::as_str));
+    }
     /// Sends the wanted text again under `query_no`, past the same-text rule.
     fn refresh(&self, plugin: &str, query_no: u64);
     /// Turns a plugin on (clearing a crash-disable) or off.

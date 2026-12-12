@@ -655,8 +655,19 @@ public sealed partial class LauncherWindow
             if (row.Children[6] is TextBlock kind)
             {
                 // A plugin row's chips take the kind's column, as a row's accessory replaces its kind on the Mac app.
-                kind.Text = chips.Count == 0 ? SearchSession.KindLabel(record.Kind) : "";
+                // An accessory (an inline script's live line) replaces the kind, capped to what the title's share
+                // leaves so a long line ends in an ellipsis instead of pushing the title out.
+                kind.Text = chips.Count == 0 ? RowAccessory.Label(record) : "";
                 kind.Visibility = chips.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (RowAccessory.IsAccessory(record))
+                {
+                    kind.TextTrimming = TextTrimming.CharacterEllipsis;
+                    kind.MaxWidth = RowAccessory.MaxWidth(Results.ActualWidth);
+                }
+                else
+                {
+                    kind.ClearValue(FrameworkElement.MaxWidthProperty);
+                }
             }
             if (row.Children[11] is StackPanel panel)
             {

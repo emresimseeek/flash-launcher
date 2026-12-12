@@ -91,6 +91,17 @@ final class ClipboardPreviewCoordinator {
 }
 
 extension LauncherController {
+    /// Refills the tag entries of the clipboard filter pop-up from the per-app tag rules; read on
+    /// each entry into the scope so a rule added in Settings shows up without a relaunch.
+    func loadClipTags() {
+        let rules = core?.stringMapSetting("clipboard_history.app_tags") ?? [:]
+        content.setClipTags(ClipTagFilter.tags(fromAppTags: rules))
+        // Re-entering the scope keeps a picked tag; the rebuilt pop-up must still show it.
+        if !session.tagFilter.isEmpty {
+            content.selectClipTag(session.tagFilter)
+        }
+    }
+
     /// Updates the Clipboard History split-pane right card for the currently selected clip row.
     func refreshClipboardPreview() {
         guard session.scope == .clipboard,

@@ -103,6 +103,7 @@ fn put(text: String, at_ms: i64) -> ClipPut {
         width: 0,
         height: 0,
         image_text_wanted: false,
+        tags: String::new(),
     }
 }
 
@@ -448,6 +449,7 @@ fn seed_pinned_clips(dir: &Path, rows: usize, seed_no: u64, pin_count: usize, lo
             width: 8,
             height: 8,
             image_text_wanted: false,
+            tags: String::new(),
         });
     }
     writer

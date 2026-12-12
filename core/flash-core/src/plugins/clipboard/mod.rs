@@ -11,10 +11,12 @@
 //! Nothing here logs clip text, previews, hashes, source apps, paths or queries.
 
 mod capture;
+mod crypto;
 mod disk;
 mod files;
 mod fts;
 mod image_text;
+mod intelligence;
 mod mirror;
 mod plugin_snapshot;
 pub mod tools;
@@ -25,7 +27,7 @@ mod test_support;
 mod tests;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Duration;
@@ -40,25 +42,28 @@ pub(crate) use mirror::age_of;
 use crate::abi::{Pick, PluginId, Scope, SettingKind};
 use crate::action::Action;
 use crate::clock::{CoreClock, UseClock};
+use crate::cloud::HostServices;
 use crate::error::Error;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Speed};
 use crate::row_actions::{ActionsOut, RowPlace, Shortcut, shortcuts_of, shortcuts_of_actions};
 use crate::search::Shared;
-use crate::settings::{Schema, SettingDescriptor, SyncRule, Table, Value};
+use crate::settings::{
+    CLIPBOARD_HISTORY_SCHEMA, Schema, SettingDescriptor, SyncRule, Table, Value,
+};
 use crate::writer::{self, ClipRemoveJob, Queued, WriterHandle};
 
 use self::capture::Checked;
+pub(crate) use self::crypto::{ClipCipher, migrate_rows, migrate_side_files};
 use self::disk::ClipDisk;
 pub(crate) use self::files::{
     SideFile, delete as delete_side_file, image_path, rich_path, side_paths,
     sweep as sweep_side_files, write as write_side_file,
 };
+use self::intelligence::{ClipHistorySettings, FilteredClipView, retention_cutoff_ms};
 pub use self::mirror::ClipView;
-use self::mirror::FilteredClipView;
 pub(crate) use self::tools::{
     ACTIONS, COPY_IMAGE_TEXT, ClipSettings, PASTE_PLAIN, PIN_CLIP, PasteSequence, RENAME_CLIP,
-    UNPIN_CLIP, check_clip_title, check_paste_sequence_timeout, push_clip_tool_actions,
-    side_files_of,
+    UNPIN_CLIP, check_paste_sequence_timeout, push_clip_tool_actions, side_files_of,
 };
 pub use self::tools::{
     ClipKind, ClipRecentWindow, ClipboardFeatures, DEFAULT_PASTE_SEQUENCE_TIMEOUT_S,
@@ -207,28 +212,39 @@ pub(crate) struct ClipAttach {
     pub(crate) data_dir: PathBuf,
     /// The effective `[clipboard]` section at start-up.
     pub(crate) settings: Option<Table>,
+    /// The effective `[clipboard_history]` section at start-up.
+    pub(crate) history_settings: Option<Table>,
+    /// Optional OS keychain host callbacks for at-rest clipboard encryption.
+    pub(crate) host_services: Option<Arc<dyn HostServices>>,
 }
 
-struct Attached {
-    writer: WriterHandle,
+static EPHEMERAL_SEQ: AtomicU64 = AtomicU64::new(0);
+
+pub(super) struct Attached {
+    pub(super) writer: WriterHandle,
     // The only source of `last_used_at`, so RAM and disk always get the same stamp.
     stamps: UseClock,
-    clock: Arc<CoreClock>,
-    shared: Arc<Shared>,
-    data_dir: PathBuf,
+    pub(super) clock: Arc<CoreClock>,
+    pub(super) shared: Arc<Shared>,
+    pub(super) data_dir: PathBuf,
+    pub(super) host_services: Option<Arc<dyn HostServices>>,
+    pub(super) ephemeral_dir: PathBuf,
 }
 
 /// The clipboard history plugin.
 pub struct ClipboardPlugin {
     // Readers load lock-free; every change builds a new view and swaps it in.
-    current: ArcSwap<ClipView>,
+    pub(super) current: ArcSwap<ClipView>,
     // Guards mirror changes only; never held across disk waits, except by delete and clear
     // across their commit.
-    lock: Mutex<()>,
+    pub(super) lock: Mutex<()>,
     disk: Arc<ClipDisk>,
     app_reader: Mutex<Option<ReaderConn>>,
     settings: ArcSwap<ClipSettings>,
-    attached: OnceLock<Attached>,
+    pub(super) history_settings: ArcSwap<ClipHistorySettings>,
+    pub(super) cipher: ArcSwap<Option<Arc<ClipCipher>>>,
+    pub(super) last_auto_prune_ms: AtomicI64,
+    pub(super) attached: OnceLock<Attached>,
     cap: AtomicUsize,
     // Bumped under the lock by every committed delete or clear, so an activation can tell that
     // its unlocked read went stale.
@@ -241,6 +257,14 @@ pub struct ClipboardPlugin {
     // or an eviction in that window.
     #[cfg(test)]
     pub(crate) activation_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Drop for ClipboardPlugin {
+    fn drop(&mut self) {
+        if let Some(att) = self.attached.get() {
+            let _ = std::fs::remove_dir_all(&att.ephemeral_dir);
+        }
+    }
 }
 
 impl Default for ClipboardPlugin {
@@ -331,6 +355,9 @@ impl ClipboardPlugin {
             disk,
             app_reader: Mutex::new(None),
             settings: ArcSwap::from_pointee(ClipSettings::default()),
+            history_settings: ArcSwap::from_pointee(ClipHistorySettings::default()),
+            cipher: ArcSwap::from_pointee(None),
+            last_auto_prune_ms: AtomicI64::new(0),
             attached: OnceLock::new(),
             cap: AtomicUsize::new(MIRROR_CAP),
             removals: AtomicU64::new(0),
@@ -365,7 +392,7 @@ impl ClipboardPlugin {
     /// Called once by `Core::new` before it returns, so no call can race it.
     pub(crate) fn attach(&self, attach: ClipAttach) {
         let ClipAttach {
-            rows,
+            mut rows,
             newest_use,
             search_reader,
             app_reader,
@@ -374,10 +401,23 @@ impl ClipboardPlugin {
             shared,
             data_dir,
             settings,
+            history_settings,
+            host_services,
         } = attach;
         if let Some(values) = &settings {
             self.settings
                 .store(Arc::new(ClipSettings::from_table(values)));
+        }
+        let history = history_settings
+            .as_ref()
+            .map_or_default(ClipHistorySettings::from_table);
+        self.history_settings.store(Arc::new(history.clone()));
+        self.init_startup_cipher(&mut rows, history.encrypt_at_rest, host_services.as_ref());
+        if let Some(cutoff) = retention_cutoff_ms(clock.now_ms(), history.retention_days) {
+            rows.retain(|r| r.pinned || r.last_used_at >= cutoff);
+            writer.prune_expired_clips(cutoff);
+            self.last_auto_prune_ms
+                .store(clock.now_ms(), Ordering::Release);
         }
         let view = ClipView::from_rows(&rows, MIRROR_CAP, Arc::clone(&self.disk));
         self.current.store(Arc::new(view));
@@ -386,6 +426,11 @@ impl ClipboardPlugin {
         *lock(&self.app_reader) = Some(app_reader);
         // The writer's first op: orphan side files never slow `Core::new` down.
         writer.sweep();
+        let ephemeral_dir = std::env::temp_dir().join(format!(
+            "flash-clip-dec-{}-{}",
+            std::process::id(),
+            EPHEMERAL_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
         let _ = self.attached.set(Attached {
             writer,
             // Seeded from the whole table, not the loaded rows: a skipped unreadable row can hold
@@ -394,10 +439,12 @@ impl ClipboardPlugin {
             clock,
             shared,
             data_dir,
+            host_services,
+            ephemeral_dir,
         });
     }
 
-    fn attached(&self) -> Result<&Attached, Error> {
+    pub(super) fn attached(&self) -> Result<&Attached, Error> {
         self.attached.get().ok_or_else(not_attached)
     }
 
@@ -408,11 +455,14 @@ impl ClipboardPlugin {
     pub(crate) fn detach_readers(&self) {
         self.disk.detach();
         *lock(&self.app_reader) = None;
+        if let Some(att) = self.attached.get() {
+            let _ = std::fs::remove_dir_all(&att.ephemeral_dir);
+        }
     }
 
     /// Runs `read` on the app reader. Callers are attached, so a missing reader means shutdown
     /// closed it.
-    fn with_app_reader<T>(
+    pub(super) fn with_app_reader<T>(
         &self,
         read: impl FnOnce(&ReaderConn) -> Result<T, Error>,
     ) -> Result<T, Error> {
@@ -427,14 +477,14 @@ impl ClipboardPlugin {
         self.current.load_full()
     }
 
-    fn cap(&self) -> usize {
+    pub(super) fn cap(&self) -> usize {
         self.cap.load(Ordering::Acquire)
     }
 
     /// Takes the clips the writer could not store out of the mirror, so none stays as a row
     /// that can never paste, and a later copy misses the mirror and is queued in full. Called
     /// under the lock.
-    fn apply_unstored(&self, att: &Attached) {
+    pub(super) fn apply_unstored(&self, att: &Attached) {
         let gone = att.writer.unstored().take();
         if gone.is_empty() {
             return;
@@ -452,19 +502,30 @@ impl ClipboardPlugin {
     fn capture(&self, item: &ClipItem<'_>) -> Result<Reply, Error> {
         let att = self.attached()?;
         let settings = self.settings.load();
+        let history_settings = self.history_settings.load();
         let want_image_text = self.image_text_enabled.load(Ordering::Acquire);
-        let prepared = match capture::prepare(item, &settings, &att.data_dir, want_image_text)? {
+        let mut prepared = match capture::prepare(
+            item,
+            &settings,
+            &history_settings,
+            &att.data_dir,
+            want_image_text,
+        )? {
             Checked::Skip { kind, bytes } => {
                 info!(target: "flash::core", kind = kind as u8, bytes, "a copy was not kept");
                 return Ok(Reply::None);
             }
             Checked::Keep(prepared) => *prepared,
         };
+        if let Some(cipher) = self.active_cipher() {
+            crypto::encrypt_capture(&mut prepared.put, &mut prepared.files, &cipher)?;
+        }
         let _guard = lock(&self.lock);
         // Under the lock, so stamps rise in the order the mirror and the writer see the uses.
         let now = att.stamps.next();
         // First, so a copy of a clip the disk refused misses the mirror and is queued in full.
         self.apply_unstored(att);
+        self.maybe_auto_prune_locked(now);
         let current = self.current.load_full();
         if let Some(slot) = current.slot_of_hash(&prepared.hash) {
             self.current.store(Arc::new(current.touched(slot, now)));
@@ -497,67 +558,6 @@ impl ClipboardPlugin {
         }
         lock(&self.sequence).reset();
         Ok(Reply::Changed)
-    }
-
-    /// Sets or clears a clip's user-assigned title on disk and updates the mirror; not a use.
-    pub(crate) fn set_title(&self, hex_id: &str, raw_title: &str) -> Result<(), Error> {
-        let hash = parse_hex(hex_id).ok_or_else(invalid_id)?;
-        let title = check_clip_title(raw_title)?;
-        let att = self.attached()?;
-        let _guard = lock(&self.lock);
-        if !att.writer.set_clip_title(hash, title.to_owned())? {
-            return Err(Error::NotFound { what: "clip" });
-        }
-        let current = self.current.load_full();
-        if current.slot_of_hash(&hash).is_some()
-            && let Some(row) = self.with_app_reader(|r| Ok(r.clip_head_by_hash(&hash)?))?
-        {
-            let next = current.with_replaced(&mirror::entry_from_row(&row), self.cap());
-            self.current.store(Arc::new(next));
-        }
-        self.apply_unstored(att);
-        att.shared.mark_stale();
-        Ok(())
-    }
-
-    /// Deletes every unpinned clip last used within `within_ms` of the core clock's now.
-    pub(crate) fn delete_recent(&self, within_ms: i64) -> Result<u64, Error> {
-        if !(MIN_RECENT_WINDOW_MS..=MAX_RECENT_WINDOW_MS).contains(&within_ms) {
-            return Err(Error::InvalidArgument { what: "within_ms" });
-        }
-        let att = self.attached()?;
-        let since_ms = att.clock.now_ms().saturating_sub(within_ms);
-        let _guard = lock(&self.lock);
-        let removed = att
-            .writer
-            .remove_clips(ClipRemoveJob::DeleteRecent(since_ms))?;
-        self.removals.fetch_add(1, Ordering::AcqRel);
-        let current = self.current.load_full();
-        let next = current.retain(|_, last, pinned| pinned || last < since_ms, self.cap());
-        self.current.store(Arc::new(next));
-        self.apply_unstored(att);
-        att.shared.mark_stale();
-        Ok(u64::try_from(removed.len()).unwrap_or(u64::MAX))
-    }
-
-    /// Returns the next clip in the Paste Sequentially snapshot, or `Action::None` if empty.
-    pub(crate) fn paste_sequence_next(&self) -> Action {
-        let Ok(att) = self.attached() else {
-            return Action::None;
-        };
-        let now_ms = att.clock.now_ms();
-        let timeout_s = self.settings.load().paste_sequence_timeout_s;
-        let view = self.current.load();
-        match lock(&self.sequence).next(&view, now_ms, timeout_s) {
-            Some(hex_id) => Action::PasteClipUnrecorded(hex_id),
-            None => Action::None,
-        }
-    }
-
-    /// Resets the Paste Sequentially snapshot so the next run starts from the newest clip.
-    pub(crate) fn paste_sequence_reset(&self) -> Action {
-        lock(&self.sequence).reset();
-        Action::None
     }
 
     /// Picks a clip: last use moves to now in RAM at once and on disk through the writer.
@@ -599,6 +599,7 @@ impl ClipboardPlugin {
             } else {
                 let row = self
                     .with_app_reader(|reader| Ok(reader.clip_head_by_hash(&hash)?))?
+                    .and_then(|r| self.decrypt_row(r))
                     .ok_or(Error::NotFound { what: "clip" })?;
                 let kind = ClipKind::from_u8(row.kind).unwrap_or(ClipKind::Text);
                 check_pick(kind, row.formats)?;
@@ -661,21 +662,26 @@ impl ClipboardPlugin {
             if !path.is_file() {
                 continue;
             }
+            let Some(resolved) = self.resolve_side_file(&path, &att.ephemeral_dir) else {
+                continue;
+            };
             match format {
-                FORMAT_PNG => image_path = Some(path),
-                FORMAT_HTML => html_path = Some(path),
-                FORMAT_RTF => rtf_path = Some(path),
+                FORMAT_PNG => image_path = Some(resolved),
+                FORMAT_HTML => html_path = Some(resolved),
+                FORMAT_RTF => rtf_path = Some(resolved),
                 _ => {}
             }
         }
+        let text = self.decrypt_stored_text(&full.text)?;
+        let source_app = self.decrypt_stored_text(&full.source_app)?;
         Ok(Clip {
             hex: stable_id.to_owned(),
             kind,
             formats: full.formats,
             copied_at: full.copied_at,
             last_used_at,
-            text: full.text,
-            source_app: full.source_app,
+            text,
+            source_app,
             image_path,
             html_path,
             rtf_path,
@@ -757,6 +763,7 @@ impl ClipboardPlugin {
             Some(current.with_pinned(slot, pinned))
         } else if pinned {
             self.with_app_reader(|reader| Ok(reader.clip_head_by_hash(&hash)?))?
+                .and_then(|r| self.decrypt_row(r))
                 .map(|row| current.with_added(&mirror::entry_from_row(&row), self.cap()))
         } else {
             None
@@ -894,16 +901,18 @@ impl Plugin for ClipboardPlugin {
         _scope: Scope,
         _plugin: &str,
         clip_kinds: u32,
-        _tag: &str,
+        tag: &str,
         _query_no: u64,
     ) -> Arc<dyn PluginView> {
         let view = self.load_view();
-        if clip_kinds == 0 {
+        let tag = tag.trim();
+        if clip_kinds == 0 && tag.is_empty() {
             view as Arc<dyn PluginView>
         } else {
             Arc::new(FilteredClipView {
                 inner: view,
                 clip_kinds,
+                tag: tag.to_owned(),
             }) as Arc<dyn PluginView>
         }
     }
@@ -915,6 +924,9 @@ impl Plugin for ClipboardPlugin {
         }
         if pick == Pick::Action4 && self.features.paste_stack {
             return self.paste_stack_add_clip(stable_id);
+        }
+        if pick == Pick::Action5 {
+            return self.activate_copy_formatted_json(stable_id);
         }
         if !matches!(
             pick,
@@ -959,6 +971,11 @@ impl Plugin for ClipboardPlugin {
                 self.settings
                     .store(Arc::new(ClipSettings::from_table(values)));
                 Ok(Reply::None)
+            }
+            PluginEvent::SettingsChanged { section, values }
+                if *section == CLIPBOARD_HISTORY_SCHEMA.section =>
+            {
+                self.on_history_settings_changed(values)
             }
             PluginEvent::AppsSync(_)
             | PluginEvent::AppsChanged { .. }

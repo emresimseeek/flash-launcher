@@ -429,7 +429,7 @@ impl Shared {
         };
         let tag_wanted = if matches!(
             req.scope,
-            Scope::Snippets | Scope::Quicklinks | Scope::Emoji
+            Scope::Snippets | Scope::Quicklinks | Scope::Emoji | Scope::Clipboard
         ) {
             crate::tags::parse_tag_filter(req.tag)?.unwrap_or_default()
         } else if matches!(req.scope, Scope::Plugin | Scope::PluginPage)

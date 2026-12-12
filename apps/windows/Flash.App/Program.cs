@@ -1,3 +1,4 @@
+using Flash.Kit.App;
 using Flash.Kit.Launcher;
 using Flash.Kit.Support;
 using Microsoft.UI.Dispatching;
@@ -27,6 +28,12 @@ public static class Program
     /// <summary>A redirected launch that may arrive before the controller exists.</summary>
     internal static ActivationReplay Replay { get; } = new();
 
+    /// <summary>The latest flash:// link a launch carried, kept until the UI thread takes it.</summary>
+    internal static LinkInbox Inbox { get; } = new();
+
+    /// <summary>Opens flash:// links once the app attaches; one that arrives earlier waits there.</summary>
+    internal static LinkRouter Links { get; } = new();
+
     private static readonly ActivationGate _gate = new();
 
     [STAThread]
@@ -50,6 +57,8 @@ public static class Program
             _ = RedirectWait.Run(() => key.RedirectActivationToAsync(launch.Activation).AsTask(), _redirectBound, ComAwareWait);
             return 0;
         }
+        // A cold protocol launch: its link waits for the app (a second process hands its activation over above).
+        _ = Inbox.Offer(ProtocolUri(launch.Activation));
         key.Activated += OnRedirected;
 
         Application.Start(p =>
@@ -57,7 +66,11 @@ public static class Program
             var queue = DispatcherQueue.GetForCurrentThread();
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(queue));
             _ = new App(paths);
-            _gate.Open(work => queue.TryEnqueue(() => work()), Replay.Request);
+            if (Inbox.Take() is { } link)
+            {
+                Links.Request(link);
+            }
+            _gate.Open(work => queue.TryEnqueue(() => work()), OnRedirectArrived);
         });
         return 0;
     }
@@ -65,11 +78,28 @@ public static class Program
     // Raised on a thread the documentation does not name, possibly before XAML has started.
     private static void OnRedirected(object? sender, AppActivationArguments e)
     {
+        // The link is read here, on the event's thread: the activation object never crosses to the UI thread.
+        _ = Inbox.Offer(ProtocolUri(e));
         if (!_gate.Arrive())
         {
             AppLog.Warn("redirected launch dropped: the app is quitting");
         }
     }
+
+    // On the UI thread: a redirect that brought a link opens it, any other one shows the panel.
+    private static void OnRedirectArrived()
+    {
+        if (Inbox.Take() is { } link)
+        {
+            Links.Request(link);
+            return;
+        }
+        Replay.Request();
+    }
+
+    // Only a protocol activation carries a link; every other kind reads as none.
+    private static string? ProtocolUri(AppActivationArguments? activation) =>
+        activation is { Kind: ExtendedActivationKind.Protocol, Data: IProtocolActivatedEventArgs protocol } ? protocol.Uri?.AbsoluteUri : null;
 
     // The STA thread waits in a COM-aware wait, as the redirect's own sample does.
     private static unsafe bool ComAwareWait(WaitHandle done, TimeSpan bound)

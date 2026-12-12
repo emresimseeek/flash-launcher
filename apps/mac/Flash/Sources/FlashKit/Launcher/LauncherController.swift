@@ -372,7 +372,8 @@ public final class LauncherController: NSObject {
         panel.onRowShortcut = { [weak self] shortcut in self?.runRowShortcut(shortcut) ?? false }
         panel.onWebPanelEvent = { [weak self] event in self?.handleWebPanelKeyEvent(event) ?? false }
         panel.canOpenKindFilter = { [weak self] in self?.session.scope == .clipboard }
-        content.onKindFilterChange = { [weak self] kinds in self?.session.setClipKinds(kinds) }
+        content.onKindFilterChange = { [weak self] kinds in self?.session.setClipFilter(kinds: kinds, tag: "") }
+        content.onClipTagChange = { [weak self] tag in self?.session.setClipFilter(kinds: [], tag: tag) }
         content.onWebBack = { [weak self] in self?.performWebPanelAction(.webBack) }
         content.onWebForward = { [weak self] in self?.performWebPanelAction(.webForward) }
         content.onWebReload = { [weak self] in self?.performWebPanelAction(.webReload) }

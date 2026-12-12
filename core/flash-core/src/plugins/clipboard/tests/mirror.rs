@@ -173,6 +173,7 @@ fn old_image_clips_read_image() {
         title: String::new(),
         text_bytes: 0,
         has_image_text: false,
+        tags: String::new(),
     };
     assert_eq!(entry_from_row(&row).title, "Image");
     let sized = flash_store::ClipRow {

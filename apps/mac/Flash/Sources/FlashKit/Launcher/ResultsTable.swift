@@ -479,6 +479,9 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
     private var isTemplateIcon = false
     private var isStacked = false
     private var cachedTitleWidth: CGFloat?
+    /// The measured width of this row's accessory; dropped by `show`, so live output is measured
+    /// once per change instead of on every layout and never fills the shared kind cache.
+    private var cachedAccessoryWidth: CGFloat?
     private static var kindWidthCache: [String: CGFloat] = [:]
 
     public override init(frame frameRect: NSRect) {
@@ -494,6 +497,7 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
         folder.lineBreakMode = .byTruncatingMiddle
         kind.font = FlashFont.kindLabel
         kind.alignment = .right
+        kind.lineBreakMode = .byTruncatingTail
         iconTile.addSubview(icon)
         badge.wantsLayer = true
         badge.isHidden = true
@@ -538,6 +542,7 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
             row.title, matches: row.matches, selected: isSelected, cutInTheMiddle: row.isFileOrFolder,
             monospaced: outputLine, compact: stacked)
         cachedTitleWidth = nil
+        cachedAccessoryWidth = nil
         folder.font = stacked ? FlashFont.clipboardStackedSubtitle : FlashFont.subtitle
         folder.lineBreakMode = stacked ? .byTruncatingTail : .byTruncatingMiddle
         folder.stringValue = folderText
@@ -662,11 +667,22 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
             height: RowLayout.keycapHeight)
         let reservesColumn = !isOutputLine
         let kindText = kind.stringValue
+        let kindEnd = reservesColumn ? keycap.frame.minX - RowLayout.numberGap : columnEnd
+        // An accessory is row data (a keyword, an inline script's live output line): it may be
+        // long and changes over time, so it stays out of the shared cache and never takes more than
+        // what the title share leaves.
+        let isAccessory = !(row?.accessory.isEmpty ?? true)
         let kindWidth: CGFloat
         if kindText.isEmpty {
             kindWidth = 0
         } else if isBadged {
             kindWidth = RowLayout.textWidth(kind) + 2 * RowLayout.badgePadding
+        } else if isAccessory {
+            let textStart = isOutputLine ? RowLayout.leading : RowLayout.textStart
+            let maxWidth = (max(kindEnd - textStart, 0) * (1 - RowLayout.titleShare)).rounded(.down)
+            let measured = cachedAccessoryWidth ?? RowLayout.textWidth(kind)
+            cachedAccessoryWidth = measured
+            kindWidth = min(measured, maxWidth)
         } else if let cached = Self.kindWidthCache[kindText] {
             kindWidth = cached
         } else {
@@ -674,7 +690,6 @@ public final class ResultCellView: NSTableCellView, RowStateCell {
             Self.kindWidthCache[kindText] = measured
             kindWidth = measured
         }
-        let kindEnd = reservesColumn ? keycap.frame.minX - RowLayout.numberGap : columnEnd
         if isBadged {
             let badgeHeight = RowLayout.keycapHeight
             badge.frame = NSRect(

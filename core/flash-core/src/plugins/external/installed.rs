@@ -125,9 +125,13 @@ pub struct ScriptRowEntry {
     pub keyword: String,
     /// Folded keyword for matching.
     pub keyword_folded: String,
-    /// Whether the script declares `@flash.argument`.
+    /// Whether the script declares `@flash.argument` or `@flash.argument1`.
     pub has_argument: bool,
-    /// Output mode (`compact` or `silent`).
+    /// Declared positional arguments (`$1..$3`).
+    pub arguments: Vec<flash_plugin_check::ScriptArgument>,
+    /// Refresh interval in seconds for `inline` mode.
+    pub refresh_time_secs: Option<u64>,
+    /// Output mode (`compact`, `silent`, `fullOutput`, or `inline`).
     pub mode: ScriptMode,
     /// Owning folder's state.
     pub state: PluginState,
@@ -714,6 +718,7 @@ fn build_script_row(
         .description
         .clone()
         .filter(|d| !d.is_empty())
+        .or_else(|| cmd.header.package_name.clone())
         .unwrap_or_else(|| folder_name.to_owned());
     Some(ScriptRowEntry {
         folder_id: folder_id.to_owned(),
@@ -724,7 +729,9 @@ fn build_script_row(
         subtitle,
         keyword: kw,
         keyword_folded: kw_folded,
-        has_argument: cmd.header.argument.is_some(),
+        has_argument: !cmd.header.arguments.is_empty(),
+        arguments: cmd.header.arguments.clone(),
+        refresh_time_secs: cmd.header.refresh_time_secs,
         mode: cmd.header.mode,
         state,
         state_detail: state_detail.to_owned(),

@@ -162,8 +162,8 @@ public sealed class QuicklinksPageModel(ICoreClient core) : PageModel(core), ISe
     }
 }
 
-/// <summary>Clipboard: the watcher's state, clearing history, and the ignored apps.</summary>
-public sealed class ClipboardPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
+/// <summary>Clipboard: the watcher's state, clearing history, the ignored apps, and the history settings.</summary>
+public sealed partial class ClipboardPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
 {
     /// <summary>The clear question.</summary>
     public const string ClearQuestion = "Clear clipboard history? This removes every item Flash kept.";
@@ -183,6 +183,7 @@ public sealed class ClipboardPageModel(ICoreClient core, SettingsServices servic
     public override void Reload()
     {
         Ignored = Read("clipboard.ignored_apps") is { } v && Toml.StringArray(v) is { } list ? list : [];
+        ReloadHistory();
         RaiseChanged();
     }
 

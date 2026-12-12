@@ -43,6 +43,18 @@ pub fn build_script_spec(
     argument: Option<&str>,
     cwd: &Path,
 ) -> SpawnSpec {
+    let args: Vec<String> = argument.map(str::to_owned).into_iter().collect();
+    build_script_spec_args(folder, file, &args, cwd)
+}
+
+/// Builds the OS [`SpawnSpec`] for running `<folder>/<file>` with positional `arguments` in `cwd`.
+#[must_use]
+pub fn build_script_spec_args(
+    folder: &Path,
+    file: &str,
+    arguments: &[String],
+    cwd: &Path,
+) -> SpawnSpec {
     let script_path = folder.join(file);
     #[cfg(windows)]
     {
@@ -60,7 +72,7 @@ pub fn build_script_spec(
                 OsString::from("-File"),
                 script_path.into_os_string(),
             ];
-            if let Some(arg) = argument {
+            for arg in arguments {
                 args.push(OsString::from(arg));
             }
             return SpawnSpec {
@@ -71,10 +83,7 @@ pub fn build_script_spec(
         }
         // `.cmd` and `.bat` run directly as the program so Rust escapes arguments by cmd.exe rules
         // and rejects unsafe arguments at spawn.
-        let mut args = Vec::new();
-        if let Some(arg) = argument {
-            args.push(OsString::from(arg));
-        }
+        let args = arguments.iter().map(OsString::from).collect();
         SpawnSpec {
             program: script_path,
             args,
@@ -83,10 +92,7 @@ pub fn build_script_spec(
     }
     #[cfg(not(windows))]
     {
-        let mut args = Vec::new();
-        if let Some(arg) = argument {
-            args.push(OsString::from(arg));
-        }
+        let args = arguments.iter().map(OsString::from).collect();
         SpawnSpec {
             program: script_path,
             args,

@@ -241,7 +241,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         _backdrop.ActiveChanged += (_, _) => _surface.SetBackdropActive(_backdrop.IsActive);
 
         SetWindowAttributes();
-        Panel.RequestedTheme = ElementTheme.Dark;
+        Panel.RequestedTheme = Look.ThemeApplier.ElementTheme;
         SystemBackdrop = _backdrop;
         _surface.SetBackdropActive(_backdrop.IsActive);
         _backdrop.ApplyTheme(Panel.ActualTheme);
@@ -257,7 +257,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     internal string ShapeLine()
     {
         static int Bit(bool on) => on ? 1 : 0;
-        return $"window switchers={Bit(AppWindow.IsShownInSwitchers)} resizable={Bit(_presenter.IsResizable)} maximizable={Bit(_presenter.IsMaximizable)} minimizable={Bit(_presenter.IsMinimizable)} topmost={Bit(_presenter.IsAlwaysOnTop)} kind={AppWindow.Presenter.Kind} theme={(Application.Current.RequestedTheme == ApplicationTheme.Dark ? "dark" : "light")} hc={Bit(_highContrast.HighContrast)} size={AppWindow.Size.Width}x{AppWindow.Size.Height} client={AppWindow.ClientSize.Width}x{AppWindow.ClientSize.Height}";
+        return $"window switchers={Bit(AppWindow.IsShownInSwitchers)} resizable={Bit(_presenter.IsResizable)} maximizable={Bit(_presenter.IsMaximizable)} minimizable={Bit(_presenter.IsMinimizable)} topmost={Bit(_presenter.IsAlwaysOnTop)} kind={AppWindow.Presenter.Kind} theme={(Flash.Kit.Look.ActiveTheme.Current.IsDark ? "dark" : "light")} hc={Bit(_highContrast.HighContrast)} size={AppWindow.Size.Width}x{AppWindow.Size.Height} client={AppWindow.ClientSize.Width}x{AppWindow.ClientSize.Height}";
     }
 
     /// <summary>Whether the acrylic is drawn.</summary>
@@ -438,6 +438,9 @@ public sealed partial class LauncherWindow : Window, IPanelHost
 
     /// <summary>The panel's root, whose theme follows the appearance setting.</summary>
     internal FrameworkElement PanelElement => Panel;
+
+    /// <summary>The theme or accent changed: the acrylic takes the new window tint, which no brush carries.</summary>
+    internal void ThemeChanged() => _backdrop.ApplyTheme(Look.ThemeApplier.ElementTheme);
 
     /// <summary>The popup that hosts the actions panel.</summary>
     internal Microsoft.UI.Xaml.Controls.Primitives.Popup ActionsHost => ActionsPopup;

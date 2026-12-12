@@ -83,7 +83,16 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     public string Text { get; private set; } = "";
 
     /// <summary>The block shown now, or null.</summary>
-    public IRowBlock? Block { get; private set; }
+    public IRowBlock? Block
+    {
+        get;
+        private set
+        {
+            field = value;
+            // Any block but the one a link hands over answers a search or builds the home.
+            IsLinkBlock = false;
+        }
+    }
 
     /// <summary>The selected row (meaningful only with rows).</summary>
     public int Selection { get; private set; }
@@ -331,6 +340,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     /// <summary>The field's text changed.</summary>
     public void TextChanged(string text)
     {
+        IsLinkBlock = false;
         Text = text;
         if (_composing)
         {
@@ -493,7 +503,8 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     /// <summary>Enter (the primary pick), Ctrl+Enter (the alternate), or the footer's primary action.</summary>
     public void Activate(Pick pick = Pick.Primary)
     {
-        if (Text.Trim().Length == 0 && !InScope)
+        // An item link's row sits at the empty root but is not the home: it activates like any block.
+        if (Text.Trim().Length == 0 && !InScope && !IsLinkBlock)
         {
             ActivateHome(pick);
             return;
@@ -588,7 +599,8 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     /// </summary>
     public void LoadHome(bool keepSelection)
     {
-        if (Mode != WindowMode.Expanded || Text.Trim().Length > 0 || InScope)
+        // A refresh never replaces an item link's row; typing or a hide ends it first.
+        if (Mode != WindowMode.Expanded || Text.Trim().Length > 0 || InScope || IsLinkBlock)
         {
             return;
         }

@@ -7,6 +7,7 @@ use flash_search::fold;
 use flash_store::ClipPut;
 
 use super::files::SideFile;
+use super::intelligence::{ClipHistorySettings, compute_auto_tags, is_formattable_json};
 use super::mirror::{Entry, fold_key, icon_key_of, title_of};
 use super::{
     ClipItem, ClipKind, ClipSettings, FORMAT_HTML, FORMAT_PNG, FORMAT_RTF, MAX_ID_BYTES, MAX_PATHS,
@@ -174,9 +175,14 @@ fn validate(item: &ClipItem<'_>) -> Result<(), Error> {
 }
 
 /// Validates, applies the skip rules, then hashes, folds and copies.
+#[expect(
+    clippy::too_many_lines,
+    reason = "single linear capture pipeline validating, hashing, tagging, and building mirror entry"
+)]
 pub(crate) fn prepare(
     item: &ClipItem<'_>,
     settings: &ClipSettings,
+    history_settings: &ClipHistorySettings,
     data_dir: &Path,
     image_text_wanted: bool,
 ) -> Result<Checked, Error> {
@@ -239,6 +245,8 @@ pub(crate) fn prepare(
     let more = u64::try_from(item.paths.len().saturating_sub(1)).unwrap_or(u64::MAX);
     title_of(item.kind, text, more, (width, height), &mut title);
     let icon_key = icon_key_of(item.kind, &hash, item.source_app);
+    let is_json = item.kind == ClipKind::Text && is_formattable_json(text);
+    let tags = compute_auto_tags(item.kind, item.source_app, is_json, history_settings);
     let fts_body = (item.kind != ClipKind::Image).then(|| fold(text));
     let put = ClipPut {
         hash,
@@ -251,6 +259,7 @@ pub(crate) fn prepare(
         width,
         height,
         image_text_wanted: item.kind == ClipKind::Image && image_text_wanted,
+        tags: tags.clone(),
     };
     let head_is_whole = text.chars().nth(super::KEY_CHARS).is_none();
     let can_save_as_snippet = item.kind == ClipKind::Text
@@ -274,6 +283,8 @@ pub(crate) fn prepare(
         pinned: false,
         head_is_whole,
         has_image_text: false,
+        is_json,
+        tags,
     };
     Ok(Checked::Keep(Box::new(Prepared {
         put,

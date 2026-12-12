@@ -12,6 +12,7 @@ pub mod manifest;
 pub mod oauth_check;
 pub mod rules;
 pub mod script;
+pub mod script_args;
 pub mod sdk_ts;
 pub mod walk;
 
@@ -40,6 +41,10 @@ pub use script::{
     ScriptHeader, ScriptKeyDef, ScriptMode, check_runnability, check_script_folder,
     is_valid_script_name, parse_script_header, read_script_header, script_display_name,
     script_folder_id, script_folder_slug,
+};
+pub use script_args::{
+    DEFAULT_INLINE_REFRESH_SECS, MAX_REFRESH_SECS, MAX_SCRIPT_ARGUMENTS, MIN_REFRESH_SECS,
+    ScriptArgType, ScriptArgument, parse_argument_spec, parse_refresh_time, split_script_args,
 };
 pub use sdk_ts::{
     MIN_TYPESCRIPT_VERSION, MIN_TYPESCRIPT_VERSION_STR, TYPESCRIPT_VERSION, TypeScriptFound,

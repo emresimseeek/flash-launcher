@@ -49,7 +49,19 @@ impl ClipboardPlugin {
             ImageTextStatus::Read => IMAGE_TEXT_READ,
             ImageTextStatus::NotRead => IMAGE_TEXT_NOT_READ,
         };
-        let Ok(saved) = att.writer.set_clip_image_text(hash, state, text) else {
+        let cipher = self.active_cipher();
+        let (stored_text, skip_fts) = match cipher.as_deref() {
+            Some(c) if state == IMAGE_TEXT_READ => match c.encrypt_text(&text) {
+                Ok(enc) => (enc, true),
+                Err(_) => return,
+            },
+            Some(_) => (text, true),
+            None => (text, false),
+        };
+        let Ok(saved) = att
+            .writer
+            .set_clip_image_text(hash, state, stored_text, skip_fts)
+        else {
             return;
         };
         if let ClipImageTextSaved::Saved { has_text } = saved
@@ -83,7 +95,10 @@ impl ClipboardPlugin {
         let hash = parse_hex(stable_id).ok_or(Error::NotFound { what: "clip" })?;
         let text = self.with_app_reader(|reader| Ok(reader.clip_image_text(&hash)?))?;
         match text {
-            Some(text) => Ok(Action::CopyText(text)),
+            Some(raw) => {
+                let plain = self.decrypt_stored_text(&raw)?;
+                Ok(Action::CopyText(plain))
+            }
             None => Err(Error::InvalidArgument { what: "pick" }),
         }
     }

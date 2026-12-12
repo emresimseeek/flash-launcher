@@ -1,5 +1,6 @@
 using Flash.Kit.HotKey;
 using Flash.Kit.Launcher;
+using Flash.Kit.Look;
 using Flash.Kit.Support;
 
 namespace Flash.Kit.Settings.Pages;
@@ -16,7 +17,7 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     /// <summary>The control names the error lines are keyed by.</summary>
     public const string ShortcutControl = "shortcut", AppearanceControl = "appearance", ModeControl = "mode",
         SuggestionsControl = "suggestions", CountControl = "count", PinsControl = "pins", HiddenControl = "hidden", HistoryControl = "history",
-        SkinToneControl = "skintone", WindowSizeControl = "windowsize";
+        SkinToneControl = "skintone", WindowSizeControl = "windowsize", ThemeControl = "theme", AccentControl = "accent";
 
     /// <summary>The window size setting and its default.</summary>
     public const string WindowSizeKey = "ui.window_size", WindowSizeDefault = "default";
@@ -39,6 +40,12 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
 
     /// <summary>The emoji skin tone: one of <see cref="EmojiGrid.SkinTones"/>' values.</summary>
     public string EmojiSkinTone { get; private set; } = EmojiGrid.DefaultSkinTone;
+
+    /// <summary>The curated theme's setting value (<see cref="ThemeCatalog.Themes"/>); unknown values read as the default.</summary>
+    public string Theme { get; private set; } = ThemeCatalog.DefaultValue;
+
+    /// <summary>The accent's setting value (<see cref="ThemeCatalog.Accents"/>); unknown values read as the default.</summary>
+    public string Accent { get; private set; } = ThemeCatalog.DefaultValue;
 
     /// <summary>"compact", "default" or "large": the panel's size on top of the screen-based one.</summary>
     public string WindowSize { get; private set; } = WindowSizeDefault;
@@ -69,6 +76,9 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     {
         LauncherCombo = Read("commands.launcher_hotkey") is { } h ? Combo.FromSettingFragment(h).Combo : null;
         Appearance = Read("ui.appearance") is { } a && Toml.String(a) is { } av ? av : "system";
+        // Retired or unknown values show as what they draw: the default theme and the theme's own accent.
+        Theme = ThemeCatalog.ValueOf(ThemeCatalog.ParseTheme(Read(ThemeCatalog.ThemeKey) is { } th ? Toml.String(th) : null));
+        Accent = ThemeCatalog.ValueOf(ThemeCatalog.ParseAccent(Read(ThemeCatalog.AccentKey) is { } ac ? Toml.String(ac) : null));
         EmojiSkinTone = EmojiGrid.SkinToneOf(Read(EmojiGrid.SkinToneKey) is { } t ? Toml.String(t) : null);
         WindowSize = Read(WindowSizeKey) is { } z && Toml.String(z) is { } zv ? zv : WindowSizeDefault;
         WindowMode = Read("ui.window_mode") is { } m && Toml.String(m) is { } mv ? mv : "expanded";
@@ -118,6 +128,12 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
 
     /// <summary>Sets the appearance.</summary>
     public void SetAppearance(string value) => Write(AppearanceControl, () => Core.SetSetting("ui.appearance", Toml.Quote(value)));
+
+    /// <summary>Sets the curated theme; every window repaints when the core reports the change.</summary>
+    public void SetTheme(string value) => Write(ThemeControl, () => Core.SetSetting(ThemeCatalog.ThemeKey, Toml.Quote(value)));
+
+    /// <summary>Sets the accent; every window repaints when the core reports the change.</summary>
+    public void SetAccent(string value) => Write(AccentControl, () => Core.SetSetting(ThemeCatalog.AccentKey, Toml.Quote(value)));
 
     /// <summary>Sets the emoji skin tone; the core tones the grid's rows from its next results.</summary>
     public void SetEmojiSkinTone(string value) => Write(SkinToneControl, () => Core.SetSetting(EmojiGrid.SkinToneKey, Toml.Quote(value)));

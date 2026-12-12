@@ -12,7 +12,6 @@ using Flash.Kit.Icons;
 using Flash.Kit.Launcher;
 using Flash.Kit.Shell;
 using Flash.Kit.Support;
-using Microsoft.UI.Xaml;
 using Windows.Win32;
 
 namespace Flash.App;
@@ -112,7 +111,8 @@ public partial class App
             }
             _ = queue.TryEnqueue(() => _scheduler?.OnSignal(signal));
         };
-        var dark = RequestedTheme == ApplicationTheme.Dark;
+        // The app-wide RequestedTheme cannot change while running; the chosen theme fixes the polarity instead.
+        var dark = Flash.Kit.Look.ActiveTheme.Current.IsDark;
         var pixels = IconNames.RequestPixels(LauncherWindow.LargestScale());
         _icons = new IconPass(() =>
         {
@@ -390,7 +390,7 @@ public partial class App
         {
             // CoreStart reports a missing core in the status line.
         }
-        var start = CoreStart.Open(_paths.Data, OnCoreEvent, SynchronizationContext.Current, _secrets);
+        var start = CoreStart.Open(_paths.Data, OnCoreEvent, SynchronizationContext.Current, _secrets, CoreStart.ResolveBoxHelper(AppContext.BaseDirectory));
         _core = start.Core;
         _startError = start.Error;
         if (_core is not null)

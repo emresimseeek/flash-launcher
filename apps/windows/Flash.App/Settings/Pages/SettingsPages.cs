@@ -24,7 +24,7 @@ internal static class SettingsPages
             (host, model) => new CommandsPage(host, (CommandsPageModel)model, recorder())));
         registry.Register(new("quicklinks", "Quicklinks", "Link", core => new QuicklinksPageModel(core), new[] { "quicklinks" },
             (host, model) => new QuicklinksPage(host, (QuicklinksPageModel)model)));
-        registry.Register(new("clipboard", "Clipboard", "Paste", core => new ClipboardPageModel(core, services), new[] { "clipboard" },
+        registry.Register(new("clipboard", "Clipboard", "Paste", core => new ClipboardPageModel(core, services), ClipboardPageModel.Sections,
             (host, model) => new ClipboardPage(host, (ClipboardPageModel)model, appName)));
         registry.Register(new("snippets", "Snippets", "Font", core => new SnippetsPageModel(core, services), new[] { "snippets" },
             (host, model) => new SnippetsPage(host, (SnippetsPageModel)model)));

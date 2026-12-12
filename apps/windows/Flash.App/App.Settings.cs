@@ -145,14 +145,23 @@ public partial class App : IAnnouncerHost, IRowActionHost
 
     private string? Appearance() => ReadSetting("ui.appearance") is { } a ? Toml.String(a) : null;
 
+    // Also run right after the core starts, before any window or code-painted surface reads a token colour.
+    private void ApplyThemePalette() =>
+        Look.ThemeApplier.Apply(Resources, Flash.Kit.Look.ThemeResolution.FromSettings(
+            ReadSetting(Flash.Kit.Look.ThemeCatalog.ThemeKey) is { } theme ? Toml.String(theme) : null,
+            ReadSetting(Flash.Kit.Look.ThemeCatalog.AccentKey) is { } accent ? Toml.String(accent) : null));
+
     private void ApplyAppearance()
     {
         var appearance = Appearance();
+        // The palette goes first, so every root below takes the polarity of the theme just chosen.
+        ApplyThemePalette();
         var windowSize = LauncherWindowSizeParser.Parse(
             ReadSetting("ui.window_size") is { } ws ? Toml.String(ws) : null);
         if (_window is not null)
         {
             WindowGlue.ApplyAppearance(_window.PanelElement, appearance);
+            _window.ThemeChanged();
             _window.SetWindowSize(windowSize);
         }
         if (_actionsPanel is not null)
@@ -739,7 +748,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog
         {
             XamlRoot = xamlRoot,
-            RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark,
+            RequestedTheme = Look.ThemeApplier.ElementTheme,
             Title = action.ConfirmTitle,
             Content = action.ConfirmMessage.Length > 0 ? action.ConfirmMessage : action.Title,
             PrimaryButtonText = action.ConfirmPrimary.Length > 0 ? action.ConfirmPrimary : action.Title,

@@ -139,6 +139,8 @@ public final class PanelContentView: NSView {
     /// The clipboard scope's kind filter pop-up, shown in the search row's trailing area.
     public let kindFilter = NSPopUpButton(frame: .zero, pullsDown: false)
     public var onKindFilterChange: (@MainActor (ClipKinds) -> Void)?
+    /// A tag entry of the same pop-up was picked; the kind filter goes back to every kind.
+    public var onClipTagChange: (@MainActor (String) -> Void)?
     let header = NSTextField(labelWithString: "Results")
     /// The AX identifier of every section name: the fixed label above a message and each header
     /// line of the list.
@@ -287,6 +289,10 @@ public final class PanelContentView: NSView {
     }
 
     @objc private func kindFilterPicked(_ sender: NSPopUpButton) {
+        if let tag = pickedClipTag {
+            onClipTagChange?(tag)
+            return
+        }
         let filter = ClipKindFilter(rawValue: sender.indexOfSelectedItem) ?? .all
         onKindFilterChange?(filter.clipKinds)
     }
@@ -696,7 +702,11 @@ public final class PanelContentView: NSView {
             hintKey.frame = NSRect(x: labelWidth + hintGap, y: 0, width: keyWidth, height: keyHeight)
         }
         if !kindFilter.isHidden {
-            let filterSize = kindFilter.fittingSize
+            var filterSize = kindFilter.fittingSize
+            // A pop-up sizes itself to its longest entry; a long tag must not eat the search field.
+            if kindFilter.numberOfItems > ClipKindFilter.allCases.count {
+                filterSize.width = min(filterSize.width, CGFloat(FlashTokens.Launcher.argumentFieldWidth))
+            }
             kindFilter.frame = NSRect(
                 x: width - inset - filterSize.width, y: RowLayout.centred(filterSize.height, in: row),
                 width: filterSize.width, height: filterSize.height)

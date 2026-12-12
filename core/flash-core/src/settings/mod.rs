@@ -12,6 +12,7 @@
 
 mod edit;
 mod ergonomics_schema;
+mod m2_schema;
 mod parse;
 mod schema;
 mod service;
@@ -21,6 +22,9 @@ pub use crate::abi::SettingKind;
 
 pub use self::ergonomics_schema::{
     AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
+};
+pub use self::m2_schema::{
+    ALLOWED_RETENTION_DAYS, CLIPBOARD_HISTORY_SCHEMA, DEFAULT_RETENTION_DAYS,
 };
 pub use self::parse::{
     CoreSettings, SettingsSnapshot, UiSettings, Warning, default_file, is_default_value, parse,

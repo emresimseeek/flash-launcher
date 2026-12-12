@@ -55,6 +55,8 @@ internal sealed partial class GeneralPage : UserControl
         // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.
         Body.Children.Add(Heading("Appearance"));
         Body.Children.Add(Card(
+            Row("Theme", AppearancePicker.Themes(_model), Error(_model.ErrorOf(GeneralPageModel.ThemeControl))),
+            Row("Accent", AppearancePicker.Accents(_model), Error(_model.ErrorOf(GeneralPageModel.AccentControl))),
             Row("Window size", Choices("windowsize", GeneralPageModel.WindowSizes, _model.WindowSize, _model.SetWindowSize, "flash.settings.window-size"), Error(_model.ErrorOf(GeneralPageModel.WindowSizeControl))),
             Row("Emoji skin tone", SkinToneRow(), Error(_model.ErrorOf(GeneralPageModel.SkinToneControl)))));
 

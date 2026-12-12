@@ -108,7 +108,10 @@
     {"op": "setting_describe", "index": 102, "expect": {"key": "quicklinks.favicon_provider", "kind": "string", "default": "\"off\""}},
     {"op": "setting_describe", "index": 103, "expect": {"key": "quicklinks.pass_selected_text", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 104, "expect": {"key": "paste.app_shortcuts", "kind": "string_map", "default": "{}"}},
-    {"op": "setting_describe", "index": 105, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 105, "expect": {"key": "clipboard_history.retention_days", "kind": "integer", "default": "90"}},
+    {"op": "setting_describe", "index": 106, "expect": {"key": "clipboard_history.encrypt_at_rest", "kind": "bool", "default": "false"}},
+    {"op": "setting_describe", "index": 107, "expect": {"key": "clipboard_history.app_tags", "kind": "string_map", "default": "{}"}},
+    {"op": "setting_describe", "index": 108, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",

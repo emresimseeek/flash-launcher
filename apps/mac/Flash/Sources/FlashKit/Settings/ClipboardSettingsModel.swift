@@ -10,7 +10,22 @@ public struct IgnoredApp: Equatable, Identifiable, Sendable {
     public let name: String?
 }
 
-/// The Clipboard page: the history state, Clear, and the ignored apps.
+/// Where a Clipboard page error is shown: `.general` is the ignored-apps card, which also
+/// carries the older toggles' errors.
+public enum ClipboardSettingsArea: Equatable, Sendable {
+    case general, history, encryption, appTags
+}
+
+/// One `clipboard_history.app_tags` rule: copies from `bundleID` (or an app whose id ends in
+/// `.bundleID`) get `tags`, a comma-separated list.
+public struct AppTagRule: Equatable, Identifiable, Sendable {
+    public var id: String { bundleID }
+    public let bundleID: String
+    public let tags: String
+}
+
+/// The Clipboard page: the history state, retention, encryption, auto-tags, Clear, and the
+/// ignored apps.
 @MainActor
 @Observable
 public final class ClipboardSettingsModel {
@@ -22,6 +37,14 @@ public final class ClipboardSettingsModel {
     public static let textInImagesNote = "More in the Store"
     /// The bridge refuses longer ids.
     public static let maxIDBytes = CoreLimits.clipMaxIdBytes
+    /// The retention windows the core accepts, with their labels; 0 keeps everything.
+    public static let retentionChoices: [(days: Int, label: String)] = [
+        (1, "1 Day"), (7, "7 Days"), (30, "30 Days"), (90, "90 Days"), (180, "6 Months"), (365, "1 Year"),
+        (0, "Unlimited"),
+    ]
+    public static let defaultRetentionDays = 90
+    public static let encryptNote =
+        "Clip text, metadata, and saved files are encrypted with a key kept in the macOS Keychain. Turning this on or off rewrites the whole history."
 
     @ObservationIgnored private var core: CoreClient
     @ObservationIgnored private let appName: @MainActor (String) -> String?
@@ -37,7 +60,14 @@ public final class ClipboardSettingsModel {
     public var clearedText: String?
     public var copyFallback = false
     public var textInImages = false
+    public var retentionDays = ClipboardSettingsModel.defaultRetentionDays
+    public var encryptAtRest = false
+    public var appTagRules: [AppTagRule] = []
+    public var appTagBundleInput = ""
+    public var appTagTagsInput = ""
     public var error: String?
+    /// The card whose control produced `error`, so the message shows next to that control only.
+    public var errorArea: ClipboardSettingsArea = .general
 
     public init(core: CoreClient, appName: @escaping @MainActor (String) -> String? = { _ in nil }) {
         self.core = core
@@ -47,7 +77,8 @@ public final class ClipboardSettingsModel {
 
     public func detach() { core = UnavailableCore() }
 
-    /// `[clipboard]` or `[text]` changed (a write here or a hand edit): read them again.
+    /// `[clipboard]`, `[clipboard_history]` or `[text]` changed (a write here or a hand edit): read
+    /// them again.
     public func reload() {
         let fragment = (try? core.setting("clipboard.ignored_apps")) ?? "[]"
         ignored = (TomlList.decode(fragment) ?? []).map { IgnoredApp(bundleID: $0, name: appName($0)) }
@@ -55,6 +86,11 @@ public final class ClipboardSettingsModel {
         copyFallback = fallbackRaw.trimmingCharacters(in: .whitespacesAndNewlines) == "true"
         let ocrRaw = (try? core.setting("text_in_images.enabled")) ?? "false"
         textInImages = ocrRaw.trimmingCharacters(in: .whitespacesAndNewlines) == "true"
+        retentionDays = core.intSetting("clipboard_history.retention_days") ?? Self.defaultRetentionDays
+        encryptAtRest = core.boolSetting("clipboard_history.encrypt_at_rest") ?? false
+        appTagRules = core.stringMapSetting("clipboard_history.app_tags")
+            .map { AppTagRule(bundleID: $0.key, tags: $0.value) }
+            .sorted { $0.bundleID.localizedCaseInsensitiveCompare($1.bundleID) == .orderedAscending }
     }
 
     public func setTextInImages(_ enabled: Bool) {
@@ -63,7 +99,7 @@ public final class ClipboardSettingsModel {
             textInImages = enabled
             error = nil
         } catch {
-            self.error = error.message
+            fail(error.message)
         }
     }
 
@@ -73,7 +109,102 @@ public final class ClipboardSettingsModel {
             copyFallback = enabled
             error = nil
         } catch {
-            self.error = error.message
+            fail(error.message)
+        }
+    }
+
+    private func fail(_ message: String, in area: ClipboardSettingsArea = .general) {
+        error = message
+        errorArea = area
+    }
+
+    // MARK: History retention, encryption and auto-tags (`[clipboard_history]`)
+
+    public func setRetentionDays(_ days: Int) {
+        guard days != retentionDays else { return }
+        guard Self.retentionChoices.contains(where: { $0.days == days }) else {
+            fail("Choose one of the listed retention periods", in: .history)
+            return
+        }
+        if writeHistory("clipboard_history.retention_days", String(days), area: .history) { retentionDays = days }
+    }
+
+    /// The write fails (and the toggle stays) only when the core refuses the value; the re-encryption
+    /// runs in the core's settings hook after the write, and a Keychain failure there is logged by
+    /// the core, not returned here.
+    public func setEncryptAtRest(_ enabled: Bool) {
+        guard enabled != encryptAtRest else { return }
+        if writeHistory("clipboard_history.encrypt_at_rest", TomlList.encodeBool(enabled), area: .encryption) {
+            encryptAtRest = enabled
+        }
+    }
+
+    /// Adds or replaces the rule for the typed bundle id; the inputs clear once it is saved.
+    public func addAppTagRule() {
+        let id = appTagBundleInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, id.utf8.count <= Self.maxIDBytes else {
+            fail("Enter an app bundle id", in: .appTags)
+            return
+        }
+        let tags = Self.normalizedTags(appTagTagsInput)
+        guard !tags.isEmpty else {
+            fail("Enter at least one tag", in: .appTags)
+            return
+        }
+        var map = appTagMap
+        // A rule typed with other casing replaces the old one instead of shadowing it.
+        for key in map.keys where key.caseInsensitiveCompare(id) == .orderedSame { map[key] = nil }
+        map[id] = tags
+        if writeAppTags(map) {
+            appTagBundleInput = ""
+            appTagTagsInput = ""
+        }
+    }
+
+    /// Fills the bundle field from the app picker.
+    public func pickAppForTags() {
+        guard let id = pickApp?() else { return }
+        appTagBundleInput = id
+    }
+
+    public func removeAppTagRule(_ bundleID: String) {
+        var map = appTagMap
+        map[bundleID] = nil
+        _ = writeAppTags(map)
+    }
+
+    /// `"code,  dev,,Code"` -> `"code, dev"`: trimmed, empty parts dropped, case-insensitive
+    /// duplicates removed, as the core matches tags.
+    public static func normalizedTags(_ raw: String) -> String {
+        var out: [String] = []
+        for part in raw.split(separator: ",") {
+            let tag = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tag.isEmpty, !out.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) else {
+                continue
+            }
+            out.append(tag)
+        }
+        return out.joined(separator: ", ")
+    }
+
+    private var appTagMap: [String: String] {
+        Dictionary(appTagRules.map { ($0.bundleID, $0.tags) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func writeAppTags(_ map: [String: String]) -> Bool {
+        guard writeHistory("clipboard_history.app_tags", TomlMap.encode(map), area: .appTags) else { return false }
+        reload()
+        return true
+    }
+
+    private func writeHistory(_ key: String, _ fragment: String, area: ClipboardSettingsArea) -> Bool {
+        do {
+            try core.setSetting(key, fragment)
+            error = nil
+            return true
+        } catch {
+            fail(error.message, in: area)
+            return false
         }
     }
 
@@ -94,7 +225,7 @@ public final class ClipboardSettingsModel {
     public func add(_ bundleID: String) {
         let id = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty, id.utf8.count <= Self.maxIDBytes else {
-            error = "That app has no usable bundle id"
+            fail("That app has no usable bundle id")
             return
         }
         guard !ignored.contains(where: { $0.bundleID.lowercased() == id.lowercased() }) else { return }
@@ -116,7 +247,7 @@ public final class ClipboardSettingsModel {
             error = nil
             reload()
         } catch {
-            self.error = error.message
+            fail(error.message)
         }
     }
 
@@ -130,7 +261,7 @@ public final class ClipboardSettingsModel {
                 onClipHistoryRemoved?(.many)
             }
         } catch {
-            self.error = error.message
+            fail(error.message)
         }
     }
 }

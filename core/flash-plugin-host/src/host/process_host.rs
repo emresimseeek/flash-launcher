@@ -155,6 +155,11 @@ impl ProcessHost for ThreadHost {
     }
 
     fn run_script(&self, plugin: &str, file: &str, argument: Option<&str>) {
+        let args: Vec<String> = argument.map(str::to_owned).into_iter().collect();
+        self.run_script_args(plugin, file, &args);
+    }
+
+    fn run_script_args(&self, plugin: &str, file: &str, arguments: &[String]) {
         let shared = &self.shared;
         let mut after = After::default();
         let queued = {
@@ -187,7 +192,7 @@ impl ProcessHost for ThreadHost {
                     let run = Arc::new(ActiveScriptRun {
                         plugin: plugin.to_owned(),
                         file: file.to_owned(),
-                        argument: argument.map(str::to_owned),
+                        arguments: arguments.to_vec(),
                         folder: installed.folder,
                         pin: installed.pin,
                         deadline: shared.now() + shared.limits().script_run,

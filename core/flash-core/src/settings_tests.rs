@@ -17,10 +17,10 @@ use crate::error::{Error, ErrorKind};
 use crate::image_text::TEXT_IN_IMAGES_SCHEMA;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::settings::{
-    AUTO_QUIT_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA,
-    LAUNCHER_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA,
-    SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file,
-    parse,
+    AUTO_QUIT_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA,
+    HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA,
+    QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA,
+    Value, Warning, default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -155,6 +155,7 @@ const SCHEMAS: &[&Schema] = &[
     &NOTES_SCHEMA,
     &QUICKLINKS_SCHEMA,
     &PASTE_SCHEMA,
+    &CLIPBOARD_HISTORY_SCHEMA,
 ];
 
 struct Fixture {
@@ -382,6 +383,9 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "quicklinks.favicon_provider",
             "quicklinks.pass_selected_text",
             "paste.app_shortcuts",
+            "clipboard_history.retention_days",
+            "clipboard_history.encrypt_at_rest",
+            "clipboard_history.app_tags",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -811,6 +815,9 @@ fn describe_order_keeps_existing_indexes() {
             "quicklinks.favicon_provider",
             "quicklinks.pass_selected_text",
             "paste.app_shortcuts",
+            "clipboard_history.retention_days",
+            "clipboard_history.encrypt_at_rest",
+            "clipboard_history.app_tags",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

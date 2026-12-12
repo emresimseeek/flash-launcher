@@ -58,12 +58,12 @@ internal static class WindowGlue
         return presenter;
     }
 
-    /// <summary>Locks the window root to Space Black; Windows High Contrast still overrides via its
-    /// ThemeDictionary when active.</summary>
+    /// <summary>Gives the window root the active theme's polarity: light for Flash Light, dark for every other
+    /// theme. The theme fixes it, not <paramref name="appearance"/>; Windows High Contrast still overrides it.</summary>
     public static void ApplyAppearance(FrameworkElement root, string? appearance)
     {
         _ = appearance;
-        root.RequestedTheme = ElementTheme.Dark;
+        root.RequestedTheme = Look.ThemeApplier.ElementTheme;
     }
 
     /// <summary>The work area and scale of the monitor under the cursor.</summary>
