@@ -26,15 +26,13 @@ struct WindowManagementPage: View {
                     in: 0...64,
                     identifier: "flash.settings.windows.screenGap"
                 )
-                StitchSettingRow(
-                    "Respect Stage Manager", subtitle: "Keep windows clear of the visible strip", compact: true
-                ) {
-                    StitchToggle(
-                        isOn: Binding(
-                            get: { windows.respectStageManager }, set: { windows.setRespectStageManager($0) }),
-                        isDark: FlashThemeStore.shared.isDarkTheme,
-                        identifier: "flash.settings.windows.stageManager")
-                }
+                StitchToggleRow(
+                    "Respect Stage Manager",
+                    subtitle: "Keep windows clear of the visible strip",
+                    isOn: Binding(
+                        get: { windows.respectStageManager }, set: { windows.setRespectStageManager($0) }),
+                    identifier: "flash.settings.windows.stageManager"
+                )
                 StitchMenuPicker(
                     "Repeat Action",
                     options: [

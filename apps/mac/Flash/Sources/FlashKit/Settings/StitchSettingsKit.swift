@@ -727,6 +727,41 @@ struct StitchMenuPicker<Value: Hashable>: View {
     }
 }
 
+/// Stitch-styled toggle row for use inside `StitchSectionCard` (which already applies card inset),
+/// matching `StitchMenuPicker` and `StitchStepperRow` alignment without double horizontal padding.
+struct StitchToggleRow: View {
+    let title: String
+    let subtitle: String?
+    @Binding var isOn: Bool
+    var identifier: String? = nil
+
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
+
+    init(_ title: String, subtitle: String? = nil, isOn: Binding<Bool>, identifier: String? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+        self._isOn = isOn
+        self.identifier = identifier
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
+            VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
+                Text(title)
+                    .font(FlashTextStyle.settingsRow)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(FlashTextStyle.settingsCaption)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                }
+            }
+            Spacer(minLength: SettingsMetrics.rowSpacing)
+            StitchToggle(isOn: $isOn, isDark: isDark, identifier: identifier)
+        }
+    }
+}
+
 /// Stitch-styled monochrome numeric stepper (`−` value `+`) replacing macOS Aqua `Stepper`.
 struct StitchStepperRow: View {
     let title: String

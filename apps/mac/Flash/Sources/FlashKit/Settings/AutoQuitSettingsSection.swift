@@ -70,11 +70,18 @@ struct PerAppPasteSection: View {
 
     var body: some View {
         StitchSettingsSection("Per-App Paste", isDark: isDark) {
-            StitchSettingRow("Add App", subtitle: "Bundle ID and how Flash pastes into it", compact: true) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
+                VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
+                    Text("Add App")
+                        .font(FlashTextStyle.settingsRow)
+                        .foregroundStyle(FlashStyle.textPrimary)
+                    Text("Bundle ID and how Flash pastes into it")
+                        .font(FlashTextStyle.settingsCaption)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                }
                 HStack(spacing: SettingsMetrics.rowSpacing) {
                     TextField("com.example.App", text: $ergonomics.pasteBundleInput)
                         .textFieldStyle(StitchInputFieldStyle(isDark: isDark))
-                        .frame(width: SettingsSidebarMetrics.rowFieldWidth)
                         .onSubmit { ergonomics.addPasteRule() }
                         .accessibilityIdentifier("flash.settings.paste.bundleField")
                     Menu {
@@ -90,8 +97,11 @@ struct PerAppPasteSection: View {
                     StitchPillButton(title: "Add", isDark: isDark, identifier: "flash.settings.paste.add") {
                         ergonomics.addPasteRule()
                     }
+                    .fixedSize()
                 }
             }
+            .padding(.horizontal, SettingsMetrics.cardPadH)
+            .padding(.vertical, SettingsMetrics.cardCompactPadV)
             ForEach(ergonomics.pasteRules) { rule in
                 StitchDivider(isDark: isDark)
                 StitchSettingRow(rule.bundleID, subtitle: rule.mode.title, compact: true) {

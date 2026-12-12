@@ -34,16 +34,14 @@ struct QuicklinksPage: View {
                         get: { model.ergonomics.faviconProvider }, set: { model.ergonomics.setFaviconProvider($0) }),
                     identifier: "flash.settings.quicklinks.favicons"
                 )
-                StitchSettingRow(
-                    "Pass Selected Text", subtitle: "Fill an empty first argument with the selected text", compact: true
-                ) {
-                    StitchToggle(
-                        isOn: Binding(
-                            get: { model.ergonomics.passSelectedText },
-                            set: { model.ergonomics.setPassSelectedText($0) }),
-                        isDark: FlashThemeStore.shared.isDarkTheme,
-                        identifier: "flash.settings.quicklinks.passSelected")
-                }
+                StitchToggleRow(
+                    "Pass Selected Text",
+                    subtitle: "Fill an empty first argument with the selected text",
+                    isOn: Binding(
+                        get: { model.ergonomics.passSelectedText },
+                        set: { model.ergonomics.setPassSelectedText($0) }),
+                    identifier: "flash.settings.quicklinks.passSelected"
+                )
                 ControlNote(error: model.ergonomics.errorText, warning: nil)
             }
             StitchSectionCard("Presets") {
