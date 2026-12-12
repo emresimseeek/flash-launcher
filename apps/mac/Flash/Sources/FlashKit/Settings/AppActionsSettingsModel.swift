@@ -85,6 +85,11 @@ public final class AppActionsSettingsModel {
     @ObservationIgnored private let notificationCenter: NotificationCenter
     @ObservationIgnored private let isAppInstalled: (String) -> Bool
     @ObservationIgnored private var activeObserver: NSObjectProtocol?
+    /// Where macOS announces Accessibility trust changes; injectable for the tests.
+    @ObservationIgnored private let distributedCenter: NotificationCenter
+    @ObservationIgnored private let refreshLater: @MainActor (Duration, @escaping @MainActor () -> Void) -> Void
+    @ObservationIgnored private var accessibilityObserver: NSObjectProtocol?
+    @ObservationIgnored private var accessibilityRefreshGeneration = 0
     @ObservationIgnored private var isShown = false
     @ObservationIgnored private var askingTargets: Set<String> = []
     @ObservationIgnored private var askingPersonal: Set<String> = []
@@ -104,6 +109,10 @@ public final class AppActionsSettingsModel {
         isAppInstalled: @escaping (String) -> Bool = {
             NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
         },
+        distributedCenter: NotificationCenter = DistributedNotificationCenter.default(),
+        refreshLater: @escaping @MainActor (Duration, @escaping @MainActor () -> Void) -> Void = { delay, work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay.timeInterval) { MainActor.assumeIsolated(work) }
+        },
         deferRowBuild: Bool = false
     ) {
         self.listedCommands = listedCommands
@@ -117,6 +126,8 @@ public final class AppActionsSettingsModel {
         self.openURL = openURL
         self.notificationCenter = notificationCenter
         self.isAppInstalled = isAppInstalled
+        self.distributedCenter = distributedCenter
+        self.refreshLater = refreshLater
         self.isAccessibilityGranted = prompts?.isGranted ?? false
         // Deferred rows are built by the first `refreshAll` when the page appears, so
         // opening Settings does not pay the LaunchServices checks for a hidden page.
@@ -143,6 +154,14 @@ public final class AppActionsSettingsModel {
                 MainActor.assumeIsolated { self?.refreshAll() }
             }
         }
+        if accessibilityObserver == nil {
+            // The toggle in System Settings does not activate Flash when both windows are side by side.
+            accessibilityObserver = distributedCenter.addObserver(
+                forName: Self.accessibilityAPINotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.accessibilityTrustChanged() }
+            }
+        }
         refreshAll()
     }
 
@@ -152,7 +171,26 @@ public final class AppActionsSettingsModel {
             notificationCenter.removeObserver(activeObserver)
             self.activeObserver = nil
         }
+        if let accessibilityObserver {
+            distributedCenter.removeObserver(accessibilityObserver)
+            self.accessibilityObserver = nil
+        }
         reminderStore?.releaseStore()
+    }
+
+    /// Posted by macOS when any app's Accessibility trust changes.
+    public static let accessibilityAPINotification = NSNotification.Name("com.apple.accessibility.api")
+    /// TCC commits the change a moment after the notification; a burst of toggles reads once.
+    public static let accessibilityRefreshDelay: Duration = .milliseconds(150)
+
+    /// Re-reads the grant after `accessibilityRefreshDelay`, coalescing a burst into one read.
+    public func accessibilityTrustChanged() {
+        accessibilityRefreshGeneration += 1
+        let generation = accessibilityRefreshGeneration
+        refreshLater(Self.accessibilityRefreshDelay) { [weak self] in
+            guard let self, self.isShown, generation == self.accessibilityRefreshGeneration else { return }
+            self.isAccessibilityGranted = self.prompts?.isGranted ?? false
+        }
     }
 
     @discardableResult

@@ -61,6 +61,9 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     /// <summary>The login switch, when the app has one.</summary>
     public LoginToggle? Login => services.Login;
 
+    /// <summary>What Esc does, shown on this page.</summary>
+    public ErgonomicsPageModel Ergonomics { get; } = new(core, services);
+
     /// <inheritdoc />
     public override void Reload()
     {
@@ -81,6 +84,7 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
             AppLog.Warn($"pins not read kind={e.Kind}");
             Pins = [];
         }
+        Ergonomics.Reload();
         RaiseChanged();
     }
 

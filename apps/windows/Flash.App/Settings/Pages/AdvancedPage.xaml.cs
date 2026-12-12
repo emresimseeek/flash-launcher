@@ -18,6 +18,7 @@ internal sealed partial class AdvancedPage : UserControl
         _model = model;
         InitializeComponent();
         model.Changed += () => DispatcherQueue.TryEnqueue(Build);
+        model.Ergonomics.Changed += () => DispatcherQueue.TryEnqueue(Build);
         Build();
     }
 
@@ -29,6 +30,16 @@ internal sealed partial class AdvancedPage : UserControl
             Row("Learn from what I open", Switch(_model.Learning, "Learn from what I open", _model.SetLearning), Error(_model.ErrorOf("learning"))),
             Row("Calculator decimal separator", Choices("separator", new (string, string)[] { ("auto", "Automatic"), (".", "Dot"), (",", "Comma") }, _model.DecimalSeparator, _model.SetDecimalSeparator), Error(_model.ErrorOf("separator"))),
             Row("Developer mode", Switch(_model.DeveloperMode, "Developer mode", _model.SetDeveloperMode), Error(_model.ErrorOf("developer")))));
+        Body.Children.Add(Heading("Hyper Key"));
+        Body.Children.Add(ErgonomicsSections.HyperCard(_model.Ergonomics));
+        Body.Children.Add(Heading("Auto-Quit"));
+        Body.Children.Add(ErgonomicsSections.AutoQuitCard(_model.Ergonomics));
+        Body.Children.Add(Heading("Paste Keys"));
+        Body.Children.Add(ErgonomicsSections.PasteCard(_model.Ergonomics));
+        Body.Children.Add(Heading("Window Management"));
+        Body.Children.Add(ErgonomicsSections.WindowsCard(_model.Ergonomics));
+        Body.Children.Add(Heading("Notes & Tasks"));
+        Body.Children.Add(ErgonomicsSections.NotesCard(_model.Ergonomics));
         Body.Children.Add(Heading("Web Panel"));
         Body.Children.Add(Card(WebRows()));
         Body.Children.Add(Heading("Files"));

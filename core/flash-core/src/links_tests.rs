@@ -365,6 +365,9 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "tool.mic_mute",
     "tool.color_loupe",
     "capture.copy",
+    "notes.daily",
+    "windows.save_layout",
+    "apps.auto_quit",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

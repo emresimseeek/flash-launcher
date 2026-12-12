@@ -39,11 +39,13 @@ public enum NoteEditorMode
 /// <param name="Timers">The UI thread's one-shot timers (the autosave debounce).</param>
 /// <param name="Now">The local clock.</param>
 /// <param name="Export">Saves a Markdown file under a suggested name; true when it was written.</param>
+/// <param name="Settings">Reads and writes the <c>[notes]</c> settings through the core; null keeps the defaults.</param>
 public sealed record NotesWindowDeps(
     INotesCore Core,
     IUiTimers Timers,
     Func<DateTime> Now,
-    Func<string, string, Task<bool>> Export);
+    Func<string, string, Task<bool>> Export,
+    INotesSettings? Settings = null);
 
 /// <summary>
 /// State and commands of the floating Markdown Notes &amp; Tasks window, as on the Mac: a debounced autosave
@@ -144,7 +146,7 @@ public sealed partial class NotesWindowModel(NotesWindowDeps deps)
     public IReadOnlyList<FlashTaskItem> FilteredTasks => TasksIn(Filter);
 
     /// <summary>How many tasks <paramref name="filter"/> holds, for its tab.</summary>
-    public int TaskCount(TaskFilter filter) => TasksIn(filter).Count;
+    public int TaskCount(TaskFilter filter) => filter == TaskFilter.All ? Tasks.Count(t => !t.IsCompleted) : TasksIn(filter).Count;
 
     /// <summary>Everything the task rows draw from. A redraw with the same key keeps its rows, so typing in a field
     /// never rebuilds the list under it.</summary>
@@ -153,7 +155,7 @@ public sealed partial class NotesWindowModel(NotesWindowDeps deps)
             + $"\u0001{FocusedTaskId}\u0001{Today}";
 
     /// <summary>Everything the filter pills draw from: the filter and each filter's count.</summary>
-    public string FiltersKey => Filter + string.Concat(FilterOrder.Select(f => $"\t{TaskCount(f)}"));
+    public string FiltersKey => Filter + string.Concat(FilterOrder.Select(f => $"\t{TaskCount(f)}")) + (MoveCheckedTasksDown ? "\tdown" : "");
 
     /// <summary>The preview's blocks for the draft.</summary>
     public IReadOnlyList<MarkdownBlock> PreviewBlocks => NotesText.Blocks(DraftBody);
@@ -172,7 +174,7 @@ public sealed partial class NotesWindowModel(NotesWindowDeps deps)
             TaskFilter.Today => Tasks.Where(t => !t.IsCompleted && t.DueDate.Length > 0 && string.CompareOrdinal(t.DueDate, today) <= 0).ToList(),
             TaskFilter.Upcoming => Tasks.Where(t => !t.IsCompleted && t.DueDate.Length > 0 && string.CompareOrdinal(t.DueDate, today) > 0).ToList(),
             TaskFilter.Completed => Tasks.Where(t => t.IsCompleted).ToList(),
-            _ => Tasks.Where(t => !t.IsCompleted).ToList(),
+            _ => OrderedForAll(Tasks, MoveCheckedTasksDown),
         };
     }
 

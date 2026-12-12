@@ -403,12 +403,14 @@ extension AppDelegate {
         let showOnRaw = core.stringSetting("launcher.show_on") ?? "mouse"
         let popSeconds = core.intSetting("launcher.pop_to_root_seconds") ?? 0
         let inputSource = core.stringSetting("launcher.input_source_macos") ?? ""
+        let escape = core.stringSetting("launcher.escape_behavior") ?? "back"
         controller?.applyLauncherOptions(
             LauncherOptions(
                 showOn: ShowOnPolicy(rawValue: showOnRaw) ?? .mouse,
                 popToRootSeconds: max(popSeconds, 0),
                 inputSourceMacOS: inputSource,
-                vimNavigationKeys: nav == "vim"
+                vimNavigationKeys: nav == "vim",
+                escapeCloses: escape == "close"
             ))
     }
 

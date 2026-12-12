@@ -627,7 +627,11 @@ public sealed partial class LauncherWindow : Window, IPanelHost
             case MultilineKeyAction.Escape:
                 e.Handled = true;
                 _timing.Line($"key name={name}");
-                if (_multiline.Editor.Text.Length > 0)
+                if (EscapeBehavior == EscapeBehavior.Close)
+                {
+                    _controller?.Hide(HideReason.Escape);
+                }
+                else if (_multiline.Editor.Text.Length > 0)
                 {
                     _multiline.Editor.Text = "";
                     _ = _multiline.FocusEditor();
@@ -695,6 +699,13 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         switch (e.Key)
         {
             case VirtualKey.Escape:
+                // launcher.escape_behavior = "close": Esc hides from any scope or page; the actions panel and the
+                // full-panel surfaces handled above already took their own Esc.
+                if (EscapeBehavior == EscapeBehavior.Close)
+                {
+                    _controller?.Hide(HideReason.Escape);
+                    break;
+                }
                 if (_pluginPage is { IsOpen: true })
                 {
                     _ = _pageNavigator?.Escape();

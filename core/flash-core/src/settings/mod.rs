@@ -11,6 +11,7 @@
 //! compares and clones where `toml_edit::Value` carries formatting.
 
 mod edit;
+mod ergonomics_schema;
 mod parse;
 mod schema;
 mod service;
@@ -18,6 +19,9 @@ mod value;
 
 pub use crate::abi::SettingKind;
 
+pub use self::ergonomics_schema::{
+    AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
+};
 pub use self::parse::{
     CoreSettings, SettingsSnapshot, UiSettings, Warning, default_file, is_default_value, parse,
 };

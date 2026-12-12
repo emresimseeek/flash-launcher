@@ -437,6 +437,11 @@ struct StitchRecorderPill: View {
 
     private var keycapTokens: [String]? {
         guard let combo, !combo.isEmpty else { return nil }
+        if let parsed = try? Combo(parsing: combo),
+            let hyper = HyperKeyDisplay.keycapTokens(for: parsed, hyperMask: model.ergonomics.hyperCarbonMask)
+        {
+            return hyper
+        }
         let display = (try? Combo(parsing: combo))?.display ?? combo
         let parts = display.split(separator: "+").map { part -> String in
             switch part {
@@ -718,6 +723,41 @@ struct StitchMenuPicker<Value: Hashable>: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .modifier(OptionalAXIdentifier(identifier: identifier))
+        }
+    }
+}
+
+/// Stitch-styled toggle row for use inside `StitchSectionCard` (which already applies card inset),
+/// matching `StitchMenuPicker` and `StitchStepperRow` alignment without double horizontal padding.
+struct StitchToggleRow: View {
+    let title: String
+    let subtitle: String?
+    @Binding var isOn: Bool
+    var identifier: String? = nil
+
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
+
+    init(_ title: String, subtitle: String? = nil, isOn: Binding<Bool>, identifier: String? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+        self._isOn = isOn
+        self.identifier = identifier
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
+            VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
+                Text(title)
+                    .font(FlashTextStyle.settingsRow)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(FlashTextStyle.settingsCaption)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                }
+            }
+            Spacer(minLength: SettingsMetrics.rowSpacing)
+            StitchToggle(isOn: $isOn, isDark: isDark, identifier: identifier)
         }
     }
 }

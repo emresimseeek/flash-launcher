@@ -162,7 +162,8 @@ extension AppDelegate {
                     autosaveName: nil,
                     borderless: false,
                     unifiedToolbar: true,
-                    cornerRadius: SettingsSidebarMetrics.windowCornerRadius),
+                    cornerRadius: SettingsSidebarMetrics.windowCornerRadius,
+                    showsInDock: true),
                 withProbe: true)
             window.fallbackDelay = SettingsMetrics.activationDelay
             window.onClose = { [weak self] in
@@ -223,6 +224,7 @@ extension AppDelegate {
             wireClipboard(model)
             wireFiles(model.files)
             wireAppActions(model)
+            wireErgonomics(model)
             model.windows.installedApps = { [weak self] in
                 self?.discovery?.installedApps ?? []
             }
@@ -296,6 +298,46 @@ extension AppDelegate {
 
     public func installReadyUpdate() {
         updater?.installReadyUpdate()
+    }
+
+    func presentManualUpdateResult(_ state: UpdateState) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        switch state {
+        case .ready(let update):
+            alert.alertStyle = .informational
+            alert.messageText = "Flash \(update.shortLabel) is ready to install"
+            alert.informativeText =
+                "The verified update is downloaded and ready. Flash will restart to finish installing."
+            alert.addButton(withTitle: "Install & Restart")
+            if !update.releaseNotes.isEmpty {
+                alert.addButton(withTitle: "Release Notes")
+            }
+            alert.addButton(withTitle: "Later")
+            let response = alert.runModal()
+            if response == .alertFirstButtonReturn {
+                installReadyUpdate()
+            } else if !update.releaseNotes.isEmpty, response == .alertSecondButtonReturn {
+                openUpdateNotes()
+            }
+        case .upToDate:
+            alert.alertStyle = .informational
+            alert.messageText = "You're up to date"
+            alert.informativeText = "Flash \(AppReleaseChannel.appVersion()) is the latest version."
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        case .failed(let message):
+            alert.alertStyle = .warning
+            alert.messageText = "Update check failed"
+            alert.informativeText = message
+            alert.addButton(withTitle: "OK")
+            alert.addButton(withTitle: "Open Releases")
+            if alert.runModal() == .alertSecondButtonReturn {
+                _ = services.performer.open(model.releaseChannel.releasesPageURL)
+            }
+        case .idle, .checking, .downloading, .installing:
+            break
+        }
     }
 
     public func openUpdateNotes() {

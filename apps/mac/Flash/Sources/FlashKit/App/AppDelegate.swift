@@ -101,6 +101,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var pluginHostCallCoordinator: PluginHostCallCoordinator?
     var localeFeed: LocaleFeed?
     var cleanKeyboard: CleanKeyboardController?
+    /// M1 ergonomics: Hyper key, Auto-Quit, Quicklink favicons and per-app paste keys.
+    public internal(set) var hyperKey: HyperKeyController?
+    public internal(set) var idleApps: IdleAppMonitor?
+    var favicons: FaviconCache?
+    var pasteRules: [String: String] = [:]
     var personalSession: PersonalSession?
     /// Terminal opener (live or recording under `--system-runner record`).
     public internal(set) var terminalOpener: TerminalOpener?
@@ -129,8 +134,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdown()
     }
 
-    /// Opening Flash.app again (Finder, `open`) shows the panel and puts the menu item back.
+    /// Opening Flash.app again (Finder, `open`) shows the panel and puts the menu item back;
+    /// clicking the Dock icon while a hosted window (Settings, Calendar, Notes) is already open
+    /// brings that window forward instead of popping the launcher over it.
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if flag, hostedWindows.anyOpen {
+            return true
+        }
         reopen()
         return false
     }
@@ -411,6 +421,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // File search first: the welcome window, which the watchers open, asks about its access.
             startFiles(core: core, paths: paths)
             startWatcherHub(core: core, paths: paths)
+            startErgonomics(core: core, paths: paths)
         }
         refreshStatus()
         flushPendingLink()
@@ -535,6 +546,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             controller?.noteResultsStale()
         case .settingsChanged(let section):
             hub?.settingsChanged(section)
+            ergonomicsSettingsChanged(section)
             if section == "snippets" {
                 model.isExpandOn = hub?.isExpandOn ?? true
             }
@@ -734,6 +746,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if let activeObserver {
             NotificationCenter.default.removeObserver(activeObserver)
         }
+        shutdownErgonomics()
         // Before the core and the paster go: the key thread ends, the injector drains, and a pending
         // clipboard restore runs.
         hub?.stop()

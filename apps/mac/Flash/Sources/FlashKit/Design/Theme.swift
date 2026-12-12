@@ -238,8 +238,6 @@ public enum FlashColor {
         return FlashTokens.Color.Status.success.nsColor(dark: isDark)
     }
 
-    /// Opaque stroke colour used strictly for CoreAnimation shape masks.
-    public static let beamMaskStroke: CGColor = FlashTokens.Color.Chrome.highlight.cgColor(dark: true)
     /// Opaque white fill for tintable CoreAnimation emitter particles.
     public static let confettiParticleBase: NSColor = FlashTokens.Color.Chrome.highlight.nsColor(dark: true)
     /// Transparent CGColor for borderless hosted windows.
@@ -255,28 +253,6 @@ public enum FlashColor {
         FlashTokens.Color.Confetti.gold.cgColor(dark: true),
         FlashTokens.Color.Confetti.coral.cgColor(dark: true),
     ]
-
-    /// Refined glass rim highlight framing the floating Flash Dark panel.
-    @MainActor
-    public static func panelBeamColors(for view: NSView) -> [CGColor] {
-        let clear = NSColor.clear.cgColor
-        let accent = FlashTokens.Color.Chrome.beamAccent.cgColor(dark: true, alpha: 0.10)
-        let glint = FlashTokens.Color.Chrome.beamGlint.cgColor(dark: true, alpha: 0.18)
-        return [clear, clear, accent, glint, clear]
-    }
-
-    /// The launcher footer has no bar of its own: rows scroll under a floating capsule.
-    @MainActor
-    public static func launcherFooterBackground(for view: NSView) -> CGColor {
-        clearCGColor
-    }
-
-    /// The floating action capsule's own layer stays clear: its Liquid Glass and the glass fill
-    /// inside it are the surface.
-    @MainActor
-    public static func capsuleBackground(for view: NSView) -> CGColor {
-        clearCGColor
-    }
 
     /// Floating action capsule: a crisp 1 px specular hairline.
     @MainActor
@@ -344,27 +320,6 @@ public enum FlashColor {
 
     /// The badge's label: the row's own secondary ink, one step brighter than a plain kind label.
     public static let releaseBadgeText = textPrimary
-
-    /// Translucent rounded-lg (28x28) row icon container tile fill for monochrome command icons.
-    @MainActor
-    public static func iconTileBackground(selected: Bool, for view: NSView) -> CGColor {
-        let store = FlashThemeStore.shared
-        let isDark = store.isDarkTheme
-        if isDark {
-            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: selected ? 0.10 : 0.055)
-        }
-        return cgColor(selected ? fillControl : bgCard, for: view)
-    }
-
-    /// Subtle hairline border for monochrome command icon tiles.
-    @MainActor
-    public static func iconTileBorder(selected: Bool, for view: NSView) -> CGColor {
-        let store = FlashThemeStore.shared
-        if store.isDarkTheme {
-            return FlashTokens.Color.Chrome.highlight.cgColor(dark: true, alpha: selected ? 0.10 : 0.04)
-        }
-        return cgColor(strokeDivider, for: view)
-    }
 
     /// Whisper-quiet ghost text colour for non-elevated `⌘2–⌘9` shortcuts on resting rows.
     public static let restingKeycapText: NSColor = FlashTokens.Color.Chrome.highlight.nsColor(
@@ -551,14 +506,6 @@ public enum FlashStyle {
     public static var textSecondary: Color { FlashThemeStore.shared.styleColor(for: .textSecondary) }
     public static var textTertiary: Color { FlashThemeStore.shared.styleColor(for: .textTertiary) }
     public static let clear = Color.clear
-    /// Subtle warm champagne studio radial glow for Onboarding & Settings windows.
-    public static var sapphireAura: Color {
-        FlashTokens.Color.Chrome.sheen.swiftUIColor(dark: true, opacity: 0.09)
-    }
-    /// Subtle corner sheen inside Stitch glass permission cards.
-    public static var cardCornerAura: Color {
-        FlashTokens.Color.Chrome.cardGlow.swiftUIColor(dark: true, opacity: 0.08)
-    }
     /// Ambient drop shadow under floating frosted-glass capsules.
     public static var capsuleShadow: Color {
         FlashTokens.Color.Chrome.shadow.swiftUIColor(dark: true, opacity: 0.28)

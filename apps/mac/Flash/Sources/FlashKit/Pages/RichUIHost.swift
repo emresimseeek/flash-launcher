@@ -240,8 +240,8 @@ public final class PluginRichOverlayController {
 
         container.addSubview(divider)
         container.addSubview(pane)
-        if content.bottomScrim.superview === hostParent {
-            hostParent.addSubview(container, positioned: .below, relativeTo: content.bottomScrim)
+        if content.footer.superview === hostParent {
+            hostParent.addSubview(container, positioned: .below, relativeTo: content.footer)
         } else {
             hostParent.addSubview(container)
         }
@@ -531,8 +531,8 @@ public final class PluginRichOverlayController {
             heroItem.sparkline != nil ? DashboardMetrics.heroHeight : DashboardMetrics.heroCompactHeight
         if heroBanner == nil {
             let hostParent = content.scroll.superview ?? content
-            if content.bottomScrim.superview === hostParent {
-                hostParent.addSubview(banner, positioned: .below, relativeTo: content.bottomScrim)
+            if content.footer.superview === hostParent {
+                hostParent.addSubview(banner, positioned: .below, relativeTo: content.footer)
             } else {
                 hostParent.addSubview(banner)
             }

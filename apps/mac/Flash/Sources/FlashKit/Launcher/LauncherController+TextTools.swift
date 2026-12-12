@@ -245,6 +245,20 @@ extension LauncherController {
             strip = created
         }
         strip.configure(arguments: defs)
+        prefillQuicklinkArgument(strip: strip, defs: defs)
+    }
+
+    /// A Quicklink whose first argument is empty takes the front app's selected text, read through
+    /// Accessibility only (never a synthetic copy), and only while the same arguments are shown.
+    private func prefillQuicklinkArgument(strip: ArgumentStripView, defs: [ArgumentSpec]) {
+        guard let read = readSelectionForArgument, let pid = shownOverPid,
+            session.selectedRow?.kind == ResultRow.quicklinkKind,
+            let first = defs.first, first.options.isEmpty, first.defaultValue.isEmpty
+        else { return }
+        read(pid) { [weak strip] text in
+            guard let strip, let text, !strip.isHidden, strip.arguments == defs else { return }
+            strip.prefillFirstEmpty(text)
+        }
     }
 
     /// Runs the selected multi-command plugin row via `core.runPluginCommand` when its inline

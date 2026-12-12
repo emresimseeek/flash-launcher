@@ -193,13 +193,13 @@ public enum VisualPrimitiveMetrics {
     public static let secondsPerHour: Int64 = 3600
     public static let secondsPerMinute: Int64 = 60
 
-    // MARK: - Semantic Palettes (tokenized hexes)
-    public static let downloadCyan = NSColor(srgbRed: 0.133, green: 0.827, blue: 0.933, alpha: 1.0)  // #22D3EE
-    public static let uploadViolet = NSColor(srgbRed: 0.659, green: 0.333, blue: 0.969, alpha: 1.0)  // #A855F7
-    public static let rainSkyBlue = NSColor(srgbRed: 0.220, green: 0.741, blue: 0.973, alpha: 1.0)  // #38BDF8
-    public static let sunGold = NSColor(srgbRed: 0.980, green: 0.800, blue: 0.082, alpha: 1.0)  // #FACC15
-    public static let cloudSilver = NSColor(srgbRed: 0.886, green: 0.910, blue: 0.941, alpha: 1.0)  // #E2E8F0
-    public static let nightIndigo = NSColor(srgbRed: 0.647, green: 0.706, blue: 0.988, alpha: 1.0)  // #A5B4FC
+    // MARK: - Semantic Palettes (design tokens)
+    public static let downloadCyan = FlashTokens.Color.Visual.downloadCyan.nsColor(dark: true)
+    public static let uploadViolet = FlashTokens.Color.Visual.uploadViolet.nsColor(dark: true)
+    public static let rainSkyBlue = FlashTokens.Color.Visual.rainSkyBlue.nsColor(dark: true)
+    public static let sunGold = FlashTokens.Color.Visual.sunGold.nsColor(dark: true)
+    public static let cloudSilver = FlashTokens.Color.Visual.cloudSilver.nsColor(dark: true)
+    public static let nightIndigo = FlashTokens.Color.Visual.nightIndigo.nsColor(dark: true)
     public static let needleLight = NSColor(srgbRed: 0.973, green: 0.980, blue: 0.988, alpha: 0.96)
 
     public static let downloadRamp: [NSColor] = [

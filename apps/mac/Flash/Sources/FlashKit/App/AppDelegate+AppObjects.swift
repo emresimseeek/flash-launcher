@@ -123,6 +123,9 @@ extension AppDelegate {
                 self?.model.updateState = newState
                 controller?.content.setUpdateReady(newState.readyUpdate)
             }
+            service.onManualCheckFinished = { [weak self] finalState in
+                self?.presentManualUpdateResult(finalState)
+            }
             service.onRelaunch = { [weak self] url in
                 self?.relaunchApp(at: url)
             }

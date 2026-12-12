@@ -165,6 +165,33 @@ pub(super) const OPEN_FLOATING_NOTES: Command = grouped(
     CommandGroup::Notes,
 );
 
+pub(super) const CREATE_DAILY_NOTE: Command = grouped(
+    "notes.daily",
+    "Create Daily Note",
+    &["Daily Note", "Today Note", "Journal"],
+    CommandAction::Flash("notes_daily"),
+    "Open Daily Note",
+    CommandGroup::Notes,
+);
+
+pub(super) const SAVE_WINDOW_LAYOUT: Command = grouped(
+    "windows.save_layout",
+    "Save Current Window Layout",
+    &["Capture Layout", "Snapshot Windows", "Save Layout"],
+    CommandAction::Flash("windows_save_layout"),
+    "Save Current Layout",
+    CommandGroup::SmallWins,
+);
+
+pub(super) const MANAGE_AUTO_QUITS: Command = grouped(
+    "apps.auto_quit",
+    "Manage Auto Quits",
+    &["Auto Quit", "Idle Apps", "Quit Inactive"],
+    CommandAction::Flash("auto_quit_settings"),
+    "Open Auto-Quit Settings",
+    CommandGroup::SmallWins,
+);
+
 pub(super) const CAPTURE_AREA: Command = grouped(
     "capture.area",
     "Capture Area",

@@ -63,6 +63,13 @@ public sealed record Combo(HotKeyModifiers Modifiers, string Code)
         }
     }
 
+    /// <summary>The combo as its keycap reads while the Hyper key is on: a combo whose modifiers are exactly
+    /// <paramref name="hyperMask"/> reads "✦+K"; any other combo, or no mask, reads as <see cref="Display"/>.</summary>
+    public string DisplayWithHyper(HotKeyModifiers? hyperMask) =>
+        hyperMask is { } mask && mask != HotKeyModifiers.None && (Modifiers & ~HotKeyModifiers.NoRepeat) == mask
+            ? "✦+" + KeyName(Code)
+            : Display;
+
     /// <summary>The core's canonical text, such as "ctrl+alt+shift+F10".</summary>
     public string Canonical
     {

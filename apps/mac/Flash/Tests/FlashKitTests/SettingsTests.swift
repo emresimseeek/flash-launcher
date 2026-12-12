@@ -521,6 +521,37 @@ final class RecorderFixture {
         hosted.close()
     }
 
+    @Test func showsInDockPromotesImmediatelyAndRevertsWhenLastDockWindowCloses() {
+        let activator = FakeActivator()
+        let scheduler = ManualScheduler()
+        let registry = HostedWindows()
+        let first = HostedWindowController(
+            spec: HostedWindowSpec(
+                title: "Settings", identifier: "flash.test.dock1", size: NSSize(width: 300, height: 200),
+                autosaveName: nil, showsInDock: true),
+            activator: activator, scheduler: scheduler, probe: nil, registry: registry)
+        first.orderFront = { _ in }
+        first.isKey = { _ in true }
+        let second = HostedWindowController(
+            spec: HostedWindowSpec(
+                title: "Calendar", identifier: "flash.test.dock2", size: NSSize(width: 300, height: 200),
+                autosaveName: nil, showsInDock: true),
+            activator: activator, scheduler: scheduler, probe: nil, registry: registry)
+        second.orderFront = { _ in }
+        second.isKey = { _ in true }
+
+        first.show(Text("a"), model: nil)
+        #expect(activator.calls.contains("regular"))
+        #expect(!activator.calls.contains("accessory"))
+
+        second.show(Text("b"), model: nil)
+        first.close()
+        #expect(!activator.calls.contains("accessory"), "stays in Dock while Calendar is still open")
+
+        second.close()
+        #expect(activator.calls.last == "accessory", "returns to accessory once last Dock window closes")
+    }
+
     @Test func activationFallsBackToRegularPolicyWhenNotKey() {
         let first = FakeActivator()
         let scheduler = ManualScheduler()

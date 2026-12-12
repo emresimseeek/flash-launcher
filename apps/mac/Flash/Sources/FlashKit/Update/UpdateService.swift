@@ -95,6 +95,7 @@ public final class UpdateService {
     }
 
     public var onStateChange: (@MainActor (UpdateState) -> Void)?
+    public var onManualCheckFinished: (@MainActor (UpdateState) -> Void)?
     public var onRelaunch: (@MainActor (URL) -> Void)?
 
     private let store: KeyValueStore
@@ -161,7 +162,12 @@ public final class UpdateService {
     public func checkNow(userInitiated: Bool) {
         if case .downloading = state { return }
         if case .installing = state { return }
-        if !userInitiated, case .ready = state { return }
+        if case .ready = state {
+            if userInitiated {
+                onManualCheckFinished?(state)
+            }
+            return
+        }
         activeTask?.cancel()
         activeTask = Task { @MainActor [weak self] in
             await self?.performCheck(userInitiated: userInitiated)
@@ -170,6 +176,17 @@ public final class UpdateService {
 
     /// Runs one check+verify cycle directly (exposed for deterministic async unit tests).
     public func performCheck(userInitiated: Bool) async {
+        var cancelled = false
+        defer {
+            if userInitiated, !cancelled {
+                switch state {
+                case .ready, .upToDate, .failed:
+                    onManualCheckFinished?(state)
+                case .idle, .checking, .downloading, .installing:
+                    break
+                }
+            }
+        }
         if userInitiated {
             state = .checking
         }
@@ -191,6 +208,7 @@ public final class UpdateService {
             }
             try await handleRelease(release, userInitiated: userInitiated)
         } catch is CancellationError {
+            cancelled = true
             return
         } catch {
             if userInitiated {

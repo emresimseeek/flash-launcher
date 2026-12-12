@@ -18,6 +18,21 @@ struct WindowManagementPage: View {
                     value: Binding(get: { windows.gap }, set: { windows.setGap($0) }),
                     in: 0...64
                 )
+                StitchStepperRow(
+                    "Screen Edge Gap",
+                    subtitle: "Margin at the screen edges; 0 uses Gap",
+                    valueLabel: "\(windows.screenGap) pt",
+                    value: Binding(get: { windows.screenGap }, set: { windows.setScreenGap($0) }),
+                    in: 0...64,
+                    identifier: "flash.settings.windows.screenGap"
+                )
+                StitchToggleRow(
+                    "Respect Stage Manager",
+                    subtitle: "Keep windows clear of the visible strip",
+                    isOn: Binding(
+                        get: { windows.respectStageManager }, set: { windows.setRespectStageManager($0) }),
+                    identifier: "flash.settings.windows.stageManager"
+                )
                 StitchMenuPicker(
                     "Repeat Action",
                     options: [

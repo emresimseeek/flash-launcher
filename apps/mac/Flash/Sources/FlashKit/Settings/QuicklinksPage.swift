@@ -26,6 +26,24 @@ struct QuicklinksPage: View {
                 .accessibilityIdentifier("flash.settings.quicklinks.add")
                 ControlNote(error: model.errors[.quicklink], warning: nil)
             }
+            StitchSectionCard("Icons & Arguments") {
+                StitchMenuPicker(
+                    "Website Icons", subtitle: "Off never contacts any server",
+                    options: FaviconProvider.allCases.map { (value: $0, label: $0.title) },
+                    selection: Binding(
+                        get: { model.ergonomics.faviconProvider }, set: { model.ergonomics.setFaviconProvider($0) }),
+                    identifier: "flash.settings.quicklinks.favicons"
+                )
+                StitchToggleRow(
+                    "Pass Selected Text",
+                    subtitle: "Fill an empty first argument with the selected text",
+                    isOn: Binding(
+                        get: { model.ergonomics.passSelectedText },
+                        set: { model.ergonomics.setPassSelectedText($0) }),
+                    identifier: "flash.settings.quicklinks.passSelected"
+                )
+                ControlNote(error: model.ergonomics.errorText, warning: nil)
+            }
             StitchSectionCard("Presets") {
                 ForEach(QuicklinkPreset.all) { preset in
                     let added = model.hasQuicklinkPreset(preset)

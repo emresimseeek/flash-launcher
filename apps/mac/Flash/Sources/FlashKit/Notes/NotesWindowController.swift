@@ -48,7 +48,8 @@ public final class NotesWindowController {
                 title: "Flash Notes & Tasks",
                 identifier: "flash.notes",
                 size: NSSize(width: NotesMetrics.windowWidth, height: NotesMetrics.windowHeight),
-                autosaveName: "FlashNotesWindow"
+                autosaveName: "FlashNotesWindow",
+                showsInDock: true
             ),
             activator: activator,
             scheduler: scheduler,
@@ -77,12 +78,36 @@ public final class NotesWindowController {
             active.onAlwaysOnTopChanged = { [weak self] floating in
                 self?.applyAlwaysOnTop(floating)
             }
+            active.onHideWhenSharingChanged = { [weak self] hide in
+                self?.applySharing(hide: hide)
+            }
             model = active
         }
+        active.reloadSettings()
         active.reloadFromCore()
         active.applyOpenTarget(target)
         hosted.show(NotesWindowView(model: active), model: active)
         applyAlwaysOnTop(active.isAlwaysOnTop)
+        applySharing(hide: active.hideWhenSharing)
+    }
+
+    /// Opens the window on today's note, creating it first when needed.
+    public func showDailyNote() {
+        show()
+        model?.openOrCreateDailyNote()
+    }
+
+    /// `[notes]` changed: the open window follows at once.
+    public func settingsChanged() {
+        guard let model else { return }
+        model.reloadSettings()
+        applySharing(hide: model.hideWhenSharing)
+    }
+
+    /// `.none` keeps the window out of screen sharing and recording where the capturing app honours
+    /// it; `.readOnly` is the default.
+    func applySharing(hide: Bool) {
+        hosted.window?.sharingType = hide ? .none : .readOnly
     }
 
     /// Toggles the window between `.floating` (Always on Top) and `.normal` level.

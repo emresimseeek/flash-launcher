@@ -288,7 +288,7 @@ public struct StoreDetailDrawerView: View {
                     size: StitchStoreMetrics.spotlightIconSize,
                     radius: StitchStoreMetrics.spotlightIconRadius)
 
-                VStack(alignment: .leading, spacing: MenuBarPopoverMetrics.textStackGap) {
+                VStack(alignment: .leading, spacing: StitchStoreMetrics.listTextGap) {
                     HStack(spacing: PanelMetrics.spaceS) {
                         Text(item.title)
                             .font(FlashTextStyle.onboardingCardTitle)
@@ -299,7 +299,7 @@ public struct StoreDetailDrawerView: View {
                             .font(FlashTextStyle.onboardingBadgeMono)
                             .foregroundStyle(FlashStyle.textSecondary)
                             .padding(.horizontal, StitchStoreMetrics.badgePadH)
-                            .padding(.vertical, MenuBarPopoverMetrics.textStackGap)
+                            .padding(.vertical, StitchStoreMetrics.listTextGap)
                             .background(tagShape.fill(FlashStyle.stitchKeycapFill(dark: isDark)))
                     }
                     if let byline = lines.first(where: { $0.kind == .byline })?.text {

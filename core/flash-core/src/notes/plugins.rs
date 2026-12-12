@@ -1,22 +1,26 @@
 //! Search plugins for `Scope::FlashNotes` (`PluginId::FLASH_NOTES = 61`) and
 //! `Scope::FlashTasks` (`PluginId::FLASH_TASKS = 62`).
 //!
-//! Neither plugin participates in `Scope::Root`, so root search pays zero extra work or allocations.
+//! `FlashNotesPlugin` also surfaces pinned notes in `Scope::Root` when `notes.show_pinned_in_root`
+//! is enabled, lazily reading the mirror only on non-empty root queries so cold-start and empty
+//! root queries pay zero DB I/O.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use flash_search::{FoldedQuery, Hit, NO_KEY, Query, Sink, Tier, fold};
 
 use crate::abi::{Pick, PluginId, RecordKind, Scope};
 use crate::action::Action;
 use crate::error::Error;
-use crate::plugin::{Plugin, PluginView, Row, RowInput, RowScratch};
+use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::plugins::PREVIEW_CHARS;
 use crate::row_actions::{
     ActionSpec, ActionsOut, ENTER, PRIMARY_ENTER, ROW_ACTION_FLAG_DESTRUCTIVE, RowAction, RowPlace,
     Shortcut, shortcuts_of,
 };
+use crate::settings::{NOTES_SCHEMA, Schema, Value};
 
 use super::parser::{civil_date_from_unix_ms, format_civil_date, parse_quick_task};
 use super::{FlashNote, FlashTask, NoteSaveInput, NotesService, TaskPriority};
@@ -127,9 +131,10 @@ fn first_preview_line(text: &str) -> String {
     out
 }
 
-/// Built-in search plugin for `Scope::FlashNotes`.
+/// Built-in search plugin for `Scope::FlashNotes` (and pinned notes in `Scope::Root`).
 pub struct FlashNotesPlugin {
     enabled: bool,
+    show_pinned_in_root: AtomicBool,
     service: Option<Arc<NotesService>>,
 }
 
@@ -139,6 +144,7 @@ impl FlashNotesPlugin {
     pub fn new(service: Option<Arc<NotesService>>) -> Self {
         Self {
             enabled: service.is_some(),
+            show_pinned_in_root: AtomicBool::new(true),
             service,
         }
     }
@@ -147,7 +153,9 @@ impl FlashNotesPlugin {
 struct FlashNotesView {
     service: Option<Arc<NotesService>>,
     notes: Vec<FlashNote>,
+    pinned_root_notes: OnceLock<Vec<FlashNote>>,
     by_id: HashMap<String, u32>,
+    root_only: bool,
 }
 
 impl FlashNotesView {
@@ -155,7 +163,19 @@ impl FlashNotesView {
         Self {
             service: None,
             notes: Vec::new(),
+            pinned_root_notes: OnceLock::new(),
             by_id: HashMap::new(),
+            root_only: false,
+        }
+    }
+
+    fn lazy_root_pinned(service: Arc<NotesService>) -> Self {
+        Self {
+            service: Some(service),
+            notes: Vec::new(),
+            pinned_root_notes: OnceLock::new(),
+            by_id: HashMap::new(),
+            root_only: true,
         }
     }
 
@@ -170,7 +190,9 @@ impl FlashNotesView {
         Self {
             service: Some(service),
             notes,
+            pinned_root_notes: OnceLock::new(),
             by_id,
+            root_only: false,
         }
     }
 }
@@ -189,11 +211,38 @@ impl Plugin for FlashNotesPlugin {
     }
 
     fn answers_in(&self, scope: Scope) -> bool {
-        self.enabled && scope == Scope::FlashNotes
+        self.enabled && matches!(scope, Scope::FlashNotes | Scope::Root)
     }
 
-    fn runs_for(&self, scope: Scope, _folded: &FoldedQuery) -> bool {
-        self.enabled && scope == Scope::FlashNotes
+    fn runs_for(&self, scope: Scope, folded: &FoldedQuery) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        match scope {
+            Scope::FlashNotes => true,
+            Scope::Root => self.show_pinned_in_root.load(Ordering::Relaxed) && !folded.is_empty(),
+            _ => false,
+        }
+    }
+
+    fn settings(&self) -> Option<&'static Schema> {
+        Some(&NOTES_SCHEMA)
+    }
+
+    fn on_event(&self, event: &PluginEvent<'_>) -> Result<Reply, Error> {
+        if let PluginEvent::SettingsChanged { section, values } = event
+            && *section == NOTES_SCHEMA.section
+        {
+            let next = values
+                .get("show_pinned_in_root")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let prev = self.show_pinned_in_root.swap(next, Ordering::Relaxed);
+            if prev != next {
+                return Ok(Reply::Changed);
+            }
+        }
+        Ok(Reply::None)
     }
 
     fn learns(&self) -> bool {
@@ -212,12 +261,17 @@ impl Plugin for FlashNotesPlugin {
         _tag: &str,
         _query_no: u64,
     ) -> Arc<dyn PluginView> {
-        if !self.enabled || scope != Scope::FlashNotes {
+        if !self.enabled {
             return Arc::new(FlashNotesView::empty());
         }
-        match &self.service {
-            Some(svc) => Arc::new(FlashNotesView::from_service(Arc::clone(svc))),
-            None => Arc::new(FlashNotesView::empty()),
+        match (scope, &self.service) {
+            (Scope::FlashNotes, Some(svc)) => {
+                Arc::new(FlashNotesView::from_service(Arc::clone(svc)))
+            }
+            (Scope::Root, Some(svc)) if self.show_pinned_in_root.load(Ordering::Relaxed) => {
+                Arc::new(FlashNotesView::lazy_root_pinned(Arc::clone(svc)))
+            }
+            _ => Arc::new(FlashNotesView::empty()),
         }
     }
 
@@ -299,6 +353,43 @@ impl Plugin for FlashNotesPlugin {
 impl PluginView for FlashNotesView {
     fn search<'v>(&'v self, q: &mut Query<'_>, out: &mut Sink<'v>) {
         let raw = q.raw.trim();
+        if self.root_only {
+            if raw.is_empty() {
+                return;
+            }
+            let needle = fold(raw);
+            if needle.is_empty() {
+                return;
+            }
+            let pinned = self.pinned_root_notes.get_or_init(|| {
+                self.service
+                    .as_ref()
+                    .and_then(|svc| svc.list_notes().ok())
+                    .map_or_default(|all| all.into_iter().filter(|n| n.pinned).collect())
+            });
+            let mut pushed = 0usize;
+            for (idx, note) in pinned.iter().enumerate() {
+                if pushed >= MAX_SEARCH_ROWS || out.cancelled() {
+                    break;
+                }
+                let title_folded = fold(&note.title);
+                let tier = if title_folded.starts_with(&needle) {
+                    Tier::Exact
+                } else if title_folded.contains(&needle) {
+                    Tier::Prefix
+                } else if fold(&note.body).contains(&needle) {
+                    Tier::Substring
+                } else {
+                    continue;
+                };
+                if let Ok(slot) = u32::try_from(idx) {
+                    let score = u16::MAX.saturating_sub(u16::try_from(idx).unwrap_or(u16::MAX));
+                    out.push(make_hit(PluginId::FLASH_NOTES, slot, tier, score));
+                    pushed += 1;
+                }
+            }
+            return;
+        }
         if raw.is_empty() {
             out.push(make_hit(
                 PluginId::FLASH_NOTES,
@@ -393,7 +484,11 @@ impl PluginView for FlashNotesView {
             });
         }
 
-        let note = self.notes.get(hit.slot as usize)?;
+        let note = if self.root_only {
+            self.pinned_root_notes.get()?.get(hit.slot as usize)?
+        } else {
+            self.notes.get(hit.slot as usize)?
+        };
         let title = if note.title.is_empty() {
             UNTITLED_NOTE
         } else {

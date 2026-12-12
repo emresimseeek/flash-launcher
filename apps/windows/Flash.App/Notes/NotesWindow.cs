@@ -64,6 +64,7 @@ internal sealed partial class NotesWindow : Window
         _previewButton = NotesLook.Pill("flash.notes.toggle-preview", "Toggle Preview (Ctrl+P)", () => FocusField(NotesKeys.Run(NotesCommand.TogglePreview, _model)));
         _exportButton = NotesLook.Pill("flash.notes.export-md", "Export Markdown (Ctrl+Shift+E)", () => _ = _model.ExportSelectedNoteAsync());
         _pinWindowButton = NotesLook.Pill("flash.notes.always-on-top", "Always on Top (Ctrl+Shift+T)", _model.ToggleAlwaysOnTop);
+        _shareButton = NotesLook.Pill("flash.notes.hide-when-sharing", "Hide While Screen Sharing", () => _model.SetHideWhenSharing(!_model.HideWhenSharing));
         BuildNotesParts();
         BuildTasksParts();
         WatchComposition(_search, _title, _editor, _quickAdd);
@@ -126,7 +127,7 @@ internal sealed partial class NotesWindow : Window
     {
         _root.Background = NotesLook.Brush("FlashBgWindowBrush");
         AutomationProperties.SetAutomationId(_root, "flash.notes");
-        foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+        foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
         {
             _root.RowDefinitions.Add(new RowDefinition { Height = height });
         }
@@ -169,7 +170,7 @@ internal sealed partial class NotesWindow : Window
         _noteActions.Children.Add(_newButton);
         _noteActions.Children.Add(_previewButton);
         _noteActions.Children.Add(_exportButton);
-        UIElement[] parts = [_sidebarButton, tabWell, _drag, _noteActions, _pinWindowButton];
+        UIElement[] parts = [_sidebarButton, tabWell, _drag, _noteActions, _shareButton, _pinWindowButton];
         for (var i = 0; i < parts.Length; i++)
         {
             Grid.SetColumn((FrameworkElement)parts[i], i);
@@ -233,6 +234,7 @@ internal sealed partial class NotesWindow : Window
         var tip = onTop ? "Always on Top: On (Ctrl+Shift+T)" : "Always on Top: Off (Ctrl+Shift+T)";
         ToolTipService.SetToolTip(_pinWindowButton, tip);
         AutomationProperties.SetName(_pinWindowButton, onTop ? "Unpin Window From Top" : "Pin Window Always on Top");
+        RenderShareButton();
         var status = _model.StatusMessage;
         _banner.Visibility = _bannerLine.Visibility = string.IsNullOrEmpty(status) ? Visibility.Collapsed : Visibility.Visible;
         _bannerText.Text = status ?? "";

@@ -88,3 +88,19 @@ public enum ItemKey {
         key.suffix(afterPrefix: "quicklinks:").flatMap { Int64($0) }
     }
 }
+
+struct SkinToneOption: Identifiable, Sendable {
+    let value: String
+    let title: String
+    let sampleGlyph: String
+    var id: String { value }
+
+    static let all: [SkinToneOption] = [
+        SkinToneOption(value: "default", title: "Default", sampleGlyph: "\u{1F44B}"),
+        SkinToneOption(value: "light", title: "Light", sampleGlyph: "\u{1F44B}\u{1F3FB}"),
+        SkinToneOption(value: "medium_light", title: "Medium Light", sampleGlyph: "\u{1F44B}\u{1F3FC}"),
+        SkinToneOption(value: "medium", title: "Medium", sampleGlyph: "\u{1F44B}\u{1F3FD}"),
+        SkinToneOption(value: "medium_dark", title: "Medium Dark", sampleGlyph: "\u{1F44B}\u{1F3FE}"),
+        SkinToneOption(value: "dark", title: "Dark", sampleGlyph: "\u{1F44B}\u{1F3FF}"),
+    ]
+}

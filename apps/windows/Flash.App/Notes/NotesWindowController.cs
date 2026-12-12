@@ -35,6 +35,17 @@ internal sealed partial class NotesWindowController(Flash.Core.Core core, IUiTim
         AppLog.Info($"notes window open tab={model.ActiveTab}");
     }
 
+    /// <summary>Opens the window on today's note, creating it when missing (<c>notes.daily</c>).</summary>
+    public void ShowDailyNote()
+    {
+        Show("");
+        _model?.OpenOrCreateDailyNote();
+        _window?.FocusInitial();
+    }
+
+    /// <summary>Re-reads <c>[notes]</c> after the section changed (a Settings toggle or a hand edit).</summary>
+    public void SettingsChanged() => _model?.ReloadSettings();
+
     /// <summary>Re-reads notes and tasks after the core reported a change.</summary>
     public void HandleNotesChanged() => _model?.Reload();
 
@@ -68,7 +79,10 @@ internal sealed partial class NotesWindowController(Flash.Core.Core core, IUiTim
             new CoreNotes(core),
             timers,
             () => DateTime.Now,
-            (name, markdown) => _window is { } window ? window.SaveMarkdownAsync(name, markdown) : Task.FromResult(false)));
+            (name, markdown) => _window is { } window ? window.SaveMarkdownAsync(name, markdown) : Task.FromResult(false),
+            new CoreNotesSettings(core)));
+        model.ReloadSettings();
+        model.HideWhenSharingChanged += hide => _window?.ApplySharing(hide);
         model.SetAlwaysOnTop(_isAlwaysOnTop);
         model.AlwaysOnTopChanged += isOn => _isAlwaysOnTop = isOn;
         return model;
@@ -77,6 +91,7 @@ internal sealed partial class NotesWindowController(Flash.Core.Core core, IUiTim
     private NotesWindow CreateWindow(NotesWindowModel model)
     {
         var window = new NotesWindow(model, appearance(), frames);
+        _ = window.ApplySharing(model.HideWhenSharing);
         window.Dismissed += () =>
         {
             _window = null;

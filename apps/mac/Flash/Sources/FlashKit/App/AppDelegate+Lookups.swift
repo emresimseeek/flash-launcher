@@ -157,6 +157,12 @@ extension AppDelegate {
             fileShelf?.toggle()
         case "pin_overlay":
             pinClipboardImage()
+        case "notes_daily":
+            openDailyNote()
+        case "windows_save_layout":
+            saveCurrentWindowLayout()
+        case "auto_quit_settings":
+            openAutoQuitSettings()
         default:
             services.log.write(.info, "an unknown Flash command was asked for")
         }

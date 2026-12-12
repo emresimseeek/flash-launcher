@@ -39,7 +39,7 @@ public partial class App
                         .ToList();
                 },
                 PlaceWindow = (id, cmd) => Win32WindowManager.FocusWindow(id) is null
-                    && Win32WindowManager.PlaceWindow(PInvoke.GetForegroundWindow(), cmd) is null,
+                    && Win32WindowManager.PlaceWindow(PInvoke.GetForegroundWindow(), cmd, ScreenGap) is null,
                 FocusWindow = id => Win32WindowManager.FocusWindow(id) is null,
                 SendMediaCommand = name => PluginMediaKey(uiQueue, name),
                 GetNowPlaying = PluginNowPlaying,
@@ -498,6 +498,10 @@ public partial class App
                 _files?.OnSettingsChanged("files");
                 _settings?.OnSettingsChanged("files");
                 break;
+            case SettingsChangedEvent ergonomic when IsErgonomicSection(ergonomic.Section):
+                OnErgonomicsSettingsChanged(ergonomic.Section);
+                _settings?.OnSettingsChanged(ergonomic.Section);
+                break;
             case SettingsChangedEvent other:
                 _settings?.OnSettingsChanged(other.Section);
                 break;
@@ -658,6 +662,7 @@ public partial class App
             OnOverlaySessionLocked();
             LockKeys(true);
             _files?.OnSessionChanged(SessionChange.Lock);
+            ErgonomicsSuspended();
         }
         else if (code == PInvoke.WTS_CONSOLE_CONNECT || code == PInvoke.WTS_REMOTE_CONNECT)
         {
@@ -678,6 +683,7 @@ public partial class App
         {
             _controller?.Hide(HideReason.Suspend);
             OnOverlaySessionLocked();
+            ErgonomicsSuspended();
             SuspendKeys(true);
         }
         else if (code == PInvoke.PBT_APMRESUMEAUTOMATIC)
@@ -685,6 +691,7 @@ public partial class App
             _commandHotkeys?.ReRegisterAll();
             _scheduler?.OnWake();
             _files?.OnResume();
+            ErgonomicsResumed();
             SuspendKeys(false);
             EvaluateSnippets();
         }

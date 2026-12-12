@@ -182,23 +182,23 @@ extension PanelContentView {
 
         header.isHidden = true
         scroll.isHidden = true
-        setMounted(monitorBento, visible: false, below: bottomScrim)
-        setMounted(calcHero, visible: false, below: bottomScrim)
-        setMounted(storeMarketplace, visible: false, below: bottomScrim)
-        setMounted(storeMarketplace.categoryMenu, visible: false, below: body.beamView)
-        setMounted(emojiGrid, visible: false, below: bottomScrim)
-        setMounted(mediaController, visible: false, below: bottomScrim)
-        setMounted(storeSourcePane, visible: false, below: bottomScrim)
-        setMounted(clipboardDivider, visible: false, below: bottomScrim)
-        setMounted(clipboardPreview, visible: false, below: bottomScrim)
+        setMounted(monitorBento, visible: false, below: footer)
+        setMounted(calcHero, visible: false, below: footer)
+        setMounted(storeMarketplace, visible: false, below: footer)
+        setMounted(storeMarketplace.categoryMenu, visible: false, below: body.nightlyEdgeView)
+        setMounted(emojiGrid, visible: false, below: footer)
+        setMounted(mediaController, visible: false, below: footer)
+        setMounted(storeSourcePane, visible: false, below: footer)
+        setMounted(clipboardDivider, visible: false, below: footer)
+        setMounted(clipboardPreview, visible: false, below: footer)
         unlockError.isHidden = true
         if let statusMessage {
-            setMounted(webPanelContainer, visible: false, below: bottomScrim)
+            setMounted(webPanelContainer, visible: false, below: footer)
             message.stringValue = statusMessage
             message.isHidden = false
         } else {
             message.isHidden = true
-            setMounted(webPanelContainer, visible: true, below: bottomScrim)
+            setMounted(webPanelContainer, visible: true, below: footer)
             webPanelContainer.updateProgress(isLoading: isLoading, fraction: progress)
         }
         needsLayout = true
@@ -234,7 +234,7 @@ extension PanelContentView {
         webHostLabel.isHidden = true
         webAddressField.isHidden = true
         setFooterLeading(nil, swatchHex: nil)
-        setMounted(webPanelContainer, visible: false, below: bottomScrim)
+        setMounted(webPanelContainer, visible: false, below: footer)
         field.isHidden = false
         needsLayout = true
     }

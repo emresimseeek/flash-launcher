@@ -63,6 +63,17 @@ struct StitchGeneralTab: View {
                         .fixedSize()
                         .accessibilityIdentifier("flash.settings.input-source")
                     }
+                    StitchDivider(isDark: isDark)
+                    StitchMenuPicker(
+                        "Escape Key", subtitle: "What Esc does inside a command or list",
+                        options: [
+                            (value: false, label: "Navigate back or close"), (value: true, label: "Close window"),
+                        ],
+                        selection: Binding(
+                            get: { model.ergonomics.escapeCloses }, set: { model.ergonomics.setEscapeCloses($0) }),
+                        identifier: "flash.settings.escape-behavior"
+                    )
+                    .stitchRowInset()
                 }
 
                 StitchGlassCard(isDark: isDark) {
@@ -469,6 +480,7 @@ struct StitchShortcutsTab: View {
 
     var body: some View {
         VStack(spacing: SettingsMetrics.cardGap) {
+            HyperKeySettingsSection(ergonomics: model.ergonomics, isDark: isDark)
             HStack(spacing: SettingsMetrics.sidebarRowPadH) {
                 StitchSearchField(
                     placeholder: "Search commands, aliases, or hotkeys\u{2026}", text: $query, isDark: isDark)

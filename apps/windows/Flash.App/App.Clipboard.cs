@@ -84,6 +84,10 @@ public partial class App
     // A clip row's icon: its stored thumbnail, or the app it came from.
     private string? RowIconFile(string key)
     {
+        if (key.StartsWith(Flash.Kit.Icons.FaviconCache.KeyPrefix, StringComparison.Ordinal))
+        {
+            return _favicons?.FileFor(key[Flash.Kit.Icons.FaviconCache.KeyPrefix.Length..]);
+        }
         if (ClipboardScope.IsThumbnailKey(key))
         {
             var path = Path.Combine(_paths.Data, key.Replace('/', Path.DirectorySeparatorChar));

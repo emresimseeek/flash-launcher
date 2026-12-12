@@ -108,6 +108,24 @@ fn an_empty_pin_reads_changed_without_a_spawn() {
             .any(|c| matches!(c, Call::Installed(l) if !l.is_empty())),
         "a plugin never approved is never handed to the host"
     );
+    let (root_gen, root_block, root_titles) = f.search("uuid", Scope::Root, "");
+    assert_eq!(root_titles, ["Uuid"]);
+    assert_eq!(
+        f.core
+            .activate(root_gen, root_block, 0, Pick::Primary)
+            .unwrap(),
+        Action::OpenPluginSettings("me/uuid".to_owned()),
+        "activating a changed plugin from Root Search opens its review settings"
+    );
+    let (scope_gen, scope_block, scope_titles) = f.search("", Scope::Plugin, "me/uuid");
+    assert_eq!(scope_titles, ["Review Changes for Uuid\u{2026}"]);
+    assert_eq!(
+        f.core
+            .activate(scope_gen, scope_block, 0, Pick::Primary)
+            .unwrap(),
+        Action::OpenPluginSettings("me/uuid".to_owned()),
+        "activating the interactive row in a changed plugin scope opens its review settings"
+    );
 }
 
 #[test]

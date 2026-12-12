@@ -230,6 +230,7 @@ internal sealed partial class NotesWindow
             NotesLook.Paint(pill, isSelected, "FlashBgWindowBrush");
             _filters.Children.Add(pill);
         }
+        _filters.Children.Add(MoveCheckedDownPill());
     }
 
     private static string FilterTitle(TaskFilter filter) => filter switch

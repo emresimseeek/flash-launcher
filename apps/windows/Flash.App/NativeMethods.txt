@@ -354,3 +354,8 @@ ShowWindowAsync
 GetLayeredWindowAttributes
 DwmFlush
 FindWindowExW
+IUIAutomationTextPattern
+IUIAutomationTextRangeArray
+IUIAutomationTextRange
+UIA_PATTERN_ID
+SysFreeString

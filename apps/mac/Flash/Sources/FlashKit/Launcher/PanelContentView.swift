@@ -44,7 +44,7 @@ public final class PanelContentView: NSView {
             storeMarketplace.isHidden = !showsStoreMarketplace || content != .list
             setMounted(
                 storeMarketplace.categoryMenu, visible: showsStoreMarketplace && content == .list,
-                below: body.beamView)
+                below: body.nightlyEdgeView)
             scroll.isHidden = shouldHideScroll(for: content)
             needsLayout = true
         }
@@ -146,7 +146,6 @@ public final class PanelContentView: NSView {
     let message = NSTextField(labelWithString: "")
     let unlockError = NSTextField(labelWithString: "")
     let footer = FlippedView()
-    let bottomScrim = BottomFadeScrimView()
     let actionCapsule = ActionCapsuleView()
     let footerNightlyPill = PanelFooterPillView(
         style: .nightly, title: "Nightly", identifier: "flash.footer.nightly")
@@ -204,13 +203,12 @@ public final class PanelContentView: NSView {
             line.wantsLayer = true
         }
         for view in [
-            fieldSeparator, header, scroll, message, unlockError, bottomScrim, footer, footerSeparator,
+            fieldSeparator, header, scroll, message, unlockError, footer, footerSeparator,
         ] {
             body.addSubview(view)
         }
-        body.keepBeamOnTop()
+        body.keepNightlyEdgeOnTop()
         footerSeparator.isHidden = true
-        bottomScrim.isHidden = false
         monitorBento.isHidden = true
         calcHero.isHidden = true
         storeMarketplace.isHidden = true
@@ -436,15 +434,15 @@ public final class PanelContentView: NSView {
         self.content = content
         header.isHidden = hideHeader
         scroll.isHidden = hideScroll
-        setMounted(monitorBento, visible: !hideMonitor, below: bottomScrim)
-        setMounted(calcHero, visible: !hideCalc, below: bottomScrim)
-        setMounted(storeMarketplace, visible: !hideStore, below: bottomScrim)
-        setMounted(storeMarketplace.categoryMenu, visible: !hideStore, below: body.beamView)
-        setMounted(emojiGrid, visible: !hideEmoji, below: bottomScrim)
-        setMounted(mediaController, visible: !hideMedia, below: bottomScrim)
-        setMounted(storeSourcePane, visible: !hideSource, below: bottomScrim)
-        setMounted(clipboardDivider, visible: !hideClip, below: bottomScrim)
-        setMounted(clipboardPreview, visible: !hideClip, below: bottomScrim)
+        setMounted(monitorBento, visible: !hideMonitor, below: footer)
+        setMounted(calcHero, visible: !hideCalc, below: footer)
+        setMounted(storeMarketplace, visible: !hideStore, below: footer)
+        setMounted(storeMarketplace.categoryMenu, visible: !hideStore, below: body.nightlyEdgeView)
+        setMounted(emojiGrid, visible: !hideEmoji, below: footer)
+        setMounted(mediaController, visible: !hideMedia, below: footer)
+        setMounted(storeSourcePane, visible: !hideSource, below: footer)
+        setMounted(clipboardDivider, visible: !hideClip, below: footer)
+        setMounted(clipboardPreview, visible: !hideClip, below: footer)
         message.isHidden = hideMessage
         unlockError.isHidden = true
         if changed {
@@ -465,9 +463,9 @@ public final class PanelContentView: NSView {
             setHeader("Bitwarden")
             header.isHidden = false
             scroll.isHidden = true
-            setMounted(clipboardDivider, visible: false, below: bottomScrim)
-            setMounted(clipboardPreview, visible: false, below: bottomScrim)
-            setMounted(calcHero, visible: false, below: bottomScrim)
+            setMounted(clipboardDivider, visible: false, below: footer)
+            setMounted(clipboardPreview, visible: false, below: footer)
+            setMounted(calcHero, visible: false, below: footer)
             if isError {
                 message.isHidden = true
                 unlockError.stringValue = text ?? ""
@@ -549,7 +547,7 @@ public final class PanelContentView: NSView {
     public var showsKindFilter = false {
         didSet {
             guard showsKindFilter != oldValue else { return }
-            setMounted(kindFilter, visible: showsKindFilter, below: body.beamView)
+            setMounted(kindFilter, visible: showsKindFilter, below: body.nightlyEdgeView)
             needsLayout = true
         }
     }
@@ -608,12 +606,6 @@ public final class PanelContentView: NSView {
         searchMark.needsDisplay = true
     }
 
-    /// The conic border beam stays parked whether or not the panel is on screen: the Liquid Glass
-    /// draws its own specular edge, and a spinning glint over it only distracts.
-    public func setPanelVisible(_ visible: Bool) {
-        body.beamView.setAnimating(false)
-    }
-
     /// Updates the optional left-hand metadata text and color dot inside the unified footer bar.
     public func setFooterLeading(_ text: String?, swatchHex: String? = nil) {
         let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -669,7 +661,7 @@ public final class PanelContentView: NSView {
             line.layer?.backgroundColor = divider
         }
         fieldSeparator.layer?.opacity = PanelChromeMetrics.searchDividerOpacity
-        footer.layer?.backgroundColor = FlashColor.launcherFooterBackground(for: self)
+        footer.layer?.backgroundColor = FlashColor.clearCGColor
         clipboardPreview.resolveColors()
         footerNightlyPill.applyColors()
         footerUpdatePill.applyColors()
@@ -677,7 +669,6 @@ public final class PanelContentView: NSView {
         actionCapsule.backdrop.applyColors()
         actionCapsule.needsDisplay = true
         body.sheenView.needsDisplay = true
-        body.beamView.needsDisplay = true
         body.needsDisplay = true
     }
 
@@ -746,7 +737,6 @@ public final class PanelContentView: NSView {
         // with their own edges keep the hairline under the field.
         fieldSeparator.isHidden = !full || !suppressScrim
         footer.isHidden = !full
-        bottomScrim.isHidden = !full || suppressScrim
         footerSeparator.isHidden = !full || !suppressScrim
         let listTop = PanelMetrics.listTop
         if !header.isHidden {
@@ -793,8 +783,6 @@ public final class PanelContentView: NSView {
                     height: errorHeight)
             }
         }
-        let scrimH = PanelChromeMetrics.bottomScrimHeight
-        bottomScrim.frame = NSRect(x: 0, y: max(height - scrimH, 0), width: width, height: scrimH)
         footer.frame = NSRect(
             x: 0, y: height - PanelChromeMetrics.floatingFooterHeight, width: width,
             height: PanelChromeMetrics.floatingFooterHeight)

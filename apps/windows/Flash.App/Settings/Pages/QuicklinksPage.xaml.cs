@@ -20,6 +20,7 @@ internal sealed partial class QuicklinksPage : UserControl
         _model = model;
         InitializeComponent();
         model.Changed += () => DispatcherQueue.TryEnqueue(Build);
+        model.Ergonomics.Changed += () => DispatcherQueue.TryEnqueue(Build);
         Build();
     }
 
@@ -49,6 +50,8 @@ internal sealed partial class QuicklinksPage : UserControl
             })));
         stack.Children.Add(Error(_model.ErrorOf("list")));
         Body.Children.Add(Card(stack));
+        Body.Children.Add(Heading("Icons and arguments"));
+        Body.Children.Add(ErgonomicsSections.QuicklinksCard(_model.Ergonomics));
         if (_model.TakeEdit() is { } pending)
         {
             _ = DispatcherQueue.TryEnqueue(() => Edit(pending));

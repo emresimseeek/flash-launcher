@@ -75,3 +75,5 @@ public final class FakeLoginItem: LoginItem {
 
     public func openSystemSettings() {}
 }
+
+public let loginItemSwitchShown = true

@@ -76,6 +76,12 @@ public sealed class SettingsServices
 
     /// <summary>The Media Controller's switches (the tray player, the lyrics pane); null hides them.</summary>
     public Flash.Kit.NowPlaying.MediaPreferences? Media { get; init; }
+
+    /// <summary>The Hyper key's diagnostics line (hook running, failed, off).</summary>
+    public Func<string> HyperKeyStatus { get; init; } = () => "Off";
+
+    /// <summary>Restarts the Hyper key's hook.</summary>
+    public Action RestartHyperKey { get; init; } = () => { };
 }
 
 /// <summary>The common part of every page model: the change event and the error line per control.</summary>

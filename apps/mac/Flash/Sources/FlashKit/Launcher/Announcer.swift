@@ -52,6 +52,7 @@ public enum SettingsTarget: Equatable, Sendable {
     case integrations
     case appActions
     case plugins(id: String?, field: String?)
+    case advanced
 }
 
 /// The texts a file action shows in the panel.

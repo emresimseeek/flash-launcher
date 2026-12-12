@@ -92,6 +92,9 @@ public sealed class QuicklinksPageModel(ICoreClient core) : PageModel(core), ISe
     /// <summary>The quicklinks.</summary>
     public IReadOnlyList<Quicklink> Links { get; private set; } = [];
 
+    /// <summary>The favicon provider and the selection prefill shown on this page.</summary>
+    public ErgonomicsPageModel Ergonomics { get; } = new(core, new SettingsServices());
+
     /// <inheritdoc />
     public override void Reload()
     {
@@ -103,6 +106,7 @@ public sealed class QuicklinksPageModel(ICoreClient core) : PageModel(core), ISe
         {
             AppLog.Warn($"quicklinks not read kind={e.Kind}");
         }
+        Ergonomics.Reload();
         RaiseChanged();
     }
 
@@ -309,6 +313,9 @@ public sealed class SnippetsPageModel(ICoreClient core, SettingsServices service
 /// <summary>Advanced: learning, the calculator's separator, developer mode and the folders.</summary>
 public sealed partial class AdvancedPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
 {
+    /// <summary>The Hyper key, Auto-Quit, per-app paste, Notes and window switches shown on this page.</summary>
+    public ErgonomicsPageModel Ergonomics { get; } = new(core, services);
+
     /// <summary>The line when the settings file has no handler and the chooser failed too.</summary>
     public const string ConfigOpenFailedText = "Flash could not open the settings file";
 
@@ -328,6 +335,7 @@ public sealed partial class AdvancedPageModel(ICoreClient core, SettingsServices
         DecimalSeparator = Read("calculator.decimal_separator") is { } d && Toml.String(d) is { } dv ? dv : "auto";
         DeveloperMode = Read("core.developer_mode") is { } m && Toml.Bool(m) == true;
         KeepWebHistory = Read("web.history") is not { } w || Toml.Bool(w) != false;
+        Ergonomics.Reload();
         RaiseChanged();
     }
 
@@ -349,6 +357,9 @@ public sealed partial class AdvancedPageModel(ICoreClient core, SettingsServices
             _ = services.Shell?.Open(p.Logs);
         }
     }
+
+    /// <inheritdoc />
+    protected override void Released() => Ergonomics.Dispose();
 
     /// <summary>Opens the data folder that holds config.toml.</summary>
     public void OpenSettingsFolder()

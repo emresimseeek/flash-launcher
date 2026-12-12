@@ -2,7 +2,7 @@
 
 use crate::rates::{RateSource, RatesNeed, lookup_currency};
 
-use super::{DEFAULT_REM_PX, Locale, clock_forms, date_forms, format, locale, parse};
+use super::{DEFAULT_REM_PX, Locale, clock_forms, date_forms, format, locale, math_fns, parse};
 
 /// The decimal separator the app passes from the OS locale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -34,7 +34,8 @@ pub fn precheck(text: &str, sep: DecimalSeparator) -> bool {
     let sep_byte = sep.byte();
     let leads = c.is_ascii_digit() || c == sep_byte || matches!(c, b'(' | b'-' | b'+');
     if !leads {
-        return has_time_or_date_keyword(&bytes[lead_pos..]);
+        return math_fns::starts_with_math_lead(&bytes[lead_pos..])
+            || has_time_or_date_keyword(&bytes[lead_pos..]);
     }
     // Single-pass byte scan for ASCII operators, UTF-8 `×`/`÷` lead byte (0xC3), `x`/`X`, or
     // word-separating whitespace/`)`: digit-led single words like `"42"` or `"1password"` avoid
@@ -44,7 +45,7 @@ pub fn precheck(text: &str, sep: DecimalSeparator) -> bool {
     let mut has_sep = false;
     for &b in bytes {
         match b {
-            b'+' | b'-' | b'*' | b'/' | b'^' | b'%' => return true,
+            b'+' | b'-' | b'*' | b'/' | b'^' | b'%' | b'!' => return true,
             0xC3 => has_c3 = true,
             b'x' | b'X' => has_x = true,
             b' ' | b'\t' | b')' => has_sep = true,
@@ -240,13 +241,13 @@ pub(super) fn evaluate_any(
     locale: &locale::ResolvedLocale,
     rates: Option<parse::RatesEvalCtx<'_>>,
 ) -> Option<EvaluatedKind> {
-    let lead = text
-        .as_bytes()
-        .iter()
-        .copied()
-        .find(|b| !matches!(b, b' ' | b'\t'))?;
-    let numeric_lead =
-        lead.is_ascii_digit() || lead == sep.byte() || matches!(lead, b'(' | b'-' | b'+');
+    let bytes = text.as_bytes();
+    let lead_pos = bytes.iter().position(|b| !matches!(b, b' ' | b'\t'))?;
+    let lead = bytes[lead_pos];
+    let numeric_lead = lead.is_ascii_digit()
+        || lead == sep.byte()
+        || matches!(lead, b'(' | b'-' | b'+')
+        || math_fns::starts_with_math_lead(&bytes[lead_pos..]);
     if numeric_lead && let Some(outcome) = parse::evaluate_with_rates(text, sep, rem_px, rates) {
         return Some(match outcome {
             parse::CalcEvalOutcome::Value { value, refresh } => {

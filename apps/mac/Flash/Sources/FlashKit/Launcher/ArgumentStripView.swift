@@ -49,6 +49,22 @@ public final class ArgumentStripView: NSView {
         }
     }
 
+    /// Longest prefill taken from a selection; longer selections are cut.
+    public static let prefillMaxCharacters = 256
+
+    /// Puts `text` (trimmed, capped) into the first argument when it is an empty text field with no
+    /// default; true when it did.
+    @discardableResult
+    public func prefillFirstEmpty(_ text: String) -> Bool {
+        let trimmed = String(
+            text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.prefillMaxCharacters))
+        guard !trimmed.isEmpty, let def = arguments.first, def.options.isEmpty, def.defaultValue.isEmpty,
+            let field = controls.first as? NSTextField, field.stringValue.isEmpty
+        else { return false }
+        field.stringValue = trimmed
+        return true
+    }
+
     /// True when every required argument has a non-empty value (typed or default).
     public var isValid: Bool {
         let current = values()

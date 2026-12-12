@@ -8,6 +8,9 @@ use arc_swap::ArcSwap;
 use tracing::warn;
 
 use super::edit::{Written, put_keeping_decor, section_table};
+use super::ergonomics_schema::{
+    AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
+};
 use super::parse::{
     SettingsSnapshot, Warning, default_file, not_utf8, parse, read, syntax_error, validate,
 };
@@ -60,6 +63,11 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "reminders",
     "app_notes",
     "emoji",
+    "hyperkey",
+    "auto_quit",
+    "notes",
+    "quicklinks",
+    "paste",
 ];
 
 /// Where a settings write came from, so sync echo-suppresses its own writes.
@@ -198,6 +206,44 @@ fn log_warnings(core_id: u64, warnings: &[Warning]) {
     }
 }
 
+fn late_section_entry(
+    section: &str,
+    plugin_schemas: &[(&'static Schema, usize)],
+) -> Option<(&'static Schema, Option<usize>)> {
+    if section == ROOT_SCHEMA.section {
+        Some((&ROOT_SCHEMA, None))
+    } else if section == LAUNCHER_SCHEMA.section {
+        Some((&LAUNCHER_SCHEMA, None))
+    } else if section == NETWORK_SCHEMA.section {
+        Some((&NETWORK_SCHEMA, None))
+    } else if section == CLOUD_SCHEMA.section {
+        Some((&CLOUD_SCHEMA, None))
+    } else if section == SYNC_SCHEMA.section {
+        Some((&SYNC_SCHEMA, None))
+    } else if section == TEXT_IN_IMAGES_SCHEMA.section {
+        Some((&TEXT_IN_IMAGES_SCHEMA, None))
+    } else if section == HYPERKEY_SCHEMA.section {
+        Some((&HYPERKEY_SCHEMA, None))
+    } else if section == AUTO_QUIT_SCHEMA.section {
+        Some((&AUTO_QUIT_SCHEMA, None))
+    } else if section == NOTES_SCHEMA.section {
+        let owner = plugin_schemas
+            .iter()
+            .find(|(s, _)| s.section == section)
+            .map(|&(_, index)| index);
+        Some((&NOTES_SCHEMA, owner))
+    } else if section == QUICKLINKS_SCHEMA.section {
+        Some((&QUICKLINKS_SCHEMA, None))
+    } else if section == PASTE_SCHEMA.section {
+        Some((&PASTE_SCHEMA, None))
+    } else {
+        plugin_schemas
+            .iter()
+            .find(|(s, _)| s.section == section)
+            .map(|&(schema, index)| (schema, Some(index)))
+    }
+}
+
 impl SettingsService {
     /// Runs `f` while this lock is held, for the key-path independence test.
     #[cfg(test)]
@@ -247,22 +293,8 @@ impl SettingsService {
             add(schema, None)?;
         }
         for &section in LATE_SECTIONS {
-            if section == ROOT_SCHEMA.section {
-                add(&ROOT_SCHEMA, None)?;
-            } else if section == LAUNCHER_SCHEMA.section {
-                add(&LAUNCHER_SCHEMA, None)?;
-            } else if section == NETWORK_SCHEMA.section {
-                add(&NETWORK_SCHEMA, None)?;
-            } else if section == CLOUD_SCHEMA.section {
-                add(&CLOUD_SCHEMA, None)?;
-            } else if section == SYNC_SCHEMA.section {
-                add(&SYNC_SCHEMA, None)?;
-            } else if section == TEXT_IN_IMAGES_SCHEMA.section {
-                add(&TEXT_IN_IMAGES_SCHEMA, None)?;
-            } else if let Some(&(schema, index)) =
-                plugin_schemas.iter().find(|(s, _)| s.section == section)
-            {
-                add(schema, Some(index))?;
+            if let Some((schema, owner)) = late_section_entry(section, &plugin_schemas) {
+                add(schema, owner)?;
             }
         }
         let descriptors = schemas

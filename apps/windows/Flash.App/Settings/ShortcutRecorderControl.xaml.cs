@@ -85,7 +85,7 @@ internal sealed partial class ShortcutRecorderControl : UserControl
     {
         _combo = combo;
         Caps.Children.Clear();
-        var parts = combo?.Display.Split('+') ?? ["None"];
+        var parts = combo?.DisplayWithHyper(Pages.ErgonomicsSections.HyperKeycapMask).Split('+') ?? ["None"];
         Caps.Children.Add(SettingsUi.Keycaps(parts));
         ShowCaps();
     }

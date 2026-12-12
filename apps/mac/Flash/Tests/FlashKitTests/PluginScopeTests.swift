@@ -171,7 +171,6 @@ struct PluginScopeTests {
             (.loading, "Loading…"),
             (.off, "Turned off"),
             (.crashed, "Stopped after repeated crashes"),
-            (.changed, "Changed since it was installed"),
             (.invalid, "This extension's settings file has a problem"),
             (.noNode, "Needs Node.js 24.12 or newer"),
             (.oldNode, "Needs Node.js 24.12 or newer"),
@@ -184,6 +183,9 @@ struct PluginScopeTests {
             #expect(LauncherController.pluginStatusText(for: plugin) == expected)
         }
         #expect(LauncherController.pluginStatusText(for: testPlugin) == nil)
+        let changed = InstalledPlugin(
+            state: .changed, id: testPluginID, name: "UUID Generator", detail: "Changed since it was installed")
+        #expect(LauncherController.pluginStatusText(for: changed) == nil)
         #expect(LauncherController.pluginStatusText(for: nil) == "This plugin is no longer installed")
 
         // When not ready, the scope shows the message and blocks Enter.

@@ -97,8 +97,6 @@ public final class LauncherController: NSObject {
     public var frames: FrameSignal?
     /// The root query whose fast rows wait for their frame, with that wait and its time limit.
     var fastFrame: (queryNo: UInt64, waits: [any ScheduledWork])?
-    /// Defers the rotating border beam past the show turn when timing mode is off.
-    private var beamWorkItem: DispatchWorkItem?
     /// When the files block now held reached main; nil when none is held.
     var heldArrivalNanoseconds: UInt64?
     /// The fast block's first rows, copied when its frame wait starts: while a files block is held
@@ -304,6 +302,10 @@ public final class LauncherController: NSObject {
     public var frontAppName: @MainActor () -> String? = { NSWorkspace.shared.frontmostApplication?.localizedName }
     public internal(set) var shownOverApp: String?
     public internal(set) var shownOverPid: pid_t?
+    /// Reads the selection of the app shown over (Accessibility only); nil while
+    /// `quicklinks.pass_selected_text` is off.
+    public var readSelectionForArgument:
+        (@MainActor (_ pid: pid_t, _ done: @escaping @MainActor (String?) -> Void) -> Void)?
     /// Reads the frontmost app's name and pid when the panel opens; injectable for tests.
     public var frontAppInfo: @MainActor () -> FrontApp? = { FrontApp.frontmost() }
     /// State for the `.text` scope (source header, cut fallback header, miss message).
@@ -521,22 +523,6 @@ public final class LauncherController: NSObject {
             self.probe.write(
                 "show \(handlerTime) \(self.keyTimeNanoseconds) \(target) \(timestamp) \(duration)\(scopeSuffix)")
             self.probe.write("show-work \(parts.line)")
-            if self.isShown {
-                self.content.setPanelVisible(true)
-            }
-        }
-        beamWorkItem?.cancel()
-        beamWorkItem = nil
-        if !probe.isEnabled {
-            let item = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.beamWorkItem = nil
-                if self.isShown {
-                    self.content.setPanelVisible(true)
-                }
-            }
-            beamWorkItem = item
-            DispatchQueue.main.async(execute: item)
         }
     }
 
@@ -575,9 +561,6 @@ public final class LauncherController: NSObject {
         presentHide: (PanelPresenter, NSPanel) -> Void
     ) {
         guard isShown else { return }
-        beamWorkItem?.cancel()
-        beamWorkItem = nil
-        content.setPanelVisible(false)
         heldArrivalNanoseconds = nil
         heldFastRows = (0, [])
         endFastFrameWait()
