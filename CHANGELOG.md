@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 (2026-12-13)
+
+### Highlights
+
+- **Redesigned Flash AI Chat & Live Syntax Highlighting:** Updated AI Chat on macOS and Windows with a calm obsidian layout, seamless 1px-divided sidebar, compact hug-content user bubbles, jewel-toned starter prompt cards, a `+` context-attachment menu in the prompt composer, and a single-pass O(n) syntax highlighter for fenced code blocks.
+- **Dictation Auto-Paste & Store Keyboard Navigation:** Preserves the active non-Flash foreground window when pasting dictated text, falls back to copying to the clipboard with a clear notice if auto-paste permissions are unavailable (plus an Accessibility status row in macOS Settings > Dictation), and wires `Up`/`Down`/`PageUp`/`PageDown`/`Enter`/`Esc` selection and detail synchronization inside the in-launcher Store screen.
+- **End-to-End Security Hardening:** Rejects unencrypted remote items and revision rollbacks while E2EE sync is active; authenticates external MCP gateways via keyed BLAKE3 challenge-response before sending bearer tokens; rejects unlisted MCP tool names and shows full local approval arguments; disables HTTP redirects and enforces `https://` for non-loopback MCP upstreams; makes clipboard at-rest encryption fail closed with row+column AAD (`flash:enc:v2:`); caps `.flashbackup` PBKDF2 iterations; validates macOS updates with `Security.framework` (`SecStaticCode`) and re-verifies before swap; and guards Windows `flash://search` links against accidental single-Enter execution.
+- **Official Brand Icons & Windows NativeAOT Parity:** Shipped crisp official brand icons across all 15 first-party WASM extensions and brought the Windows WinUI 3 + NativeAOT MSIX build up to full 1:1 parity.
+
 ## 0.3.1 (2026-12-13)
 
 ### Highlights
