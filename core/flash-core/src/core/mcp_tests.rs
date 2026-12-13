@@ -4,7 +4,7 @@
 //! All tests use temp directories and ephemeral loopback port `0` — NEVER touching live
 //! `~/.config/mcpgw`, `~/.local/share/mcpgw`, or port `8137`.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::TcpListener;
 use std::sync::Arc;
 use std::thread;
@@ -20,6 +20,7 @@ use crate::clock::CoreClock;
 use crate::core::mcp::{McpService, McpSettings};
 use crate::core::mcp_local::{FlashLocalMcpServer, LocalMcpDeps};
 use crate::notes::NotesService;
+use crate::test_support::http::read_http_request;
 use crate::test_support::start::{T0, temp_dir};
 
 fn build_hermetic_mcp(label: &str, write_enabled: bool) -> (std::path::PathBuf, Arc<McpService>) {
@@ -208,8 +209,7 @@ fn ai_mcp_context_and_approval_gated_tool_calling_end_to_end() {
     let server_thread = thread::spawn(move || {
         // Round 1
         let (mut s1, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
-        let mut buf = [0_u8; 16384];
-        let _ = s1.read(&mut buf);
+        let _ = read_http_request(&mut s1);
         let body1 = concat!(
             "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_notes_1\",\"function\":{\"name\":\"mcp__flash__flash_notes_list\",\"arguments\":{\"limit\":5}}}]},\"done\":false}\n",
             "{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true}\n"
@@ -222,38 +222,9 @@ fn ai_mcp_context_and_approval_gated_tool_calling_end_to_end() {
         let _ = s1.write_all(resp1.as_bytes());
         drop(s1);
 
-        // Round 2: read full HTTP headers + Content-Length body (avoid single-read TCP split flake).
+        // Round 2
         let (mut s2, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
-        let _ = s2.set_read_timeout(Some(Duration::from_secs(2)));
-        let mut raw2 = Vec::with_capacity(16384);
-        let mut chunk = [0_u8; 4096];
-        let mut expected_total: Option<usize> = None;
-        while let Ok(n) = s2.read(&mut chunk) {
-            if n == 0 {
-                break;
-            }
-            raw2.extend_from_slice(&chunk[..n]);
-            if expected_total.is_none()
-                && let Some(pos) = raw2.windows(4).position(|w| w == b"\r\n\r\n")
-            {
-                let hdrs = String::from_utf8_lossy(&raw2[..pos]);
-                let cl = hdrs
-                    .lines()
-                    .find_map(|line| {
-                        let (k, v) = line.split_once(':')?;
-                        k.eq_ignore_ascii_case("content-length")
-                            .then(|| v.trim().parse::<usize>().ok())
-                            .flatten()
-                    })
-                    .unwrap_or(0);
-                expected_total = Some(pos + 4 + cl);
-            }
-            if let Some(total) = expected_total
-                && raw2.len() >= total
-            {
-                break;
-            }
-        }
+        let raw2 = read_http_request(&mut s2);
         let req2 = String::from_utf8_lossy(&raw2);
         let saw_note = req2.contains("M5 Launch Checklist");
         let answer = if saw_note {
