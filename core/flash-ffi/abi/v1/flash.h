@@ -2657,6 +2657,10 @@ enum FlashEventKind
    * The payload is NULL: Flash AI stream, chats, commands, models, or memories changed.
    */
   FLASH_EVENT_KIND_AI_CHANGED = 28,
+  /**
+   * The payload is NULL: Flash MCP Hub gateway, servers, clients, ACL, or live watch changed.
+   */
+  FLASH_EVENT_KIND_MCP_CHANGED = 29,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum FlashEventKind FlashEventKind;
@@ -7211,6 +7215,9 @@ typedef struct FlashClipItem {
  *
  * `FLASH_EVENT_KIND_AI_CHANGED`: NULL. Flash AI stream, chats, custom commands, models, or
  * memories changed; re-read via `flash_ai_state_json` or `flash_ai_command_json`.
+ *
+ * `FLASH_EVENT_KIND_MCP_CHANGED`: NULL. Flash MCP Hub gateway, servers, clients, ACL, or live
+ * watch traffic changed; re-read via `flash_mcp_state_json` or `flash_mcp_command_json`.
  *
  * Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
  * must be ignored and their payload neither read nor freed.
@@ -12573,6 +12580,32 @@ FlashStatus flash_lookup_answer(const struct FlashCore *core,
  * `core` must be NULL or a live handle; `out_err` must be NULL or valid for writing one pointer.
  */
 FlashStatus flash_lookup_clear(const struct FlashCore *core, struct FlashError **out_err);
+
+/**
+ * Writes the current Flash MCP Hub state snapshot as a UTF-8 JSON string to `*out_json`
+ * (free with `flash_string_free`). Never contains bearer tokens, env values, headers, or OAuth
+ * secrets.
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+ * writing their target types.
+ */
+FlashStatus flash_mcp_state_json(const struct FlashCore *core,
+                                 struct FlashStr *out_json,
+                                 struct FlashError **out_err);
+
+/**
+ * Executes one JSON-encoded Flash MCP Hub command (`cmd_json`) and writes the JSON response to
+ * `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_mcp_command_json(const struct FlashCore *core,
+                                   struct FlashStr cmd_json,
+                                   struct FlashStr *out_json,
+                                   struct FlashError **out_err);
 
 /**
  * Feeds one raw System Monitor sample into the core.

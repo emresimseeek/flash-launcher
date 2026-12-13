@@ -128,6 +128,10 @@ public partial class App
                 or "ai_improve_writing" or "ai_summarize" or "ai_explain" or "ai_find_bugs":
                 RunAiCommand(name);
                 break;
+            case "mcp_hub" or "mcp_toggle_gateway" or "mcp_sync_clients" or "mcp_watch"
+                or "mcp_acl" or "mcp_doctor" or "mcp_add_server" or "mcp_settings":
+                RunMcpCommand(name);
+                break;
             default:
                 AppLog.Info("flash command not known");
                 break;

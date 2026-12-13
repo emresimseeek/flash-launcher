@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.8 (2026-12-13)
+
+### Highlights
+
+- **Flash MCP Hub (`core/flash-mcp`, `[mcp]`):** Pure-Rust, zero-telemetry MCP Hub speaking canonical `~/.config/mcpgw/config.toml` (comment-preserving via `toml_edit`) and `~/.local/share/mcpgw/` state (`gateway.token`, `managed.json`, `backups/`, `pins/`, `traffic/YYYY-MM-DD.jsonl`) with hybrid Embedded / Attached coexistence so Flash never conflicts with an existing `mcpgw` daemon on `:8137`.
+- **Loopback Streamable HTTP Gateway & Security Hardening:** Pure-Rust `std::net::TcpListener` gateway with constant-time Bearer token verification, non-loopback `Origin` `403` DNS-rebinding guard, argv-only stdio & HTTP upstreams, stacked server + client glob-lite ACLs, per-server rate limiting (`calls_per_minute`), BLAKE3 tool-definition pinning & drift warnings, and redacted daily JSONL traffic capture (`<= 2048B`).
+- **One-Click Client Sync, Live Watch & Doctor:** Detects and syncs `claude-code`, `cursor`, `vscode`, `codex`, `windsurf`, `claude-desktop`, `gemini`, `zed`, and `antigravity` with dry-run previews, `0600` backups, foreign-entry preservation, and clean eject, plus an on-demand 500ms Live Watch tailer and MCP Doctor diagnostics.
+- **Built-In Flash Local MCP Server (`flash`):** Exposes Flash Notes, Tasks, Calendar, non-concealed Clipboard History, Snippets, File Search (metadata/paths only), and Window Layouts with explicit read/write gating (`mcp.local_server_enabled`, `mcp.local_server_write_enabled`).
+- **Flash AI `@mcp` Approval-Gated Tool Calling:** Supports `@mcp` and `@mcp:<server>` across all 4 streaming wire protocols (OpenAI/OpenRouter/LM Studio/MLX, Ollama, Anthropic, Gemini) with mandatory per-call user approval cards (`Allow Once` / `Deny`), redacted previews, ACL enforcement, and 8KB output caps.
+
 ## 0.1.7 (2026-12-13)
 
 ### Highlights

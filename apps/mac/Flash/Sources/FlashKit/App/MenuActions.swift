@@ -114,6 +114,9 @@ public struct MenuActions {
     public var focusPauseResume: @MainActor () -> Void = {}
     public var focusSnooze: @MainActor (Int) -> Void = { _ in }
     public var focusComplete: @MainActor () -> Void = {}
+    /// Flash MCP Hub; set after `init`.
+    public var openMcpHub: @MainActor () -> Void = {}
+    public var toggleMcpGateway: @MainActor () -> Void = {}
 
     public init(
         open: @escaping @MainActor () -> Void, settings: @escaping @MainActor () -> Void = {},

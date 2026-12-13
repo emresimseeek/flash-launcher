@@ -182,6 +182,9 @@ extension AppDelegate {
         case "ai_quick", "ai_chat", "ai_commands", "ai_quick_fix", "ai_models", "ai_dictate", "ai_improve_writing",
             "ai_summarize", "ai_explain", "ai_find_bugs":
             runAiCommand(name)
+        case "mcp_hub", "mcp_toggle_gateway", "mcp_sync_clients", "mcp_watch", "mcp_acl", "mcp_doctor",
+            "mcp_add_server", "mcp_settings":
+            runMcpCommand(name)
         default:
             services.log.write(.info, "an unknown Flash command was asked for")
         }

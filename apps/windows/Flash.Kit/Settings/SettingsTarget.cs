@@ -31,6 +31,9 @@ public sealed record SettingsTarget(string PageId, string ItemKey, SettingsFocus
     /// <summary>The plugins page.</summary>
     public const string PluginsPage = "plugins";
 
+    /// <summary>The MCP Hub settings page.</summary>
+    public const string McpPage = "mcp";
+
     /// <summary>The prefix of a quicklink's item key.</summary>
     public const string QuicklinkKeyPrefix = "quicklinks:";
 

@@ -454,6 +454,10 @@ public sealed partial class Core : IDisposable
             {
                 flashEvent = new AiChangedEvent();
             }
+            else if (kind == (uint)FlashEventKind.McpChanged)
+            {
+                flashEvent = new McpChangedEvent();
+            }
             else if (kind == (uint)FlashEventKind.PluginSecretsWanted && payload != null)
             {
                 flashEvent = new PluginSecretsWantedEvent(Strings.Read(*(FlashStr*)payload));

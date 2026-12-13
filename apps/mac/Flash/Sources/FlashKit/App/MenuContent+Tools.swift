@@ -32,6 +32,15 @@ extension MenuContent {
             } label: {
                 Label("Utilities", systemImage: "square.grid.2x2")
             }
+            Divider()
+            Menu {
+                Text(model.mcpGatewaySummary)
+                Divider()
+                Button("Open MCP Hub") { actions.openMcpHub() }
+                toggleRow("MCP Gateway", model.isMcpGatewayRunning, actions.toggleMcpGateway)
+            } label: {
+                Label("MCP Hub", systemImage: "server.rack")
+            }
             if let plugins = localPlugins {
                 Divider()
                 Menu {

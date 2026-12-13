@@ -50,8 +50,16 @@ public final class QuickAiModel {
     }
 
     public var isStreaming: Bool { reply?.isStreaming ?? false }
+    public var isAwaitingToolApproval: Bool { reply?.isAwaitingToolApproval ?? false }
+    public var isActiveStream: Bool { reply?.isActive ?? false }
     public var hasReply: Bool { !(reply?.text.isEmpty ?? true) }
     public var replyText: String { reply?.text ?? "" }
+
+    @discardableResult
+    public func approveToolCall(callId: String, allow: Bool) -> Bool {
+        guard let reply else { return false }
+        return ai.approveToolCall(streamId: reply.streamId, callId: callId, allow: allow)
+    }
 
     public var defaultModelLabel: String {
         let id = ai.defaultModel
@@ -103,7 +111,7 @@ public final class QuickAiModel {
             showsCommands = false
             return true
         }
-        if isStreaming {
+        if isActiveStream {
             ai.cancel()
             return true
         }
@@ -120,13 +128,13 @@ public final class QuickAiModel {
     }
 
     public func pasteReply() {
-        guard hasReply, !isStreaming else { return }
+        guard hasReply, !isActiveStream else { return }
         onPaste?(replyText)
     }
 
     public func continueInChat() {
         guard reply != nil else { return }
-        if isStreaming { ai.cancel() }
+        if isActiveStream { ai.cancel() }
         guard let chat = ai.promoteQuickToChat() else {
             statusText = ai.errorText ?? "Nothing to continue yet"
             return

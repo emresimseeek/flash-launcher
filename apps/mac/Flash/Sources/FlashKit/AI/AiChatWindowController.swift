@@ -42,11 +42,17 @@ public final class AiChatModel {
     public var pinnedChats: [AiChat] { chats.filter(\.pinned) }
     public var recentChats: [AiChat] { chats.filter { !$0.pinned } }
 
-    /// The reply streaming into the open chat now, if any.
+    /// The reply streaming or awaiting MCP tool approval in the open chat now, if any.
     public var liveReply: AiStreamState? {
         let stream = ai.stream
-        guard stream.mode == "chat", stream.chatId == selectedChatID, stream.isStreaming else { return nil }
+        guard stream.mode == "chat", stream.chatId == selectedChatID, stream.isActive else { return nil }
         return stream
+    }
+
+    @discardableResult
+    public func approveToolCall(callId: String, allow: Bool) -> Bool {
+        guard let live = liveReply else { return false }
+        return ai.approveToolCall(streamId: live.streamId, callId: callId, allow: allow)
     }
 
     public var defaultModelLabel: String {

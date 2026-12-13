@@ -1,7 +1,7 @@
 //! Header contract tests: callback event docs, exported function count and panic boundary check.
 
-/// Total `extern "C"` exports in `flash.h` (214 frozen bridge v1 functions plus 19 test hooks).
-const EXPORT_COUNT: usize = 233;
+/// Total `extern "C"` exports in `flash.h` (216 frozen bridge v1 functions plus 19 test hooks).
+const EXPORT_COUNT: usize = 235;
 
 const PINNED_EXPORTS: &[&str] = &[
     "flash_core_flush",
@@ -203,6 +203,8 @@ const PINNED_EXPORTS: &[&str] = &[
     "flash_dictation_command_json",
     "flash_ai_state_json",
     "flash_ai_command_json",
+    "flash_mcp_state_json",
+    "flash_mcp_command_json",
 ];
 
 // The callback doc is the frozen header's one place that says what `payload` is per kind; a

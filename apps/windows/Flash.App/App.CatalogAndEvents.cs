@@ -514,6 +514,10 @@ public partial class App
                 OnAiSettingsChanged();
                 _settings?.OnSettingsChanged("ai");
                 break;
+            case SettingsChangedEvent { Section: "mcp" }:
+                OnMcpSettingsChanged();
+                _settings?.OnSettingsChanged("mcp");
+                break;
             case SettingsChangedEvent other:
                 _settings?.OnSettingsChanged(other.Section);
                 break;
@@ -593,6 +597,9 @@ public partial class App
             case AiChangedEvent:
                 OnAiChangedEvent();
                 break;
+            case McpChangedEvent:
+                OnMcpChangedEvent();
+                break;
             case OAuthChangedEvent oauth:
                 _settings?.OnSettingsChanged("plugins");
                 OnConnectOAuthChanged(oauth.Plugin);
@@ -639,7 +646,7 @@ public partial class App
         else if (notification == PInvoke.WM_CONTEXTMENU)
         {
             var note = _holderNote;
-            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn, CalendarUpNextSection(), FocusTraySection());
+            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn, CalendarUpNextSection(), FocusTraySection(), McpTraySection());
             if (note is not null && _uiState is not null)
             {
                 // Shown once per app and combo: recorded as soon as the menu carries it.

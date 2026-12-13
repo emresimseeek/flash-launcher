@@ -440,7 +440,7 @@ internal sealed partial class AiChatWindow : Window
         var live = stream.Mode == "chat" && stream.ChatId.Length > 0 && stream.ChatId == _chatId && !stream.IsFinished;
         if (messages.Count == 0 && !live)
         {
-            _messages.Children.Add(AiLook.Wrapped("Start a conversation. Type @ to add your clipboard, selection, notes, calendar, files or screen.",
+            _messages.Children.Add(AiLook.Wrapped("Start a conversation. Type @ to add your clipboard, selection, notes, calendar, files, screen or mcp.",
                 "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextTertiaryBrush"));
         }
         for (var i = 0; i < messages.Count; i++)
@@ -449,7 +449,22 @@ internal sealed partial class AiChatWindow : Window
         }
         if (live)
         {
-            _messages.Children.Add(MessageView(stream.Text.Length > 0 ? stream.Text : "Thinking…", isUser: false, "flash.ai.chat.message.live"));
+            if (stream.ToolEvents.Count > 0)
+            {
+                _messages.Children.Add(AiToolApprovalCard.BuildEvents(stream.ToolEvents, "flash.ai.chat.tool-events"));
+            }
+            if (stream.IsAwaitingToolApproval && stream.PendingToolCalls.Count > 0)
+            {
+                _messages.Children.Add(AiToolApprovalCard.BuildPending(
+                    stream.StreamId,
+                    stream.PendingToolCalls,
+                    (sid, cid, allow) => _ = _ai.ApproveToolCall(sid, cid, allow),
+                    "flash.ai.chat.approval"));
+            }
+            var liveText = stream.Text.Length > 0
+                ? stream.Text
+                : stream.IsAwaitingToolApproval ? "Waiting for MCP tool approval…" : "Thinking…";
+            _messages.Children.Add(MessageView(liveText, isUser: false, "flash.ai.chat.message.live"));
         }
         _sendButton.Content = NotesLook.Face(live ? Symbol.Stop : Symbol.Send, live ? "Stop" : "Send", "FlashTextSecondaryBrush");
         _status.Text = live || (stream.Mode == "chat" && stream.ChatId == _chatId && stream.Status == AiValues.StatusError)
@@ -478,7 +493,7 @@ internal sealed partial class AiChatWindow : Window
     private void SendOrStop()
     {
         var stream = _ai.Stream;
-        if (stream.Mode == "chat" && stream.IsStreaming && stream.ChatId == _chatId)
+        if (stream.Mode == "chat" && stream.IsActive && stream.ChatId == _chatId)
         {
             _ai.Cancel();
             return;
@@ -565,7 +580,7 @@ internal sealed partial class AiChatWindow : Window
             e.Handled = true;
             _ = _search.Focus(FocusState.Programmatic);
         }
-        else if (e.Key == VirtualKey.Escape && _ai.Stream is { Mode: "chat", IsStreaming: true })
+        else if (e.Key == VirtualKey.Escape && _ai.Stream is { Mode: "chat", IsActive: true })
         {
             e.Handled = true;
             _ai.Cancel();

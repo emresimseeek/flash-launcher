@@ -4,7 +4,7 @@ using Flash.Kit.Launcher;
 namespace Flash.Kit.Support;
 
 /// <summary>The core calls the app makes; production adapts <see cref="Core"/>, the tests fake it.</summary>
-public interface ICoreClient
+public partial interface ICoreClient
 {
     /// <summary>Replaces the installed apps.</summary>
     void AppsSync(IReadOnlyList<AppRecord> apps);
@@ -360,7 +360,7 @@ public interface ICoreClient
 }
 
 /// <summary>The real core behind <see cref="ICoreClient"/>.</summary>
-public sealed class CoreClient(Core.Core core) : ICoreClient
+public sealed partial class CoreClient(Core.Core core) : ICoreClient
 {
     /// <inheritdoc />
     public void AppsSync(IReadOnlyList<AppRecord> apps) => core.AppsSync(apps);
@@ -698,7 +698,7 @@ public sealed class CoreClient(Core.Core core) : ICoreClient
 /// The client when the core did not start: searches and the home return nothing, reads are empty and
 /// every write is refused, so the field still takes text while the status line explains.
 /// </summary>
-public sealed class NoCoreClient : ICoreClient
+public sealed partial class NoCoreClient : ICoreClient
 {
     private static FlashException Missing() => new(FlashErrorKind.Internal, "the core is not running", "");
 

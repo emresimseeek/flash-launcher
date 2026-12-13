@@ -12,9 +12,11 @@
 
 mod edit;
 mod ergonomics_schema;
+mod late;
 mod m2_schema;
 mod m3_schema;
 mod m4_schema;
+mod m5_schema;
 mod parse;
 mod schema;
 mod service;
@@ -33,6 +35,7 @@ pub use self::m3_schema::{
     ALLOWED_SNOOZE_POLICIES, ALLOWED_WHISPER_MODELS, DICTATION_SCHEMA, FOCUS_SCHEMA,
 };
 pub use self::m4_schema::{AI_SCHEMA, ALLOWED_AI_PROVIDERS, ALLOWED_REASONING_EFFORTS};
+pub use self::m5_schema::{ALLOWED_MCP_CAPTURE_MODES, MCP_SCHEMA};
 pub use self::parse::{
     CoreSettings, SettingsSnapshot, UiSettings, Warning, default_file, is_default_value, parse,
 };
@@ -44,11 +47,11 @@ pub use self::schema::{
 };
 pub use self::value::{Table, Value, fragment, read_document, typed};
 
+#[cfg(test)]
+pub(crate) use self::late::LATE_SECTIONS;
 pub(crate) use self::schema::{
     check_key_list, fallback_lists, home_lists, root_lists, string_list,
 };
-#[cfg(test)]
-pub(crate) use self::service::LATE_SECTIONS;
 pub(crate) use self::service::{SettingsOrigin, SettingsService, SettingsStart, SyncSettings};
 
 /// The settings file in the data folder.

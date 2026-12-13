@@ -7,6 +7,7 @@
 mod chats;
 pub mod commands;
 pub mod context;
+mod mcp_tools;
 mod stream;
 #[cfg(test)]
 mod tests;
@@ -33,9 +34,9 @@ use self::commands::{AiCommandItem, AiCommandsExport, builtin_ai_commands, rende
 use self::context::{AiContextInputs, assemble_context};
 use self::stream::{StreamLaunch, spawn_stream};
 use self::types::{
-    AiInner, MemoryWire, QuickHistoryWire, commit_op, commit_ops, emit_ai_changed, lock,
-    merged_models, parse_cloud_provider, parse_image_attachment, parse_string_array,
-    provider_statuses, require_str, to_json,
+    AiInner, MemoryWire, QuickHistoryWire, ToolApprovalDecision, commit_op, commit_ops,
+    emit_ai_changed, lock, merged_models, parse_cloud_provider, parse_image_attachment,
+    parse_string_array, provider_statuses, require_str, to_json,
 };
 pub use self::types::{AiSettings, AiStreamSnapshot};
 
@@ -66,6 +67,8 @@ impl AiService {
                 discovered_models: Vec::new(),
                 stream: AiStreamSnapshot::default(),
                 active_cancel: None,
+                approval_gate: None,
+                mcp: None,
                 key_cache: HashMap::new(),
             })),
             next_id: AtomicU64::new(1),
@@ -115,6 +118,16 @@ impl AiService {
         g.key_cache.clear();
     }
 
+    /// Attaches the Flash MCP Hub service so `@mcp` prompts can discover and invoke tools.
+    pub(crate) fn attach_mcp(&self, mcp: Arc<crate::core::mcp::McpService>) {
+        lock(&self.inner).mcp = Some(mcp);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_test_settings(&self, settings: AiSettings) {
+        lock(&self.inner).settings = settings;
+    }
+
     /// Updates live settings when `[ai]` changes.
     pub fn on_settings_changed(&self, snap: &SettingsSnapshot) {
         let shared = {
@@ -127,12 +140,15 @@ impl AiService {
 
     /// Cancels any active stream during shutdown.
     pub fn shutdown(&self) {
-        let cancel = {
+        let (cancel, gate) = {
             let mut g = lock(&self.inner);
-            g.active_cancel.take()
+            (g.active_cancel.take(), g.approval_gate.take())
         };
         if let Some(flag) = cancel {
             flag.store(true, Ordering::Release);
+        }
+        if let Some(g) = gate {
+            g.cancel();
         }
     }
 
@@ -201,6 +217,7 @@ impl AiService {
             "delete_api_key" => self.op_delete_api_key(&v),
             "ask" => self.op_ask(&v, context_inputs),
             "cancel" => self.op_cancel(),
+            "tool_approve" => self.op_tool_approve(&v),
             "chat_list" => self.op_chat_list(&v),
             "chat_get" => self.op_chat_get(&v),
             "chat_create" => self.op_chat_create(&v),
@@ -399,10 +416,15 @@ impl AiService {
                 chat_id: String::new(),
                 display_prompt: prompt_text,
                 context_tags: resolved.tags,
+                wants_mcp: resolved.wants_mcp,
+                mcp_server_filter: resolved.mcp_server_filter,
                 messages: vec![AiMessageInput {
                     role: AiRole::User,
                     content: final_user_content,
                     image,
+                    tool_calls: Vec::new(),
+                    tool_call_id: None,
+                    tool_name: None,
                 }],
                 provider_override,
                 model_override,
@@ -415,19 +437,56 @@ impl AiService {
     }
 
     fn op_cancel(&self) -> Result<String, Error> {
-        let (cancel, shared, snap) = {
+        let (cancel, gate, shared, snap) = {
             let mut g = lock(&self.inner);
             let cancel = g.active_cancel.take();
-            if g.stream.status == "streaming" {
+            let gate = g.approval_gate.take();
+            if g.stream.status == "streaming" || g.stream.status == "awaiting_tool_approval" {
                 g.stream.status = "cancelled".into();
+                g.stream.pending_tool_calls.clear();
             }
-            (cancel, g.shared.clone(), g.stream.clone())
+            (cancel, gate, g.shared.clone(), g.stream.clone())
         };
         if let Some(flag) = cancel {
             flag.store(true, Ordering::Release);
         }
+        if let Some(g) = gate {
+            g.cancel();
+        }
         emit_ai_changed(shared.as_ref());
         to_json(&snap)
+    }
+
+    fn op_tool_approve(&self, v: &JsonValue) -> Result<String, Error> {
+        let stream_id = v
+            .get("stream_id")
+            .and_then(JsonValue::as_u64)
+            .ok_or(Error::InvalidArgument { what: "stream_id" })?;
+        let call_id = require_str(v, "call_id")?.trim();
+        if call_id.is_empty() {
+            return Err(Error::InvalidArgument { what: "call_id" });
+        }
+        let decision = match require_str(v, "decision")?
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "allow" | "approve" => ToolApprovalDecision::Allow,
+            "deny" | "reject" => ToolApprovalDecision::Deny,
+            _ => return Err(Error::InvalidArgument { what: "decision" }),
+        };
+        let gate = {
+            let g = lock(&self.inner);
+            if g.stream.stream_id != stream_id {
+                return Err(Error::NotFound { what: "ai stream" });
+            }
+            g.approval_gate.clone()
+        };
+        let gate = gate.ok_or(Error::NotFound {
+            what: "pending tool approval",
+        })?;
+        gate.decide(call_id, decision);
+        to_json(&json!({ "ok": true, "stream_id": stream_id, "call_id": call_id }))
     }
 
     fn op_command_list(&self) -> Result<String, Error> {

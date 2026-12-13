@@ -192,6 +192,13 @@ public final class AppModel {
     @ObservationIgnored public var ai: AiController?
     @ObservationIgnored public var aiQuick: QuickAiController?
     @ObservationIgnored public var aiChat: AiChatWindowController?
+    /// Flash MCP Hub controller and floating window; holds zero idle timers when closed.
+    @ObservationIgnored public var mcp: McpController?
+    @ObservationIgnored public var mcpHub: McpHubWindowController?
+    /// Whether the Flash MCP Gateway is currently running (embedded or attached).
+    public var isMcpGatewayRunning = false
+    /// Concise MCP Gateway status shown in the menu bar Tools submenu.
+    public var mcpGatewaySummary = "MCP Gateway \u{00B7} Stopped"
     /// Pastes Quick AI replies and Quick Fix results into the app that was in front.
     @ObservationIgnored public var aiInserter: DictationInserting?
     /// The app Quick AI was opened over, for ↩ Paste.

@@ -174,6 +174,14 @@ public enum CommandSymbols {
         "ai.summarize": "list.bullet.indent",
         "ai.explain": "lightbulb",
         "ai.find_bugs": "ladybug",
+        "mcp.hub": "server.rack",
+        "mcp.toggle_gateway": "bolt.horizontal.circle",
+        "mcp.sync_clients": "arrow.triangle.2.circlepath",
+        "mcp.watch": "waveform.path.ecg",
+        "mcp.acl": "lock.shield",
+        "mcp.doctor": "stethoscope",
+        "mcp.add_server": "plus.circle",
+        "mcp.settings": "gearshape",
     ]
 
     /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
@@ -211,6 +219,7 @@ public enum CommandSymbols {
         "focus": "target",
         "dictation": "waveform",
         "ai": "sparkles",
+        "mcp": "server.rack",
     ]
 
     /// One symbol per non-command row icon key (audio transports, timer/pomodoro/keep-awake states, text actions, window commands).

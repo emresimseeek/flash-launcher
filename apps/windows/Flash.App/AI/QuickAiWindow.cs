@@ -334,13 +334,34 @@ internal sealed partial class QuickAiWindow : Window
         var stream = _ai.Stream;
         var showsStream = _shownHistory is null && stream.Mode != "chat" && stream.StreamId != 0;
         var text = ShownText();
-        _answer.Content = text.Length > 0
-            ? AiLook.Markdown(text, code => _ai.Copy(code), "flash.ai.quick.answer")
-            : AiLook.Wrapped(showsStream && stream.IsStreaming ? "Thinking…" : "Ask a question, or pick an AI Command.", "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextTertiaryBrush");
-        var streaming = showsStream && stream.IsStreaming;
-        _stopButton.Visibility = streaming ? Visibility.Visible : Visibility.Collapsed;
+        var body = new StackPanel { Spacing = FlashTokens.Space.S };
+        if (showsStream && stream.ToolEvents.Count > 0)
+        {
+            body.Children.Add(AiToolApprovalCard.BuildEvents(stream.ToolEvents, "flash.ai.quick.tool-events"));
+        }
+        if (showsStream && stream.IsAwaitingToolApproval && stream.PendingToolCalls.Count > 0)
+        {
+            body.Children.Add(AiToolApprovalCard.BuildPending(
+                stream.StreamId,
+                stream.PendingToolCalls,
+                (sid, cid, allow) => _ = _ai.ApproveToolCall(sid, cid, allow),
+                "flash.ai.quick.approval"));
+        }
+        if (text.Length > 0)
+        {
+            body.Children.Add(AiLook.Markdown(text, code => _ai.Copy(code), "flash.ai.quick.answer"));
+        }
+        else if (!showsStream || !stream.IsAwaitingToolApproval)
+        {
+            body.Children.Add(AiLook.Wrapped(
+                showsStream && stream.IsStreaming ? "Thinking…" : "Ask a question, or pick an AI Command.",
+                "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextTertiaryBrush"));
+        }
+        _answer.Content = body;
+        var active = showsStream && stream.IsActive;
+        _stopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         _copyButton.IsEnabled = _pasteButton.IsEnabled = text.Length > 0;
-        _chatButton.IsEnabled = showsStream && stream.Prompt.Length > 0 && !streaming;
+        _chatButton.IsEnabled = showsStream && stream.Prompt.Length > 0 && !active;
         _status.Text = _shownHistory is not null
             ? "From history"
             : showsStream ? StatusOf(stream) : "";
@@ -526,7 +547,7 @@ internal sealed partial class QuickAiWindow : Window
             return;
         }
         e.Handled = true;
-        if (_ai.Stream.IsStreaming && _ai.Stream.Mode != "chat")
+        if (_ai.Stream.IsActive && _ai.Stream.Mode != "chat")
         {
             _ai.Cancel();
             return;

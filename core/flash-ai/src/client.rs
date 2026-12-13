@@ -6,8 +6,14 @@ use std::time::Duration;
 use flash_http::{HttpClient, HttpRequest, HttpTimeouts, LocalHttpClient, LocalScope};
 use serde_json::{Value, json};
 
-use crate::sse::{extract_error_message, parse_stream_line};
-use crate::{AiError, AiModel, AiProviderConfig, AiProviderKind, AiRequest, AiRole, StreamDelta};
+use crate::sse::{extract_error_message, parse_stream_deltas};
+use crate::tools::{
+    ToolCallAssembler, anthropic_message_json, anthropic_tools_json, gemini_message_json,
+    gemini_tools_json, ollama_message_json, openai_message_json, openai_tools_json,
+};
+use crate::{
+    AiError, AiModel, AiProviderConfig, AiProviderKind, AiRequest, StreamDelta, StreamTurnResult,
+};
 
 const STREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const STREAM_TOTAL_TIMEOUT: Duration = Duration::from_secs(180);
@@ -229,26 +235,22 @@ fn build_ollama_body(req: &AiRequest) -> Vec<u8> {
         }));
     }
     for m in &req.messages {
-        let mut obj = json!({
-            "role": role_name(m.role),
-            "content": m.content,
-        });
-        if let Some(img) = &m.image
-            && let Some(map) = obj.as_object_mut()
-        {
-            map.insert("images".into(), json!([img.base64_data]));
-        }
-        messages.push(obj);
+        messages.push(ollama_message_json(m));
     }
-    serde_json::to_vec(&json!({
+    let mut payload = json!({
         "model": req.model,
         "messages": messages,
         "stream": true,
         "options": {
             "temperature": req.temperature,
         }
-    }))
-    .unwrap_or_default()
+    });
+    if !req.tools.is_empty()
+        && let Some(map) = payload.as_object_mut()
+    {
+        map.insert("tools".into(), openai_tools_json(&req.tools));
+    }
+    serde_json::to_vec(&payload).unwrap_or_default()
 }
 
 fn build_openai_body(req: &AiRequest, is_reasoning: bool) -> Vec<u8> {
@@ -260,23 +262,7 @@ fn build_openai_body(req: &AiRequest, is_reasoning: bool) -> Vec<u8> {
         }));
     }
     for m in &req.messages {
-        if let Some(img) = &m.image
-            && m.role == AiRole::User
-        {
-            let data_url = format!("data:{};base64,{}", img.mime_type, img.base64_data);
-            messages.push(json!({
-                "role": "user",
-                "content": [
-                    { "type": "text", "text": m.content },
-                    { "type": "image_url", "image_url": { "url": data_url } }
-                ]
-            }));
-        } else {
-            messages.push(json!({
-                "role": role_name(m.role),
-                "content": m.content,
-            }));
-        }
+        messages.push(openai_message_json(m));
     }
     let mut payload = json!({
         "model": req.model,
@@ -292,6 +278,9 @@ fn build_openai_body(req: &AiRequest, is_reasoning: bool) -> Vec<u8> {
         } else {
             map.insert("temperature".into(), json!(req.temperature));
         }
+        if !req.tools.is_empty() {
+            map.insert("tools".into(), openai_tools_json(&req.tools));
+        }
     }
     serde_json::to_vec(&payload).unwrap_or_default()
 }
@@ -299,31 +288,8 @@ fn build_openai_body(req: &AiRequest, is_reasoning: bool) -> Vec<u8> {
 fn build_anthropic_body(req: &AiRequest) -> Vec<u8> {
     let mut messages = Vec::new();
     for m in &req.messages {
-        if m.role == AiRole::System {
-            continue;
-        }
-        if let Some(img) = &m.image
-            && m.role == AiRole::User
-        {
-            messages.push(json!({
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": img.mime_type,
-                            "data": img.base64_data,
-                        }
-                    },
-                    { "type": "text", "text": m.content }
-                ]
-            }));
-        } else {
-            messages.push(json!({
-                "role": role_name(m.role),
-                "content": m.content,
-            }));
+        if let Some(val) = anthropic_message_json(m) {
+            messages.push(val);
         }
     }
     let mut payload = json!({
@@ -333,10 +299,13 @@ fn build_anthropic_body(req: &AiRequest) -> Vec<u8> {
         "temperature": req.temperature,
         "messages": messages,
     });
-    if !req.system_prompt.trim().is_empty()
-        && let Some(map) = payload.as_object_mut()
-    {
-        map.insert("system".into(), json!(req.system_prompt));
+    if let Some(map) = payload.as_object_mut() {
+        if !req.system_prompt.trim().is_empty() {
+            map.insert("system".into(), json!(req.system_prompt));
+        }
+        if !req.tools.is_empty() {
+            map.insert("tools".into(), anthropic_tools_json(&req.tools));
+        }
     }
     serde_json::to_vec(&payload).unwrap_or_default()
 }
@@ -344,25 +313,9 @@ fn build_anthropic_body(req: &AiRequest) -> Vec<u8> {
 fn build_gemini_body(req: &AiRequest) -> Vec<u8> {
     let mut contents = Vec::new();
     for m in &req.messages {
-        if m.role == AiRole::System {
-            continue;
+        if let Some(val) = gemini_message_json(m) {
+            contents.push(val);
         }
-        let role = match m.role {
-            AiRole::Assistant => "model",
-            AiRole::User | AiRole::System => "user",
-        };
-        let mut parts = vec![json!({ "text": m.content })];
-        if let Some(img) = &m.image
-            && m.role == AiRole::User
-        {
-            parts.push(json!({
-                "inline_data": {
-                    "mime_type": img.mime_type,
-                    "data": img.base64_data,
-                }
-            }));
-        }
-        contents.push(json!({ "role": role, "parts": parts }));
     }
     let mut payload = json!({
         "contents": contents,
@@ -370,23 +323,18 @@ fn build_gemini_body(req: &AiRequest) -> Vec<u8> {
             "temperature": req.temperature,
         }
     });
-    if !req.system_prompt.trim().is_empty()
-        && let Some(map) = payload.as_object_mut()
-    {
-        map.insert(
-            "system_instruction".into(),
-            json!({ "parts": [{ "text": req.system_prompt }] }),
-        );
+    if let Some(map) = payload.as_object_mut() {
+        if !req.system_prompt.trim().is_empty() {
+            map.insert(
+                "system_instruction".into(),
+                json!({ "parts": [{ "text": req.system_prompt }] }),
+            );
+        }
+        if !req.tools.is_empty() {
+            map.insert("tools".into(), gemini_tools_json(&req.tools));
+        }
     }
     serde_json::to_vec(&payload).unwrap_or_default()
-}
-
-const fn role_name(role: AiRole) -> &'static str {
-    match role {
-        AiRole::System => "system",
-        AiRole::User => "user",
-        AiRole::Assistant => "assistant",
-    }
 }
 
 /// Streams a chat completion from a local or cloud provider, invoking `on_text` per text delta.
@@ -396,8 +344,21 @@ pub fn stream_chat<F>(
     req: &AiRequest,
     cfg: &AiProviderConfig,
     cancel: &AtomicBool,
-    mut on_text: F,
+    on_text: F,
 ) -> Result<bool, AiError>
+where
+    F: FnMut(&str) -> bool,
+{
+    stream_chat_with_tools(req, cfg, cancel, on_text).map(|r| r.finished)
+}
+
+/// Streams a chat completion and collects any tool calls emitted by the model.
+pub fn stream_chat_with_tools<F>(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+    cancel: &AtomicBool,
+    mut on_text: F,
+) -> Result<StreamTurnResult, AiError>
 where
     F: FnMut(&str) -> bool,
 {
@@ -409,21 +370,40 @@ where
     let mut stream_err: Option<String> = None;
     let mut got_done = false;
     let mut callback_stopped = false;
+    let mut assembler = ToolCallAssembler::default();
     let provider = req.provider;
     let mut line_handler = |line: &str| -> bool {
-        match parse_stream_line(provider, line) {
-            Ok(Some(StreamDelta::Text(chunk))) => {
-                if !on_text(&chunk) {
-                    callback_stopped = true;
-                    return false;
+        match parse_stream_deltas(provider, line) {
+            Ok(deltas) => {
+                for delta in deltas {
+                    match delta {
+                        StreamDelta::Text(chunk) => {
+                            if !on_text(&chunk) {
+                                callback_stopped = true;
+                                return false;
+                            }
+                        }
+                        StreamDelta::ToolCallStart { index, id, name } => {
+                            assembler.on_start(index, id, name);
+                        }
+                        StreamDelta::ToolCallArgumentsDelta { index, delta } => {
+                            assembler.on_args_delta(index, &delta);
+                        }
+                        StreamDelta::ToolCallComplete {
+                            id,
+                            name,
+                            arguments_json,
+                        } => {
+                            assembler.on_complete(id, name, arguments_json);
+                        }
+                        StreamDelta::Done => {
+                            got_done = true;
+                            return false;
+                        }
+                    }
                 }
                 true
             }
-            Ok(Some(StreamDelta::Done)) => {
-                got_done = true;
-                false
-            }
-            Ok(None) => true,
             Err(msg) => {
                 stream_err = Some(msg);
                 false
@@ -449,7 +429,11 @@ where
             message: extract_error_message(&summary.error_body),
         });
     }
-    Ok(got_done || (!summary.cancelled && !callback_stopped))
+    let finished = got_done || (!summary.cancelled && !callback_stopped);
+    Ok(StreamTurnResult {
+        finished,
+        tool_calls: assembler.finish(),
+    })
 }
 
 /// Queries a local loopback provider (Ollama `/api/tags`, LM Studio/MLX `/v1/models`) for
@@ -548,7 +532,7 @@ mod tests {
     use std::thread;
 
     use super::*;
-    use crate::{AiImageAttachment, AiMessageInput, ReasoningEffort};
+    use crate::{AiImageAttachment, AiMessageInput, AiRole, AiToolDefinition, ReasoningEffort};
 
     fn sample_req(provider: AiProviderKind, model: &str) -> AiRequest {
         AiRequest {
@@ -562,9 +546,17 @@ mod tests {
                     mime_type: "image/png".into(),
                     base64_data: "iVBORw0KGgo=".into(),
                 }),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                tool_name: None,
             }],
             temperature: 0.5,
             reasoning_effort: ReasoningEffort::Medium,
+            tools: vec![AiToolDefinition {
+                name: "mcp__flash__flash_notes_list".into(),
+                description: "List Flash notes".into(),
+                input_schema: json!({ "type": "object", "properties": {} }),
+            }],
         }
     }
 

@@ -151,6 +151,14 @@ public static class AiJson
         WriteTags(w, tags);
     });
 
+    /// <summary><c>tool_approve</c>: approves or denies one pending MCP tool call on an active stream.</summary>
+    public static string ToolApprove(ulong streamId, string callId, bool allow) => Command("tool_approve", w =>
+    {
+        w.WriteNumber("stream_id", streamId);
+        w.WriteString("call_id", callId);
+        w.WriteString("decision", allow ? "allow" : "deny");
+    });
+
     /// <summary>A JSON object with "op" first, then what <paramref name="fields"/> writes.</summary>
     internal static string Command(string op, Action<Utf8JsonWriter> fields)
     {

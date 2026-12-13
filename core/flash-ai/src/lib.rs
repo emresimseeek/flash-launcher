@@ -10,11 +10,13 @@
 
 pub mod client;
 pub mod sse;
+pub mod tools;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-pub use client::{discover_local_models, stream_chat};
+pub use client::{discover_local_models, stream_chat, stream_chat_with_tools};
+pub use tools::{AiToolCall, AiToolDefinition, StreamTurnResult};
 
 /// Supported local and BYOK AI providers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -269,6 +271,8 @@ pub enum AiRole {
     User,
     /// Model assistant turn.
     Assistant,
+    /// Tool execution result turn returned to the model.
+    Tool,
 }
 
 /// Optional base64-encoded image attachment (e.g. from `@screen`).
@@ -290,6 +294,15 @@ pub struct AiMessageInput {
     /// Optional multimodal image attachment on user turns.
     #[serde(default)]
     pub image: Option<AiImageAttachment>,
+    /// Optional tool invocations requested by an assistant turn.
+    #[serde(default)]
+    pub tool_calls: Vec<AiToolCall>,
+    /// Tool call id referenced by an [`AiRole::Tool`] result turn.
+    #[serde(default)]
+    pub tool_call_id: Option<String>,
+    /// Tool name referenced by an [`AiRole::Tool`] result turn (required by Gemini).
+    #[serde(default)]
+    pub tool_name: Option<String>,
 }
 
 /// Reasoning effort preference for models that support it.
@@ -341,6 +354,8 @@ pub struct AiRequest {
     pub temperature: f32,
     /// Reasoning effort for reasoning-capable models.
     pub reasoning_effort: ReasoningEffort,
+    /// Optional tool schemas exposed to the model (empty when `@mcp` is inactive).
+    pub tools: Vec<AiToolDefinition>,
 }
 
 /// Runtime connection settings for one provider call (never serialized to disk).
@@ -356,11 +371,36 @@ pub struct AiProviderConfig {
     pub proxy_choice: flash_http::ProxyChoice,
 }
 
-/// Incremental text event emitted while streaming.
+/// Incremental event emitted while streaming.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamDelta {
     /// Assistant output text chunk.
     Text(String),
+    /// Start of a streamed tool invocation (`OpenAI` / Anthropic).
+    ToolCallStart {
+        /// Streamed tool-call slot index.
+        index: usize,
+        /// Provider call identifier (may be empty on continuation chunks).
+        id: String,
+        /// Wire tool name.
+        name: String,
+    },
+    /// Incremental JSON argument fragment for a streamed tool invocation.
+    ToolCallArgumentsDelta {
+        /// Streamed tool-call slot index.
+        index: usize,
+        /// Partial JSON string fragment.
+        delta: String,
+    },
+    /// Complete tool invocation emitted in one frame (Ollama / Gemini).
+    ToolCallComplete {
+        /// Provider or empty call identifier.
+        id: String,
+        /// Wire tool name.
+        name: String,
+        /// Serialized JSON object arguments.
+        arguments_json: String,
+    },
     /// Provider signaled clean end-of-stream.
     Done,
 }

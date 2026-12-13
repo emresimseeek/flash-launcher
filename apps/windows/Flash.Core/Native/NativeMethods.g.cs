@@ -3526,6 +3526,29 @@ namespace Flash.Core.Native
         internal static extern FlashStatus flash_lookup_clear(FlashCore* core, FlashError** out_err);
 
         /// <summary>
+        ///  Writes the current Flash MCP Hub state snapshot as a UTF-8 JSON string to `*out_json`
+        ///  (free with `flash_string_free`). Never contains bearer tokens, env values, headers, or OAuth
+        ///  secrets.
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+        ///  writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_mcp_state_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_mcp_state_json(FlashCore* core, FlashStr* out_json, FlashError** out_err);
+
+        /// <summary>
+        ///  Executes one JSON-encoded Flash MCP Hub command (`cmd_json`) and writes the JSON response to
+        ///  `*out_json` (free with `flash_string_free`).
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+        ///  `out_json` and `out_err` must be NULL or valid for writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_mcp_command_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_mcp_command_json(FlashCore* core, FlashStr cmd_json, FlashStr* out_json, FlashError** out_err);
+
+        /// <summary>
         ///  Feeds one raw System Monitor sample into the core.
         ///
         ///  Posts `FLASH_EVENT_KIND_RESULTS_STALE` when accepted. Validation failures leave the kept
@@ -10688,6 +10711,10 @@ namespace Flash.Core.Native
         ///  The payload is NULL: Flash AI stream, chats, commands, models, or memories changed.
         /// </summary>
         AiChanged = 28,
+        /// <summary>
+        ///  The payload is NULL: Flash MCP Hub gateway, servers, clients, ACL, or live watch changed.
+        /// </summary>
+        McpChanged = 29,
     }
 
     /// <summary>

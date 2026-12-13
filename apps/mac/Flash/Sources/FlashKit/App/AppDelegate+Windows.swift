@@ -150,6 +150,8 @@ extension AppDelegate {
         actions.focusPauseResume = { [weak self] in self?.focus?.pauseOrResume() }
         actions.focusSnooze = { [weak self] minutes in self?.focus?.snooze(minutes: minutes) }
         actions.focusComplete = { [weak self] in self?.focus?.complete() }
+        actions.openMcpHub = { [weak self] in self?.openMcpHub() }
+        actions.toggleMcpGateway = { [weak self] in self?.toggleMcpGateway() }
         return actions
     }
 
@@ -218,6 +220,7 @@ extension AppDelegate {
             }
             model.onHomeChanged = { [weak self] in self?.controller?.homeInputsChanged() }
             model.calendar.onOpenCalendarWindow = { [weak self] in self?.openCalendarWindow() }
+            model.mcpSettings.onOpenMcpHub = { [weak self] in self?.openMcpHub() }
             model.announcer = services.announcer
             model.web.log = services.log
             model.onAppearance = { [weak self] _ in self?.applyUISettings() }

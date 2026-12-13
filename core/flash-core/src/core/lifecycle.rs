@@ -97,6 +97,7 @@ impl Core {
         }
         self.calendar.shutdown();
         self.ai.shutdown();
+        self.mcp.shutdown();
         self.oauth.close();
         if let Some(rates) = &self.rates {
             rates.shutdown();

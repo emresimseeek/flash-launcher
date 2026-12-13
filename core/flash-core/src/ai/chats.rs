@@ -221,6 +221,9 @@ impl AiService {
                     },
                     content: m.content.clone(),
                     image: None,
+                    tool_calls: Vec::new(),
+                    tool_call_id: None,
+                    tool_name: None,
                 })
                 .collect();
             if let Some(last) = inputs.last_mut() {
@@ -256,6 +259,8 @@ impl AiService {
                 chat_id,
                 display_prompt: trimmed.to_owned(),
                 context_tags: resolved.tags,
+                wants_mcp: resolved.wants_mcp,
+                mcp_server_filter: resolved.mcp_server_filter,
                 messages: history_inputs,
                 provider_override: provider,
                 model_override: model,

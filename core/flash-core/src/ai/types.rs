@@ -1,7 +1,7 @@
 //! Settings, wire DTOs, and pure helpers for Flash AI.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use flash_ai::{
     AiImageAttachment, AiModel, AiProviderKind, ReasoningEffort, default_model_catalog,
@@ -139,12 +139,105 @@ impl AiSettings {
     }
 }
 
+/// One pending MCP tool call waiting for explicit user Allow/Deny approval in the UI.
+#[derive(Debug, Clone, Serialize)]
+pub struct AiPendingToolCall {
+    /// Unique call id for this tool invocation (echoed in `op: "tool_approve"`).
+    pub call_id: String,
+    /// Target MCP server name (e.g. `"flash"`, `"github"`).
+    pub server: String,
+    /// Unprefixed MCP tool name.
+    pub tool: String,
+    /// Redacted, bounded (`<= 2048B`) JSON preview of the arguments.
+    pub arguments_preview: String,
+    /// True when the tool is mutating/destructive.
+    pub is_mutating: bool,
+    /// True when current `flash-ai` ACL permits this tool.
+    pub acl_allowed: bool,
+}
+
+/// One completed, denied, or failed MCP tool call pill recorded on the stream snapshot.
+#[derive(Debug, Clone, Serialize)]
+pub struct AiToolEvent {
+    /// Call identifier.
+    pub call_id: String,
+    /// Target MCP server name.
+    pub server: String,
+    /// Unprefixed MCP tool name.
+    pub tool: String,
+    /// `"completed"`, `"denied"`, or `"error"`.
+    pub status: String,
+    /// Short human-readable summary.
+    pub summary: String,
+    /// Execution duration in milliseconds (`0` when denied).
+    pub duration_ms: u64,
+}
+
+/// User approval decision for one pending MCP tool call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolApprovalDecision {
+    /// Allow this single invocation.
+    Allow,
+    /// Deny this invocation and inform the model.
+    Deny,
+}
+
+/// Per-stream synchronization gate pausing the streaming worker until every pending tool call is
+/// approved/denied or the stream is cancelled.
+#[derive(Debug, Default)]
+pub struct ToolApprovalGate {
+    decisions: Mutex<HashMap<String, ToolApprovalDecision>>,
+    cancelled: Mutex<bool>,
+    cv: Condvar,
+}
+
+impl ToolApprovalGate {
+    /// Records a user decision for `call_id` and wakes the waiting stream worker.
+    pub fn decide(&self, call_id: &str, decision: ToolApprovalDecision) {
+        {
+            let mut map = lock(&self.decisions);
+            map.insert(call_id.to_owned(), decision);
+        }
+        self.cv.notify_all();
+    }
+
+    /// Cancels waiting on all pending tool calls immediately.
+    pub fn cancel(&self) {
+        {
+            let mut flag = lock(&self.cancelled);
+            *flag = true;
+        }
+        self.cv.notify_all();
+    }
+
+    /// Blocks until every `call_id` in `call_ids` has a decision or the gate is cancelled.
+    pub fn wait_for_all(
+        &self,
+        call_ids: &[String],
+    ) -> Option<HashMap<String, ToolApprovalDecision>> {
+        let mut map = lock(&self.decisions);
+        loop {
+            if *lock(&self.cancelled) {
+                return None;
+            }
+            if call_ids.iter().all(|id| map.contains_key(id)) {
+                return Some(map.clone());
+            }
+            map = self
+                .cv
+                .wait_timeout(map, std::time::Duration::from_millis(250))
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
 /// Wire status of the current or most recent streaming AI request.
 #[derive(Debug, Clone, Serialize)]
 pub struct AiStreamSnapshot {
     /// Monotonic stream identifier (`0` when idle).
     pub stream_id: u64,
-    /// `"idle"`, `"streaming"`, `"done"`, `"error"`, or `"cancelled"`.
+    /// `"idle"`, `"streaming"`, `"awaiting_tool_approval"`, `"done"`, `"error"`, or `"cancelled"`.
     pub status: String,
     /// `"quick"`, `"chat"`, or `"command"`.
     pub mode: String,
@@ -164,6 +257,10 @@ pub struct AiStreamSnapshot {
     pub context_tags: Vec<String>,
     /// Start timestamp (Unix ms).
     pub started_at: i64,
+    /// Pending MCP tool calls awaiting explicit user approval (non-empty when `status == "awaiting_tool_approval"`).
+    pub pending_tool_calls: Vec<AiPendingToolCall>,
+    /// Completed/denied MCP tool call status pills for this turn.
+    pub tool_events: Vec<AiToolEvent>,
 }
 
 impl Default for AiStreamSnapshot {
@@ -180,6 +277,8 @@ impl Default for AiStreamSnapshot {
             error: String::new(),
             context_tags: Vec::new(),
             started_at: 0,
+            pending_tool_calls: Vec::new(),
+            tool_events: Vec::new(),
         }
     }
 }
@@ -247,6 +346,8 @@ pub(super) struct AiInner {
     pub(super) discovered_models: Vec<AiModel>,
     pub(super) stream: AiStreamSnapshot,
     pub(super) active_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    pub(super) approval_gate: Option<Arc<ToolApprovalGate>>,
+    pub(super) mcp: Option<Arc<crate::core::mcp::McpService>>,
     pub(super) key_cache: HashMap<AiProviderKind, bool>,
 }
 

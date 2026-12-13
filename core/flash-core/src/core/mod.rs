@@ -15,6 +15,11 @@ mod integrations;
 mod items_settings;
 mod lifecycle;
 mod lookups;
+pub(crate) mod mcp;
+pub(crate) mod mcp_local;
+mod mcp_ops;
+#[cfg(test)]
+mod mcp_tests;
 mod monitor;
 mod pack16_a;
 mod pack16_b;
@@ -311,6 +316,7 @@ pub struct Core {
     pub(super) focus: Arc<crate::focus::FocusService>,
     pub(super) dictation: Arc<crate::dictation::DictationService>,
     pub(super) ai: Arc<crate::ai::AiService>,
+    pub(super) mcp: Arc<crate::core::mcp::McpService>,
     pub(super) image_text: Arc<ImageTextLane>,
     pub(super) shown_scope: AtomicU32,
     pub(super) passwords: Option<Arc<Passwords>>,
@@ -710,6 +716,19 @@ impl Core {
             crate::ai::context::AiContextInputs::default()
         };
         self.ai.handle_command_json(raw, &ctx)
+    }
+
+    /// Returns the Flash MCP Hub state snapshot (gateway mode, servers, clients, counts) as JSON.
+    /// Never includes bearer tokens, env values, headers, or OAuth secrets.
+    pub fn mcp_state_json(&self) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.mcp.state_json()
+    }
+
+    /// Executes one JSON-encoded Flash MCP Hub command (`{"op": ...}`) and returns its JSON result.
+    pub fn mcp_command_json(&self, raw: &str) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.mcp.handle_command_json(raw)
     }
 
     fn gather_ai_context(&self) -> crate::ai::context::AiContextInputs {

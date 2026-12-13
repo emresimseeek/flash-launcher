@@ -51,7 +51,8 @@ struct QuickAiView: View {
                 .font(FlashTextStyle.heading)
                 .foregroundStyle(FlashStyle.accentText)
             TextField(
-                "Ask anything\u{2026} use @clipboard, @selection, @notes, @screen", text: $model.prompt, axis: .vertical
+                "Ask anything\u{2026} use @clipboard, @selection, @notes, @screen, @mcp", text: $model.prompt,
+                axis: .vertical
             )
             .lineLimit(AiMetrics.promptMinLines...AiMetrics.promptMaxLines)
             .textFieldStyle(.plain)
@@ -106,6 +107,15 @@ struct QuickAiView: View {
                         }
                         if reply.text.isEmpty, reply.isStreaming {
                             Text("Thinking\u{2026}").font(FlashTextStyle.note).foregroundStyle(FlashStyle.textTertiary)
+                        }
+                        if !reply.pendingToolCalls.isEmpty || !reply.toolEvents.isEmpty {
+                            AiToolApprovalView(
+                                streamId: reply.streamId,
+                                pendingCalls: reply.pendingToolCalls,
+                                toolEvents: reply.toolEvents
+                            ) { callId, allow in
+                                _ = model.approveToolCall(callId: callId, allow: allow)
+                            }
                         }
                         AiMarkdownView(text: reply.text)
                         if !reply.contextTags.isEmpty {
@@ -180,7 +190,7 @@ struct QuickAiView: View {
                     .lineLimit(AiMetrics.singleLine)
             }
             Spacer(minLength: 0)
-            if model.isStreaming {
+            if model.isActiveStream {
                 AiPillButton(
                     title: "Stop", symbol: "stop.circle.fill", help: "Stop (Esc)", identifier: "flash.ai.quick.stop"
                 ) {
@@ -197,7 +207,7 @@ struct QuickAiView: View {
                 title: "Paste", symbol: "arrow.turn.down.left", help: "Paste into the App (\u{21A9})",
                 identifier: "flash.ai.quick.paste"
             ) { model.pasteReply() }
-            .disabled(!model.hasReply || model.isStreaming)
+            .disabled(!model.hasReply || model.isActiveStream)
             AiPillButton(
                 title: "Continue in Chat", symbol: "bubble.left.and.text.bubble.right",
                 help: "Continue in AI Chat (\u{2318}\u{21A9})",
@@ -222,7 +232,7 @@ struct QuickAiView: View {
                 .keyboardShortcut(.return, modifiers: .command)
             Button("") { model.pasteReply() }
                 .keyboardShortcut(.return, modifiers: [])
-                .disabled(focus != nil || !model.hasReply || model.isStreaming)
+                .disabled(focus != nil || !model.hasReply || model.isActiveStream)
             Button("") { model.copyReply() }
                 .keyboardShortcut("c", modifiers: .command)
                 .disabled(focus != nil || !model.hasReply)

@@ -184,6 +184,14 @@ public static class RowGlyphs
         ["ai.summarize"] = "AlignLeft",
         ["ai.explain"] = "Help",
         ["ai.find_bugs"] = "Find",
+        ["mcp.hub"] = "AllApps",
+        ["mcp.toggle_gateway"] = "SwitchApps",
+        ["mcp.sync_clients"] = "Sync",
+        ["mcp.watch"] = "Preview",
+        ["mcp.acl"] = "Permissions",
+        ["mcp.doctor"] = "Repair",
+        ["mcp.add_server"] = "Add",
+        ["mcp.settings"] = "Setting",
     };
 
     /// <summary>A command whose icon key has no symbol here.</summary>
