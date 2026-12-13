@@ -561,6 +561,8 @@ public partial class App : IAnnouncerHost, IRowActionHost
         }
         WindowGlue.ApplyAppearance(_actionsPanel.RootElement, Appearance());
         _window!.ActionsOpen = () => _actions.IsOpen;
+        _window.QuickAiTab = QuickAiTabEnabled;
+        _window.OpenQuickAi = OpenQuickAiFromLauncher;
         _window.ToggleActions = ToggleActionsPanel;
         _window.ActionsKey = PanelKeyPressed;
         _window.ActionsText = text =>

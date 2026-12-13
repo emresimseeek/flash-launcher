@@ -5,6 +5,8 @@ flash_account_sign_out(FlashCore*, FlashError**) -> FlashStatus
 flash_activate(FlashCore*, ulong, ulong, uint, uint, FlashAction*, FlashError**) -> FlashStatus
 flash_activate_plugin_action(FlashCore*, ulong, ulong, uint, uint, FlashAction*, FlashError**) -> FlashStatus
 flash_address_bar_url(FlashCore*, byte*, nuint, FlashStr*, FlashError**) -> FlashStatus
+flash_ai_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
+flash_ai_state_json(FlashCore*, FlashStr*, FlashError**) -> FlashStatus
 flash_alias_add(FlashCore*, byte*, nuint, byte*, nuint, FlashError**) -> FlashStatus
 flash_alias_list(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus
 flash_alias_remove(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus

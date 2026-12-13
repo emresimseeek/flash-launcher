@@ -10,6 +10,7 @@
 
 pub mod account;
 pub mod actions;
+pub mod ai;
 pub mod apps;
 mod boundary;
 pub mod browsers;
@@ -70,6 +71,7 @@ pub use crate::actions::{
     flash_command_list, flash_fallback_edit, flash_fallback_list, flash_row_action_shortcuts,
     flash_row_actions,
 };
+pub use crate::ai::{flash_ai_command_json, flash_ai_state_json};
 pub use crate::apps::{flash_apps_changed, flash_apps_sync};
 pub use crate::browsers::{
     FLASH_BROWSER_FLAG_CAN_RELOAD, FLASH_BROWSER_TAB_FLAG_ACTIVE,

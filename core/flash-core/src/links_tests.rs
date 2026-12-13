@@ -378,6 +378,16 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "dictation.to_note",
     "dictation.history",
     "dictation.vocabulary",
+    "ai.quick",
+    "ai.chat",
+    "ai.commands",
+    "ai.quick_fix",
+    "ai.models",
+    "ai.dictate",
+    "ai.improve_writing",
+    "ai.summarize",
+    "ai.explain",
+    "ai.find_bugs",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

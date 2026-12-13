@@ -5,6 +5,11 @@ use std::time::{Duration, Instant};
 
 use rusqlite::TransactionBehavior;
 
+use crate::ai::{
+    AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiQuickHistoryRow, clear_ai_memories,
+    clear_ai_quick_history, delete_ai_chat, delete_ai_command, delete_ai_memory, put_ai_chat,
+    put_ai_command, put_ai_memory, put_ai_message, put_ai_quick_history,
+};
 use crate::calc_history::{CalcHistoryPut, put_calc_history};
 use crate::calendar::{
     CalendarAccountRow, CalendarEventRow, CalendarSourceRow, clear_all_calendar_events,
@@ -337,6 +342,35 @@ pub enum WriteOp {
     },
     /// Deletes all Dictation history entries.
     DictationHistoryClear,
+    /// Inserts or replaces one custom AI command.
+    AiCommandPut(AiCommandRow),
+    /// Deletes one custom AI command.
+    AiCommandDelete {
+        /// Command identifier.
+        id: String,
+    },
+    /// Inserts or replaces one AI chat header.
+    AiChatPut(AiChatRow),
+    /// Deletes one AI chat and all its messages.
+    AiChatDelete {
+        /// Chat identifier.
+        id: String,
+    },
+    /// Inserts or replaces one AI chat message.
+    AiMessagePut(AiMessageRow),
+    /// Inserts or replaces one local AI memory entry.
+    AiMemoryPut(AiMemoryRow),
+    /// Deletes one local AI memory entry.
+    AiMemoryDelete {
+        /// Memory identifier.
+        id: String,
+    },
+    /// Deletes all local AI memories.
+    AiMemoryClear,
+    /// Inserts or replaces one Quick AI history entry.
+    AiQuickHistoryPut(AiQuickHistoryRow),
+    /// Deletes all Quick AI history entries.
+    AiQuickHistoryClear,
 }
 
 impl WriteOp {
@@ -617,6 +651,16 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
         | WriteOp::DictationHistoryPut(_)
         | WriteOp::DictationHistoryDelete { .. }
         | WriteOp::DictationHistoryClear => apply_focus_dictation_op(tx, op),
+        WriteOp::AiCommandPut(_)
+        | WriteOp::AiCommandDelete { .. }
+        | WriteOp::AiChatPut(_)
+        | WriteOp::AiChatDelete { .. }
+        | WriteOp::AiMessagePut(_)
+        | WriteOp::AiMemoryPut(_)
+        | WriteOp::AiMemoryDelete { .. }
+        | WriteOp::AiMemoryClear
+        | WriteOp::AiQuickHistoryPut(_)
+        | WriteOp::AiQuickHistoryClear => apply_ai_op(tx, op),
         WriteOp::Frecency { .. }
         | WriteOp::Pick { .. }
         | WriteOp::FrecencyDelete { .. }
@@ -748,6 +792,23 @@ fn apply_focus_dictation_op(
             delete_dictation_history(tx, id).map_err(write_dictation)
         }
         WriteOp::DictationHistoryClear => clear_dictation_history(tx).map_err(write_dictation),
+        _ => Ok(()),
+    }
+}
+
+fn apply_ai_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), StoreError> {
+    let write_ai = |e| StoreError::sqlite("writing ai rows", e);
+    match op {
+        WriteOp::AiCommandPut(row) => put_ai_command(tx, row).map_err(write_ai),
+        WriteOp::AiCommandDelete { id } => delete_ai_command(tx, id).map_err(write_ai),
+        WriteOp::AiChatPut(row) => put_ai_chat(tx, row).map_err(write_ai),
+        WriteOp::AiChatDelete { id } => delete_ai_chat(tx, id).map_err(write_ai),
+        WriteOp::AiMessagePut(row) => put_ai_message(tx, row).map_err(write_ai),
+        WriteOp::AiMemoryPut(row) => put_ai_memory(tx, row).map_err(write_ai),
+        WriteOp::AiMemoryDelete { id } => delete_ai_memory(tx, id).map_err(write_ai),
+        WriteOp::AiMemoryClear => clear_ai_memories(tx).map_err(write_ai),
+        WriteOp::AiQuickHistoryPut(row) => put_ai_quick_history(tx, row).map_err(write_ai),
+        WriteOp::AiQuickHistoryClear => clear_ai_quick_history(tx).map_err(write_ai),
         _ => Ok(()),
     }
 }

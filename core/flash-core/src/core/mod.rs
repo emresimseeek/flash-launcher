@@ -310,6 +310,7 @@ pub struct Core {
     pub(super) calendar_enabled: bool,
     pub(super) focus: Arc<crate::focus::FocusService>,
     pub(super) dictation: Arc<crate::dictation::DictationService>,
+    pub(super) ai: Arc<crate::ai::AiService>,
     pub(super) image_text: Arc<ImageTextLane>,
     pub(super) shown_scope: AtomicU32,
     pub(super) passwords: Option<Arc<Passwords>>,
@@ -688,6 +689,83 @@ impl Core {
     pub fn dictation_command_json(&self, raw: &str) -> Result<String, Error> {
         self.refuse_when_closing()?;
         self.dictation.handle_command_json(raw)
+    }
+
+    /// Returns the Flash AI state snapshot (providers, models, active stream, counts) as JSON.
+    /// Never includes raw API keys.
+    pub fn ai_state_json(&self) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.ai.state_json()
+    }
+
+    /// Executes one JSON-encoded Flash AI command and returns its JSON result.
+    pub fn ai_command_json(&self, raw: &str) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        let needs_context = raw.contains("\"ask\"")
+            || raw.contains("\"chat_send\"")
+            || raw.contains("\"resolve_context\"");
+        let ctx = if needs_context {
+            self.gather_ai_context()
+        } else {
+            crate::ai::context::AiContextInputs::default()
+        };
+        self.ai.handle_command_json(raw, &ctx)
+    }
+
+    fn gather_ai_context(&self) -> crate::ai::context::AiContextInputs {
+        let clipboard = self
+            .clipboard
+            .as_ref()
+            .and_then(|c| c.latest_text().ok())
+            .unwrap_or_default();
+        let selection = self
+            .text_input
+            .snapshot()
+            .map_or_default(|t| t.text.to_string());
+        let front_app = match self.front_app.get() {
+            crate::front_app::FrontAppKind::None => String::new(),
+            kind => format!("{kind:?}"),
+        };
+        let notes = self
+            .personal
+            .notes
+            .as_ref()
+            .and_then(|n| n.list_notes().ok())
+            .unwrap_or_default()
+            .into_iter()
+            .take(5)
+            .map(|n| (n.title, n.body))
+            .collect();
+        let now_s = self.clock.now_ms() / 1000;
+        let cal_snap = self.calendar.snapshot();
+        let calendar_events = cal_snap
+            .events
+            .iter()
+            .filter(|e| e.all_day || e.end_s >= now_s)
+            .take(8)
+            .map(|e| {
+                if e.all_day && !e.start_date.is_empty() {
+                    format!("{} (all-day): {}", e.start_date, e.title)
+                } else {
+                    e.title.clone()
+                }
+            })
+            .collect();
+        let files = self.files.as_ref().map_or_default(|f| {
+            f.search_metadata("", 10)
+                .into_iter()
+                .map(|info| info.path)
+                .collect()
+        });
+        crate::ai::context::AiContextInputs {
+            clipboard,
+            selection,
+            front_app,
+            notes,
+            calendar_events,
+            files,
+            has_screen_image: false,
+        }
     }
 }
 

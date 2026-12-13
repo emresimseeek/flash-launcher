@@ -174,6 +174,16 @@ public static class RowGlyphs
         ["dictation.to_note"] = "Document",
         ["dictation.history"] = "Memo",
         ["dictation.vocabulary"] = "Font",
+        ["ai.quick"] = "Comment",
+        ["ai.chat"] = "Message",
+        ["ai.commands"] = "Library",
+        ["ai.quick_fix"] = "Repair",
+        ["ai.models"] = "Setting",
+        ["ai.dictate"] = "Microphone",
+        ["ai.improve_writing"] = "Edit",
+        ["ai.summarize"] = "AlignLeft",
+        ["ai.explain"] = "Help",
+        ["ai.find_bugs"] = "Find",
     };
 
     /// <summary>A command whose icon key has no symbol here.</summary>

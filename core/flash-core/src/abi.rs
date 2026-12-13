@@ -439,6 +439,8 @@ pub enum EventKind {
     FocusChanged = 26,
     /// Offline Dictation history or state changed; payload is NULL.
     DictationChanged = 27,
+    /// Flash AI stream, chats, commands, models, or memories changed; payload is NULL.
+    AiChanged = 28,
 }
 
 pub use crate::plugins::external::host_rpc::{

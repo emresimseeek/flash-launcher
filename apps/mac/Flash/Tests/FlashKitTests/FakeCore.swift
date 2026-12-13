@@ -181,6 +181,11 @@ final class FakeCore: CoreClient {
         var focusReplies: [String: String] = [:]
         var focusFailures: [String: FlashError] = [:]
         var dictationReplies: [String: String] = [:]
+        /// Every Flash AI command JSON, in order; replies are scripted per `op` like Focus.
+        var aiCommands: [String] = []
+        var aiState: String?
+        var aiReplies: [String: String] = [:]
+        var aiFailures: [String: FlashError] = [:]
     }
 
     let state = Mutex(State())
@@ -1069,6 +1074,27 @@ extension FakeCore {
             $0.dictationCommands.append(commandJSON)
             return $0.dictationReplies[op] ?? "{}"
         }
+    }
+
+    func aiStateJSON() throws(FlashError) -> String {
+        let scripted = state.withLock { $0.aiState }
+        guard let scripted else { throw FlashError(kind: .notFound, message: "no ai state scripted") }
+        return scripted
+    }
+
+    func aiCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        let op = Self.op(of: commandJSON)
+        let answer: Result<String, FlashError> = state.withLock {
+            $0.aiCommands.append(commandJSON)
+            if let failure = $0.aiFailures[op] { return .failure(failure) }
+            return .success($0.aiReplies[op] ?? "{}")
+        }
+        return try answer.get()
+    }
+
+    /// The AI commands sent with `op`, in order.
+    func aiCommands(op: String) -> [String] {
+        state.withLock { $0.aiCommands.filter { Self.op(of: $0) == op } }
     }
 
     /// The commands sent with `op`, in order.

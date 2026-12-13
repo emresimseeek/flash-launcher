@@ -12,6 +12,14 @@ extension LauncherController {
             (cell as? SectionHeaderCellView)?.show(title)
         case .hint(let text):
             (cell as? HintCellView)?.show(text)
+        case .updateReady(let title, let subtitle):
+            guard let cell = cell as? ResultCellView else { return }
+            let row = ResultRow(
+                title: title, subtitle: subtitle, iconKey: CommandSymbols.updateReadyIconKey,
+                accessory: "Update", kind: ResultRow.commandKind)
+            cell.show(
+                row, image: image(for: row), folderText: subtitle, digit: nil, showsKind: true,
+                stacked: false, badged: true)
         case .row(let row):
             guard let cell = cell as? ResultCellView else { return }
             let copied = row - heldFastRows.start
@@ -85,7 +93,7 @@ extension LauncherController {
 
     private static func sameKind(_ pair: (DisplayRow, DisplayRow)) -> Bool {
         switch pair {
-        case (.header, .header), (.row, .row), (.hint, .hint): true
+        case (.header, .header), (.row, .row), (.hint, .hint), (.updateReady, .updateReady): true
         default: false
         }
     }

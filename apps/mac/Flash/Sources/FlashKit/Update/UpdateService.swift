@@ -71,7 +71,7 @@ public struct URLSessionUpdateTransport: UpdateTransport {
 /// Channel-aware, zero-dependency native auto-updater.
 /// - Polls GitHub Releases every 6 hours with `If-None-Match` (ETag) so unchanged checks cost 0 bytes.
 /// - Verifies SHA-256, `codesign --verify --deep --strict`, Team ID, Bundle ID, `FlashReleaseChannel`, and Gatekeeper.
-/// - Surfaces a quiet `"Update ready"` pill in the footer and `"Install & Restart"` in Menu Bar; never interrupts.
+/// - Surfaces a quiet `"Update Available"` row at the top of the empty Home list and `"Install Update & Restart"` in Menu Bar; never interrupts.
 /// - Replaces the bundle atomically on explicit user confirmation and cleanly relaunches.
 @MainActor
 public final class UpdateService {

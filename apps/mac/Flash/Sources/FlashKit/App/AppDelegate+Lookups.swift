@@ -179,6 +179,9 @@ extension AppDelegate {
             runDictation(toNote: true)
         case "dictation_history", "dictation_vocabulary":
             openSettings(.dictation)
+        case "ai_quick", "ai_chat", "ai_commands", "ai_quick_fix", "ai_models", "ai_dictate", "ai_improve_writing",
+            "ai_summarize", "ai_explain", "ai_find_bugs":
+            runAiCommand(name)
         default:
             services.log.write(.info, "an unknown Flash command was asked for")
         }

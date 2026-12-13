@@ -704,7 +704,7 @@ extension ScenarioPlayer {
         case .pluginAction, .pluginsChanged, .programDone, .secretReady, .vaultState, .pluginSecretsWanted,
             .storeChanged, .storeNotice, .pageState, .pluginImage, .pluginMenuChanged, .oauthChanged,
             .imageTextWanted, .calendarChanged, .notesChanged, .pluginHostCall, .pluginToast,
-            .focusChanged, .dictationChanged:
+            .focusChanged, .dictationChanged, .aiChanged:
             // No scenario expects them; the Rust player drops them too.
             return
         }

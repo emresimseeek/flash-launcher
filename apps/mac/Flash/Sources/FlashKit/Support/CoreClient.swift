@@ -352,6 +352,10 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func focusCommandJSON(_ commandJSON: String) throws(FlashError) -> String
     /// One `{"op": ...}` dictation command (formatting, history, vocabulary).
     func dictationCommandJSON(_ commandJSON: String) throws(FlashError) -> String
+    /// Flash AI state (settings, providers, models, stream, counts); never carries an API key.
+    func aiStateJSON() throws(FlashError) -> String
+    /// One `{"op": ...}` Flash AI command; the reply shape depends on the op.
+    func aiCommandJSON(_ commandJSON: String) throws(FlashError) -> String
 }
 
 /// One clip as a paste or copy writes it back.
@@ -417,6 +421,12 @@ extension CoreClient {
     }
     public func dictationCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
         throw FlashError(kind: .notFound, message: "dictation is not available on this core")
+    }
+    public func aiStateJSON() throws(FlashError) -> String {
+        throw FlashError(kind: .notFound, message: "Flash AI is not available on this core")
+    }
+    public func aiCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        throw FlashError(kind: .notFound, message: "Flash AI is not available on this core")
     }
     public func ratesStatus() throws(FlashError) -> RatesStatus {
         RatesStatus(flags: [], fiatDate: 0)

@@ -19,7 +19,10 @@ pub mod web;
 
 use thiserror::Error;
 
-pub use client::{HttpClient, HttpRequest, HttpResponse, HttpStreamRequest, HttpTimeouts};
+pub use client::{
+    HttpClient, HttpRequest, HttpResponse, HttpStreamRequest, HttpStreamSummary, HttpTimeouts,
+    MAX_STREAM_REQUEST_BYTES,
+};
 pub use first_party::{
     FirstPartyClient, FirstPartyConfig, FirstPartyError, FirstPartyResponse,
     is_icloud_caldav_partition,

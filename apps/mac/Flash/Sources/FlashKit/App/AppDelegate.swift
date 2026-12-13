@@ -423,6 +423,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startWatcherHub(core: core, paths: paths)
             startErgonomics(core: core, paths: paths)
             startFocusAndDictation(core: core, paths: paths)
+            wireAI(core: core, paths: paths)
         }
         refreshStatus()
         flushPendingLink()
@@ -638,6 +639,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsModel?.focusSettings.reload()
         case .dictationChanged:
             settingsModel?.dictationSettings.reloadHistory()
+        case .aiChanged:
+            aiCoreChanged()
         case .pluginHostCall(let req):
             pluginHostCallCoordinator?.handle(req)
         case .pluginToast(let toast):
@@ -727,6 +730,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownVoiceNote()
         shutdownDictation()
         shutdownFocus()
+        shutdownAI()
         notifier = nil
         settingsModel?.detach()
         settingsWindow?.close()

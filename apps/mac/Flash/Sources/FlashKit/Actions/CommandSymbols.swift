@@ -164,6 +164,16 @@ public enum CommandSymbols {
         "dictation.to_note": "note.text.badge.plus",
         "dictation.history": "clock.arrow.circlepath",
         "dictation.vocabulary": "character.book.closed",
+        "ai.quick": "sparkles",
+        "ai.chat": "bubble.left.and.text.bubble.right",
+        "ai.commands": "wand.and.sparkles",
+        "ai.quick_fix": "text.badge.checkmark",
+        "ai.models": "cpu",
+        "ai.dictate": "waveform.badge.mic",
+        "ai.improve_writing": "pencil.and.scribble",
+        "ai.summarize": "list.bullet.indent",
+        "ai.explain": "lightbulb",
+        "ai.find_bugs": "ladybug",
     ]
 
     /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
@@ -200,6 +210,7 @@ public enum CommandSymbols {
         "calculator": "equal.square",
         "focus": "target",
         "dictation": "waveform",
+        "ai": "sparkles",
     ]
 
     /// One symbol per non-command row icon key (audio transports, timer/pomodoro/keep-awake states, text actions, window commands).
@@ -319,6 +330,7 @@ public enum CommandSymbols {
         "tasks.open": "circle",
         "tasks.done": "checkmark.circle.fill",
         "tasks.window": "macwindow.on.rectangle",
+        "flash.update_ready": "arrow.down.circle.fill",
     ]
 
     /// Drawn when a name is missing from the symbol set of this macOS, or the core sends an icon
@@ -326,6 +338,8 @@ public enum CommandSymbols {
     public static let fallbackSymbol = "command"
     /// The release-notes command's icon key.
     public static let whatsNewIconKey = "flash.whats_new"
+    /// The staged-update home row's icon key.
+    public static let updateReadyIconKey = "flash.update_ready"
     public static let quicklinkSymbol = "link"
     public static let calculatorSymbol = "equal.square"
     public static let pluginSymbol = "puzzlepiece.extension"

@@ -55,11 +55,13 @@ public partial class App
         ApplyVoiceNoteAppearance(appearance);
         ApplyNotesAppearance(appearance);
         ApplyDictationAppearance(appearance);
+        ApplyAiAppearance(appearance);
     }
 
     private void DisposeAllOverlays()
     {
         DisposeFocus();
+        DisposeAi();
         DisposeDictation();
         RestoreWindowPinOpacity();
         DisposeFocusDimmer();

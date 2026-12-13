@@ -115,6 +115,12 @@ public sealed partial class LauncherWindow
         OnQueryKeyDown(Query, e);
     }
 
+    /// <summary>Whether Tab on a typed root query opens Quick AI (<c>ai.quick_ai_tab</c>).</summary>
+    internal Func<bool>? QuickAiTab { get; set; }
+
+    /// <summary>Opens Quick AI asking the typed query.</summary>
+    internal Action<string>? OpenQuickAi { get; set; }
+
     // The surface keys run before the field's own; what each does is the Kit's to decide.
     private bool SurfaceKey(KeyRoutedEventArgs e, bool control)
     {
@@ -129,7 +135,7 @@ public sealed partial class LauncherWindow
             _ => SurfaceKeyName.Other,
         };
         var state = new SurfaceKeyState(Down(VirtualKey.Shift), control, Down(VirtualKey.Menu), ActionsOpen?.Invoke() == true,
-            _kindFilter is { IsDropDownOpen: true });
+            _kindFilter is { IsDropDownOpen: true }, QuickAiTab?.Invoke() == true);
         switch (SurfaceKeys.Decide(key, state, session))
         {
             case SurfaceKeyAction.StepForward:
@@ -147,6 +153,10 @@ public sealed partial class LauncherWindow
             case SurfaceKeyAction.OpenClipboard:
                 _ = session.Tab();
                 _timing.Line("key name=tab");
+                return true;
+            case SurfaceKeyAction.OpenQuickAi:
+                OpenQuickAi?.Invoke(session.Text.Trim());
+                _timing.Line("key name=tab to=quick-ai");
                 return true;
             case SurfaceKeyAction.Swallow:
                 return true;

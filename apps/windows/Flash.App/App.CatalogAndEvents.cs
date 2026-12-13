@@ -510,6 +510,10 @@ public partial class App
                 OnDictationSettingsChanged();
                 _settings?.OnSettingsChanged("dictation");
                 break;
+            case SettingsChangedEvent { Section: "ai" }:
+                OnAiSettingsChanged();
+                _settings?.OnSettingsChanged("ai");
+                break;
             case SettingsChangedEvent other:
                 _settings?.OnSettingsChanged(other.Section);
                 break;
@@ -585,6 +589,9 @@ public partial class App
                 break;
             case DictationChangedEvent:
                 _settings?.OnSettingsChanged("dictation");
+                break;
+            case AiChangedEvent:
+                OnAiChangedEvent();
                 break;
             case OAuthChangedEvent oauth:
                 _settings?.OnSettingsChanged("plugins");

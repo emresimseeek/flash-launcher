@@ -320,6 +320,7 @@ fn event_sink(callback: RawCallback, ctx: CallbackCtx) -> EventSink {
             Event::NotesChanged => emit(FlashEventKind::NotesChanged, std::ptr::null()),
             Event::FocusChanged => emit(FlashEventKind::FocusChanged, std::ptr::null()),
             Event::DictationChanged => emit(FlashEventKind::DictationChanged, std::ptr::null()),
+            Event::AiChanged => emit(FlashEventKind::AiChanged, std::ptr::null()),
             Event::PluginHostCall(req) => emit_plugin_host_call(&req, emit),
             Event::PluginToast(toast) => emit_plugin_toast(&toast, emit),
             Event::Error(err) => {

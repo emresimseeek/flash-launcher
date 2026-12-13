@@ -710,6 +710,10 @@ extension LauncherController {
             content.showEnterAction("Sign in with Notion", alternate: "Paste Token ⇥", keepActions: false)
             return
         }
+        if updateRowSelected, hasUpdateHomeRow {
+            content.showEnterAction("Install & Restart", alternate: nil, keepActions: false)
+            return
+        }
         guard let ref = session.selectedRowRef else {
             content.showEnterAction(nil, alternate: nil)
             return

@@ -121,7 +121,7 @@ extension AppDelegate {
             let service = UpdateService(store: store, timers: timers)
             service.onStateChange = { [weak self, weak controller] newState in
                 self?.model.updateState = newState
-                controller?.content.setUpdateReady(newState.readyUpdate)
+                controller?.setUpdateReady(newState.readyUpdate)
             }
             service.onManualCheckFinished = { [weak self] finalState in
                 self?.presentManualUpdateResult(finalState)
@@ -129,7 +129,7 @@ extension AppDelegate {
             service.onRelaunch = { [weak self] url in
                 self?.relaunchApp(at: url)
             }
-            controller.content.onInstallUpdate = { [weak service] in
+            controller.onInstallUpdate = { [weak service] in
                 service?.installReadyUpdate()
             }
             self.updater = service

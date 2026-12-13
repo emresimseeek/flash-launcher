@@ -14,6 +14,7 @@
 use std::fmt;
 use std::io::Read;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use flash_plugin_protocol::limits::{
@@ -30,11 +31,14 @@ use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver
 use ureq::unversioned::transport::{Connector, NextTimeout, RustlsConnector, TcpConnector};
 
 use crate::client::{
-    apply_redirect_method, collect_response_headers, execute_buffered_once, execute_stream_once,
-    is_redirect, origin_of, read_bounded_body, resolve_location, strip_sensitive_headers,
+    MAX_STREAM_REQUEST_BYTES, apply_redirect_method, collect_response_headers,
+    execute_buffered_once, execute_stream_once, is_redirect, origin_of, read_bounded_body,
+    read_stream_lines, resolve_location, strip_sensitive_headers,
 };
 use crate::policy::{validate_headers, validate_method};
-use crate::{HttpError, HttpRequest, HttpResponse, HttpStreamRequest, HttpTimeouts};
+use crate::{
+    HttpError, HttpRequest, HttpResponse, HttpStreamRequest, HttpStreamSummary, HttpTimeouts,
+};
 
 /// Which local-network tier a [`LocalHttpClient`] serves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -245,6 +249,71 @@ impl LocalHttpClient {
                 headers: resp_headers,
                 body: resp_body,
             });
+        }
+        Err(HttpError::Denied("too many redirects"))
+    }
+
+    /// Executes `req` within `self.scope` and streams UTF-8 lines incrementally to `on_line`.
+    pub fn send_lines<F>(
+        &self,
+        req: &HttpRequest,
+        declared_endpoints: &[String],
+        cancel: &AtomicBool,
+        on_line: F,
+    ) -> Result<HttpStreamSummary, HttpError>
+    where
+        F: FnMut(&str) -> bool,
+    {
+        let mut method = validate_method(&req.method)?;
+        let mut headers = validate_headers(&req.headers)?;
+        let mut body = req.body.clone();
+        if let Some(bytes) = &body
+            && bytes.len() > MAX_STREAM_REQUEST_BYTES
+        {
+            return Err(HttpError::Quota("request body exceeds limit"));
+        }
+        let mut current_uri = validate_local_url(&req.url, declared_endpoints, self.scope)?;
+        let mut current_origin = origin_of(&current_uri);
+
+        for hop in 0..=NET_REDIRECTS {
+            if cancel.load(Ordering::Acquire) {
+                return Ok(HttpStreamSummary {
+                    status: 0,
+                    error_body: Vec::new(),
+                    cancelled: true,
+                });
+            }
+            let mut resp = execute_buffered_once(
+                &self.agent,
+                &self.user_agent,
+                &method,
+                &current_uri,
+                &headers,
+                body.as_deref(),
+                None,
+            )?;
+            let status = resp.status().as_u16();
+            if is_redirect(status)
+                && let Some(loc_val) = resp.headers().get(http::header::LOCATION)
+            {
+                if hop == NET_REDIRECTS {
+                    return Err(HttpError::Denied("too many redirects"));
+                }
+                let loc = loc_val
+                    .to_str()
+                    .map_err(|_| HttpError::Denied("invalid redirect location"))?;
+                let next_raw = resolve_location(&current_uri, loc)?;
+                let next_uri = validate_local_url(&next_raw, declared_endpoints, self.scope)?;
+                let next_origin = origin_of(&next_uri);
+                if next_origin != current_origin {
+                    strip_sensitive_headers(&mut headers);
+                }
+                apply_redirect_method(status, &mut method, &mut body);
+                current_uri = next_uri;
+                current_origin = next_origin;
+                continue;
+            }
+            return read_stream_lines(status, resp.body_mut(), cancel, on_line);
         }
         Err(HttpError::Denied("too many redirects"))
     }

@@ -8,6 +8,8 @@ public enum DisplayRow: Equatable, Sendable {
     case row(Int)
     /// The cold-start hint under the settings row; never selected.
     case hint(String)
+    /// A staged app update row pinned at the top of the empty home list.
+    case updateReady(title: String, subtitle: String)
 }
 
 /// Which part of the empty window a row is in.
@@ -158,13 +160,21 @@ public struct HomeLayout: Equatable, Sendable {
         lines = built
     }
 
-    public init(rowCount: Int, sections: HomeSections?) {
+    public init(rowCount: Int, sections: HomeSections?, updateReady: (title: String, subtitle: String)? = nil) {
         self.sections = sections
         guard let sections else {
-            lines = (0..<rowCount).map(DisplayRow.row)
+            var built: [DisplayRow] = []
+            if let updateReady {
+                built.append(.updateReady(title: updateReady.title, subtitle: updateReady.subtitle))
+            }
+            built.append(contentsOf: (0..<rowCount).map(DisplayRow.row))
+            lines = built
             return
         }
         var lines: [DisplayRow] = []
+        if let updateReady {
+            lines.append(.updateReady(title: updateReady.title, subtitle: updateReady.subtitle))
+        }
         var next = 0
         func add(_ count: Int) {
             let end = min(next + count, rowCount)

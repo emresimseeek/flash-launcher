@@ -5,13 +5,25 @@
 <h1 align="center">Flash</h1>
 
 <p align="center">
-  A fast, local-first launcher for macOS and Windows. Open apps, find files, search your clipboard, expand snippets, and run everyday tools from one keyboard shortcut.
+  A fast, local-first launcher for macOS and Windows. Search apps and files, manage encrypted clipboard history, run local or BYOK AI, block distractions with Focus, dictate offline, expand snippets, and automate your workflow from one shortcut.
+</p>
+
+<p align="center">
+  <a href="https://github.com/emresimseeek/flash-launcher/releases/latest">
+    <img src="https://img.shields.io/github/v/release/emresimseeek/flash-launcher?label=release&style=flat-square" alt="Latest release" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/emresimseeek/flash-launcher?style=flat-square" alt="MIT License" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-macOS%2026%2B%20%7C%20Windows%2011-222222?style=flat-square" alt="Platforms" />
 </p>
 
 <p align="center">
   <a href="https://flashlauncher.app">Website</a>
   &nbsp;&middot;&nbsp;
-  <a href="https://developers.flashlauncher.app">Docs</a>
+  <a href="https://github.com/emresimseeek/flash-launcher/releases/latest">Download</a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://developers.flashlauncher.app">Developer Docs</a>
   &nbsp;&middot;&nbsp;
   <a href="https://flashlauncher.app/changelog/">Changelog</a>
   &nbsp;&middot;&nbsp;
@@ -19,66 +31,87 @@
 </p>
 
 <p align="center">
-  <img src="design/screenshots/launcher-hero.png" alt="Flash launcher in Obsidian Dark" width="760" />
+  <img src="design/screenshots/launcher-hero.png" alt="Flash launcher in Flash Dark" width="820" />
 </p>
+
+<p align="center">
+  <img src="design/screenshots/settings-general.png" alt="Flash Settings with Themes and Accents" width="405" />
+  &nbsp;
+  <img src="design/screenshots/calendar-week.png" alt="Flash Calendar week view" width="405" />
+</p>
+
+## Download
+
+- **macOS (Apple Silicon, macOS 26+):** Download the latest Developer ID-signed and Apple-notarized DMG from [GitHub Releases](https://github.com/emresimseeek/flash-launcher/releases/latest), or try the [Nightly pre-release channel](https://github.com/emresimseeek/flash-launcher/releases/tag/nightly).
+- **Windows 11:** Native WinUI 3 MSIX builds are in development; you can build from source today using the steps below.
+
+Verify any release download against `SHA256SUMS.txt`:
+
+```sh
+shasum -a 256 -c SHA256SUMS.txt
+```
 
 ## What Flash does
 
 | Area | Highlights |
 | --- | --- |
-| **Apps & Files** | Launch apps, browse folders, find recent and large files, and preview items with Quick Look. |
-| **Clipboard History** | Search copied text, links, and images, pin frequent items, and automatically skip passwords. |
-| **Snippets & Quicklinks** | Expand text shortcuts anywhere with dynamic placeholders, or jump straight into custom web searches. |
-| **Calculator & Converters** | Solve math, convert units and currencies, compare timezones, and revisit past results. |
-| **Window Management** | Snap, resize, switch open windows, move across displays, and apply saved window layouts. |
-| **Notes, Tasks & Calendar** | Jot down floating Markdown notes, track local tasks, and check your day or week schedule. |
-| **Screenshots & OCR** | Capture screens, paste your latest screenshot, and search text inside images locally. |
-| **System & Everyday Tools** | Control system actions, audio devices, timers, processes, system monitor, and developer utilities. |
-| **Extensions & Store** | Install first-party offline extensions and script commands directly from the built-in Store. |
+| **Apps, Files & Navigation** | Sub-millisecond fuzzy search across apps, files, folders, recent/large files, Quick Look previews, Switch Windows, and Search Menu Items. |
+| **Flash AI (Local & BYOK)** | Zero-proxy, zero-subscription AI built in Rust. Connect local **Ollama**, **LM Studio**, or **Apple MLX** servers or bring your own **OpenAI**, **Anthropic**, **Google Gemini**, or **OpenRouter** API keys stored in OS Keychain. Includes **Quick AI** (with opt-in `Tab` trigger), floating Markdown **AI Chat**, built-in & custom **AI Commands**, in-place **AI Quick Fix**, local **AI Profile & Memories**, and `@clipboard`, `@selection`, `@notes`, `@calendar`, `@files`, and `@screen` context. |
+| **Flash Focus** | Block or Allow (whitelist) focus sessions with reusable categories, configurable snooze, gentle app closing with automatic restore, menu bar / tray countdown, and optional pairing with Focus Dimmer, Ambient Noise, and Pomodoro. |
+| **Offline Dictation** | Cursor-anywhere `Dictate` and `Dictate to Note` with a non-activating floating waveform pill, macOS on-device Apple Speech + local `whisper.cpp` GGML models, Toggle/Hold/Double-Tap triggers, automatic audio ducking, technical vocabulary canonicalization, app-aware styling, and local history. |
+| **Encrypted Clipboard History** | Search copied text, links, and images with opt-in **ChaCha20-Poly1305** at-rest encryption (OS Keychain key), configurable auto-retention (`1 Day` to `Unlimited`), per-app auto-tags with `#tag` filtering, automatic `#json` detection with `Copy Formatted JSON`, and automatic password exclusion. |
+| **Snippets & Quicklinks** | Expand text shortcuts system-wide with dynamic placeholders, or jump into custom web searches with opt-in privacy-first favicons and selected-text argument prefill. |
+| **Native Hyper Key & Auto-Quit** | Turn Caps Lock into a native Hyper modifier (`✦`) with configurable quick-tap (`Escape`, `Caps Lock`, or `Nothing`), and automatically close idle background apps gently with per-app timeouts and exclusions. |
+| **Window Management** | Snap, resize, cycle, and move windows across displays with configurable outer screen edge gaps, macOS Stage Manager awareness, and saved multi-app layouts. |
+| **Notes, Tasks & Calendar** | Floating Markdown notes (with Daily Note, pinned Root Search rows, and hide-while-screen-sharing), local tasks, and a spacious Day / 5-Day / Week Calendar supporting Apple Calendar (EventKit), Google Calendar, Microsoft Outlook, and iCloud CalDAV. |
+| **Calculator, Capture & Tools** | Scientific calculator, unit/currency/timezone converters, 0 ms QuickCapture annotation & OCR, PDF Studio, Media Controller, System Monitor, and developer utilities. |
+| **Extensions & Script Commands 2.0** | Install verified TypeScript or sandboxed WebAssembly (`flash-box`, API 1.0) plugins from the built-in Store, or run local Script Commands with positional arguments, `@flash.packageName` grouping, and live auto-refreshing inline output rows. |
 
 ## Why it feels fast and private
 
-- **Native on each platform:** Flash ships dedicated macOS and Windows apps backed by a single compiled core, keeping launch latency and keystroke filtering snappy under load.
-- **Offline-first by default:** Your files, clipboard history, snippets, notes, and settings stay on your machine. Everything works without an account; optional cloud sync is only enabled if you sign in.
-- **Calm, focused interface:** Built around a single Obsidian Dark workspace and streamlined five-tab Settings (General, Extensions, Productivity, System, and Account) so everyday controls stay easy to find.
+- **Native on each platform:** Dedicated Swift/AppKit (`macOS 26+`, Liquid Glass) and C#/WinUI 3 (`Windows 11`, NativeAOT) shells over one shared Rust core and frozen C ABI bridge (`flash-ffi`).
+- **Local-first by default:** Your files, clipboard history, snippets, notes, focus categories, dictation history, and AI memories stay on your machine. No account is required, local builds stay offline by default, and optional cloud sync only runs if you sign in.
+- **Curated themes & live accents:** Ships 5 built-in themes (`Flash Dark`, `Flash Classic`, `Midnight`, `Sunset`, `Flash Light`) and 9 accent colors with live recoloring across every open window, backed by generated design tokens (`design/tokens/`).
 
 ## Build from source
 
 Prerequisites:
 
-- `rustup` (it installs the toolchain pinned in `rust-toolchain.toml`), [just](https://github.com/casey/just), `cargo-nextest` and `cargo-deny`
+- `rustup` (installs the toolchain pinned in `rust-toolchain.toml`), [just](https://github.com/casey/just), `cargo-nextest`, and `cargo-deny`
 - Node.js 24.12 or newer; run `just sdk-setup` once after cloning
-- macOS: Xcode
-- Windows: the .NET 10 SDK, the Visual Studio Build Tools (C++ workload) and Developer Mode (the app is registered as a development package); run `just` from Git Bash
+- **macOS:** Xcode (macOS 26 SDK)
+- **Windows:** .NET 10 SDK, Visual Studio Build Tools (C++ workload), and Developer Mode (run `just` from Git Bash)
 
 **macOS**
 
-The app is signed with an Apple Development certificate by default. Without one, sign it ad hoc:
+The app signs with an Apple Development certificate by default. Without one, sign it ad hoc:
 
 ```sh
 FLASH_SIGN_IDENTITY=- just mac-app
 open apps/mac/Flash/.build/app/Flash.app
 ```
 
-An ad-hoc signature changes on every build, so macOS asks for its privacy permissions again after a rebuild.
+An ad-hoc signature changes on every build, so macOS asks for privacy permissions again after a rebuild.
 
 **Windows**
 
-Heavy jobs take a `mkdir` lock so that only one runs at a time; point `FLASH_BENCH_LOCK` at a folder path that does not exist yet:
+Heavy jobs take a `mkdir` lock so only one runs at a time; point `FLASH_BENCH_LOCK` at a path that does not exist yet:
 
 ```sh
 export FLASH_BENCH_LOCK="$TEMP/flash-bench.lock"
 mkdir "$FLASH_BENCH_LOCK" && { just win-app; rmdir "$FLASH_BENCH_LOCK"; }
 ```
 
-During development, run `just fast` for quick incremental checks and `just check` for the full verification suite. `just hooks` installs a pre-push hook that runs `just check`.
+During development, run `just fast` for fast incremental checks and `just check` for the full verification suite. `just hooks` installs the pre-push hook that verifies `just check`.
 
-## Architecture & Contributing
+## Architecture & Docs
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) explains how the shared core, platform bridges, native apps, and extension host fit together.
-- [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose a change.
-- [DEVELOPMENT.md](DEVELOPMENT.md) documents the development workflow, test tiers, performance budgets, and engineering rules.
-- [Developer Docs](https://developers.flashlauncher.app) covers building extensions and script commands with the Flash SDK.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — shared Rust core crates, C ABI bridge, native macOS/Windows shells, and sandboxed plugin runtime.
+- [DEVELOPMENT.md](DEVELOPMENT.md) — build commands, verification gates, performance budgets, and engineering invariants.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — pull request workflow, commit style, and testing expectations.
+- [CHANGELOG.md](CHANGELOG.md) — release history.
+- [Developer Docs](https://developers.flashlauncher.app) — building TypeScript and WebAssembly extensions and Script Commands with the Flash SDK.
+- [SECURITY.md](SECURITY.md) — private vulnerability reporting policy.
 
 ## License
 

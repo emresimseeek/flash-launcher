@@ -14,6 +14,7 @@ mod edit;
 mod ergonomics_schema;
 mod m2_schema;
 mod m3_schema;
+mod m4_schema;
 mod parse;
 mod schema;
 mod service;
@@ -31,6 +32,7 @@ pub use self::m3_schema::{
     ALLOWED_APP_STYLES, ALLOWED_DICTATION_ENGINES, ALLOWED_DUCK_MODES, ALLOWED_HOTKEY_MODES,
     ALLOWED_SNOOZE_POLICIES, ALLOWED_WHISPER_MODELS, DICTATION_SCHEMA, FOCUS_SCHEMA,
 };
+pub use self::m4_schema::{AI_SCHEMA, ALLOWED_AI_PROVIDERS, ALLOWED_REASONING_EFFORTS};
 pub use self::parse::{
     CoreSettings, SettingsSnapshot, UiSettings, Warning, default_file, is_default_value, parse,
 };

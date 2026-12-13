@@ -349,6 +349,28 @@ internal sealed class FakeCore : ICoreClient
         return id;
     }
 
+    /// <summary>What AiStateJson answers; null answers an empty object.</summary>
+    public Func<string>? AiState { get; set; }
+
+    /// <summary>What AiCommandJson answers per command; null answers an empty object.</summary>
+    public Func<string, string>? AiCommand { get; set; }
+
+    /// <summary>Every AI command sent, as its JSON.</summary>
+    public List<string> AiCommands { get; } = [];
+
+    public string AiStateJson()
+    {
+        Refuse();
+        return AiState?.Invoke() ?? "{}";
+    }
+
+    public string AiCommandJson(string commandJson)
+    {
+        Refuse();
+        AiCommands.Add(commandJson);
+        return AiCommand?.Invoke(commandJson) ?? "{}";
+    }
+
     /// <summary>Every calendar write, as (item key, op).</summary>
     public List<(string ItemKey, string Op)> CalendarActions { get; } = [];
 

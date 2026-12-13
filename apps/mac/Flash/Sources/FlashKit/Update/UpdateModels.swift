@@ -36,7 +36,7 @@ public struct ReadyUpdate: Equatable, Sendable {
     }
 }
 
-/// Current lifecycle state of `UpdateService`, rendered quietly in the footer and Menu Bar.
+/// Current lifecycle state of `UpdateService`, rendered quietly at the top of the empty Home list and Menu Bar.
 public enum UpdateState: Equatable, Sendable {
     case idle
     case checking

@@ -96,6 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.meta.outputs.ref }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Select newest installed Xcode
@@ -191,26 +192,75 @@ jobs:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
           IS_PRE: ${{ steps.meta.outputs.prerelease }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           DMG="core/target/dist/Flash-${RELEASE_TAG}-macos-arm64.dmg"
           SUMS="core/target/dist/SHA256SUMS.txt"
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            if [ "$RELEASE_TAG" = "nightly" ]; then
-              gh release edit "$RELEASE_TAG" --target main --prerelease
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+
+          if [ "$RELEASE_TAG" = "nightly" ]; then
+            cat > "$NOTES_FILE" <<EOF
+          Automated nightly pre-release build from \`main\`.
+
+          ### Download & Verify
+
+          Download \`Flash-nightly-macos-arm64.dmg\` (Apple Silicon, Developer ID signed & notarized) and verify its checksum:
+
+          \`\`\`sh
+          shasum -a 256 -c SHA256SUMS.txt
+          \`\`\`
+
+          **Web Changelog:** https://flashlauncher.app/changelog/
+          EOF
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              gh release edit "$RELEASE_TAG" --target main --title "Flash Nightly" --notes-file "$NOTES_FILE" --prerelease
+              gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
+            else
+              gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
+                --target main \
+                --title "Flash Nightly" \
+                --notes-file "$NOTES_FILE" \
+                --prerelease
             fi
-            gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
           else
+            VER="${RELEASE_TAG#v}"
+            SECTION="$(awk -v prefix="## ${VER} " -v exact="## ${VER}" '
+              $0 == exact || index($0, prefix) == 1 { found=1; next }
+              found && index($0, "## ") == 1 { exit }
+              found { print }
+            ' CHANGELOG.md | awk 'NF { p=1 } p' | awk '{ lines[NR]=$0 } END { while (NR>0 && lines[NR]=="") NR--; for (i=1; i<=NR; i++) print lines[i] }')"
+
+            PREV_TAG="$(git tag -l 'v*' --sort=-v:refname | grep -v '-' | awk -v cur="$RELEASE_TAG" 'seen { print; exit } $0 == cur { seen=1 }')"
+
+            if [ -n "$SECTION" ]; then
+              {
+                printf '%s\n\n' "$SECTION"
+                printf '### Download & Verify\n\n'
+                printf 'Download `Flash-%s-macos-arm64.dmg` (Apple Silicon, Developer ID signed & notarized) and verify its checksum:\n\n' "$RELEASE_TAG"
+                printf '```sh\nshasum -a 256 -c SHA256SUMS.txt\n```\n\n'
+                if [ -n "$PREV_TAG" ]; then
+                  printf '**Full Changelog:** https://github.com/%s/compare/%s...%s\n' "$REPO" "$PREV_TAG" "$RELEASE_TAG"
+                fi
+                printf '**Web Changelog:** https://flashlauncher.app/changelog/\n'
+              } > "$NOTES_FILE"
+            fi
+
             EXTRA_FLAGS="--latest"
             if [ "$IS_PRE" = "true" ]; then
               EXTRA_FLAGS="--prerelease"
             fi
-            if [ "$RELEASE_TAG" = "nightly" ]; then
+
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              if [ -s "$NOTES_FILE" ]; then
+                gh release edit "$RELEASE_TAG" --title "Flash ${RELEASE_TAG}" --notes-file "$NOTES_FILE"
+              fi
+              gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
+            elif [ -s "$NOTES_FILE" ]; then
               gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-                --target main \
-                --title "Flash Nightly" \
-                --notes "Automated nightly pre-release build from main." \
-                --prerelease
+                --title "Flash ${RELEASE_TAG}" \
+                --notes-file "$NOTES_FILE" \
+                $EXTRA_FLAGS
             else
               gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
                 --title "Flash ${RELEASE_TAG}" \

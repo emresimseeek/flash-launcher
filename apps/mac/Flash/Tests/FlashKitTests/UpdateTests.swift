@@ -1,3 +1,5 @@
+import AppKit
+import FlashCore
 import Foundation
 import Testing
 
@@ -275,11 +277,10 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         #expect(transport.downloadedURLs.isEmpty)
     }
 
-    @Test func nightlyFooterPillsAndUpdatePillToggleCleanly() {
+    @Test func nightlyFooterPillAndTopHomeUpdateRowBehaveCleanly() {
         let view = PanelContentView()
         view.setReleaseChannel(.stable, commit: nil)
         #expect(view.footerNightlyPill.isHidden)
-        #expect(view.footerUpdatePill.isHidden)
 
         view.setReleaseChannel(.nightly, commit: "9dc8943")
         #expect(!view.footerNightlyPill.isHidden)
@@ -290,25 +291,98 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         // With no mark disc in the corner, the status pill opens the footer at the content inset.
         #expect(view.footerNightlyPill.frame.minX == CGFloat(FlashTokens.Launcher.contentInset))
 
-        let ready = ReadyUpdate(
-            version: "0.2.0",
-            tag: "v0.2.0",
-            channel: .nightly,
-            sha256: Self.sampleSHA,
-            releaseNotes: "",
-            stagedAppURL: URL(filePath: "/tmp/Flash Nightly.app"),
-            workingDirURL: URL(filePath: "/tmp/work"))
-        view.setUpdateReady(ready)
-        #expect(!view.footerUpdatePill.isHidden)
-
-        // When leading metadata owns the left footer, channel & update pills yield cleanly.
+        // When leading metadata owns the left footer, the nightly channel pill yields cleanly.
         view.setFooterLeading("Hex #F5B041")
         #expect(view.footerNightlyPill.isHidden)
-        #expect(view.footerUpdatePill.isHidden)
-
         view.setFooterLeading(nil)
         #expect(!view.footerNightlyPill.isHidden)
-        #expect(!view.footerUpdatePill.isHidden)
+
+        // Staged updates surface as the top row of the empty home list (like What's New), not in the footer.
+        let layoutWithout = HomeLayout(rowCount: 2, sections: HomeSections(flashRows: 0, pinned: 0, suggested: 2))
+        #expect(layoutWithout.lines.first == .header("Suggested"))
+
+        let layoutWith = HomeLayout(
+            rowCount: 2,
+            sections: HomeSections(flashRows: 0, pinned: 0, suggested: 2),
+            updateReady: (title: "Update Available", subtitle: "Flash v0.1.7 — Restart to install"))
+        #expect(
+            layoutWith.lines.first
+                == .updateReady(title: "Update Available", subtitle: "Flash v0.1.7 — Restart to install"))
+        #expect(layoutWith.lines[1] == .header("Suggested"))
+    }
+
+    @Test func launcherControllerTopUpdateRowNavigationInstallAndHideOnType() {
+        let f = ControllerFixture()
+        f.core.state.withLock {
+            $0.homeSections = HomeSections(flashRows: 0, pinned: 0, suggested: 2)
+        }
+        f.session.deliver(
+            FakeBlock(
+                queryNo: f.session.latestQueryNo,
+                blockNo: 1,
+                rows: [
+                    ResultRow(title: "Safari", kind: ResultRow.appKind),
+                    ResultRow(title: "Terminal", kind: ResultRow.appKind),
+                ],
+                identities: [
+                    RowIdentity(plugin: 1, slot: 0),
+                    RowIdentity(plugin: 1, slot: 1),
+                ]))
+        f.controller.show()
+
+        let staged = ReadyUpdate(
+            version: "0.1.7",
+            tag: "v0.1.7",
+            channel: .stable,
+            sha256: Self.sampleSHA,
+            releaseNotes: "## 0.1.7",
+            stagedAppURL: URL(filePath: "/tmp/Flash.app"),
+            workingDirURL: URL(filePath: "/tmp"))
+        var installed = 0
+        f.controller.onInstallUpdate = { installed += 1 }
+        f.controller.setUpdateReady(staged)
+
+        #expect(
+            f.controller.layout.lines.first
+                == .updateReady(
+                    title: "Update Available",
+                    subtitle: "Flash v0.1.7 — Restart to install"))
+        #expect(f.controller.content.table.selectedRow == 0)
+        #expect(f.controller.content.enterButton.accessibilityLabel() == "Install & Restart, ↵")
+
+        let field = f.controller.content.field
+        let editor = (field.currentEditor() as? NSTextView) ?? NSTextView()
+        // Down arrow moves off the update row onto the first regular result row.
+        _ = f.controller.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
+        #expect(f.controller.content.table.selectedRow != 0)
+        #expect(f.controller.content.enterButton.accessibilityLabel() != "Install & Restart, ↵")
+
+        // Up arrow returns cleanly to the top Update Available row.
+        _ = f.controller.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveUp(_:)))
+        #expect(f.controller.content.table.selectedRow == 0)
+        #expect(f.controller.content.enterButton.accessibilityLabel() == "Install & Restart, ↵")
+
+        // Enter on the top Update Available row invokes onInstallUpdate.
+        _ = f.controller.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(installed == 1)
+
+        // Reopening on empty Home highlights the update row again; typing hides it cleanly.
+        f.controller.show()
+        #expect(f.controller.content.table.selectedRow == 0)
+        f.controller.content.field.stringValue = "saf"
+        f.textChanged()
+        #expect(!f.controller.hasUpdateHomeRow)
+        f.session.deliver(
+            FakeBlock(
+                queryNo: f.session.latestQueryNo,
+                blockNo: 2,
+                rows: [ResultRow(title: "Safari", kind: ResultRow.appKind)],
+                identities: [RowIdentity(plugin: 1, slot: 0)]))
+        #expect(
+            f.controller.layout.lines.first
+                != .updateReady(
+                    title: "Update Available",
+                    subtitle: "Flash v0.1.7 — Restart to install"))
     }
 }
 

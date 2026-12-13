@@ -114,7 +114,8 @@ public partial class App
             client.NotesSave,
             DictationTargetApp,
             CurrentDictationSettings,
-            line => ((IActionHost)this).SetActionStatus(line));
+            line => ((IActionHost)this).SetActionStatus(line),
+            aiSink: text => _ai?.DictationArrived(text));
         _dictation.Changed += () =>
         {
             if (_dictation.Phase == DictationPhase.Idle)

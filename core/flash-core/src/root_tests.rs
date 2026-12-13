@@ -111,6 +111,7 @@ fn late_sections_keep_their_merge_order() {
             "clipboard_history",
             "focus",
             "dictation",
+            "ai",
         ]
     );
     let after_home: Vec<&str> = sections

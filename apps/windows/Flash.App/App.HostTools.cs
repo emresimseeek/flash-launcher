@@ -124,6 +124,10 @@ public partial class App
             case "dictate" or "dictate_to_note" or "dictation_history" or "dictation_vocabulary":
                 RunDictationCommand(name);
                 break;
+            case "ai_quick" or "ai_chat" or "ai_commands" or "ai_quick_fix" or "ai_models" or "ai_dictate"
+                or "ai_improve_writing" or "ai_summarize" or "ai_explain" or "ai_find_bugs":
+                RunAiCommand(name);
+                break;
             default:
                 AppLog.Info("flash command not known");
                 break;

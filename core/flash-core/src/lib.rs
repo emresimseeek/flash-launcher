@@ -25,6 +25,7 @@ mod abi_scope;
 mod abi_tests;
 pub mod abi_web;
 mod action;
+pub mod ai;
 pub mod backup;
 pub mod calendar;
 #[cfg(test)]
