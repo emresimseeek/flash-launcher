@@ -446,6 +446,9 @@ pub enum EventKind {
     /// Flash Browser Extension bridge status, connected browsers, or Focus blocking rules changed;
     /// payload is NULL.
     BrowserBridgeChanged = 30,
+    /// Theme Studio, Root Search Widgets, Scheduled Encrypted Backups, BYO-Folder Sync, or Cloud
+    /// Sync E2EE state changed; payload is NULL.
+    StudioChanged = 31,
 }
 
 pub use crate::plugins::external::host_rpc::{

@@ -68,12 +68,15 @@ shasum -a 256 -c SHA256SUMS.txt
 | **Notes, Tasks & Calendar** | Floating Markdown notes (with Daily Note, pinned Root Search rows, and hide-while-screen-sharing), local tasks, and a spacious Day / 5-Day / Week Calendar supporting Apple Calendar (EventKit), Google Calendar, Microsoft Outlook, and iCloud CalDAV. |
 | **Calculator, Capture & Tools** | Scientific calculator, unit/currency/timezone converters, 0 ms QuickCapture annotation & OCR, PDF Studio, Media Controller, System Monitor, and developer utilities. |
 | **Extensions & Script Commands 2.0** | Install verified TypeScript or sandboxed WebAssembly (`flash-box`, API 1.0) plugins from the built-in Store, or run local Script Commands with positional arguments, `@flash.packageName` grouping, and live auto-refreshing inline output rows. |
+| **Theme Studio & `.flashtheme`** | Author, live-preview across every open window, and export/import portable `.flashtheme` palettes with a built-in WCAG 2.1 AA contrast checker and glass/blur tuning. |
+| **Opt-In Root Search Widgets** | Disabled by default (`0 px` overhead when off). Optionally display live cards for Next Event, Now Playing, Focus Timer, Pinned Notes, AI Sessions, and plugin slots above Root Search with `⌥⌘1–9` (macOS) / `Ctrl+Alt+1–9` (Windows) activation. |
+| **Encrypted Backups & Zero-Cloud / E2EE Sync** | Scheduled password-protected `.flashbackup` archives (PBKDF2-HMAC-SHA256 + ChaCha20-Poly1305, OS Keychain passphrase, battery-aware retention), zero-cloud **BYO-Folder Sync** over any folder (iCloud Drive, Dropbox, OneDrive, Syncthing, Git) with lossless conflict copies, and opt-in **Cloud Sync E2EE** with a 256-bit Keychain Master Key and Crockford Base32 Recovery Key (`FLSH-...`). |
 
 ## Why it feels fast and private
 
 - **Native on each platform:** Dedicated Swift/AppKit (`macOS 26+`, Liquid Glass) and C#/WinUI 3 (`Windows 11`, NativeAOT) shells over one shared Rust core and frozen C ABI bridge (`flash-ffi`).
 - **Local-first by default:** Your files, clipboard history, snippets, notes, focus categories, dictation history, and AI memories stay on your machine. No account is required, local builds stay offline by default, and optional cloud sync only runs if you sign in.
-- **Curated themes & live accents:** Ships 5 built-in themes (`Flash Dark`, `Flash Classic`, `Midnight`, `Sunset`, `Flash Light`) and 9 accent colors with live recoloring across every open window, backed by generated design tokens (`design/tokens/`).
+- **Curated themes, custom `.flashtheme` palettes & live accents:** Ships 5 built-in themes (`Flash Dark`, `Flash Classic`, `Midnight`, `Sunset`, `Flash Light`), 9 accent colors, and **Theme Studio** for custom `.flashtheme` palettes with live multi-window recoloring and WCAG 2.1 AA contrast validation, backed by generated design tokens (`design/tokens/`).
 
 ## Build from source
 

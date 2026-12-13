@@ -279,9 +279,15 @@ public final class FlashThemeStore {
     struct ActivePalette: Sendable {
         var theme: FlashThemeMode = .default
         var accent: FlashAccentChoice = .default
+        var custom: CustomThemePalette? = nil
+        var customRevision: UInt64 = 0
         /// Base role token (keyed by its light/dark pair) to the active theme's token. Empty for the
         /// default theme and accent, so the common path is one lock and one failed lookup.
         var remap: [UInt64: FlashThemedColor] = [:]
+
+        var isDark: Bool {
+            custom?.isDark ?? !theme.isLightTheme
+        }
     }
 
     nonisolated private static let activePalette = Mutex<ActivePalette>(ActivePalette())
@@ -290,6 +296,8 @@ public final class FlashThemeStore {
     public private(set) var accent: FlashAccentChoice = .default
     public private(set) var windowSize: FlashLauncherSize = .default
     public private(set) var appearanceSetting: String = "dark"
+    public private(set) var customPalette: CustomThemePalette?
+    public private(set) var customRevision: UInt64 = 0
     public private(set) var revision: UInt64 = 0
     private var styleColors: [FlashColorRole: Color] = [:]
     private var swatchColors: [FlashAccentChoice: Color] = [:]
@@ -302,15 +310,20 @@ public final class FlashThemeStore {
         rebuildStyleColors()
     }
 
-    /// True for every theme except `Flash Light`.
-    public var isDarkTheme: Bool { !theme.isLightTheme }
+    /// True for every dark built-in theme or any custom theme with dark appearance.
+    public var isDarkTheme: Bool { customPalette?.isDark ?? !theme.isLightTheme }
 
     /// The SwiftUI colour scheme matching the active theme.
     public var colorScheme: ColorScheme { isDarkTheme ? .dark : .light }
 
-    /// Changes when the theme or accent changes; SwiftUI roots use it as an identity so every
-    /// colour read straight from a token is read again.
-    public var paletteID: String { "\(theme.rawValue).\(accent.rawValue)" }
+    /// Changes when the theme, accent, or custom `.flashtheme` palette changes; SwiftUI roots use
+    /// it as an identity so every colour read straight from a token is read again.
+    public var paletteID: String {
+        if let custom = customPalette {
+            return "\(theme.rawValue).\(accent.rawValue).custom.\(custom.id).\(customRevision)"
+        }
+        return "\(theme.rawValue).\(accent.rawValue)"
+    }
 
     /// Updates the active UI preferences; `appearance` is kept for the probe line only, since each
     /// theme fixes its own polarity.
@@ -332,11 +345,23 @@ public final class FlashThemeStore {
         revision &+= 1
     }
 
+    /// Applies or clears an active custom `.flashtheme` (or live preview) palette across every window.
+    public func applyCustomPalette(_ palette: CustomThemePalette?) {
+        guard customPalette != palette else { return }
+        customPalette = palette
+        customRevision &+= 1
+        publishPalette()
+        rebuildStyleColors()
+        revision &+= 1
+    }
+
     public func resetToDefaults() {
         appearanceSetting = "dark"
         theme = .default
         accent = .default
         windowSize = .default
+        customPalette = nil
+        customRevision = 0
         publishPalette()
         rebuildStyleColors()
         revision &+= 1
@@ -344,23 +369,35 @@ public final class FlashThemeStore {
 
     /// The appearance every Flash window takes under the active theme.
     public var preferredNSAppearance: NSAppearance? {
-        theme.forcedAppearanceName.flatMap { NSAppearance(named: $0) }
+        let name: NSAppearance.Name? =
+            if let custom = customPalette {
+                custom.isDark ? .darkAqua : .aqua
+            } else {
+                theme.forcedAppearanceName
+            }
+        return name.flatMap { NSAppearance(named: $0) }
     }
 
     private func publishPalette() {
         let next = ActivePalette(
-            theme: theme, accent: accent, remap: Self.buildRemap(theme: theme, accent: accent))
+            theme: theme,
+            accent: accent,
+            custom: customPalette,
+            customRevision: customRevision,
+            remap: Self.buildRemap(theme: theme, accent: accent, custom: customPalette))
         Self.activePalette.withLock { $0 = next }
     }
 
-    nonisolated private static func buildRemap(theme: FlashThemeMode, accent: FlashAccentChoice)
-        -> [UInt64: FlashThemedColor]
-    {
-        guard theme != .default || accent != .default else { return [:] }
+    nonisolated private static func buildRemap(
+        theme: FlashThemeMode,
+        accent: FlashAccentChoice,
+        custom: CustomThemePalette?
+    ) -> [UInt64: FlashThemedColor] {
+        guard custom != nil || theme != .default || accent != .default else { return [:] }
         var map: [UInt64: FlashThemedColor] = [:]
         for role in FlashColorRole.allCases {
             let base = defaultSurfaceToken(for: role)
-            let target = themedColor(for: role, theme: theme, accent: accent)
+            let target = themedColor(for: role, theme: theme, accent: accent, custom: custom)
             // Roles that share a base pair (text.primary / onSelection / onControl, accent.fill /
             // stroke.focus) resolve to the same colour in every palette; the first one wins.
             if target != base, map[base.pairKey] == nil {
@@ -374,13 +411,23 @@ public final class FlashThemeStore {
     /// accessors in `Theme.swift`, so helpers that read `FlashTokens.Color.*` follow the theme.
     nonisolated static func themed(_ token: FlashThemedColor) -> (token: FlashThemedColor, isDark: Bool) {
         activePalette.withLock { palette in
-            (palette.remap[token.pairKey] ?? token, !palette.theme.isLightTheme)
+            (palette.remap[token.pairKey] ?? token, palette.isDark)
         }
     }
 
     /// Whether the active theme draws dark colours; readable off the main actor.
     nonisolated public static var activeIsDark: Bool {
-        activePalette.withLock { !$0.theme.isLightTheme }
+        activePalette.withLock { $0.isDark }
+    }
+
+    /// Custom glass surface opacity when a `.flashtheme` is active, or `nil` for built-in defaults.
+    nonisolated public static var activeGlassOpacity: CGFloat? {
+        activePalette.withLock { $0.custom.map { CGFloat($0.glassOpacity) } }
+    }
+
+    /// Custom glass tint alpha when a `.flashtheme` is active, or `nil` for built-in defaults.
+    nonisolated public static var activeGlassTintAlpha: CGFloat? {
+        activePalette.withLock { $0.custom.map { CGFloat($0.glassTintAlpha) } }
     }
 
     private func rebuildStyleColors() {
@@ -391,7 +438,7 @@ public final class FlashThemeStore {
         var next: [FlashColorRole: Color] = [:]
         next.reserveCapacity(FlashColorRole.allCases.count)
         for role in FlashColorRole.allCases {
-            next[role] = color(Self.themedColor(for: role, theme: theme, accent: accent))
+            next[role] = color(Self.themedColor(for: role, theme: theme, accent: accent, custom: customPalette))
         }
         styleColors = next
 
@@ -464,28 +511,34 @@ public final class FlashThemeStore {
     }
 
     func themedColor(for role: FlashColorRole) -> FlashThemedColor {
-        Self.themedColor(for: role, theme: theme, accent: accent)
+        Self.themedColor(for: role, theme: theme, accent: accent, custom: customPalette)
     }
 
     public func resolveNSColor(_ role: FlashColorRole, appearance: NSAppearance? = nil) -> NSColor {
-        let pair = Self.themedColor(for: role, theme: theme, accent: accent)
+        let pair = Self.themedColor(for: role, theme: theme, accent: accent, custom: customPalette)
         return FlashThemedColor.srgb(isDarkTheme ? pair.dark : pair.light)
     }
 
     nonisolated public static func dynamicNSColor(for role: FlashColorRole) -> NSColor {
         NSColor(name: nil) { _ in
-            let (theme, accent) = activePalette.withLock { ($0.theme, $0.accent) }
-            let pair = themedColor(for: role, theme: theme, accent: accent)
-            return FlashThemedColor.srgb(theme.isLightTheme ? pair.light : pair.dark)
+            let (theme, accent, custom, isDark) = activePalette.withLock {
+                ($0.theme, $0.accent, $0.custom, $0.isDark)
+            }
+            let pair = themedColor(for: role, theme: theme, accent: accent, custom: custom)
+            return FlashThemedColor.srgb(isDark ? pair.dark : pair.light)
         }
     }
 
-    /// A non-default accent choice wins; otherwise the theme's palette, then the base tokens.
+    /// An active custom `.flashtheme` wins; else a non-default accent choice; else the theme's palette, then base tokens.
     nonisolated static func themedColor(
         for role: FlashColorRole,
         theme: FlashThemeMode,
-        accent: FlashAccentChoice
+        accent: FlashAccentChoice,
+        custom: CustomThemePalette? = nil
     ) -> FlashThemedColor {
+        if let customToken = custom?.token(for: role) {
+            return customToken
+        }
         if accent != .default, let accentPair = accentToken(for: role, accent: accent) {
             return accentPair
         }

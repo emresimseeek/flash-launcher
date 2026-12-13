@@ -124,6 +124,9 @@ use super::status::FlashStr;
 /// `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED`: NULL. Flash Browser Extension bridge status,
 /// connected browsers, or Focus website rules changed; re-read via `flash_browser_state_json`.
 ///
+/// `FLASH_EVENT_KIND_STUDIO_CHANGED`: NULL. Theme Studio, Root Search Widgets, Scheduled Encrypted
+/// Backups, BYO-Folder Sync, or Cloud Sync E2EE state changed; re-read via `flash_studio_state_json`.
+///
 /// Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
 /// must be ignored and their payload neither read nor freed.
 pub type FlashEventCallback =
@@ -690,6 +693,9 @@ pub enum FlashEventKind {
     /// The payload is NULL: Flash Browser Extension bridge status, connected browsers, or Focus
     /// website rules changed.
     BrowserBridgeChanged = 30,
+    /// The payload is NULL: Theme Studio, Root Search Widgets, Scheduled Encrypted Backups,
+    /// BYO-Folder Sync, or Cloud Sync E2EE state changed.
+    StudioChanged = 31,
 }
 
 /// What a result row is.

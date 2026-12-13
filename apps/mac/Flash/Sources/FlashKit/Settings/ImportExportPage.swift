@@ -6,6 +6,7 @@ import SwiftUI
 /// because the model only asks for them.
 struct StitchImportExportTab: View {
     @Bindable var model: ImportExportModel
+    @Bindable var backupSync: BackupSyncSettingsModel
     let isDark: Bool
 
     var body: some View {
@@ -90,6 +91,8 @@ struct StitchImportExportTab: View {
                         }
                     }
                 }
+
+                BackupSyncSectionsView(model: backupSync, isDark: isDark)
 
                 if let status = model.statusMessage {
                     Text(status)

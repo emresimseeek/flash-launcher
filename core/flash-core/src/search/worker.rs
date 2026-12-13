@@ -362,6 +362,7 @@ impl Worker {
                     Notice::AiChanged => Event::AiChanged,
                     Notice::McpChanged => Event::McpChanged,
                     Notice::BrowserBridgeChanged => Event::BrowserBridgeChanged,
+                    Notice::StudioChanged => Event::StudioChanged,
                     Notice::TimersChanged => Event::PluginAction {
                         plugin: String::new(),
                         action: crate::action::Action::TimersChanged,

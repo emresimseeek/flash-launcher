@@ -46,8 +46,11 @@ internal static class SettingsPages
             (host, model) => new McpPage(host, (McpPageModel)model, services.OpenMcpHub)));
         registry.Register(new(SettingsTarget.BrowserExtensionPage, "Browser Extension", "Globe", core => new BrowserExtensionPageModel(core, services), BrowserExtensionPageModel.Sections,
             (host, model) => new BrowserExtensionPage(host, (BrowserExtensionPageModel)model)));
-        registry.Register(new("advanced", "Advanced", "Repair", core => new AdvancedPageModel(core, services), new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes" },
-            (host, model) => new AdvancedPage(host, (AdvancedPageModel)model)));
+        registry.Register(new(SettingsTarget.ThemeStudioPage, "Theme Studio", "Edit", core => new ThemeStudioPageModel(core, services), ThemeStudioPageModel.Sections,
+            (host, model) => new ThemeStudioPage(host, (ThemeStudioPageModel)model)));
+        registry.Register(new(SettingsTarget.AdvancedPage, "Advanced", "Repair", core => new AdvancedPageModel(core, services),
+            new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes", "backup", "byo_sync", "sync_e2ee" },
+            (host, model) => new AdvancedPage(host, (AdvancedPageModel)model, pickFolder)));
         registry.Check(name => SymbolOf(name) is not null);
         return registry;
     }

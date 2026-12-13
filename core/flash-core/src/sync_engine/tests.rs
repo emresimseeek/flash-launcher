@@ -105,6 +105,7 @@ impl SyncHarness {
             random,
             clock,
             shared,
+            host: None,
         };
         Self {
             _dir: dir,
@@ -633,6 +634,7 @@ fn unaccepted_offer_setting_never_pushes_tombstone() {
         random: Arc::new(RandomStream::new([13u8; 32])),
         clock,
         shared,
+        host: None,
     };
 
     let server = Arc::new(Mutex::new(FakeSyncServerState::new("acct-offer")));
@@ -925,6 +927,7 @@ fn duplicate_seeded_quicklink_names_get_unique_sync_ids() {
         random: Arc::new(RandomStream::new([19u8; 32])),
         clock,
         shared,
+        host: None,
     };
     let _ = ql;
 

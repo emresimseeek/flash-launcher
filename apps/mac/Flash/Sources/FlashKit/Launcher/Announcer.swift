@@ -58,6 +58,8 @@ public enum SettingsTarget: Equatable, Sendable {
     case ai
     case mcpHub
     case browserExtension
+    case themeStudio
+    case importExport
 }
 
 /// The texts a file action shows in the panel.

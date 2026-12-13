@@ -196,6 +196,11 @@ final class FakeCore: CoreClient {
         var browserState: String?
         var browserReplies: [String: String] = [:]
         var browserFailures: [String: FlashError] = [:]
+        /// Every M7 Studio command JSON, in order; replies are scripted per `op`.
+        var studioCommands: [String] = []
+        var studioState: String?
+        var studioReplies: [String: String] = [:]
+        var studioFailures: [String: FlashError] = [:]
         /// Scripted `renderQuicklink` results keyed by quicklink id.
         var renderedQuicklinks: [Int64: RenderedQuicklink] = [:]
     }
@@ -1184,5 +1189,26 @@ extension FakeCore {
     /// The Browser Extension commands sent with `op`, in order.
     func browserCommands(op: String) -> [String] {
         state.withLock { $0.browserCommands.filter { Self.op(of: $0) == op } }
+    }
+
+    func studioStateJSON() throws(FlashError) -> String {
+        let scripted = state.withLock { $0.studioState }
+        guard let scripted else { throw FlashError(kind: .notFound, message: "no studio state scripted") }
+        return scripted
+    }
+
+    func studioCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        let op = Self.op(of: commandJSON)
+        let answer: Result<String, FlashError> = state.withLock {
+            $0.studioCommands.append(commandJSON)
+            if let failure = $0.studioFailures[op] { return .failure(failure) }
+            return .success($0.studioReplies[op] ?? "{}")
+        }
+        return try answer.get()
+    }
+
+    /// The M7 Studio commands sent with `op`, in order.
+    func studioCommands(op: String) -> [String] {
+        state.withLock { $0.studioCommands.filter { Self.op(of: $0) == op } }
     }
 }

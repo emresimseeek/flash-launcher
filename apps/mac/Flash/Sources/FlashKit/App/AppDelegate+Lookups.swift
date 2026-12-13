@@ -188,6 +188,9 @@ extension AppDelegate {
         case "browser_settings", "browser_copy_url", "browser_copy_markdown", "browser_ask_ai",
             "browser_install_host":
             runBrowserExtensionCommand(name)
+        case "studio_themes", "studio_widgets", "studio_backup_now", "studio_byo_sync_now",
+            "studio_e2ee_settings":
+            runStudioCommand(name)
         default:
             services.log.write(.info, "an unknown Flash command was asked for")
         }

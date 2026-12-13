@@ -37,6 +37,12 @@ public sealed record SettingsTarget(string PageId, string ItemKey, SettingsFocus
     /// <summary>The Browser Extension settings page.</summary>
     public const string BrowserExtensionPage = "browser_extension";
 
+    /// <summary>The Theme Studio &amp; Root Search Widgets settings page.</summary>
+    public const string ThemeStudioPage = "theme_studio";
+
+    /// <summary>The Advanced settings page (includes Encrypted Backups, BYO-Folder Sync, and Cloud Sync E2EE).</summary>
+    public const string AdvancedPage = "advanced";
+
     /// <summary>The prefix of a quicklink's item key.</summary>
     public const string QuicklinkKeyPrefix = "quicklinks:";
 

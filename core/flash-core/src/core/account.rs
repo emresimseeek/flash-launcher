@@ -159,6 +159,7 @@ impl Core {
             random: Arc::clone(random),
             clock: Arc::clone(&self.clock),
             shared: Arc::clone(sync_shared),
+            host: self.host_services.clone(),
         });
         cloud.attach_sync(local);
         self.attach_notes_sync_hook(sync_shared, cloud, &writer);

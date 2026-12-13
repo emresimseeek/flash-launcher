@@ -29,6 +29,7 @@ public enum SyncReason: UInt32, Sendable, Equatable {
     case sessionEnded = 10
     case secretStore = 11
     case erased = 12
+    case e2eeKeyMissing = 13
 
     init(native: UInt32) {
         self = SyncReason(rawValue: native) ?? .server
@@ -49,6 +50,7 @@ public struct SyncFlags: OptionSet, Sendable, Equatable {
     public static let quicklinks = SyncFlags(rawValue: UInt32(FLASH_SYNC_FLAG_QUICKLINKS))
     public static let plugins = SyncFlags(rawValue: UInt32(FLASH_SYNC_FLAG_PLUGINS))
     public static let conflictsLoaded = SyncFlags(rawValue: UInt32(FLASH_SYNC_FLAG_CONFLICTS_LOADED))
+    public static let e2ee = SyncFlags(rawValue: UInt32(FLASH_SYNC_FLAG_E2EE))
 }
 
 /// Explicit sync request passed to `Core.requestSync(_:)`.

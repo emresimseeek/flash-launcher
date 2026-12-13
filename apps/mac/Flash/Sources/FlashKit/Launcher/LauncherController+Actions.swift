@@ -45,6 +45,8 @@ extension LauncherController {
                 return
             }
             openRow(digit - 1)
+        case .openWidget(let slot):
+            _ = activateWidget(slot: slot)
         case .sectionUp:
             jumpList(.sectionUp)
         case .sectionDown:

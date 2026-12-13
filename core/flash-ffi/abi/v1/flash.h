@@ -2260,6 +2260,11 @@
 #define FLASH_SYNC_FLAG_CONFLICTS_LOADED 32
 
 /**
+ * Sync flag bit: opt-in client-side E2EE (`[sync_e2ee] enabled`) is active.
+ */
+#define FLASH_SYNC_FLAG_E2EE 64
+
+/**
  * Conflict record flag bit: the current head on the server is a deletion.
  */
 #define FLASH_SYNC_CONFLICT_FLAG_CURRENT_DELETED 1
@@ -2677,6 +2682,11 @@ enum FlashEventKind
    * website rules changed.
    */
   FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED = 30,
+  /**
+   * The payload is NULL: Theme Studio, Root Search Widgets, Scheduled Encrypted Backups,
+   * BYO-Folder Sync, or Cloud Sync E2EE state changed.
+   */
+  FLASH_EVENT_KIND_STUDIO_CHANGED = 31,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum FlashEventKind FlashEventKind;
@@ -5580,6 +5590,11 @@ enum FlashSyncReason
    * Synced data was deleted from this device.
    */
   FLASH_SYNC_REASON_ERASED = 12,
+  /**
+   * Client-side E2EE is enabled or an encrypted record arrived, but the Recovery Key is missing
+   * or mismatched on this device.
+   */
+  FLASH_SYNC_REASON_E2EE_KEY_MISSING = 13,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum FlashSyncReason FlashSyncReason;
@@ -7237,6 +7252,9 @@ typedef struct FlashClipItem {
  *
  * `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED`: NULL. Flash Browser Extension bridge status,
  * connected browsers, or Focus website rules changed; re-read via `flash_browser_state_json`.
+ *
+ * `FLASH_EVENT_KIND_STUDIO_CHANGED`: NULL. Theme Studio, Root Search Widgets, Scheduled Encrypted
+ * Backups, BYO-Folder Sync, or Cloud Sync E2EE state changed; re-read via `flash_studio_state_json`.
  *
  * Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
  * must be ignored and their payload neither read nor freed.
@@ -14542,6 +14560,32 @@ FlashStatus flash_test_set_store_source(const struct FlashCore *core,
  * `s` must be `{NULL, _}`, `{_, 0}` or an app-owned string from this library not freed yet.
  */
 void flash_string_free(struct FlashStr s);
+
+/**
+ * Writes the current redacted M7 Studio state snapshot (`themes`, `widgets`, `backup`,
+ * `byo_sync`, `cloud_e2ee`) as a UTF-8 JSON string to `*out_json` (free with `flash_string_free`).
+ * Never contains passphrases, recovery keys, or private note/chat bodies.
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+ * writing their target types.
+ */
+FlashStatus flash_studio_state_json(const struct FlashCore *core,
+                                    struct FlashStr *out_json,
+                                    struct FlashError **out_err);
+
+/**
+ * Executes one JSON-encoded M7 Studio command (`cmd_json`) and writes the UTF-8 JSON response to
+ * `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_studio_command_json(const struct FlashCore *core,
+                                      struct FlashStr cmd_json,
+                                      struct FlashStr *out_json,
+                                      struct FlashError **out_err);
 
 /**
  * Writes one `FlashSyncRecord` in a `FLASH_LIST_KIND_SYNC` block to `*out_list`; free with

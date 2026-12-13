@@ -94,13 +94,14 @@ public struct SettingsView: View {
         case .commands:
             StitchShortcutsTab(model: model, isDark: isDark)
         case .account:
-            StitchAccountTab(model: model.account, isDark: isDark)
+            StitchAccountTab(model: model.account, backupSync: model.backupSync, isDark: isDark)
         case .advanced:
             StitchAdvancedTab(model: model, isDark: isDark)
         case .importExport:
-            StitchImportExportTab(model: model.importExport, isDark: isDark)
+            StitchImportExportTab(model: model.importExport, backupSync: model.backupSync, isDark: isDark)
         case .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement, .timers, .calendar,
-            .focus, .dictation, .ai, .mcpHub, .browserExtension, .fallbacks, .integrations, .plugins, .appActions:
+            .focus, .dictation, .ai, .mcpHub, .browserExtension, .themeStudio, .fallbacks, .integrations, .plugins,
+            .appActions:
             StitchExtensionsTab(model: model, isDark: isDark)
         }
     }

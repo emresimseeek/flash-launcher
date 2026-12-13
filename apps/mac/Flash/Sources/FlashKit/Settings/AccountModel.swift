@@ -88,6 +88,10 @@ public final class AccountModel {
         syncRecord.flags.contains(.enabled)
     }
 
+    public var isE2eeEnabled: Bool {
+        syncRecord.flags.contains(.e2ee)
+    }
+
     public var isSyncSettingsEnabled: Bool {
         syncRecord.flags.contains(.settings)
     }
@@ -222,6 +226,8 @@ public final class AccountModel {
             return "Flash couldn't use the keychain (error \(hostStatus))."
         case .erased:
             return "Synced data was deleted. This Mac kept its own copy."
+        case .e2eeKeyMissing:
+            return "Enter your Sync Recovery Key to decrypt synced data on this Mac."
         }
     }
 

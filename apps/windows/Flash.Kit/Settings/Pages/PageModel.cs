@@ -92,6 +92,9 @@ public sealed class SettingsServices
     /// <summary>Copies text to the clipboard (a dictation from the history).</summary>
     public Action<string> CopyText { get; init; } = _ => { };
 
+    /// <summary>Copies secret text using concealed/transient clipboard markers so clipboard history ignores it.</summary>
+    public Action<string>? CopyConcealed { get; init; }
+
     /// <summary>Pastes text into the app in front (a dictation from the history).</summary>
     public Action<string> PasteText { get; init; } = _ => { };
 
@@ -106,6 +109,9 @@ public sealed class SettingsServices
 
     /// <summary>Resolves the packaged <c>helpers\flash.exe</c> path for Native Messaging host install; null uses core fallback.</summary>
     public Func<string?> ResolveCliHelper { get; init; } = () => null;
+
+    /// <summary>The shared Milestone M7 Studio controller; null lets the settings pages create one directly over the core.</summary>
+    public Flash.Kit.Studio.StudioController? Studio { get; init; }
 }
 
 /// <summary>The common part of every page model: the change event and the error line per control.</summary>

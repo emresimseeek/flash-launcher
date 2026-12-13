@@ -522,6 +522,9 @@ public partial class App
                 OnBrowserSettingsChanged();
                 _settings?.OnSettingsChanged("browser");
                 break;
+            case SettingsChangedEvent studio when IsStudioSection(studio.Section):
+                OnStudioSettingsChanged(studio.Section);
+                break;
             case SettingsChangedEvent other:
                 _settings?.OnSettingsChanged(other.Section);
                 break;
@@ -606,6 +609,9 @@ public partial class App
                 break;
             case BrowserBridgeChangedEvent:
                 OnBrowserBridgeChangedEvent();
+                break;
+            case StudioChangedEvent:
+                OnStudioChangedEvent();
                 break;
             case OAuthChangedEvent oauth:
                 _settings?.OnSettingsChanged("plugins");
@@ -729,6 +735,7 @@ public partial class App
             ErgonomicsResumed();
             SuspendKeys(false);
             EvaluateSnippets();
+            ReportBatteryAndCheckBackupSchedule();
         }
     }
 

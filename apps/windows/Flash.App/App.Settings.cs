@@ -146,10 +146,15 @@ public partial class App : IAnnouncerHost, IRowActionHost
     private string? Appearance() => ReadSetting("ui.appearance") is { } a ? Toml.String(a) : null;
 
     // Also run right after the core starts, before any window or code-painted surface reads a token colour.
-    private void ApplyThemePalette() =>
-        Look.ThemeApplier.Apply(Resources, Flash.Kit.Look.ThemeResolution.FromSettings(
-            ReadSetting(Flash.Kit.Look.ThemeCatalog.ThemeKey) is { } theme ? Toml.String(theme) : null,
-            ReadSetting(Flash.Kit.Look.ThemeCatalog.AccentKey) is { } accent ? Toml.String(accent) : null));
+    private void ApplyThemePalette()
+    {
+        var theme = ReadSetting(Flash.Kit.Look.ThemeCatalog.ThemeKey) is { } t ? Toml.String(t) : null;
+        var accent = ReadSetting(Flash.Kit.Look.ThemeCatalog.AccentKey) is { } a ? Toml.String(a) : null;
+        var resolution = _studio is not null
+            ? _studio.ResolveTheme(theme, accent)
+            : Flash.Kit.Look.ThemeResolution.FromSettings(theme, accent);
+        _ = Look.ThemeApplier.Apply(Resources, resolution);
+    }
 
     private void ApplyAppearance()
     {
@@ -219,11 +224,13 @@ public partial class App : IAnnouncerHost, IRowActionHost
         Focus = _focus,
         WhisperModels = WhisperModels(),
         CopyText = text => ((IActionPerformers)this).CopyText(text, line => ((IActionHost)this).SetActionStatus(line)),
+        CopyConcealed = text => ((IActionPerformers)this).CopyConcealed(text, line => ((IActionHost)this).SetActionStatus(line)),
         PasteText = text => ((IActionPerformers)this).PasteText(text, line => ((IActionHost)this).SetActionStatus(line)),
         Mcp = _mcp,
         OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
         BrowserExtension = _browser,
         ResolveCliHelper = () => Flash.Kit.App.CoreStart.ResolveCliHelper(AppContext.BaseDirectory),
+        Studio = _studio,
     };
 
     // The folder picker of the Files page, owned by the settings window.

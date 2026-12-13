@@ -15,19 +15,24 @@ internal static class ThemeApplier
     public static ElementTheme ElementTheme => ActiveTheme.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
 
     /// <summary>Makes <paramref name="resolution"/> current and repaints the token brushes in
-    /// <paramref name="resources"/>; nothing is repainted when neither the theme nor the accent changed.</summary>
-    public static void Apply(ResourceDictionary resources, ThemeResolution resolution)
+    /// <paramref name="resources"/>; nothing is repainted when neither the theme, accent, custom palette, nor revision changed.</summary>
+    public static bool Apply(ResourceDictionary resources, ThemeResolution resolution)
     {
         if (!ActiveTheme.Set(resolution))
         {
-            return;
+            return false;
         }
         foreach (var themes in TokenThemeDictionaries(resources))
         {
             Repaint(themes, "Light", resolution, dark: false);
             Repaint(themes, "Dark", resolution, dark: true);
         }
+        return true;
     }
+
+    /// <summary>Applies a live custom <c>.flashtheme</c> palette immediately onto every open WinUI 3 window's shared brushes.</summary>
+    public static bool ApplyCustom(ResourceDictionary resources, CustomThemePalette custom) =>
+        Apply(resources, ThemeResolution.FromCustom(custom, ActiveTheme.NextRevision()));
 
     private static void Repaint(IDictionary<object, object> themes, string key, ThemeResolution resolution, bool dark)
     {

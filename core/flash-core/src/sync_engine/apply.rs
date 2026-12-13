@@ -260,6 +260,33 @@ pub(crate) fn apply_remote_item(
     id_map: &mut RecordIdMap,
     declined: &HashMap<String, i64>,
 ) -> ApplyOutcome {
+    let decrypted_item;
+    let item = if let Some(raw) = item.value.as_deref()
+        && !item.deleted
+        && super::e2ee::is_e2ee_envelope(raw)
+    {
+        let origin = local
+            .open_reader()
+            .ok()
+            .and_then(|r| r.load_sync_state().ok().flatten())
+            .map(|s| s.api_origin);
+        let Ok(Some(key)) = local.load_e2ee_key(origin.as_deref()) else {
+            return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
+        };
+        let Ok(plain) = key.decrypt_record(&item.key, raw) else {
+            return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
+        };
+        decrypted_item = ItemState::new(
+            item.key.clone(),
+            item.revision,
+            item.changed_at,
+            false,
+            Some(plain),
+        );
+        &decrypted_item
+    } else {
+        item
+    };
     let Ok(parsed) = ItemKey::parse_lenient(&item.key) else {
         return ApplyOutcome::Skipped;
     };
@@ -339,8 +366,26 @@ pub(crate) fn try_dedup_first_sync_record(
     if item.deleted {
         return Ok(None);
     }
-    let Some(raw) = item.value.as_deref() else {
+    let Some(raw_val) = item.value.as_deref() else {
         return Ok(None);
+    };
+    let decrypted_owned;
+    let raw = if super::e2ee::is_e2ee_envelope(raw_val) {
+        let origin = local
+            .open_reader()
+            .ok()
+            .and_then(|r| r.load_sync_state().ok().flatten())
+            .map(|s| s.api_origin);
+        let Ok(Some(key)) = local.load_e2ee_key(origin.as_deref()) else {
+            return Ok(None);
+        };
+        let Ok(plain) = key.decrypt_record(&item.key, raw_val) else {
+            return Ok(None);
+        };
+        decrypted_owned = plain;
+        decrypted_owned.as_str()
+    } else {
+        raw_val
     };
     let Ok(parsed) = ItemKey::parse_lenient(&item.key) else {
         return Ok(None);

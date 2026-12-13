@@ -47,6 +47,8 @@ public enum SyncReason : uint
     SecretStore = 11,
     /// <summary>Synced data was erased from this device.</summary>
     Erased = 12,
+    /// <summary>Client-side E2EE Recovery Key is missing or mismatched on this device.</summary>
+    E2eeKeyMissing = 13,
 }
 
 /// <summary>Bitmask of sync flags (<c>FLASH_SYNC_FLAG_*</c>).</summary>
@@ -67,6 +69,8 @@ public enum SyncFlags : uint
     Plugins = NativeMethods.FLASH_SYNC_FLAG_PLUGINS,
     /// <summary>Conflict list has been fetched into RAM.</summary>
     ConflictsLoaded = NativeMethods.FLASH_SYNC_FLAG_CONFLICTS_LOADED,
+    /// <summary>Opt-in client-side E2EE is enabled for Cloud Sync.</summary>
+    E2ee = NativeMethods.FLASH_SYNC_FLAG_E2EE,
 }
 
 /// <summary>Explicit sync request passed to <see cref="Core.RequestSync"/>.</summary>

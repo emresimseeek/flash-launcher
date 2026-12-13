@@ -166,10 +166,22 @@ pub(crate) fn run_conflicts_fetch(
         .into_iter()
         .map(|k| (k.item_key.clone(), k))
         .collect();
+    let e2ee_key = local
+        .load_e2ee_key(Some(&api_origin.canonical()))
+        .ok()
+        .flatten();
     let entries: Vec<_> = conflicts
         .iter()
         .map(|c| {
             let current_deleted = known.get(&c.key).is_none_or(|k| k.size_bytes == 0);
+            if super::e2ee::is_e2ee_envelope(&c.value)
+                && let Some(key) = e2ee_key.as_ref()
+                && let Ok(plain) = key.decrypt_record(&c.key, &c.value)
+            {
+                let mut dec = c.clone();
+                dec.value = plain;
+                return format_conflict_entry(&dec, current_deleted);
+            }
             format_conflict_entry(c, current_deleted)
         })
         .collect();
@@ -184,6 +196,10 @@ pub(crate) fn run_conflicts_fetch(
 }
 
 /// Restores or deletes one conflict copy, then re-fetches the conflict list.
+#[expect(
+    clippy::too_many_lines,
+    reason = "handles E2EE sealing, push, local apply, and conflict deletion in one flow"
+)]
 pub(crate) fn run_conflict_resolve(
     local: &SyncLocal,
     transport: &dyn CloudTransport,
@@ -219,6 +235,28 @@ pub(crate) fn run_conflict_resolve(
             .find(|k| k.item_key == entry.item_key)
             .map_or(0, |k| k.revision);
         let now_s = local.now_s();
+        let push_value = if local.e2ee_enabled() && !super::e2ee::is_e2ee_envelope(&entry.raw_value)
+        {
+            if let Ok(Some(key)) = local.load_e2ee_key(Some(&api_origin.canonical())) {
+                match key.encrypt_record(&entry.item_key, &entry.raw_value) {
+                    Ok(sealed) => sealed,
+                    Err(_) => return finish_error(local, settings_cfg, &SyncApiError::Server),
+                }
+            } else {
+                publish_state(
+                    local,
+                    settings_cfg,
+                    SyncState::Paused,
+                    SyncReason::E2eeKeyMissing,
+                );
+                return CycleOutcome {
+                    failed: true,
+                    ..Default::default()
+                };
+            }
+        } else {
+            entry.raw_value.clone()
+        };
         let req = PushRequest {
             generation: state.generation,
             sent_at: now_s,
@@ -228,7 +266,7 @@ pub(crate) fn run_conflict_resolve(
                 base_revision: known_rev,
                 changed_at: now_s,
                 deleted: false,
-                value: Some(entry.raw_value.clone()),
+                value: Some(push_value),
             }],
         };
         let mut restored = false;
@@ -487,6 +525,7 @@ pub(super) fn collect_ready_changes(
     pending: Vec<SyncPendingRow>,
     known: &HashMap<String, SyncKnownRow>,
     settings_cfg: SyncSettings,
+    e2ee_key: Option<&super::e2ee::E2eeMasterKey>,
 ) -> (Vec<PreparedPush>, Vec<WriteOp>) {
     let id_map = local.record_id_map();
     let records = LocalRecordCache::load(local);
@@ -506,7 +545,10 @@ pub(super) fn collect_ready_changes(
                 if val.len() > ITEM_VALUE_BYTES {
                     continue;
                 }
-                let digest = value_digest(&val);
+                let digest = match e2ee_key {
+                    Some(k) => super::e2ee::e2ee_known_digest(k.kid(), &val),
+                    None => value_digest(&val),
+                };
                 if known_row.is_some_and(|k| k.size_bytes > 0 && k.digest == digest) {
                     noop_clears.push(WriteOp::SyncPendingClear {
                         item_key: mark.item_key,
@@ -604,7 +646,12 @@ pub(super) fn publish_state(
     let mut snap = (*local.shared.snapshot()).clone();
     snap.state = state;
     snap.reason = reason;
-    snap.flags = (snap.flags & SYNC_FLAG_CONFLICTS_LOADED) | settings_to_flags(cfg);
+    let e2ee_bit = if local.e2ee_enabled() {
+        super::SYNC_FLAG_E2EE
+    } else {
+        0
+    };
+    snap.flags = (snap.flags & SYNC_FLAG_CONFLICTS_LOADED) | settings_to_flags(cfg) | e2ee_bit;
     local.shared.store_snapshot(snap);
 }
 
@@ -618,12 +665,17 @@ fn finalize_snapshot(
     let pending_rows = load_pending_rows(local);
     let pending_count = u32::try_from(pending_rows.len()).unwrap_or(u32::MAX);
     let too_large_count = count_too_large(local, &pending_rows, cfg);
-    let held_count = local
+    let held_rows = local
         .open_reader()
         .and_then(|r| r.load_sync_held().map_err(crate::error::Error::from))
-        .map_or(0, |h| u32::try_from(h.len()).unwrap_or(u32::MAX));
+        .unwrap_or_default();
+    let held_count = u32::try_from(held_rows.len()).unwrap_or(u32::MAX);
+    let has_e2ee_held = held_rows
+        .iter()
+        .any(|h| h.reason == super::HeldReason::E2eeKeyMissing as u32);
     let keep_paused = prev.state == SyncState::Paused && retry_not_before.is_some()
-        || prev.reason == SyncReason::StorageFull;
+        || prev.reason == SyncReason::StorageFull
+        || has_e2ee_held;
     let state = if !cfg.enabled {
         SyncState::Off
     } else if keep_paused {
@@ -631,15 +683,22 @@ fn finalize_snapshot(
     } else {
         SyncState::Idle
     };
-    let reason = if keep_paused {
+    let reason = if has_e2ee_held {
+        SyncReason::E2eeKeyMissing
+    } else if keep_paused {
         prev.reason
     } else {
         SyncReason::None
     };
+    let e2ee_bit = if local.e2ee_enabled() {
+        super::SYNC_FLAG_E2EE
+    } else {
+        0
+    };
     let snap = SyncSnapshot {
         state,
         reason,
-        flags: (prev.flags & SYNC_FLAG_CONFLICTS_LOADED) | settings_to_flags(cfg),
+        flags: (prev.flags & SYNC_FLAG_CONFLICTS_LOADED) | settings_to_flags(cfg) | e2ee_bit,
         last_synced_at: local.now_s(),
         items_used: summary.items_used,
         items_limit: summary.items_limit,

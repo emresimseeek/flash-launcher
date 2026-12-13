@@ -48,6 +48,9 @@ pub enum FlashSyncReason {
     SecretStore = 11,
     /// Synced data was deleted from this device.
     Erased = 12,
+    /// Client-side E2EE is enabled or an encrypted record arrived, but the Recovery Key is missing
+    /// or mismatched on this device.
+    E2eeKeyMissing = 13,
 }
 
 /// Explicit sync request passed to `flash_sync_request`. Append-only.
@@ -108,6 +111,8 @@ pub const FLASH_SYNC_FLAG_QUICKLINKS: u32 = 8;
 pub const FLASH_SYNC_FLAG_PLUGINS: u32 = 16;
 /// Sync flag bit: conflict list has been fetched into RAM at least once this session.
 pub const FLASH_SYNC_FLAG_CONFLICTS_LOADED: u32 = 32;
+/// Sync flag bit: opt-in client-side E2EE (`[sync_e2ee] enabled`) is active.
+pub const FLASH_SYNC_FLAG_E2EE: u32 = 64;
 
 /// Conflict record flag bit: the current head on the server is a deletion.
 pub const FLASH_SYNC_CONFLICT_FLAG_CURRENT_DELETED: u32 = 1;

@@ -795,6 +795,15 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `web.progressHeight` | 2 |  |
 | `whatsNew.height` | 420 |  |
 | `whatsNew.width` | 520 |  |
+| `widgets.cardGap` | 8 |  |
+| `widgets.cardHeight` | 54 |  |
+| `widgets.cardMaxWidth` | 196 |  |
+| `widgets.cardMinWidth` | 132 |  |
+| `widgets.cardPaddingH` | 10 |  |
+| `widgets.cardPaddingV` | 8 |  |
+| `widgets.cardRadius` | 10 |  |
+| `widgets.stripHeight` | 62 |  |
+| `widgets.stripPadBottom` | 6 |  |
 
 ## Per platform
 

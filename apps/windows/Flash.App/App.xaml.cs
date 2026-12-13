@@ -135,6 +135,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartAi();
         StartMcp();
         StartBrowserExtension();
+        StartStudio();
         ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {
@@ -171,6 +172,11 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         });
         _window.ScopeEmptyLine = ScopeEmptyLine;
         _window.ClipSource = _core is { } clipCore ? ClipInspector(clipCore) : null;
+        _window.AttachWidgets(card => _studio?.RunWidgetAction(card.Id, card.ActionId, card.ActionTarget));
+        if (_studio is not null)
+        {
+            _window.UpdateWidgets(_studio.Current.Widgets);
+        }
         StartNowPlaying();
         StartPluginConnect(client);
         StartActionsPanel();
@@ -795,6 +801,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     void IQuitSteps.StopWatchers()
     {
         StopErgonomics();
+        DisposeStudio();
         _watchers?.Stop();
         _scheduler?.Stop();
     }

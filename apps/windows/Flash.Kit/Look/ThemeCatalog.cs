@@ -147,8 +147,9 @@ public static class ThemeCatalog
 }
 
 /// <summary>
-/// One theme and accent resolved: a chosen accent wins for the accent roles, then the theme's palette, then the
-/// base tokens, as on the Mac. Every colour comes from the generated tokens.
+/// One theme and accent resolved: when a custom <c>.flashtheme</c> palette is active (or live-previewed), its 31
+/// semantic roles win; otherwise a chosen accent wins for the accent roles, then the curated theme's palette, then
+/// the base tokens, as on the Mac.
 /// </summary>
 public sealed class ThemeResolution
 {
@@ -156,9 +157,17 @@ public sealed class ThemeResolution
 
     /// <summary>Resolves <paramref name="theme"/> with <paramref name="accent"/>.</summary>
     public ThemeResolution(FlashTheme theme, FlashAccent accent)
+        : this(theme, accent, custom: null, revision: 0)
+    {
+    }
+
+    /// <summary>Resolves <paramref name="theme"/>, <paramref name="accent"/>, and an optional custom <c>.flashtheme</c> palette.</summary>
+    public ThemeResolution(FlashTheme theme, FlashAccent accent, CustomThemePalette? custom, ulong revision = 0)
     {
         Theme = theme;
         Accent = accent;
+        Custom = custom;
+        Revision = revision != 0 ? revision : custom?.Revision ?? 0;
         foreach (var role in Enum.GetValues<ColorRole>())
         {
             var from = ThemePalettes.Base(role);
@@ -175,21 +184,35 @@ public sealed class ThemeResolution
     public static ThemeResolution Default { get; } = new(FlashTheme.Default, FlashAccent.Default);
 
     /// <summary>Resolves the stored setting values; unknown ones fall back to the defaults.</summary>
-    public static ThemeResolution FromSettings(string? theme, string? accent) =>
-        new(ThemeCatalog.ParseTheme(theme), ThemeCatalog.ParseAccent(accent));
+    public static ThemeResolution FromSettings(string? theme, string? accent, CustomThemePalette? custom = null, ulong revision = 0) =>
+        new(ThemeCatalog.ParseTheme(theme), ThemeCatalog.ParseAccent(accent), custom, revision);
 
-    /// <summary>The theme.</summary>
+    /// <summary>Resolves a custom <c>.flashtheme</c> palette (saved or live preview).</summary>
+    public static ThemeResolution FromCustom(
+        CustomThemePalette custom,
+        ulong revision = 0,
+        FlashTheme fallbackTheme = FlashTheme.Default,
+        FlashAccent fallbackAccent = FlashAccent.Default) =>
+        new(fallbackTheme, fallbackAccent, custom, revision != 0 ? revision : custom.Revision);
+
+    /// <summary>The curated theme.</summary>
     public FlashTheme Theme { get; }
 
     /// <summary>The accent.</summary>
     public FlashAccent Accent { get; }
 
-    /// <summary>Whether the windows draw dark: every theme but Flash Light.</summary>
-    public bool IsDark => !ThemeCatalog.IsLight(Theme);
+    /// <summary>The active or live-previewed custom <c>.flashtheme</c> palette, or null when using a curated theme.</summary>
+    public CustomThemePalette? Custom { get; }
 
-    /// <summary>The colour pair of <paramref name="role"/> under this theme and accent.</summary>
+    /// <summary>Revision counter for custom theme live previews and edits.</summary>
+    public ulong Revision { get; }
+
+    /// <summary>Whether the windows draw dark: custom theme's polarity when active, else every theme but Flash Light.</summary>
+    public bool IsDark => Custom?.IsDark ?? !ThemeCatalog.IsLight(Theme);
+
+    /// <summary>The colour pair of <paramref name="role"/> under this theme, accent, or custom palette.</summary>
     public ThemedColor Color(ColorRole role) =>
-        ThemeCatalog.AccentToken(Accent, role) ?? ThemeCatalog.ThemeToken(Theme, role);
+        Custom?.Color(role) ?? ThemeCatalog.AccentToken(Accent, role) ?? ThemeCatalog.ThemeToken(Theme, role);
 
     /// <summary>The 0xRRGGBB value <paramref name="role"/> draws with, in this theme's polarity.</summary>
     public uint Rgb(ColorRole role) => IsDark ? Color(role).Dark : Color(role).Light;
@@ -203,6 +226,10 @@ public sealed class ThemeResolution
     /// <summary>An accent swatch's fill; <see cref="FlashAccent.Default"/> shows this theme's own accent.</summary>
     public uint SwatchRgb(FlashAccent accent)
     {
+        if (accent == FlashAccent.Default && Custom is not null)
+        {
+            return Custom.Rgb(ColorRole.AccentFill);
+        }
         var pair = ThemeCatalog.AccentToken(accent, ColorRole.AccentFill) ?? ThemeCatalog.ThemeToken(Theme, ColorRole.AccentFill);
         return IsDark ? pair.Dark : pair.Light;
     }
@@ -220,15 +247,22 @@ public sealed class ThemeResolution
 public static class ActiveTheme
 {
     private static volatile ThemeResolution _current = ThemeResolution.Default;
+    private static long _nextRevision;
 
-    /// <summary>The resolved theme and accent.</summary>
+    /// <summary>The resolved theme, accent, and optional custom palette.</summary>
     public static ThemeResolution Current => _current;
 
-    /// <summary>Makes <paramref name="resolution"/> current; true when the theme or the accent changed.</summary>
+    /// <summary>Allocates the next monotonic custom-theme revision.</summary>
+    public static ulong NextRevision() => (ulong)Interlocked.Increment(ref _nextRevision);
+
+    /// <summary>Makes <paramref name="resolution"/> current; true when the theme, accent, custom palette, or revision changed.</summary>
     public static bool Set(ThemeResolution resolution)
     {
         var previous = _current;
         _current = resolution;
-        return previous.Theme != resolution.Theme || previous.Accent != resolution.Accent;
+        return previous.Theme != resolution.Theme
+            || previous.Accent != resolution.Accent
+            || previous.Revision != resolution.Revision
+            || !Equals(previous.Custom, resolution.Custom);
     }
 }

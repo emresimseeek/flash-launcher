@@ -8,6 +8,9 @@ use super::m3_schema::{DICTATION_SCHEMA, FOCUS_SCHEMA};
 use super::m4_schema::AI_SCHEMA;
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
+use super::m7_schema::{
+    BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_SCHEMA,
+};
 use super::schema::{
     CLOUD_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA, Schema,
 };
@@ -55,6 +58,11 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "ai",
     "mcp",
     "browser",
+    "theme_studio",
+    "widgets",
+    "backup",
+    "byo_sync",
+    "sync_e2ee",
 ];
 
 pub(super) fn late_section_entry(
@@ -111,6 +119,16 @@ pub(super) fn late_section_entry(
         Some((&MCP_SCHEMA, None))
     } else if section == BROWSER_EXTENSION_SCHEMA.section {
         Some((&BROWSER_EXTENSION_SCHEMA, None))
+    } else if section == THEME_STUDIO_SCHEMA.section {
+        Some((&THEME_STUDIO_SCHEMA, None))
+    } else if section == WIDGETS_SCHEMA.section {
+        Some((&WIDGETS_SCHEMA, None))
+    } else if section == BACKUP_SCHEMA.section {
+        Some((&BACKUP_SCHEMA, None))
+    } else if section == BYO_SYNC_SCHEMA.section {
+        Some((&BYO_SYNC_SCHEMA, None))
+    } else if section == SYNC_E2EE_SCHEMA.section {
+        Some((&SYNC_E2EE_SCHEMA, None))
     } else {
         plugin_schemas
             .iter()

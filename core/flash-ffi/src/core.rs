@@ -325,6 +325,9 @@ fn event_sink(callback: RawCallback, ctx: CallbackCtx) -> EventSink {
             Event::BrowserBridgeChanged => {
                 emit(FlashEventKind::BrowserBridgeChanged, std::ptr::null());
             }
+            Event::StudioChanged => {
+                emit(FlashEventKind::StudioChanged, std::ptr::null());
+            }
             Event::PluginHostCall(req) => emit_plugin_host_call(&req, emit),
             Event::PluginToast(toast) => emit_plugin_toast(&toast, emit),
             Event::Error(err) => {

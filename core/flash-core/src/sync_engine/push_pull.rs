@@ -32,9 +32,46 @@ pub(super) fn run_push(
     if pending.is_empty() {
         return CycleOutcome::default();
     }
+    let e2ee_key = if local.e2ee_enabled() {
+        if let Ok(Some(k)) = local.load_e2ee_key(Some(&api_origin.canonical())) {
+            Some(k)
+        } else {
+            publish_state(
+                local,
+                settings_cfg,
+                SyncState::Paused,
+                SyncReason::E2eeKeyMissing,
+            );
+            return CycleOutcome {
+                failed: true,
+                ..Default::default()
+            };
+        }
+    } else {
+        None
+    };
     let known = load_known_map(local);
-    let (ready, noop_clears) = collect_ready_changes(local, pending, &known, settings_cfg);
+    let (mut ready, noop_clears) =
+        collect_ready_changes(local, pending, &known, settings_cfg, e2ee_key.as_ref());
     let _ = local.commit(noop_clears);
+    if let Some(key) = e2ee_key.as_ref() {
+        let mut encrypted_ready = Vec::with_capacity(ready.len());
+        for (mark, mut change, digest, _plain_size, extra) in ready {
+            if !change.deleted
+                && let Some(plain) = change.value.take()
+            {
+                let Ok(sealed) = key.encrypt_record(&change.key, &plain) else {
+                    continue;
+                };
+                let sealed_size = super::values::stored_size(&change.key, Some(&sealed));
+                change.value = Some(sealed);
+                encrypted_ready.push((mark, change, digest, sealed_size, extra));
+            } else {
+                encrypted_ready.push((mark, change, digest, 0, extra));
+            }
+        }
+        ready = encrypted_ready;
+    }
 
     let mut idx = 0;
     while idx < ready.len() {

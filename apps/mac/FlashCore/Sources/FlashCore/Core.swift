@@ -69,6 +69,8 @@ public enum FlashEvent: Sendable {
     case mcpChanged
     /// Flash Browser Extension bridge status, connected browsers, or Focus rules changed.
     case browserBridgeChanged
+    /// Theme Studio, Root Search Widgets, Encrypted Backups, BYO-Folder Sync, or Cloud E2EE changed.
+    case studioChanged
 }
 
 /// Visual style for a plugin toast notification.
@@ -162,6 +164,8 @@ private func decodeEvent(kind: UInt32, payload: UnsafeRawPointer?) -> FlashEvent
         return .mcpChanged
     case FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED.rawValue:
         return .browserBridgeChanged
+    case FLASH_EVENT_KIND_STUDIO_CHANGED.rawValue:
+        return .studioChanged
     case FLASH_EVENT_KIND_PLUGIN_HOST_CALL.rawValue:
         guard let payload else { return nil }
         let structSize = payload.load(as: UInt32.self)

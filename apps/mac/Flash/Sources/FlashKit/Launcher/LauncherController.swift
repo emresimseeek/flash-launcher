@@ -115,6 +115,10 @@ public final class LauncherController: NSObject {
     public internal(set) var updateRowSelected = false
     /// Invoked when the user activates the top `Update Available` row.
     public var onInstallUpdate: (@MainActor () -> Void)?
+    /// Invoked when a Root Search widget card or `⌥⌘1–9` shortcut dispatches an action.
+    public var onWidgetAction: (@MainActor (WidgetActionOutcomeDTO) -> Void)?
+    /// Latest `[widgets]` snapshot from Rust core (`nil` or `enabled == false` keeps the strip hidden).
+    public internal(set) var widgetsSnapshot: WidgetsSnapshotDTO?
 
     var hasUpdateHomeRow: Bool {
         readyUpdate != nil && session.holdsHome && session.queryIsEmpty

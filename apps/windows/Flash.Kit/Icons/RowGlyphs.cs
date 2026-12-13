@@ -197,6 +197,11 @@ public static class RowGlyphs
         ["browser.copy_active_tab_markdown"] = "Document",
         ["browser.ask_ai_about_tab"] = "Comment",
         ["browser.install_native_host"] = "Download",
+        ["studio.theme_studio"] = "Edit",
+        ["studio.widgets"] = "ViewAll",
+        ["studio.backup_now"] = "SaveLocal",
+        ["studio.byo_sync_now"] = "SyncFolder",
+        ["studio.e2ee_settings"] = "Permissions",
     };
 
     /// <summary>A command whose icon key has no symbol here.</summary>

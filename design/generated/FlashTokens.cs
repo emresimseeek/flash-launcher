@@ -1813,4 +1813,35 @@ public static class FlashTokens
         /// <summary>whatsNew.width</summary>
         public const double Width = 520;
     }
+
+    /// <summary>The widgets tokens.</summary>
+    public static class Widgets
+    {
+        /// <summary>widgets.cardGap</summary>
+        public const double CardGap = 8;
+
+        /// <summary>widgets.cardHeight</summary>
+        public const double CardHeight = 54;
+
+        /// <summary>widgets.cardMaxWidth</summary>
+        public const double CardMaxWidth = 196;
+
+        /// <summary>widgets.cardMinWidth</summary>
+        public const double CardMinWidth = 132;
+
+        /// <summary>widgets.cardPaddingH</summary>
+        public const double CardPaddingH = 10;
+
+        /// <summary>widgets.cardPaddingV</summary>
+        public const double CardPaddingV = 8;
+
+        /// <summary>widgets.cardRadius</summary>
+        public const double CardRadius = 10;
+
+        /// <summary>widgets.stripHeight</summary>
+        public const double StripHeight = 62;
+
+        /// <summary>widgets.stripPadBottom</summary>
+        public const double StripPadBottom = 6;
+    }
 }

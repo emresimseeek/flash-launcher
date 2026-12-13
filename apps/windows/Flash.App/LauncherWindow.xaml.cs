@@ -100,6 +100,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         PluginSplitSlot.Child = _richUiHost.SplitDetailRoot;
         PluginEmptySlot.Child = _richUiHost.EmptyViewRoot;
         PluginToastSlot.Child = _richUiHost.ToastBannerRoot;
+        InitWidgets();
         _richUiHost.FilterSelected += value => _session?.ApplyPluginFilter(value);
         _richUiHost.LoadMoreRequested += cursor => _session?.LoadNextPluginPage(cursor);
         MarkToField.Width = LauncherLayout.SearchMarkToField;
@@ -653,7 +654,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private void OnQueryKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var control = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        if (WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control))
+        if (WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || WidgetKey(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control))
         {
             return;
         }

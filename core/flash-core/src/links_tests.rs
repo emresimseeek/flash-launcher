@@ -401,6 +401,11 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "browser.copy_active_tab_markdown",
     "browser.ask_ai_about_tab",
     "browser.install_native_host",
+    "studio.theme_studio",
+    "studio.widgets",
+    "studio.backup_now",
+    "studio.byo_sync_now",
+    "studio.e2ee_settings",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

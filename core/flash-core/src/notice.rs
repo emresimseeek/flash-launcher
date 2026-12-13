@@ -87,4 +87,6 @@ pub(crate) enum Notice {
     McpChanged,
     /// Flash Browser Extension bridge state, connections, or Focus rules changed.
     BrowserBridgeChanged,
+    /// Theme Studio, Root Widgets, Encrypted Backups, BYO-Folder Sync, or Cloud E2EE state changed.
+    StudioChanged,
 }

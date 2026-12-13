@@ -268,6 +268,7 @@ impl Core {
         self.attach_ai(writer_handle.clone())?;
         self.attach_mcp();
         self.attach_browser_bridge();
+        self.attach_studio();
         if let Some(store) = &self.store {
             store
                 .runtime()
@@ -492,6 +493,17 @@ impl Core {
             bridge_for_hook.on_settings_changed(next_snap);
         }));
     }
+
+    fn attach_studio(&self) {
+        let snap = self.settings.snapshot();
+        self.studio
+            .attach(Arc::clone(&self.search), &self.data_dir, &snap);
+        let studio_for_hook = Arc::clone(&self.studio);
+        let dir_for_hook = self.data_dir.clone();
+        self.settings.set_studio_hook(Arc::new(move |next_snap| {
+            studio_for_hook.on_settings_changed(&dir_for_hook, next_snap);
+        }));
+    }
 }
 
 #[expect(
@@ -556,6 +568,7 @@ fn build_core(
         config.box_helper.clone(),
         Arc::clone(&clock),
     ));
+    let studio = Arc::new(super::studio::StudioService::new(&config.data_dir));
     Core {
         id,
         data_dir: config.data_dir,
@@ -620,6 +633,7 @@ fn build_core(
         ai,
         mcp,
         browser_bridge,
+        studio,
         image_text,
         clipboard: builtins.clipboard,
         snippets: builtins.snippets,

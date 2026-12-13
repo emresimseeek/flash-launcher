@@ -6,6 +6,7 @@ import SwiftUI
 /// usage and actions) beside This Mac. The sync sheets live here, since the switch only asks for them.
 struct StitchAccountTab: View {
     @Bindable var model: AccountModel
+    @Bindable var backupSync: BackupSyncSettingsModel
     let isDark: Bool
 
     var body: some View {
@@ -32,6 +33,10 @@ struct StitchAccountTab: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+
+                StitchGlassCard(isDark: isDark) {
+                    CloudSyncE2eeCard(model: backupSync, isDark: isDark)
+                }
             }
             .frame(maxWidth: SettingsMetrics.accountMaxWidth)
             .frame(maxWidth: .infinity)
@@ -41,6 +46,7 @@ struct StitchAccountTab: View {
         .accessibilityIdentifier("flash.settings.page.account")
         .sheet(isPresented: $model.showingEnableSyncSheet) {
             EnableSyncSheet(
+                isE2eeEnabled: model.isE2eeEnabled || backupSync.cloudE2ee?.enabled == true,
                 onTurnOn: { model.confirmEnableSync() },
                 onCancel: { model.showingEnableSyncSheet = false }
             )
@@ -353,9 +359,15 @@ struct StitchAccountTab: View {
 
             StitchDivider(isDark: isDark)
 
-            Text(isSignedIn ? "Encrypted on Flash's servers, not end-to-end" : "Nothing leaves this Mac")
-                .font(FlashTextStyle.onboardingBadge)
-                .foregroundStyle(FlashStyle.textSecondary)
+            Text(
+                isSignedIn
+                    ? ((model.isE2eeEnabled || backupSync.cloudE2ee?.enabled == true)
+                        ? "End-to-end encrypted on this Mac before upload"
+                        : "Encrypted on Flash's servers (optional E2EE available)")
+                    : "Nothing leaves this Mac"
+            )
+            .font(FlashTextStyle.onboardingBadge)
+            .foregroundStyle(FlashStyle.textSecondary)
         }
         .padding(SettingsMetrics.cardPadH)
     }

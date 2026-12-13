@@ -155,6 +155,7 @@ func inlineEditor(_ core: FakeCore) -> SnippetEditorModel {
                 "General", "Account", "Search", "Commands", "Timers", "Calendar", "Focus", "Dictation", "AI",
                 "MCP Hub",
                 "Browser Extension",
+                "Theme Studio",
                 "Window Management",
                 "Quicklinks",
                 "Fallbacks",

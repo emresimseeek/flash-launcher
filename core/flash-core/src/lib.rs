@@ -28,6 +28,7 @@ mod action;
 pub mod ai;
 pub mod backup;
 pub mod browser_bridge;
+pub mod byo_sync;
 pub mod calendar;
 #[cfg(test)]
 mod catalog_tests;
@@ -45,6 +46,7 @@ mod devtools_tests;
 pub mod dictation;
 #[cfg(test)]
 mod e2e_tests;
+pub mod encrypted_backup;
 mod error;
 pub mod export;
 #[cfg(test)]
@@ -119,8 +121,10 @@ mod test_support;
 pub mod text_input;
 #[cfg(test)]
 mod text_tools_tests;
+pub mod themes;
 mod watch;
 pub mod web;
+pub mod widgets;
 mod writer;
 mod writer_state;
 pub(crate) mod xml;
@@ -222,9 +226,9 @@ pub use crate::search::{BlockSections, SearchRequest};
 pub use crate::settings::{SettingCheck, SettingDescriptor, SettingKind};
 pub use crate::shortcuts::MAX_ITEM_KEY_BYTES;
 pub use crate::sync_engine::{
-    SYNC_FLAG_CONFLICTS_LOADED, SYNC_FLAG_ENABLED, SYNC_FLAG_PLUGINS, SYNC_FLAG_QUICKLINKS,
-    SYNC_FLAG_SETTINGS, SYNC_FLAG_SNIPPETS, SyncConflictAction, SyncConflictEntry, SyncReason,
-    SyncRequestKind, SyncSnapshot, SyncState,
+    SYNC_FLAG_CONFLICTS_LOADED, SYNC_FLAG_E2EE, SYNC_FLAG_ENABLED, SYNC_FLAG_PLUGINS,
+    SYNC_FLAG_QUICKLINKS, SYNC_FLAG_SETTINGS, SYNC_FLAG_SNIPPETS, SyncConflictAction,
+    SyncConflictEntry, SyncReason, SyncRequestKind, SyncSnapshot, SyncState,
 };
 pub use crate::web::{
     HIDDEN_PANEL_KEEP_MS, HISTORY_MAX_DAYS, HISTORY_MAX_ENTRIES, HISTORY_SCOPE_ROWS,

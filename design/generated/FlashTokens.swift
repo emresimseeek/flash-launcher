@@ -1047,4 +1047,15 @@ enum FlashTokens {
         static let height: Double = 420
         static let width: Double = 520
     }
+    enum Widgets {
+        static let cardGap: Double = 8
+        static let cardHeight: Double = 54
+        static let cardMaxWidth: Double = 196
+        static let cardMinWidth: Double = 132
+        static let cardPaddingH: Double = 10
+        static let cardPaddingV: Double = 8
+        static let cardRadius: Double = 10
+        static let stripHeight: Double = 62
+        static let stripPadBottom: Double = 6
+    }
 }

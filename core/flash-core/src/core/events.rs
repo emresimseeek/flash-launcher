@@ -120,6 +120,8 @@ pub enum Event {
     McpChanged,
     /// Flash Browser Extension bridge state, connected browsers, or Focus rules changed.
     BrowserBridgeChanged,
+    /// Theme Studio, Root Widgets, Encrypted Backups, BYO-Folder Sync, or Cloud E2EE state changed.
+    StudioChanged,
 }
 
 /// What one typed key means for the app: almost always nothing.

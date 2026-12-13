@@ -57,6 +57,7 @@ pub mod snippets;
 pub mod storage;
 pub mod store;
 pub mod string;
+pub mod studio;
 pub mod sync;
 pub mod sys;
 pub mod test_hooks;
@@ -203,6 +204,7 @@ pub use crate::store::{
     flash_test_set_store_source,
 };
 pub use crate::string::flash_string_free;
+pub use crate::studio::{flash_studio_command_json, flash_studio_state_json};
 pub use crate::sync::{
     flash_sync_conflicts, flash_sync_get, flash_sync_request, flash_sync_resolve_conflict,
 };

@@ -406,6 +406,11 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("browser.copy_active_tab_markdown", "Copy Markdown"),
     ("browser.ask_ai_about_tab", "Ask Flash AI"),
     ("browser.install_native_host", "Run Command"),
+    ("studio.theme_studio", "Open Theme Studio"),
+    ("studio.widgets", "Open Widgets Settings"),
+    ("studio.backup_now", "Run Command"),
+    ("studio.byo_sync_now", "Run Command"),
+    ("studio.e2ee_settings", "Open Encryption Settings"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {

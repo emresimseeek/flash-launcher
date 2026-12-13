@@ -131,6 +131,8 @@ public final class SettingsModel {
     @ObservationIgnored public let aiSettings: AiSettingsModel
     @ObservationIgnored public let mcpSettings: McpSettingsModel
     @ObservationIgnored public let browserExtension: BrowserExtensionSettingsModel
+    @ObservationIgnored public let themeStudio: ThemeStudioModel
+    @ObservationIgnored public let backupSync: BackupSyncSettingsModel
     public var pendingQuicklinkDraft: QuicklinkDraft?
     public var appActions: AppActionsSettingsModel?
     public var snippetStatus: SnippetStatus = .noSnippets
@@ -247,6 +249,8 @@ public final class SettingsModel {
         aiSettings = AiSettingsModel(core: core)
         mcpSettings = McpSettingsModel(core: core)
         browserExtension = BrowserExtensionSettingsModel(core: core)
+        themeStudio = ThemeStudioModel(core: core)
+        backupSync = BackupSyncSettingsModel(core: core)
         self.account = account ?? AccountModel(core: core)
         plugins = PluginsSettingsModel(
             core: core,
@@ -254,6 +258,7 @@ public final class SettingsModel {
             openURL: sources.pluginOpenURL,
             onPluginsChanged: sources.onPluginsChanged
         )
+        wireStudioCallbacks()
         importExport.onDataChanged = { [weak self] in
             self?.reloadAll()
             if let list = try? self?.core.snippetList() {
@@ -385,6 +390,8 @@ public final class SettingsModel {
             mcpSettings.reload()
         case "browser":
             browserExtension.reload()
+        case "theme_studio", "widgets", "backup", "byo_sync", "sync_e2ee":
+            reloadStudio(section: section)
         case "fallbacks":
             reloadFallbacks()
         case "root":
@@ -915,6 +922,12 @@ public final class SettingsModel {
             page = .mcpHub
         case .browserExtension:
             page = .browserExtension
+        case .themeStudio:
+            page = .themeStudio
+            themeStudio.reload()
+        case .importExport:
+            page = .importExport
+            backupSync.reload()
         case .plugins(let id, let field):
             if id == "native.calendar" {
                 page = .calendar
@@ -957,6 +970,7 @@ public final class SettingsModel {
         aiSettings.detach()
         mcpSettings.detach()
         browserExtension.detach()
+        detachStudio()
         web.detach()
         account.detach()
     }

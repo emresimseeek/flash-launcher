@@ -462,6 +462,10 @@ public sealed partial class Core : IDisposable
             {
                 flashEvent = new BrowserBridgeChangedEvent();
             }
+            else if (kind == (uint)FlashEventKind.StudioChanged)
+            {
+                flashEvent = new StudioChangedEvent();
+            }
             else if (kind == (uint)FlashEventKind.PluginSecretsWanted && payload != null)
             {
                 flashEvent = new PluginSecretsWantedEvent(Strings.Read(*(FlashStr*)payload));

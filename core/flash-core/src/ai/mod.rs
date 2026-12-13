@@ -750,4 +750,56 @@ impl AiService {
         let ts = self.clock.now_ms();
         format!("{prefix}-{ts}-{seq}")
     }
+
+    /// Returns `(active_chat_count, latest (id, title, model))` for the opt-in Root Widgets strip.
+    #[must_use]
+    pub(crate) fn recent_chats_summary(&self) -> (usize, Option<(String, String, String)>) {
+        let g = lock(&self.inner);
+        let active: Vec<_> = g.chats.iter().filter(|c| !c.archived).collect();
+        let count = active.len();
+        let latest = active
+            .iter()
+            .max_by_key(|c| c.updated_at)
+            .map(|c| (c.id.clone(), c.title.clone(), c.model.clone()));
+        (count, latest)
+    }
+
+    /// Returns a cloned snapshot of custom AI commands (used by encrypted backup and BYO-Folder sync).
+    #[must_use]
+    pub(crate) fn custom_commands_snapshot(&self) -> Vec<AiCommandItem> {
+        lock(&self.inner).custom_commands.clone()
+    }
+
+    /// Replaces custom AI commands from an encrypted backup or BYO-Folder sync merge.
+    pub(crate) fn replace_custom_commands(
+        &self,
+        commands: Vec<AiCommandItem>,
+    ) -> Result<(), Error> {
+        let (writer, shared, ops) = {
+            let mut g = lock(&self.inner);
+            let mut ops = Vec::with_capacity(g.custom_commands.len() + commands.len());
+            for existing in &g.custom_commands {
+                ops.push(WriteOp::AiCommandDelete {
+                    id: existing.id.clone(),
+                });
+            }
+            for cmd in &commands {
+                ops.push(WriteOp::AiCommandPut(AiCommandRow {
+                    id: cmd.id.clone(),
+                    title: cmd.title.clone(),
+                    prompt: cmd.prompt.clone(),
+                    icon: cmd.icon.clone(),
+                    provider: cmd.provider.clone(),
+                    model: cmd.model.clone(),
+                    temperature: cmd.temperature.clone(),
+                    updated_at: cmd.updated_at,
+                }));
+            }
+            g.custom_commands = commands;
+            (g.writer.clone(), g.shared.clone(), ops)
+        };
+        commit_ops(writer, ops)?;
+        emit_ai_changed(shared.as_ref());
+        Ok(())
+    }
 }

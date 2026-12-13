@@ -30,6 +30,14 @@ public final class PanelContentView: NSView {
         }
     }
     public let calcHero = CalcHeroView()
+    public let widgetStrip = WidgetStripView()
+    public var showsWidgetStrip = false {
+        didSet {
+            guard showsWidgetStrip != oldValue else { return }
+            updateWidgetStripMount()
+            needsLayout = true
+        }
+    }
     public var showsCalcHero = false {
         didSet {
             guard showsCalcHero != oldValue else { return }
@@ -209,6 +217,7 @@ public final class PanelContentView: NSView {
         footerSeparator.isHidden = true
         monitorBento.isHidden = true
         calcHero.isHidden = true
+        widgetStrip.isHidden = true
         storeMarketplace.isHidden = true
         emojiGrid.isHidden = true
         mediaController.isHidden = true
@@ -417,6 +426,7 @@ public final class PanelContentView: NSView {
         let hideScroll = shouldHideScroll(for: content)
         let hideMonitor = !(content == .list && showsMonitorBento)
         let hideCalc = !(content == .list && showsCalcHero)
+        let hideWidgets = !(content == .list && showsWidgetStrip)
         let hideStore = !(content == .list && showsStoreMarketplace)
         let hideEmoji = !(content == .list && showsEmojiGrid)
         let hideMedia = !(content == .list && showsMediaController)
@@ -426,6 +436,7 @@ public final class PanelContentView: NSView {
         let changed =
             self.content != content || header.isHidden != hideHeader || scroll.isHidden != hideScroll
             || monitorBento.isHidden != hideMonitor || calcHero.isHidden != hideCalc
+            || widgetStrip.isHidden != hideWidgets
             || storeMarketplace.isHidden != hideStore || emojiGrid.isHidden != hideEmoji
             || mediaController.isHidden != hideMedia
             || storeSourcePane.isHidden != hideSource || clipboardDivider.isHidden != hideClip
@@ -436,6 +447,7 @@ public final class PanelContentView: NSView {
         scroll.isHidden = hideScroll
         setMounted(monitorBento, visible: !hideMonitor, below: footer)
         setMounted(calcHero, visible: !hideCalc, below: footer)
+        setMounted(widgetStrip, visible: !hideWidgets, below: footer)
         setMounted(storeMarketplace, visible: !hideStore, below: footer)
         setMounted(storeMarketplace.categoryMenu, visible: !hideStore, below: body.nightlyEdgeView)
         setMounted(emojiGrid, visible: !hideEmoji, below: footer)
@@ -652,6 +664,7 @@ public final class PanelContentView: NSView {
         fieldSeparator.layer?.opacity = PanelChromeMetrics.searchDividerOpacity
         footer.layer?.backgroundColor = FlashColor.clearCGColor
         clipboardPreview.resolveColors()
+        widgetStrip.resolveColors()
         footerNightlyPill.applyColors()
         body.glassView.applyColors()
         actionCapsule.backdrop.applyColors()

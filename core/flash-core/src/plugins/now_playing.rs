@@ -230,6 +230,36 @@ impl NowPlayingPlugin {
         self.view.store(Arc::new(NowPlayingView::build(records)));
         Ok(true)
     }
+
+    /// Returns the primary currently playing track (or first paused track) for the opt-in widget strip.
+    #[must_use]
+    pub(crate) fn primary_track(&self) -> Option<NowPlayingRecord> {
+        let view = self.view.load();
+        let entry = view
+            .entries
+            .iter()
+            .find(|e| e.playing)
+            .or_else(|| view.entries.first())?;
+        let mut flags = 0_u32;
+        if entry.playing {
+            flags |= TRACK_FLAG_PLAYING;
+        }
+        if entry.can_favorite {
+            flags |= TRACK_FLAG_CAN_FAVORITE;
+        }
+        if entry.favorited {
+            flags |= TRACK_FLAG_FAVORITED;
+        }
+        Some(NowPlayingRecord {
+            token: entry.token.clone(),
+            title: entry.display_title.clone(),
+            artist: entry.subtitle.clone(),
+            album: String::new(),
+            app_name: entry.app_name.clone(),
+            icon_key: entry.icon_key.clone(),
+            flags,
+        })
+    }
 }
 
 impl Plugin for NowPlayingPlugin {

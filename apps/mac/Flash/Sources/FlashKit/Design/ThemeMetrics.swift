@@ -4,8 +4,8 @@ import Foundation
 /// Sizes of the settings and release-notes windows, from the tokens.
 public enum SettingsMetrics {
     public static let width: CGFloat = 920
-    /// Tall enough for every sidebar row (Focus, Dictation, AI, MCP Hub and Browser Extension included) without a scroll.
-    public static let height: CGFloat = 816
+    /// Tall enough for every sidebar row (including Theme Studio) without a scroll.
+    public static let height: CGFloat = 848
     public static let activationDelay: Duration = .milliseconds(40)
     public static let centerDivisor: CGFloat = 2
     public static let sidebarWidth: CGFloat = 232
