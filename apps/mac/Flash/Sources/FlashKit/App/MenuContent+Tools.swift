@@ -1,56 +1,46 @@
+import AppKit
 import FlashCore
-import SwiftUI
 
 /// The Tools submenu: one submenu per category, and inside it one row per tool. A tool with
 /// options gets its own submenu that starts with its live status line.
-extension MenuContent {
-    @ViewBuilder
-    var toolsMenu: some View {
-        Menu {
-            Menu {
-                displayAndFocusTools
-            } label: {
-                Label("Display & Focus", systemImage: "sun.max")
-            }
-            Menu {
-                windowTools
-            } label: {
-                Label("Windows & Menu Bar", systemImage: "macwindow.on.rectangle")
-            }
-            Menu {
-                audioTools
-            } label: {
-                Label("Audio & Voice", systemImage: "waveform")
-            }
-            Menu {
-                captureTools
-            } label: {
-                Label("Capture & Timers", systemImage: "camera.viewfinder")
-            }
-            Menu {
-                utilityTools
-            } label: {
-                Label("Utilities", systemImage: "square.grid.2x2")
-            }
-            Divider()
-            Menu {
-                Text(model.mcpGatewaySummary)
-                Divider()
-                Button("Open MCP Hub") { actions.openMcpHub() }
-                toggleRow("MCP Gateway", model.isMcpGatewayRunning, actions.toggleMcpGateway)
-            } label: {
-                Label("MCP Hub", systemImage: "server.rack")
-            }
-            if let plugins = localPlugins {
-                Divider()
-                Menu {
-                    localPluginItems(plugins)
-                } label: {
-                    Label("Local Plugins", systemImage: "puzzlepiece.extension")
-                }
-            }
-        } label: {
-            Label("Tools", systemImage: "wrench.and.screwdriver")
+extension MainMenuBarController {
+    func populateToolsMenu(_ menu: NSMenu, actions: MenuActions) {
+        menu.removeAllItems()
+        menu.addItem(
+            submenuItem("Display & Focus", symbol: "sun.max") { sub in
+                appendDisplayAndFocusTools(to: sub, actions: actions)
+            })
+        menu.addItem(
+            submenuItem("Windows & Menu Bar", symbol: "macwindow.on.rectangle") { sub in
+                appendWindowTools(to: sub, actions: actions)
+            })
+        menu.addItem(
+            submenuItem("Audio & Voice", symbol: "waveform") { sub in
+                appendAudioTools(to: sub, actions: actions)
+            })
+        menu.addItem(
+            submenuItem("Capture & Timers", symbol: "camera.viewfinder") { sub in
+                appendCaptureTools(to: sub, actions: actions)
+            })
+        menu.addItem(
+            submenuItem("Utilities", symbol: "square.grid.2x2") { sub in
+                appendUtilityTools(to: sub, actions: actions)
+            })
+        menu.addItem(.separator())
+        menu.addItem(
+            submenuItem("MCP Hub", symbol: "server.rack") { sub in
+                sub.addItem(infoItem(model.mcpGatewaySummary))
+                sub.addItem(.separator())
+                sub.addItem(actionItem("Open MCP Hub", action: actions.openMcpHub))
+                sub.addItem(
+                    toggleItem("MCP Gateway", isOn: model.isMcpGatewayRunning, action: actions.toggleMcpGateway))
+            })
+        if let plugins = localPlugins {
+            menu.addItem(.separator())
+            menu.addItem(
+                submenuItem("Local Plugins", symbol: "puzzlepiece.extension") { sub in
+                    appendLocalPluginItems(plugins, to: sub, actions: actions)
+                })
         }
     }
 
@@ -61,397 +51,419 @@ extension MenuContent {
         return nil
     }
 
-    /// A check-marked menu row bound to a model flag; the setter ignores the wanted value because
-    /// every tool action toggles.
-    private func toolToggle(
-        _ title: String, systemImage: String, isOn: Bool, toggle: @escaping @MainActor () -> Void
-    ) -> some View {
-        Toggle(isOn: Binding(get: { isOn }, set: { _ in toggle() })) {
-            Label(title, systemImage: systemImage)
-        }
-    }
-
     // MARK: Display & Focus
 
-    @ViewBuilder
-    private var displayAndFocusTools: some View {
-        Menu {
-            Text(model.focusDimSummary)
-            Divider()
-            toggleRow("Dim Inactive Windows", model.isFocusDimEnabled, actions.toggleFocusDim)
-            Button("Dimmer (+10%)") { actions.stepFocusDim(true) }
-            Button("Brighter (-10%)") { actions.stepFocusDim(false) }
-            Divider()
-            ForEach(FocusDimPreset.allCases, id: \.self) { preset in
-                Button(preset.title) { actions.applyFocusDimPreset(preset) }
-            }
-        } label: {
-            Label("Dim Inactive Windows", systemImage: "rectangle.on.rectangle")
-        }
-        Menu {
-            Text(model.nightDimSummary)
-            Divider()
-            toggleRow("Night Warmth & Dim", model.isNightDimEnabled, actions.toggleNightDim)
-            Button("Dimmer (+10%)") { actions.stepNightDim(true) }
-            Button("Brighter (-10%)") { actions.stepNightDim(false) }
-            Button("Warmer (-400K)") { actions.stepNightWarmth(true) }
-            Button("Cooler (+400K)") { actions.stepNightWarmth(false) }
-            Divider()
-            ForEach(NightDimPreset.allCases, id: \.self) { preset in
-                Button(preset.title) { actions.applyNightDimPreset(preset) }
-            }
-            Divider()
-            Button("Reset") { actions.resetNightDim() }
-        } label: {
-            Label("Night Warmth & Dim", systemImage: "moon")
-        }
-        Menu {
-            Text(model.cursorSpotlightSummary)
-            Divider()
-            toggleRow("Cursor Spotlight", model.isCursorSpotlightEnabled, actions.toggleCursorSpotlight)
-            Button("Next Style") { actions.cycleCursorSpotlightStyle() }
-            Button("Larger Ring (+12pt)") { actions.adjustCursorSpotlightRadius(true) }
-            Button("Smaller Ring (-12pt)") { actions.adjustCursorSpotlightRadius(false) }
-            Divider()
-            ForEach(CursorSpotlightStyle.allCases, id: \.self) { style in
-                Button(style.title) { actions.setCursorSpotlightStyle(style) }
-            }
-        } label: {
-            Label("Cursor Spotlight", systemImage: "cursorarrow.rays")
-        }
-        Menu {
-            Text(model.monitorBrightnessSummary)
-            Divider()
-            toggleRow("Monitor Brightness", model.isMonitorBrightnessVisible, actions.toggleMonitorBrightness)
-            toggleRow("Sync All Displays", model.isMonitorBrightnessSynced, actions.toggleMonitorBrightnessSync)
-            Divider()
-            ForEach(MonitorBrightnessPreset.allCases, id: \.self) { preset in
-                Button(preset.title) { actions.applyMonitorBrightnessPreset(preset) }
-            }
-            Divider()
-            Button("Reset All (100%)") { actions.resetMonitorBrightnessAll() }
-        } label: {
-            Label("Monitor Brightness", systemImage: "sun.max")
-        }
-        Menu {
-            Text(model.autoThemeSummary)
-            Divider()
-            toggleRow("Auto Day/Night Theme", model.isAutoThemeVisible, actions.toggleAutoThemePanel)
-            toggleRow("Auto Schedule", model.isAutoThemeEnabled, actions.toggleAutoThemeSchedule)
-            Divider()
-            Button("Apply Light Now") { actions.applyAutoThemeLight() }
-            Button("Apply Dark Now") { actions.applyAutoThemeDark() }
-        } label: {
-            Label("Auto Day/Night Theme", systemImage: "circle.lefthalf.filled")
-        }
-        Menu {
-            ForEach(BreakPreset.allCases, id: \.self) { preset in
-                Button(preset.title) { actions.startBreakCurtain(preset) }
-            }
-            if model.isBreakCurtainActive {
-                Divider()
-                Button("Skip Break") { actions.skipBreakCurtain() }
-            }
-        } label: {
-            Label("Start Calm Break", systemImage: "cup.and.saucer")
-        }
+    private func appendDisplayAndFocusTools(to menu: NSMenu, actions: MenuActions) {
+        menu.addItem(
+            submenuItem("Dim Inactive Windows", symbol: "rectangle.on.rectangle") { sub in
+                sub.addItem(infoItem(model.focusDimSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem("Dim Inactive Windows", isOn: model.isFocusDimEnabled, action: actions.toggleFocusDim))
+                sub.addItem(actionItem("Dimmer (+10%)") { actions.stepFocusDim(true) })
+                sub.addItem(actionItem("Brighter (-10%)") { actions.stepFocusDim(false) })
+                sub.addItem(.separator())
+                for preset in FocusDimPreset.allCases {
+                    sub.addItem(actionItem(preset.title) { actions.applyFocusDimPreset(preset) })
+                }
+            })
+        menu.addItem(
+            submenuItem("Night Warmth & Dim", symbol: "moon") { sub in
+                sub.addItem(infoItem(model.nightDimSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem("Night Warmth & Dim", isOn: model.isNightDimEnabled, action: actions.toggleNightDim))
+                sub.addItem(actionItem("Dimmer (+10%)") { actions.stepNightDim(true) })
+                sub.addItem(actionItem("Brighter (-10%)") { actions.stepNightDim(false) })
+                sub.addItem(actionItem("Warmer (-400K)") { actions.stepNightWarmth(true) })
+                sub.addItem(actionItem("Cooler (+400K)") { actions.stepNightWarmth(false) })
+                sub.addItem(.separator())
+                for preset in NightDimPreset.allCases {
+                    sub.addItem(actionItem(preset.title) { actions.applyNightDimPreset(preset) })
+                }
+                sub.addItem(.separator())
+                sub.addItem(actionItem("Reset", action: actions.resetNightDim))
+            })
+        menu.addItem(
+            submenuItem("Cursor Spotlight", symbol: "cursorarrow.rays") { sub in
+                sub.addItem(infoItem(model.cursorSpotlightSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Cursor Spotlight", isOn: model.isCursorSpotlightEnabled,
+                        action: actions.toggleCursorSpotlight))
+                sub.addItem(actionItem("Next Style", action: actions.cycleCursorSpotlightStyle))
+                sub.addItem(actionItem("Larger Ring (+12pt)") { actions.adjustCursorSpotlightRadius(true) })
+                sub.addItem(actionItem("Smaller Ring (-12pt)") { actions.adjustCursorSpotlightRadius(false) })
+                sub.addItem(.separator())
+                for style in CursorSpotlightStyle.allCases {
+                    sub.addItem(actionItem(style.title) { actions.setCursorSpotlightStyle(style) })
+                }
+            })
+        menu.addItem(
+            submenuItem("Monitor Brightness", symbol: "sun.max") { sub in
+                sub.addItem(infoItem(model.monitorBrightnessSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Monitor Brightness", isOn: model.isMonitorBrightnessVisible,
+                        action: actions.toggleMonitorBrightness))
+                sub.addItem(
+                    toggleItem(
+                        "Sync All Displays", isOn: model.isMonitorBrightnessSynced,
+                        action: actions.toggleMonitorBrightnessSync))
+                sub.addItem(.separator())
+                for preset in MonitorBrightnessPreset.allCases {
+                    sub.addItem(actionItem(preset.title) { actions.applyMonitorBrightnessPreset(preset) })
+                }
+                sub.addItem(.separator())
+                sub.addItem(actionItem("Reset All (100%)", action: actions.resetMonitorBrightnessAll))
+            })
+        menu.addItem(
+            submenuItem("Auto Day/Night Theme", symbol: "circle.lefthalf.filled") { sub in
+                sub.addItem(infoItem(model.autoThemeSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Auto Day/Night Theme", isOn: model.isAutoThemeVisible,
+                        action: actions.toggleAutoThemePanel))
+                sub.addItem(
+                    toggleItem(
+                        "Auto Schedule", isOn: model.isAutoThemeEnabled,
+                        action: actions.toggleAutoThemeSchedule))
+                sub.addItem(.separator())
+                sub.addItem(actionItem("Apply Light Now", action: actions.applyAutoThemeLight))
+                sub.addItem(actionItem("Apply Dark Now", action: actions.applyAutoThemeDark))
+            })
+        menu.addItem(
+            submenuItem("Start Calm Break", symbol: "cup.and.saucer") { sub in
+                for preset in BreakPreset.allCases {
+                    sub.addItem(actionItem(preset.title) { actions.startBreakCurtain(preset) })
+                }
+                if model.isBreakCurtainActive {
+                    sub.addItem(.separator())
+                    sub.addItem(actionItem("Skip Break", action: actions.skipBreakCurtain))
+                }
+            })
     }
 
     // MARK: Windows & Menu Bar
 
-    @ViewBuilder
-    private var windowTools: some View {
-        Button {
-            actions.openSnapZones()
-        } label: {
-            Label("Custom Snap Zones", systemImage: "rectangle.split.2x2")
-        }
-        Menu {
-            Text(model.visualSwitcherSummary)
-            Divider()
-            toggleRow("Visual Window Switcher", model.isVisualSwitcherVisible, actions.toggleVisualSwitcher)
-            Button("Next Window") { actions.openOrAdvanceVisualSwitcher() }
-        } label: {
-            Label("Visual Window Switcher", systemImage: "rectangle.stack")
-        }
-        Menu {
-            Text(model.displayInspectorSummary)
-            Divider()
-            toggleRow(
-                "Display Inspector & Teleport", model.isDisplayInspectorVisible, actions.toggleDisplayInspector)
-            Button("Send Active Window to Next Display") { actions.teleportWindowNextDisplay() }
-            Button("Copy Display Specs") { actions.copyDisplaySpecs() }
-        } label: {
-            Label("Display Inspector & Teleport", systemImage: "display.2")
-        }
-        Menu {
-            Text(model.menuBarOrganizerSummary)
-            Divider()
-            toggleRow("Menu Bar Organizer", model.isMenuBarOrganizerVisible, actions.toggleMenuBarOrganizerHud)
-            toggleRow("Enable Divider", model.isMenuBarOrganizerEnabled, actions.toggleMenuBarOrganizerEnabled)
-            Button(model.isMenuBarOrganizerCollapsed ? "Expand Hidden Icons" : "Collapse Left Icons") {
-                actions.toggleMenuBarOrganizerCollapsed()
-            }
-        } label: {
-            Label("Menu Bar Organizer", systemImage: "menubar.rectangle")
-        }
-        Menu {
-            toggleRow("Menu Bar System Monitor", model.isMenuBarMonitorEnabled, actions.toggleMenuBarMonitor)
-            Divider()
-            ForEach(MenuBarMonitorMode.allCases, id: \.self) { mode in
-                Button(mode.title) { actions.setMenuBarMonitorMode(mode) }
-            }
-        } label: {
-            Label("System Monitor (\(model.menuBarMonitorMode.title))", systemImage: "gauge.with.dots.needle.33percent")
-        }
+    private func appendWindowTools(to menu: NSMenu, actions: MenuActions) {
+        menu.addItem(
+            actionItem("Custom Snap Zones", symbol: "rectangle.split.2x2", action: actions.openSnapZones))
+        menu.addItem(
+            submenuItem("Visual Window Switcher", symbol: "rectangle.stack") { sub in
+                sub.addItem(infoItem(model.visualSwitcherSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Visual Window Switcher", isOn: model.isVisualSwitcherVisible,
+                        action: actions.toggleVisualSwitcher))
+                sub.addItem(actionItem("Next Window", action: actions.openOrAdvanceVisualSwitcher))
+            })
+        menu.addItem(
+            submenuItem("Display Inspector & Teleport", symbol: "display.2") { sub in
+                sub.addItem(infoItem(model.displayInspectorSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Display Inspector & Teleport", isOn: model.isDisplayInspectorVisible,
+                        action: actions.toggleDisplayInspector))
+                sub.addItem(
+                    actionItem("Send Active Window to Next Display", action: actions.teleportWindowNextDisplay))
+                sub.addItem(actionItem("Copy Display Specs", action: actions.copyDisplaySpecs))
+            })
+        menu.addItem(
+            submenuItem("Menu Bar Organizer", symbol: "menubar.rectangle") { sub in
+                sub.addItem(infoItem(model.menuBarOrganizerSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Menu Bar Organizer", isOn: model.isMenuBarOrganizerVisible,
+                        action: actions.toggleMenuBarOrganizerHud))
+                sub.addItem(
+                    toggleItem(
+                        "Enable Divider", isOn: model.isMenuBarOrganizerEnabled,
+                        action: actions.toggleMenuBarOrganizerEnabled))
+                let collapseTitle = model.isMenuBarOrganizerCollapsed ? "Expand Hidden Icons" : "Collapse Left Icons"
+                sub.addItem(actionItem(collapseTitle, action: actions.toggleMenuBarOrganizerCollapsed))
+            })
+        menu.addItem(
+            submenuItem(
+                "System Monitor (\(model.menuBarMonitorMode.title))",
+                symbol: "gauge.with.dots.needle.33percent"
+            ) { sub in
+                sub.addItem(
+                    toggleItem(
+                        "Menu Bar System Monitor", isOn: model.isMenuBarMonitorEnabled,
+                        action: actions.toggleMenuBarMonitor))
+                sub.addItem(.separator())
+                for mode in MenuBarMonitorMode.allCases {
+                    sub.addItem(actionItem(mode.title) { actions.setMenuBarMonitorMode(mode) })
+                }
+            })
     }
 
     // MARK: Audio & Voice
 
-    @ViewBuilder
-    private var audioTools: some View {
-        Toggle(isOn: Binding(get: { model.isMicMuted }, set: { actions.setMicMuted($0) })) {
-            Label("Mute Microphone", systemImage: "mic.slash")
-        }
-        Button {
-            actions.readAloud()
-        } label: {
-            Label("Read Aloud", systemImage: "speaker.wave.2")
-        }
+    private func appendAudioTools(to menu: NSMenu, actions: MenuActions) {
+        let micMuted = model.isMicMuted
+        menu.addItem(
+            toggleItem("Mute Microphone", symbol: "mic.slash", isOn: micMuted) {
+                actions.setMicMuted(!micMuted)
+            })
+        menu.addItem(actionItem("Read Aloud", symbol: "speaker.wave.2", action: actions.readAloud))
         if model.isReadingAloud {
-            Button {
-                actions.stopReadAloud()
-            } label: {
-                Label("Stop Reading", systemImage: "stop.fill")
-            }
+            menu.addItem(actionItem("Stop Reading", symbol: "stop.fill", action: actions.stopReadAloud))
         }
-        Menu {
-            Text(model.audioMixerSummary)
-            Divider()
-            toggleRow("Audio Device Mixer", model.isAudioMixerVisible, actions.toggleAudioMixer)
-            Button("Outputs") { actions.openAudioMixerTab(.outputs) }
-            Button("Inputs") { actions.openAudioMixerTab(.inputs) }
-        } label: {
-            Label("Audio Device Mixer", systemImage: "slider.vertical.3")
-        }
-        Menu {
-            Text(model.bluetoothHudSummary)
-            Divider()
-            toggleRow("Bluetooth Audio HUD", model.isBluetoothHudVisible, actions.toggleBluetoothHud)
-            Button("Refresh Devices") { actions.refreshBluetoothHud() }
-        } label: {
-            Label("Bluetooth Audio HUD", systemImage: "headphones")
-        }
-        Menu {
-            Text(model.ambientNoiseSummary)
-            Divider()
-            toggleRow("Ambient Focus Noise", model.isAmbientNoiseVisible, actions.toggleAmbientNoisePanel)
-            Button(model.isAmbientNoisePlaying ? "Pause Audio" : "Play Audio") {
-                actions.toggleAmbientNoisePlayback()
-            }
-            Divider()
-            ForEach(AmbientPreset.allCases, id: \.self) { preset in
-                Button(preset.title) { actions.selectAmbientNoisePreset(preset) }
-            }
-        } label: {
-            Label("Ambient Focus Noise", systemImage: "leaf")
-        }
-        Menu {
-            Text(model.voiceNoteSummary)
-            Divider()
-            toggleRow("Local Voice Note", model.isVoiceNoteVisible, actions.toggleVoiceNoteHud)
-            Button(model.isVoiceNoteListening ? "Stop Dictation" : "Start Dictation") {
-                actions.toggleVoiceNoteDictation()
-            }
-        } label: {
-            Label("Local Voice Note", systemImage: "mic.badge.plus")
-        }
+        menu.addItem(
+            submenuItem("Audio Device Mixer", symbol: "slider.vertical.3") { sub in
+                sub.addItem(infoItem(model.audioMixerSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem("Audio Device Mixer", isOn: model.isAudioMixerVisible, action: actions.toggleAudioMixer))
+                sub.addItem(actionItem("Outputs") { actions.openAudioMixerTab(.outputs) })
+                sub.addItem(actionItem("Inputs") { actions.openAudioMixerTab(.inputs) })
+            })
+        menu.addItem(
+            submenuItem("Bluetooth Audio HUD", symbol: "headphones") { sub in
+                sub.addItem(infoItem(model.bluetoothHudSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Bluetooth Audio HUD", isOn: model.isBluetoothHudVisible,
+                        action: actions.toggleBluetoothHud))
+                sub.addItem(actionItem("Refresh Devices", action: actions.refreshBluetoothHud))
+            })
+        menu.addItem(
+            submenuItem("Ambient Focus Noise", symbol: "leaf") { sub in
+                sub.addItem(infoItem(model.ambientNoiseSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Ambient Focus Noise", isOn: model.isAmbientNoiseVisible,
+                        action: actions.toggleAmbientNoisePanel))
+                sub.addItem(
+                    actionItem(
+                        model.isAmbientNoisePlaying ? "Pause Audio" : "Play Audio",
+                        action: actions.toggleAmbientNoisePlayback))
+                sub.addItem(.separator())
+                for preset in AmbientPreset.allCases {
+                    sub.addItem(actionItem(preset.title) { actions.selectAmbientNoisePreset(preset) })
+                }
+            })
+        menu.addItem(
+            submenuItem("Local Voice Note", symbol: "mic.badge.plus") { sub in
+                sub.addItem(infoItem(model.voiceNoteSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Local Voice Note", isOn: model.isVoiceNoteVisible, action: actions.toggleVoiceNoteHud))
+                sub.addItem(
+                    actionItem(
+                        model.isVoiceNoteListening ? "Stop Dictation" : "Start Dictation",
+                        action: actions.toggleVoiceNoteDictation))
+            })
     }
 
     // MARK: Capture & Timers
 
-    @ViewBuilder
-    private var captureTools: some View {
-        Button {
-            actions.startQuickScreenshot()
-        } label: {
-            Label("Quick Screenshot & Annotate", systemImage: "camera")
-        }
-        toolToggle(
-            "Screen Draw Annotation", systemImage: "pencil.tip.crop.circle", isOn: model.isScreenDrawActive,
-            toggle: actions.toggleScreenDraw)
-        Menu {
-            Text(model.scrollStitcherSummary)
-            Divider()
-            toggleRow("Scrolling Capture Stitcher", model.isScrollStitcherVisible, actions.toggleScrollStitcher)
-            Button("Add Clipboard Frame") { actions.pasteFrameIntoScrollStitcher() }
-        } label: {
-            Label("Scrolling Capture Stitcher", systemImage: "rectangle.stack.badge.plus")
-        }
-        Menu {
-            Text(model.screenRecorderSummary)
-            Divider()
-            toggleRow("Quick GIF Screen Recorder", model.isScreenRecorderVisible, actions.toggleScreenRecorderHud)
-            Button(model.isScreenRecordingActive ? "Stop Recording" : "Start Recording") {
-                actions.toggleScreenRecorderCapture()
-            }
-        } label: {
-            Label("Quick GIF Screen Recorder", systemImage: "record.circle")
-        }
-        Menu {
-            Text(model.videoToolsSummary)
-            Divider()
-            toggleRow("Video Compressor & Trimmer", model.isVideoToolsVisible, actions.toggleVideoTools)
-            Button("Compress Video...") { actions.openVideoToolsCompress() }
-            Button("Extract Audio (.m4a)...") { actions.openVideoToolsExtractAudio() }
-        } label: {
-            Label("Video Compressor & Trimmer", systemImage: "film")
-        }
-        Menu {
-            Text(model.cameraMirrorSummary)
-            Divider()
-            toggleRow("Quick Camera Mirror", model.isCameraMirrorVisible, actions.toggleCameraMirror)
-            toggleRow("Ring Light Rim", model.isCameraMirrorRingLightOn, actions.toggleCameraMirrorRingLight)
-        } label: {
-            Label("Quick Camera Mirror", systemImage: "web.camera")
-        }
-        Menu {
-            Text(model.keyVisualizerSummary)
-            Divider()
-            toggleRow("Keystroke Visualizer HUD", model.isKeyVisualizerEnabled, actions.toggleKeyVisualizer)
-            let nextModeTitle = model.keyVisualizerMode == .shortcutsOnly ? "All Keys" : "Shortcuts Only"
-            Button("Switch Mode (\(nextModeTitle))") { actions.toggleKeyVisualizerMode() }
-        } label: {
-            Label("Keystroke Visualizer", systemImage: "keyboard")
-        }
-        Divider()
-        Menu {
-            Text(model.floatingTimerSummary)
-            Divider()
-            toggleRow("Floating Timer HUD", model.isFloatingTimerVisible, actions.toggleFloatingTimer)
-            Divider()
-            ForEach(FloatingTimerPreset.allCases, id: \.self) { preset in
-                Button(preset.title) { actions.startFloatingTimerPreset(preset) }
-            }
-            Button("Stopwatch") { actions.startFloatingStopwatch() }
-            Divider()
-            Button("Start / Pause") { actions.toggleFloatingTimerPlayPause() }
-            Button("Add +1m") { actions.extendFloatingTimer(FloatingTimerMetrics.extend1mSeconds) }
-            Button("Add +5m") { actions.extendFloatingTimer(FloatingTimerMetrics.extend5mSeconds) }
-            Button("Reset") { actions.resetFloatingTimer() }
-        } label: {
-            Label("Floating Timer", systemImage: "timer")
-        }
-        Menu {
-            Text(model.teleprompterSummary)
-            Divider()
-            toggleRow("Floating Teleprompter", model.isTeleprompterVisible, actions.toggleTeleprompter)
-            Button("Paste Script from Clipboard") { actions.pasteTeleprompterScript() }
-        } label: {
-            Label("Floating Teleprompter", systemImage: "text.alignleft")
-        }
+    private func appendCaptureTools(to menu: NSMenu, actions: MenuActions) {
+        menu.addItem(
+            actionItem("Quick Screenshot & Annotate", symbol: "camera", action: actions.startQuickScreenshot))
+        menu.addItem(
+            toggleItem(
+                "Screen Draw Annotation", symbol: "pencil.tip.crop.circle", isOn: model.isScreenDrawActive,
+                action: actions.toggleScreenDraw))
+        menu.addItem(
+            submenuItem("Scrolling Capture Stitcher", symbol: "rectangle.stack.badge.plus") { sub in
+                sub.addItem(infoItem(model.scrollStitcherSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Scrolling Capture Stitcher", isOn: model.isScrollStitcherVisible,
+                        action: actions.toggleScrollStitcher))
+                sub.addItem(actionItem("Add Clipboard Frame", action: actions.pasteFrameIntoScrollStitcher))
+            })
+        menu.addItem(
+            submenuItem("Quick GIF Screen Recorder", symbol: "record.circle") { sub in
+                sub.addItem(infoItem(model.screenRecorderSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Quick GIF Screen Recorder", isOn: model.isScreenRecorderVisible,
+                        action: actions.toggleScreenRecorderHud))
+                sub.addItem(
+                    actionItem(
+                        model.isScreenRecordingActive ? "Stop Recording" : "Start Recording",
+                        action: actions.toggleScreenRecorderCapture))
+            })
+        menu.addItem(
+            submenuItem("Video Compressor & Trimmer", symbol: "film") { sub in
+                sub.addItem(infoItem(model.videoToolsSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Video Compressor & Trimmer", isOn: model.isVideoToolsVisible,
+                        action: actions.toggleVideoTools))
+                sub.addItem(actionItem("Compress Video...", action: actions.openVideoToolsCompress))
+                sub.addItem(actionItem("Extract Audio (.m4a)...", action: actions.openVideoToolsExtractAudio))
+            })
+        menu.addItem(
+            submenuItem("Quick Camera Mirror", symbol: "web.camera") { sub in
+                sub.addItem(infoItem(model.cameraMirrorSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Quick Camera Mirror", isOn: model.isCameraMirrorVisible, action: actions.toggleCameraMirror))
+                sub.addItem(
+                    toggleItem(
+                        "Ring Light Rim", isOn: model.isCameraMirrorRingLightOn,
+                        action: actions.toggleCameraMirrorRingLight))
+            })
+        menu.addItem(
+            submenuItem("Keystroke Visualizer", symbol: "keyboard") { sub in
+                sub.addItem(infoItem(model.keyVisualizerSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Keystroke Visualizer HUD", isOn: model.isKeyVisualizerEnabled,
+                        action: actions.toggleKeyVisualizer))
+                let nextModeTitle = model.keyVisualizerMode == .shortcutsOnly ? "All Keys" : "Shortcuts Only"
+                sub.addItem(actionItem("Switch Mode (\(nextModeTitle))", action: actions.toggleKeyVisualizerMode))
+            })
+        menu.addItem(.separator())
+        menu.addItem(
+            submenuItem("Floating Timer", symbol: "timer") { sub in
+                sub.addItem(infoItem(model.floatingTimerSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Floating Timer HUD", isOn: model.isFloatingTimerVisible,
+                        action: actions.toggleFloatingTimer))
+                sub.addItem(.separator())
+                for preset in FloatingTimerPreset.allCases {
+                    sub.addItem(actionItem(preset.title) { actions.startFloatingTimerPreset(preset) })
+                }
+                sub.addItem(actionItem("Stopwatch", action: actions.startFloatingStopwatch))
+                sub.addItem(.separator())
+                sub.addItem(actionItem("Start / Pause", action: actions.toggleFloatingTimerPlayPause))
+                sub.addItem(actionItem("Add +1m") { actions.extendFloatingTimer(FloatingTimerMetrics.extend1mSeconds) })
+                sub.addItem(actionItem("Add +5m") { actions.extendFloatingTimer(FloatingTimerMetrics.extend5mSeconds) })
+                sub.addItem(actionItem("Reset", action: actions.resetFloatingTimer))
+            })
+        menu.addItem(
+            submenuItem("Floating Teleprompter", symbol: "text.alignleft") { sub in
+                sub.addItem(infoItem(model.teleprompterSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Floating Teleprompter", isOn: model.isTeleprompterVisible,
+                        action: actions.toggleTeleprompter))
+                sub.addItem(actionItem("Paste Script from Clipboard", action: actions.pasteTeleprompterScript))
+            })
     }
 
     // MARK: Utilities
 
-    @ViewBuilder
-    private var utilityTools: some View {
-        Button {
-            actions.openScreenRuler()
-        } label: {
-            Label("Screen Ruler", systemImage: "ruler")
-        }
-        Menu {
-            Text(model.colorLoupeSummary)
-            Divider()
-            toggleRow("Color Loupe & Contrast", model.isColorLoupeVisible, actions.toggleColorLoupe)
-            Button("Pick Screen Color") { actions.pickColorLoupe(.active) }
-            Button("Pick Foreground") { actions.pickColorLoupe(.foreground) }
-            Button("Pick Background") { actions.pickColorLoupe(.background) }
-            Divider()
-            Button("Swap FG / BG") { actions.swapColorLoupePair() }
-            Button("Next Format (HEX / RGB / HSL)") { actions.cycleColorLoupeFormat() }
-        } label: {
-            Label("Color Loupe & Contrast", systemImage: "eyedropper")
-        }
-        Menu {
-            Text(model.worldClockSummary)
-            Divider()
-            toggleRow("World Clock Strip", model.isWorldClockVisible, actions.toggleWorldClock)
-            Button("Copy Team Times") { actions.copyWorldClockTimes() }
-            Divider()
-            ForEach(WorldClockPreset.allCases, id: \.self) { preset in
-                Button(preset.title) { actions.selectWorldClockPreset(preset) }
-            }
-        } label: {
-            Label("World Clock Strip", systemImage: "globe")
-        }
-        Menu {
-            Text(model.quickChecklistSummary)
-            Divider()
-            toggleRow("Quick Checklist", model.isQuickChecklistVisible, actions.toggleQuickChecklist)
-            Button("Copy as Markdown") { actions.copyQuickChecklistMarkdown() }
-            Button("Clear Completed") { actions.clearQuickChecklistDone() }
-        } label: {
-            Label("Quick Checklist", systemImage: "checklist")
-        }
-        Menu {
-            Text(model.fileLocksmithSummary)
-            Divider()
-            toggleRow("File Locksmith", model.isFileLocksmithVisible, actions.toggleFileLocksmith)
-            Button("Inspect Clipboard Path") { actions.inspectClipboardPathInFileLocksmith() }
-        } label: {
-            Label("File Locksmith", systemImage: "lock.doc")
-        }
-        Menu {
-            Text(model.batteryHealthSummary)
-            Divider()
-            toggleRow("Battery Health & Charge Alert", model.isBatteryHealthVisible, actions.toggleBatteryHealth)
-            Button("Refresh Telemetry") { actions.refreshBatteryHealth() }
-            Divider()
-            ForEach(BatteryChargeTarget.allCases, id: \.self) { target in
-                Button("Charge Target: \(target.title)") { actions.selectBatteryChargeTarget(target) }
-            }
-        } label: {
-            Label("Battery Health", systemImage: "battery.75percent")
-        }
-    }
-
-    /// A plain check-marked row for inside a tool's own submenu, where rows carry no icons.
-    private func toggleRow(_ title: String, _ isOn: Bool, _ toggle: @escaping @MainActor () -> Void) -> some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: { _ in toggle() }))
+    private func appendUtilityTools(to menu: NSMenu, actions: MenuActions) {
+        menu.addItem(actionItem("Screen Ruler", symbol: "ruler", action: actions.openScreenRuler))
+        menu.addItem(
+            submenuItem("Color Loupe & Contrast", symbol: "eyedropper") { sub in
+                sub.addItem(infoItem(model.colorLoupeSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Color Loupe & Contrast", isOn: model.isColorLoupeVisible, action: actions.toggleColorLoupe))
+                sub.addItem(actionItem("Pick Screen Color") { actions.pickColorLoupe(.active) })
+                sub.addItem(actionItem("Pick Foreground") { actions.pickColorLoupe(.foreground) })
+                sub.addItem(actionItem("Pick Background") { actions.pickColorLoupe(.background) })
+                sub.addItem(.separator())
+                sub.addItem(actionItem("Swap FG / BG", action: actions.swapColorLoupePair))
+                sub.addItem(actionItem("Next Format (HEX / RGB / HSL)", action: actions.cycleColorLoupeFormat))
+            })
+        menu.addItem(
+            submenuItem("World Clock Strip", symbol: "globe") { sub in
+                sub.addItem(infoItem(model.worldClockSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem("World Clock Strip", isOn: model.isWorldClockVisible, action: actions.toggleWorldClock))
+                sub.addItem(actionItem("Copy Team Times", action: actions.copyWorldClockTimes))
+                sub.addItem(.separator())
+                for preset in WorldClockPreset.allCases {
+                    sub.addItem(actionItem(preset.title) { actions.selectWorldClockPreset(preset) })
+                }
+            })
+        menu.addItem(
+            submenuItem("Quick Checklist", symbol: "checklist") { sub in
+                sub.addItem(infoItem(model.quickChecklistSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Quick Checklist", isOn: model.isQuickChecklistVisible, action: actions.toggleQuickChecklist))
+                sub.addItem(actionItem("Copy as Markdown", action: actions.copyQuickChecklistMarkdown))
+                sub.addItem(actionItem("Clear Completed", action: actions.clearQuickChecklistDone))
+            })
+        menu.addItem(
+            submenuItem("File Locksmith", symbol: "lock.doc") { sub in
+                sub.addItem(infoItem(model.fileLocksmithSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "File Locksmith", isOn: model.isFileLocksmithVisible, action: actions.toggleFileLocksmith))
+                sub.addItem(
+                    actionItem("Inspect Clipboard Path", action: actions.inspectClipboardPathInFileLocksmith))
+            })
+        menu.addItem(
+            submenuItem("Battery Health", symbol: "battery.75percent") { sub in
+                sub.addItem(infoItem(model.batteryHealthSummary))
+                sub.addItem(.separator())
+                sub.addItem(
+                    toggleItem(
+                        "Battery Health & Charge Alert", isOn: model.isBatteryHealthVisible,
+                        action: actions.toggleBatteryHealth))
+                sub.addItem(actionItem("Refresh Telemetry", action: actions.refreshBatteryHealth))
+                sub.addItem(.separator())
+                for target in BatteryChargeTarget.allCases {
+                    sub.addItem(
+                        actionItem("Charge Target: \(target.title)") {
+                            actions.selectBatteryChargeTarget(target)
+                        })
+                }
+            })
     }
 
     // MARK: Local Plugins
 
-    @ViewBuilder
-    private func localPluginItems(_ plugins: [InstalledPlugin]) -> some View {
-        Button("Install Folder…") { actions.installPlugin() }
-        Button("Install from Git…") { actions.installGitPlugin() }
-        Button("Install flash CLI…") { actions.installCli() }
+    private func appendLocalPluginItems(
+        _ plugins: [InstalledPlugin], to menu: NSMenu, actions: MenuActions
+    ) {
+        menu.addItem(actionItem("Install Folder\u{2026}", action: actions.installPlugin))
+        menu.addItem(actionItem("Install from Git\u{2026}", action: actions.installGitPlugin))
+        menu.addItem(actionItem("Install flash CLI\u{2026}", action: actions.installCli))
         if !plugins.isEmpty {
-            Divider()
-            ForEach(Array(plugins.enumerated()), id: \.offset) { _, plugin in
+            menu.addItem(.separator())
+            for plugin in plugins {
                 let label = plugin.name.isEmpty ? (plugin.id.isEmpty ? plugin.folder : plugin.id) : plugin.name
                 if !plugin.id.isEmpty {
-                    Toggle(
-                        label,
-                        isOn: Binding(
-                            get: { plugin.state != .off && plugin.state != .crashed },
-                            set: { actions.setPluginEnabled(plugin.id, $0) }))
+                    let isOn = plugin.state != .off && plugin.state != .crashed
+                    let pluginID = plugin.id
+                    menu.addItem(toggleItem(label, isOn: isOn) { actions.setPluginEnabled(pluginID, !isOn) })
                 } else {
-                    Text(label)
+                    menu.addItem(infoItem(label))
                 }
             }
-            let removable = Self.removablePlugins(plugins)
+            let removable = MenuContent.removablePlugins(plugins)
             if !removable.isEmpty {
-                Menu("Remove") {
-                    ForEach(removable, id: \.id) { plugin in
-                        Button("\(plugin.name.isEmpty ? plugin.id : plugin.name)…") {
-                            actions.removePlugin(plugin.id)
+                menu.addItem(
+                    submenuItem("Remove") { sub in
+                        for plugin in removable {
+                            let pluginID = plugin.id
+                            let title = "\(plugin.name.isEmpty ? plugin.id : plugin.name)\u{2026}"
+                            sub.addItem(actionItem(title) { actions.removePlugin(pluginID) })
                         }
-                    }
-                }
+                    })
             }
         }
     }

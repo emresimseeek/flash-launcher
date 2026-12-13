@@ -83,6 +83,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var timerReconciler: TimerReconciler?
     public internal(set) var pluginMenuBar: PluginMenuBarController?
     public internal(set) var statusItemHost: StatusItemHost?
+    var mainMenuBar: MainMenuBarController?
     public internal(set) var nowPlayingMenuBar: NowPlayingMenuBarController?
     public internal(set) var calendarWindow: CalendarWindowController?
     public internal(set) var calendarMenuBar: CalendarMenuBarController?
@@ -127,7 +128,68 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // A test or `swift run` may start the bare executable, which has no LSUIElement.
         NSApp.setActivationPolicy(.accessory)
+        installMainMenu()
+        let bar = MainMenuBarController(model: model) { [weak self] in
+            self?.menuActions
+        }
+        bar.install()
+        mainMenuBar = bar
         start()
+    }
+
+    private func installMainMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu(title: model.releaseChannel.displayName)
+        let settingsItem = NSMenuItem(
+            title: "Settings\u{2026}", action: #selector(openSettingsFromMainMenu), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Flash", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = NSMenuItem(
+            title: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthers)
+        appMenu.addItem(
+            withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        let quitItem = NSMenuItem(title: "Quit Flash", action: #selector(quitFromMainMenu), keyEquivalent: "q")
+        quitItem.target = self
+        appMenu.addItem(quitItem)
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redo)
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        main.addItem(editItem)
+
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(
+            withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowItem.submenu = windowMenu
+        main.addItem(windowItem)
+        NSApp.mainMenu = main
+    }
+
+    @objc private func openSettingsFromMainMenu() {
+        openSettings(.general)
+    }
+
+    @objc private func quitFromMainMenu() {
+        services.terminate()
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
@@ -752,6 +814,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         whatsNewWindow?.close()
         settingsModel = nil
         settingsWindow = nil
+        mainMenuBar?.teardown()
+        mainMenuBar = nil
         automationDenied?.close()
         automationDenied = nil
         filesPagePoll?.cancel()
