@@ -37,6 +37,8 @@ public final class DictationOverlayPanel: NSPanel {
     private let ordersOnScreen: Bool
     private let screenFrame: @MainActor () -> NSRect
     private let glass: GlassBackdropView
+    private let container: NSView
+    private var hostingView: NSHostingView<DictationPillView>?
     public private(set) var isShown = false
 
     public init(model: DictationPillModel, ordersOnScreen: Bool = true, screenFrame: (@MainActor () -> NSRect)? = nil) {
@@ -47,6 +49,8 @@ public final class DictationOverlayPanel: NSPanel {
         let glass = GlassBackdropView(
             cornerRadius: DictationMetrics.pillCornerRadius, fill: { DictationMetrics.pillFill(for: $0) })
         self.glass = glass
+        let container = NSView(frame: rect)
+        self.container = container
         super.init(contentRect: rect, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         isFloatingPanel = true
         becomesKeyOnlyIfNeeded = true
@@ -62,20 +66,20 @@ public final class DictationOverlayPanel: NSPanel {
         setAccessibilityIdentifier("flash.dictation.pill")
         setAccessibilityLabel("Dictation")
 
-        let container = NSView(frame: rect)
         glass.frame = container.bounds
         glass.autoresizingMask = [.width, .height]
         // The glass never takes the mouse, so the controls are its sibling above, not its child.
-        let host = NSHostingView(rootView: DictationPillView(model: model))
-        host.frame = container.bounds
-        host.autoresizingMask = [.width, .height]
+        // The SwiftUI hosting view is mounted lazily in `present()` and detached in `dismiss()`
+        // so the hidden overlay pays zero idle CPU and never ticks its TimelineView while idle.
         container.addSubview(glass)
-        container.addSubview(host)
         contentView = container
     }
 
     public override var canBecomeKey: Bool { false }
     public override var canBecomeMain: Bool { false }
+
+    /// Whether the SwiftUI pill view is currently mounted inside the panel.
+    public var hasMountedContent: Bool { hostingView != nil }
 
     /// Centred near the bottom of the screen, above the Dock.
     public static func frame(in visible: NSRect) -> NSRect {
@@ -86,6 +90,13 @@ public final class DictationOverlayPanel: NSPanel {
 
     public func present() {
         glass.applyColors()
+        if hostingView == nil {
+            let host = NSHostingView(rootView: DictationPillView(model: model))
+            host.frame = container.bounds
+            host.autoresizingMask = [.width, .height]
+            container.addSubview(host)
+            hostingView = host
+        }
         setFrame(Self.frame(in: screenFrame()), display: false)
         guard !isShown else { return }
         isShown = true
@@ -96,6 +107,8 @@ public final class DictationOverlayPanel: NSPanel {
     public func dismiss() {
         isShown = false
         if ordersOnScreen { orderOut(nil) }
+        hostingView?.removeFromSuperview()
+        hostingView = nil
     }
 }
 
@@ -155,7 +168,7 @@ struct DictationPillView: View {
     }
 
     private var statusDot: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: model.state.phase == .transcribing)) { timeline in
+        TimelineView(.animation(minimumInterval: nil, paused: model.state.phase != .listening)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let wave = (sin(t * (.pi * 2 / DictationMetrics.pulsePeriod)) + 1) / 2
             let opacity =

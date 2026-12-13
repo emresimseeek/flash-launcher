@@ -486,4 +486,21 @@ private struct DictationFixture {
         #expect(f.statuses.all.last?.contains("Copied dictation") == true)
         #expect(f.statuses.all.last?.contains("Accessibility") == true)
     }
+
+    @Test func overlayPanelMountsSwiftUIContentOnlyWhilePresented() {
+        let model = DictationPillModel()
+        let panel = DictationOverlayPanel(model: model, ordersOnScreen: false) {
+            NSRect(x: 0, y: 0, width: 1440, height: 900)
+        }
+        #expect(!panel.isShown)
+        #expect(!panel.hasMountedContent)
+
+        panel.present()
+        #expect(panel.isShown)
+        #expect(panel.hasMountedContent)
+
+        panel.dismiss()
+        #expect(!panel.isShown)
+        #expect(!panel.hasMountedContent)
+    }
 }
