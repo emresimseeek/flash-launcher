@@ -706,19 +706,22 @@ public final class PanelContentView: NSView {
                 x: width - inset - filterSize.width, y: RowLayout.centred(filterSize.height, in: row),
                 width: filterSize.width, height: filterSize.height)
         }
-        let categoryMenu = storeMarketplace.categoryMenu
-        let showsCategoryMenu = !categoryMenu.isHidden && categoryMenu.superview != nil
-        if showsCategoryMenu {
-            let menuSize = categoryMenu.fittingSize
-            categoryMenu.frame = NSRect(
-                x: width - inset - menuSize.width, y: RowLayout.centred(menuSize.height, in: row),
-                width: menuSize.width, height: menuSize.height)
+        var categoryMenuMinX: CGFloat?
+        if showsStoreMarketplace && content == .list {
+            let categoryMenu = storeMarketplace.categoryMenu
+            if !categoryMenu.isHidden && categoryMenu.superview != nil {
+                let menuSize = categoryMenu.fittingSize
+                categoryMenu.frame = NSRect(
+                    x: width - inset - menuSize.width, y: RowLayout.centred(menuSize.height, in: row),
+                    width: menuSize.width, height: menuSize.height)
+                categoryMenuMinX = categoryMenu.frame.minX
+            }
         }
         // The field ends a medium gap before whichever trailing control is visible, or at the inset.
         let trailingMinX: CGFloat? =
             if !hint.isHidden { hint.frame.minX } else if !kindFilter.isHidden {
                 kindFilter.frame.minX
-            } else if showsCategoryMenu { categoryMenu.frame.minX } else { nil }
+            } else { categoryMenuMinX }
         let fieldEnd = trailingMinX.map { $0 - CGFloat(FlashTokens.Space.m) } ?? (width - inset)
         let fieldLine = FlashFont.lineHeight(FlashFont.search)
         field.frame = NSRect(

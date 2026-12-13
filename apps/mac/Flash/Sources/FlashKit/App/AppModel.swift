@@ -136,14 +136,16 @@ public struct MenuShortcutHints: Equatable, Sendable {
 @MainActor
 @Observable
 public final class AppModel {
-    /// The `MenuBarExtra(isInserted:)` binding: false when the user removed the item; Flash keeps
-    /// running and the hotkey still works.
+    /// Status bar visibility: false when the user removed the item; Flash keeps running and the
+    /// hotkey still works.
     public var isMenuBarInserted = true {
         didSet {
+            if oldValue != isMenuBarInserted { onMenuBarInsertedChanged?(isMenuBarInserted) }
             if oldValue, !isMenuBarInserted { onMenuBarRemoved?() }
         }
     }
     @ObservationIgnored public var onMenuBarRemoved: (@MainActor () -> Void)?
+    @ObservationIgnored public var onMenuBarInsertedChanged: (@MainActor (Bool) -> Void)?
     /// Core failed to start, or the ABI does not match: the panel can show nothing else.
     public var startError: String?
     public var hotkeyState: HotKeyState = .idle

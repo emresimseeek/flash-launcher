@@ -1,82 +1,187 @@
 import AppKit
 import FlashCore
-import SwiftUI
 
-/// The menu bar item's native pull-down menu (`MenuBarExtra` with the `.menu` style), so AppKit
-/// draws every row, check mark, submenu and key equivalent the way system menus look.
-public struct MenuContent: View {
-    let model: AppModel
-    let actions: MenuActions
+/// Helpers and AppKit menu builder for Flash's menu bar item.
+public enum MenuContent {
+    /// Characters of the latest clip shown in the native menu item title.
+    static let previewMaxChars: Int = 40
 
-    public init(model: AppModel, actions: MenuActions) {
-        self.model = model
-        self.actions = actions
+    static func singleLinePreview(_ text: String) -> String {
+        let compact = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        if compact.count <= previewMaxChars {
+            return compact
+        }
+        return String(compact.prefix(previewMaxChars)) + "\u{2026}"
     }
 
-    public var body: some View {
-        // macOS menus show a `Label` as its title alone unless this style asks for the icon too.
-        Group {
-            launchSection
-            Divider()
-            scopesSection
-            Divider()
-            communitySection
-            Divider()
-            appSection
-            Divider()
-            Button {
-                actions.openLogFolder()
-            } label: {
-                Label("Reveal Logs", systemImage: "folder")
+    /// Plugins that can be removed from the menu: excludes loading entries (empty id) and
+    /// duplicates, so every submenu item has a unique id.
+    static func removablePlugins(_ plugins: [InstalledPlugin]) -> [InstalledPlugin] {
+        plugins.filter { !$0.id.isEmpty && $0.state != .duplicate }
+    }
+}
+
+/// Closure box stored in `NSMenuItem.representedObject`.
+@MainActor
+final class MenuActionBox: NSObject {
+    let run: @MainActor () -> Void
+
+    init(_ run: @escaping @MainActor () -> Void) {
+        self.run = run
+    }
+}
+
+/// Owns the main menu bar `NSStatusItem` and populates its `NSMenu` lazily when opened so idle
+/// launch pays zero SwiftUI / CoreSVG overhead for the 60+ menu symbols.
+@MainActor
+public final class MainMenuBarController: NSObject, NSMenuDelegate {
+    let model: AppModel
+    private let actionsProvider: @MainActor () -> MenuActions?
+    private var statusItem: NSStatusItem?
+    private var visibilityObservation: NSKeyValueObservation?
+    private let rootMenu = NSMenu()
+    private let toolsSubmenu = NSMenu()
+    private var isMenuOpen = false
+    private var cachedActions: MenuActions?
+
+    public init(model: AppModel, actionsProvider: @escaping @MainActor () -> MenuActions?) {
+        self.model = model
+        self.actionsProvider = actionsProvider
+        super.init()
+        rootMenu.autoenablesItems = false
+        rootMenu.delegate = self
+        toolsSubmenu.autoenablesItems = false
+        toolsSubmenu.delegate = self
+    }
+
+    public func install() {
+        guard statusItem == nil else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.behavior = .removalAllowed
+        item.autosaveName = "app.flashlauncher.flash.menubar"
+        if let button = item.button {
+            let label = model.releaseChannel.displayName
+            if let mark = FlashMark.menuBarImage(nightly: model.releaseChannel.isNightly) {
+                button.image = mark
+            } else {
+                button.image = NSImage(systemSymbolName: "command", accessibilityDescription: label)
             }
-            Button {
-                actions.quit()
-            } label: {
-                Label("Quit Flash", systemImage: "power")
-            }
-            .keyboardShortcut("q", modifiers: .command)
+            button.toolTip = label
+            button.setAccessibilityLabel(label)
         }
-        .labelStyle(.titleAndIcon)
+        item.menu = rootMenu
+        item.isVisible = model.isMenuBarInserted
+        statusItem = item
+        visibilityObservation = item.observe(\.isVisible, options: [.new]) { [weak self] observed, _ in
+            let visible = observed.isVisible
+            Task { @MainActor [weak self] in
+                guard let self, self.model.isMenuBarInserted != visible else { return }
+                self.model.isMenuBarInserted = visible
+            }
+        }
+        model.onMenuBarInsertedChanged = { [weak self] inserted in
+            self?.setVisible(inserted)
+        }
+    }
+
+    public func setVisible(_ visible: Bool) {
+        guard let item = statusItem, item.isVisible != visible else { return }
+        item.isVisible = visible
+    }
+
+    public func teardown() {
+        model.onMenuBarInsertedChanged = nil
+        visibilityObservation?.invalidate()
+        visibilityObservation = nil
+        rootMenu.removeAllItems()
+        toolsSubmenu.removeAllItems()
+        if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+        }
+    }
+
+    // MARK: NSMenuDelegate
+
+    public func menuWillOpen(_ menu: NSMenu) {
+        if menu === rootMenu {
+            isMenuOpen = true
+        }
+    }
+
+    public func menuDidClose(_ menu: NSMenu) {
+        guard menu === rootMenu else { return }
+        isMenuOpen = false
+        // Clear items after the selected action dispatches so menu symbols stay out of idle RAM.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isMenuOpen else { return }
+            self.rootMenu.removeAllItems()
+            self.toolsSubmenu.removeAllItems()
+            self.cachedActions = nil
+        }
+    }
+
+    public func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let actions = cachedActions ?? actionsProvider() else { return }
+        cachedActions = actions
+        if menu === rootMenu {
+            populateRootMenu(menu, actions: actions)
+        } else if menu === toolsSubmenu {
+            populateToolsMenu(menu, actions: actions)
+        }
+    }
+
+    /// Populates a root menu on demand (also callable directly from unit tests).
+    public func populateRootMenu(_ menu: NSMenu, actions: MenuActions) {
+        menu.removeAllItems()
+        appendLaunchSection(to: menu, actions: actions)
+        menu.addItem(.separator())
+        appendScopesSection(to: menu, actions: actions)
+        menu.addItem(.separator())
+        appendCommunitySection(to: menu)
+        menu.addItem(.separator())
+        appendAppSection(to: menu, actions: actions)
+        menu.addItem(.separator())
+        menu.addItem(actionItem("Reveal Logs", symbol: "folder", action: actions.openLogFolder))
+        menu.addItem(
+            actionItem(
+                "Quit Flash", symbol: "power", keyEquivalent: "q", modifiers: [.command], action: actions.quit))
+    }
+
+    @objc func invokeItem(_ sender: NSMenuItem) {
+        (sender.representedObject as? MenuActionBox)?.run()
     }
 
     // MARK: Launch, status and alerts
 
-    @ViewBuilder
-    private var launchSection: some View {
+    private func appendLaunchSection(to menu: NSMenu, actions: MenuActions) {
         // The launcher hotkey is global and user-chosen, so it goes in the title rather than a key
         // equivalent, which would claim a second, menu-local binding.
-        Button {
-            actions.open()
-        } label: {
-            Label(model.hotkeyDisplay.map { "Open Flash (\($0))" } ?? "Open Flash", systemImage: "bolt.fill")
-        }
+        let openTitle = model.hotkeyDisplay.map { "Open Flash (\($0))" } ?? "Open Flash"
+        menu.addItem(actionItem(openTitle, symbol: "bolt.fill", action: actions.open))
         if model.releaseChannel.isNightly {
-            Text(nightlyLine)
+            menu.addItem(infoItem(nightlyLine))
         }
         if let ready = model.updateState.readyUpdate {
-            Button {
-                actions.installUpdate()
-            } label: {
-                Label("Install Update & Restart (\(ready.shortLabel))", systemImage: "arrow.down.circle.fill")
-            }
+            menu.addItem(
+                actionItem(
+                    "Install Update & Restart (\(ready.shortLabel))", symbol: "arrow.down.circle.fill",
+                    action: actions.installUpdate))
             if !ready.releaseNotes.isEmpty {
-                Button {
-                    actions.openUpdateNotes()
-                } label: {
-                    Label("View Update Notes", systemImage: "doc.text")
-                }
+                menu.addItem(actionItem("View Update Notes", symbol: "doc.text", action: actions.openUpdateNotes))
             }
         }
         if let timer = model.activeTimer {
-            Text("\(timer.title) \u{00B7} \(timer.remainingText)")
-            Button {
-                actions.toggleActiveTimer(timer.id)
-            } label: {
-                Label("\(timer.primaryVerb) Timer", systemImage: timer.isRunning ? "pause.fill" : "play.fill")
-            }
+            menu.addItem(infoItem("\(timer.title) \u{00B7} \(timer.remainingText)"))
+            menu.addItem(
+                actionItem(
+                    "\(timer.primaryVerb) Timer", symbol: timer.isRunning ? "pause.fill" : "play.fill",
+                    action: { actions.toggleActiveTimer(timer.id) }))
         }
-        ForEach(Array(alertItems.enumerated()), id: \.offset) { _, item in
-            alertRow(item)
+        for item in alertItems {
+            if let row = alertMenuItem(item, actions: actions) {
+                menu.addItem(row)
+            }
         }
     }
 
@@ -97,108 +202,81 @@ public struct MenuContent: View {
         }
     }
 
-    @ViewBuilder
-    private func alertRow(_ item: MenuItem) -> some View {
+    private func alertMenuItem(_ item: MenuItem, actions: MenuActions) -> NSMenuItem? {
         switch item {
-        // Short titles keep the menu narrow; the pane each one opens explains the problem.
         case .permission:
-            alertButton("Grant Snippet Permissions\u{2026}", action: actions.permission)
+            return actionItem(
+                "Grant Snippet Permissions\u{2026}", symbol: "exclamationmark.triangle.fill",
+                action: actions.permission)
         case .filesAccess:
-            alertButton("Allow Full Disk Access\u{2026}", action: actions.filesSettings)
+            return actionItem(
+                "Allow Full Disk Access\u{2026}", symbol: "exclamationmark.triangle.fill",
+                action: actions.filesSettings)
         case .automation:
-            alertButton("Allow Automation\u{2026}", action: actions.appActionsSettings)
+            return actionItem(
+                "Allow Automation\u{2026}", symbol: "exclamationmark.triangle.fill",
+                action: actions.appActionsSettings)
         case .accountAttention:
-            alertButton(item.title, action: actions.accountSettings)
+            return actionItem(
+                item.title, symbol: "exclamationmark.triangle.fill", action: actions.accountSettings)
         case .status(let text), .note(let text):
-            Text(text)
+            return infoItem(text)
         default:
-            EmptyView()
-        }
-    }
-
-    private func alertButton(_ text: String, action: @escaping @MainActor () -> Void) -> some View {
-        Button(action: action) {
-            Label(text, systemImage: "exclamationmark.triangle.fill")
+            return nil
         }
     }
 
     // MARK: Scopes and tools
 
-    @ViewBuilder
-    private var scopesSection: some View {
-        scopeButton("Clipboard History", systemImage: "doc.on.clipboard", scope: "clipboard")
-        scopeButton("Search Files", systemImage: "magnifyingglass", scope: "files")
-        scopeButton("Quicklinks", systemImage: "link", scope: "quicklinks")
+    private func appendScopesSection(to menu: NSMenu, actions: MenuActions) {
+        menu.addItem(
+            actionItem("Clipboard History", symbol: "doc.on.clipboard") { actions.openScope("clipboard") })
+        menu.addItem(actionItem("Search Files", symbol: "magnifyingglass") { actions.openScope("files") })
+        menu.addItem(actionItem("Quicklinks", symbol: "link") { actions.openScope("quicklinks") })
         if let clip = model.latestClipboardText, !clip.isEmpty {
-            Button {
-                actions.copyLatestClipboard(clip)
-            } label: {
-                Label("Copy \u{201C}\(Self.singleLinePreview(clip))\u{201D}", systemImage: "doc.on.doc")
-            }
+            menu.addItem(
+                actionItem("Copy \u{201C}\(MenuContent.singleLinePreview(clip))\u{201D}", symbol: "doc.on.doc") {
+                    actions.copyLatestClipboard(clip)
+                })
         }
         // Top level because it is a core launcher switch, and the real-app UI suite presses it
         // from the menu's first level through AX.
-        Toggle(isOn: Binding(get: { model.isExpandOn }, set: { actions.setExpand($0) })) {
-            Label("Expand Snippets", systemImage: "text.insert")
-        }
-        toolsMenu
-    }
-
-    private func scopeButton(_ title: String, systemImage: String, scope: String) -> some View {
-        Button {
-            actions.openScope(scope)
-        } label: {
-            Label(title, systemImage: systemImage)
-        }
+        let expandOn = model.isExpandOn
+        menu.addItem(
+            toggleItem("Expand Snippets", symbol: "text.insert", isOn: expandOn) {
+                actions.setExpand(!expandOn)
+            })
+        toolsSubmenu.removeAllItems()
+        let toolsItem = NSMenuItem(title: "Tools", action: nil, keyEquivalent: "")
+        toolsItem.image = symbolImage("wrench.and.screwdriver")
+        toolsItem.submenu = toolsSubmenu
+        menu.addItem(toolsItem)
     }
 
     // MARK: Community, app and updates
 
-    @ViewBuilder
-    private var communitySection: some View {
-        Button {
-            FlashProject.openRepository()
-        } label: {
-            Label("Star on GitHub", systemImage: "star.fill")
-        }
-        .accessibilityIdentifier("flash.menu.github-star")
-        Button {
-            FlashProject.openDocumentation()
-        } label: {
-            Label("Documentation", systemImage: "book")
-        }
-        Button {
-            FlashProject.openIssues()
-        } label: {
-            Label("Report an Issue…", systemImage: "exclamationmark.bubble")
-        }
+    private func appendCommunitySection(to menu: NSMenu) {
+        let star = actionItem("Star on GitHub", symbol: "star.fill") { FlashProject.openRepository() }
+        star.setAccessibilityIdentifier("flash.menu.github-star")
+        menu.addItem(star)
+        menu.addItem(actionItem("Documentation", symbol: "book") { FlashProject.openDocumentation() })
+        menu.addItem(
+            actionItem("Report an Issue\u{2026}", symbol: "exclamationmark.bubble") {
+                FlashProject.openIssues()
+            })
     }
 
-    @ViewBuilder
-    private var appSection: some View {
-        Button {
-            actions.openWhatsNew()
-        } label: {
-            Label("What's New in Flash", systemImage: "sparkles")
-        }
+    private func appendAppSection(to menu: NSMenu, actions: MenuActions) {
+        menu.addItem(actionItem("What's New in Flash", symbol: "sparkles", action: actions.openWhatsNew))
         if model.updateState.readyUpdate == nil {
-            Button {
-                actions.checkForUpdates()
-            } label: {
-                Label(updateMenuTitle, systemImage: "arrow.triangle.2.circlepath")
-            }
+            menu.addItem(
+                actionItem(updateMenuTitle, symbol: "arrow.triangle.2.circlepath", action: actions.checkForUpdates))
         }
-        Button {
-            actions.welcome()
-        } label: {
-            Label("Welcome to Flash…", systemImage: "hand.wave")
-        }
-        Button {
-            actions.settings()
-        } label: {
-            Label("Settings…", systemImage: "gearshape")
-        }
-        .keyboardShortcut(",", modifiers: .command)
+        menu.addItem(actionItem("Welcome to Flash\u{2026}", symbol: "hand.wave", action: actions.welcome))
+        menu.addItem(
+            actionItem(
+                "Settings\u{2026}", symbol: "gearshape", keyEquivalent: ",", modifiers: [.command],
+                action: actions.settings))
     }
 
     private var updateMenuTitle: String {
@@ -213,20 +291,58 @@ public struct MenuContent: View {
         }
     }
 
-    /// Characters of the latest clip shown in the native menu item title.
-    static let previewMaxChars: Int = 40
+    // MARK: NSMenuItem builders
 
-    static func singleLinePreview(_ text: String) -> String {
-        let compact = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if compact.count <= previewMaxChars {
-            return compact
-        }
-        return String(compact.prefix(previewMaxChars)) + "\u{2026}"
+    func symbolImage(_ name: String?) -> NSImage? {
+        guard let name else { return nil }
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        image?.isTemplate = true
+        return image
     }
 
-    /// Plugins that can be removed from the menu: excludes loading entries (empty id) and
-    /// duplicates, so `ForEach` never sees duplicate ids.
-    static func removablePlugins(_ plugins: [InstalledPlugin]) -> [InstalledPlugin] {
-        plugins.filter { !$0.id.isEmpty && $0.state != .duplicate }
+    func infoItem(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    func actionItem(
+        _ title: String,
+        symbol: String? = nil,
+        keyEquivalent: String = "",
+        modifiers: NSEvent.ModifierFlags = [],
+        action: @escaping @MainActor () -> Void
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(invokeItem(_:)), keyEquivalent: keyEquivalent)
+        item.keyEquivalentModifierMask = modifiers
+        item.target = self
+        item.representedObject = MenuActionBox(action)
+        item.image = symbolImage(symbol)
+        return item
+    }
+
+    func toggleItem(
+        _ title: String,
+        symbol: String? = nil,
+        isOn: Bool,
+        action: @escaping @MainActor () -> Void
+    ) -> NSMenuItem {
+        let item = actionItem(title, symbol: symbol, action: action)
+        item.state = isOn ? .on : .off
+        return item
+    }
+
+    func submenuItem(
+        _ title: String,
+        symbol: String? = nil,
+        build: (NSMenu) -> Void
+    ) -> NSMenuItem {
+        let sub = NSMenu(title: title)
+        sub.autoenablesItems = false
+        build(sub)
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.image = symbolImage(symbol)
+        item.submenu = sub
+        return item
     }
 }
