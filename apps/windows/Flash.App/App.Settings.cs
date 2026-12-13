@@ -230,6 +230,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         BrowserExtension = _browser,
         ResolveCliHelper = () => Flash.Kit.App.CoreStart.ResolveCliHelper(AppContext.BaseDirectory),
         Studio = _studio,
+        Updates = _updater,
     };
 
     // The folder picker of the Files page, owned by the settings window.

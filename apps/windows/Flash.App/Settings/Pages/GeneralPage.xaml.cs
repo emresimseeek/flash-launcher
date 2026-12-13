@@ -1,6 +1,7 @@
 using Flash.Kit.Launcher;
 using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
+using Flash.Kit.Update;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -15,6 +16,8 @@ internal sealed partial class GeneralPage : UserControl
     private readonly GeneralPageModel _model;
     private readonly ShortcutRecorder _recorder;
     private ShortcutRecorderControl? _shortcut;
+    private TextBlock? _updateLine;
+    private Button? _updateButton;
 
     public GeneralPage(SettingsPageHost host, GeneralPageModel model, ShortcutRecorder recorder)
     {
@@ -24,6 +27,13 @@ internal sealed partial class GeneralPage : UserControl
         InitializeComponent();
         model.Changed += () => DispatcherQueue.TryEnqueue(Build);
         model.Ergonomics.Changed += () => DispatcherQueue.TryEnqueue(Build);
+        // The update row changes in place: a rebuild per download percent would drop the focus and a recording.
+        if (model.Updates is { } updates)
+        {
+            void Changed(UpdateState state) => DispatcherQueue.TryEnqueue(() => ShowUpdate(state));
+            Loaded += (_, _) => updates.Changed += Changed;
+            Unloaded += (_, _) => updates.Changed -= Changed;
+        }
         Build();
     }
 
@@ -48,6 +58,12 @@ internal sealed partial class GeneralPage : UserControl
         Body.Children.Add(Card(
             Row("Launcher shortcut", _shortcut, shortcutNote),
             Row("Open Flash at login", loginToggle, Note(loginSwitch.Note))));
+
+        if (_model.Updates is { } updater)
+        {
+            Body.Children.Add(Heading("Updates"));
+            Body.Children.Add(Card(UpdateRowView(updater)));
+        }
 
         Body.Children.Add(Heading("Launcher"));
         Body.Children.Add(ErgonomicsSections.EscapeCard(_model.Ergonomics));
@@ -120,6 +136,40 @@ internal sealed partial class GeneralPage : UserControl
             Button("Remove", () => _model.RemovePin(Selected()))));
         stack.Children.Add(Error(_model.ErrorOf(GeneralPageModel.PinsControl)));
         return stack;
+    }
+
+    private UIElement UpdateRowView(UpdateService updater)
+    {
+        _updateLine = Note("");
+        _updateButton = Button("Check for Updates", () => PressUpdate(updater), automationId: "flash.settings.update");
+        ShowUpdate(updater.State);
+        return Row(UpdateRow.Title(updater.RunningVersion, updater.Channel), _updateButton, _updateLine);
+    }
+
+    private void ShowUpdate(UpdateState state)
+    {
+        if (_updateLine is null || _updateButton is null || _model.Updates is not { } updater)
+        {
+            return;
+        }
+        _updateLine.Text = UpdateRow.Line(state, updater.Channel);
+        var (label, _, enabled) = UpdateRow.Button(state);
+        _updateButton.Content = label;
+        _updateButton.IsEnabled = enabled;
+        AutomationProperties.SetName(_updateButton, label);
+    }
+
+    private static void PressUpdate(UpdateService updater)
+    {
+        switch (UpdateRow.Button(updater.State).Action)
+        {
+            case UpdateRowAction.Install or UpdateRowAction.Show:
+                _ = updater.InstallAsync();
+                break;
+            default:
+                updater.CheckNow();
+                break;
+        }
     }
 
     private static Button Disabled(Button button, bool disabled)
