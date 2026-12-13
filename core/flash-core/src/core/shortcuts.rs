@@ -11,7 +11,7 @@ use crate::shortcuts::valid_item_key;
 impl Core {
     /// The registered plugin that may carry aliases and hotkeys for `item_key`: a valid key
     /// whose prefix names a plugin that learns. The item itself need not exist now.
-    fn check_target(&self, item_key: &str) -> Result<(), Error> {
+    pub(super) fn check_target(&self, item_key: &str) -> Result<(), Error> {
         let allowed = valid_item_key(item_key)
             && find_plugin(&self.plugins, item_key).is_some_and(|(_, p, stable_id)| {
                 if !p.allows_shortcut(stable_id) {

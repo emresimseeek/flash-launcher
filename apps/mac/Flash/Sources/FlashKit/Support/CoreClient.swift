@@ -368,6 +368,8 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func studioStateJSON() throws(FlashError) -> String
     /// One `{"op": ...}` M7 Studio command; the reply shape depends on the op.
     func studioCommandJSON(_ commandJSON: String) throws(FlashError) -> String
+    /// One `{"op": ...}` M8 30-Second Full Migrator command (`formats`, `preview`, or `apply`).
+    func migratorCommandJSON(_ commandJSON: String) throws(FlashError) -> String
 }
 
 /// One clip as a paste or copy writes it back.

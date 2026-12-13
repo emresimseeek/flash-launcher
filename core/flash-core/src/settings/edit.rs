@@ -296,6 +296,112 @@ impl SettingsService {
             Ok(true)
         })
     }
+
+    /// Applies batched alias and hotkey changes in a single atomic `config.toml` write,
+    /// preserving comments and emitting a single `SettingsChanged` update.
+    pub(crate) fn apply_shortcuts_batch(
+        &self,
+        edit: &crate::migrator::apply::ShortcutsBatchEdit,
+    ) -> Result<(), Error> {
+        if edit.is_empty() {
+            return Ok(());
+        }
+        let written = if !edit.alias_adds.is_empty() {
+            Written(COMMANDS_SCHEMA.section, "aliases")
+        } else if !edit.hotkey_sets.is_empty() {
+            Written(COMMANDS_SCHEMA.section, "hotkeys")
+        } else {
+            Written::NOTHING
+        };
+        self.edit_file(written, |doc, on_file| {
+            let file = commands_of(on_file);
+            let launcher = file.launcher().to_owned();
+            let mut changed = false;
+
+            if !edit.alias_removes.is_empty() || !edit.alias_adds.is_empty() {
+                let aliases_map = map_table(doc, "aliases")?;
+                for folded in &edit.alias_removes {
+                    let owners: Vec<String> =
+                        aliases_map.iter().map(|(k, _)| k.to_owned()).collect();
+                    for owner in owners {
+                        let empty = match aliases_map
+                            .get_mut(&owner)
+                            .and_then(toml_edit::Item::as_array_mut)
+                        {
+                            Some(names) => {
+                                let before = names.len();
+                                names.retain(|v| {
+                                    v.as_str().and_then(|n| folded_alias(n).ok()).as_deref()
+                                        != Some(folded.as_str())
+                                });
+                                if names.len() != before {
+                                    changed = true;
+                                }
+                                names.is_empty()
+                            }
+                            None => false,
+                        };
+                        if empty {
+                            aliases_map.remove(&owner);
+                        }
+                    }
+                }
+                for (item_key, alias) in &edit.alias_adds {
+                    let folded = folded_alias(alias)
+                        .map_err(|_| Error::InvalidArgument { what: "alias" })?;
+                    if let Some(names) = aliases_map
+                        .get_mut(item_key)
+                        .and_then(toml_edit::Item::as_array_mut)
+                    {
+                        let already = names.iter().any(|v| {
+                            v.as_str().and_then(|n| folded_alias(n).ok()).as_deref()
+                                == Some(folded.as_str())
+                        });
+                        if !already {
+                            names.push(alias.as_str());
+                            changed = true;
+                        }
+                    } else {
+                        let names: toml_edit::Array = std::iter::once(alias.as_str()).collect();
+                        aliases_map.insert(item_key, toml_edit::Item::Value(names.into()));
+                        changed = true;
+                    }
+                }
+            }
+
+            if !edit.hotkey_removes.is_empty() || !edit.hotkey_sets.is_empty() {
+                let hotkeys_map = map_table(doc, "hotkeys")?;
+                for item_key in &edit.hotkey_removes {
+                    if hotkeys_map.remove(item_key).is_some() {
+                        changed = true;
+                    }
+                }
+                for (item_key, combo) in &edit.hotkey_sets {
+                    let canonical = hotkey::canonical(combo)
+                        .map_err(|_| Error::InvalidArgument { what: "combo" })?;
+                    if canonical == launcher {
+                        return Err(Error::InvalidArgument { what: "combo" });
+                    }
+                    let same = hotkeys_map
+                        .get(item_key)
+                        .and_then(toml_edit::Item::as_str)
+                        .and_then(|c| hotkey::canonical(c).ok())
+                        .as_deref()
+                        == Some(canonical.as_str());
+                    if !same {
+                        put_keeping_decor(
+                            hotkeys_map,
+                            item_key,
+                            toml_edit::Value::from(canonical.as_str()),
+                        );
+                        changed = true;
+                    }
+                }
+            }
+
+            Ok(changed)
+        })
+    }
 }
 
 /// The `section.key` a typed edit writes, whose commented default line it drops.

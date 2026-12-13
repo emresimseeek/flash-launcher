@@ -1,0 +1,48 @@
+{
+  "id": "flash/npm-crates",
+  "name": "npm & crates.io",
+  "version": "1.0.0",
+  "description": "Instantly search npm packages and Rust crates with install commands and docs links.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "pkg",
+  "instant": true,
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "search",
+      "title": "Search npm & crates.io",
+      "subtitle": "Search JavaScript packages and Rust crates side-by-side",
+      "mode": "view",
+      "instant": true,
+      "window": "studio"
+    },
+    {
+      "id": "npm",
+      "title": "Search npm Packages",
+      "subtitle": "Search the npm registry for JavaScript and TypeScript packages",
+      "keyword": "npm",
+      "mode": "view",
+      "instant": true,
+      "window": "studio"
+    },
+    {
+      "id": "crates",
+      "title": "Search crates.io",
+      "subtitle": "Search the Rust crate registry with Cargo.toml snippets",
+      "keyword": "crate",
+      "mode": "view",
+      "instant": true,
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "registry.npmjs.org",
+      "crates.io"
+    ]
+  }
+}

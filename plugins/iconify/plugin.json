@@ -1,0 +1,30 @@
+{
+  "id": "flash/iconify",
+  "name": "Iconify",
+  "version": "1.0.0",
+  "description": "Search 200,000+ open-source SVG icons across Lucide, Material, Heroicons, Tabler, and Phosphor without an API key.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "ico",
+  "instant": true,
+  "icon": "icon.png",
+  "window": "studio",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "search",
+      "title": "Search Iconify Icons",
+      "subtitle": "Search open-source SVG icons and copy raw SVG markup, icon names, or JSX snippets",
+      "mode": "view",
+      "instant": true,
+      "fallback": true,
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.iconify.design"
+    ]
+  }
+}

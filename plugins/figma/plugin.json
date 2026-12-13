@@ -1,0 +1,53 @@
+{
+  "id": "flash/figma",
+  "name": "Figma",
+  "version": "1.0.0",
+  "description": "Browse Figma team projects and design files, inspect metadata, and copy design links. Not made by or affiliated with Figma, Inc.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "fig",
+  "icon": "icon.png",
+  "window": "studio",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "files",
+      "title": "Figma Design Files",
+      "subtitle": "Search team design files and open or copy Figma design links",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "projects",
+      "title": "Figma Team Projects",
+      "subtitle": "Browse projects in your Figma team",
+      "keyword": "figf",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.figma.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "accessToken",
+      "type": "secret",
+      "title": "Figma Personal Access Token",
+      "required": false,
+      "description": "Generate a Personal Access Token in Figma Account Settings with file_content:read and projects:read scopes.",
+      "placeholder": "figd_..."
+    },
+    {
+      "key": "teamId",
+      "type": "text",
+      "title": "Figma Team ID",
+      "required": false,
+      "description": "Numeric team ID from your Figma team URL (figma.com/files/team/<teamId>/...).",
+      "placeholder": "1234567890123456789"
+    }
+  ]
+}

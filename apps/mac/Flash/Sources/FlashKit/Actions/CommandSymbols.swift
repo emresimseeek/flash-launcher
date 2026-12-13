@@ -192,6 +192,7 @@ public enum CommandSymbols {
         "studio.backup_now": "lock.doc",
         "studio.byo_sync_now": "folder.badge.gearshape",
         "studio.e2ee_settings": "key.icloud",
+        "migrator.open": "arrow.down.doc",
     ]
 
     /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
@@ -232,6 +233,7 @@ public enum CommandSymbols {
         "ai": "sparkles",
         "mcp": "server.rack",
         "studio": "paintpalette",
+        "migrator": "arrow.down.doc",
     ]
 
     /// One symbol per non-command row icon key (audio transports, timer/pomodoro/keep-awake states, text actions, window commands).

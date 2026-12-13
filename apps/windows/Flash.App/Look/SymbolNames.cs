@@ -70,6 +70,7 @@ internal static class SymbolNames
         "ViewAll" => Symbol.ViewAll,
         "SaveLocal" => Symbol.SaveLocal,
         "SyncFolder" => Symbol.SyncFolder,
+        "Import" => Symbol.Import,
         _ => null,
     };
 }

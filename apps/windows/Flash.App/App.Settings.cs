@@ -245,6 +245,34 @@ public partial class App : IAnnouncerHost, IRowActionHost
         return result?.Path;
     }
 
+    // The archive file picker for the 30-Second Full Migrator, owned by the settings window.
+    private async Task<string?> PickMigrationFile()
+    {
+        if (_settings is null)
+        {
+            return null;
+        }
+        try
+        {
+            var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(_settings.AppWindow.Id);
+            picker.FileTypeFilter.Add(".json");
+            picker.FileTypeFilter.Add(".zip");
+            picker.FileTypeFilter.Add(".gz");
+            picker.FileTypeFilter.Add(".csv");
+            picker.FileTypeFilter.Add(".flashbackup");
+            picker.FileTypeFilter.Add(".config");
+            picker.FileTypeFilter.Add(".alfredsnippets");
+            picker.FileTypeFilter.Add("*");
+            var result = await picker.PickSingleFileAsync();
+            return result?.Path;
+        }
+        catch
+        {
+            // Picker cancelled or unavailable; never log file paths.
+            return null;
+        }
+    }
+
     // The home folder the core resolves "~" to: USERPROFILE first, as the core reads it.
     private static string? FilesHome() =>
         EffectiveRoots.Home(Environment.GetEnvironmentVariable, () => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
@@ -349,7 +377,8 @@ public partial class App : IAnnouncerHost, IRowActionHost
                 AppName,
                 PickFolder,
                 u => _ = ShellOpen(u.AbsoluteUri),
-                t => ((IActionPerformers)this).CopyText(t, _ => { }));
+                t => ((IActionPerformers)this).CopyText(t, _ => { }),
+                PickMigrationFile);
             ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
             var model = new SettingsModel(registry, client, _uiState!);
             _settings = new SettingsWindow(model, _sheets, _core is null, SettingsPages.SymbolOf, this);

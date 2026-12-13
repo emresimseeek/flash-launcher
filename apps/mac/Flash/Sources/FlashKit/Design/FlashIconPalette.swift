@@ -213,6 +213,7 @@ public enum FlashIconTone: CaseIterable, Hashable, Sendable {
         if key.hasPrefix("ai.") { return .magenta }
         if key.hasPrefix("mcp.") { return .teal }
         if key.hasPrefix("studio.") { return .violet }
+        if key.hasPrefix("migrator.") { return .emerald }
         if key.hasPrefix("text.") { return .teal }
         if key.hasPrefix("tool.") { return .teal }
         return nil

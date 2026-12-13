@@ -1,0 +1,61 @@
+{
+  "id": "flash/jira",
+  "name": "Jira Cloud",
+  "version": "1.0.0",
+  "description": "Search, inspect, and create Jira Cloud issues via the Atlassian REST gateway. Not affiliated with Atlassian.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "jira",
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "issues",
+      "title": "Jira Issues",
+      "subtitle": "Search and browse Jira Cloud issues with JQL filtering",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "create",
+      "title": "Create Jira Issue",
+      "subtitle": "Create a new Jira Cloud issue using a native form",
+      "keyword": "jiranew",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.atlassian.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "apiToken",
+      "type": "secret",
+      "title": "Atlassian API Token",
+      "required": false,
+      "description": "Create an API token at id.atlassian.com/manage-profile/security/api-tokens.",
+      "placeholder": "Paste Atlassian API token"
+    },
+    {
+      "key": "cloudId",
+      "type": "text",
+      "title": "Jira Cloud ID",
+      "required": false,
+      "description": "Your site UUID from https://<your-site>.atlassian.net/_edge/tenant_info.",
+      "placeholder": "e.g. 12345678-abcd-ef01-2345-6789abcdef01"
+    },
+    {
+      "key": "email",
+      "type": "text",
+      "title": "Atlassian Account Email",
+      "required": false,
+      "description": "Account email paired with your Atlassian API token for Basic authentication.",
+      "placeholder": "you@company.com"
+    }
+  ]
+}

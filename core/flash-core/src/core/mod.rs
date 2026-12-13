@@ -20,6 +20,7 @@ pub(crate) mod mcp_local;
 mod mcp_ops;
 #[cfg(test)]
 mod mcp_tests;
+mod migrator;
 mod monitor;
 mod pack16_a;
 mod pack16_b;

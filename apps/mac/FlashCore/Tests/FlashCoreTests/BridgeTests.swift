@@ -15,7 +15,7 @@ private func tempDirectory(_ name: String) -> URL {
     @Test func versionsAreTheAbiAndTheBuild() throws {
         #expect(try Flash.abiVersion() == 1)
         #expect(try Flash.abiVersion() == UInt32(FLASH_ABI_VERSION))
-        #expect(try Flash.buildVersion() == "0.2.0")
+        #expect(try Flash.buildVersion() == "0.3.0")
     }
 
     // The new numbers and the event payload size, as the header has them.
@@ -62,7 +62,19 @@ private func tempDirectory(_ name: String) -> URL {
         let error = #expect(throws: FlashError.self) { try Flash.testForcePanic() }
         #expect(error?.kind == .internal)
         #expect(error?.details.contains("forced panic") == true)
-        #expect(try Flash.buildVersion() == "0.2.0")
+        #expect(try Flash.buildVersion() == "0.3.0")
+    }
+
+    @Test func migratorCommandJSONFormatsAndPreviewRoundTrip() throws {
+        let core = try Core(dataDirectory: tempDirectory("migrator")) { _ in }
+        let formatsJSON = try core.migratorCommandJSON(#"{"op":"formats"}"#)
+        #expect(formatsJSON.contains("\"launcher_archive\""))
+        #expect(formatsJSON.contains("\"window_layouts\""))
+        let previewJSON = try core.migratorCommandJSON(
+            #"{"op":"preview","content":"{\"snippets\":[{\"name\":\"Sig\",\"keyword\":\";sig\",\"text\":\"Hi\"}]}"}"#
+        )
+        #expect(previewJSON.contains("\"detected_format\":\"launcher_archive\""))
+        #expect(previewJSON.contains("\"snippets\":1"))
     }
 
     @Test func dummyBlockReadsInPlace() throws {

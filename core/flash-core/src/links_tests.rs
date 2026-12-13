@@ -406,6 +406,7 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "studio.backup_now",
     "studio.byo_sync_now",
     "studio.e2ee_settings",
+    "migrator.open",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

@@ -320,6 +320,10 @@ pub(super) fn null_outs_text_tools(
                 "flash_studio_command_json.out_json",
                 flash_ffi::flash_studio_command_json(core, fs(b"{}"), ptr::null_mut(), e),
             ),
+            (
+                "flash_migrator_command_json.out_json",
+                flash_ffi::flash_migrator_command_json(core, fs(b"{}"), ptr::null_mut(), e),
+            ),
         ]);
     }
 }

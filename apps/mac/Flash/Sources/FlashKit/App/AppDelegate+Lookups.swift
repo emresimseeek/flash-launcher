@@ -191,6 +191,8 @@ extension AppDelegate {
         case "studio_themes", "studio_widgets", "studio_backup_now", "studio_byo_sync_now",
             "studio_e2ee_settings":
             runStudioCommand(name)
+        case "migrator_open":
+            openSettings(.importExport)
         default:
             services.log.write(.info, "an unknown Flash command was asked for")
         }

@@ -1,0 +1,53 @@
+{
+  "id": "flash/linear",
+  "name": "Linear",
+  "version": "1.0.0",
+  "description": "Search, inspect, and create Linear issues with native forms. Not affiliated with Linear Orbit, Inc.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "lin",
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "issues",
+      "title": "Linear Issues",
+      "subtitle": "Search and browse Linear issues across your workspace",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "create",
+      "title": "Create Linear Issue",
+      "subtitle": "Create a new Linear issue using a native form",
+      "keyword": "linnew",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.linear.app"
+    ]
+  },
+  "settings": [
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "title": "Personal API Key",
+      "required": false,
+      "description": "Create a Personal API Key in Linear Settings → Security & access.",
+      "placeholder": "lin_api_..."
+    },
+    {
+      "key": "teamKey",
+      "type": "text",
+      "title": "Default Team Key",
+      "required": false,
+      "description": "Optional Linear team key (e.g. ENG) to scope searches and prefill new issues.",
+      "placeholder": "e.g. ENG"
+    }
+  ]
+}

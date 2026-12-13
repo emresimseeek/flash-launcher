@@ -1,0 +1,61 @@
+{
+  "id": "flash/github",
+  "name": "GitHub",
+  "version": "1.0.0",
+  "description": "Search GitHub repositories, pull requests, and issues with rich details. Not affiliated with GitHub, Inc.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "gh",
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "repos",
+      "title": "GitHub Repositories",
+      "subtitle": "Search and browse your GitHub repositories",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "prs",
+      "title": "GitHub Pull Requests",
+      "subtitle": "Search and inspect open, merged, or closed pull requests",
+      "keyword": "ghpr",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "issues",
+      "title": "GitHub Issues",
+      "subtitle": "Search and inspect GitHub issues",
+      "keyword": "ghis",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.github.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "token",
+      "type": "secret",
+      "title": "Personal Access Token",
+      "required": false,
+      "description": "GitHub fine-grained or classic token (repo, read:org) stored in your OS keychain.",
+      "placeholder": "ghp_... or github_pat_..."
+    },
+    {
+      "key": "defaultOrg",
+      "type": "text",
+      "title": "Default Organization or User",
+      "required": false,
+      "description": "Optional owner or organization name to scope repository, pull request, and issue searches.",
+      "placeholder": "e.g. octocat or my-org"
+    }
+  ]
+}

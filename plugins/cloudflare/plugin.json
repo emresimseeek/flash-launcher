@@ -1,0 +1,60 @@
+{
+  "id": "flash/cloudflare",
+  "name": "Cloudflare",
+  "version": "1.0.0",
+  "description": "Inspect Cloudflare Workers, DNS zones and records, and Pages deployments. Not affiliated with Cloudflare, Inc.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "cf",
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "workers",
+      "title": "Cloudflare Workers",
+      "subtitle": "Browse and inspect deployed Cloudflare Workers scripts",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "dns",
+      "title": "Cloudflare DNS",
+      "subtitle": "Browse Cloudflare zones and inspect DNS records",
+      "keyword": "cfdns",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "pages",
+      "title": "Cloudflare Pages",
+      "subtitle": "Browse Cloudflare Pages projects and latest deployments",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.cloudflare.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "apiToken",
+      "type": "secret",
+      "title": "API Token",
+      "required": false,
+      "description": "Cloudflare API token with Workers Scripts Read, Zone/DNS Read, and Pages Read.",
+      "placeholder": "Paste Cloudflare API token"
+    },
+    {
+      "key": "accountId",
+      "type": "text",
+      "title": "Account ID",
+      "required": false,
+      "description": "Optional Cloudflare account ID for Workers and Pages. Auto-detected if omitted.",
+      "placeholder": "32-character hex account ID"
+    }
+  ]
+}

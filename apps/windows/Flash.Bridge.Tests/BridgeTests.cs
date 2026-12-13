@@ -24,7 +24,7 @@ public sealed class BridgeTests
     {
         Assert.Equal(1u, FlashCore.AbiVersion());
         Assert.Equal(NativeMethods.FLASH_ABI_VERSION, FlashCore.AbiVersion());
-        Assert.Equal("0.2.0", FlashCore.BuildVersion());
+        Assert.Equal("0.3.0", FlashCore.BuildVersion());
     }
 
     // The new numbers and the event payload size, as the header has them.
@@ -71,7 +71,7 @@ public sealed class BridgeTests
         var error = Assert.Throws<FlashException>(TestHooks.ForcePanic);
         Assert.Equal(FlashErrorKind.Internal, error.Kind);
         Assert.Contains("forced panic", error.Details, StringComparison.Ordinal);
-        Assert.Equal("0.2.0", FlashCore.BuildVersion());
+        Assert.Equal("0.3.0", FlashCore.BuildVersion());
     }
 
     [Fact]
@@ -243,7 +243,21 @@ public sealed class BridgeTests
         DisposeBlocks(core);
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        Assert.Equal("0.2.0", FlashCore.BuildVersion());
+        Assert.Equal("0.3.0", FlashCore.BuildVersion());
+    }
+
+    [Fact]
+    public void MigratorCommandJsonRoundTripsFormatsAndPreview()
+    {
+        using var core = new Core.Core(new Core.CoreConfig { DataDir = TempDir("migrator"), OnEvent = _ => { } });
+        var formatsJson = core.MigratorCommandJson("{\"op\":\"formats\"}");
+        Assert.Contains("\"launcher_archive\"", formatsJson, StringComparison.Ordinal);
+        Assert.Contains("\"window_layouts\"", formatsJson, StringComparison.Ordinal);
+        var previewJson = core.MigratorCommandJson(
+            "{\"op\":\"preview\",\"content\":\"{\\\"snippets\\\":[{\\\"name\\\":\\\"Sig\\\",\\\"keyword\\\":\\\";sig\\\",\\\"text\\\":\\\"Hi\\\"}]}\"}"
+        );
+        Assert.Contains("\"detected_format\":\"launcher_archive\"", previewJson, StringComparison.Ordinal);
+        Assert.Contains("\"snippets\":1", previewJson, StringComparison.Ordinal);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

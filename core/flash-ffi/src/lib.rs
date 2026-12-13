@@ -34,6 +34,7 @@ pub mod lists;
 pub mod log;
 pub mod lookups;
 pub mod mcp;
+pub mod migrator;
 pub mod monitor;
 pub mod navigation;
 pub mod notes;
@@ -123,6 +124,7 @@ pub use crate::lists::flash_list_free;
 pub use crate::log::{flash_log, flash_log_init, flash_log_shutdown};
 pub use crate::lookups::{flash_lookup_answer, flash_lookup_clear};
 pub use crate::mcp::{flash_mcp_command_json, flash_mcp_state_json};
+pub use crate::migrator::flash_migrator_command_json;
 pub use crate::monitor::{
     flash_bluetooth_devices_set, flash_ip_addresses_set, flash_monitor_clear,
     flash_monitor_sample_set, flash_wifi_networks_set,

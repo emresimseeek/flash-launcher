@@ -411,6 +411,7 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("studio.backup_now", "Run Command"),
     ("studio.byo_sync_now", "Run Command"),
     ("studio.e2ee_settings", "Open Encryption Settings"),
+    ("migrator.open", "Open Migrator"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
