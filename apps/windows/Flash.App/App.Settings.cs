@@ -222,6 +222,8 @@ public partial class App : IAnnouncerHost, IRowActionHost
         PasteText = text => ((IActionPerformers)this).PasteText(text, line => ((IActionHost)this).SetActionStatus(line)),
         Mcp = _mcp,
         OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
+        BrowserExtension = _browser,
+        ResolveCliHelper = () => Flash.Kit.App.CoreStart.ResolveCliHelper(AppContext.BaseDirectory),
     };
 
     // The folder picker of the Files page, owned by the settings window.

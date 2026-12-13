@@ -191,6 +191,13 @@ final class FakeCore: CoreClient {
         var mcpState: String?
         var mcpReplies: [String: String] = [:]
         var mcpFailures: [String: FlashError] = [:]
+        /// Every Flash Browser Extension command JSON, in order; replies are scripted per `op`.
+        var browserCommands: [String] = []
+        var browserState: String?
+        var browserReplies: [String: String] = [:]
+        var browserFailures: [String: FlashError] = [:]
+        /// Scripted `renderQuicklink` results keyed by quicklink id.
+        var renderedQuicklinks: [Int64: RenderedQuicklink] = [:]
     }
 
     let state = Mutex(State())
@@ -403,6 +410,36 @@ final class FakeCore: CoreClient {
                 state.quicklinkList[index] = Quicklink(id: id, name: name, urlTemplate: urlTemplate)
             }
         }
+    }
+
+    func putQuicklink(_ input: QuicklinkInput) throws(FlashError) -> Int64 {
+        if input.id == 0 {
+            var id: Int64 = 0
+            try write("addQuicklink") { state in
+                id = Int64(state.quicklinkList.count + 1)
+                state.quicklinkList.append(
+                    Quicklink(
+                        id: id, name: input.name, urlTemplate: input.link, openWith: input.openWith,
+                        tags: input.tags, opensInFlash: input.opensInFlash,
+                        preferExistingTab: input.preferExistingTab))
+            }
+            return id
+        }
+        try write("updateQuicklink") { state in
+            if let index = state.quicklinkList.firstIndex(where: { $0.id == input.id }) {
+                state.quicklinkList[index] = Quicklink(
+                    id: input.id, name: input.name, urlTemplate: input.link, openWith: input.openWith,
+                    tags: input.tags, opensInFlash: input.opensInFlash,
+                    preferExistingTab: input.preferExistingTab)
+            }
+        }
+        return input.id
+    }
+
+    func renderQuicklink(id: Int64, request: SnippetRenderRequest) throws(FlashError) -> RenderedQuicklink {
+        let scripted = state.withLock { $0.renderedQuicklinks[id] }
+        if let scripted { return scripted }
+        throw FlashError(kind: .notFound, message: "quicklink render unavailable")
     }
 
     func removeQuicklink(id: Int64) throws(FlashError) {
@@ -1126,5 +1163,26 @@ extension FakeCore {
     /// The MCP Hub commands sent with `op`, in order.
     func mcpCommands(op: String) -> [String] {
         state.withLock { $0.mcpCommands.filter { Self.op(of: $0) == op } }
+    }
+
+    func browserStateJSON() throws(FlashError) -> String {
+        let scripted = state.withLock { $0.browserState }
+        guard let scripted else { throw FlashError(kind: .notFound, message: "no browser state scripted") }
+        return scripted
+    }
+
+    func browserCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        let op = Self.op(of: commandJSON)
+        let answer: Result<String, FlashError> = state.withLock {
+            $0.browserCommands.append(commandJSON)
+            if let failure = $0.browserFailures[op] { return .failure(failure) }
+            return .success($0.browserReplies[op] ?? "{}")
+        }
+        return try answer.get()
+    }
+
+    /// The Browser Extension commands sent with `op`, in order.
+    func browserCommands(op: String) -> [String] {
+        state.withLock { $0.browserCommands.filter { Self.op(of: $0) == op } }
     }
 }

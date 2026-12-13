@@ -37,7 +37,13 @@ extension AppDelegate {
                         origin: origin)
                 } else {
                     if origin == .panel { controller?.hide(.action) }
-                    executor.perform(.openURL(rendered.link), row: nil, origin: origin)
+                    if rendered.preferExistingTab,
+                        BrowserExtensionBridge.focusOrOpenTab(core: core, url: rendered.link)
+                    {
+                        executor.onStatus?(nil, .link, origin)
+                    } else {
+                        executor.perform(.openURL(rendered.link), row: nil, origin: origin)
+                    }
                 }
             } catch {
                 self.services.log.write(.info, "quicklink render failed: \(error.kind)")

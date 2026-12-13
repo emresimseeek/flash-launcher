@@ -118,6 +118,8 @@ pub enum Event {
     AiChanged,
     /// Flash MCP Hub gateway, servers, clients, ACL, or live watch changed; open MCP views refresh.
     McpChanged,
+    /// Flash Browser Extension bridge state, connected browsers, or Focus rules changed.
+    BrowserBridgeChanged,
 }
 
 /// What one typed key means for the app: almost always nothing.

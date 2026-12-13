@@ -317,6 +317,7 @@ pub struct Core {
     pub(super) dictation: Arc<crate::dictation::DictationService>,
     pub(super) ai: Arc<crate::ai::AiService>,
     pub(super) mcp: Arc<crate::core::mcp::McpService>,
+    pub(super) browser_bridge: Arc<crate::browser_bridge::BrowserBridgeService>,
     pub(super) image_text: Arc<ImageTextLane>,
     pub(super) shown_scope: AtomicU32,
     pub(super) passwords: Option<Arc<Passwords>>,
@@ -711,7 +712,7 @@ impl Core {
             || raw.contains("\"chat_send\"")
             || raw.contains("\"resolve_context\"");
         let ctx = if needs_context {
-            self.gather_ai_context()
+            self.gather_ai_context(raw.to_ascii_lowercase().contains("@browser"))
         } else {
             crate::ai::context::AiContextInputs::default()
         };
@@ -731,7 +732,7 @@ impl Core {
         self.mcp.handle_command_json(raw)
     }
 
-    fn gather_ai_context(&self) -> crate::ai::context::AiContextInputs {
+    fn gather_ai_context(&self, wants_browser: bool) -> crate::ai::context::AiContextInputs {
         let clipboard = self
             .clipboard
             .as_ref()
@@ -776,6 +777,18 @@ impl Core {
                 .map(|info| info.path)
                 .collect()
         });
+        let browser_tab = if wants_browser {
+            self.browser_bridge
+                .active_tab(true)
+                .map(|tab| crate::ai::context::BrowserTabContext {
+                    browser: tab.browser,
+                    url: tab.url,
+                    title: tab.title,
+                    markdown: tab.markdown,
+                })
+        } else {
+            None
+        };
         crate::ai::context::AiContextInputs {
             clipboard,
             selection,
@@ -784,6 +797,7 @@ impl Core {
             calendar_events,
             files,
             has_screen_image: false,
+            browser_tab,
         }
     }
 }

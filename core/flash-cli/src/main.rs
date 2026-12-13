@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod audit_cmd;
+mod browser_host_cmd;
 mod build_cmd;
 mod bundle_cmd;
 mod check_cmd;
@@ -40,6 +41,7 @@ flash logs [plugin-id|folder] [--data-dir <dir>] [-n <n>] [-f]          show or 
 flash doctor [--data-dir <dir>] [folder]                                verify Node, TypeScript, jco, flash-box, PATH, and developer mode
 flash sdk [folder]                                                      write this Flash's SDK copy into <folder>/flash/
 flash install-cli [--dir <dir>] [--force]                               link `flash` onto PATH
+flash browser-host [--data-dir <dir>]                                   run the browser Native Messaging host bridge
 flash harness [--box] [--token <t>] [--token-on-refresh <t>] [--net-fixture <f>] [--os <os>] <d> run the test harness for #flash/testing
 flash --version                                                         print version and harness protocol number";
 
@@ -77,6 +79,10 @@ fn run(args: &[String]) -> i32 {
         "logs" => logs_cmd::run_logs_args(&args[1..]),
         "doctor" => doctor_cmd::run_doctor_args(&args[1..]),
         "install-cli" => link_cmd::run_install_cli_args(&args[1..]),
+        "browser-host" => browser_host_cmd::run_browser_host_args(&args[1..]),
+        arg if browser_host_cmd::is_direct_browser_host_arg(arg) => {
+            browser_host_cmd::run_browser_host_args(args)
+        }
         "sdk" => {
             if args.len() > 2 {
                 eprintln!("usage: flash sdk [folder]");

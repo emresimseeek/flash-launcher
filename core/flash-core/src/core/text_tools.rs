@@ -134,12 +134,15 @@ impl Core {
             .ok_or(Error::InvalidArgument { what: "random_key" })?;
         let read_clip = |offset: usize| clipboard.text_at_offset(offset);
         let lookup_snippet = |name: &str| snippets.snippet_text_by_name(name);
+        let read_browser_tab =
+            |field: template::BrowserTabField| Ok(self.read_browser_tab_field(field));
         let deps = template::RenderDeps {
             now_ms: self.clock.now_ms(),
             paste_threshold: snippets.paste_threshold(),
             random,
             read_clip: &read_clip,
             lookup_snippet: &lookup_snippet,
+            read_browser_tab: &read_browser_tab,
         };
         quicklinks.render(id, request, &deps)
     }

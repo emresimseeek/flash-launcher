@@ -86,6 +86,7 @@ impl Fixture {
                     open_with,
                     tags: "",
                     opens_in: QUICKLINK_OPENS_IN_DEFAULT,
+                    prefer_existing_tab: false,
                 },
                 std::iter::empty(),
                 |_ops| Ok(()),

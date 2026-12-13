@@ -259,6 +259,7 @@ fn quicklinks_and_fallbacks_open_in_flash_and_round_trip() {
             open_with: "",
             tags: "",
             opens_in: QUICKLINK_OPENS_IN_FLASH,
+            prefer_existing_tab: false,
         })
         .unwrap();
     let list = core.quicklinks().unwrap();
@@ -274,6 +275,7 @@ fn quicklinks_and_fallbacks_open_in_flash_and_round_trip() {
             open_with: "",
             tags: "",
             opens_in: QUICKLINK_OPENS_IN_FLASH,
+            prefer_existing_tab: false,
         }),
         Err(Error::InvalidArgument { what: "opens_in" })
     ));
@@ -285,6 +287,7 @@ fn quicklinks_and_fallbacks_open_in_flash_and_round_trip() {
             open_with: "com.apple.Safari",
             tags: "",
             opens_in: QUICKLINK_OPENS_IN_FLASH,
+            prefer_existing_tab: false,
         }),
         Err(Error::InvalidArgument { what: "opens_in" })
     ));
@@ -349,6 +352,7 @@ fn without_web_panel_flag_quicklinks_and_plugins_stay_in_browser() {
         open_with: "",
         tags: "",
         opens_in: QUICKLINK_OPENS_IN_DEFAULT,
+        prefer_existing_tab: false,
     })
     .unwrap();
     let q = core.search(&req_root("docs hi")).unwrap();
@@ -504,6 +508,7 @@ fn is_panel_template_and_quicklink_update_validate_opens_in() {
             open_with: "",
             tags: "",
             opens_in: QUICKLINK_OPENS_IN_FLASH,
+            prefer_existing_tab: false,
         })
         .unwrap();
 
@@ -549,6 +554,7 @@ fn extended_quicklink_render_alt_pick_and_backup_preserve_opens_in() {
             open_with: "",
             tags: "",
             opens_in: QUICKLINK_OPENS_IN_FLASH,
+            prefer_existing_tab: false,
         })
         .unwrap();
 

@@ -644,6 +644,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             aiCoreChanged()
         case .mcpChanged:
             mcpCoreChanged()
+        case .browserBridgeChanged:
+            browserBridgeCoreChanged()
         case .pluginHostCall(let req):
             pluginHostCallCoordinator?.handle(req)
         case .pluginToast(let toast):

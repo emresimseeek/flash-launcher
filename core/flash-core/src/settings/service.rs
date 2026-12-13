@@ -11,6 +11,7 @@ use super::edit::{Written, put_keeping_decor, section_table};
 use super::late::{LATE_SECTIONS, late_section_entry};
 use super::m4_schema::AI_SCHEMA;
 use super::m5_schema::MCP_SCHEMA;
+use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::parse::{
     SettingsSnapshot, Warning, default_file, not_utf8, parse, read, syntax_error, validate,
 };
@@ -50,6 +51,8 @@ pub(crate) type TextInImagesHook = Arc<dyn Fn(bool) + Send + Sync>;
 pub(crate) type AiSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 /// Callback invoked when `[mcp]` settings change.
 pub(crate) type McpSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
+/// Callback invoked when `[browser]` settings change.
+pub(crate) type BrowserSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 
 /// Typed `[sync]` switches read from a [`SettingsSnapshot`].
 #[expect(
@@ -167,6 +170,8 @@ pub(crate) struct SettingsService {
     ai_hook: Mutex<Option<AiSettingsHook>>,
     // Notified when `[mcp]` changes.
     mcp_hook: Mutex<Option<McpSettingsHook>>,
+    // Notified when `[browser]` changes.
+    browser_hook: Mutex<Option<BrowserSettingsHook>>,
     core_id: u64,
 }
 
@@ -257,6 +262,7 @@ impl SettingsService {
             text_in_images_hook: Mutex::new(None),
             ai_hook: Mutex::new(None),
             mcp_hook: Mutex::new(None),
+            browser_hook: Mutex::new(None),
             core_id,
         };
         service.load_initial();
@@ -279,6 +285,11 @@ impl SettingsService {
     /// Registers a callback invoked when `[mcp]` settings change.
     pub(crate) fn set_mcp_hook(&self, hook: McpSettingsHook) {
         *crate::sync::lock(&self.mcp_hook) = Some(hook);
+    }
+
+    /// Registers a callback invoked when `[browser]` settings change.
+    pub(crate) fn set_browser_hook(&self, hook: BrowserSettingsHook) {
+        *crate::sync::lock(&self.browser_hook) = Some(hook);
     }
 
     /// Returns whether `[text_in_images] enabled` is currently true.
@@ -723,6 +734,13 @@ impl SettingsService {
             .iter()
             .any(|&i| self.schemas[i].section == MCP_SCHEMA.section)
             && let Some(hook) = crate::sync::lock(&self.mcp_hook).clone()
+        {
+            hook(&current);
+        }
+        if changed
+            .iter()
+            .any(|&i| self.schemas[i].section == BROWSER_EXTENSION_SCHEMA.section)
+            && let Some(hook) = crate::sync::lock(&self.browser_hook).clone()
         {
             hook(&current);
         }

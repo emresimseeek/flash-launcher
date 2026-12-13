@@ -137,6 +137,7 @@ fn snippet_and_quicklink_tags_empty_keyword_and_scopes() {
             open_with: "com.microsoft.VSCode",
             tags: "Dev",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
     let qlist = core.quicklinks().unwrap();
@@ -217,6 +218,7 @@ fn delimiter_expansion_within_words_and_arguments() {
             open_with: "com.apple.Safari",
             tags: "",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
     let rq = core
@@ -437,6 +439,7 @@ fn fallback_quicklink_handles_extended_placeholders_and_open_with() {
             open_with: "",
             tags: "",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
     let id_app = core
@@ -447,6 +450,7 @@ fn fallback_quicklink_handles_extended_placeholders_and_open_with() {
             open_with: "com.apple.Safari",
             tags: "",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
 
@@ -500,6 +504,7 @@ fn backup_restore_keeps_id_counters_monotonic() {
             open_with: "",
             tags: "",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
     let early_backup = core.export(ExportKind::Backup).unwrap();
@@ -531,6 +536,7 @@ fn backup_restore_keeps_id_counters_monotonic() {
             open_with: "",
             tags: "",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
     assert!(s3 > s2 && s2 > s1 && q2 > q1);
@@ -553,6 +559,7 @@ fn backup_restore_keeps_id_counters_monotonic() {
             open_with: "",
             tags: "",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
     assert!(
@@ -645,6 +652,7 @@ fn backup_restore_rollback_preserves_sync_ids() {
             open_with: "",
             tags: "work",
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .unwrap();
 

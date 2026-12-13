@@ -138,6 +138,7 @@ fn validate_backup_quicklinks(
             tags,
             sync_id: None,
             opens_in: q.opens_in,
+            prefer_existing_tab: q.prefer_existing_tab,
         });
     }
     Ok(quicklinks)

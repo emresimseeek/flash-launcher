@@ -405,7 +405,12 @@ internal sealed partial class AiChatWindow : Window
         {
             row.Children.Add(NotesLook.Line("Screen attached", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush"));
         }
-        _chips.Content = row;
+        _chips.Content = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = row,
+        };
     }
 
     private void OnChip(string tag, bool on)
@@ -440,7 +445,7 @@ internal sealed partial class AiChatWindow : Window
         var live = stream.Mode == "chat" && stream.ChatId.Length > 0 && stream.ChatId == _chatId && !stream.IsFinished;
         if (messages.Count == 0 && !live)
         {
-            _messages.Children.Add(AiLook.Wrapped("Start a conversation. Type @ to add your clipboard, selection, notes, calendar, files, screen or mcp.",
+            _messages.Children.Add(AiLook.Wrapped("Start a conversation. Type @ to add your clipboard, selection, notes, calendar, files, screen, mcp or browser.",
                 "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextTertiaryBrush"));
         }
         for (var i = 0; i < messages.Count; i++)

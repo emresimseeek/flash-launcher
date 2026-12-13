@@ -7,7 +7,9 @@
 //! UTF-8 text area. Text refs are `(u32 offset, u32 len)` relative to `text_offset`; readers stride
 //! by `record_size`, so fields can be appended. `total_len` sits at byte 20 as in the result header.
 
-use crate::abi::{QUICKLINK_FLAG_OPENS_IN_FLASH, QUICKLINK_OPENS_IN_FLASH};
+use crate::abi::{
+    QUICKLINK_FLAG_OPENS_IN_FLASH, QUICKLINK_FLAG_PREFER_EXISTING_TAB, QUICKLINK_OPENS_IN_FLASH,
+};
 use crate::cloud::AccountSnapshot;
 use crate::error::Error;
 use crate::export::ExportedFile;
@@ -271,6 +273,9 @@ pub fn quicklinks_block(links: &[Quicklink]) -> Result<AlignedBytes, Error> {
         };
         if link.opens_in == crate::abi::QUICKLINK_OPENS_IN_FLASH {
             flags |= crate::abi::QUICKLINK_FLAG_OPENS_IN_FLASH;
+        }
+        if link.prefer_existing_tab {
+            flags |= QUICKLINK_FLAG_PREFER_EXISTING_TAB;
         }
         b.records.extend_from_slice(&flags.to_le_bytes());
         b.records.extend_from_slice(&0_u32.to_le_bytes());
@@ -756,11 +761,14 @@ pub fn quicklink_render_block(rendered: &RenderedQuicklink) -> Result<AlignedByt
     b.text(&rendered.launch)?;
     b.records.extend_from_slice(&rendered.kind.to_le_bytes());
     b.records.extend_from_slice(&0_u32.to_le_bytes());
-    let flags = if rendered.opens_in == QUICKLINK_OPENS_IN_FLASH {
+    let mut flags = if rendered.opens_in == QUICKLINK_OPENS_IN_FLASH {
         QUICKLINK_FLAG_OPENS_IN_FLASH
     } else {
         0
     };
+    if rendered.prefer_existing_tab {
+        flags |= QUICKLINK_FLAG_PREFER_EXISTING_TAB;
+    }
     b.records.extend_from_slice(&flags.to_le_bytes());
     b.records.extend_from_slice(&0_u32.to_le_bytes());
     b.end_record()?;

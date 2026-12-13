@@ -276,6 +276,8 @@ fn quicklink_opens_in_flash_flag() {
         },
         opens_in: FLASH_QUICKLINK_OPENS_IN_FLASH,
         reserved2: 0,
+        flags: 0,
+        reserved3: 0,
     };
     let mut qid: i64 = 0;
     // SAFETY: valid core and `FlashQuicklinkInput`.

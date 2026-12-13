@@ -99,6 +99,13 @@ pub struct BackupQuicklink {
     /// Where a web quicklink opens (`0` = default browser, `1` = Flash web panel).
     #[serde(rename = "opensIn", default, skip_serializing_if = "is_zero_u32")]
     pub opens_in: u32,
+    /// Prefer focusing an existing matching browser tab before opening a new tab.
+    #[serde(
+        rename = "preferExistingTab",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub prefer_existing_tab: bool,
 }
 
 #[expect(
@@ -213,6 +220,7 @@ pub fn export_backup(
                 open_with: q.open_with.clone(),
                 tags: split_tags(&q.tags),
                 opens_in: q.opens_in,
+                prefer_existing_tab: q.prefer_existing_tab,
             })
             .collect(),
         quicklink_seeds,

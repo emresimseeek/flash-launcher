@@ -113,6 +113,7 @@ fn late_sections_keep_their_merge_order() {
             "dictation",
             "ai",
             "mcp",
+            "browser",
         ]
     );
     let after_home: Vec<&str> = sections

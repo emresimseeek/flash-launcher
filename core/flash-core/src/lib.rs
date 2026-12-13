@@ -27,6 +27,7 @@ pub mod abi_web;
 mod action;
 pub mod ai;
 pub mod backup;
+pub mod browser_bridge;
 pub mod calendar;
 #[cfg(test)]
 mod catalog_tests;

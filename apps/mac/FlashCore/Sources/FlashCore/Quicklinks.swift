@@ -14,10 +14,12 @@ public struct Quicklink: Sendable, Equatable, Identifiable {
     public let isAppMissing: Bool
     /// True when this web quicklink opens in Flash's web panel by default.
     public let opensInFlash: Bool
+    /// True when opening this URL quicklink prefers focusing an existing matching browser tab.
+    public let preferExistingTab: Bool
 
     public init(
         id: Int64, name: String, urlTemplate: String, openWith: String = "", tags: String = "",
-        isAppMissing: Bool = false, opensInFlash: Bool = false
+        isAppMissing: Bool = false, opensInFlash: Bool = false, preferExistingTab: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -26,6 +28,7 @@ public struct Quicklink: Sendable, Equatable, Identifiable {
         self.tags = tags
         self.isAppMissing = isAppMissing
         self.opensInFlash = opensInFlash
+        self.preferExistingTab = preferExistingTab
     }
 
     /// Individual tag labels split on LF.
@@ -42,10 +45,11 @@ public struct QuicklinkInput: Sendable, Equatable {
     public var openWith: String
     public var tags: String
     public var opensInFlash: Bool
+    public var preferExistingTab: Bool
 
     public init(
         id: Int64 = 0, name: String, link: String, openWith: String = "", tags: String = "",
-        opensInFlash: Bool = false
+        opensInFlash: Bool = false, preferExistingTab: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -53,6 +57,7 @@ public struct QuicklinkInput: Sendable, Equatable {
         self.openWith = openWith
         self.tags = tags
         self.opensInFlash = opensInFlash
+        self.preferExistingTab = preferExistingTab
     }
 }
 
@@ -79,12 +84,17 @@ public struct RenderedQuicklink: Sendable, Equatable {
     public let launch: String
     public let kind: QuicklinkLinkKind
     public let opensInFlash: Bool
+    public let preferExistingTab: Bool
 
-    public init(link: String, launch: String, kind: QuicklinkLinkKind, opensInFlash: Bool = false) {
+    public init(
+        link: String, launch: String, kind: QuicklinkLinkKind, opensInFlash: Bool = false,
+        preferExistingTab: Bool = false
+    ) {
         self.link = link
         self.launch = launch
         self.kind = kind
         self.opensInFlash = opensInFlash
+        self.preferExistingTab = preferExistingTab
     }
 }
 
@@ -127,7 +137,11 @@ extension Core {
                 opens_in: input.opensInFlash
                     ? UInt32(FLASH_QUICKLINK_OPENS_IN_FLASH)
                     : UInt32(FLASH_QUICKLINK_OPENS_IN_DEFAULT),
-                reserved2: 0
+                reserved2: 0,
+                flags: input.preferExistingTab
+                    ? UInt32(FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB)
+                    : 0,
+                reserved3: 0
             )
             try check { flash_quicklink_put(handle, &raw, &id, $0) }
         }
@@ -168,22 +182,27 @@ extension Core {
                 let tags: String
                 let isMissing: Bool
                 let opensInFlash: Bool
+                let preferExistingTab: Bool
                 if hasV2 {
                     let v2 = list.record(index, as: FlashQuicklinkRecordV2.self)
                     openWith = try list.text(v2.open_with)
                     tags = try list.text(v2.tags)
                     isMissing = v2.flags & UInt32(FLASH_QUICKLINK_FLAG_APP_MISSING) != 0
                     opensInFlash = v2.flags & UInt32(FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH) != 0
+                    preferExistingTab =
+                        v2.flags & UInt32(FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB) != 0
                 } else {
                     openWith = ""
                     tags = ""
                     isMissing = false
                     opensInFlash = false
+                    preferExistingTab = false
                 }
                 out.append(
                     Quicklink(
                         id: raw.id, name: try list.text(raw.name), urlTemplate: try list.text(raw.url_template),
-                        openWith: openWith, tags: tags, isAppMissing: isMissing, opensInFlash: opensInFlash))
+                        openWith: openWith, tags: tags, isAppMissing: isMissing, opensInFlash: opensInFlash,
+                        preferExistingTab: preferExistingTab))
             }
             return out
         }
@@ -226,13 +245,12 @@ extension Core {
             guard let kind = QuicklinkLinkKind(rawValue: raw.kind) else {
                 throw FlashError(kind: .internal, message: "unknown quicklink kind \(raw.kind)")
             }
-            let opensInFlash =
-                hasV2
-                && (list.record(0, as: FlashQuicklinkRenderRecordV2.self).flags
-                    & UInt32(FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH)) != 0
+            let v2Flags = hasV2 ? list.record(0, as: FlashQuicklinkRenderRecordV2.self).flags : 0
+            let opensInFlash = (v2Flags & UInt32(FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH)) != 0
+            let preferExistingTab = (v2Flags & UInt32(FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB)) != 0
             return RenderedQuicklink(
                 link: try list.text(raw.link), launch: try list.text(raw.launch), kind: kind,
-                opensInFlash: opensInFlash)
+                opensInFlash: opensInFlash, preferExistingTab: preferExistingTab)
         }
     }
 }

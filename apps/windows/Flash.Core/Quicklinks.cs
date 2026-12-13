@@ -12,6 +12,7 @@ namespace Flash.Core;
 /// <param name="Tags">LF-joined normalized tags; empty when none.</param>
 /// <param name="IsAppMissing">True when OpenWith names no currently installed app.</param>
 /// <param name="OpensInFlash">True when this web quicklink opens in Flash's web panel by default.</param>
+/// <param name="PreferExistingTab">True when opening this URL quicklink prefers focusing an existing matching browser tab.</param>
 public sealed record Quicklink(
     long Id,
     string Name,
@@ -19,7 +20,8 @@ public sealed record Quicklink(
     string OpenWith = "",
     string Tags = "",
     bool IsAppMissing = false,
-    bool OpensInFlash = false);
+    bool OpensInFlash = false,
+    bool PreferExistingTab = false);
 
 public sealed partial class Core
 {
@@ -99,6 +101,8 @@ public sealed partial class Core
                 record.Length >= sizeof(FlashQuicklinkRecordV2)
                     && (MemoryMarshal.Read<uint>(record[40..]) & NativeMethods.FLASH_QUICKLINK_FLAG_APP_MISSING) != 0,
                 record.Length >= sizeof(FlashQuicklinkRecordV2)
-                    && (MemoryMarshal.Read<uint>(record[40..]) & NativeMethods.FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH) != 0));
+                    && (MemoryMarshal.Read<uint>(record[40..]) & NativeMethods.FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH) != 0,
+                record.Length >= sizeof(FlashQuicklinkRecordV2)
+                    && (MemoryMarshal.Read<uint>(record[40..]) & NativeMethods.FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB) != 0));
     }
 }

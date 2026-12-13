@@ -134,6 +134,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartFocus();
         StartAi();
         StartMcp();
+        StartBrowserExtension();
         ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {
@@ -588,11 +589,17 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         {
             var request = selection is null ? LocalRenderRequest() : LocalRenderRequest() with { ArgumentValues = new[] { selection } };
             var rendered = _core.RenderQuicklink(qid, request);
-            return rendered.Kind == QuicklinkLinkKind.Path
-                ? ((IActionPerformers)this).OpenFile(rendered.Link)
-                : Uri.TryCreate(rendered.Link, UriKind.Absolute, out var url) && ((IActionPerformers)this).OpenUrl(url)
-                    ? null
-                    : "That link could not be opened";
+            if (rendered.Kind == QuicklinkLinkKind.Path)
+            {
+                return ((IActionPerformers)this).OpenFile(rendered.Link);
+            }
+            if (rendered.PreferExistingTab && TryFocusOrOpenQuicklinkTab(rendered))
+            {
+                return null;
+            }
+            return Uri.TryCreate(rendered.Link, UriKind.Absolute, out var url) && ((IActionPerformers)this).OpenUrl(url)
+                ? null
+                : "That link could not be opened";
         }
         catch (FlashException e) when (selection is not null)
         {

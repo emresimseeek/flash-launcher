@@ -11,6 +11,7 @@
 mod date;
 mod sync;
 pub mod template;
+mod template_parse;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]

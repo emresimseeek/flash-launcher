@@ -8,6 +8,11 @@ use super::status::{FlashBytes, FlashStr};
 pub const FLASH_QUICKLINK_FLAG_APP_MISSING: u32 = 1;
 /// `FlashQuicklinkRecordV2.flags` bit: the quicklink opens in Flash's web panel by default.
 pub const FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH: u32 = 2;
+/// `FlashQuicklinkRecordV2.flags` / `FlashQuicklinkRenderRecordV2.flags` bit: prefer focusing an
+/// existing matching browser tab before opening a new tab.
+pub const FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB: u32 = 4;
+/// `FlashQuicklinkInput.flags` bit: prefer focusing an existing matching browser tab.
+pub const FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB: u32 = 1;
 /// `FlashQuicklinkInput.opens_in`: open in the default browser (or `open_with`).
 pub const FLASH_QUICKLINK_OPENS_IN_DEFAULT: u32 = 0;
 /// `FlashQuicklinkInput.opens_in`: open inside Flash's web panel.
@@ -39,8 +44,9 @@ pub struct FlashSnippetInput {
     pub tags: FlashStr,
 }
 
-/// Input to `flash_quicklink_put` (88 bytes, align 8; callers passing the 80-byte V1 prefix
-/// default `opens_in` to `FLASH_QUICKLINK_OPENS_IN_DEFAULT`).
+/// Input to `flash_quicklink_put` (96 bytes, align 8; callers passing the 80-byte V1 prefix
+/// default `opens_in` to `FLASH_QUICKLINK_OPENS_IN_DEFAULT` and `flags` to `0`; 88-byte V2 callers
+/// default `flags` to `0`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct FlashQuicklinkInput {
@@ -62,6 +68,10 @@ pub struct FlashQuicklinkInput {
     pub opens_in: u32,
     /// Must be 0 when `struct_size >= 88`.
     pub reserved2: u32,
+    /// `FLASH_QUICKLINK_INPUT_FLAG_*` bits; read only when `struct_size >= 96`.
+    pub flags: u32,
+    /// Must be 0 when `struct_size >= 96`.
+    pub reserved3: u32,
 }
 
 /// A `FLASH_LIST_KIND_SNIPPETS` record with tags (48 bytes, align 8).
@@ -276,12 +286,17 @@ pub struct FlashExportRecord {
 
 const _: () = assert!(std::mem::size_of::<FlashSnippetInput>() == 80);
 const _: () = assert!(std::mem::align_of::<FlashSnippetInput>() == 8);
-const _: () = assert!(std::mem::size_of::<FlashQuicklinkInput>() == 88);
+const _: () = assert!(std::mem::size_of::<FlashQuicklinkInput>() == 96);
 const _: () = assert!(std::mem::align_of::<FlashQuicklinkInput>() == 8);
 const _: () = assert!(std::mem::offset_of!(FlashQuicklinkInput, opens_in) == 80);
 const _: () = assert!(std::mem::offset_of!(FlashQuicklinkInput, reserved2) == 84);
+const _: () = assert!(std::mem::offset_of!(FlashQuicklinkInput, flags) == 88);
+const _: () = assert!(std::mem::offset_of!(FlashQuicklinkInput, reserved3) == 92);
 const _: () =
     assert!(FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH == flash_core::abi::QUICKLINK_FLAG_OPENS_IN_FLASH);
+const _: () = assert!(
+    FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB == flash_core::abi::QUICKLINK_FLAG_PREFER_EXISTING_TAB
+);
 const _: () =
     assert!(FLASH_QUICKLINK_OPENS_IN_DEFAULT == flash_core::abi::QUICKLINK_OPENS_IN_DEFAULT);
 const _: () = assert!(FLASH_QUICKLINK_OPENS_IN_FLASH == flash_core::abi::QUICKLINK_OPENS_IN_FLASH);

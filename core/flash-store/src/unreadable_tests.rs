@@ -69,6 +69,7 @@ fn an_unreadable_quicklink_is_skipped_and_counted() {
             tags: String::new(),
             sync_id: None,
             opens_in: 0,
+            prefer_existing_tab: false,
         })
         .collect();
     w.apply(&ops).unwrap();

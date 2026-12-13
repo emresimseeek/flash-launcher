@@ -360,6 +360,10 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func mcpStateJSON() throws(FlashError) -> String
     /// One `{"op": ...}` Flash MCP Hub command; the reply shape depends on the op.
     func mcpCommandJSON(_ commandJSON: String) throws(FlashError) -> String
+    /// Flash Browser Extension bridge state snapshot (redacted; never carries tokens or tab URLs).
+    func browserStateJSON() throws(FlashError) -> String
+    /// One `{"op": ...}` Flash Browser Extension command; the reply shape depends on the op.
+    func browserCommandJSON(_ commandJSON: String) throws(FlashError) -> String
 }
 
 /// One clip as a paste or copy writes it back.

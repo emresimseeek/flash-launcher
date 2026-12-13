@@ -606,6 +606,7 @@ fn apply_remote_quicklink(
             open_with: local_open_with,
             tags: &tags_lf,
             opens_in: 0,
+            prefer_existing_tab: false,
         },
         named.iter().map(String::as_str),
         |ops| local.commit(ops),

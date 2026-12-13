@@ -51,7 +51,7 @@ struct QuickAiView: View {
                 .font(FlashTextStyle.heading)
                 .foregroundStyle(FlashStyle.accentText)
             TextField(
-                "Ask anything\u{2026} use @clipboard, @selection, @notes, @screen, @mcp", text: $model.prompt,
+                "Ask anything\u{2026} use @clipboard, @selection, @notes, @browser, @screen, @mcp", text: $model.prompt,
                 axis: .vertical
             )
             .lineLimit(AiMetrics.promptMinLines...AiMetrics.promptMaxLines)

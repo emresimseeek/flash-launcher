@@ -119,6 +119,8 @@ fn snippet_quicklink_arguments_and_link_target_round_trip() {
         tags: fs("Dev"),
         opens_in: 0,
         reserved2: 0,
+        flags: 0,
+        reserved3: 0,
     };
     let mut qid = -1_i64;
     // SAFETY: valid pointers.

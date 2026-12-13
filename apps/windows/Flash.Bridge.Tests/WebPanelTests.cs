@@ -12,7 +12,7 @@ public sealed class WebPanelTests
     {
         Assert.Equal(24, Marshal.SizeOf<FlashWebCheck>());
         Assert.Equal(40, Marshal.SizeOf<FlashWebVisit>());
-        Assert.Equal(88, Marshal.SizeOf<FlashQuicklinkInput>());
+        Assert.Equal(96, Marshal.SizeOf<FlashQuicklinkInput>());
         Assert.Equal((ulong)CoreFeatures.WebPanel, NativeMethods.FLASH_CONFIG_FLAG_WEB_PANEL);
         Assert.Equal(59u, (uint)Flash.Core.FlashActionKind.OpenWebPanel);
         Assert.Equal(37u, (uint)SearchScope.WebHistory);

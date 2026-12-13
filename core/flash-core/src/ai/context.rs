@@ -7,13 +7,28 @@
 //! - `@calendar` — upcoming Flash Calendar events
 //! - `@files` — matching indexed files
 //! - `@screen` — marks that a screenshot vision attachment is requested/attached
+//! - `@browser` — active browser tab URL, title, and bounded sanitized Markdown
 
 use serde::Serialize;
 
 const MAX_CONTEXT_SECTION_CHARS: usize = 4000;
+const MAX_BROWSER_MARKDOWN_CHARS: usize = 8000;
 const MAX_NOTE_ITEMS: usize = 5;
 const MAX_CALENDAR_ITEMS: usize = 8;
 const MAX_FILE_ITEMS: usize = 10;
+
+/// Active browser tab context passed when `@browser` is requested.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct BrowserTabContext {
+    /// Browser identifier (`chrome`, `arc`, `firefox`, ...).
+    pub browser: String,
+    /// Active tab URL.
+    pub url: String,
+    /// Active tab title.
+    pub title: String,
+    /// Optional bounded sanitized Markdown content of the active tab.
+    pub markdown: Option<String>,
+}
 
 /// Live context inputs gathered from Core services for one prompt.
 #[derive(Debug, Default, Clone)]
@@ -32,6 +47,8 @@ pub struct AiContextInputs {
     pub files: Vec<String>,
     /// Whether an image attachment (`@screen`) is attached.
     pub has_screen_image: bool,
+    /// Active browser tab context when `@browser` is requested.
+    pub browser_tab: Option<BrowserTabContext>,
 }
 
 /// Resolved `@context` metadata returned alongside prompts.
@@ -47,12 +64,14 @@ pub struct ResolvedContext {
     pub wants_mcp: bool,
     /// Optional server name when `@mcp:<server>` was requested.
     pub mcp_server_filter: Option<String>,
+    /// True when `@browser` was mentioned or explicitly attached.
+    pub wants_browser: bool,
 }
 
 /// Extracts known `@context` tags from `prompt` in stable deduplicated order.
 #[must_use]
 pub fn detect_context_tags(prompt: &str) -> Vec<&'static str> {
-    const KNOWN: [&str; 7] = [
+    const KNOWN: [&str; 8] = [
         "@clipboard",
         "@selection",
         "@notes",
@@ -60,6 +79,7 @@ pub fn detect_context_tags(prompt: &str) -> Vec<&'static str> {
         "@files",
         "@screen",
         "@mcp",
+        "@browser",
     ];
     let lower = prompt.to_ascii_lowercase();
     let mut found = Vec::new();
@@ -118,6 +138,10 @@ fn contains_mention(haystack: &str, mention: &str) -> bool {
 
 /// Builds a bounded context block for every detected `@context` tag (plus explicit tags).
 #[must_use]
+#[expect(
+    clippy::too_many_lines,
+    reason = "assembles every @context mention section in declared order"
+)]
 pub fn assemble_context(
     prompt: &str,
     explicit_tags: &[String],
@@ -145,7 +169,14 @@ pub fn assemble_context(
         }
         if matches!(
             norm.as_str(),
-            "@clipboard" | "@selection" | "@notes" | "@calendar" | "@files" | "@screen" | "@mcp"
+            "@clipboard"
+                | "@selection"
+                | "@notes"
+                | "@calendar"
+                | "@files"
+                | "@screen"
+                | "@mcp"
+                | "@browser"
         ) && !tags.contains(&norm)
         {
             tags.push(norm);
@@ -154,6 +185,7 @@ pub fn assemble_context(
 
     let wants_screen = tags.iter().any(|t| t == "@screen") || inputs.has_screen_image;
     let wants_mcp = tags.iter().any(|t| t == "@mcp") || mcp_server_filter.is_some();
+    let wants_browser = tags.iter().any(|t| t == "@browser");
     let mut sections = Vec::new();
 
     for tag in &tags {
@@ -206,6 +238,11 @@ pub fn assemble_context(
                 }
                 sections.push(truncate_chars(&block, MAX_CONTEXT_SECTION_CHARS));
             }
+            "@browser" => {
+                if let Some(section) = format_browser_tab_section(inputs.browser_tab.as_ref()) {
+                    sections.push(section);
+                }
+            }
             _ => {}
         }
     }
@@ -216,7 +253,35 @@ pub fn assemble_context(
         wants_screen,
         wants_mcp,
         mcp_server_filter,
+        wants_browser,
     }
+}
+
+fn format_browser_tab_section(tab: Option<&BrowserTabContext>) -> Option<String> {
+    let tab = tab?;
+    if tab.url.trim().is_empty() {
+        return None;
+    }
+    let mut block = if tab.browser.trim().is_empty() {
+        String::from("[Active Browser Tab]\n")
+    } else {
+        format!("[Active Browser Tab ({})]\n", tab.browser.trim())
+    };
+    if !tab.title.trim().is_empty() {
+        block.push_str("Title: ");
+        block.push_str(&truncate_chars(tab.title.trim(), 256));
+        block.push('\n');
+    }
+    block.push_str("URL: ");
+    block.push_str(&truncate_chars(tab.url.trim(), 1024));
+    block.push('\n');
+    if let Some(md) = tab.markdown.as_deref().map(str::trim)
+        && !md.is_empty()
+    {
+        block.push_str("\nContent:\n");
+        block.push_str(&truncate_chars(md, MAX_BROWSER_MARKDOWN_CHARS));
+    }
+    Some(block)
 }
 
 /// Composes the final system instruction from base system prompt, local AI Profile, and opt-in

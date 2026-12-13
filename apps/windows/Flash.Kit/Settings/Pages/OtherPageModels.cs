@@ -120,10 +120,15 @@ public sealed class QuicklinksPageModel(ICoreClient core) : PageModel(core), ISe
     public static bool CanOpenInFlash(Quicklink? link) => link is null || link.OpenWith.Length == 0;
 
     /// <summary>Adds a quicklink, or changes <paramref name="link"/>, from the sheet, as the Mac sheet saves it:
-    /// its app and tags are kept, and it opens in Flash only when no app is set.</summary>
-    public bool Save(Quicklink? link, string name, string url, bool opensInFlash) =>
-        Write(SheetControl, () => Core.PutQuicklink(new QuicklinkInput(
-            link?.Id ?? 0, name, url, link?.OpenWith ?? "", link?.Tags ?? "", opensInFlash && CanOpenInFlash(link))));
+    /// its app and tags are kept, it opens in Flash only when no app is set, and Prefer Existing Tab applies only
+    /// when not opening inside Flash's web panel.</summary>
+    public bool Save(Quicklink? link, string name, string url, bool opensInFlash, bool preferExistingTab = false)
+    {
+        var openInFlash = opensInFlash && CanOpenInFlash(link);
+        var preferTab = preferExistingTab && !openInFlash;
+        return Write(SheetControl, () => Core.PutQuicklink(new QuicklinkInput(
+            link?.Id ?? 0, name, url, link?.OpenWith ?? "", link?.Tags ?? "", openInFlash, preferTab)));
+    }
 
     /// <summary>Removes a quicklink.</summary>
     public bool Remove(long id) => Write("list", () => Core.RemoveQuicklink(id));

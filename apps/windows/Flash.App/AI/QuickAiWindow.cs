@@ -107,6 +107,16 @@ internal sealed partial class QuickAiWindow : Window
         _ = DispatcherQueue.TryEnqueue(() => _ = _prompt.Focus(FocusState.Programmatic));
     }
 
+    /// <summary>Shows the window with <paramref name="contextTag"/> pre-selected and optional <paramref name="prompt"/>.</summary>
+    public void ShowWithContext(string contextTag, string? prompt = null)
+    {
+        if (!string.IsNullOrWhiteSpace(contextTag))
+        {
+            _ = _tags.Add(contextTag.Trim());
+        }
+        ShowWith(prompt);
+    }
+
     /// <summary>Shows the window with the AI Commands listed beside the answer.</summary>
     public void ShowCommands()
     {
@@ -301,7 +311,12 @@ internal sealed partial class QuickAiWindow : Window
         {
             row.Children.Add(NotesLook.Line("Screen attached", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush"));
         }
-        _chips.Content = row;
+        _chips.Content = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = row,
+        };
     }
 
     private void OnChip(string tag, bool on)

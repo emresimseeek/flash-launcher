@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.9 (2026-12-13)
+
+### Highlights
+
+- **Cross-Browser WebExtension & Signed Loopback Native Bridge (`extensions/browser`, `[browser]`):** Ships a zero-telemetry, zero-bundler MV3 WebExtension for Chrome, Arc, Brave, Edge, Chromium, Firefox, Zen, and Safari paired with `flash browser-host` (4-byte LE Native Messaging stdio host) and a pure-Rust loopback TCP NDJSON bridge authenticated via 256-bit constant-time tokens (`0600` ephemeral `bridge.json`, zero idle listener when unused).
+- **One-Click Native Host Installer & Browser Extension Settings:** Detects installed desktop browsers on macOS and Windows, registers `app.flashlauncher.browser` manifests and safe OS launchers with zero admin privileges, and surfaces live connection status, privacy toggles, and sensitive-domain exclusions.
+- **`{browser-tab}` Placeholders & `@browser` Flash AI Context:** Adds `{browser-tab}`, `{browser-tab:url}`, `{browser-tab:title}`, and `{browser-tab:markdown}` to Snippets and Quicklinks alongside `@browser` in Flash AI (on-demand sanitized DOM-to-Markdown capped at 16 KB, automatically stripping password/credit-card fields, hidden inputs, incognito windows by default, and sensitive auth/banking domains).
+- **Quicklinks `Prefer Existing Tab`:** Adds a per-quicklink `Prefer Existing Tab` toggle (stored in SQLite with additive Bridge v1 flags) that asks the connected browser extension to focus an already open matching tab (`exact`, `origin_path`, or `host`) before opening a new one, with seamless fallback.
+- **Flash Focus Website Blocking:** Compiles active Flash Focus session URL lists (`Block` and `Allow` modes, capped at 256 domains) and pushes atomic `declarativeNetRequest` dynamic rules to every connected browser, redirecting blocked sites to a local Focus curtain and clearing all rules immediately on pause, snooze, or completion.
+
 ## 0.1.8 (2026-12-13)
 
 ### Highlights

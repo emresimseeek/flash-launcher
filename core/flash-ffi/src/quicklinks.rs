@@ -10,8 +10,8 @@ use crate::lists::list_export;
 use crate::snippets::read_render_request;
 use crate::string::{EMPTY_STR, into_owned_str};
 use crate::types::{
-    FlashCore, FlashError, FlashListHeader, FlashQuicklinkInput, FlashSnippetRenderRequest,
-    FlashStatus, FlashStr,
+    FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB, FlashCore, FlashError, FlashListHeader,
+    FlashQuicklinkInput, FlashSnippetRenderRequest, FlashStatus, FlashStr,
 };
 
 const QUICKLINK_INPUT_V1_SIZE: usize = 80;
@@ -195,7 +195,7 @@ pub unsafe extern "C" fn flash_quicklink_put(
         let raw_open_with = unsafe { std::ptr::addr_of!((*input).open_with).read_unaligned() };
         // SAFETY: `struct_size >= 80` covers `tags`.
         let raw_tags = unsafe { std::ptr::addr_of!((*input).tags).read_unaligned() };
-        let opens_in = if struct_size >= std::mem::size_of::<FlashQuicklinkInput>() {
+        let opens_in = if struct_size >= 88 {
             // SAFETY: `struct_size >= 88` covers `opens_in` and `reserved2`.
             let reserved2 = unsafe { std::ptr::addr_of!((*input).reserved2).read_unaligned() };
             if reserved2 != 0 {
@@ -205,6 +205,25 @@ pub unsafe extern "C" fn flash_quicklink_put(
             }
             // SAFETY: `struct_size >= 88` covers `opens_in`.
             unsafe { std::ptr::addr_of!((*input).opens_in).read_unaligned() }
+        } else {
+            0
+        };
+        let input_flags = if struct_size >= std::mem::size_of::<FlashQuicklinkInput>() {
+            // SAFETY: `struct_size >= 96` covers `flags` and `reserved3`.
+            let reserved3 = unsafe { std::ptr::addr_of!((*input).reserved3).read_unaligned() };
+            if reserved3 != 0 {
+                return Err(Error::InvalidArgument {
+                    what: "input.reserved3",
+                });
+            }
+            // SAFETY: `struct_size >= 96` covers `flags`.
+            let raw_flags = unsafe { std::ptr::addr_of!((*input).flags).read_unaligned() };
+            if raw_flags & !FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB != 0 {
+                return Err(Error::InvalidArgument {
+                    what: "input.flags",
+                });
+            }
+            raw_flags
         } else {
             0
         };
@@ -223,6 +242,7 @@ pub unsafe extern "C" fn flash_quicklink_put(
             open_with,
             tags,
             opens_in,
+            prefer_existing_tab: input_flags & FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB != 0,
         })?;
         // SAFETY: non-NULL, and the caller guarantees it is valid for writes.
         unsafe { out_id.write(id) };

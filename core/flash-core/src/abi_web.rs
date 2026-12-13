@@ -46,6 +46,9 @@ pub const QUICKLINK_OPENS_IN_DEFAULT: u32 = 0;
 pub const QUICKLINK_OPENS_IN_FLASH: u32 = 1;
 /// `FlashQuicklinkRecordV2.flags` bit: the quicklink opens in Flash's web panel by default.
 pub const QUICKLINK_FLAG_OPENS_IN_FLASH: u32 = 2;
+/// `FlashQuicklinkRecordV2.flags` / `FlashQuicklinkRenderRecordV2.flags` bit: prefer focusing an
+/// existing matching browser tab before opening a new tab.
+pub const QUICKLINK_FLAG_PREFER_EXISTING_TAB: u32 = 4;
 
 /// App-supplied project source identifier for `projects_supply`. 0 is never valid; append-only.
 #[repr(u32)]

@@ -14,7 +14,8 @@ public readonly record struct QuicklinkInput(
     string Link,
     string OpenWith = "",
     string Tags = "",
-    bool OpensInFlash = false);
+    bool OpensInFlash = false,
+    bool PreferExistingTab = false);
 
 /// <summary>Whether a quicklink target is a URL or a filesystem path.</summary>
 public enum QuicklinkLinkKind : uint
@@ -36,7 +37,8 @@ public readonly record struct RenderedQuicklink(
     string Link,
     string Launch,
     QuicklinkLinkKind Kind,
-    bool OpensInFlash = false);
+    bool OpensInFlash = false,
+    bool PreferExistingTab = false);
 
 /// <summary>One recent-delete time window returned by <see cref="Core.ClipRecentWindows"/>.</summary>
 public readonly record struct ClipRecentWindow(long WithinMs, string Title);
@@ -209,6 +211,10 @@ public sealed partial class Core
                     ? NativeMethods.FLASH_QUICKLINK_OPENS_IN_FLASH
                     : NativeMethods.FLASH_QUICKLINK_OPENS_IN_DEFAULT,
                 reserved2 = 0,
+                flags = input.PreferExistingTab
+                    ? NativeMethods.FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB
+                    : 0u,
+                reserved3 = 0,
             };
             using var lease = Acquire();
             status = NativeMethods.flash_quicklink_put(lease.Raw, &raw, &id, &error);
@@ -334,7 +340,9 @@ public sealed partial class Core
                 ListBlock.Text(record, 8, buf, textOffset),
                 (QuicklinkLinkKind)MemoryMarshal.Read<uint>(record[16..]),
                 record.Length >= sizeof(FlashQuicklinkRenderRecordV2)
-                    && (MemoryMarshal.Read<uint>(record[24..]) & NativeMethods.FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH) != 0));
+                    && (MemoryMarshal.Read<uint>(record[24..]) & NativeMethods.FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH) != 0,
+                record.Length >= sizeof(FlashQuicklinkRenderRecordV2)
+                    && (MemoryMarshal.Read<uint>(record[24..]) & NativeMethods.FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB) != 0));
         if (items.Count != 1)
         {
             throw new FlashException(FlashErrorKind.Internal, $"quicklink render returned {items.Count} records", "");

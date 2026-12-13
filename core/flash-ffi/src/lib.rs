@@ -13,6 +13,7 @@ pub mod actions;
 pub mod ai;
 pub mod apps;
 mod boundary;
+pub mod browser_ext;
 pub mod browsers;
 pub mod calculator;
 pub mod calendar;
@@ -74,6 +75,7 @@ pub use crate::actions::{
 };
 pub use crate::ai::{flash_ai_command_json, flash_ai_state_json};
 pub use crate::apps::{flash_apps_changed, flash_apps_sync};
+pub use crate::browser_ext::{flash_browser_command_json, flash_browser_state_json};
 pub use crate::browsers::{
     FLASH_BROWSER_FLAG_CAN_RELOAD, FLASH_BROWSER_TAB_FLAG_ACTIVE,
     FLASH_BROWSER_TAB_FLAG_FRONT_WINDOW, FlashBookmarkRecord, FlashBookmarkSource,
