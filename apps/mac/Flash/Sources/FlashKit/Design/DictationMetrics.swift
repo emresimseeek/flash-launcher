@@ -31,6 +31,8 @@ public enum DictationMetrics {
     public static let contextualStringLimit = 100
     /// The front app gets this long to take focus back before the paste.
     public static let pasteDelay: Duration = .milliseconds(150)
+    /// Short settle delay when the user is already focused in a target app while dictating.
+    public static let inPlacePasteDelay: Duration = .milliseconds(30)
 
     /// Wall-clock milliseconds, the unit of the core's timestamps.
     public static let msPerSecond: Double = 1000

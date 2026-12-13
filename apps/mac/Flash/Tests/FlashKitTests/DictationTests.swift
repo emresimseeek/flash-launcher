@@ -470,4 +470,20 @@ private struct DictationFixture {
         #expect(model.language == "tr-TR")
         #expect(model.engine == .appleOnDevice)
     }
+
+    @Test func cursorPasteFailureFallsBackToClipboardAndReportsNotice() {
+        let f = DictationFixture()
+        f.inserter.allowsPaste = false
+        var copied: [String] = []
+        f.dictation.onClipboardFallback = { copied.append($0) }
+        f.engine.transcript = .success("hello from fallback")
+
+        f.dictation.commandInvoked(.cursor(bundleID: "com.example.target"), fromHotkey: false)
+        f.dictation.stop()
+
+        #expect(f.inserter.inserted.isEmpty)
+        #expect(copied == ["hello from fallback"])
+        #expect(f.statuses.all.last?.contains("Copied dictation") == true)
+        #expect(f.statuses.all.last?.contains("Accessibility") == true)
+    }
 }

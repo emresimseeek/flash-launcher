@@ -332,6 +332,27 @@ struct DictationSettingsPage: View {
                     }
                 }
             }
+            StitchSettingRow(
+                "Accessibility (Auto-Paste)",
+                subtitle: model.accessibilityAuthorized
+                    ? "Granted \u{2014} dictation types directly into the active input"
+                    : "Required to auto-paste dictation into other apps (falls back to clipboard without it)",
+                compact: true
+            ) {
+                HStack(spacing: SettingsMetrics.rowSpacing) {
+                    statusPill(
+                        model.accessibilityAuthorized ? "Granted" : "Required",
+                        color: model.accessibilityAuthorized ? FlashStyle.statusSuccess : FlashStyle.statusWarning)
+                    if !model.accessibilityAuthorized {
+                        StitchPillButton(
+                            title: "Open Settings\u{2026}", isDark: isDark,
+                            identifier: "flash.settings.dictation.openAccessibility"
+                        ) {
+                            model.openAccessibilityPrivacySettings()
+                        }
+                    }
+                }
+            }
         }
     }
 

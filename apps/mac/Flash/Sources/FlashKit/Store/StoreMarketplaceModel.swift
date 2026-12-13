@@ -125,8 +125,53 @@ public final class StoreMarketplaceModel {
         }
     }
 
+    /// Currently highlighted item in `filteredItems`, if any.
+    public var selectedItem: StoreCardItem? {
+        let visible = filteredItems
+        guard visible.indices.contains(selectedIndex) else { return nil }
+        return visible[selectedIndex]
+    }
+
+    /// Moves `selectedIndex` by `delta` within `filteredItems`, keeping any open detail drawer
+    /// synced to the new selection. Returns the newly selected item, or nil when the list is empty.
+    @discardableResult
+    public func moveSelection(by delta: Int) -> StoreCardItem? {
+        let visible = filteredItems
+        guard !visible.isEmpty else {
+            selectedIndex = 0
+            return nil
+        }
+        let next = max(0, min(visible.count - 1, selectedIndex + delta))
+        selectedIndex = next
+        let item = visible[next]
+        if drawerItem != nil {
+            openDrawer(for: item)
+        }
+        return item
+    }
+
+    /// Jumps selection for PageUp / PageDown / Home / End keys within `filteredItems`.
+    @discardableResult
+    public func jumpSelection(to index: Int) -> StoreCardItem? {
+        let visible = filteredItems
+        guard !visible.isEmpty else {
+            selectedIndex = 0
+            return nil
+        }
+        let clamped = max(0, min(visible.count - 1, index))
+        selectedIndex = clamped
+        let item = visible[clamped]
+        if drawerItem != nil {
+            openDrawer(for: item)
+        }
+        return item
+    }
+
     /// Opens the detail/source drawer for `item` and loads its core-built detail lines.
     public func openDrawer(for item: StoreCardItem) {
+        if let idx = filteredItems.firstIndex(where: { $0.id == item.id }) {
+            selectedIndex = idx
+        }
         drawerItem = item
         drawerLines = onRequestDetail?(item) ?? []
     }

@@ -21,6 +21,8 @@ public final class DictationSettingsModel {
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
     public static let speechPrivacyURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition")!
+    public static let accessibilityPrivacyURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 
     @ObservationIgnored private var core: CoreClient
     @ObservationIgnored public var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
@@ -38,6 +40,7 @@ public final class DictationSettingsModel {
     public var localeOptions: [DictationLocaleOption] = DictationLocaleCapabilities.staticOptions()
     public var microphoneAuthorized = false
     public var speechAuthorized = false
+    public var accessibilityAuthorized = false
     public var whisperModel: WhisperModelSize = .base
     public var triggerMode: DictationTriggerMode = .toggle
     public var duckMode: DictationDuckMode = .duck
@@ -107,6 +110,7 @@ public final class DictationSettingsModel {
         localeOptions = DictationLocaleCapabilities.staticOptions()
         microphoneAuthorized = DictationPermissions.isMicrophoneAuthorized
         speechAuthorized = DictationPermissions.isSpeechAuthorized
+        accessibilityAuthorized = CGPreflightPostEventAccess()
     }
 
     public func reloadHistory() {
@@ -156,6 +160,10 @@ public final class DictationSettingsModel {
 
     public func openSpeechPrivacySettings() {
         openURL(Self.speechPrivacyURL)
+    }
+
+    public func openAccessibilityPrivacySettings() {
+        openURL(Self.accessibilityPrivacyURL)
     }
 
     public func setTriggerMode(_ mode: DictationTriggerMode) {
