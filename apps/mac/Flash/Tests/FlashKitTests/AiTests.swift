@@ -620,4 +620,24 @@ struct AiTests {
         #expect(SettingsSidebar.extensionPages.contains(.ai))
         model.detach()
     }
+
+    @Test func syntaxHighlighterPreservesTextAndColorsTokens() {
+        let swift = """
+            // comment
+            @MainActor
+            struct Demo: View {
+                let title: String = "Flash"
+                var count = 42
+            }
+            """
+        let highlighted = AiSyntaxHighlighter.highlight(swift, language: "swift", dark: true)
+        #expect(String(highlighted.characters) == swift)
+        let distinctColors = Set(highlighted.runs.compactMap { $0.foregroundColor?.description })
+        #expect(distinctColors.count >= 5, "keywords, types, strings, numbers, comments, attributes all colorize")
+
+        let python = "# py comment\ndef add(x):\n    return x + 1\n"
+        let pyHighlighted = AiSyntaxHighlighter.highlight(python, language: "python", dark: false)
+        #expect(String(pyHighlighted.characters) == python)
+        #expect(Set(pyHighlighted.runs.compactMap { $0.foregroundColor?.description }).count >= 3)
+    }
 }

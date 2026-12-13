@@ -69,6 +69,38 @@ struct StoreMarketplaceTests {
         #expect(model.drawerLines.isEmpty)
     }
 
+    @Test("StoreMarketplaceModel arrow and jump navigation moves selection and tracks open drawer")
+    func keyboardNavigationAndDrawerSync() {
+        let model = StoreMarketplaceModel()
+        let first = StoreCardItem(
+            id: "store:flash/github", rowIndex: 0, title: "GitHub", subtitle: "PRs",
+            iconKey: "storeicon:plugin", accessory: "")
+        let second = StoreCardItem(
+            id: "store:flash/linear", rowIndex: 1, title: "Linear", subtitle: "Issues",
+            iconKey: "storeicon:plugin", accessory: "")
+        let third = StoreCardItem(
+            id: "store:flash/figma", rowIndex: 2, title: "Figma", subtitle: "Design",
+            iconKey: "storeicon:plugin", accessory: "")
+        model.onRequestDetail = { item in
+            [StoreDetailLine(kind: .title, text: item.title)]
+        }
+        model.update(items: [first, second, third], query: "")
+        #expect(model.selectedIndex == 0)
+        #expect(model.moveSelection(by: 1)?.id == second.id)
+        #expect(model.selectedIndex == 1)
+        #expect(model.moveSelection(by: 1)?.id == third.id)
+        #expect(model.moveSelection(by: 1)?.id == third.id)
+        #expect(model.selectedIndex == 2)
+        #expect(model.moveSelection(by: -1)?.id == second.id)
+        #expect(model.jumpSelection(to: 0)?.id == first.id)
+
+        model.openDrawer(for: first)
+        #expect(model.drawerItem?.id == first.id)
+        _ = model.moveSelection(by: 1)
+        #expect(model.drawerItem?.id == second.id)
+        #expect(model.drawerLines.first?.text == "Linear")
+    }
+
     @Test("RecordingNotifier records immediate store revoke notification")
     func recordingNotifierStoreNotice() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "flash-store-notify-\(UUID().uuidString).log")

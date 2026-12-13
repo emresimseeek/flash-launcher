@@ -18,6 +18,68 @@ extension LauncherController {
         }
     }
 
+    /// Moves keyboard selection in the Store Marketplace list (and open drawer) and syncs the
+    /// underlying `SearchSession` row so `⌘K` actions and the footer follow along.
+    func moveStoreSelection(by delta: Int) -> Bool {
+        guard session.scope == .store, content.showsStoreMarketplace else { return false }
+        let model = content.storeMarketplace.model
+        if let item = model.moveSelection(by: delta) {
+            session.select(row: item.rowIndex)
+            updateFooter()
+        }
+        return true
+    }
+
+    /// Jumps keyboard selection in the Store Marketplace for PageUp / PageDown / Home / End.
+    func jumpStoreSelection(_ key: ListJumpKey, visibleRows: Int) -> Bool {
+        guard session.scope == .store, content.showsStoreMarketplace else { return false }
+        let model = content.storeMarketplace.model
+        let count = model.filteredItems.count
+        guard count > 0 else { return true }
+        let step = max(1, visibleRows - 1)
+        let target: Int
+        switch key {
+        case .pageUp: target = model.selectedIndex - step
+        case .pageDown: target = model.selectedIndex + step
+        case .sectionUp: target = 0
+        case .sectionDown: target = count - 1
+        }
+        if let item = model.jumpSelection(to: target) {
+            session.select(row: item.rowIndex)
+            updateFooter()
+        }
+        return true
+    }
+
+    /// Handles `↩` inside the Store Marketplace: opens the selected extension's detail drawer (or
+    /// triggers the primary Install/Open action when the drawer is already open).
+    func activateStoreSelection() -> Bool {
+        guard session.scope == .store, content.showsStoreMarketplace else { return false }
+        let model = content.storeMarketplace.model
+        if let open = model.drawerItem {
+            model.activate(open, pick: .primary)
+            return true
+        }
+        guard let item = model.selectedItem else { return true }
+        session.select(row: item.rowIndex)
+        if item.isNotice || item.iconKey == "storeicon:publish" {
+            model.activate(item, pick: .primary)
+        } else {
+            model.openDrawer(for: item)
+        }
+        updateFooter()
+        return true
+    }
+
+    /// Closes the Store detail drawer on Escape before leaving the Store scope.
+    func dismissStoreDrawerIfOpen() -> Bool {
+        guard session.scope == .store, content.showsStoreMarketplace else { return false }
+        let model = content.storeMarketplace.model
+        guard model.drawerItem != nil else { return false }
+        model.closeDrawer()
+        return true
+    }
+
     /// Refreshes home safety notices and re-queries any active Store scope when the catalog or
     /// install state updates asynchronously.
     public func storeChanged() {

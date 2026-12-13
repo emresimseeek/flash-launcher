@@ -94,9 +94,8 @@ struct AiMarkdownView: View {
                 .frame(height: AiMetrics.dividerWidth)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(code)
+                Text(AiSyntaxHighlighter.highlight(code, language: language, dark: isDark))
                     .font(FlashTextStyle.code)
-                    .foregroundStyle(FlashStyle.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AiMetrics.spaceMedium)
             }
@@ -109,6 +108,169 @@ struct AiMarkdownView: View {
     static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// Fast, single-pass, zero-dependency syntax highlighter for fenced AI code blocks.
+/// Highlights keywords, types, strings, numbers, attributes/macros, and comments in O(n)
+/// so live-streaming replies stay 60fps without regex backtracking.
+enum AiSyntaxHighlighter {
+    private static let keywords: Set<String> = [
+        // Swift / Rust / TS / JS / Python / C# / Go / SQL common keywords
+        "func", "struct", "class", "enum", "protocol", "extension", "actor", "let", "var",
+        "const", "static", "private", "public", "internal", "fileprivate", "open", "final",
+        "override", "mutating", "some", "any", "where", "if", "else", "guard", "switch",
+        "case", "default", "for", "in", "while", "repeat", "break", "continue", "return",
+        "throw", "throws", "rethrows", "try", "catch", "defer", "do", "import", "as", "is",
+        "nil", "true", "false", "self", "Self", "super", "init", "deinit", "async", "await",
+        "fn", "pub", "impl", "trait", "mod", "use", "match", "mut", "ref", "move", "crate",
+        "unsafe", "extern", "type", "interface", "export", "from", "function", "new", "this",
+        "null", "undefined", "void", "typeof", "keyof", "readonly", "def", "elif", "lambda",
+        "pass", "with", "yield", "None", "True", "False", "and", "or", "not", "namespace",
+        "using", "record", "sealed", "virtual", "abstract", "package", "go", "chan", "select",
+        "SELECT", "FROM", "WHERE", "INSERT", "INTO", "UPDATE", "DELETE", "JOIN", "ORDER", "BY",
+    ]
+
+    private static let hashCommentLanguages: Set<String> = [
+        "py", "python", "sh", "bash", "zsh", "shell", "yaml", "yml", "toml", "ruby", "rb", "r",
+    ]
+
+    @MainActor
+    static func highlight(_ code: String, language: String?, dark: Bool) -> AttributedString {
+        var result = AttributedString()
+        let lang = language?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        let supportsHashComment = hashCommentLanguages.contains(lang)
+        let chars = Array(code)
+        let n = chars.count
+        var i = 0
+
+        func append(_ start: Int, _ end: Int, color: Color) {
+            var seg = AttributedString(String(chars[start..<end]))
+            seg.foregroundColor = color
+            result.append(seg)
+        }
+
+        let baseColor = FlashStyle.textPrimary
+        let kwColor = AiMetrics.syntaxKeyword(dark: dark)
+        let typeColor = AiMetrics.syntaxType(dark: dark)
+        let strColor = AiMetrics.syntaxString(dark: dark)
+        let numColor = AiMetrics.syntaxNumber(dark: dark)
+        let attrColor = AiMetrics.syntaxAttribute(dark: dark)
+        let cmtColor = AiMetrics.syntaxComment(dark: dark)
+
+        while i < n {
+            let c = chars[i]
+
+            // Line comment: // or # (for Python/Shell/YAML/TOML)
+            if (c == "/" && i + 1 < n && chars[i + 1] == "/")
+                || (supportsHashComment && c == "#")
+            {
+                let start = i
+                while i < n && chars[i] != "\n" { i += 1 }
+                append(start, i, color: cmtColor)
+                continue
+            }
+
+            // Block comment: /* ... */
+            if c == "/" && i + 1 < n && chars[i + 1] == "*" {
+                let start = i
+                i += 2
+                while i + 1 < n && !(chars[i] == "*" && chars[i + 1] == "/") { i += 1 }
+                i = min(n, i + 2)
+                append(start, i, color: cmtColor)
+                continue
+            }
+
+            // String literal: "...", '...', `...`
+            if c == "\"" || c == "'" || c == "`" {
+                let quote = c
+                let start = i
+                i += 1
+                while i < n {
+                    if chars[i] == "\\" && i + 1 < n {
+                        i += 2
+                        continue
+                    }
+                    if chars[i] == quote {
+                        i += 1
+                        break
+                    }
+                    if chars[i] == "\n" && quote != "`" { break }
+                    i += 1
+                }
+                append(start, i, color: strColor)
+                continue
+            }
+
+            // Attribute or macro: @MainActor, #expect, #include
+            if (c == "@" || c == "#") && i + 1 < n && isIdentStart(chars[i + 1]) {
+                let start = i
+                i += 1
+                while i < n && isIdentPart(chars[i]) { i += 1 }
+                append(start, i, color: attrColor)
+                continue
+            }
+
+            // Number literal
+            if c.isNumber && (i == 0 || !isIdentPart(chars[i - 1])) {
+                let start = i
+                i += 1
+                while i < n && (chars[i].isHexDigit || chars[i] == "." || chars[i] == "_" || chars[i] == "x") {
+                    i += 1
+                }
+                append(start, i, color: numColor)
+                continue
+            }
+
+            // Identifier: keyword, type (UpperCamelCase), or plain identifier
+            if isIdentStart(c) {
+                let start = i
+                i += 1
+                while i < n && isIdentPart(chars[i]) { i += 1 }
+                let word = String(chars[start..<i])
+                if keywords.contains(word) {
+                    append(start, i, color: kwColor)
+                } else if let first = word.first, first.isUppercase, word.count > 1 {
+                    append(start, i, color: typeColor)
+                } else {
+                    append(start, i, color: baseColor)
+                }
+                continue
+            }
+
+            // Dot-prefixed member (.horizontal, .padding) -> subtle accent attribute tint
+            if c == "." && i + 1 < n && isIdentStart(chars[i + 1]) {
+                append(i, i + 1, color: baseColor)
+                i += 1
+                let start = i
+                while i < n && isIdentPart(chars[i]) { i += 1 }
+                append(start, i, color: attrColor)
+                continue
+            }
+
+            // Plain punctuation / whitespace run
+            let start = i
+            i += 1
+            while i < n && !isSpecialStart(chars[i], hashComment: supportsHashComment) {
+                i += 1
+            }
+            append(start, i, color: baseColor)
+        }
+
+        return result
+    }
+
+    private static func isIdentStart(_ c: Character) -> Bool {
+        c.isLetter || c == "_"
+    }
+
+    private static func isIdentPart(_ c: Character) -> Bool {
+        c.isLetter || c.isNumber || c == "_"
+    }
+
+    private static func isSpecialStart(_ c: Character, hashComment: Bool) -> Bool {
+        isIdentStart(c) || c.isNumber || c == "/" || c == "\"" || c == "'" || c == "`"
+            || c == "@" || c == "#" || c == "." || (hashComment && c == "#")
     }
 }
 

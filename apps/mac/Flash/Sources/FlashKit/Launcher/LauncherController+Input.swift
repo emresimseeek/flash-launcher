@@ -93,6 +93,9 @@ extension LauncherController: NSTextFieldDelegate {
             if activateUpdateRowIfSelected() {
                 return true
             }
+            if activateStoreSelection() {
+                return true
+            }
             if activatePluginCommandWithArgumentsIfNeeded() {
                 return true
             }
@@ -138,6 +141,8 @@ extension LauncherController: NSTextFieldDelegate {
                 return true
             }
             if dismissActivePageIfPresent() {
+                return true
+            } else if dismissStoreDrawerIfOpen() {
                 return true
             } else if quickLook.isOpen {
                 // The preview goes first; the launcher stays.
@@ -221,6 +226,9 @@ extension LauncherController: NSTextFieldDelegate {
                 return
             }
         }
+        if moveStoreSelection(by: -1) {
+            return
+        }
         if !session.moveSelection(by: -1), let recalled = session.recallOlder() {
             applyRecalledQuery(recalled)
         }
@@ -238,6 +246,9 @@ extension LauncherController: NSTextFieldDelegate {
             updateFooter()
             return
         }
+        if moveStoreSelection(by: 1) {
+            return
+        }
         if !session.moveSelection(by: 1), let recalled = session.recallNewer() {
             applyRecalledQuery(recalled)
         }
@@ -246,7 +257,11 @@ extension LauncherController: NSTextFieldDelegate {
     func jumpList(_ key: ListJumpKey) {
         guard !actionsAreOpen else { return }
         guard (content.field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
-        session.jump(key, visibleRows: PanelMetrics.visibleRows(forPanelHeight: panel.frame.height))
+        let visibleRows = PanelMetrics.visibleRows(forPanelHeight: panel.frame.height)
+        if jumpStoreSelection(key, visibleRows: visibleRows) {
+            return
+        }
+        session.jump(key, visibleRows: visibleRows)
     }
 
     private func applyRecalledQuery(_ query: String) {

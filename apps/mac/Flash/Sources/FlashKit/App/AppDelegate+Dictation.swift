@@ -63,6 +63,12 @@ extension AppDelegate {
             log: log)
         dictation.onStatus = { [weak self] text in self?.showToolStatus(text) }
         dictation.onActiveChange = { [weak self] active in self?.model.isDictating = active }
+        if !record {
+            dictation.onClipboardFallback = { text in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        }
         model.whisperModels = models
         self.dictation = dictation
     }

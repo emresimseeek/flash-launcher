@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// The floating Liquid Glass AI Chat window: inset floating glass sidebar on the left, spacious
-/// cardless assistant Markdown conversation on the right, and a floating glass bottom composer bar.
+/// Flash AI Chat — shadcn AI Elements–inspired minimal obsidian interface:
+/// seamless 1px-divided sidebar on the left, centered reading column with compact neutral
+/// hug-content user bubbles & cardless Markdown replies, and a clean distraction-free prompt
+/// composer with a `+` context attachment menu.
 ///
-/// `⌘N` new chat, `⌘F` search chats, `↩` send, `Esc` stops a running reply or closes.
+/// `⌘N` new thread, `⌘F` search threads, `↩` send, `Esc` stops a running reply or closes.
 struct AiChatView: View {
     enum Field: Hashable {
         case search
@@ -14,7 +16,6 @@ struct AiChatView: View {
     private struct StarterPrompt: Identifiable {
         let id: String
         let title: String
-        let subtitle: String
         let symbol: String
         let tone: FlashIconTone
         let prompt: String
@@ -22,18 +23,18 @@ struct AiChatView: View {
 
     private static let starterPrompts: [StarterPrompt] = [
         StarterPrompt(
-            id: "clipboard", title: "Summarize clipboard", subtitle: "Distill copied text into key bullets",
-            symbol: "doc.on.clipboard", tone: .indigo, prompt: "Summarize @clipboard into concise key points"),
+            id: "clipboard", title: "Summarize @clipboard",
+            symbol: "doc.on.clipboard", tone: .amber, prompt: "Summarize @clipboard into concise key points"),
         StarterPrompt(
-            id: "screen", title: "Explain my screen", subtitle: "Analyze what is currently visible",
-            symbol: "camera.viewfinder", tone: .coral, prompt: "Explain what is on @screen"),
+            id: "screen", title: "Explain @screen",
+            symbol: "camera.viewfinder", tone: .sky, prompt: "Explain what is on @screen"),
         StarterPrompt(
-            id: "selection", title: "Review selected code", subtitle: "Spot bugs, edge cases, and polish",
-            symbol: "chevron.left.forwardslash.chevron.right", tone: .teal,
+            id: "selection", title: "Review @selection",
+            symbol: "chevron.left.forwardslash.chevron.right", tone: .violet,
             prompt: "Review @selection for bugs and clarity"),
         StarterPrompt(
-            id: "mcp", title: "Query workspace tools", subtitle: "Ask connected MCP servers",
-            symbol: "server.rack", tone: .violet, prompt: "Inspect my workspace using @mcp"),
+            id: "mcp", title: "Query @mcp tools",
+            symbol: "server.rack", tone: .emerald, prompt: "Inspect my workspace using @mcp"),
     ]
 
     @Bindable var model: AiChatModel
@@ -50,13 +51,13 @@ struct AiChatView: View {
             FlashStyle.bgWindow
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
-            FlashStyle.settingsWindowFill(dark: isDark)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
 
             HStack(spacing: 0) {
                 sidebar
-                    .padding([.top, .leading, .bottom], SettingsSidebarMetrics.inset)
+                Rectangle()
+                    .fill(FlashStyle.strokeDivider)
+                    .frame(width: AiMetrics.dividerWidth)
+                    .ignoresSafeArea()
                 conversation
             }
             .ignoresSafeArea()
@@ -68,16 +69,16 @@ struct AiChatView: View {
         .accessibilityIdentifier("flash.ai.chat")
     }
 
-    // MARK: Inset Floating Liquid Glass Sidebar
+    // MARK: Seamless Flat Sidebar
 
     private var sidebar: some View {
-        let shape = RoundedRectangle(cornerRadius: SettingsSidebarMetrics.radius, style: .continuous)
-        return VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
+        VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
             FlashStyle.clear.frame(height: SettingsSidebarMetrics.trafficLightClearance)
 
-            HStack(spacing: AiMetrics.spaceSmall) {
+            HStack(spacing: AiMetrics.spaceExtraSmall) {
                 AiPillButton(
-                    title: "New Chat", symbol: "square.and.pencil", help: "New Chat (\u{2318}N)",
+                    title: "New Thread", symbol: "square.and.pencil",
+                    help: "New Thread (\u{2318}N)",
                     identifier: "flash.ai.chat.new"
                 ) {
                     model.newChat()
@@ -105,7 +106,7 @@ struct AiChatView: View {
                         ForEach(model.recentChats) { chatRow($0) }
                     }
                     if model.chats.isEmpty {
-                        Text(model.query.isEmpty ? "No chats yet" : "No chat matches")
+                        Text(model.query.isEmpty ? "No threads yet" : "No matching threads")
                             .font(FlashTextStyle.note)
                             .foregroundStyle(FlashStyle.textTertiary)
                             .padding(.horizontal, AiMetrics.spaceSmall)
@@ -118,9 +119,7 @@ struct AiChatView: View {
         }
         .frame(width: AiMetrics.sidebarWidth)
         .frame(maxHeight: .infinity, alignment: .top)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(FlashStyle.settingsSidebarRim(dark: isDark), lineWidth: AiMetrics.dividerWidth))
-        .background(AiGlassBackdrop(cornerRadius: SettingsSidebarMetrics.radius, isDark: isDark, isSidebar: true))
+        .background(AiMetrics.sidebarSurfaceFill(dark: isDark))
     }
 
     private var searchField: some View {
@@ -129,9 +128,9 @@ struct AiChatView: View {
             Image(systemName: "magnifyingglass")
                 .font(FlashTextStyle.badge)
                 .foregroundStyle(FlashStyle.textTertiary)
-            TextField("Search chats", text: $model.query)
+            TextField("Search threads", text: $model.query)
                 .textFieldStyle(.plain)
-                .font(FlashTextStyle.body)
+                .font(FlashTextStyle.settingsRow)
                 .focused($focus, equals: .search)
                 .accessibilityIdentifier("flash.ai.chat.search")
             if !model.query.isEmpty {
@@ -148,13 +147,13 @@ struct AiChatView: View {
         }
         .padding(.horizontal, AiMetrics.spaceSmall)
         .frame(height: AiMetrics.searchFieldHeight)
-        .background(shape.fill(FlashStyle.fillField))
+        .background(shape.fill(AiMetrics.quietSurfaceFill(dark: isDark)))
         .overlay(shape.strokeBorder(FlashStyle.strokeDivider, lineWidth: AiMetrics.dividerWidth))
     }
 
     private func sectionLabel(_ title: String) -> some View {
         Text(title)
-            .font(FlashTextStyle.captionMedium)
+            .font(FlashTextStyle.settingsCaption)
             .foregroundStyle(FlashStyle.textTertiary)
             .padding(.horizontal, AiMetrics.spaceSmall)
             .padding(.top, AiMetrics.spaceSmall)
@@ -166,7 +165,7 @@ struct AiChatView: View {
         let hovered = hoveredChatID == chat.id
         let shape = RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowRadius, style: .continuous)
         if model.renamingChatID == chat.id {
-            TextField("Chat title", text: $model.renameText)
+            TextField("Thread title", text: $model.renameText)
                 .textFieldStyle(StitchInputFieldStyle(isDark: isDark))
                 .focused($focus, equals: .rename)
                 .onSubmit { model.commitRename() }
@@ -179,23 +178,20 @@ struct AiChatView: View {
                     focus = .composer
                 } label: {
                     HStack(spacing: AiMetrics.spaceSmall) {
+                        if selected {
+                            Capsule()
+                                .fill(FlashStyle.accentFill)
+                                .frame(width: AiMetrics.activeBarWidth, height: AiMetrics.activeBarHeight)
+                        }
                         if chat.pinned {
                             Image(systemName: "pin.fill")
                                 .font(FlashTextStyle.badge)
                                 .foregroundStyle(FlashStyle.accentText)
                         }
-                        VStack(alignment: .leading, spacing: AiMetrics.dividerWidth) {
-                            Text(chat.title)
-                                .font(FlashTextStyle.settingsRow)
-                                .foregroundStyle(FlashStyle.textPrimary)
-                                .lineLimit(AiMetrics.rowTitleLines)
-                            if !chat.model.isEmpty {
-                                Text(chat.model)
-                                    .font(FlashTextStyle.settingsCaption)
-                                    .foregroundStyle(FlashStyle.textTertiary)
-                                    .lineLimit(AiMetrics.singleLine)
-                            }
-                        }
+                        Text(chat.title)
+                            .font(FlashTextStyle.settingsRow)
+                            .foregroundStyle(selected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
+                            .lineLimit(AiMetrics.rowTitleLines)
                         Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())
@@ -203,17 +199,6 @@ struct AiChatView: View {
                 .buttonStyle(StitchPlainButtonStyle())
 
                 if hovered || selected {
-                    Button {
-                        model.togglePin(chat)
-                    } label: {
-                        Image(systemName: chat.pinned ? "pin.slash" : "pin")
-                            .font(FlashTextStyle.badge)
-                            .foregroundStyle(FlashStyle.textSecondary)
-                            .frame(width: AiMetrics.sidebarRowActionSize, height: AiMetrics.sidebarRowActionSize)
-                    }
-                    .buttonStyle(StitchPlainButtonStyle())
-                    .help(chat.pinned ? "Unpin" : "Pin")
-
                     Menu {
                         Button("Rename") { model.beginRename(chat) }
                         Button(chat.pinned ? "Unpin" : "Pin") { model.togglePin(chat) }
@@ -235,7 +220,7 @@ struct AiChatView: View {
             .background(
                 shape.fill(
                     selected
-                        ? FlashStyle.settingsSidebarSelection(dark: isDark)
+                        ? AiMetrics.selectedThreadFill(dark: isDark)
                         : (hovered ? FlashStyle.settingsSidebarHover(dark: isDark) : FlashStyle.clear))
             )
             .contentShape(shape)
@@ -258,19 +243,22 @@ struct AiChatView: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             header
+            Rectangle()
+                .fill(FlashStyle.strokeDivider)
+                .frame(height: AiMetrics.dividerWidth)
             messageList
             floatingComposer
-                .padding(.horizontal, AiMetrics.spaceMedium)
-                .padding(.bottom, AiMetrics.spaceMedium)
-                .padding(.top, AiMetrics.spaceExtraSmall)
+                .padding(.horizontal, AiMetrics.spaceLarge)
+                .padding(.bottom, AiMetrics.spaceLarge)
+                .padding(.top, AiMetrics.spaceSmall)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var header: some View {
         HStack(spacing: AiMetrics.spaceSmall) {
-            Text(model.chat?.title ?? "New Chat")
-                .font(FlashTextStyle.settingsSection)
+            Text(model.chat?.title ?? "New Thread")
+                .font(FlashTextStyle.settingsRow)
                 .foregroundStyle(FlashStyle.textPrimary)
                 .lineLimit(AiMetrics.singleLine)
             if model.liveReply != nil {
@@ -278,13 +266,37 @@ struct AiChatView: View {
             }
             Spacer(minLength: 0)
             if let chat = model.chat, !chat.model.isEmpty {
-                Text(chat.model)
-                    .font(AiMetrics.microPillFont)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .padding(.horizontal, AiMetrics.microPillPadH)
-                    .padding(.vertical, AiMetrics.microPillPadV)
-                    .background(Capsule().fill(AiMetrics.quietSurfaceFill(dark: isDark)))
+                HStack(spacing: AiMetrics.spaceExtraSmall) {
+                    Image(systemName: AiProviderID.symbolName(chat.provider))
+                        .font(FlashTextStyle.badge)
+                        .foregroundStyle(FlashStyle.accentText)
+                    Text(chat.model)
+                        .font(AiMetrics.microPillFont)
+                        .foregroundStyle(FlashStyle.textPrimary)
+                }
+                .padding(.horizontal, AiMetrics.microPillPadH)
+                .padding(.vertical, AiMetrics.microPillPadV)
+                .background(
+                    Capsule()
+                        .fill(AiMetrics.neutralBadgeFill(dark: isDark))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                AiMetrics.neutralBadgeBorder(dark: isDark),
+                                lineWidth: AiMetrics.dividerWidth))
+                )
             }
+            Button {
+                model.newChat()
+                focus = .composer
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(FlashTextStyle.badge)
+                    .foregroundStyle(FlashStyle.textSecondary)
+                    .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
+                    .background(Circle().fill(AiMetrics.quietSurfaceFill(dark: isDark)))
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .help("New Thread (\u{2318}N)")
         }
         .padding(.horizontal, AiMetrics.spaceLarge)
         .frame(height: SettingsSidebarMetrics.detailHeaderHeight)
@@ -293,7 +305,7 @@ struct AiChatView: View {
     private var messageList: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: AiMetrics.spaceLarge) {
+                VStack(alignment: .leading, spacing: AiMetrics.messageSpacing) {
                     if model.messages.isEmpty, model.liveReply == nil {
                         emptyStateView
                     }
@@ -334,7 +346,7 @@ struct AiChatView: View {
                 .frame(maxWidth: AiMetrics.contentMaxWidth)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, AiMetrics.spaceLarge)
-                .padding(.vertical, AiMetrics.spaceMedium)
+                .padding(.vertical, AiMetrics.spaceLarge)
             }
             .onChange(of: model.liveReply?.text) { _, _ in proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom) }
             .onChange(of: model.liveReply?.pendingToolCalls.count) { _, _ in
@@ -349,15 +361,30 @@ struct AiChatView: View {
     private enum BottomAnchor: Hashable { case bottom }
 
     private var emptyStateView: some View {
-        VStack(spacing: AiMetrics.spaceLarge) {
+        let iconShape = RoundedRectangle(cornerRadius: AiMetrics.heroIconRadius, style: .continuous)
+        return VStack(spacing: AiMetrics.spaceLarge) {
             VStack(spacing: AiMetrics.spaceSmall) {
-                FlashSquircleIcon(
-                    systemName: "sparkles", tone: .magenta,
-                    size: AiMetrics.heroIconSize, cornerRadius: AiMetrics.heroIconRadius)
-                Text("What can Flash help with?")
+                ZStack {
+                    iconShape
+                        .fill(FlashIconTone.magenta.swiftUIGradient)
+                        .overlay(
+                            iconShape.strokeBorder(
+                                AiMetrics.jewelRimBorder,
+                                lineWidth: AiMetrics.dividerWidth))
+                    Image(systemName: "sparkles")
+                        .font(FlashTextStyle.settingsSection)
+                        .foregroundStyle(FlashIconTone.glyphSwiftUIColor)
+                }
+                .frame(width: AiMetrics.heroIconSize, height: AiMetrics.heroIconSize)
+                .shadow(
+                    color: AiMetrics.heroGlowColor(dark: isDark),
+                    radius: AiMetrics.heroGlowRadius,
+                    y: AiMetrics.heroGlowY)
+
+                Text("What should we work on?")
                     .font(FlashTextStyle.heading)
                     .foregroundStyle(FlashStyle.textPrimary)
-                Text("Ask local CLI agents, local models, or cloud models with @context attachments.")
+                Text("Ask your local CLI agents, local models, or cloud keys. Press + to attach context.")
                     .font(FlashTextStyle.note)
                     .foregroundStyle(FlashStyle.textSecondary)
             }
@@ -373,30 +400,35 @@ struct AiChatView: View {
             .frame(maxWidth: AiMetrics.starterMaxWidth)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, AiMetrics.spaceLarge)
+        .padding(.top, AiMetrics.emptyStateTopPad)
     }
 
     private func starterCard(_ starter: StarterPrompt) -> some View {
         let hovered = hoveredStarterID == starter.id
         let shape = RoundedRectangle(cornerRadius: AiMetrics.starterCardRadius, style: .continuous)
+        let iconShape = RoundedRectangle(cornerRadius: AiMetrics.starterIconRadius, style: .continuous)
         return Button {
             model.composer = starter.prompt
             focus = .composer
         } label: {
-            HStack(alignment: .top, spacing: AiMetrics.spaceSmall) {
-                FlashSquircleIcon(
-                    systemName: starter.symbol, tone: starter.tone,
-                    size: SettingsMetrics.rowIconBox, cornerRadius: SettingsMetrics.keycapRadius)
-                VStack(alignment: .leading, spacing: AiMetrics.spaceExtraSmall) {
-                    Text(starter.title)
-                        .font(FlashTextStyle.settingsRow)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .lineLimit(AiMetrics.singleLine)
-                    Text(starter.subtitle)
-                        .font(FlashTextStyle.settingsCaption)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .lineLimit(AiMetrics.singleLine)
+            HStack(spacing: AiMetrics.spaceSmall) {
+                ZStack {
+                    iconShape
+                        .fill(starter.tone.swiftUIGradient)
+                        .overlay(
+                            iconShape.strokeBorder(
+                                AiMetrics.jewelRimBorder,
+                                lineWidth: AiMetrics.dividerWidth))
+                    Image(systemName: starter.symbol)
+                        .font(FlashTextStyle.badge)
+                        .foregroundStyle(FlashIconTone.glyphSwiftUIColor)
                 }
+                .frame(width: AiMetrics.starterIconSize, height: AiMetrics.starterIconSize)
+
+                Text(starter.title)
+                    .font(FlashTextStyle.settingsRow)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                    .lineLimit(AiMetrics.singleLine)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, AiMetrics.starterCardPadH)
@@ -440,7 +472,14 @@ struct AiChatView: View {
                                 .padding(.vertical, AiMetrics.microPillPadV)
                                 .background(
                                     RoundedRectangle(cornerRadius: AiMetrics.microPillRadius, style: .continuous)
-                                        .fill(AiMetrics.chipFill(active: true, dark: isDark))
+                                        .fill(AiMetrics.accentBadgeFill(dark: isDark))
+                                        .overlay(
+                                            RoundedRectangle(
+                                                cornerRadius: AiMetrics.microPillRadius, style: .continuous
+                                            )
+                                            .strokeBorder(
+                                                AiMetrics.accentBadgeBorder(dark: isDark),
+                                                lineWidth: AiMetrics.dividerWidth))
                                 )
                         }
                     }
@@ -449,9 +488,8 @@ struct AiChatView: View {
                     .font(FlashTextStyle.body)
                     .foregroundStyle(FlashStyle.textPrimary)
                     .textSelection(.enabled)
-                    .padding(.horizontal, AiMetrics.spaceMedium)
-                    .padding(.vertical, AiMetrics.spaceSmall)
-                    .frame(maxWidth: AiMetrics.bubbleMaxWidth, alignment: .leading)
+                    .padding(.horizontal, AiMetrics.bubblePadH)
+                    .padding(.vertical, AiMetrics.bubblePadV)
                     .background(
                         shape
                             .fill(AiMetrics.userBubbleFill(dark: isDark))
@@ -460,6 +498,7 @@ struct AiChatView: View {
                                     AiMetrics.userBubbleBorder(dark: isDark),
                                     lineWidth: AiMetrics.dividerWidth))
                     )
+                    .frame(maxWidth: AiMetrics.bubbleMaxWidth, alignment: .trailing)
             }
         }
     }
@@ -470,10 +509,15 @@ struct AiChatView: View {
         return VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
             HStack(spacing: AiMetrics.spaceSmall) {
                 ZStack {
-                    Circle().fill(AiMetrics.avatarFill(dark: isDark))
+                    Circle()
+                        .fill(FlashIconTone.magenta.swiftUIGradient)
+                        .overlay(
+                            Circle().strokeBorder(
+                                AiMetrics.jewelRimBorder,
+                                lineWidth: AiMetrics.dividerWidth))
                     Image(systemName: "sparkles")
                         .font(FlashTextStyle.badge)
-                        .foregroundStyle(FlashStyle.accentText)
+                        .foregroundStyle(FlashIconTone.glyphSwiftUIColor)
                 }
                 .frame(width: AiMetrics.avatarSize, height: AiMetrics.avatarSize)
 
@@ -498,7 +542,7 @@ struct AiChatView: View {
                         HStack(spacing: AiMetrics.spaceExtraSmall) {
                             Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                                 .font(FlashTextStyle.badge)
-                            Text(isCopied ? "Copied" : "Copy Reply")
+                            Text(isCopied ? "Copied" : "Copy")
                                 .font(FlashTextStyle.badge)
                         }
                         .foregroundStyle(isCopied ? FlashStyle.statusSuccess : FlashStyle.textSecondary)
@@ -525,58 +569,84 @@ struct AiChatView: View {
         }
     }
 
-    // MARK: Floating Bottom Glass Composer
+    // MARK: Shadcn Prompt Input Composer
+
+    private var activeContextTags: [AiContextTag] {
+        var tags = AiContextTag.mentioned(in: model.composer)
+        if model.image != nil, !tags.contains(.screen) {
+            tags.append(.screen)
+        }
+        return tags
+    }
 
     private var floatingComposer: some View {
         let shape = RoundedRectangle(cornerRadius: AiMetrics.composerRadius, style: .continuous)
         let canSend = !model.composer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let attached = activeContextTags
         return VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
-            ScrollView(.horizontal, showsIndicators: false) {
+            if !attached.isEmpty {
                 HStack(spacing: AiMetrics.spaceExtraSmall) {
-                    AiContextChips(prompt: model.composer, hasImage: model.image != nil) { model.toggle($0) }
-                    if model.image != nil {
+                    ForEach(attached) { tag in
                         Button {
-                            model.image = nil
+                            if tag == .screen, model.image != nil {
+                                model.image = nil
+                            }
+                            if AiContextTag.mentioned(in: model.composer).contains(tag) {
+                                model.toggle(tag)
+                            }
                         } label: {
                             HStack(spacing: AiMetrics.spaceExtraSmall) {
-                                Image(systemName: "photo").font(FlashTextStyle.badge)
-                                Text("Screen attached").font(AiMetrics.microPillFont)
+                                Image(systemName: tag.symbol).font(FlashTextStyle.badge)
+                                Text(tag.rawValue).font(AiMetrics.microPillFont)
                                 Image(systemName: "xmark").font(FlashTextStyle.badge)
                             }
                             .foregroundStyle(FlashStyle.accentText)
                             .padding(.horizontal, AiMetrics.microPillPadH)
-                            .frame(height: AiMetrics.pillHeight)
-                            .background(Capsule().fill(AiMetrics.chipFill(active: true, dark: isDark)))
+                            .padding(.vertical, AiMetrics.microPillPadV)
+                            .background(
+                                Capsule()
+                                    .fill(AiMetrics.accentBadgeFill(dark: isDark))
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            AiMetrics.accentBadgeBorder(dark: isDark),
+                                            lineWidth: AiMetrics.dividerWidth))
+                            )
                         }
                         .buttonStyle(StitchPlainButtonStyle())
+                        .accessibilityIdentifier("flash.ai.tag.\(tag.rawValue.dropFirst())")
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.trailing, AiMetrics.chipFadeTrailingInset)
             }
-            .mask(AiMetrics.chipTrailingFadeMask)
 
-            TextField("Message Flash AI\u{2026}", text: $model.composer, axis: .vertical)
+            TextField("Ask anything\u{2026}", text: $model.composer, axis: .vertical)
                 .lineLimit(AiMetrics.promptMinLines...AiMetrics.composerMaxLines)
                 .textFieldStyle(.plain)
                 .font(FlashTextStyle.body)
+                .frame(minHeight: AiMetrics.composerInputMinHeight, alignment: .topLeading)
                 .focused($focus, equals: .composer)
                 .onSubmit { model.send() }
                 .onChange(of: model.composer) { _, _ in model.composerChanged() }
                 .accessibilityIdentifier("flash.ai.chat.composer")
 
             HStack(spacing: AiMetrics.spaceSmall) {
+                contextAttachMenu
+
                 AiModelPicker(
                     models: model.ai.usableModels,
                     defaultLabel: model.defaultModelLabel,
                     defaultProvider: model.chat?.provider ?? model.ai.defaultProvider,
                     selection: $model.model)
+
                 Spacer(minLength: 0)
+
                 if let status = model.statusText ?? model.ai.errorText {
                     Text(status)
                         .font(FlashTextStyle.note)
                         .foregroundStyle(FlashStyle.textSecondary)
                         .lineLimit(AiMetrics.singleLine)
                 }
+
                 Button {
                     model.onDictate?()
                 } label: {
@@ -613,7 +683,7 @@ struct AiChatView: View {
                             .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
                             .background(
                                 Circle().fill(
-                                    canSend ? FlashStyle.accentFill : AiMetrics.quietSurfaceFill(dark: isDark))
+                                    canSend ? FlashStyle.accentFill : AiMetrics.sendButtonIdleFill(dark: isDark))
                             )
                     }
                     .buttonStyle(StitchPlainButtonStyle())
@@ -626,13 +696,53 @@ struct AiChatView: View {
         .padding(.horizontal, AiMetrics.composerPadH)
         .padding(.vertical, AiMetrics.composerPadV)
         .frame(maxWidth: AiMetrics.contentMaxWidth)
-        .background(AiGlassBackdrop(cornerRadius: AiMetrics.composerRadius, isDark: isDark))
+        .background(shape.fill(AiMetrics.composerSurfaceFill(dark: isDark)))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(AiMetrics.composerBorder(dark: isDark), lineWidth: AiMetrics.dividerWidth))
+        .overlay(
+            shape.strokeBorder(
+                AiMetrics.composerBorder(focused: focus == .composer, dark: isDark),
+                lineWidth: AiMetrics.dividerWidth)
+        )
         .shadow(
             color: AiMetrics.composerShadow(dark: isDark),
             radius: AiMetrics.composerShadowRadius,
             y: AiMetrics.composerShadowY)
+    }
+
+    private var contextAttachMenu: some View {
+        let active = Set(activeContextTags)
+        return Menu {
+            ForEach(AiContextTag.allCases) { tag in
+                Button {
+                    model.toggle(tag)
+                    focus = .composer
+                } label: {
+                    if active.contains(tag) {
+                        Label("\(tag.rawValue) (Attached)", systemImage: "checkmark")
+                    } else {
+                        Label(tag.rawValue, systemImage: tag.symbol)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(FlashTextStyle.captionMedium)
+                .foregroundStyle(FlashStyle.textSecondary)
+                .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
+                .background(
+                    Circle()
+                        .fill(AiMetrics.quietSurfaceFill(dark: isDark))
+                        .overlay(
+                            Circle().strokeBorder(
+                                AiMetrics.neutralBadgeBorder(dark: isDark),
+                                lineWidth: AiMetrics.dividerWidth))
+                )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Attach @context")
+        .accessibilityIdentifier("flash.ai.chat.attach")
     }
 
     // MARK: Keys

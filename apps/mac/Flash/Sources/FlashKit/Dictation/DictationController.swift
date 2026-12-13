@@ -58,6 +58,9 @@ public final class DictationController {
     public var onActiveChange: (@MainActor (Bool) -> Void)?
     /// Takes the text of a `.handoff` dictation; used once, then cleared.
     public var onHandoff: (@MainActor (String) -> Void)?
+    /// Fallback when Accessibility auto-paste is refused: copies text to the clipboard so nothing
+    /// spoken is lost.
+    public var onClipboardFallback: (@MainActor (String) -> Void)?
 
     public init(
         core: CoreClient, engineFor: @escaping @MainActor (DictationEngineKind) -> DictationEngine,
@@ -244,9 +247,16 @@ public final class DictationController {
         let formatted = format(trimmed, appID: appID)
         switch target {
         case .cursor(let bundleID):
-            // A paste speaks for itself; only a refused one needs a line.
+            // A paste speaks for itself; if Accessibility is not granted yet, copy to the
+            // clipboard as a fallback so the user never loses what they said.
             if !inserter.insert(formatted.text, into: bundleID) {
-                onStatus?("Allow Accessibility so Flash can paste dictation")
+                onClipboardFallback?(formatted.text)
+                onStatus?("Copied dictation — allow Accessibility in Settings > Dictation to auto-paste")
+                _ = try? core.dictationCommandJSON(
+                    DictationJSON.historyAdd(
+                        text: formatted.text, appID: appID, style: formatted.parsedStyle, durationMs: duration))
+                log.write(.warn, "dictation paste refused (missing accessibility)")
+                return
             }
         case .note:
             saveToNote(formatted.text)
@@ -339,12 +349,18 @@ public final class PasteDictationInserter: DictationInserting {
 
     public func insert(_ text: String, into bundleID: String?) -> Bool {
         guard canPaste() else { return false }
-        if let bundleID, NSWorkspace.shared.frontmostApplication?.bundleIdentifier != bundleID,
+        let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let flashIsFront = frontBundle == nil || frontBundle == Bundle.main.bundleIdentifier
+        // Keep focus where the user is typing if they already switched into another app (e.g. an
+        // editor or chat input) while speaking; only reactivate the pre-dictation app if Flash
+        // itself is still frontmost.
+        if flashIsFront, let bundleID, frontBundle != bundleID,
             let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
         {
             app.activate()
         }
-        scheduler.schedule(after: DictationMetrics.pasteDelay) { [paster] in
+        let delay = flashIsFront ? DictationMetrics.pasteDelay : DictationMetrics.inPlacePasteDelay
+        scheduler.schedule(after: delay) { [paster] in
             paster.paste(text, restore: true)
         }
         return true

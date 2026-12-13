@@ -48,21 +48,32 @@ public enum AiMetrics {
     public static let singleLine = 1
     public static let rowTitleLines = 1
     public static let bubbleInset: CGFloat = 64
-    public static let sidebarRowHeight: CGFloat = 42
+    public static let sidebarRowHeight: CGFloat = 36
     public static let sidebarRowActionSize: CGFloat = 22
     public static let heroIconSize: CGFloat = 44
     public static let heroIconRadius: CGFloat = 12
+    public static let heroGlowRadius: CGFloat = 16
+    public static let heroGlowY: CGFloat = 4
+    public static let starterIconSize: CGFloat = 26
+    public static let starterIconRadius: CGFloat = 7
+    public static let activeBarWidth: CGFloat = 3
+    public static let activeBarHeight: CGFloat = 16
     public static let starterColumnsCount = 2
-    public static let starterMaxWidth: CGFloat = 520
-    public static let starterCardPadH: CGFloat = 14
-    public static let starterCardPadV: CGFloat = 12
-    public static let microPillPadH: CGFloat = 7
-    public static let microPillPadV: CGFloat = 2
+    public static let starterMaxWidth: CGFloat = 480
+    public static let starterCardPadH: CGFloat = 12
+    public static let starterCardPadV: CGFloat = 10
+    public static let microPillPadH: CGFloat = 8
+    public static let microPillPadV: CGFloat = 3
     public static let microPillRadius: CGFloat = 6
     public static let composerPadH: CGFloat = 14
-    public static let composerPadV: CGFloat = 10
-    public static let composerShadowRadius: CGFloat = 14
-    public static let composerShadowY: CGFloat = 4
+    public static let composerPadV: CGFloat = 12
+    public static let composerInputMinHeight: CGFloat = 26
+    public static let composerShadowRadius: CGFloat = 18
+    public static let composerShadowY: CGFloat = 6
+    public static let emptyStateTopPad: CGFloat = 72
+    public static let bubblePadH: CGFloat = 14
+    public static let bubblePadV: CGFloat = 9
+    public static let messageSpacing: CGFloat = 22
     public static let quickTopClearance: CGFloat = 32
     public static let historyMaxHeight: CGFloat = 180
     public static let commandsMaxHeight: CGFloat = 260
@@ -115,24 +126,92 @@ public enum AiMetrics {
         return base.copy(alpha: isDark ? 0.80 : 0.92) ?? base
     }
 
-    public static func composerBorder(dark: Bool) -> Color {
+    @MainActor
+    public static func composerSurfaceFill(dark: Bool) -> Color {
         dark
-            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.14)
+            ? FlashTokens.Color.Bg.card.swiftUIColor(dark: true)
+            : FlashTokens.Color.Bg.card.swiftUIColor(dark: false)
+    }
+
+    public static func sidebarSurfaceFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Bg.sidebar.swiftUIColor(dark: true)
+            : FlashTokens.Color.Bg.sidebar.swiftUIColor(dark: false)
+    }
+
+    @MainActor
+    public static func composerBorder(focused: Bool = false, dark: Bool) -> Color {
+        if focused {
+            return dark
+                ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.26)
+                : FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: 1.0)
+        }
+        return dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.13)
             : FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: 0.85)
     }
 
     public static func composerShadow(dark: Bool) -> Color {
-        FlashTokens.Color.Chrome.shadow.swiftUIColor(dark: dark, opacity: dark ? 0.34 : 0.10)
+        FlashTokens.Color.Chrome.shadow.swiftUIColor(dark: dark, opacity: dark ? 0.40 : 0.08)
     }
 
+    /// Calm, high-contrast elevated graphite user message bubble (hugs text cleanly, zero eye strain).
     @MainActor
     public static func userBubbleFill(dark: Bool) -> Color {
-        FlashStyle.accentFill.opacity(dark ? 0.16 : 0.11)
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.10)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.92)
     }
 
     @MainActor
     public static func userBubbleBorder(dark: Bool) -> Color {
-        FlashStyle.accentFill.opacity(dark ? 0.32 : 0.26)
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.15)
+            : FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: 0.72)
+    }
+
+    @MainActor
+    public static func accentBadgeFill(dark: Bool) -> Color {
+        FlashStyle.accentFill.opacity(dark ? 0.14 : 0.10)
+    }
+
+    @MainActor
+    public static func accentBadgeBorder(dark: Bool) -> Color {
+        FlashStyle.accentFill.opacity(dark ? 0.30 : 0.24)
+    }
+
+    @MainActor
+    public static func selectedThreadFill(dark: Bool) -> Color {
+        FlashStyle.settingsSidebarSelection(dark: dark)
+    }
+
+    @MainActor
+    public static func sendButtonIdleFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.09)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.80)
+    }
+
+    public static let jewelRimBorder: Color = FlashTokens.Color.Chrome.highlight.swiftUIColor(
+        dark: true, opacity: 0.24)
+
+    @MainActor
+    public static func heroGlowColor(dark: Bool) -> Color {
+        FlashThemedColor(light: 0xE16BA6, dark: 0xE16BA6).swiftUIColor(dark: dark, opacity: dark ? 0.24 : 0.16)
+    }
+
+    @MainActor
+    public static func neutralBadgeFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.07)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.80)
+    }
+
+    @MainActor
+    public static func neutralBadgeBorder(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.12)
+            : FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: 0.70)
     }
 
     public static func codeCardFill(dark: Bool) -> Color {
@@ -147,18 +226,26 @@ public enum AiMetrics {
             : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.55)
     }
 
+    @MainActor
     public static func starterCardFill(hovered: Bool, dark: Bool) -> Color {
-        if dark {
-            return FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: hovered ? 0.09 : 0.05)
+        if hovered {
+            return FlashStyle.accentFill.opacity(dark ? 0.12 : 0.08)
         }
-        return FlashTokens.Color.Bg.card.swiftUIColor(dark: false, opacity: hovered ? 0.95 : 0.78)
+        if dark {
+            return FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.05)
+        }
+        return FlashTokens.Color.Bg.card.swiftUIColor(dark: false, opacity: 0.82)
     }
 
+    @MainActor
     public static func starterCardBorder(hovered: Bool, dark: Bool) -> Color {
-        if dark {
-            return FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: hovered ? 0.20 : 0.10)
+        if hovered {
+            return FlashStyle.accentFill.opacity(dark ? 0.42 : 0.36)
         }
-        return FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: hovered ? 0.95 : 0.65)
+        if dark {
+            return FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.11)
+        }
+        return FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: 0.65)
     }
 
     @MainActor
@@ -183,12 +270,40 @@ public enum AiMetrics {
 
     @MainActor
     public static func avatarFill(dark: Bool) -> Color {
-        FlashStyle.accentFill.opacity(dark ? 0.18 : 0.14)
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.07)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.85)
     }
 
     public static func quietSurfaceFill(dark: Bool) -> Color {
         dark
             ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.06)
             : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.72)
+    }
+
+    // MARK: Code Syntax Highlighting Palette (Dark & Light)
+
+    public static func syntaxKeyword(dark: Bool) -> Color {
+        FlashThemedColor(light: 0x9B2393, dark: 0xF071A8).swiftUIColor(dark: dark)
+    }
+
+    public static func syntaxType(dark: Bool) -> Color {
+        FlashThemedColor(light: 0x1C464A, dark: 0x67D4F5).swiftUIColor(dark: dark)
+    }
+
+    public static func syntaxString(dark: Bool) -> Color {
+        FlashThemedColor(light: 0x1E7E4E, dark: 0x7CE38B).swiftUIColor(dark: dark)
+    }
+
+    public static func syntaxNumber(dark: Bool) -> Color {
+        FlashThemedColor(light: 0xB85D19, dark: 0xF5B971).swiftUIColor(dark: dark)
+    }
+
+    public static func syntaxAttribute(dark: Bool) -> Color {
+        FlashThemedColor(light: 0x6B47DC, dark: 0xC49BFF).swiftUIColor(dark: dark)
+    }
+
+    public static func syntaxComment(dark: Bool) -> Color {
+        FlashTokens.Color.Text.tertiary.swiftUIColor(dark: dark)
     }
 }
