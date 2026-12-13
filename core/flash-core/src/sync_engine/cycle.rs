@@ -170,19 +170,22 @@ pub(crate) fn run_conflicts_fetch(
         .load_e2ee_key(Some(&api_origin.canonical()))
         .ok()
         .flatten();
+    let e2ee_on = local.e2ee_enabled();
     let entries: Vec<_> = conflicts
         .iter()
-        .map(|c| {
+        .filter_map(|c| {
             let current_deleted = known.get(&c.key).is_none_or(|k| k.size_bytes == 0);
-            if super::e2ee::is_e2ee_envelope(&c.value)
-                && let Some(key) = e2ee_key.as_ref()
-                && let Ok(plain) = key.decrypt_record(&c.key, &c.value)
-            {
+            if super::e2ee::is_e2ee_envelope(&c.value) {
+                let key = e2ee_key.as_ref()?;
+                let plain = key.decrypt_record(&c.key, &c.value).ok()?;
                 let mut dec = c.clone();
                 dec.value = plain;
-                return format_conflict_entry(&dec, current_deleted);
+                return Some(format_conflict_entry(&dec, current_deleted));
             }
-            format_conflict_entry(c, current_deleted)
+            if e2ee_on {
+                return None;
+            }
+            Some(format_conflict_entry(c, current_deleted))
         })
         .collect();
     let count = u32::try_from(entries.len()).unwrap_or(u32::MAX);

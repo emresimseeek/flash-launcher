@@ -222,11 +222,39 @@ fn ai_mcp_context_and_approval_gated_tool_calling_end_to_end() {
         let _ = s1.write_all(resp1.as_bytes());
         drop(s1);
 
-        // Round 2
+        // Round 2: read full HTTP headers + Content-Length body (avoid single-read TCP split flake).
         let (mut s2, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
-        let mut buf2 = [0_u8; 16384];
-        let n2 = s2.read(&mut buf2).unwrap_or(0);
-        let req2 = String::from_utf8_lossy(&buf2[..n2]);
+        let _ = s2.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut raw2 = Vec::with_capacity(16384);
+        let mut chunk = [0_u8; 4096];
+        let mut expected_total: Option<usize> = None;
+        while let Ok(n) = s2.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            raw2.extend_from_slice(&chunk[..n]);
+            if expected_total.is_none()
+                && let Some(pos) = raw2.windows(4).position(|w| w == b"\r\n\r\n")
+            {
+                let hdrs = String::from_utf8_lossy(&raw2[..pos]);
+                let cl = hdrs
+                    .lines()
+                    .find_map(|line| {
+                        let (k, v) = line.split_once(':')?;
+                        k.eq_ignore_ascii_case("content-length")
+                            .then(|| v.trim().parse::<usize>().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                expected_total = Some(pos + 4 + cl);
+            }
+            if let Some(total) = expected_total
+                && raw2.len() >= total
+            {
+                break;
+            }
+        }
+        let req2 = String::from_utf8_lossy(&raw2);
         let saw_note = req2.contains("M5 Launch Checklist");
         let answer = if saw_note {
             "Found your note: M5 Launch Checklist."

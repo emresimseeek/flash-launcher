@@ -260,32 +260,61 @@ pub(crate) fn apply_remote_item(
     id_map: &mut RecordIdMap,
     declined: &HashMap<String, i64>,
 ) -> ApplyOutcome {
-    let decrypted_item;
-    let item = if let Some(raw) = item.value.as_deref()
-        && !item.deleted
-        && super::e2ee::is_e2ee_envelope(raw)
+    let e2ee_on = local.e2ee_enabled();
+    let known_rev = local
+        .open_reader()
+        .ok()
+        .and_then(|r| r.load_sync_known().ok())
+        .and_then(|rows| rows.into_iter().find(|k| k.item_key == item.key))
+        .map(|k| k.revision);
+    if let Some(prev_rev) = known_rev
+        && item.revision < prev_rev
     {
-        let origin = local
-            .open_reader()
-            .ok()
-            .and_then(|r| r.load_sync_state().ok().flatten())
-            .map(|s| s.api_origin);
-        let Ok(Some(key)) = local.load_e2ee_key(origin.as_deref()) else {
-            return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
-        };
-        let Ok(plain) = key.decrypt_record(&item.key, raw) else {
-            return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
-        };
-        decrypted_item = ItemState::new(
-            item.key.clone(),
-            item.revision,
-            item.changed_at,
-            false,
-            Some(plain),
-        );
-        &decrypted_item
-    } else {
+        return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
+    }
+    let decrypted_item;
+    let item = if item.deleted {
         item
+    } else {
+        let Some(raw) = item.value.as_deref() else {
+            return if e2ee_on {
+                ApplyOutcome::Held(HeldReason::E2eeKeyMissing)
+            } else {
+                ApplyOutcome::Skipped
+            };
+        };
+        if super::e2ee::is_e2ee_envelope(raw) {
+            let origin = local
+                .open_reader()
+                .ok()
+                .and_then(|r| r.load_sync_state().ok().flatten())
+                .map(|s| s.api_origin);
+            let Ok(Some(key)) = local.load_e2ee_key(origin.as_deref()) else {
+                return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
+            };
+            let Ok((plain, base_rev)) = key.decrypt_record_with_meta(&item.key, raw) else {
+                return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
+            };
+            if let (Some(prev_rev), Some(env_base)) = (known_rev, base_rev)
+                && prev_rev > 0
+                && env_base < prev_rev
+            {
+                return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
+            }
+            decrypted_item = ItemState::new(
+                item.key.clone(),
+                item.revision,
+                item.changed_at,
+                false,
+                Some(plain),
+            );
+            &decrypted_item
+        } else if e2ee_on {
+            // While E2EE is enabled, refuse unencrypted server-supplied records.
+            return ApplyOutcome::Held(HeldReason::E2eeKeyMissing);
+        } else {
+            item
+        }
     };
     let Ok(parsed) = ItemKey::parse_lenient(&item.key) else {
         return ApplyOutcome::Skipped;
@@ -384,6 +413,8 @@ pub(crate) fn try_dedup_first_sync_record(
         };
         decrypted_owned = plain;
         decrypted_owned.as_str()
+    } else if local.e2ee_enabled() {
+        return Ok(None);
     } else {
         raw_val
     };

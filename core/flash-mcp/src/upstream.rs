@@ -7,7 +7,7 @@
 //! - Never log tool arguments, tool outputs, environment values, or Authorization headers.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -149,11 +149,11 @@ fn stdio_list_tools(
         .stdout
         .take()
         .ok_or_else(|| McpError::Upstream("stdio child missing stdout".into()))?;
-    let mut reader = BufReader::new(stdout);
+    let (line_rx, reader_handle) = spawn_bounded_stdio_reader(stdout)?;
     let deadline = Instant::now() + timeout;
 
     let result = (|| {
-        stdio_handshake(&mut stdin, &mut reader, deadline)?;
+        stdio_handshake(&mut stdin, &line_rx, deadline)?;
         let mut all_tools = Vec::new();
         let mut cursor: Option<String> = None;
         for page in 0..MAX_PAGINATION_PAGES {
@@ -164,7 +164,7 @@ fn stdio_list_tools(
             };
             let res = stdio_exchange(
                 &mut stdin,
-                &mut reader,
+                &line_rx,
                 req_id,
                 "tools/list",
                 &params,
@@ -186,6 +186,8 @@ fn stdio_list_tools(
     drop(stdin);
     let _ = child.kill();
     let _ = child.wait();
+    drop(line_rx);
+    let _ = reader_handle.join();
     result
 }
 
@@ -206,18 +208,60 @@ fn stdio_rpc(
         .stdout
         .take()
         .ok_or_else(|| McpError::Upstream("stdio child missing stdout".into()))?;
-    let mut reader = BufReader::new(stdout);
+    let (line_rx, reader_handle) = spawn_bounded_stdio_reader(stdout)?;
     let deadline = Instant::now() + timeout;
 
     let result = (|| {
-        stdio_handshake(&mut stdin, &mut reader, deadline)?;
-        stdio_exchange(&mut stdin, &mut reader, 2, method, params, deadline)
+        stdio_handshake(&mut stdin, &line_rx, deadline)?;
+        stdio_exchange(&mut stdin, &line_rx, 2, method, params, deadline)
     })();
 
     drop(stdin);
     let _ = child.kill();
     let _ = child.wait();
+    drop(line_rx);
+    let _ = reader_handle.join();
     result
+}
+
+type StdioLineRx = std::sync::mpsc::Receiver<Result<String, String>>;
+
+fn spawn_bounded_stdio_reader(
+    stdout: std::process::ChildStdout,
+) -> Result<(StdioLineRx, std::thread::JoinHandle<()>), McpError> {
+    let (line_tx, line_rx) = std::sync::mpsc::sync_channel::<Result<String, String>>(64);
+    let handle = std::thread::Builder::new()
+        .name("flash-mcp-stdio-read".into())
+        .spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut buf = Vec::new();
+                let limit = u64::try_from(MAX_STDIO_LINE_BYTES + 1).unwrap_or(u64::MAX);
+                match reader.by_ref().take(limit).read_until(b'\n', &mut buf) {
+                    Ok(0) => break,
+                    Ok(n) if n > MAX_STDIO_LINE_BYTES => {
+                        let _ = line_tx.send(Err("stdio response line exceeds size cap".into()));
+                        break;
+                    }
+                    Ok(_) => {
+                        if let Ok(s) = String::from_utf8(buf) {
+                            if line_tx.send(Ok(s)).is_err() {
+                                break;
+                            }
+                        } else {
+                            let _ = line_tx.send(Err("stdio response line is not UTF-8".into()));
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = line_tx.send(Err(format!("stdio read error: {e}")));
+                        break;
+                    }
+                }
+            }
+        })
+        .map_err(|e| McpError::Upstream(format!("failed to spawn stdio reader: {e}")))?;
+    Ok((line_rx, handle))
 }
 
 fn spawn_stdio(
@@ -243,9 +287,11 @@ fn spawn_stdio(
         .map_err(|e| McpError::Upstream(format!("failed to spawn '{trimmed}': {e}")))
 }
 
-fn stdio_handshake<W: Write, R: BufRead>(
+const MAX_STDIO_LINE_BYTES: usize = 4 * 1024 * 1024;
+
+fn stdio_handshake<W: Write>(
     stdin: &mut W,
-    reader: &mut R,
+    lines: &std::sync::mpsc::Receiver<Result<String, String>>,
     deadline: Instant,
 ) -> Result<(), McpError> {
     let init_params = json!({
@@ -256,7 +302,7 @@ fn stdio_handshake<W: Write, R: BufRead>(
             "version": env!("CARGO_PKG_VERSION"),
         }
     });
-    let _ = stdio_exchange(stdin, reader, 1, "initialize", &init_params, deadline)?;
+    let _ = stdio_exchange(stdin, lines, 1, "initialize", &init_params, deadline)?;
     let notif = json!({
         "jsonrpc": "2.0",
         "method": "notifications/initialized",
@@ -266,9 +312,9 @@ fn stdio_handshake<W: Write, R: BufRead>(
     Ok(())
 }
 
-fn stdio_exchange<W: Write, R: BufRead>(
+fn stdio_exchange<W: Write>(
     stdin: &mut W,
-    reader: &mut R,
+    lines: &std::sync::mpsc::Receiver<Result<String, String>>,
     id: i64,
     method: &str,
     params: &Value,
@@ -282,22 +328,28 @@ fn stdio_exchange<W: Write, R: BufRead>(
     });
     write_json_line(stdin, &req)?;
 
-    let mut line = String::new();
     loop {
-        if Instant::now() > deadline {
+        let now = Instant::now();
+        if now >= deadline {
             return Err(McpError::Timeout(format!(
                 "stdio upstream timed out waiting for {method}"
             )));
         }
-        line.clear();
-        let n = reader
-            .read_line(&mut line)
-            .map_err(|e| McpError::Upstream(format!("stdio read error: {e}")))?;
-        if n == 0 {
-            return Err(McpError::Upstream(
-                "stdio upstream closed stdout before responding".into(),
-            ));
-        }
+        let remaining = deadline.saturating_duration_since(now);
+        let line = match lines.recv_timeout(remaining) {
+            Ok(Ok(line)) => line,
+            Ok(Err(detail)) => return Err(McpError::Upstream(detail)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                return Err(McpError::Timeout(format!(
+                    "stdio upstream timed out waiting for {method}"
+                )));
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(McpError::Upstream(
+                    "stdio upstream closed stdout before responding".into(),
+                ));
+            }
+        };
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -398,6 +450,48 @@ fn http_initialize(
     Ok(session_id)
 }
 
+/// Validates an MCP HTTP upstream URL: requires `https://` for remote hosts, allowing `http://`
+/// only for loopback hosts (`localhost`, `127.0.0.0/8`, `::1`).
+pub fn validate_http_upstream_url(url: &str) -> Result<(), McpError> {
+    let trimmed = url.trim();
+    let (is_http, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
+        (false, r)
+    } else if let Some(r) = trimmed.strip_prefix("http://") {
+        (true, r)
+    } else {
+        return Err(McpError::InvalidConfig(
+            "MCP HTTP upstream URL must use https:// (or http:// on loopback)".into(),
+        ));
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return Err(McpError::InvalidConfig(
+            "MCP HTTP upstream URL has an invalid authority".into(),
+        ));
+    }
+    let host = if let Some(after) = authority.strip_prefix('[') {
+        after
+            .split_once(']')
+            .map(|(ip, _)| ip)
+            .ok_or_else(|| McpError::InvalidConfig("invalid IPv6 host in upstream URL".into()))?
+    } else if let Some((h, _)) = authority.rsplit_once(':') {
+        h
+    } else {
+        authority
+    };
+    if host.is_empty() {
+        return Err(McpError::InvalidConfig(
+            "MCP HTTP upstream URL is missing a host".into(),
+        ));
+    }
+    if is_http && !crate::token::is_loopback_host(host) {
+        return Err(McpError::InvalidConfig(
+            "MCP HTTP upstream URL must use https:// for non-loopback hosts".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn http_post_jsonrpc(
     agent: &ureq::Agent,
     url: &str,
@@ -407,6 +501,7 @@ fn http_post_jsonrpc(
     method: &str,
     params: &Value,
 ) -> Result<(Value, Option<String>), McpError> {
+    validate_http_upstream_url(url)?;
     let body = serde_json::to_vec(&json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -576,6 +671,7 @@ fn resolve_http_headers(
 fn build_http_agent(timeout: Duration) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
+        .max_redirects(0)
         .http_status_as_error(false)
         .build();
     ureq::Agent::new_with_config(config)

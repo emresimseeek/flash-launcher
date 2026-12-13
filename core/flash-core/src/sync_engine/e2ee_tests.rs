@@ -95,6 +95,20 @@ fn record_encrypt_decrypt_roundtrip_and_aad_binding() {
         key.decrypt_record("snippet/other999", &sealed).unwrap_err(),
         E2eeError::InvalidOrCorrupted
     );
+
+    // Base revision is bound in AAD so tampering base_rev in the envelope fails authentication.
+    let bound = key
+        .encrypt_record_with_base(item_key, plaintext, Some(7))
+        .unwrap();
+    let (dec_bound, base_rev) = key.decrypt_record_with_meta(item_key, &bound).unwrap();
+    assert_eq!(dec_bound, plaintext);
+    assert_eq!(base_rev, Some(7));
+    let tampered = bound.replace("\"base_rev\":7", "\"base_rev\":8");
+    assert_eq!(
+        key.decrypt_record_with_meta(item_key, &tampered)
+            .unwrap_err(),
+        E2eeError::InvalidOrCorrupted
+    );
 }
 
 #[test]

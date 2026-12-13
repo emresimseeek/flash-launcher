@@ -227,8 +227,49 @@ impl ClipboardPlugin {
         self.cipher.load().as_ref().clone()
     }
 
-    /// Decrypts a stored column when it carries the encrypted prefix; passes plaintext through.
-    pub(crate) fn decrypt_stored_text(&self, stored: &str) -> Result<String, Error> {
+    /// Returns the cipher required for writing a clipboard record.
+    /// When `encrypt_at_rest` is enabled and no cipher is loaded yet, retries loading the key
+    /// from the OS secret store and fails closed (refusing plaintext writes) if still unavailable.
+    pub(crate) fn require_write_cipher(
+        &self,
+        encrypt_at_rest: bool,
+    ) -> Result<Option<Arc<ClipCipher>>, Error> {
+        if let Some(c) = self.active_cipher() {
+            return Ok(Some(c));
+        }
+        if !encrypt_at_rest {
+            return Ok(None);
+        }
+        let att = self.attached()?;
+        if let Some(host) = att.host_services.as_ref()
+            && let Ok(c) = ClipCipher::load_or_create(host)
+        {
+            let arc = Arc::new(c);
+            self.cipher.store(Arc::new(Some(Arc::clone(&arc))));
+            return Ok(Some(arc));
+        }
+        let err = Error::Io {
+            context: "clipboard encryption key unavailable",
+            source: std::io::Error::other(
+                "clipboard encryption is enabled but the OS keychain key could not be loaded",
+            ),
+        };
+        att.shared.post(crate::notice::Notice::Error(Error::Io {
+            context: "clipboard encryption key unavailable",
+            source: std::io::Error::other(
+                "clipboard encryption is enabled but the OS keychain key could not be loaded",
+            ),
+        }));
+        Err(err)
+    }
+
+    /// Decrypts a stored column when it carries an encrypted prefix; passes plaintext through.
+    pub(crate) fn decrypt_stored_text(
+        &self,
+        hash: &[u8; 32],
+        column: &str,
+        stored: &str,
+    ) -> Result<String, Error> {
         if !is_encrypted_text(stored) {
             return Ok(stored.to_owned());
         }
@@ -238,7 +279,7 @@ impl ClipboardPlugin {
                 source: std::io::Error::other("clipboard encryption key is unavailable"),
             });
         };
-        cipher.decrypt_text(stored)
+        super::crypto::decrypt_column(&cipher, hash, column, stored)
     }
 
     /// Decrypts a loaded [`ClipRow`] using the active cipher, returning `None` if unreadable.

@@ -517,7 +517,7 @@ impl ClipboardPlugin {
             }
             Checked::Keep(prepared) => *prepared,
         };
-        if let Some(cipher) = self.active_cipher() {
+        if let Some(cipher) = self.require_write_cipher(history_settings.encrypt_at_rest)? {
             crypto::encrypt_capture(&mut prepared.put, &mut prepared.files, &cipher)?;
         }
         let _guard = lock(&self.lock);
@@ -672,8 +672,8 @@ impl ClipboardPlugin {
                 _ => {}
             }
         }
-        let text = self.decrypt_stored_text(&full.text)?;
-        let source_app = self.decrypt_stored_text(&full.source_app)?;
+        let text = self.decrypt_stored_text(&hash, "text", &full.text)?;
+        let source_app = self.decrypt_stored_text(&hash, "source_app", &full.source_app)?;
         Ok(Clip {
             hex: stable_id.to_owned(),
             kind,

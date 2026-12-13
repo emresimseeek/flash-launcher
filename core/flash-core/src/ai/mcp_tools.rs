@@ -17,7 +17,7 @@ use flash_ai::{
 };
 use serde_json::{Value as JsonValue, json};
 
-use crate::core::mcp::{AiMcpTool, McpService, parse_ai_tool_name};
+use crate::core::mcp::{AiMcpTool, McpService};
 use crate::search::Shared;
 
 use super::types::{
@@ -109,16 +109,42 @@ pub(super) fn run_stream_with_mcp_tools(
             return Ok((true, accumulated));
         };
 
-        // Build redacted pending approval cards and pause stream until user decides.
+        // Build pending approval cards for offered tools only; reject invented/unoffered names
+        // immediately instead of falling back to `is_mutating = false`.
         let mut pending = Vec::with_capacity(turn.tool_calls.len());
         let mut call_ids = Vec::with_capacity(turn.tool_calls.len());
         let mut resolved_targets = Vec::with_capacity(turn.tool_calls.len());
+        let mut rejected_events = Vec::new();
+        let mut rejected_messages = Vec::new();
 
         for tc in &turn.tool_calls {
-            let (server, tool, is_mutating) = resolve_tool_target(&tc.name, discovered);
+            let Some((server, tool, is_mutating)) = resolve_tool_target(&tc.name, discovered)
+            else {
+                let err_msg = format!(
+                    "Tool '{}' was not offered in the discovered MCP tool list and was rejected",
+                    tc.name
+                );
+                rejected_events.push(AiToolEvent {
+                    call_id: tc.id.clone(),
+                    server: "unknown".into(),
+                    tool: tc.name.clone(),
+                    status: "denied".into(),
+                    summary: "Rejected: unoffered tool name".into(),
+                    duration_ms: 0,
+                });
+                rejected_messages.push(AiMessageInput {
+                    role: AiRole::Tool,
+                    content: err_msg,
+                    image: None,
+                    tool_calls: Vec::new(),
+                    tool_call_id: Some(tc.id.clone()),
+                    tool_name: Some(tc.name.clone()),
+                });
+                continue;
+            };
             let args_val: JsonValue =
                 serde_json::from_str(&tc.arguments_json).unwrap_or_else(|_| json!({}));
-            let preview = mcp_service.redact_args_preview(&args_val);
+            let preview = format_approval_args_preview(&args_val);
             let acl_allowed = mcp_service.is_ai_tool_allowed(&server, &tool);
             call_ids.push(tc.id.clone());
             pending.push(AiPendingToolCall {
@@ -130,6 +156,28 @@ pub(super) fn run_stream_with_mcp_tools(
                 acl_allowed,
             });
             resolved_targets.push((tc.clone(), server, tool, args_val));
+        }
+
+        if pending.is_empty() {
+            req.messages.push(AiMessageInput {
+                role: AiRole::Assistant,
+                content: round_text,
+                image: None,
+                tool_calls: turn.tool_calls,
+                tool_call_id: None,
+                tool_name: None,
+            });
+            req.messages.extend(rejected_messages);
+            {
+                let mut g = lock(inner);
+                if g.stream.stream_id != stream_id {
+                    return Ok((false, accumulated));
+                }
+                g.stream.tool_events.extend(rejected_events);
+                g.stream.status = "streaming".into();
+            }
+            emit_ai_changed(shared);
+            continue;
         }
 
         {
@@ -160,7 +208,8 @@ pub(super) fn run_stream_with_mcp_tools(
         });
 
         // Execute approved tools and inject Tool results.
-        let mut new_events = Vec::with_capacity(resolved_targets.len());
+        let mut new_events = rejected_events;
+        req.messages.extend(rejected_messages);
         for (tc, server, tool, args_val) in resolved_targets {
             let decision = decisions
                 .get(&tc.id)
@@ -239,12 +288,32 @@ pub(super) fn run_stream_with_mcp_tools(
     Ok((true, accumulated))
 }
 
-fn resolve_tool_target(wire_name: &str, discovered: &[AiMcpTool]) -> (String, String, bool) {
-    if let Some(found) = discovered.iter().find(|t| t.wire_name == wire_name) {
-        return (found.server.clone(), found.tool.clone(), found.is_mutating);
+const MAX_APPROVAL_ARGS_BYTES: usize = 16 * 1024;
+
+/// Formats tool arguments for the local interactive approval card without log redaction so the
+/// user can inspect the exact values that will be executed. Never written to logs.
+fn format_approval_args_preview(args: &JsonValue) -> String {
+    let rendered = serde_json::to_string_pretty(args).unwrap_or_else(|_| "{}".to_owned());
+    if rendered.len() <= MAX_APPROVAL_ARGS_BYTES {
+        return rendered;
     }
-    if let Some((srv, tool)) = parse_ai_tool_name(wire_name) {
-        return (srv.to_owned(), tool.to_owned(), false);
+    let mut end = MAX_APPROVAL_ARGS_BYTES;
+    while end > 0 && !rendered.is_char_boundary(end) {
+        end -= 1;
     }
-    ("flash".to_owned(), wire_name.to_owned(), false)
+    format!(
+        "{}\n... [truncated: showing {end} of {} bytes]",
+        &rendered[..end],
+        rendered.len()
+    )
+}
+
+fn resolve_tool_target(
+    wire_name: &str,
+    discovered: &[AiMcpTool],
+) -> Option<(String, String, bool)> {
+    discovered
+        .iter()
+        .find(|t| t.wire_name == wire_name)
+        .map(|found| (found.server.clone(), found.tool.clone(), found.is_mutating))
 }

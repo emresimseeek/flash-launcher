@@ -161,8 +161,19 @@ impl E2eeMasterKey {
         Self::from_bytes(SecretBytes::from_slice(key_slice))
     }
 
-    /// Encrypts one sync record's plaintext JSON into a `{"__flash_e2ee_v1": ...}` wire envelope.
+    /// Encrypts one sync record's plaintext JSON into a `{"__flash_e2ee_v1": ...}` wire envelope,
+    /// optionally binding `base_rev` into the authenticated associated data to resist replay.
     pub fn encrypt_record(&self, item_key: &str, plaintext: &str) -> Result<String, E2eeError> {
+        self.encrypt_record_with_base(item_key, plaintext, None)
+    }
+
+    /// Encrypts one sync record and binds `base_rev` into the AEAD AAD when provided.
+    pub fn encrypt_record_with_base(
+        &self,
+        item_key: &str,
+        plaintext: &str,
+        base_rev: Option<i64>,
+    ) -> Result<String, E2eeError> {
         let subkey = derive_item_key(self.bytes.as_bytes(), item_key)?;
         let unbound = UnboundKey::new(&CHACHA20_POLY1305, subkey.as_bytes())
             .map_err(|_| E2eeError::Internal)?;
@@ -174,7 +185,7 @@ impl E2eeMasterKey {
             .map_err(|_| E2eeError::Internal)?;
         let nonce = Nonce::assume_unique_for_key(nonce_bytes);
 
-        let auth_data = format!("flash-sync-e2ee:v1:{item_key}");
+        let auth_data = e2ee_aad(item_key, base_rev);
         let mut buf = plaintext.as_bytes().to_vec();
         aead.seal_in_place_append_tag(nonce, Aad::from(auth_data.as_bytes()), &mut buf)
             .map_err(|_| E2eeError::Internal)?;
@@ -185,6 +196,7 @@ impl E2eeMasterKey {
                 kid: self.kid.clone(),
                 n: b64_encode(&nonce_bytes),
                 ct: b64_encode(&buf),
+                base_rev,
             },
         };
         let encoded = serde_json::to_string(&envelope).map_err(|_| E2eeError::Internal)?;
@@ -196,6 +208,16 @@ impl E2eeMasterKey {
 
     /// Decrypts a `{"__flash_e2ee_v1": ...}` wire envelope back into plaintext JSON.
     pub fn decrypt_record(&self, item_key: &str, raw: &str) -> Result<String, E2eeError> {
+        self.decrypt_record_with_meta(item_key, raw)
+            .map(|(plain, _)| plain)
+    }
+
+    /// Decrypts a `{"__flash_e2ee_v1": ...}` wire envelope and returns `(plaintext, base_rev)`.
+    pub fn decrypt_record_with_meta(
+        &self,
+        item_key: &str,
+        raw: &str,
+    ) -> Result<(String, Option<i64>), E2eeError> {
         let envelope: WireEnvelope =
             serde_json::from_str(raw).map_err(|_| E2eeError::InvalidOrCorrupted)?;
         if envelope.inner.alg != "chacha20poly1305" {
@@ -215,11 +237,19 @@ impl E2eeMasterKey {
             .map_err(|_| E2eeError::Internal)?;
         let aead = LessSafeKey::new(unbound);
         let nonce = Nonce::assume_unique_for_key(nonce_arr);
-        let auth_data = format!("flash-sync-e2ee:v1:{item_key}");
+        let auth_data = e2ee_aad(item_key, envelope.inner.base_rev);
         let plain = aead
             .open_in_place(nonce, Aad::from(auth_data.as_bytes()), &mut ct)
             .map_err(|_| E2eeError::InvalidOrCorrupted)?;
-        String::from_utf8(plain.to_vec()).map_err(|_| E2eeError::InvalidOrCorrupted)
+        let text = String::from_utf8(plain.to_vec()).map_err(|_| E2eeError::InvalidOrCorrupted)?;
+        Ok((text, envelope.inner.base_rev))
+    }
+}
+
+fn e2ee_aad(item_key: &str, base_rev: Option<i64>) -> String {
+    match base_rev {
+        Some(rev) => format!("flash-sync-e2ee:v1:{item_key}:b:{rev}"),
+        None => format!("flash-sync-e2ee:v1:{item_key}"),
     }
 }
 
@@ -235,6 +265,8 @@ struct WireEnvelopeInner {
     kid: String,
     n: String,
     ct: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base_rev: Option<i64>,
 }
 
 /// Fast check whether a sync `Change.value` / `ItemState.value` carries an E2EE envelope.

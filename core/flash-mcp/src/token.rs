@@ -144,21 +144,75 @@ pub fn remove_own_gateway_meta(paths: &McpPaths, port: u16) {
     }
 }
 
+/// Computes a keyed BLAKE3 proof for `challenge` using the gateway bearer token so a client can
+/// verify an external gateway owns the same secret without transmitting the token on the wire.
+#[must_use]
+pub fn compute_attach_proof(token: &GatewayToken, challenge: &str) -> String {
+    let key = *blake3::hash(token.expose().as_bytes()).as_bytes();
+    let mut hasher = blake3::Hasher::new_keyed(&key);
+    hasher.update(b"flash-mcp-attach-v1:");
+    hasher.update(challenge.as_bytes());
+    hasher.finalize().to_hex().to_string()
+}
+
+/// Validates a hex challenge nonce received on `GET /mcp?challenge=...`.
+#[must_use]
+pub fn is_valid_attach_challenge(challenge: &str) -> bool {
+    (16..=64).contains(&challenge.len()) && challenge.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn generate_attach_challenge() -> Option<String> {
+    let mut raw = [0_u8; 16];
+    getrandom::fill(&mut raw).ok()?;
+    let mut hex = String::with_capacity(32);
+    for byte in raw {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    Some(hex)
+}
+
+fn gateway_meta_has_safe_permissions(path: &std::path::Path) -> bool {
+    let Ok(md) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !md.file_type().is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if (md.permissions().mode() & 0o077) != 0 {
+            return false;
+        }
+    }
+    true
+}
+
 /// Result of probing `127.0.0.1:<port>/mcp` + `gateway-{port}.json` for an external daemon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalGatewayProbe {
     /// True when an HTTP gateway answered `200 OK` on `GET /mcp`.
     pub reachable: bool,
-    /// True when the reachable gateway belongs to another process (not this PID).
+    /// True ONLY when the reachable gateway belongs to another process, carries a safe-permission
+    /// `gateway-{port}.json` metadata file, AND proves knowledge of `gateway.token` via a keyed
+    /// challenge-response without disclosing the token.
     pub is_external: bool,
     /// Parsed `gateway-{port}.json` if present.
     pub meta: Option<GatewayMeta>,
 }
 
-/// Probes `bind_host:port` `GET /mcp` with a short timeout to detect a live external `mcpgw` daemon.
+/// Probes `bind_host:port` `GET /mcp` with a short timeout to detect and cryptographically verify
+/// a live external gateway daemon before Flash will attach to it.
 #[must_use]
 pub fn probe_gateway(paths: &McpPaths, bind_host: &str, port: u16) -> ExternalGatewayProbe {
-    let meta = read_gateway_meta(paths, port);
+    let meta_path = paths.gateway_meta_path(port);
+    let meta_safe = gateway_meta_has_safe_permissions(&meta_path);
+    let meta = if meta_safe {
+        read_gateway_meta(paths, port)
+    } else {
+        None
+    };
     let host = if bind_host.trim().is_empty() {
         "127.0.0.1"
     } else {
@@ -169,9 +223,40 @@ pub fn probe_gateway(paths: &McpPaths, bind_host: &str, port: u16) -> ExternalGa
     } else {
         format!("{host}:{port}")
     };
-    let reachable = http_liveness_probe(&addr);
+    let challenge = generate_attach_challenge();
+    let probe_resp = http_liveness_probe_with_challenge(&addr, challenge.as_deref());
+    let reachable = probe_resp.is_some();
     let my_pid = std::process::id();
-    let is_external = reachable && meta.as_ref().is_none_or(|m| m.pid != my_pid);
+
+    let meta_matches = meta
+        .as_ref()
+        .is_some_and(|m| m.pid != my_pid && m.pid != 0 && m.port == port);
+
+    let proof_valid = if reachable && meta_matches {
+        if let (Some(chal), Some(body), Ok(Some(token))) = (
+            challenge.as_deref(),
+            probe_resp.as_deref(),
+            read_token(paths),
+        ) {
+            serde_json::from_str::<serde_json::Value>(body)
+                .ok()
+                .and_then(|v| {
+                    v.get("proof")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                })
+                .is_some_and(|returned| {
+                    let expected = compute_attach_proof(&token, chal);
+                    constant_time_eq(returned.as_bytes(), expected.as_bytes())
+                })
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    let is_external = reachable && meta_matches && proof_valid;
     ExternalGatewayProbe {
         reachable,
         is_external,
@@ -182,40 +267,36 @@ pub fn probe_gateway(paths: &McpPaths, bind_host: &str, port: u16) -> ExternalGa
 /// Fast synchronous `GET /mcp` HTTP/1.1 liveness check over a raw loopback TCP stream.
 #[must_use]
 pub fn http_liveness_probe(addr: &str) -> bool {
+    http_liveness_probe_with_challenge(addr, None).is_some()
+}
+
+fn http_liveness_probe_with_challenge(addr: &str, challenge: Option<&str>) -> Option<String> {
     use std::io::{Read, Write};
-    let Ok(sock_addr) = addr.parse::<std::net::SocketAddr>() else {
-        // Handle `localhost:<port>`
-        let Ok(mut stream) = TcpStream::connect(addr) else {
-            return false;
-        };
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
-        let _ = stream.set_write_timeout(Some(Duration::from_millis(400)));
-        let req = format!("GET /mcp HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
-        if stream.write_all(req.as_bytes()).is_err() {
-            return false;
-        }
-        let mut buf = [0_u8; 64];
-        let Ok(n) = stream.read(&mut buf) else {
-            return false;
-        };
-        let head = String::from_utf8_lossy(&buf[..n]);
-        return head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200");
-    };
-    let Ok(mut stream) = TcpStream::connect_timeout(&sock_addr, Duration::from_millis(300)) else {
-        return false;
+    let mut stream = if let Ok(sock_addr) = addr.parse::<std::net::SocketAddr>() {
+        TcpStream::connect_timeout(&sock_addr, Duration::from_millis(300)).ok()?
+    } else {
+        TcpStream::connect(addr).ok()?
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(400)));
-    let req = format!("GET /mcp HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
-    if stream.write_all(req.as_bytes()).is_err() {
-        return false;
-    }
-    let mut buf = [0_u8; 64];
-    let Ok(n) = stream.read(&mut buf) else {
-        return false;
+    let target = match challenge {
+        Some(c) if is_valid_attach_challenge(c) => format!("/mcp?challenge={c}"),
+        _ => "/mcp".to_owned(),
     };
-    let head = String::from_utf8_lossy(&buf[..n]);
-    head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200")
+    let req = format!("GET {target} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    stream.write_all(req.as_bytes()).ok()?;
+
+    let mut raw = Vec::new();
+    let _ = stream.take(4096).read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw);
+    if !text.starts_with("HTTP/1.1 200") && !text.starts_with("HTTP/1.0 200") {
+        return None;
+    }
+    let body = text
+        .split_once("\r\n\r\n")
+        .or_else(|| text.split_once("\n\n"))
+        .map_or("", |(_, b)| b.trim());
+    Some(body.to_owned())
 }
 
 /// Validates the HTTP `Origin` header against DNS-rebinding attacks.

@@ -22,10 +22,21 @@ use crate::cloud::{HostServices, SecretReadResult};
 use crate::error::Error;
 use crate::writer_state::fold_title_and_body;
 
-/// Prefix marking an encrypted UTF-8 clipboard column on disk.
+/// Legacy v1 prefix marking an encrypted UTF-8 clipboard column (empty AAD).
 pub(crate) const TEXT_PREFIX: &str = "flash:enc:v1:";
+/// Current v2 prefix marking an AAD-bound encrypted UTF-8 clipboard column (`hash:column`).
+pub(crate) const TEXT_PREFIX_V2: &str = "flash:enc:v2:";
 /// 8-byte magic header marking an encrypted clipboard side file on disk.
 pub(crate) const FILE_MAGIC: &[u8; 8] = b"FLSHENC1";
+
+/// Builds the authenticated associated data binding a clipboard ciphertext to its row and column.
+fn column_aad(hash: &[u8; 32], column: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(hash.len() + 1 + column.len());
+    aad.extend_from_slice(hash);
+    aad.push(b':');
+    aad.extend_from_slice(column.as_bytes());
+    aad
+}
 /// Keychain key name under which the 32-byte clipboard DEK is stored.
 pub(crate) const KEY_NAME: &str = "clipboard.dek.v1";
 
@@ -90,39 +101,76 @@ impl ClipCipher {
         Self::from_key_bytes(&raw)
     }
 
-    /// Encrypts a UTF-8 string into `"flash:enc:v1:<base64>"`. Empty strings stay empty so
-    /// emptiness predicates remain intact without leaking content.
-    pub(crate) fn encrypt_text(&self, plain: &str) -> Result<String, Error> {
-        if plain.is_empty() || is_encrypted_text(plain) {
-            return Ok(plain.to_owned());
+    /// Encrypts a fresh UTF-8 string into `"flash:enc:v2:<base64>"` bound to `aad`.
+    /// Never skips strings that happen to begin with a ciphertext marker (used on capture/edits).
+    pub(crate) fn encrypt_text_fresh(&self, plain: &str, aad: &[u8]) -> Result<String, Error> {
+        if plain.is_empty() {
+            return Ok(String::new());
         }
-        let sealed = self.seal_raw(plain.as_bytes())?;
-        let mut out = String::with_capacity(TEXT_PREFIX.len() + sealed.len().div_ceil(3) * 4);
-        out.push_str(TEXT_PREFIX);
+        let sealed = self.seal_raw_aad(plain.as_bytes(), aad)?;
+        let mut out = String::with_capacity(TEXT_PREFIX_V2.len() + sealed.len().div_ceil(3) * 4);
+        out.push_str(TEXT_PREFIX_V2);
         out.push_str(&b64_encode(&sealed));
         Ok(out)
     }
 
-    /// Decrypts a `"flash:enc:v1:<base64>"` string; unprefixed plaintext passes through unchanged.
-    pub(crate) fn decrypt_text(&self, stored: &str) -> Result<String, Error> {
+    /// Encrypts a UTF-8 string for migration; already-encrypted rows are kept as-is.
+    pub(crate) fn encrypt_text_for_migration(
+        &self,
+        plain: &str,
+        aad: &[u8],
+    ) -> Result<String, Error> {
+        if plain.is_empty() || is_encrypted_text(plain) {
+            return Ok(plain.to_owned());
+        }
+        self.encrypt_text_fresh(plain, aad)
+    }
+
+    /// Legacy test helper.
+    #[cfg(test)]
+    pub(crate) fn encrypt_text(&self, plain: &str) -> Result<String, Error> {
+        self.encrypt_text_for_migration(plain, &[])
+    }
+
+    /// Decrypts a `"flash:enc:v2:<base64>"` (AAD-bound) or legacy `"flash:enc:v1:<base64>"`
+    /// string; unprefixed plaintext passes through unchanged.
+    pub(crate) fn decrypt_text_aad(&self, stored: &str, aad: &[u8]) -> Result<String, Error> {
+        if let Some(payload) = stored.strip_prefix(TEXT_PREFIX_V2) {
+            let raw = b64_decode(payload).map_err(|_| crypto_err("corrupt encrypted clip text"))?;
+            let plain = self.open_raw_aad(&raw, aad)?;
+            return String::from_utf8(plain)
+                .map_err(|_| crypto_err("decrypted clip text is not UTF-8"));
+        }
         let Some(payload) = stored.strip_prefix(TEXT_PREFIX) else {
             return Ok(stored.to_owned());
         };
         let raw = b64_decode(payload).map_err(|_| crypto_err("corrupt encrypted clip text"))?;
-        let plain = self.open_raw(&raw)?;
+        let plain = self.open_raw_aad(&raw, &[])?;
         String::from_utf8(plain).map_err(|_| crypto_err("decrypted clip text is not UTF-8"))
     }
 
-    /// Encrypts binary side-file bytes with the `FLSHENC1` header; already-encrypted bytes stay as-is.
-    pub(crate) fn encrypt_bytes(&self, plain: &[u8]) -> Result<Vec<u8>, Error> {
-        if is_encrypted_file(plain) {
-            return Ok(plain.to_vec());
-        }
-        let sealed = self.seal_raw(plain)?;
+    /// Legacy test helper.
+    #[cfg(test)]
+    pub(crate) fn decrypt_text(&self, stored: &str) -> Result<String, Error> {
+        self.decrypt_text_aad(stored, &[])
+    }
+
+    /// Encrypts fresh binary side-file bytes with the `FLSHENC1` header; never skips plaintext
+    /// bytes that happen to start with `FLSHENC1`.
+    pub(crate) fn encrypt_bytes_fresh(&self, plain: &[u8]) -> Result<Vec<u8>, Error> {
+        let sealed = self.seal_raw_aad(plain, &[])?;
         let mut out = Vec::with_capacity(FILE_MAGIC.len() + sealed.len());
         out.extend_from_slice(FILE_MAGIC);
         out.extend_from_slice(&sealed);
         Ok(out)
+    }
+
+    /// Encrypts binary side-file bytes during migration; already-encrypted files stay as-is.
+    pub(crate) fn encrypt_bytes(&self, plain: &[u8]) -> Result<Vec<u8>, Error> {
+        if is_encrypted_file(plain) {
+            return Ok(plain.to_vec());
+        }
+        self.encrypt_bytes_fresh(plain)
     }
 
     /// Decrypts binary side-file bytes; files without the `FLSHENC1` header pass through unchanged.
@@ -130,10 +178,10 @@ impl ClipCipher {
         let Some(raw) = stored.strip_prefix(FILE_MAGIC) else {
             return Ok(stored.to_vec());
         };
-        self.open_raw(raw)
+        self.open_raw_aad(raw, &[])
     }
 
-    fn seal_raw(&self, plain: &[u8]) -> Result<Vec<u8>, Error> {
+    fn seal_raw_aad(&self, plain: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
         let mut nonce_bytes = [0_u8; NONCE_LEN];
         self.rng
             .fill(&mut nonce_bytes)
@@ -144,13 +192,13 @@ impl ClipCipher {
         buf.extend_from_slice(plain);
         let mut body = buf.split_off(NONCE_LEN);
         self.key
-            .seal_in_place_append_tag(nonce, Aad::empty(), &mut body)
+            .seal_in_place_append_tag(nonce, Aad::from(aad), &mut body)
             .map_err(|_| crypto_err("encryption failed"))?;
         buf.extend_from_slice(&body);
         Ok(buf)
     }
 
-    fn open_raw(&self, raw: &[u8]) -> Result<Vec<u8>, Error> {
+    fn open_raw_aad(&self, raw: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
         if raw.len() < NONCE_LEN + TAG_LEN {
             return Err(crypto_err("encrypted clipboard payload truncated"));
         }
@@ -161,16 +209,16 @@ impl ClipCipher {
         let mut body = raw[NONCE_LEN..].to_vec();
         let plain = self
             .key
-            .open_in_place(nonce, Aad::empty(), &mut body)
+            .open_in_place(nonce, Aad::from(aad), &mut body)
             .map_err(|_| crypto_err("clipboard decryption authentication failed"))?;
         Ok(plain.to_vec())
     }
 }
 
-/// True when `s` carries the encrypted-column prefix.
+/// True when `s` carries an encrypted-column prefix.
 #[must_use]
 pub(crate) fn is_encrypted_text(s: &str) -> bool {
-    s.starts_with(TEXT_PREFIX)
+    s.starts_with(TEXT_PREFIX_V2) || s.starts_with(TEXT_PREFIX)
 }
 
 /// True when `bytes` carries the encrypted side-file magic header.
@@ -197,16 +245,19 @@ pub(crate) fn decrypt_clip_row(row: &mut ClipRow, cipher: Option<&ClipCipher>) -
     let Some(cipher) = cipher else {
         return false;
     };
-    let Ok(full_text) = cipher.decrypt_text(&row.text_head) else {
+    let Ok(full_text) = cipher.decrypt_text_aad(&row.text_head, &column_aad(&row.hash, "text"))
+    else {
         return false;
     };
-    let Ok(source_app) = cipher.decrypt_text(&row.source_app) else {
+    let Ok(source_app) =
+        cipher.decrypt_text_aad(&row.source_app, &column_aad(&row.hash, "source_app"))
+    else {
         return false;
     };
-    let Ok(title) = cipher.decrypt_text(&row.title) else {
+    let Ok(title) = cipher.decrypt_text_aad(&row.title, &column_aad(&row.hash, "title")) else {
         return false;
     };
-    let Ok(tags) = cipher.decrypt_text(&row.tags) else {
+    let Ok(tags) = cipher.decrypt_text_aad(&row.tags, &column_aad(&row.hash, "tags")) else {
         return false;
     };
     let head_limit = usize::try_from(CLIP_HEAD_CHARS).unwrap_or(4096);
@@ -228,19 +279,41 @@ pub(crate) fn decrypt_clip_row(row: &mut ClipRow, cipher: Option<&ClipCipher>) -
 }
 
 /// Encrypts a [`ClipPut`] and its queued [`SideFile`]s in place, suppressing FTS indexing.
+/// Uses fresh encryption with row+column AAD so plaintext matching the prefix is still sealed.
 pub(crate) fn encrypt_capture(
     put: &mut ClipPut,
     files: &mut [SideFile],
     cipher: &ClipCipher,
 ) -> Result<(), Error> {
-    put.text = cipher.encrypt_text(&put.text)?;
-    put.source_app = cipher.encrypt_text(&put.source_app)?;
-    put.tags = cipher.encrypt_text(&put.tags)?;
+    put.text = cipher.encrypt_text_fresh(&put.text, &column_aad(&put.hash, "text"))?;
+    put.source_app =
+        cipher.encrypt_text_fresh(&put.source_app, &column_aad(&put.hash, "source_app"))?;
+    put.tags = cipher.encrypt_text_fresh(&put.tags, &column_aad(&put.hash, "tags"))?;
     put.fts_body = None;
     for file in files {
-        file.bytes = cipher.encrypt_bytes(&file.bytes)?;
+        file.bytes = cipher.encrypt_bytes_fresh(&file.bytes)?;
     }
     Ok(())
+}
+
+/// Encrypts one fresh column value bound to `hash` and `column`.
+pub(crate) fn encrypt_column_fresh(
+    cipher: &ClipCipher,
+    hash: &[u8; 32],
+    column: &str,
+    plain: &str,
+) -> Result<String, Error> {
+    cipher.encrypt_text_fresh(plain, &column_aad(hash, column))
+}
+
+/// Decrypts one stored column value bound to `hash` and `column`.
+pub(crate) fn decrypt_column(
+    cipher: &ClipCipher,
+    hash: &[u8; 32],
+    column: &str,
+    stored: &str,
+) -> Result<String, Error> {
+    cipher.decrypt_text_aad(stored, &column_aad(hash, column))
 }
 
 /// Builds the rewritten rows for migrating all stored clips to encrypted (`encrypt = true`) or
@@ -255,19 +328,30 @@ pub(crate) fn migrate_rows(
         if encrypt {
             out.push(ClipRewrittenRow {
                 id: row.id,
-                text: cipher.encrypt_text(&row.text)?,
-                source_app: cipher.encrypt_text(&row.source_app)?,
-                title: cipher.encrypt_text(&row.title)?,
-                image_text: cipher.encrypt_text(&row.image_text)?,
-                tags: cipher.encrypt_text(&row.tags)?,
+                text: cipher
+                    .encrypt_text_for_migration(&row.text, &column_aad(&row.hash, "text"))?,
+                source_app: cipher.encrypt_text_for_migration(
+                    &row.source_app,
+                    &column_aad(&row.hash, "source_app"),
+                )?,
+                title: cipher
+                    .encrypt_text_for_migration(&row.title, &column_aad(&row.hash, "title"))?,
+                image_text: cipher.encrypt_text_for_migration(
+                    &row.image_text,
+                    &column_aad(&row.hash, "image_text"),
+                )?,
+                tags: cipher
+                    .encrypt_text_for_migration(&row.tags, &column_aad(&row.hash, "tags"))?,
                 fts_body: None,
             });
         } else {
-            let text = cipher.decrypt_text(&row.text)?;
-            let source_app = cipher.decrypt_text(&row.source_app)?;
-            let title = cipher.decrypt_text(&row.title)?;
-            let image_text = cipher.decrypt_text(&row.image_text)?;
-            let tags = cipher.decrypt_text(&row.tags)?;
+            let text = cipher.decrypt_text_aad(&row.text, &column_aad(&row.hash, "text"))?;
+            let source_app =
+                cipher.decrypt_text_aad(&row.source_app, &column_aad(&row.hash, "source_app"))?;
+            let title = cipher.decrypt_text_aad(&row.title, &column_aad(&row.hash, "title"))?;
+            let image_text =
+                cipher.decrypt_text_aad(&row.image_text, &column_aad(&row.hash, "image_text"))?;
+            let tags = cipher.decrypt_text_aad(&row.tags, &column_aad(&row.hash, "tags"))?;
             let fts_body = if row.kind == ClipKind::Image as u8 {
                 let ocr = if row.image_text_state == flash_store::IMAGE_TEXT_READ {
                     image_text.as_str()
@@ -439,5 +523,28 @@ mod tests {
         let last = raw_bin.len() - 1;
         raw_bin[last] ^= 0xFF;
         assert!(c1.decrypt_bytes(&raw_bin).is_err());
+    }
+
+    #[test]
+    fn fresh_encryption_never_skips_marker_prefixed_plaintext_and_binds_aad() {
+        let cipher = ClipCipher::from_key_bytes(&[0x33; KEY_LEN]).unwrap();
+        let hash_a = [0xAA; 32];
+        let hash_b = [0xBB; 32];
+        let tricky = "flash:enc:v1:not-really-ciphertext";
+        let sealed = encrypt_column_fresh(&cipher, &hash_a, "text", tricky).unwrap();
+        assert_ne!(sealed, tricky);
+        assert!(sealed.starts_with(TEXT_PREFIX_V2));
+        assert_eq!(
+            decrypt_column(&cipher, &hash_a, "text", &sealed).unwrap(),
+            tricky
+        );
+        // Swapping ciphertext across rows or columns must fail AAD authentication.
+        assert!(decrypt_column(&cipher, &hash_b, "text", &sealed).is_err());
+        assert!(decrypt_column(&cipher, &hash_a, "title", &sealed).is_err());
+
+        let tricky_bin = b"FLSHENC1raw-plaintext-bytes";
+        let sealed_bin = cipher.encrypt_bytes_fresh(tricky_bin).unwrap();
+        assert_ne!(sealed_bin, tricky_bin);
+        assert_eq!(cipher.decrypt_bytes(&sealed_bin).unwrap(), tricky_bin);
     }
 }
