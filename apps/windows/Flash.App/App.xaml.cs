@@ -180,6 +180,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartPluginConnect(client);
         StartActionsPanel();
         StartWhatsNew();
+        StartUpdater();
         ApplyAppearance();
         StartPrefetch();
         StartLinks();
@@ -774,6 +775,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             return;
         }
         _quitting = true;
+        StopUpdater();
         _ = Shutdown.Run(this);
     }
 

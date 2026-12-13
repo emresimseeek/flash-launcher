@@ -65,6 +65,9 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     /// <summary>Whether hidden suggestions exist to reset.</summary>
     public bool CanResetHidden { get; private set; }
 
+    /// <summary>The auto-updater, when this run has one.</summary>
+    public Flash.Kit.Update.UpdateService? Updates => services.Updates;
+
     /// <summary>The login switch, when the app has one.</summary>
     public LoginToggle? Login => services.Login;
 

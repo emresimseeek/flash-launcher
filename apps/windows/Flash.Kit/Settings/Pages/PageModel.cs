@@ -20,6 +20,9 @@ public sealed class SettingsServices
     /// <summary>The title of an item key from the app catalog, the quicklinks or the home block held now.</summary>
     public Func<string, string?> TitleOf { get; init; } = _ => null;
 
+    /// <summary>The auto-updater, when this run has one (a packaged run that is not a test launch).</summary>
+    public Flash.Kit.Update.UpdateService? Updates { get; init; }
+
     /// <summary>The login switch.</summary>
     public LoginToggle? Login { get; init; }
 

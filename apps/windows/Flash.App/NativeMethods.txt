@@ -359,3 +359,10 @@ IUIAutomationTextRangeArray
 IUIAutomationTextRange
 UIA_PATTERN_ID
 SysFreeString
+IsZoomed
+GetWindowPlacement
+WinVerifyTrust
+WINTRUST_DATA
+WINTRUST_FILE_INFO
+WINTRUST_ACTION_GENERIC_VERIFY_V2
+RegisterApplicationRestart

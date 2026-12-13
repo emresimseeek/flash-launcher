@@ -80,16 +80,7 @@ internal sealed unsafe partial class Win32RunningApps : IRunningAppsSource, IDis
     /// <summary>The visible windows and the displays, for a saved layout; Flash's own windows are left out by the caller.</summary>
     public (IReadOnlyList<WindowScreen> Screens, IReadOnlyList<CapturedWindow> Windows) CaptureLayout()
     {
-        var screens = new List<WindowScreen>();
-        var handle = GCHandle.Alloc(screens);
-        try
-        {
-            _ = PInvoke.EnumDisplayMonitors(HDC.Null, null, &OnMonitor, GCHandle.ToIntPtr(handle));
-        }
-        finally
-        {
-            handle.Free();
-        }
+        var screens = Screens();
         var windows = new List<CapturedWindow>();
         foreach (var window in Win32WindowManager.EnumerateOpenWindows(HWND.Null))
         {
@@ -101,6 +92,22 @@ internal sealed unsafe partial class Win32RunningApps : IRunningAppsSource, IDis
             windows.Add(new CapturedWindow(id, new WindowRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top), PInvoke.IsIconic(hwnd)));
         }
         return (screens, windows);
+    }
+
+    /// <summary>The displays in enumeration order with their work areas and scale, as a saved layout records them.</summary>
+    public static IReadOnlyList<WindowScreen> Screens()
+    {
+        var screens = new List<WindowScreen>();
+        var handle = GCHandle.Alloc(screens);
+        try
+        {
+            _ = PInvoke.EnumDisplayMonitors(HDC.Null, null, &OnMonitor, GCHandle.ToIntPtr(handle));
+        }
+        finally
+        {
+            handle.Free();
+        }
+        return screens;
     }
 
     /// <summary>Calls <paramref name="activated"/> on the UI thread each time another app comes to the front; one

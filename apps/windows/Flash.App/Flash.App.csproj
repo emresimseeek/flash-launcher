@@ -28,6 +28,9 @@
     <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
     <!-- Main is ours: it reads the activation once and settles the single instance before XAML starts. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- The updater's channel is fixed at build time from the release job's FLASH_RELEASE_CHANNEL (an
+         environment variable MSBuild reads as a property); anything but nightly builds the Stable updater. -->
+    <DefineConstants Condition="'$(FLASH_RELEASE_CHANNEL)' == 'nightly'">$(DefineConstants);FLASH_NIGHTLY</DefineConstants>
     <!-- Default for IDE runs; the just recipes pass the cargo target dir (CARGO_TARGET_DIR aware). -->
     <FlashNativeDir>$(MSBuildThisFileDirectory)../../../core/target/x86_64-pc-windows-msvc/release/</FlashNativeDir>
   </PropertyGroup>

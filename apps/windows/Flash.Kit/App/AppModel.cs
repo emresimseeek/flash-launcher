@@ -16,7 +16,7 @@ public sealed record StatusLine(string Text, StatusTone Tone);
 
 /// <summary>
 /// The app's error states and the one status line shown for them, most serious first: start error,
-/// hotkey, open, the last failed action, background, then the app list. The tray menu and the panel show the same line.
+/// hotkey, open, the last failed action, background, the app list, then a waiting update. The tray menu and the panel show the same line.
 /// </summary>
 public sealed class AppModel
 {
@@ -40,6 +40,9 @@ public sealed class AppModel
 
     /// <summary>The clipboard watcher's off line when it could not start; null while it watches.</summary>
     public string? ClipboardError { get; set; }
+
+    /// <summary>The quiet line of an update waiting to be installed; null when none waits.</summary>
+    public string? UpdateNotice { get; set; }
 
     /// <summary>What the app list looks like.</summary>
     public CatalogStatus Catalog { get; set; } = CatalogStatus.Ok;
@@ -77,7 +80,8 @@ public sealed class AppModel
             {
                 CatalogStatus.NotRead => new("Flash could not read the app list", StatusTone.Secondary),
                 CatalogStatus.NoApps => new("No apps were found", StatusTone.Secondary),
-                _ => null,
+                // Least serious of all: any problem line is shown before the update.
+                _ => UpdateNotice is { } update ? new(update, StatusTone.Secondary) : null,
             };
         }
     }
