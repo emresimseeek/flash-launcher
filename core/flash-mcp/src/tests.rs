@@ -480,3 +480,50 @@ fn client_sync_preserves_foreign_entries_creates_backups_and_ejects_cleanly() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn probe_gateway_rejects_unauthenticated_listener_and_http_url_policy() {
+    use std::net::TcpListener;
+
+    let (root, paths) = fresh_temp_paths("probe_security");
+    let _token = ensure_token(&paths).unwrap_or_else(|e| panic!("{e}"));
+
+    // A rogue local listener answering 200 OK without a valid meta file + keyed challenge proof
+    // must NOT be treated as an attachable external gateway.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .port();
+    let handle = std::thread::spawn(move || {
+        if let Ok((mut s, _)) = listener.accept() {
+            let mut buf = [0_u8; 512];
+            let _ = s.read(&mut buf);
+            let body = r#"{"status":"ok","proof":"0000000000000000"}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s.write_all(resp.as_bytes());
+        }
+    });
+
+    let probe = probe_gateway(&paths, "127.0.0.1", port);
+    let _ = handle.join();
+    assert!(probe.reachable);
+    assert!(!probe.is_external);
+
+    // HTTP upstream URL validation: https required for non-loopback; http allowed on loopback only.
+    assert!(crate::upstream::validate_http_upstream_url("https://mcp.example.com/rpc").is_ok());
+    assert!(crate::upstream::validate_http_upstream_url("http://127.0.0.1:8137/mcp").is_ok());
+    assert!(crate::upstream::validate_http_upstream_url("http://localhost:9000/rpc").is_ok());
+    assert!(crate::upstream::validate_http_upstream_url("http://[::1]:9000/rpc").is_ok());
+    assert!(crate::upstream::validate_http_upstream_url("http://mcp.example.com/rpc").is_err());
+    assert!(crate::upstream::validate_http_upstream_url("file:///etc/passwd").is_err());
+    assert!(
+        crate::upstream::validate_http_upstream_url("https://user@mcp.example.com/rpc").is_err()
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}

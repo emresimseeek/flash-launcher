@@ -449,8 +449,12 @@ impl ClipboardPlugin {
         let title = check_clip_title(raw_title)?;
         let att = self.attached()?;
         let _guard = super::lock(&self.lock);
-        let (stored_title, skip_fts) = match self.active_cipher() {
-            Some(cipher) => (cipher.encrypt_text(title)?, true),
+        let encrypt_at_rest = self.history_settings.load().encrypt_at_rest;
+        let (stored_title, skip_fts) = match self.require_write_cipher(encrypt_at_rest)? {
+            Some(cipher) => (
+                super::crypto::encrypt_column_fresh(&cipher, &hash, "title", title)?,
+                true,
+            ),
             None => (title.to_owned(), false),
         };
         if !att.writer.set_clip_title(hash, stored_title, skip_fts)? {

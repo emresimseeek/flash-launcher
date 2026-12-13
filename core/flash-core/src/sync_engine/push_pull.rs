@@ -60,7 +60,9 @@ pub(super) fn run_push(
             if !change.deleted
                 && let Some(plain) = change.value.take()
             {
-                let Ok(sealed) = key.encrypt_record(&change.key, &plain) else {
+                let Ok(sealed) =
+                    key.encrypt_record_with_base(&change.key, &plain, Some(change.base_revision))
+                else {
                     continue;
                 };
                 let sealed_size = super::values::stored_size(&change.key, Some(&sealed));

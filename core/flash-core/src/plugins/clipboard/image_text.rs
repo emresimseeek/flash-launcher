@@ -49,12 +49,17 @@ impl ClipboardPlugin {
             ImageTextStatus::Read => IMAGE_TEXT_READ,
             ImageTextStatus::NotRead => IMAGE_TEXT_NOT_READ,
         };
-        let cipher = self.active_cipher();
+        let encrypt_at_rest = self.history_settings.load().encrypt_at_rest;
+        let Ok(cipher) = self.require_write_cipher(encrypt_at_rest) else {
+            return;
+        };
         let (stored_text, skip_fts) = match cipher.as_deref() {
-            Some(c) if state == IMAGE_TEXT_READ => match c.encrypt_text(&text) {
-                Ok(enc) => (enc, true),
-                Err(_) => return,
-            },
+            Some(c) if state == IMAGE_TEXT_READ => {
+                match super::crypto::encrypt_column_fresh(c, &hash, "image_text", &text) {
+                    Ok(enc) => (enc, true),
+                    Err(_) => return,
+                }
+            }
             Some(_) => (text, true),
             None => (text, false),
         };
@@ -96,7 +101,7 @@ impl ClipboardPlugin {
         let text = self.with_app_reader(|reader| Ok(reader.clip_image_text(&hash)?))?;
         match text {
             Some(raw) => {
-                let plain = self.decrypt_stored_text(&raw)?;
+                let plain = self.decrypt_stored_text(&hash, "image_text", &raw)?;
                 Ok(Action::CopyText(plain))
             }
             None => Err(Error::InvalidArgument { what: "pick" }),

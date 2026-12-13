@@ -275,19 +275,26 @@ fn handle_connection(mut stream: TcpStream, state: &GatewayState) {
         return;
     }
 
-    // Unauthenticated liveness probe on `GET /mcp`.
+    // Unauthenticated liveness probe on `GET /mcp`. When a valid hex `challenge` query param is
+    // provided and a token is configured, attach a keyed proof so callers can verify gateway
+    // ownership before sending their bearer token.
     if req.method == "GET" && req.path == "/mcp" {
-        let _ = write_http_json(
-            &mut stream,
-            200,
-            "OK",
-            &[],
-            &json!({
-                "status": "ok",
-                "gateway": "flash-mcp",
-                "version": state.version,
-            }),
-        );
+        let mut payload = json!({
+            "status": "ok",
+            "gateway": "flash-mcp",
+            "version": state.version,
+        });
+        if let Some(challenge) = req.query.get("challenge")
+            && crate::token::is_valid_attach_challenge(challenge)
+            && let Some(token) = state.token.load().as_ref()
+            && let Some(obj) = payload.as_object_mut()
+        {
+            obj.insert(
+                "proof".into(),
+                Value::String(crate::token::compute_attach_proof(token, challenge)),
+            );
+        }
+        let _ = write_http_json(&mut stream, 200, "OK", &[], &payload);
         return;
     }
 
@@ -666,16 +673,35 @@ fn check_bearer_auth(headers: &HashMap<String, String>, state: &GatewayState) ->
     expected.verify(candidate.trim())
 }
 
-fn read_http_request(stream: &mut TcpStream) -> Result<ParsedHttpRequest, McpError> {
-    let mut reader = BufReader::new(stream);
-    let mut request_line = String::new();
+const MAX_HTTP_LINE_BYTES: usize = 8 * 1024;
+
+fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    max_bytes: usize,
+    op: &'static str,
+) -> Result<String, McpError> {
+    let mut buf = Vec::new();
+    let limit = u64::try_from(max_bytes + 1).unwrap_or(u64::MAX);
     let n = reader
-        .read_line(&mut request_line)
+        .take(limit)
+        .read_until(b'\n', &mut buf)
         .map_err(|e| McpError::Io {
-            op: "read_request_line",
+            op,
             detail: e.to_string(),
         })?;
-    if n == 0 {
+    if n > max_bytes {
+        return Err(McpError::InvalidConfig(
+            "HTTP header line exceeds size cap".into(),
+        ));
+    }
+    String::from_utf8(buf)
+        .map_err(|_| McpError::InvalidConfig("HTTP line is not valid UTF-8".into()))
+}
+
+fn read_http_request(stream: &mut TcpStream) -> Result<ParsedHttpRequest, McpError> {
+    let mut reader = BufReader::new(stream);
+    let request_line = read_bounded_line(&mut reader, MAX_HTTP_LINE_BYTES, "read_request_line")?;
+    if request_line.is_empty() {
         return Err(McpError::Io {
             op: "read_request_line",
             detail: "EOF".into(),
@@ -699,12 +725,8 @@ fn read_http_request(stream: &mut TcpStream) -> Result<ParsedHttpRequest, McpErr
 
     let mut headers = HashMap::new();
     for _ in 0..MAX_HTTP_HEADER_LINES {
-        let mut line = String::new();
-        let read = reader.read_line(&mut line).map_err(|e| McpError::Io {
-            op: "read_header",
-            detail: e.to_string(),
-        })?;
-        if read == 0 || line == "\r\n" || line == "\n" {
+        let line = read_bounded_line(&mut reader, MAX_HTTP_LINE_BYTES, "read_header")?;
+        if line.is_empty() || line == "\r\n" || line == "\n" {
             break;
         }
         if let Some((k, v)) = line.split_once(':') {

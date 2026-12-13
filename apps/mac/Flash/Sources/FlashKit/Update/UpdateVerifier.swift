@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Security
 
 /// Errors thrown by the OS security gate or atomic app swap.
 public enum UpdateVerificationError: Error, Equatable, Sendable {
@@ -136,24 +137,54 @@ public struct SystemUpdateVerifier: UpdateVerifying {
     }
 
     private func verifyCodeSignature(appURL: URL, expectedTeamID: String, expectedBundleID: String) throws {
-        let path = appURL.path(percentEncoded: false)
-        let verify = try runTool("/usr/bin/codesign", ["--verify", "--deep", "--strict", path])
-        guard verify.status == 0 else {
-            throw UpdateVerificationError.codesignFailed(verify.stderr)
+        try Self.verifyStaticCodeSignature(
+            appURL: appURL,
+            expectedTeamID: expectedTeamID,
+            expectedBundleID: expectedBundleID)
+    }
+
+    /// Validates `appURL` directly through macOS Security.framework (`SecStaticCode`) instead of
+    /// parsing `codesign -dv` text output, verifying nested code, strict seal, Team ID, and Bundle ID.
+    static func verifyStaticCodeSignature(
+        appURL: URL,
+        expectedTeamID: String,
+        expectedBundleID: String
+    ) throws {
+        let identity = try readStaticCodeIdentity(appURL: appURL, strictValidate: true)
+        guard identity.teamID == expectedTeamID else {
+            throw UpdateVerificationError.teamIDMismatch(found: identity.teamID, expected: expectedTeamID)
         }
-        let info = try runTool("/usr/bin/codesign", ["-dv", path])
-        guard info.status == 0 else {
-            throw UpdateVerificationError.codesignFailed(info.stderr)
+        guard identity.bundleID == expectedBundleID else {
+            throw UpdateVerificationError.bundleIDMismatch(found: identity.bundleID, expected: expectedBundleID)
         }
-        let combined = info.stderr + "\n" + info.stdout
-        let team = Self.extractKey("TeamIdentifier", from: combined) ?? ""
-        guard team == expectedTeamID else {
-            throw UpdateVerificationError.teamIDMismatch(found: team, expected: expectedTeamID)
+    }
+
+    static func readStaticCodeIdentity(
+        appURL: URL,
+        strictValidate: Bool
+    ) throws -> (teamID: String, bundleID: String) {
+        var staticCode: SecStaticCode?
+        let createStatus = SecStaticCodeCreateWithPath(appURL as CFURL, [], &staticCode)
+        guard createStatus == errSecSuccess, let code = staticCode else {
+            throw UpdateVerificationError.codesignFailed("SecStaticCodeCreateWithPath failed (\(createStatus))")
         }
-        let bundleID = Self.extractKey("Identifier", from: combined) ?? ""
-        guard bundleID == expectedBundleID else {
-            throw UpdateVerificationError.bundleIDMismatch(found: bundleID, expected: expectedBundleID)
+        if strictValidate {
+            let flags = SecCSFlags(
+                rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
+            let validStatus = SecStaticCodeCheckValidity(code, flags, nil)
+            guard validStatus == errSecSuccess else {
+                throw UpdateVerificationError.codesignFailed("SecStaticCodeCheckValidity failed (\(validStatus))")
+            }
         }
+        var infoRef: CFDictionary?
+        let infoStatus = SecCodeCopySigningInformation(
+            code, SecCSFlags(rawValue: kSecCSSigningInformation), &infoRef)
+        guard infoStatus == errSecSuccess, let info = infoRef as? [String: Any] else {
+            throw UpdateVerificationError.codesignFailed("SecCodeCopySigningInformation failed (\(infoStatus))")
+        }
+        let teamID = (info[kSecCodeInfoTeamIdentifier as String] as? String) ?? ""
+        let bundleID = (info[kSecCodeInfoIdentifier as String] as? String) ?? ""
+        return (teamID, bundleID)
     }
 
     private func verifyBundlePlist(appURL: URL, expectedChannel: AppReleaseChannel) throws {
@@ -235,11 +266,25 @@ public struct SystemUpdateInstaller: UpdateInstalling {
         let sameVolumeStage = parent.appending(path: ".Flash-update-\(UUID().uuidString).app")
         do {
             try FileManager.default.copyItem(at: stagedAppURL, to: sameVolumeStage)
+            // Re-verify the copied staged bundle immediately before swap to prevent TOCTOU
+            // tampering while the update waited in the temporary directory.
+            if let currentIdentity = try? SystemUpdateVerifier.readStaticCodeIdentity(
+                appURL: currentBundleURL, strictValidate: false),
+                !currentIdentity.teamID.isEmpty, !currentIdentity.bundleID.isEmpty
+            {
+                try SystemUpdateVerifier.verifyStaticCodeSignature(
+                    appURL: sameVolumeStage,
+                    expectedTeamID: currentIdentity.teamID,
+                    expectedBundleID: currentIdentity.bundleID)
+            }
             _ = try FileManager.default.replaceItemAt(
                 currentBundleURL,
                 withItemAt: sameVolumeStage,
                 backupItemName: nil,
                 options: .usingNewMetadataOnly)
+        } catch let verifyError as UpdateVerificationError {
+            try? FileManager.default.removeItem(at: sameVolumeStage)
+            throw verifyError
         } catch {
             try? FileManager.default.removeItem(at: sameVolumeStage)
             throw UpdateVerificationError.installFailed("Could not replace app bundle: \(error.localizedDescription)")

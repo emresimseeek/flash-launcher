@@ -99,6 +99,10 @@ pub fn encrypt_payload(
     Ok((salt_b64, nonce_b64, ciphertext_b64))
 }
 
+/// Maximum PBKDF2-HMAC-SHA256 iteration count accepted during `.flashbackup` decryption so a
+/// crafted archive cannot stall the import thread indefinitely.
+pub const MAX_KDF_ITERATIONS: u32 = 2_000_000;
+
 /// Decrypts a `.flashbackup` ciphertext blob, verifying the ChaCha20-Poly1305 tag and AAD.
 pub fn decrypt_payload(
     passphrase: &SecretString,
@@ -112,6 +116,11 @@ pub fn decrypt_payload(
     if iterations < min_iterations {
         return Err(Error::InvalidArgument {
             what: "backup kdf iteration count below security floor",
+        });
+    }
+    if iterations > MAX_KDF_ITERATIONS {
+        return Err(Error::InvalidArgument {
+            what: "backup kdf iteration count exceeds security ceiling",
         });
     }
     let salt = b64_decode(salt_b64).map_err(|_| Error::InvalidArgument {
@@ -208,4 +217,25 @@ fn run_off_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         .map_err(|_| Error::Internal {
             message: "backup keychain helper panicked".to_owned(),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decrypt_payload_rejects_iterations_above_security_ceiling() {
+        let pass = SecretString::from_string("correct-horse-battery-staple".to_owned());
+        let err = decrypt_payload(
+            &pass,
+            MAX_KDF_ITERATIONS + 1,
+            "AAAAAAAAAAAAAAAAAAAAAA==",
+            "AAAAAAAAAAAAAAAA",
+            b"aad",
+            "AAAAAAAAAAAAAAAAAAAAAA==",
+            100_000,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("ceiling"));
+    }
 }

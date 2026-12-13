@@ -605,13 +605,6 @@ impl McpService {
         }
     }
 
-    /// Returns a redacted, bounded (`<= 2048B`) JSON preview of tool call arguments for UI approval cards.
-    #[must_use]
-    pub fn redact_args_preview(&self, arguments: &JsonValue) -> String {
-        let cfg = lock(&self.inner).config.load_full();
-        redact_and_truncate_json(arguments, &cfg.capture.redact, MAX_TRAFFIC_BODY_BYTES)
-    }
-
     /// Checks whether `(server, tool)` is currently allowed for `flash-ai` ACL.
     #[must_use]
     pub fn is_ai_tool_allowed(&self, server: &str, tool: &str) -> bool {
@@ -711,18 +704,6 @@ pub fn qualify_ai_tool(server: &str, tool: &str) -> String {
     let s = sanitize_tool_part(server);
     let t = sanitize_tool_part(tool);
     format!("mcp__{s}__{t}")
-}
-
-/// Splits a qualified `mcp__<server>__<tool>` name back into `(server, tool)`.
-#[must_use]
-pub fn parse_ai_tool_name(wire: &str) -> Option<(&str, &str)> {
-    let rest = wire.strip_prefix("mcp__")?;
-    let (server, tool) = rest.split_once("__")?;
-    if server.is_empty() || tool.is_empty() {
-        None
-    } else {
-        Some((server, tool))
-    }
 }
 
 fn sanitize_tool_part(raw: &str) -> String {
