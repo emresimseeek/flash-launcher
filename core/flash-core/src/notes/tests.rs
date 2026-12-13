@@ -335,6 +335,7 @@ fn sync_device(
         random,
         clock,
         shared,
+        host: None,
     };
     (local, notes, writer_handle)
 }

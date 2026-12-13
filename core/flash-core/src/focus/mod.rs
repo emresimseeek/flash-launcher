@@ -777,6 +777,44 @@ impl FocusService {
             session.status,
         ))
     }
+
+    /// Returns `(name, remaining_secs, is_paused)` for an active Focus session (used by Root Widgets).
+    #[must_use]
+    pub(crate) fn widget_snapshot(&self) -> Option<(String, i64, bool)> {
+        let now = self.clock.now_ms();
+        let mut inner = lock(&self.inner);
+        Self::advance_locked(&self.active, &mut inner, now);
+        let session = inner.session.as_ref()?;
+        let remaining_s = session.remaining_seconds(now);
+        Some((
+            session.category_name.clone(),
+            remaining_s,
+            session.status == FocusStatus::Paused,
+        ))
+    }
+
+    /// Returns a cloned snapshot of all saved Focus categories (used by encrypted backups).
+    #[must_use]
+    pub(crate) fn categories_snapshot(&self) -> Vec<FocusCategory> {
+        lock(&self.inner).categories.clone()
+    }
+
+    /// Replaces Focus categories from an encrypted backup restore and persists them.
+    pub(crate) fn replace_categories(&self, categories: Vec<FocusCategory>) {
+        let mut inner = lock(&self.inner);
+        if let Some(writer) = &inner.writer {
+            for existing in &inner.categories {
+                let _ = writer.commit(vec![WriteOp::FocusCategoryDelete {
+                    id: existing.id.clone(),
+                }]);
+            }
+            for cat in &categories {
+                let _ = writer.commit(vec![WriteOp::FocusCategoryPut(cat.to_row())]);
+            }
+        }
+        inner.categories = categories;
+        notify_changed(&inner);
+    }
 }
 
 #[expect(

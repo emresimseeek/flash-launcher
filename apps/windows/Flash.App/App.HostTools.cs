@@ -136,6 +136,10 @@ public partial class App
                 or "browser_ask_ai" or "browser_install_host":
                 RunBrowserCommand(name);
                 break;
+            case "studio_themes" or "studio_widgets" or "studio_backup_now"
+                or "studio_byo_sync_now" or "studio_e2ee_settings":
+                RunStudioCommand(name);
+                break;
             default:
                 AppLog.Info("flash command not known");
                 break;

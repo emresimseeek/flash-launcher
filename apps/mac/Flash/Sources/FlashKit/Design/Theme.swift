@@ -113,7 +113,8 @@ public enum FlashColor {
     @MainActor
     public static func panelGlassFill(for view: NSView) -> CGColor {
         let base = cgColor(bgWindow, for: view)
-        return base.copy(alpha: CGFloat(FlashTokens.Launcher.tintOpacity)) ?? base
+        let alpha = FlashThemeStore.activeGlassOpacity ?? CGFloat(FlashTokens.Launcher.tintOpacity)
+        return base.copy(alpha: alpha) ?? base
     }
 
     /// The fill's opacity at the panel's bottom edge, and the `⌘K` list's whole fill: the rows and
@@ -124,7 +125,8 @@ public enum FlashColor {
     @MainActor
     public static func panelGlassFillBottom(for view: NSView) -> CGColor {
         let base = cgColor(bgWindow, for: view)
-        return base.copy(alpha: glassBaseAlpha) ?? base
+        let alpha = FlashThemeStore.activeGlassOpacity.map { min($0 + 0.14, 0.95) } ?? glassBaseAlpha
+        return base.copy(alpha: alpha) ?? base
     }
 
     private static let glassTintAlpha: CGFloat = 0.12
@@ -133,7 +135,8 @@ public enum FlashColor {
     @MainActor
     public static func panelGlassTint(for view: NSView) -> NSColor {
         let resolved = NSColor(cgColor: cgColor(bgWindow, for: view)) ?? bgWindow
-        return resolved.withAlphaComponent(glassTintAlpha)
+        let alpha = FlashThemeStore.activeGlassTintAlpha ?? glassTintAlpha
+        return resolved.withAlphaComponent(alpha)
     }
 
     /// The fill inside the `⌘K` list's glass: the elevated surface at the panel's base opacity.

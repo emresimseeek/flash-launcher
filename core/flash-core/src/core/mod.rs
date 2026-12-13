@@ -50,6 +50,10 @@ mod shortcuts;
 mod small_wins;
 mod start;
 mod store_api;
+mod studio;
+mod studio_sync;
+#[cfg(test)]
+mod studio_tests;
 mod test_hooks;
 #[cfg(test)]
 mod tests;
@@ -318,6 +322,7 @@ pub struct Core {
     pub(super) ai: Arc<crate::ai::AiService>,
     pub(super) mcp: Arc<crate::core::mcp::McpService>,
     pub(super) browser_bridge: Arc<crate::browser_bridge::BrowserBridgeService>,
+    pub(super) studio: Arc<self::studio::StudioService>,
     pub(super) image_text: Arc<ImageTextLane>,
     pub(super) shown_scope: AtomicU32,
     pub(super) passwords: Option<Arc<Passwords>>,

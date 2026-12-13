@@ -17,11 +17,12 @@ use crate::error::{Error, ErrorKind};
 use crate::image_text::TEXT_IN_IMAGES_SCHEMA;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::settings::{
-    AI_SCHEMA, AUTO_QUIT_SCHEMA, BROWSER_EXTENSION_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA,
-    COMMANDS_SCHEMA, CORE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA,
-    LAUNCHER_SCHEMA, MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
-    ROOT_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning,
-    default_file, parse,
+    AI_SCHEMA, AUTO_QUIT_SCHEMA, BACKUP_SCHEMA, BROWSER_EXTENSION_SCHEMA, BYO_SYNC_SCHEMA,
+    CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA, DICTATION_SCHEMA,
+    FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA, MCP_SCHEMA, NETWORK_SCHEMA,
+    NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_E2EE_SCHEMA, SYNC_SCHEMA,
+    Schema, SettingDescriptor, SyncRule, THEME_STUDIO_SCHEMA, UI_SCHEMA, Value, WIDGETS_SCHEMA,
+    Warning, default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -162,6 +163,11 @@ const SCHEMAS: &[&Schema] = &[
     &AI_SCHEMA,
     &MCP_SCHEMA,
     &BROWSER_EXTENSION_SCHEMA,
+    &THEME_STUDIO_SCHEMA,
+    &WIDGETS_SCHEMA,
+    &BACKUP_SCHEMA,
+    &BYO_SYNC_SCHEMA,
+    &SYNC_E2EE_SCHEMA,
 ];
 
 struct Fixture {
@@ -441,6 +447,29 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "browser.focus_website_blocking",
             "browser.prefer_existing_tab_match",
             "browser.sensitive_domains",
+            "theme_studio.active_theme_id",
+            "theme_studio.live_preview",
+            "widgets.enabled",
+            "widgets.order",
+            "widgets.compact",
+            "widgets.show_shortcuts",
+            "widgets.plugin_slots",
+            "backup.enabled",
+            "backup.schedule",
+            "backup.directory",
+            "backup.keep_last_n",
+            "backup.skip_on_battery",
+            "byo_sync.enabled",
+            "byo_sync.folder",
+            "byo_sync.auto_watch",
+            "byo_sync.settings",
+            "byo_sync.snippets",
+            "byo_sync.quicklinks",
+            "byo_sync.notes",
+            "byo_sync.themes",
+            "byo_sync.ai_commands",
+            "sync_e2ee.enabled",
+            "sync_e2ee.key_fingerprint",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -918,6 +947,29 @@ fn describe_order_keeps_existing_indexes() {
             "browser.focus_website_blocking",
             "browser.prefer_existing_tab_match",
             "browser.sensitive_domains",
+            "theme_studio.active_theme_id",
+            "theme_studio.live_preview",
+            "widgets.enabled",
+            "widgets.order",
+            "widgets.compact",
+            "widgets.show_shortcuts",
+            "widgets.plugin_slots",
+            "backup.enabled",
+            "backup.schedule",
+            "backup.directory",
+            "backup.keep_last_n",
+            "backup.skip_on_battery",
+            "byo_sync.enabled",
+            "byo_sync.folder",
+            "byo_sync.auto_watch",
+            "byo_sync.settings",
+            "byo_sync.snippets",
+            "byo_sync.quicklinks",
+            "byo_sync.notes",
+            "byo_sync.themes",
+            "byo_sync.ai_commands",
+            "sync_e2ee.enabled",
+            "sync_e2ee.key_fingerprint",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

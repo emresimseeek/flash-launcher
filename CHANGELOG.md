@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-12-13)
+
+### Highlights
+
+- **Theme Studio & `.flashtheme` v1 Sharing (`[theme_studio]`):** Create, live-preview, import, and export custom `.flashtheme` JSON palettes with deterministic 31-role semantic derivation, smoked-glass opacity/tint controls, built-in WCAG 2.1 AA contrast validation, and instant multi-window recoloring across macOS and Windows.
+- **Opt-In Root Search Widgets (`[widgets]`):** Optional compact live widget strip (off by default with zero overhead when disabled) surfacing Next Event with countdown & 1-click Join, Now Playing, active Flash Focus countdown, Pinned Notes, recent Flash AI sessions, and plugin slots with quick `⌥⌘1–9` / `Ctrl+Alt+1–9` actions.
+- **Scheduled Encrypted Local Backups (`[backup]`):** Password-protected `.flashbackup` v1 archives encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + ChaCha20-Poly1305 AEAD, supporting daily/weekly/monthly schedules, `keep_last_n` rotation, battery deferral (`skip_on_battery`), OS Keychain passphrase storage, in-memory decrypt preview, and atomic restore with pre-restore safety copies.
+- **BYO-Folder Sync (`[byo_sync]`):** Zero-cloud sync over any user-selected folder (iCloud Drive, Dropbox, Syncthing, Nextcloud, or Git) using atomic per-item JSON envelopes, deterministic Last-Write-Wins merging, lossless conflict copy preservation, and debounced file watching.
+- **Client-Side E2EE Cloud Sync (`[sync_e2ee]`):** Opt-in client-side end-to-end encryption for Flash Cloud Sync using a 256-bit Keychain-resident Master Key, per-item HKDF-SHA256 + ChaCha20-Poly1305 encryption before upload, and checksummed Crockford Base32 Recovery Keys (`FLSH-...`) with zero server changes required.
+
 ## 0.1.9 (2026-12-13)
 
 ### Highlights

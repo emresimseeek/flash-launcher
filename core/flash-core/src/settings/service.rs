@@ -12,6 +12,9 @@ use super::late::{LATE_SECTIONS, late_section_entry};
 use super::m4_schema::AI_SCHEMA;
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
+use super::m7_schema::{
+    BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_SCHEMA,
+};
 use super::parse::{
     SettingsSnapshot, Warning, default_file, not_utf8, parse, read, syntax_error, validate,
 };
@@ -53,6 +56,9 @@ pub(crate) type AiSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 pub(crate) type McpSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 /// Callback invoked when `[browser]` settings change.
 pub(crate) type BrowserSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
+/// Callback invoked when any M7 studio section (`[theme_studio]`, `[widgets]`, `[backup]`,
+/// `[byo_sync]`, `[sync_e2ee]`) changes.
+pub(crate) type StudioSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 
 /// Typed `[sync]` switches read from a [`SettingsSnapshot`].
 #[expect(
@@ -172,6 +178,8 @@ pub(crate) struct SettingsService {
     mcp_hook: Mutex<Option<McpSettingsHook>>,
     // Notified when `[browser]` changes.
     browser_hook: Mutex<Option<BrowserSettingsHook>>,
+    // Notified when any M7 studio section changes.
+    studio_hook: Mutex<Option<StudioSettingsHook>>,
     core_id: u64,
 }
 
@@ -263,6 +271,7 @@ impl SettingsService {
             ai_hook: Mutex::new(None),
             mcp_hook: Mutex::new(None),
             browser_hook: Mutex::new(None),
+            studio_hook: Mutex::new(None),
             core_id,
         };
         service.load_initial();
@@ -290,6 +299,11 @@ impl SettingsService {
     /// Registers a callback invoked when `[browser]` settings change.
     pub(crate) fn set_browser_hook(&self, hook: BrowserSettingsHook) {
         *crate::sync::lock(&self.browser_hook) = Some(hook);
+    }
+
+    /// Registers a callback invoked when any M7 studio section changes.
+    pub(crate) fn set_studio_hook(&self, hook: StudioSettingsHook) {
+        *crate::sync::lock(&self.studio_hook) = Some(hook);
     }
 
     /// Returns whether `[text_in_images] enabled` is currently true.
@@ -675,6 +689,10 @@ impl SettingsService {
     /// Swaps in `next` and tells everyone whose section changed: the developer-mode hook, the
     /// owning plugin, then the app through one notice per section in descriptor order.
     /// Called with the file lock held, so two changes never interleave.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "dispatches settings updates across core services, plugins, and feature hooks"
+    )]
     fn apply(&self, next: SettingsSnapshot, origin: SettingsOrigin) {
         let previous = self.current.swap(Arc::new(next));
         let current = self.current.load_full();
@@ -741,6 +759,17 @@ impl SettingsService {
             .iter()
             .any(|&i| self.schemas[i].section == BROWSER_EXTENSION_SCHEMA.section)
             && let Some(hook) = crate::sync::lock(&self.browser_hook).clone()
+        {
+            hook(&current);
+        }
+        if changed.iter().any(|&i| {
+            let s = self.schemas[i].section;
+            s == THEME_STUDIO_SCHEMA.section
+                || s == WIDGETS_SCHEMA.section
+                || s == BACKUP_SCHEMA.section
+                || s == BYO_SYNC_SCHEMA.section
+                || s == SYNC_E2EE_SCHEMA.section
+        }) && let Some(hook) = crate::sync::lock(&self.studio_hook).clone()
         {
             hook(&current);
         }

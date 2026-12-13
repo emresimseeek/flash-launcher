@@ -145,6 +145,8 @@
 
             <StackPanel x:Name="ListArea" Grid.Row="2" Visibility="Collapsed">
                 <Border Height="{StaticResource FlashLauncherListTopPadding}" />
+                <!-- Opt-in Root Search Widgets strip; collapsed (0 px) when [widgets] enabled = false. -->
+                <Border x:Name="WidgetStripSlot" Visibility="Collapsed" />
                 <Grid x:Name="HeaderRow" Height="{StaticResource FlashLauncherSectionHeaderHeight}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />

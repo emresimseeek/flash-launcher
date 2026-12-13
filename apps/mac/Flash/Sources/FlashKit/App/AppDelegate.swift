@@ -425,6 +425,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startFocusAndDictation(core: core, paths: paths)
             wireAI(core: core, paths: paths)
             wireMcp(core: core)
+            wireStudio(core: core)
         }
         refreshStatus()
         flushPendingLink()
@@ -581,6 +582,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             if section == "plugins" {
                 refreshPlugins()
             }
+            if ["theme_studio", "widgets", "backup", "byo_sync", "sync_e2ee"].contains(section) {
+                studioCoreChanged()
+            }
             settingsModel?.reload(section: section)
         case .backgroundError(let error):
             // The core already logs it; the app adds nothing.
@@ -610,6 +614,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             captureRunCoordinator?.handleImageTextWanted(req)
         case .calendarChanged(let notices):
             handleCalendarChanged(notices: notices)
+            refreshWidgetsIfEnabled()
         case .programDone(let done):
             if probe.isEnabled {
                 probe.write("program_done \(done.outcome.timingWord) \(done.exitCode)")
@@ -635,17 +640,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             controller?.pageHost?.handlePluginImage(plugin: plugin, imageRef: imageRef)
         case .notesChanged:
             handleNotesChanged()
+            refreshWidgetsIfEnabled()
         case .focusChanged:
             focus?.coreChanged()
             settingsModel?.focusSettings.reload()
+            refreshWidgetsIfEnabled()
         case .dictationChanged:
             settingsModel?.dictationSettings.reloadHistory()
         case .aiChanged:
             aiCoreChanged()
+            refreshWidgetsIfEnabled()
         case .mcpChanged:
             mcpCoreChanged()
         case .browserBridgeChanged:
             browserBridgeCoreChanged()
+        case .studioChanged:
+            studioCoreChanged()
         case .pluginHostCall(let req):
             pluginHostCallCoordinator?.handle(req)
         case .pluginToast(let toast):
@@ -737,6 +747,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownFocus()
         shutdownAI()
         shutdownMcp()
+        shutdownStudio()
         notifier = nil
         settingsModel?.detach()
         settingsWindow?.close()

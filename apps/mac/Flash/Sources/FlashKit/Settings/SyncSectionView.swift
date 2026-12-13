@@ -2,6 +2,7 @@ import FlashCore
 import SwiftUI
 
 struct EnableSyncSheet: View {
+    var isE2eeEnabled = false
     let onTurnOn: () -> Void
     let onCancel: () -> Void
 
@@ -10,7 +11,9 @@ struct EnableSyncSheet: View {
             Text("Turn on sync?")
                 .font(FlashTextStyle.heading)
             Text(
-                "Your settings, aliases, hotkeys, pins, snippets, quicklinks and the list of plugins you installed go to your Flash account, up to 10 MB, and come back on every Mac you sign in to. Clipboard history, the file index, what you search and passwords never leave this Mac. Synced data is encrypted on our servers, but it is not end-to-end encrypted."
+                isE2eeEnabled
+                    ? "Your settings, aliases, hotkeys, pins, snippets, quicklinks and installed plugins go to your Flash account, up to 10 MB, and come back on every Mac you sign in to. Clipboard history, the file index, what you search and passwords never leave this Mac. End-to-end encryption is active: payloads are encrypted on this Mac before upload."
+                    : "Your settings, aliases, hotkeys, pins, snippets, quicklinks and the list of plugins you installed go to your Flash account, up to 10 MB, and come back on every Mac you sign in to. Clipboard history, the file index, what you search and passwords never leave this Mac. Synced data is encrypted on our servers, and you can turn on client-side end-to-end encryption at any time."
             )
             .font(FlashTextStyle.body)
             .fixedSize(horizontal: false, vertical: true)

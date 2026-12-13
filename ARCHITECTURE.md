@@ -239,6 +239,9 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   applying atomic `declarativeNetRequest` Focus rules. The C bridge exposes redacted state and
   commands via `flash_browser_state_json` and `flash_browser_command_json` and pushes updates via
   `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED` (30).
+- **Studio (`themes`, `widgets`, `encrypted_backup`, `byo_sync`, `sync_e2ee`).** The C bridge exposes
+  redacted state and commands via `flash_studio_state_json` and `flash_studio_command_json` and
+  pushes updates via `FLASH_EVENT_KIND_STUDIO_CHANGED` (31).
 - `flash_files_set_blocked` (a `FlashPathList`, 40 bytes: refs into one text area) sets the folders
   the app cannot read without a system prompt: walks list such a folder but never open anything at
   or below it, changes there are skipped before the disk is touched, entries already indexed below it
@@ -260,8 +263,8 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   (Results, Files, fallback rows, and `pinned` for clipboard blocks), and `flash_fallback_list` every eligible
   fallback entry. Short-lived programs (Apple Shortcuts, discovery probes, CLI checks) run through the unified
   `flash_plugin_host::run` runner with process-group/Job-Object containment, in-memory socket/pipe capture, and
-  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 237 exports:
-  218 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
+  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 239 exports:
+  220 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
 
 ### Result block
 
@@ -434,6 +437,15 @@ keys of missing items are pruned first). Pins and hides accept only `apps`, `com
 core sections registered after every plugin, so the describe order is the core's sections, the
 plugins, then `[ui]` and `[home]`, and older indexes never move. Removing a quicklink drops its pin
 and hide, and a quicklink id still named in `[home]` is never reused.
+
+`[theme_studio]` holds `active_theme` (empty uses the curated `[ui] theme`) and `live_preview`.
+`[widgets]` holds `enabled` (default `false`; zero widget work or UI space when off), `compact`,
+`show_shortcuts`, `order`, and `plugin_slots`. `[backup]` holds `enabled`, `schedule` (`off`,
+`daily`, `weekly`, `monthly`), `directory`, `keep_last_n`, and `skip_on_battery` (passphrases live
+only in OS Keychain / Credential Manager, never in `config.toml`). `[byo_sync]` holds `enabled`,
+`folder`, `auto_watch`, and per-collection toggles (`settings`, `snippets`, `quicklinks`, `notes`,
+`themes`, `ai_commands`). `[sync_e2ee]` holds `enabled` (default `false`; 256-bit Master Key lives
+only in OS Keychain / Credential Manager).
 
 ## Search pipeline
 
@@ -629,12 +641,21 @@ when nothing changed), so a changed folder stops until it is installed again.
   (`FlashHostServices`) only on the cloud worker, never on search, keystroke, or UI threads;
   `origin`, `session`, `schedule`, and `api` handle OAuth device-code sign-in, token refresh,
   account profile reads, and 2FA/recovery notices.
-- **Account sync (`core/flash-core/src/sync_engine`).** Encrypted at rest on Flash's servers, not
-  end-to-end. Runs on the `flash.cloud` worker thread (`cycle`, `apply`, `api`, `ids`, `values`,
+- **Account sync (`core/flash-core/src/sync_engine`).** Encrypted at rest on Flash's servers by
+  default, with opt-in client-side end-to-end encryption (`[sync_e2ee]`, `e2ee.rs`) that encrypts
+  record payloads with per-item HKDF-SHA256 + ChaCha20-Poly1305 subkeys derived from a 256-bit
+  Keychain-resident Master Key and user-exportable Crockford Base32 Recovery Key (`FLSH-...`)
+  before upload. Runs on the `flash.cloud` worker thread (`cycle`, `apply`, `api`, `ids`, `values`,
   `notes`, `list_block`, `worker_glue`). Local edits coalesce into batched pushes (splitting on HTTP 413)
   and pull via cursor pagination (falling back to full resync on HTTP 409), with conflict fetch
   and resolution. Covers settings, snippets, quicklinks, plugins, and notes/tasks without logging
   item keys, record content, or conflict previews.
+- **Studio (`themes`, `widgets`, `encrypted_backup`, `byo_sync`).** Pure-Rust `.flashtheme` v1
+  palette resolution and WCAG 2.1 AA contrast validation (`core/flash-core/src/themes`), opt-in
+  Root Search live widget aggregation (`core/flash-core/src/widgets`, disabled by default),
+  scheduled PBKDF2-HMAC-SHA256 + ChaCha20-Poly1305 `.flashbackup` archives
+  (`core/flash-core/src/encrypted_backup`), and zero-cloud Bring-Your-Own-Folder sync with atomic
+  envelopes, LWW merge, and conflict copy preservation (`core/flash-core/src/byo_sync`).
 - **Calendar (`core/flash-core/src/calendar`).** `CalendarService` coordinates Google Calendar v3
   (`google`, `google_write`), Microsoft Graph (`graph`, `graph_write`), iCloud CalDAV
   (`caldav`, `caldav_write`, `ics`, `ics_write`, `rrule`), and macOS Apple Calendar (EventKit feed)
@@ -718,6 +739,9 @@ across updates and removed with the app). It holds:
   `plugins/data/<id with / as _>/`: each plugin's own working folder (`ctx.dataDir`), deleted once a
   removed plugin's process is gone or at the next orphan sweep; `logs/plugins/<id with / as _>.<UTC
   date>.log`: plugin output in developer mode only, 4 MiB per plugin per day, 7 days kept
+- `themes/<slug>.flashtheme`: user-authored custom theme documents (`*.tmp` while written atomically)
+- `backups/scheduled/`: scheduled encrypted `.flashbackup` archives and `scheduler_state.json`
+- `byo_sync/state.json`: local device id and last-synced payload hashes for BYO-Folder sync
 - `config.toml.tmp`: only for the instant of a settings write
 
 The Mac app keeps its icon cache outside the data folder, in `~/Library/Caches/flash/icons/` (re-creatable). The

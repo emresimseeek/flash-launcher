@@ -56,6 +56,7 @@ extension LauncherController {
             clearClipboardPreviewCache()
         }
         refreshCalcHero(shown: shown)
+        syncWidgetStripVisibility(shown: shown)
         content.headerAboveMessage = session.scope != .root
         content.show(shown)
         updateFooter()

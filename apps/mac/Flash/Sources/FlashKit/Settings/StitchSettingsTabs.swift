@@ -285,8 +285,8 @@ struct StitchExtensionsTab: View {
 
     private static let builtInOrder: [SettingsPage] = [
         .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement,
-        .timers, .calendar, .focus, .dictation, .ai, .mcpHub, .browserExtension, .fallbacks, .integrations,
-        .appActions,
+        .timers, .calendar, .focus, .dictation, .ai, .mcpHub, .browserExtension, .themeStudio, .fallbacks,
+        .integrations, .appActions,
     ]
 
     private var activeModule: SettingsPage {
@@ -422,6 +422,7 @@ struct StitchExtensionsTab: View {
         case .ai: AiSettingsPage(model: model.aiSettings)
         case .mcpHub: McpSettingsPage(model: model.mcpSettings)
         case .browserExtension: BrowserExtensionSettingsPage(model: model.browserExtension)
+        case .themeStudio: ThemeStudioPage(model: model.themeStudio)
         case .fallbacks: FallbacksPage(model: model)
         case .integrations: IntegrationsPage(model: model)
         case .plugins: PluginsPage(model: model, plugins: model.plugins)
@@ -448,6 +449,7 @@ struct StitchExtensionsTab: View {
         case .ai: "Local models, your own API keys, AI Commands, and memory"
         case .mcpHub: "Local MCP gateway, client sync, access control, and Flash AI tools"
         case .browserExtension: "Native Messaging bridge, active tab context, Focus blocking, and tab matching"
+        case .themeStudio: "Custom .flashtheme editor, live WCAG AA contrast, and opt-in Root Search widgets"
         case .fallbacks: "Web searches when nothing on your Mac matches"
         case .integrations: "Editor projects, Obsidian vaults, and browsers"
         case .plugins: "Install, configure, and review community extensions"

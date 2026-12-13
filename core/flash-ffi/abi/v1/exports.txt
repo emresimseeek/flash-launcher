@@ -185,6 +185,8 @@ flash_snippet_update(FlashCore*, long, byte*, nuint, byte*, nuint, byte*, nuint,
 flash_store_detail(FlashCore*, byte*, nuint, FlashListHeader**, FlashError**) -> FlashStatus
 flash_store_publish_prepare(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
 flash_string_free(FlashStr) -> void
+flash_studio_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
+flash_studio_state_json(FlashCore*, FlashStr*, FlashError**) -> FlashStatus
 flash_suggestion_hide(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus
 flash_suggestion_unhide_all(FlashCore*, FlashError**) -> FlashStatus
 flash_sync_conflicts(FlashCore*, FlashListHeader**, FlashError**) -> FlashStatus

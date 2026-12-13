@@ -187,6 +187,11 @@ public enum CommandSymbols {
         "browser.copy_active_tab_markdown": "doc.richtext",
         "browser.ask_ai_about_tab": "sparkles",
         "browser.install_native_host": "arrow.down.circle",
+        "studio.theme_studio": "paintpalette",
+        "studio.widgets": "square.grid.2x2",
+        "studio.backup_now": "lock.doc",
+        "studio.byo_sync_now": "folder.badge.gearshape",
+        "studio.e2ee_settings": "key.icloud",
     ]
 
     /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
@@ -226,6 +231,7 @@ public enum CommandSymbols {
         "dictation": "waveform",
         "ai": "sparkles",
         "mcp": "server.rack",
+        "studio": "paintpalette",
     ]
 
     /// One symbol per non-command row icon key (audio transports, timer/pomodoro/keep-awake states, text actions, window commands).

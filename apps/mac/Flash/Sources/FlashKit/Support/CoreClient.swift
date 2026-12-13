@@ -364,6 +364,10 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func browserStateJSON() throws(FlashError) -> String
     /// One `{"op": ...}` Flash Browser Extension command; the reply shape depends on the op.
     func browserCommandJSON(_ commandJSON: String) throws(FlashError) -> String
+    /// M7 Studio state snapshot (`themes`, `widgets`, `backup`, `byo_sync`, `cloud_e2ee`).
+    func studioStateJSON() throws(FlashError) -> String
+    /// One `{"op": ...}` M7 Studio command; the reply shape depends on the op.
+    func studioCommandJSON(_ commandJSON: String) throws(FlashError) -> String
 }
 
 /// One clip as a paste or copy writes it back.

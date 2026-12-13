@@ -67,6 +67,9 @@ internal static class SymbolNames
         "AlignLeft" => Symbol.AlignLeft,
         "Help" => Symbol.Help,
         "Find" => Symbol.Find,
+        "ViewAll" => Symbol.ViewAll,
+        "SaveLocal" => Symbol.SaveLocal,
+        "SyncFolder" => Symbol.SyncFolder,
         _ => null,
     };
 }

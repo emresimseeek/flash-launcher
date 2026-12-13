@@ -39,6 +39,10 @@ internal sealed partial class AcrylicBackdrop : SystemBackdrop
             var window = TokenColor.For(FlashTokens.Color.Bg.Window, dark);
             c.TintColor = window;
             c.FallbackColor = window;
+            if (Flash.Kit.Look.ActiveTheme.Current.Custom is { } custom)
+            {
+                c.TintOpacity = (float)custom.GlassOpacity;
+            }
         }
     }
 

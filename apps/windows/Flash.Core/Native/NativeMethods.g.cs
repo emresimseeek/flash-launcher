@@ -1918,6 +1918,10 @@ namespace Flash.Core.Native
         /// </summary>
         internal const uint FLASH_SYNC_FLAG_CONFLICTS_LOADED = 32;
         /// <summary>
+        ///  Sync flag bit: opt-in client-side E2EE (`[sync_e2ee] enabled`) is active.
+        /// </summary>
+        internal const uint FLASH_SYNC_FLAG_E2EE = 64;
+        /// <summary>
         ///  Conflict record flag bit: the current head on the server is a deletion.
         /// </summary>
         internal const uint FLASH_SYNC_CONFLICT_FLAG_CURRENT_DELETED = 1;
@@ -5168,6 +5172,29 @@ namespace Flash.Core.Native
         /// </summary>
         [DllImport(__DllName, EntryPoint = "flash_string_free", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern void flash_string_free(FlashStr s);
+
+        /// <summary>
+        ///  Writes the current redacted M7 Studio state snapshot (`themes`, `widgets`, `backup`,
+        ///  `byo_sync`, `cloud_e2ee`) as a UTF-8 JSON string to `*out_json` (free with `flash_string_free`).
+        ///  Never contains passphrases, recovery keys, or private note/chat bodies.
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+        ///  writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_studio_state_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_studio_state_json(FlashCore* core, FlashStr* out_json, FlashError** out_err);
+
+        /// <summary>
+        ///  Executes one JSON-encoded M7 Studio command (`cmd_json`) and writes the UTF-8 JSON response to
+        ///  `*out_json` (free with `flash_string_free`).
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+        ///  `out_json` and `out_err` must be NULL or valid for writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_studio_command_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_studio_command_json(FlashCore* core, FlashStr cmd_json, FlashStr* out_json, FlashError** out_err);
 
         /// <summary>
         ///  Writes one `FlashSyncRecord` in a `FLASH_LIST_KIND_SYNC` block to `*out_list`; free with
@@ -10761,6 +10788,11 @@ namespace Flash.Core.Native
         ///  website rules changed.
         /// </summary>
         BrowserBridgeChanged = 30,
+        /// <summary>
+        ///  The payload is NULL: Theme Studio, Root Search Widgets, Scheduled Encrypted Backups,
+        ///  BYO-Folder Sync, or Cloud Sync E2EE state changed.
+        /// </summary>
+        StudioChanged = 31,
     }
 
     /// <summary>
@@ -13392,6 +13424,11 @@ namespace Flash.Core.Native
         ///  Synced data was deleted from this device.
         /// </summary>
         Erased = 12,
+        /// <summary>
+        ///  Client-side E2EE is enabled or an encrypted record arrived, but the Recovery Key is missing
+        ///  or mismatched on this device.
+        /// </summary>
+        E2eeKeyMissing = 13,
     }
 
     /// <summary>

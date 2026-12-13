@@ -327,6 +327,19 @@
     "secondaryIconBoxRadius": { "$value": "8px", "$description": "Corner radius of a plain dashboard row's icon box." },
     "backdropTintOpacity": { "$type": "number", "$value": 0.26, "$description": "Strength of a dashboard's semantic backdrop wash at the top of the panel." }
   },
+  "widgets": {
+    "$type": "dimension",
+    "$description": "Opt-in root search widget strip and compact cards (off by default).",
+    "stripHeight": { "$value": "62px" },
+    "cardMinWidth": { "$value": "132px" },
+    "cardMaxWidth": { "$value": "196px" },
+    "cardHeight": { "$value": "54px" },
+    "cardRadius": { "$value": "10px" },
+    "cardPaddingH": { "$value": "10px" },
+    "cardPaddingV": { "$value": "8px" },
+    "cardGap": { "$value": "8px" },
+    "stripPadBottom": { "$value": "6px" }
+  },
   "icon": {
     "semantic": {
       "$type": "dimension",

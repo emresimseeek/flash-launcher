@@ -11,14 +11,17 @@ internal sealed partial class AdvancedPage : UserControl
 {
     private readonly SettingsPageHost _host;
     private readonly AdvancedPageModel _model;
+    private readonly Func<Task<string?>>? _pickFolder;
 
-    public AdvancedPage(SettingsPageHost host, AdvancedPageModel model)
+    public AdvancedPage(SettingsPageHost host, AdvancedPageModel model, Func<Task<string?>>? pickFolder = null)
     {
         _host = host;
         _model = model;
+        _pickFolder = pickFolder;
         InitializeComponent();
         model.Changed += () => DispatcherQueue.TryEnqueue(Build);
         model.Ergonomics.Changed += () => DispatcherQueue.TryEnqueue(Build);
+        model.BackupSync.Changed += () => DispatcherQueue.TryEnqueue(Build);
         Build();
     }
 
@@ -30,6 +33,12 @@ internal sealed partial class AdvancedPage : UserControl
             Row("Learn from what I open", Switch(_model.Learning, "Learn from what I open", _model.SetLearning), Error(_model.ErrorOf("learning"))),
             Row("Calculator decimal separator", Choices("separator", new (string, string)[] { ("auto", "Automatic"), (".", "Dot"), (",", "Comma") }, _model.DecimalSeparator, _model.SetDecimalSeparator), Error(_model.ErrorOf("separator"))),
             Row("Developer mode", Switch(_model.DeveloperMode, "Developer mode", _model.SetDeveloperMode), Error(_model.ErrorOf("developer")))));
+        Body.Children.Add(Heading("Scheduled Encrypted Backups"));
+        Body.Children.Add(BackupSyncSection.EncryptedBackupsCard(_model.BackupSync, _pickFolder));
+        Body.Children.Add(Heading("BYO-Folder Sync"));
+        Body.Children.Add(BackupSyncSection.ByoFolderSyncCard(_model.BackupSync, _pickFolder));
+        Body.Children.Add(Heading("Cloud Sync Encryption (E2EE)"));
+        Body.Children.Add(BackupSyncSection.CloudE2eeCard(_model.BackupSync));
         Body.Children.Add(Heading("Hyper Key"));
         Body.Children.Add(ErgonomicsSections.HyperCard(_model.Ergonomics));
         Body.Children.Add(Heading("Auto-Quit"));

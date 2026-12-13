@@ -9,8 +9,8 @@ extension PanelContentView {
             x: side, y: tableTop, width: width - 2 * side,
             height: max(footerTop - PanelMetrics.listBottomPadding - tableTop, 0))
         for view in [
-            monitorBento, calcHero, storeMarketplace, emojiGrid, mediaController, storeSourcePane, clipboardDivider,
-            clipboardPreview,
+            monitorBento, calcHero, widgetStrip, storeMarketplace, emojiGrid, mediaController, storeSourcePane,
+            clipboardDivider, clipboardPreview,
         ] as [NSView] where view.isHidden && view.frame != .zero {
             view.frame = .zero
         }
@@ -67,7 +67,8 @@ extension PanelContentView {
         } else {
             // Rows run to the panel's bottom edge, under the floating capsule and its fade; the
             // scroll view's bottom inset lets the last row scroll clear of the capsule.
-            let top = tableTop + pluginTopInset
+            let widgetsOffset = layoutWidgetStripIfVisible(width: width, tableTop: tableTop, side: side)
+            let top = tableTop + pluginTopInset + widgetsOffset
             scroll.frame = NSRect(
                 x: side, y: top, width: width - 2 * side,
                 height: max(height - top, 0))

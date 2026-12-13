@@ -114,6 +114,11 @@ fn late_sections_keep_their_merge_order() {
             "ai",
             "mcp",
             "browser",
+            "theme_studio",
+            "widgets",
+            "backup",
+            "byo_sync",
+            "sync_e2ee",
         ]
     );
     let after_home: Vec<&str> = sections

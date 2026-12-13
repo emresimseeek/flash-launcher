@@ -27,6 +27,8 @@ public enum PanelCommand: Equatable, Sendable {
     case rowShortcut(Shortcut)
     /// Cmd+1 … Cmd+9: open row N of the list.
     case openRow(Int)
+    /// Option+Cmd+1 … Option+Cmd+9: activate slot N of the opt-in Root Search widget strip.
+    case openWidget(Int)
     /// Cmd+Up: jump to the start of this section or the previous section.
     case sectionUp
     /// Cmd+Down: jump to the next section (or the last row of the last section).
@@ -53,6 +55,9 @@ public enum PanelCommand: Equatable, Sendable {
         let flags = modifiers.intersection(.chordModifiers)
         if flags == .command, let keyCode, let digit = digitKeys[keyCode] {
             return .openRow(digit)
+        }
+        if flags == [.command, .option], let keyCode, let digit = digitKeys[keyCode] {
+            return .openWidget(digit)
         }
         if flags == .command, Self.isArrowUp(characters: characters, keyCode: keyCode) {
             return .sectionUp

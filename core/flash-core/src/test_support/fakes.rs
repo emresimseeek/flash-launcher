@@ -85,6 +85,7 @@ pub(crate) fn search_channel_sink() -> (EventSink, Receiver<SearchEvent>) {
             | Event::AiChanged
             | Event::McpChanged
             | Event::BrowserBridgeChanged
+            | Event::StudioChanged
             | Event::PluginHostCall(_)
             | Event::PluginToast(_) => return,
         };

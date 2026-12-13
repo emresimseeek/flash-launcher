@@ -68,6 +68,10 @@ public sealed partial class LauncherWindow
         {
             return new PanelContent.Message();
         }
+        if (view == SessionView.SearchOnly && WidgetsShownNow())
+        {
+            return new PanelContent.Rows(2);
+        }
         return new PanelContent.SearchOnly();
     }
 
@@ -118,11 +122,13 @@ public sealed partial class LauncherWindow
 
         if (RenderWebPanel())
         {
+            HideWidgetStrip();
             return;
         }
 
         if (_pluginPage is { IsOpen: true } openPage)
         {
+            HideWidgetStrip();
             // The list's banner, footer and split pane stay alive under a surface that hides the list.
             _richUiHost.Clear();
             PluginSurface.Child = _pluginHost.Root;
@@ -208,6 +214,7 @@ public sealed partial class LauncherWindow
         }
         if (usePluginLayout)
         {
+            HideWidgetStrip();
             _richUiHost.Clear();
             // The banner has one parent at a time: the agenda takes it from the list's slot.
             PluginHeroSlot.Child = null;
@@ -251,8 +258,9 @@ public sealed partial class LauncherWindow
         var status = view == SessionView.NoResults ? AppModel.NoResults
             : view == SessionView.ScopeEmpty && !hasCustomEmpty ? new StatusLine(ScopeEmptyLine(), StatusTone.Secondary)
             : (view == SessionView.SearchOnly || home) && empty && !scope ? _model?.Current : null;
+        var widgetsVisible = UpdateWidgetStrip(empty && !scope && view is SessionView.Home or SessionView.SearchOnly);
         var rows = view == SessionView.Rows || home;
-        var any = rows || status is not null || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter);
+        var any = rows || widgetsVisible || status is not null || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter);
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = ListArea.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         HeaderRow.Visibility = view == SessionView.Rows || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter)
             ? Visibility.Visible

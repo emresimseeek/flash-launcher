@@ -1,5 +1,7 @@
 //! Account sync engine running on the `flash.cloud` worker thread. Records are encrypted at rest on
-//! Flash's servers; the client does not encrypt them, so sync is not end-to-end.
+//! Flash's servers by default, and when opt-in `[sync_e2ee] enabled = true` is configured, record
+//! payloads are also encrypted client-side with ChaCha20-Poly1305 (per-item HKDF-SHA256 subkeys
+//! from a Keychain-resident 256-bit Master Key) before upload.
 //!
 //! Nothing here logs item keys, record ids, names, keywords, texts, links, fragments, digests,
 //! `account_ref`, conflict titles/previews, or response bodies.
@@ -7,6 +9,9 @@
 pub mod api;
 pub mod apply;
 pub mod cycle;
+pub mod e2ee;
+#[cfg(test)]
+mod e2ee_tests;
 #[cfg(test)]
 pub(crate) mod fake_api;
 pub mod ids;
@@ -70,6 +75,8 @@ pub const SYNC_FLAG_QUICKLINKS: u32 = 8;
 pub const SYNC_FLAG_PLUGINS: u32 = 16;
 /// Sync flag bit: conflict list has been fetched into RAM at least once this session.
 pub const SYNC_FLAG_CONFLICTS_LOADED: u32 = 32;
+/// Sync flag bit: opt-in client-side E2EE (`[sync_e2ee] enabled`) is active.
+pub const SYNC_FLAG_E2EE: u32 = 64;
 
 /// Lifecycle state of account sync (`FlashSyncState`). Append-only.
 #[repr(u32)]
@@ -134,6 +141,9 @@ pub enum SyncReason {
     SecretStore = 11,
     /// Synced data was deleted from this device.
     Erased = 12,
+    /// Client-side E2EE is enabled or an encrypted record arrived, but the Recovery Key is missing
+    /// or mismatched on this device.
+    E2eeKeyMissing = 13,
 }
 
 impl SyncReason {
@@ -154,6 +164,7 @@ impl SyncReason {
             10 => Some(Self::SessionEnded),
             11 => Some(Self::SecretStore),
             12 => Some(Self::Erased),
+            13 => Some(Self::E2eeKeyMissing),
             _ => None,
         }
     }
@@ -221,6 +232,8 @@ pub enum HeldReason {
     RejectedValue = 3,
     /// Local record cap reached.
     LocalCap = 4,
+    /// Encrypted record arrived before the client-side E2EE Recovery Key was unlocked on this device.
+    E2eeKeyMissing = 5,
 }
 
 /// Lock-free status snapshot exposed by `flash_sync_get`.
@@ -443,9 +456,27 @@ pub(crate) struct SyncLocal {
     pub(crate) random: Arc<RandomStream>,
     pub(crate) clock: Arc<CoreClock>,
     pub(crate) shared: Arc<SyncShared>,
+    pub(crate) host: Option<Arc<dyn crate::cloud::HostServices>>,
 }
 
 impl SyncLocal {
+    /// Loads the Cloud Sync E2EE master key from OS Keychain for `api_origin`, if available.
+    pub(crate) fn load_e2ee_key(
+        &self,
+        api_origin: Option<&str>,
+    ) -> Result<Option<e2ee::E2eeMasterKey>, e2ee::E2eeError> {
+        let Some(host) = &self.host else {
+            return Ok(None);
+        };
+        e2ee::load_master_key(host, api_origin)
+    }
+
+    /// Returns whether opt-in `[sync_e2ee] enabled` is true in live settings.
+    #[must_use]
+    pub(crate) fn e2ee_enabled(&self) -> bool {
+        crate::settings::SyncE2eeSettings::from_snapshot(&self.settings.snapshot()).enabled
+    }
+
     /// Commits a batch of SQLite write ops synchronously on the single writer thread.
     pub(crate) fn commit(&self, ops: Vec<WriteOp>) -> Result<(), Error> {
         if ops.is_empty() {

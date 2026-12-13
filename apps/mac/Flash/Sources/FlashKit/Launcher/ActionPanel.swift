@@ -62,7 +62,7 @@ public final class ActionsWindow: FloatingPanel {
         // ⌘digit and launcher jump/nav keys act on the launcher list, which the actions window
         // covers: drop them while the actions window is open.
         switch command {
-        case .openRow, .sectionUp, .sectionDown, .selectNext, .selectPrevious:
+        case .openRow, .openWidget, .sectionUp, .sectionDown, .selectNext, .selectPrevious:
             return true
         default:
             break
