@@ -1,9 +1,7 @@
 using System.Globalization;
 using Flash.App.Notes;
-using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.Mcp;
-using Flash.Kit.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using static Flash.App.Settings.SettingsUi;

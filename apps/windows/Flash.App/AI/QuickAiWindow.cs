@@ -497,7 +497,7 @@ internal sealed partial class QuickAiWindow : Window
                 Selection = _prompt.Text.Trim(),
                 Provider = _provider,
                 Model = _model,
-                ContextTags = [.. _tags],
+                ContextTags = (string[])[.. _tags],
             });
             RenderAnswer();
         }
@@ -512,7 +512,7 @@ internal sealed partial class QuickAiWindow : Window
             return;
         }
         // A typed @screen is captured at the ask, not while typing: the capture hides this window.
-        if (_ai.NeedsScreen(prompt, [.. _tags]) && CaptureRequested is { } capture)
+        if (_ai.NeedsScreen(prompt, (string[])[.. _tags]) && CaptureRequested is { } capture)
         {
             capture(() => AskNow(prompt));
             return;
@@ -523,7 +523,7 @@ internal sealed partial class QuickAiWindow : Window
     private void AskNow(string prompt)
     {
         _shownHistory = null;
-        if (_ai.Ask(new AiAsk { Prompt = prompt, Provider = _provider, Model = _model, ContextTags = [.. _tags] }) is not null)
+        if (_ai.Ask(new AiAsk { Prompt = prompt, Provider = _provider, Model = _model, ContextTags = (string[])[.. _tags] }) is not null)
         {
             _ = _tags.Remove("@screen");
             RenderChips();

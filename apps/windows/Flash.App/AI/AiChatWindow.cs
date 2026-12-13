@@ -2,7 +2,6 @@ using Flash.App.Notes;
 using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.AI;
-using Flash.Kit.Settings;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -35,9 +34,9 @@ internal sealed partial class AiChatWindow : Window
     private bool _editingTitle;
     private readonly ContentControl _picker = new() { IsTabStop = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _chatActions = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-    private readonly StackPanel _messages = new() { Spacing = FlashTokens.Space.L };
+    private readonly StackPanel _messages = new() { Spacing = FlashTokens.Space.L, MaxWidth = FlashTokens.Ai.ContentMaxWidth };
     private readonly ScrollViewer _messagesScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    private readonly ContentControl _chips = new() { IsTabStop = false };
+    private readonly ContentControl _chips = new() { IsTabStop = false, Visibility = Visibility.Collapsed };
     private readonly TextBox _prompt;
     private readonly Button _sendButton;
     private readonly TextBlock _status = NotesLook.Line("", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
@@ -62,6 +61,7 @@ internal sealed partial class AiChatWindow : Window
         Title = "Flash AI Chat";
         _search = NotesLook.Field("flash.ai.chat.search", "Search chats", NotesLook.SearchHeight);
         _search.TextChanged += (_, _) => ReloadChats();
+        _search.TabIndex = 1;
 
         _titleLabel = NotesLook.Line("New Chat", "SettingsBodyMedium", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush");
         _titleButton = new Button
@@ -94,14 +94,16 @@ internal sealed partial class AiChatWindow : Window
         };
         _titleEditor.LostFocus += (_, _) => CommitTitleEdit();
 
-        _prompt = NotesLook.Field("flash.ai.chat.prompt", "Ask Flash AI… type @ for context", FlashTokens.Notes.QuickAddHeight);
+        _prompt = NotesLook.Field("flash.ai.chat.prompt", "Ask Flash AI anything…", FlashTokens.Notes.QuickAddHeight);
         _prompt.AcceptsReturn = true;
+        _prompt.TabIndex = 0;
         _prompt.TextWrapping = TextWrapping.Wrap;
         _prompt.PreviewKeyDown += OnPromptKey;
         _prompt.TextCompositionStarted += (_, _) => _isComposing = true;
         _prompt.TextCompositionEnded += (_, _) => _isComposing = false;
 
-        _sendButton = Pill("flash.ai.chat.send", Symbol.Send, "Send", SendOrStop);
+        _sendButton = Circle("flash.ai.chat.send", Symbol.Up, "Send");
+        _sendButton.Click += (_, _) => SendOrStop();
         _archived = NotesLook.Pill("flash.ai.chat.show-archived", "Archived", () =>
         {
             _showArchived = !_showArchived;
@@ -131,7 +133,8 @@ internal sealed partial class AiChatWindow : Window
         LoadChat();
         AppWindow.Show(activateWindow: false);
         _ = WindowGlue.Activate(this);
-        _ = DispatcherQueue.TryEnqueue(() => _ = _prompt.Focus(FocusState.Programmatic));
+        // Low priority: activation first puts the focus on the first tab stop (the search field).
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = _prompt.Focus(FocusState.Programmatic));
     }
 
     /// <summary>Puts a dictation in the composer and sends it.</summary>
@@ -198,7 +201,7 @@ internal sealed partial class AiChatWindow : Window
             side.RowDefinitions.Add(new RowDefinition { Height = height });
         }
 
-        var newChat = Pill("flash.ai.chat.new", Symbol.Add, "New Chat", StartNewChat);
+        var newChat = Pill("flash.ai.chat.new", Symbol.Add, "New Thread", StartNewChat);
         var top = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -277,47 +280,6 @@ internal sealed partial class AiChatWindow : Window
         return bar;
     }
 
-    private Border BuildComposerCard()
-    {
-        var inner = new StackPanel { Spacing = FlashTokens.Space.S };
-        inner.Children.Add(_chips);
-        inner.Children.Add(_prompt);
-
-        var bottomBar = new Grid { ColumnSpacing = FlashTokens.Space.S };
-        bottomBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bottomBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bottomBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bottomBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var dictate = IconPill("flash.ai.chat.dictate", Symbol.Microphone, "Dictate", () => DictateRequested?.Invoke());
-        _status.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(_picker, 0);
-        Grid.SetColumn(_status, 1);
-        Grid.SetColumn(dictate, 2);
-        Grid.SetColumn(_sendButton, 3);
-        bottomBar.Children.Add(_picker);
-        bottomBar.Children.Add(_status);
-        bottomBar.Children.Add(dictate);
-        bottomBar.Children.Add(_sendButton);
-
-        inner.Children.Add(bottomBar);
-
-        var card = new Border
-        {
-            Background = NotesLook.Brush("FlashBgElevatedBrush"),
-            BorderBrush = NotesLook.Brush("FlashStrokeOverlayBrush"),
-            BorderThickness = new Thickness(SettingsLayout.Border),
-            CornerRadius = new CornerRadius(FlashTokens.Ai.ComposerRadius),
-            Padding = new Thickness(FlashTokens.Space.M),
-            Child = inner,
-        };
-        return new Border
-        {
-            Padding = new Thickness(FlashTokens.Space.M, FlashTokens.Space.Xs, FlashTokens.Space.M, FlashTokens.Space.M),
-            Child = card,
-        };
-    }
-
     private void StartNewChat()
     {
         _chatId = "";
@@ -394,7 +356,11 @@ internal sealed partial class AiChatWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var textStack = new StackPanel { Spacing = 0 };
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        // A grid, not a horizontal stack: a stack measures its children at infinite width, so a long title would
+        // clip mid-glyph instead of ending in an ellipsis.
+        var titleRow = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         if (chat.Pinned)
         {
             titleRow.Children.Add(new Viewbox
@@ -405,11 +371,15 @@ internal sealed partial class AiChatWindow : Window
                 Child = new SymbolIcon { Symbol = Symbol.Pin, Foreground = NotesLook.Brush("FlashAccentTextBrush") },
             });
         }
-        titleRow.Children.Add(NotesLook.Line(
+        var titleLine = NotesLook.Line(
             chat.Title,
             selected ? "SettingsBodyMedium" : "SettingsBody",
             FlashTokens.Font.Size.Footer,
-            chat.Archived ? "FlashTextTertiaryBrush" : "FlashTextPrimaryBrush"));
+            chat.Archived ? "FlashTextTertiaryBrush" : "FlashTextPrimaryBrush");
+        titleLine.TextTrimming = TextTrimming.CharacterEllipsis;
+        titleLine.MaxLines = 1;
+        Grid.SetColumn(titleLine, 1);
+        titleRow.Children.Add(titleLine);
         textStack.Children.Add(titleRow);
         textStack.Children.Add(NotesLook.Line(Caption(chat), "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush"));
 
@@ -421,6 +391,8 @@ internal sealed partial class AiChatWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = textStack,
+            // The style fixes a footer button's height; a row is as tall as its title and caption.
+            Height = double.NaN,
         };
         selectBtn.Click += (_, _) =>
         {
@@ -462,13 +434,31 @@ internal sealed partial class AiChatWindow : Window
         Grid.SetColumn(actions, 1);
         grid.Children.Add(actions);
 
+        // The selection is a neutral fill and a thin accent bar at the left edge, never an accent block.
+        var bar = new Border
+        {
+            Width = FlashTokens.Page.QuoteBarWidth,
+            CornerRadius = new CornerRadius(FlashTokens.Page.QuoteBarWidth),
+            Margin = new Thickness(0, FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs),
+            Background = selected ? NotesLook.Brush("FlashAccentFillBrush") : null,
+        };
+        var framed = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        framed.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        framed.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(grid, 1);
+        framed.Children.Add(bar);
+        framed.Children.Add(grid);
         var row = new Border
         {
             Background = restingBg,
             CornerRadius = new CornerRadius(FlashTokens.Radius.Row),
-            Padding = new Thickness(FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
-            Child = grid,
+            Padding = new Thickness(0, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
+            Child = framed,
         };
+        if (selected)
+        {
+            AutomationProperties.SetItemStatus(row, "Selected");
+        }
         row.PointerEntered += (_, _) =>
         {
             if (!selected)
@@ -590,46 +580,6 @@ internal sealed partial class AiChatWindow : Window
         }));
     }
 
-    private void RenderChips()
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        row.Children.Add(AiLook.Chips(_tags, OnChip, "flash.ai.chat"));
-        if (_ai.PendingImage is not null)
-        {
-            row.Children.Add(AiLook.MicroPill("Screen attached", "FlashBadgeAccentBgBrush", "FlashBadgeAccentFgBrush"));
-        }
-        _chips.Content = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = row,
-        };
-    }
-
-    private void OnChip(string tag, bool on)
-    {
-        if (on)
-        {
-            _ = _tags.Add(tag);
-        }
-        else
-        {
-            _ = _tags.Remove(tag);
-        }
-        if (tag == "@screen")
-        {
-            if (on)
-            {
-                CaptureRequested?.Invoke(null);
-            }
-            else
-            {
-                _ai.ClearScreen();
-            }
-        }
-        RenderChips();
-    }
-
     private void RenderMessages()
     {
         _messages.Children.Clear();
@@ -682,7 +632,7 @@ internal sealed partial class AiChatWindow : Window
                 () => _ai.Copy(stream.Text),
                 "flash.ai.chat.message.live"));
         }
-        _sendButton.Content = NotesLook.Face(live ? Symbol.Stop : Symbol.Send, live ? "Stop" : "Send", live ? "FlashAccentTextBrush" : "FlashTextSecondaryBrush");
+        PaintSend();
         _status.Text = live || (stream.Mode == "chat" && stream.ChatId == _chatId && stream.Status == AiValues.StatusError)
             ? AiValues.StatusLine(stream)
             : "";
@@ -707,7 +657,7 @@ internal sealed partial class AiChatWindow : Window
         {
             return;
         }
-        if (_ai.NeedsScreen(prompt, [.. _tags]) && CaptureRequested is { } capture)
+        if (_ai.NeedsScreen(prompt, (string[])[.. _tags]) && CaptureRequested is { } capture)
         {
             capture(SendNow);
             return;
@@ -722,7 +672,7 @@ internal sealed partial class AiChatWindow : Window
         {
             return;
         }
-        if (_ai.SendChat(_chatId, new AiAsk { Prompt = prompt, Provider = _provider, Model = _model, ContextTags = [.. _tags] }) is not { } stream)
+        if (_ai.SendChat(_chatId, new AiAsk { Prompt = prompt, Provider = _provider, Model = _model, ContextTags = (string[])[.. _tags] }) is not { } stream)
         {
             return;
         }

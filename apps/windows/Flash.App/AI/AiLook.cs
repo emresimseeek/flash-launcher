@@ -36,6 +36,9 @@ internal static class AiLook
         return panel;
     }
 
+    /// <summary>The AI's mark: a sparkle on the magenta jewel, as a circle at <paramref name="size"/>.</summary>
+    public static Border AiMark(double size, double glyph) => AiCodeLook.Jewel(Symbol.SolidStar, "Pink", size, size, glyph);
+
     /// <summary>Right-aligned user prompt bubble with optional inline <c>@context</c> micro-pills.</summary>
     public static Border UserBubble(string text, IReadOnlyList<string> contextTags, string automationId)
     {
@@ -45,7 +48,7 @@ internal static class AiLook
             var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
             foreach (var tag in contextTags)
             {
-                pills.Children.Add(MicroPill(tag, "FlashBadgeAccentBgBrush", "FlashBadgeAccentFgBrush"));
+                pills.Children.Add(MicroPill(tag, "FlashBadgeNeutralBgBrush", "FlashBadgeNeutralFgBrush"));
             }
             stack.Children.Add(pills);
         }
@@ -53,8 +56,9 @@ internal static class AiLook
         var bubble = new Border
         {
             MaxWidth = FlashTokens.Ai.BubbleMaxWidth,
+            // Neutral graphite, never the accent: the user's own words need no colour to stand out.
             Background = NotesLook.Brush("FlashFillSelectedBrush"),
-            BorderBrush = NotesLook.Brush("FlashStrokeControlBrush"),
+            BorderBrush = NotesLook.Brush("FlashStrokeOverlayBrush"),
             BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
             CornerRadius = new CornerRadius(FlashTokens.Ai.BubbleRadius),
             Padding = new Thickness(FlashTokens.Space.M, FlashTokens.Space.S, FlashTokens.Space.M, FlashTokens.Space.S),
@@ -89,26 +93,7 @@ internal static class AiLook
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var avatar = new Border
-        {
-            Width = FlashTokens.Ai.AvatarSize,
-            Height = FlashTokens.Ai.AvatarSize,
-            CornerRadius = new CornerRadius(FlashTokens.Radius.Row),
-            Background = NotesLook.Brush("FlashBadgeAccentBgBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new Viewbox
-            {
-                Width = FlashTokens.Icon.Semantic.TelemetrySize,
-                Height = FlashTokens.Icon.Semantic.TelemetrySize,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new SymbolIcon
-                {
-                    Symbol = Symbol.Comment,
-                    Foreground = NotesLook.Brush("FlashBadgeAccentFgBrush"),
-                },
-            },
-        };
+        var avatar = AiMark(FlashTokens.Ai.AvatarSize, FlashTokens.Icon.Semantic.TelemetrySize);
         Grid.SetColumn(avatar, 0);
         header.Children.Add(avatar);
 
@@ -177,7 +162,10 @@ internal static class AiLook
         return dots;
     }
 
-    /// <summary>Centered empty-state hero with a 2x2 grid of clickable starter prompt cards.</summary>
+    /// <summary>
+    /// Centered empty state: the magenta AI jewel, the question, and a 2x2 grid of starter cards, each with
+    /// its own jewel tone so the four read apart at a glance.
+    /// </summary>
     public static StackPanel EmptyStarterCards(Action<string, string?> onPick)
     {
         var hero = new StackPanel
@@ -187,10 +175,16 @@ internal static class AiLook
             Spacing = FlashTokens.Space.M,
             Padding = new Thickness(FlashTokens.Space.L),
         };
-        var title = NotesLook.Line("What can Flash help with?", "SettingsHeading", FlashTokens.Font.Size.Heading2, "FlashTextPrimaryBrush");
+        AutomationProperties.SetAutomationId(hero, "flash.ai.empty");
+        var mark = AiCodeLook.Jewel(Symbol.SolidStar, "Pink", FlashTokens.Connect.IconBoxSize, FlashTokens.Connect.IconBoxRadius, FlashTokens.Icon.Semantic.StripSize);
+        mark.HorizontalAlignment = HorizontalAlignment.Center;
+        var title = NotesLook.Line("What should we work on?", "SettingsHeading", FlashTokens.Font.Size.Heading2, "FlashTextPrimaryBrush");
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        var subtitle = NotesLook.Line("Type @ to attach clipboard, screen, selection, notes, browser, or MCP tools.", "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush");
+        var subtitle = NotesLook.Line("Ask a CLI agent, a local model or a cloud model. Press + to attach context.", "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush");
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
+        subtitle.TextWrapping = TextWrapping.Wrap;
+        subtitle.TextAlignment = TextAlignment.Center;
+        hero.Children.Add(mark);
         hero.Children.Add(title);
         hero.Children.Add(subtitle);
 
@@ -204,26 +198,32 @@ internal static class AiLook
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        (string Title, string Caption, string Prompt, string Tag)[] starters =
+        (string Title, string Caption, string Prompt, string Tag, Symbol Icon, string Tone)[] starters =
         [
-            ("Summarize clipboard", "Concise summary of copied text", "Summarize my clipboard clearly in bullet points.", "@clipboard"),
-            ("Explain screen", "Analyze what is currently visible", "Explain what is on my screen and suggest next steps.", "@screen"),
-            ("Review code", "Spot bugs and improvements", "Review the selected code for bugs, edge cases, and clarity.", "@selection"),
-            ("Query workspace", "Use connected MCP tools", "Check my workspace status and list what needs attention.", "@mcp"),
+            ("Summarize @clipboard", "Distill copied text into key points", "Summarize @clipboard into concise key points.", "@clipboard", Symbol.Paste, "Yellow"),
+            ("Explain @screen", "Analyze what is visible right now", "Explain what is on @screen and suggest next steps.", "@screen", Symbol.Camera, "Blue"),
+            ("Review @selection", "Spot bugs, edge cases and polish", "Review @selection for bugs, edge cases and clarity.", "@selection", Symbol.Edit, "Purple"),
+            ("Query @mcp tools", "Ask your connected MCP servers", "Inspect my workspace using @mcp tools and list what needs attention.", "@mcp", Symbol.Repair, "Green"),
         ];
 
         for (var i = 0; i < starters.Length; i++)
         {
             var s = starters[i];
-            var cardContent = new StackPanel { Spacing = FlashTokens.Space.Xs };
-            cardContent.Children.Add(NotesLook.Line(s.Title, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
-            cardContent.Children.Add(NotesLook.Line(s.Caption, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
-            cardContent.Children.Add(MicroPill(s.Tag, "FlashBadgeNeutralBgBrush", "FlashBadgeNeutralFgBrush"));
+            var words = new StackPanel { Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
+            words.Children.Add(NotesLook.Line(s.Title, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
+            words.Children.Add(NotesLook.Line(s.Caption, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
+            var cardContent = new Grid { ColumnSpacing = FlashTokens.Space.S };
+            cardContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            cardContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var badge = AiCodeLook.Jewel(s.Icon, s.Tone, FlashTokens.Widgets.IconBoxSize, FlashTokens.Widgets.IconBoxRadius, FlashTokens.Icon.Semantic.Size);
+            Grid.SetColumn(words, 1);
+            cardContent.Children.Add(badge);
+            cardContent.Children.Add(words);
 
             var cardBorder = new Border
             {
                 Background = NotesLook.Brush("FlashBgCardBrush"),
-                BorderBrush = NotesLook.Brush("FlashStrokeControlBrush"),
+                BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
                 BorderThickness = new Thickness(SettingsLayout.Border),
                 CornerRadius = new CornerRadius(FlashTokens.Ai.StarterCardRadius),
                 Padding = new Thickness(FlashTokens.Space.M),
@@ -237,9 +237,19 @@ internal static class AiLook
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Content = cardBorder,
+                // The style fixes a footer button's height; a card is as tall as its two lines.
+                Height = double.NaN,
             };
-            button.PointerEntered += (_, _) => cardBorder.Background = NotesLook.Brush("FlashFillHoverBrush");
-            button.PointerExited += (_, _) => cardBorder.Background = NotesLook.Brush("FlashBgCardBrush");
+            button.PointerEntered += (_, _) =>
+            {
+                cardBorder.Background = NotesLook.Brush("FlashFillHoverBrush");
+                cardBorder.BorderBrush = NotesLook.Brush("FlashStrokeOverlayBrush");
+            };
+            button.PointerExited += (_, _) =>
+            {
+                cardBorder.Background = NotesLook.Brush("FlashBgCardBrush");
+                cardBorder.BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush");
+            };
             button.Click += (_, _) => onPick(s.Prompt, s.Tag);
             AutomationProperties.SetAutomationId(button, $"flash.ai.starter.{i}");
             AutomationProperties.SetName(button, s.Title);
@@ -361,7 +371,7 @@ internal static class AiLook
             Styled(block.Text, "SettingsBody", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush")),
         MarkdownBlockKind.Quote => Beside(new Border { Width = FlashTokens.Page.QuoteBarWidth, Background = NotesLook.Brush("FlashAccentFillBrush") },
             Styled(block.Text, "SettingsBody", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush")),
-        MarkdownBlockKind.Code => CodeBlock(block.Text, block.Language, copyCode, copyId),
+        MarkdownBlockKind.Code => AiCodeLook.CodeBlock(block.Text, block.Language, copyCode, copyId),
         _ => Styled(block.Text, "SettingsBody", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush"),
     };
 
@@ -409,66 +419,5 @@ internal static class AiLook
         grid.Children.Add(lead);
         grid.Children.Add(text);
         return grid;
-    }
-
-    private static Border CodeBlock(string text, string language, Action<string> copyCode, string copyId)
-    {
-        var langLabel = new TextBlock
-        {
-            Text = string.IsNullOrWhiteSpace(language) ? "code" : language,
-            FontFamily = NotesLook.Mono,
-            FontSize = FlashTokens.Font.Size.Keycap,
-            Foreground = NotesLook.Brush("FlashTextTertiaryBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Button? copy = null;
-        copy = NotesLook.Pill(copyId, "Copy Code", () =>
-        {
-            copyCode(text);
-            if (copy is not null)
-            {
-                copy.Content = NotesLook.Face(Symbol.Accept, "Copied", "FlashAccentTextBrush");
-            }
-        });
-        copy.Content = NotesLook.Face(Symbol.Copy, "Copy Code", "FlashTextSecondaryBrush");
-        NotesLook.Paint(copy, isActive: false, "FlashFillControlBrush");
-
-        var header = new Grid
-        {
-            Height = FlashTokens.Ai.CodeHeaderHeight,
-            Padding = new Thickness(FlashTokens.Space.S, 0, FlashTokens.Space.S, 0),
-            Background = NotesLook.Brush("FlashBgCardBrush"),
-        };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(langLabel, 0);
-        Grid.SetColumn(copy, 1);
-        header.Children.Add(langLabel);
-        header.Children.Add(copy);
-
-        var code = Wrapped(text, "SettingsBody", FlashTokens.Font.Size.Code, "FlashTextPrimaryBrush");
-        code.FontFamily = NotesLook.Mono;
-
-        var body = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Padding = new Thickness(FlashTokens.Space.S),
-            Content = code,
-        };
-
-        var stack = new StackPanel { Spacing = 0 };
-        stack.Children.Add(header);
-        stack.Children.Add(NotesLook.Hairline(isVertical: false));
-        stack.Children.Add(body);
-
-        return new Border
-        {
-            Background = NotesLook.Brush("FlashFillCodeBrush"),
-            BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
-            BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
-            CornerRadius = new CornerRadius(FlashTokens.Ai.CodeCardRadius),
-            Child = stack,
-        };
     }
 }

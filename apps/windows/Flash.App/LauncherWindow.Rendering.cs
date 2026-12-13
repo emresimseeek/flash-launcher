@@ -300,7 +300,8 @@ public sealed partial class LauncherWindow
                 }
             }
             _echo = true;
-            Results.SelectedIndex = ListIndexOf(_session.Selection);
+            // A search link's rows show no armed row until the user moves, clicks or types.
+            Results.SelectedIndex = _session.IsUnselected ? -1 : ListIndexOf(_session.Selection);
             _echo = false;
             // With the hero selected no list row is, and there is nothing to bring into view.
             if (Results.SelectedItem is { } selectedItem)
@@ -728,7 +729,7 @@ public sealed partial class LauncherWindow
     // The selected title goes to the live region so Narrator reads keyboard moves without focus there.
     private void Announce()
     {
-        if (_session?.Block is not { Count: > 0 } block)
+        if (_session?.Block is not { Count: > 0 } block || _session.IsUnselected)
         {
             return;
         }

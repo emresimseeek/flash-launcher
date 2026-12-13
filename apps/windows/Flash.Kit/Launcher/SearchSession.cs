@@ -97,6 +97,12 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     /// <summary>The selected row (meaningful only with rows).</summary>
     public int Selection { get; private set; }
 
+    /// <summary>
+    /// True while the rows were opened by a search link and none is armed yet: a web page may craft the text, so
+    /// Enter must not run a command or script row until the user moves, clicks or types. Held across later blocks.
+    /// </summary>
+    public bool IsUnselected { get; private set; }
+
     /// <summary>Whether an Enter waits for the latest block.</summary>
     public bool PendingEnter { get; private set; }
 
@@ -240,7 +246,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
 
     /// <summary>The selected row of the block shown now, as the core resolves it, or null without one.</summary>
     public (ulong QueryNo, ulong BlockNo, uint Row)? SelectedRef =>
-        Block is { Count: > 0 } block && Selection < block.Count && (IsHome || block.QueryNo == _latestQueryNo)
+        !IsUnselected && Block is { Count: > 0 } block && Selection < block.Count && (IsHome || block.QueryNo == _latestQueryNo)
             ? (block.QueryNo, block.BlockNo, (uint)Selection)
             : null;
 
@@ -341,6 +347,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     public void TextChanged(string text)
     {
         IsLinkBlock = false;
+        IsUnselected = false;
         Text = text;
         if (_composing)
         {
@@ -449,12 +456,39 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     }
 
     /// <summary>Down: the next row, never past the last; in a grid or under a hero, one visual line down.</summary>
-    public void MoveDown() => Select(InEmojiScope ? EmojiMove(GridMove.Down)
+    public void MoveDown()
+    {
+        if (ArmHeldRow())
+        {
+            return;
+        }
+        Select(InEmojiScope ? EmojiMove(GridMove.Down)
         : InPluginScope && _grid is { } lines ? lines.Move(Selection, GridMove.Down) : Selection + 1);
+    }
 
     /// <summary>Up: the previous row, never above the first; in a grid or under a hero, one visual line up.</summary>
-    public void MoveUp() => Select(InEmojiScope ? EmojiMove(GridMove.Up)
+    public void MoveUp()
+    {
+        if (ArmHeldRow())
+        {
+            return;
+        }
+        Select(InEmojiScope ? EmojiMove(GridMove.Up)
         : InPluginScope && _grid is { } lines ? lines.Move(Selection, GridMove.Up) : Selection - 1);
+    }
+
+    // The first move after a search link arms the row the block starts on instead of stepping past it.
+    private bool ArmHeldRow()
+    {
+        if (!IsUnselected || Block is not { Count: > 0 })
+        {
+            return false;
+        }
+        IsUnselected = false;
+        RefreshSplitDetail();
+        Changed?.Invoke();
+        return true;
+    }
 
     /// <summary>Left in a grid: the previous cell. False outside a grid, where the key stays the field's.</summary>
     public bool MoveLeft() => MoveInGrid(GridMove.Left);
@@ -464,6 +498,10 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
 
     private bool MoveInGrid(GridMove move)
     {
+        if ((InEmojiScope || Grid is not null) && ArmHeldRow())
+        {
+            return true;
+        }
         if (InEmojiScope)
         {
             Select(EmojiMove(move));
@@ -485,8 +523,9 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
             return;
         }
         var next = Math.Clamp(row, 0, block.Count - 1);
-        if (next != Selection)
+        if (next != Selection || IsUnselected)
         {
+            IsUnselected = false;
             Selection = next;
             RefreshSplitDetail();
             Changed?.Invoke();
@@ -503,6 +542,10 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     /// <summary>Enter (the primary pick), Ctrl+Enter (the alternate), or the footer's primary action.</summary>
     public void Activate(Pick pick = Pick.Primary)
     {
+        if (IsUnselected)
+        {
+            return;
+        }
         // An item link's row sits at the empty root but is not the home: it activates like any block.
         if (Text.Trim().Length == 0 && !InScope && !IsLinkBlock)
         {
@@ -666,8 +709,11 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
     /// <summary>
     /// Enters a non-root scope (clipboard, files, calculator, snippets, quicklinks) and runs its initial query.
     /// </summary>
-    public void EnterScope(SearchScope scope, string initialText = "")
+    public void EnterScope(SearchScope scope, string initialText = "") => EnterScope(scope, initialText, unselected: false);
+
+    private void EnterScope(SearchScope scope, string initialText, bool unselected)
     {
+        IsUnselected = unselected;
         if (scope == SearchScope.Root)
         {
             LeaveScope();
@@ -705,6 +751,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
             return;
         }
         ClearPending();
+        IsUnselected = false;
         _instantKeyword = null;
         _pageReturn = null;
         ScopeEntries++;
@@ -805,6 +852,7 @@ public sealed partial class SearchSession(ICoreClient core, IUiTimers timers, Ac
         _staleRerun = false;
         Text = "";
         Selection = 0;
+        IsUnselected = false;
         DropBlock();
         Changed?.Invoke();
     }

@@ -28,6 +28,7 @@ const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const MAX_VERSION_CHARS: usize = 80;
 const MAX_STDERR_BYTES: usize = 4_096;
 const MAX_ERROR_CHARS: usize = 240;
+#[cfg(unix)]
 const MAX_NVM_VERSIONS_PROBED: usize = 16;
 
 /// On-demand probe status for one local AI agent CLI provider.
