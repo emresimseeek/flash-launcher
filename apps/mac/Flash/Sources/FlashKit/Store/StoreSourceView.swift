@@ -76,6 +76,12 @@ public final class StoreSourcePaneView: NSView {
             .map(\.text)
             .joined(separator: "\n\n")
         tv.string = combined
+        tv.scrollToBeginningOfDocument(nil)
+    }
+
+    /// Current rendered source text, exposed for unit tests.
+    public var displayedText: String {
+        textView?.string ?? ""
     }
 
     /// Clears the displayed source text.
