@@ -221,7 +221,6 @@ public partial class App : IAnnouncerHost, IRowActionHost
         PluginSecrets = _core is not null ? _secrets.Plugins : null,
         Media = MediaSettings,
         ClearWebsiteData = ClearWebsiteData,
-        Focus = _focus,
         WhisperModels = WhisperModels(),
         CopyText = text => ((IActionPerformers)this).CopyText(text, line => ((IActionHost)this).SetActionStatus(line)),
         CopyConcealed = text => ((IActionPerformers)this).CopyConcealed(text, line => ((IActionHost)this).SetActionStatus(line)),
@@ -259,7 +258,6 @@ public partial class App : IAnnouncerHost, IRowActionHost
             picker.FileTypeFilter.Add(".zip");
             picker.FileTypeFilter.Add(".gz");
             picker.FileTypeFilter.Add(".csv");
-            picker.FileTypeFilter.Add(".flashbackup");
             picker.FileTypeFilter.Add(".config");
             picker.FileTypeFilter.Add(".alfredsnippets");
             picker.FileTypeFilter.Add("*");

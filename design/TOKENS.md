@@ -536,6 +536,17 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `actions.offset` | 8 | From the launcher's right edge and from the top of its footer. |
 | `actions.width` | 350 |  |
 | `agenda.timeWidth` | 120 |  |
+| `ai.actionCircleSize` | 30 |  |
+| `ai.avatarSize` | 22 |  |
+| `ai.bubbleMaxWidth` | 560 |  |
+| `ai.bubbleRadius` | 16 |  |
+| `ai.codeCardRadius` | 10 |  |
+| `ai.codeHeaderHeight` | 30 |  |
+| `ai.composerRadius` | 16 |  |
+| `ai.contentMaxWidth` | 760 |  |
+| `ai.pulseDotSize` | 6 |  |
+| `ai.sidebarWidth` | 236 |  |
+| `ai.starterCardRadius` | 12 |  |
 | `calc.arrowRadius` | 14 | Corner radius of the arrow circle. |
 | `calc.arrowSize` | 28 | The circle holding the arrow between the expression and the answer. |
 | `calc.dotSize` | 6 | The live dot beside the answer's label. |
@@ -582,6 +593,16 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `connect.maxWidth` | 360 | Width of the centred connect column. |
 | `connect.sectionGap` | 20 | Gap after the header, before the sign-in button. |
 | `connect.stackGap` | 14 | Gap between the column's parts. |
+| `dictation.barCount` | 14 |  |
+| `dictation.barGap` | 2.5 |  |
+| `dictation.barMaxHeight` | 24 |  |
+| `dictation.barMinHeight` | 4 |  |
+| `dictation.barWidth` | 3 |  |
+| `dictation.controlButtonSize` | 28 |  |
+| `dictation.pillCornerRadius` | 27 |  |
+| `dictation.pillHeight` | 54 |  |
+| `dictation.pillWidth` | 396 |  |
+| `dictation.statusDotSize` | 7 |  |
 | `emoji.cellRadius` | 10 |  |
 | `emoji.cellSize` | 56 |  |
 | `emoji.columns` | 9 |  |
@@ -670,6 +691,11 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `launcherSize.largeWidth` | 900 |  |
 | `launcherSize.standardHeight` | 475 |  |
 | `launcherSize.standardWidth` | 750 |  |
+| `mcp.cardRadius` | 12 |  |
+| `mcp.inspectorPadding` | 18 |  |
+| `mcp.serverListWidth` | 280 |  |
+| `mcp.statusDotSize` | 8 |  |
+| `mcp.topBarHeight` | 52 |  |
 | `media.artworkRadius` | 14 | Corner radius of the cover on the surface. |
 | `media.artworkSize` | 152 | Largest side of the cover on the surface; it shrinks to the height the panel leaves. |
 | `media.audioBarHeight` | 44 | Height of the output device bar under the surface. |
@@ -796,14 +822,19 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `whatsNew.height` | 420 |  |
 | `whatsNew.width` | 520 |  |
 | `widgets.cardGap` | 8 |  |
-| `widgets.cardHeight` | 54 |  |
-| `widgets.cardMaxWidth` | 196 |  |
-| `widgets.cardMinWidth` | 132 |  |
-| `widgets.cardPaddingH` | 10 |  |
-| `widgets.cardPaddingV` | 8 |  |
-| `widgets.cardRadius` | 10 |  |
-| `widgets.stripHeight` | 62 |  |
-| `widgets.stripPadBottom` | 6 |  |
+| `widgets.cardHeight` | 60 |  |
+| `widgets.cardMaxWidth` | 210 |  |
+| `widgets.cardMinWidth` | 156 |  |
+| `widgets.cardPaddingH` | 12 |  |
+| `widgets.cardPaddingV` | 9 |  |
+| `widgets.cardRadius` | 12 |  |
+| `widgets.iconBoxRadius` | 8 |  |
+| `widgets.iconBoxSize` | 32 |  |
+| `widgets.iconGlyphSize` | 15 |  |
+| `widgets.secondaryButtonSize` | 20 |  |
+| `widgets.stripHeight` | 68 |  |
+| `widgets.stripPadBottom` | 8 |  |
+| `widgets.stripPadTop` | 4 |  |
 
 ## Per platform
 

@@ -20,6 +20,19 @@ enum FlashTokens {
     enum Agenda {
         static let timeWidth: Double = 120
     }
+    enum Ai {
+        static let actionCircleSize: Double = 30
+        static let avatarSize: Double = 22
+        static let bubbleMaxWidth: Double = 560
+        static let bubbleRadius: Double = 16
+        static let codeCardRadius: Double = 10
+        static let codeHeaderHeight: Double = 30
+        static let composerRadius: Double = 16
+        static let contentMaxWidth: Double = 760
+        static let pulseDotSize: Double = 6
+        static let sidebarWidth: Double = 236
+        static let starterCardRadius: Double = 12
+    }
     enum Calc {
         /// Corner radius of the arrow circle.
         static let arrowRadius: Double = 14
@@ -651,6 +664,18 @@ enum FlashTokens {
         /// Gap between the column's parts.
         static let stackGap: Double = 14
     }
+    enum Dictation {
+        static let barCount: Double = 14
+        static let barGap: Double = 2.5
+        static let barMaxHeight: Double = 24
+        static let barMinHeight: Double = 4
+        static let barWidth: Double = 3
+        static let controlButtonSize: Double = 28
+        static let pillCornerRadius: Double = 27
+        static let pillHeight: Double = 54
+        static let pillWidth: Double = 396
+        static let statusDotSize: Double = 7
+    }
     enum Emoji {
         static let cellRadius: Double = 10
         static let cellSize: Double = 56
@@ -811,6 +836,13 @@ enum FlashTokens {
         static let largeWidth: Double = 900
         static let standardHeight: Double = 475
         static let standardWidth: Double = 750
+    }
+    enum Mcp {
+        static let cardRadius: Double = 12
+        static let inspectorPadding: Double = 18
+        static let serverListWidth: Double = 280
+        static let statusDotSize: Double = 8
+        static let topBarHeight: Double = 52
     }
     enum Media {
         /// Corner radius of the cover on the surface.
@@ -1049,13 +1081,18 @@ enum FlashTokens {
     }
     enum Widgets {
         static let cardGap: Double = 8
-        static let cardHeight: Double = 54
-        static let cardMaxWidth: Double = 196
-        static let cardMinWidth: Double = 132
-        static let cardPaddingH: Double = 10
-        static let cardPaddingV: Double = 8
-        static let cardRadius: Double = 10
-        static let stripHeight: Double = 62
-        static let stripPadBottom: Double = 6
+        static let cardHeight: Double = 60
+        static let cardMaxWidth: Double = 210
+        static let cardMinWidth: Double = 156
+        static let cardPaddingH: Double = 12
+        static let cardPaddingV: Double = 9
+        static let cardRadius: Double = 12
+        static let iconBoxRadius: Double = 8
+        static let iconBoxSize: Double = 32
+        static let iconGlyphSize: Double = 15
+        static let secondaryButtonSize: Double = 20
+        static let stripHeight: Double = 68
+        static let stripPadBottom: Double = 8
+        static let stripPadTop: Double = 4
     }
 }

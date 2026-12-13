@@ -70,10 +70,17 @@ test("repos command lists user repositories with splitView detail and filters", 
     await plugin.start?.({ token: "ghp_test_token" }, ctx);
     const ans = await plugin.query("", ctx);
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "acme/flash");
     assert.equal(ans.rows[0]?.accessory, "★ 2.5k");
+    assert.deepEqual(ans.rows[0]?.badges, [{ text: "Rust", tone: "accent" }]);
+    assert.deepEqual(ans.rows[1]?.badges, [
+      { text: "TypeScript", tone: "accent" },
+      { text: "Private", tone: "purple" },
+    ]);
     assert.ok(ans.rows[0]?.detail?.markdown.includes("git clone https://github.com/acme/flash.git"));
+    assert.ok(ans.rows[0]?.detail?.metadata?.some((m) => m.label === "Visibility" && m.text === "Public"));
     assert.equal(stub.requests[0]?.headers["authorization"], "Bearer ghp_test_token");
 
     // Cached second call filtered to private hits cache with zero extra requests
@@ -109,7 +116,28 @@ test("prs command searches pull requests with org scoping after typing pause", a
             comments: 4,
             updated_at: "2026-12-10T08:00:00Z",
             user: { login: "ada" },
-            labels: [{ name: "security" }],
+            labels: [{ name: "security" }, { name: "extra-label" }],
+          },
+          {
+            id: 501,
+            number: 43,
+            title: "Merged release prep",
+            state: "closed",
+            draft: false,
+            html_url: "https://github.com/acme/api/pull/43",
+            repository_url: "https://api.github.com/repos/acme/api",
+            pull_request: { merged_at: "2026-12-09T08:00:00Z" },
+            user: { login: "linus" },
+          },
+          {
+            id: 502,
+            number: 44,
+            title: "WIP refactor",
+            state: "open",
+            draft: true,
+            html_url: "https://github.com/acme/api/pull/44",
+            repository_url: "https://api.github.com/repos/acme/api",
+            user: { login: "grace" },
           },
         ],
       }),
@@ -125,10 +153,18 @@ test("prs command searches pull requests with org scoping after typing pause", a
     mock.timers.tick(TYPING_PAUSE_MS);
     const ans = await pending;
     assert.ok(!Array.isArray(ans));
-    assert.equal(ans.rows.length, 1);
+    assert.equal(ans.window, "studio");
+    assert.equal(ans.rows.length, 3);
     assert.equal(ans.rows[0]?.title, "Add token refresh flow");
-    assert.equal(ans.rows[0]?.subtitle, "acme/api #42 · @ada");
-    assert.equal(ans.rows[0]?.badges?.[0]?.text, "Open");
+    assert.equal(ans.rows[0]?.subtitle, "acme/api · #42 · @ada");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "Open", tone: "success" },
+      { text: "security", tone: "neutral" },
+    ]);
+    assert.ok(ans.rows[0]?.detail?.markdown.includes("gh pr checkout 42"));
+    assert.equal(ans.rows[0]?.actions?.[1]?.title, "Copy Checkout Command");
+    assert.deepEqual(ans.rows[1]?.badges, [{ text: "Merged", tone: "purple" }]);
+    assert.deepEqual(ans.rows[2]?.badges, [{ text: "Draft", tone: "neutral" }]);
   } finally {
     stub.restore();
     mock.timers.reset();

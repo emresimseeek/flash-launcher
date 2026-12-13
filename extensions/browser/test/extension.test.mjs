@@ -70,8 +70,11 @@ function createMockChromeApi({
   };
 
   const listeners = {
+    tabCreated: [],
+    tabRemoved: [],
     tabActivated: [],
     tabUpdated: [],
+    windowRemoved: [],
     windowFocusChanged: [],
     runtimeMessage: [],
   };
@@ -163,6 +166,16 @@ function createMockChromeApi({
         state.createdTabs.push(created);
         return created;
       },
+      onCreated: {
+        addListener(fn) {
+          listeners.tabCreated.push(fn);
+        },
+      },
+      onRemoved: {
+        addListener(fn) {
+          listeners.tabRemoved.push(fn);
+        },
+      },
       onActivated: {
         addListener(fn) {
           listeners.tabActivated.push(fn);
@@ -179,6 +192,11 @@ function createMockChromeApi({
       async update(windowId, props) {
         state.focusedWindows.push({ windowId, props });
         return { id: windowId, ...props };
+      },
+      onRemoved: {
+        addListener(fn) {
+          listeners.windowRemoved.push(fn);
+        },
       },
       onFocusChanged: {
         addListener(fn) {
@@ -805,7 +823,31 @@ test("background: mocked chrome.* RPCs (hello, ping, list_tabs, get_active_tab, 
   assert.equal(state.createdTabs.length, 1);
   assert.equal(state.createdTabs[0].url, "https://private.example.com/secret");
 
-  // set_focus_rules (active: true, block): replaces ONLY Flash rule IDs, preserves rule #42
+  // Trigger debounced tabs_updated snapshot (excludes incognito tab #12)
+  const tabsDebounceEntry = scheduled.find((t) => t.delay === 250 && !t.cleared);
+  assert.ok(tabsDebounceEntry, "expected 250ms debounced tabs snapshot timer");
+  tabsDebounceEntry.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  const tabsEvent = state.sentMessages.find((m) => m.type === "tabs_updated");
+  assert.ok(tabsEvent, "expected tabs_updated snapshot message");
+  assert.equal(tabsEvent.tabs.length, 3);
+  assert.equal(tabsEvent.tabs.some((t) => t.id === 12), false);
+
+  // focus_tab activates exact tabId and focuses windowId
+  const exactFocusResp = await controller.handleIncomingMessage({
+    type: "focus_tab",
+    id: "ft-1",
+    tabId: 11,
+    windowId: 2,
+  });
+  assert.equal(exactFocusResp.ok, true);
+  assert.equal(exactFocusResp.result.action, "focused");
+  assert.equal(exactFocusResp.result.tabId, 11);
+  assert.equal(exactFocusResp.result.windowId, 2);
+  assert.deepEqual(state.updatedTabs.at(-1), { tabId: 11, props: { active: true } });
+  assert.deepEqual(state.focusedWindows.at(-1), { windowId: 2, props: { focused: true } });
+
+  // set_focus_rules: clean clear-rules no-op clears legacy Flash DNR rules while keeping #42
   const setRulesResp = await controller.handleIncomingMessage({
     type: "set_focus_rules",
     id: "r-1",
@@ -814,45 +856,10 @@ test("background: mocked chrome.* RPCs (hello, ping, list_tabs, get_active_tab, 
     domains: ["x.com", "youtube.com"],
   });
   assert.equal(setRulesResp.ok, true);
-  assert.equal(setRulesResp.result.active, true);
-  assert.equal(setRulesResp.result.mode, "block");
+  assert.equal(setRulesResp.result.active, false);
+  assert.equal(setRulesResp.result.ruleCount, 0);
   assert.deepEqual(state.dnrCalls.at(-1).removeRuleIds, [FOCUS_RULE_ID_BASE + 10]);
-  assert.ok(state.dynamicRules.some((r) => r.id === 42), "non-Flash DNR rule must be preserved");
-  assert.ok(
-    state.dynamicRules.some(
-      (r) => r.action?.redirect?.extensionPath === `${BLOCKED_PAGE_PATH}?domain=x.com&mode=block`,
-    ),
-  );
-
-  // set_focus_rules (active: true, allow): atomically swaps rules to whitelist mode
-  const allowRulesResp = await controller.handleIncomingMessage({
-    type: "set_focus_rules",
-    id: "r-2",
-    active: true,
-    mode: "allow",
-    domains: ["docs.rs"],
-  });
-  assert.equal(allowRulesResp.ok, true);
-  assert.equal(allowRulesResp.result.mode, "allow");
-  assert.ok(
-    state.dynamicRules.some(
-      (r) =>
-        r.condition?.urlFilter === "|https://" &&
-        r.condition?.excludedRequestDomains?.[0] === "docs.rs",
-    ),
-  );
-
-  // set_focus_rules (active: false): immediately clears ALL Flash Focus rules while keeping #42
-  const clearResp = await controller.handleIncomingMessage({
-    type: "set_focus_rules",
-    id: "r-3",
-    active: false,
-    mode: "block",
-    domains: [],
-  });
-  assert.equal(clearResp.ok, true);
-  assert.equal(clearResp.result.active, false);
-  assert.equal(clearResp.result.ruleCount, 0);
+  assert.deepEqual(state.dnrCalls.at(-1).addRules, []);
   assert.deepEqual(
     state.dynamicRules.map((r) => r.id),
     [42],

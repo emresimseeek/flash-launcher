@@ -51,5 +51,6 @@
     <!-- The real Rust library; always copied, since a library from another target dir can be older
          yet still the one under test. -->
     <None Include="$(FlashNativeDir)flash_ffi.dll" Link="flash_ffi.dll" CopyToOutputDirectory="Always" Condition="Exists('$(FlashNativeDir)flash_ffi.dll')" />
+    <None Include="$(FlashNativeDir)libflash_ffi.dylib" Link="libflash_ffi.dylib" CopyToOutputDirectory="Always" Condition="Exists('$(FlashNativeDir)libflash_ffi.dylib')" />
   </ItemGroup>
 </Project>

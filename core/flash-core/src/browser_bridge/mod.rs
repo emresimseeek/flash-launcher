@@ -27,7 +27,7 @@ use crate::search::Shared;
 use crate::settings::{SettingsSnapshot, Table, Value};
 use crate::sync::lock;
 
-use self::focus_rules::{FocusRulesPayload, compile_focus_rules};
+use self::focus_rules::FocusRulesPayload;
 use self::installer::{
     DetectedBrowser, InstallOptions, NATIVE_HOST_ID, detect_browsers, has_installed_launcher,
     install_host, uninstall_host,
@@ -260,6 +260,14 @@ enum BrowserCommand {
         #[serde(default, alias = "matchMode")]
         match_mode: Option<String>,
     },
+    FocusTab {
+        #[serde(default)]
+        browser: Option<String>,
+        #[serde(alias = "tabId")]
+        tab_id: i64,
+        #[serde(default, alias = "windowId")]
+        window_id: Option<i64>,
+    },
     ActiveTab {
         #[serde(default, alias = "includeMarkdown")]
         include_markdown: bool,
@@ -316,6 +324,23 @@ impl BrowserBridgeService {
         }
     }
 
+    /// Registers an observer invoked whenever the RAM-only open browser tabs cache changes.
+    pub(crate) fn set_tabs_observer(
+        &self,
+        observer: Arc<dyn Fn(Vec<BridgeTabInfo>) + Send + Sync>,
+    ) {
+        *lock(&self.hub.tabs_observer) = Some(observer);
+        if !self.hub.cached_tabs().is_empty() {
+            self.hub.publish_cached_tabs();
+        }
+    }
+
+    /// Returns the current RAM-only snapshot of cached non-incognito browser tabs.
+    #[must_use]
+    pub fn cached_tabs(&self) -> Vec<BridgeTabInfo> {
+        self.hub.cached_tabs()
+    }
+
     /// Applies updated `[browser]` settings from `config.toml`.
     pub fn on_settings_changed(&self, snap: &SettingsSnapshot) {
         let next = BrowserBridgeSettings::from_snapshot(snap);
@@ -328,12 +353,9 @@ impl BrowserBridgeService {
         if !next.enabled {
             self.stop_bridge_inner();
             *lock(&self.hub.active_tab) = None;
+            self.hub.clear_cached_tabs();
         } else if !prev.enabled && has_installed_launcher(&self.data_dir) {
             let _ = self.start_bridge_inner();
-        }
-        if prev.focus_website_blocking != next.focus_website_blocking {
-            let session = lock(&self.last_focus_session).clone();
-            self.sync_focus_session(session.as_ref());
         }
         if !next.allow_incognito_context {
             let mut tab = lock(&self.hub.active_tab);
@@ -349,18 +371,17 @@ impl BrowserBridgeService {
         self.hub.notify_changed();
     }
 
-    /// Compiles and broadcasts Focus website blocking rules whenever Focus state changes.
-    pub fn sync_focus_session(&self, session: Option<&FocusSession>) {
-        *lock(&self.last_focus_session) = session.cloned();
-        let blocking_enabled = lock(&self.hub.settings).focus_website_blocking;
-        let compiled = compile_focus_rules(session, blocking_enabled);
+    /// Keeps Focus browser blocking rules permanently inactive (legacy Focus feature removed).
+    pub fn sync_focus_session(&self, _session: Option<&FocusSession>) {
+        *lock(&self.last_focus_session) = None;
+        let inactive = FocusRulesPayload::inactive();
         let changed = {
             let mut slot = lock(&self.hub.focus_rules);
-            let diff = *slot != compiled;
-            *slot = compiled.clone();
+            let diff = *slot != inactive;
+            *slot = inactive.clone();
             diff
         };
-        self.hub.broadcast_focus_rules(&compiled);
+        self.hub.broadcast_focus_rules(&inactive);
         if changed {
             self.hub.notify_changed();
         }
@@ -370,6 +391,8 @@ impl BrowserBridgeService {
     pub fn shutdown(&self) {
         self.stop_bridge_inner();
         *lock(&self.hub.active_tab) = None;
+        self.hub.clear_cached_tabs();
+        *lock(&self.hub.tabs_observer) = None;
         *lock(&self.hub.shared) = None;
     }
 
@@ -545,6 +568,63 @@ impl BrowserBridgeService {
         }
     }
 
+    /// Asks the connected browser extension to activate an exact `(tab_id, window_id)` tab.
+    #[must_use]
+    pub fn focus_tab(
+        &self,
+        browser: Option<&str>,
+        tab_id: i64,
+        window_id: Option<i64>,
+    ) -> FocusOrOpenResult {
+        let settings = lock(&self.hub.settings).clone();
+        if !settings.enabled {
+            return FocusOrOpenResult {
+                handled: false,
+                action: "unavailable".to_owned(),
+                browser: None,
+                tab_id: None,
+                window_id: None,
+            };
+        }
+        let rpc = serde_json::json!({
+            "type": "focus_tab",
+            "tabId": tab_id,
+            "windowId": window_id,
+        });
+        if let Some((handled_browser, reply)) =
+            self.hub.send_rpc_for_browser(browser, rpc, RPC_TIMEOUT)
+            && reply.get("ok").and_then(serde_json::Value::as_bool) == Some(true)
+            && let Some(result) = reply.get("result")
+        {
+            return FocusOrOpenResult {
+                handled: true,
+                action: result
+                    .get("action")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("focused")
+                    .to_owned(),
+                browser: Some(handled_browser),
+                tab_id: result
+                    .get("tabId")
+                    .or_else(|| result.get("tab_id"))
+                    .and_then(serde_json::Value::as_i64)
+                    .or(Some(tab_id)),
+                window_id: result
+                    .get("windowId")
+                    .or_else(|| result.get("window_id"))
+                    .and_then(serde_json::Value::as_i64)
+                    .or(window_id),
+            };
+        }
+        FocusOrOpenResult {
+            handled: false,
+            action: "unavailable".to_owned(),
+            browser: None,
+            tab_id: None,
+            window_id: None,
+        }
+    }
+
     /// Lists open non-incognito (unless allowed) tabs from all connected browser extensions.
     #[must_use]
     pub fn list_tabs(&self) -> Vec<BridgeTabInfo> {
@@ -606,6 +686,9 @@ impl BrowserBridgeService {
                         .unwrap_or(false),
                 });
             }
+        }
+        if !settings.allow_incognito_context {
+            self.hub.replace_cached_tabs_from_list(out.clone());
         }
         out
     }
@@ -765,6 +848,21 @@ impl BrowserBridgeService {
                     "windowId": result.window_id,
                 }))
             }
+            BrowserCommand::FocusTab {
+                browser,
+                tab_id,
+                window_id,
+            } => {
+                let result = self.focus_tab(browser.as_deref(), tab_id, window_id);
+                to_json(&serde_json::json!({
+                    "ok": true,
+                    "handled": result.handled,
+                    "action": result.action,
+                    "browser": result.browser,
+                    "tabId": result.tab_id,
+                    "windowId": result.window_id,
+                }))
+            }
             BrowserCommand::ActiveTab { include_markdown } => {
                 let snap = self.active_tab(include_markdown);
                 match snap {
@@ -809,6 +907,11 @@ impl BrowserBridgeService {
     #[cfg(test)]
     pub(crate) fn set_cached_active_tab_for_test(&self, tab: Option<ActiveTabSnapshot>) {
         *lock(&self.hub.active_tab) = tab;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_cached_tabs_for_test(&self, tabs: Vec<BridgeTabInfo>) {
+        self.hub.replace_cached_tabs_from_list(tabs);
     }
 }
 

@@ -115,7 +115,7 @@ public enum FlashIconTone: CaseIterable, Hashable, Sendable {
         case .commands: return .violet
         case .timers: return .rose
         case .calendar: return .coral
-        case .focus: return .violet
+        case .widgets: return .violet
         case .dictation: return .teal
         case .ai: return .magenta
         case .mcpHub: return .teal

@@ -8,7 +8,6 @@ using Flash.Kit.Focus;
 using Flash.Kit.Icons;
 using Flash.Kit.Secrets;
 using Flash.Kit.Settings.Pages;
-using Flash.Kit.Shell;
 using Flash.Kit.Support;
 
 namespace Flash.Kit.Tests;
@@ -208,97 +207,25 @@ public sealed class FocusAndDictationTests
     }
 
     [Fact]
-    public void ABlockSessionClosesAListedAppRecordsItAndOpensItAgainAtTheEnd()
+    public void FocusCoreReturnsIdleNoOpAndRemovesFocusCommands()
     {
-        using var scratch = new Scratch("focus-block");
+        using var scratch = new Scratch("focus-removed");
         var (core, client) = RealCore(scratch);
         using (core)
         {
-            var (focus, apps, tools, launcher, timers, _) = Controller(new CoreFocus(client));
-            apps.Running.Add(new IdleAppCandidate("slack.exe", 42));
-            apps.Running.Add(new IdleAppCandidate("notepad.exe", 7));
-
-            Assert.True(focus.Start("social-distractions", 25));
-            Assert.Equal(FocusStatus.Active, focus.Current.Status);
-            Assert.Equal(FocusValues.Block, focus.Current.Mode);
-            Assert.True(focus.NeedsForegroundWatch);
-            Assert.Single(timers.Live);
-            Assert.Contains("dimmer True", tools.Calls);
-
-            focus.Foreground("notepad.exe");
-            Assert.Empty(apps.Closed);
-            focus.Foreground("slack.exe");
-            Assert.Equal(["slack.exe"], apps.Closed);
-
             var state = FocusJson.State(client.FocusStateJson());
-            var restore = Assert.Single(state.RestoreApps);
-            Assert.Equal("slack.exe", restore.AppId);
-            Assert.Equal(@"C:\Apps\Slack\slack.exe", restore.LaunchPath);
-            Assert.Equal("slack", restore.Name);
-
-            focus.Complete();
-            Assert.Equal(FocusStatus.Idle, focus.Current.Status);
-            Assert.Equal([@"C:\Apps\Slack\slack.exe"], launcher.Launched);
-            Assert.False(tools.DimmerOn);
-            Assert.Empty(timers.Live);
-            Assert.False(focus.NeedsForegroundWatch);
-        }
-    }
-
-    [Fact]
-    public void AnAllowSessionClosesEverythingUnlistedButNeverFlashOrTheShell()
-    {
-        using var scratch = new Scratch("focus-allow");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            var (focus, apps, _, _, _, _) = Controller(new CoreFocus(client));
-            foreach (var id in new[] { "code.exe", "notepad.exe", "explorer.exe", Own })
+            Assert.Equal(FocusStatus.Idle, state.Status);
+            var keys = client.CommandList().Select(c => c.IconKey).ToHashSet(StringComparer.Ordinal);
+            foreach (var removed in new[] { "focus.start", "focus.toggle", "focus.pause", "focus.complete", "focus.edit", "focus.categories" })
             {
-                apps.Running.Add(new IdleAppCandidate(id, 1));
+                Assert.DoesNotContain(removed, keys);
+                Assert.False(RowGlyphs.ByIconKey.ContainsKey(removed));
             }
-            Assert.True(focus.Start("deep-coding", 30));
-            Assert.Equal(FocusValues.Allow, focus.Current.Mode);
-
-            foreach (var id in new[] { "code.exe", "explorer.exe", Own, "notepad.exe" })
+            foreach (var kept in new[] { "dictation.dictate", "dictation.to_note", "dictation.history", "dictation.vocabulary" })
             {
-                focus.Foreground(id);
+                Assert.Contains(kept, keys);
+                Assert.NotEqual(RowGlyphs.CommandFallback, RowGlyphs.For(RecordKinds.Command, kept));
             }
-            Assert.Equal(["notepad.exe"], apps.Closed);
-            focus.Complete();
-        }
-    }
-
-    [Fact]
-    public void APackagedAppIsJudgedByItsExeNameTooAndOpensAgainThroughItsAumid()
-    {
-        using var scratch = new Scratch("focus-packaged");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            const string Terminal = "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
-            const string Chat = "Contoso.Chat_abc!App";
-            var (focus, apps, _, launcher, _, _) = Controller(new CoreFocus(client));
-            apps.Running.Add(new IdleAppCandidate(Terminal, 9));
-            apps.Running.Add(new IdleAppCandidate(Chat, 10));
-
-            Assert.True(focus.Start("deep-coding", 30));
-            focus.Foreground(Terminal);
-            Assert.Empty(apps.Closed);
-            focus.Foreground(Chat);
-            Assert.Equal([Chat], apps.Closed);
-            focus.Complete();
-            Assert.Equal([@"shell:AppsFolder\" + Chat], launcher.Launched);
-
-            apps.Closed.Clear();
-            Assert.True(focus.Start("social-distractions", 25));
-            focus.Foreground(Terminal);
-            focus.Foreground(Chat);
-            Assert.Equal([Chat], apps.Closed);
-            var restore = Assert.Single(FocusJson.State(client.FocusStateJson()).RestoreApps);
-            Assert.Equal("", restore.LaunchPath);
-            Assert.Equal("slack", restore.Name);
-            focus.Complete();
         }
     }
 
@@ -319,185 +246,6 @@ public sealed class FocusAndDictationTests
         Assert.Equal(1, session);
         Assert.Equal(89, model.State.RemainingSeconds);
         model.Dispose();
-    }
-
-    [Fact]
-    public void ARepeatedSwitchInsideTheGapAsksOnlyOnce()
-    {
-        using var scratch = new Scratch("focus-gap");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            long[] clock = [1_000];
-            var (focus, apps, _, _, _, _) = Controller(new CoreFocus(client), clock: clock);
-            apps.Running.Add(new IdleAppCandidate("slack.exe", 42));
-            Assert.True(focus.Start("social-distractions", 25));
-            focus.Foreground("slack.exe");
-            focus.Foreground("slack.exe");
-            Assert.Single(apps.Closed);
-            clock[0] += (long)FocusController.CloseGap.TotalMilliseconds + 1;
-            focus.Foreground("slack.exe");
-            Assert.Equal(2, apps.Closed.Count);
-            focus.Complete();
-        }
-    }
-
-    [Fact]
-    public void SnoozeHoldsEnforcementAndAStrictPolicyRefusesItWithALine()
-    {
-        using var scratch = new Scratch("focus-snooze");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            var (focus, apps, _, _, _, lines) = Controller(new CoreFocus(client));
-            apps.Running.Add(new IdleAppCandidate("slack.exe", 42));
-            Assert.True(focus.Start("social-distractions", 25));
-            Assert.True(focus.Current.CanSnooze);
-            Assert.True(focus.Snooze());
-            Assert.Equal(FocusStatus.Snoozed, focus.Current.Status);
-            Assert.True(focus.Current.SnoozeRemainingSeconds > 0);
-            focus.Foreground("slack.exe");
-            Assert.Empty(apps.Closed);
-
-            focus.PauseOrResume();
-            Assert.Equal(FocusStatus.Paused, focus.Current.Status);
-            Assert.False(focus.NeedsForegroundWatch);
-            focus.PauseOrResume();
-            Assert.Equal(FocusStatus.Active, focus.Current.Status);
-            focus.Complete();
-
-            client.SetSetting("focus.snooze_policy", "\"none\"");
-            Assert.True(focus.Start("social-distractions", 25));
-            Assert.False(focus.Current.CanSnooze);
-            Assert.False(focus.Snooze());
-            Assert.Equal(FocusStatus.Active, focus.Current.Status);
-            Assert.Contains(lines, l => l.Contains("snooze", StringComparison.OrdinalIgnoreCase));
-            focus.Complete();
-        }
-    }
-
-    [Fact]
-    public void PauseWithNoSessionSaysSoInsteadOfThrowing()
-    {
-        using var scratch = new Scratch("focus-idle-pause");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            var (focus, _, _, _, _, lines) = Controller(new CoreFocus(client));
-            focus.PauseOrResume();
-            Assert.Equal("No Focus session is running", lines[^1]);
-            Assert.False(focus.Snooze());
-            Assert.False(focus.IsTicking);
-        }
-    }
-
-    [Fact]
-    public void ToggleStartsThenCompletesAndRestores()
-    {
-        using var scratch = new Scratch("focus-toggle");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            var (focus, apps, _, launcher, _, _) = Controller(new CoreFocus(client));
-            apps.Running.Add(new IdleAppCandidate("slack.exe", 42));
-            focus.Toggle();
-            Assert.True(focus.Current.IsRunning);
-            focus.Foreground("slack.exe");
-            focus.Toggle();
-            Assert.False(focus.Current.IsRunning);
-            Assert.Single(launcher.Launched);
-        }
-    }
-
-    [Fact]
-    public void CategoriesSaveExportDeleteAndImportRoundTripThroughTheCore()
-    {
-        using var scratch = new Scratch("focus-categories");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            var model = new FocusPageModel(client, new SettingsServices());
-            model.Reload();
-            var seeded = model.Categories.Count;
-            Assert.True(seeded >= 3);
-
-            Assert.True(model.SaveCategory(new FocusCategory
-            {
-                Name = "Exam Prep",
-                Mode = FocusValues.Allow,
-                Apps = FocusPageModel.ParseLines("winword.exe\nnotepad.exe\n\nwinword.exe"),
-                Urls = ["docs.example.com"],
-                PairAmbient = true,
-            }));
-            var saved = Assert.Single(model.Categories, c => c.Name == "Exam Prep");
-            Assert.Equal(["winword.exe", "notepad.exe"], saved.Apps);
-            Assert.False(string.IsNullOrEmpty(saved.Id));
-
-            var exported = model.ExportCategories();
-            Assert.NotNull(exported);
-            Assert.Contains("Exam Prep", exported, StringComparison.Ordinal);
-
-            Assert.True(model.DeleteCategory(saved.Id));
-            Assert.DoesNotContain(model.Categories, c => c.Name == "Exam Prep");
-
-            Assert.True(model.ImportCategories(exported!, replace: false));
-            Assert.Contains(model.Categories, c => c.Name == "Exam Prep" && c.PairAmbient);
-            Assert.Equal(seeded + 1, model.Categories.Count);
-
-            Assert.False(model.ImportCategories("not json", replace: false));
-            Assert.NotNull(model.ErrorOf("transfer"));
-
-            var only = """[{"id":"solo","name":"Solo","mode":"block","apps":["game.exe"]}]""";
-            Assert.True(model.ImportCategories(only, replace: true));
-            Assert.Equal("Solo", Assert.Single(model.Categories).Name);
-            Assert.False(model.SaveCategory(new FocusCategory { Name = "  " }));
-            Assert.NotNull(model.ErrorOf("categories"));
-        }
-    }
-
-    [Fact]
-    public void FocusSettingsRoundTripAndTheCoreRefusesABadValue()
-    {
-        using var scratch = new Scratch("focus-settings");
-        var (core, client) = RealCore(scratch);
-        using (core)
-        {
-            var model = new FocusPageModel(client, new SettingsServices());
-            model.Reload();
-            Assert.Equal(25, model.DefaultDuration);
-            Assert.Equal(FocusValues.Block, model.DefaultMode);
-            Assert.Equal("5m", model.SnoozePolicy);
-            Assert.True(model.RestoreApps);
-            Assert.True(model.TrayCountdown);
-
-            model.SetDefaultDuration(45);
-            model.SetDefaultMode(FocusValues.Allow);
-            model.SetSnoozePolicy("10m");
-            model.SetRestoreApps(false);
-            model.SetPairDimmer(true);
-            model.SetPairAmbient(true);
-            model.SetPairPomodoro(true);
-            model.SetTrayCountdown(false);
-
-            var again = new FocusPageModel(client, new SettingsServices());
-            again.Reload();
-            Assert.Equal(45, again.DefaultDuration);
-            Assert.Equal(FocusValues.Allow, again.DefaultMode);
-            Assert.Equal("10m", again.SnoozePolicy);
-            Assert.False(again.RestoreApps);
-            Assert.True(again.PairDimmer && again.PairAmbient && again.PairPomodoro);
-            Assert.False(again.TrayCountdown);
-            Assert.Contains(45, again.DurationChoices);
-
-            Assert.Throws<FlashException>(() => client.SetSetting("focus.default_mode", "\"sometimes\""));
-            Assert.Throws<FlashException>(() => client.SetSetting("focus.default_duration_min", "0"));
-
-            again.Start(null);
-            Assert.Equal(FocusStatus.Active, again.State.Status);
-            Assert.Equal("Focus started", again.SessionLine);
-            again.Complete();
-            Assert.Equal(FocusStatus.Idle, again.State.Status);
-        }
     }
 
     [Fact]
@@ -563,59 +311,37 @@ public sealed class FocusAndDictationTests
     public void TheRestoreTargetPrefersThePathThenTheAppsFolder(string id, string path, string? expected) =>
         Assert.Equal(expected, FocusRestore.LaunchTarget(new RestoreApp(id, path)));
 
-    [Fact]
-    public void TheTrayShowsTheCountdownAndTheSessionCommandsOnlyWhileRunningAndShown()
-    {
-        var core = new ScriptedFocusCore { StateJson = """{"status":"paused","statusTitle":"Focus Paused: Deep — 10:00","snoozePolicy":"none"}""" };
-        var (focus, _, _, _, _, _) = Controller(core);
-        Assert.Null(focus.TrayStatus(true));
-        Assert.Equal("Flash", focus.TrayTooltip(true));
-        focus.Refresh();
-        Assert.Null(focus.TrayStatus(false));
-        Assert.Equal("Flash", focus.TrayTooltip(false));
-        var status = focus.TrayStatus(true)!;
-        Assert.Equal("Flash · Focus Paused: Deep — 10:00", focus.TrayTooltip(true));
-
-        var items = TrayMenuModel.Items(null, null, null, focus: status);
-        Assert.Equal("Focus Paused: Deep — 10:00", items[0].Title);
-        Assert.Equal(TrayCommand.FocusPauseResume, items[1].Command);
-        Assert.Equal("Resume Focus", items[1].Title);
-        Assert.DoesNotContain(items, i => i.Command == TrayCommand.FocusSnooze);
-        Assert.Contains(items, i => i.Command == TrayCommand.FocusComplete);
-        Assert.DoesNotContain(TrayMenuModel.Items(null, null, null), i => i.Command == TrayCommand.FocusComplete);
-
-        core.Answer = _ => """{"restoreApps":[],"state":{"status":"idle"}}""";
-        Assert.True(focus.RunTray(TrayCommand.FocusComplete));
-        Assert.False(focus.RunTray(TrayCommand.OpenFlash));
-        Assert.False(focus.Current.IsRunning);
-    }
-
     [Theory]
-    [InlineData("focus.start")]
-    [InlineData("focus.toggle")]
-    [InlineData("focus.pause")]
-    [InlineData("focus.complete")]
-    [InlineData("focus.edit")]
-    [InlineData("focus.categories")]
     [InlineData("dictation.dictate")]
     [InlineData("dictation.to_note")]
     [InlineData("dictation.history")]
     [InlineData("dictation.vocabulary")]
-    public void EveryNewCommandHasItsOwnSymbol(string id) =>
+    public void EveryDictationCommandHasItsOwnSymbol(string id) =>
         Assert.NotEqual(RowGlyphs.CommandFallback, RowGlyphs.For(RecordKinds.Command, id));
 
     [Fact]
-    public void TheCoreListsTheTenNewCommands()
+    public void DictationEnginesAndLocaleLanguageRoundTripThroughCore()
     {
-        using var scratch = new Scratch("focus-commands");
+        using var scratch = new Scratch("dictation-locale");
         var (core, client) = RealCore(scratch);
         using (core)
         {
-            var keys = client.CommandList().Select(c => c.IconKey).ToHashSet(StringComparer.Ordinal);
-            foreach (var id in new[] { "focus.start", "focus.toggle", "focus.pause", "focus.complete", "focus.edit", "focus.categories", "dictation.dictate", "dictation.to_note", "dictation.history", "dictation.vocabulary" })
-            {
-                Assert.Contains(id, keys);
-            }
+            var page = new DictationPageModel(client, new SettingsServices());
+            page.Reload();
+            Assert.Equal("auto", page.Settings.Language);
+            Assert.Equal(DictationValues.SystemSpeech, page.Settings.Engine);
+
+            page.SetEngine(DictationValues.AppleOnDevice);
+            Assert.Equal(DictationValues.AppleOnDevice, page.Settings.Engine);
+            page.SetLanguage("tr-TR");
+            Assert.Equal("tr-TR", page.Settings.Language);
+            Assert.Equal("TR", DictationValues.LanguageBadge(page.Settings.Language));
+
+            var again = new DictationPageModel(client, new SettingsServices());
+            again.Reload();
+            Assert.Equal(DictationValues.AppleOnDevice, again.Settings.Engine);
+            Assert.Equal("tr-TR", again.Settings.Language);
+            Assert.True(DictationPill.BarHeight(0.8, 7, 14) > DictationPill.BarHeight(0.0, 7, 14));
         }
     }
 

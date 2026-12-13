@@ -48,14 +48,14 @@ export function buildHnStoryRows(
     : stories;
 
   return visible.map((story): Row => {
-    const badges: RowBadge[] = [
-      { text: `${story.points} pts`, tone: story.points >= 100 ? "orange" : "neutral" },
-      { text: `${story.comments} comments`, tone: "accent" },
-    ];
+    const badges: RowBadge[] = [];
     if (story.title.startsWith("Ask HN:")) {
       badges.push({ text: "Ask HN", tone: "purple" });
     } else if (story.title.startsWith("Show HN:")) {
       badges.push({ text: "Show HN", tone: "success" });
+    }
+    if (story.points >= 200) {
+      badges.push({ text: "Trending", tone: "orange" });
     }
 
     const posted = formatAge(story.createdAtMs);
@@ -84,20 +84,32 @@ export function buildHnStoryRows(
       { kind: "run", id: REFRESH_ACTION_ID, title: "Refresh Feed", icon: "refresh" },
     ];
 
+    const summaryLine = [
+      `**${markdownFromPlainText(story.host)}**`,
+      `by ${markdownFromPlainText(story.author)}`,
+      `${story.points} pts`,
+      `${story.comments} comments`,
+    ].join(" · ");
+
+    const linksLine = isExternal
+      ? `[Open Article](${story.url}) · [HN Discussion](${story.hnUrl})`
+      : `[Open HN Discussion](${story.hnUrl})`;
+
     const mdLines = [
       `### ${markdownFromPlainText(story.title)}`,
-      `**Source:** ${markdownFromPlainText(story.host)} · **By:** ${markdownFromPlainText(story.author)}`,
+      summaryLine,
       story.textSnippet ? markdownFromPlainText(story.textSnippet) : "",
+      linksLine,
     ].filter(Boolean);
 
     return {
       id: `hn:${story.id}`,
       title: story.title,
       subtitle: `${story.host} · by ${story.author}`,
-      accessory: `${story.points}▲ ${story.comments}💬`,
+      accessory: `${story.points} pts · ${story.comments} cmt`,
       section: sectionTitle,
       icon: "globe",
-      badges,
+      ...(badges.length > 0 ? { badges } : {}),
       detail: {
         markdown: mdLines.join("\n\n"),
         metadata: [

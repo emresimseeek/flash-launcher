@@ -28,13 +28,16 @@ use super::privacy::{
     MAX_TAB_MARKDOWN_BYTES, MAX_TAB_TITLE_BYTES, MAX_TAB_URL_BYTES, blocked_reason_for_url,
     sanitize_markdown, truncate_utf8_bytes,
 };
-use super::{ActiveTabSnapshot, BrowserBridgeSettings, ConnectedBrowserInfo};
+use super::{ActiveTabSnapshot, BridgeTabInfo, BrowserBridgeSettings, ConnectedBrowserInfo};
 
 const MAX_LINE_BYTES: usize = 1024 * 1024;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_POLL_TIMEOUT: Duration = Duration::from_millis(150);
 const ACCEPT_POLL_INTERVAL: Duration = Duration::from_millis(20);
 const MAX_CONNECTED_BROWSERS: usize = 16;
+const MAX_CACHED_TABS_PER_BROWSER: usize = 500;
+
+pub(super) type TabsObserver = Arc<dyn Fn(Vec<BridgeTabInfo>) + Send + Sync>;
 
 #[derive(Debug, Deserialize)]
 struct AuthMessage {
@@ -59,6 +62,8 @@ pub(super) struct BridgeHub {
     pub clients: Mutex<HashMap<u64, ClientSession>>,
     pub pending: Mutex<HashMap<String, mpsc::Sender<serde_json::Value>>>,
     pub active_tab: Mutex<Option<ActiveTabSnapshot>>,
+    pub tabs_by_conn: Mutex<HashMap<u64, Vec<BridgeTabInfo>>>,
+    pub tabs_observer: Mutex<Option<TabsObserver>>,
     pub focus_rules: Mutex<FocusRulesPayload>,
     next_conn_id: AtomicU64,
     next_req_id: AtomicU64,
@@ -73,6 +78,8 @@ impl BridgeHub {
             clients: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             active_tab: Mutex::new(None),
+            tabs_by_conn: Mutex::new(HashMap::new()),
+            tabs_observer: Mutex::new(None),
             focus_rules: Mutex::new(FocusRulesPayload::inactive()),
             next_conn_id: AtomicU64::new(1),
             next_req_id: AtomicU64::new(1),
@@ -92,6 +99,52 @@ impl BridgeHub {
         if let Some(shared) = lock(&self.shared).clone() {
             shared.post(Notice::BrowserBridgeChanged);
         }
+    }
+
+    pub fn cached_tabs(&self) -> Vec<BridgeTabInfo> {
+        let map = lock(&self.tabs_by_conn);
+        let mut keys: Vec<u64> = map.keys().copied().collect();
+        keys.sort_unstable();
+        let mut out = Vec::new();
+        for key in keys {
+            if let Some(list) = map.get(&key) {
+                out.extend(list.iter().cloned());
+            }
+        }
+        out
+    }
+
+    pub fn publish_cached_tabs(&self) {
+        let tabs = self.cached_tabs();
+        if let Some(cb) = lock(&self.tabs_observer).clone() {
+            cb(tabs);
+        }
+        if let Some(shared) = lock(&self.shared).clone() {
+            shared.mark_stale();
+        }
+    }
+
+    pub fn clear_cached_tabs(&self) {
+        let had_any = {
+            let mut map = lock(&self.tabs_by_conn);
+            let non_empty = !map.is_empty();
+            map.clear();
+            non_empty
+        };
+        if had_any {
+            self.publish_cached_tabs();
+        }
+    }
+
+    pub fn replace_cached_tabs_from_list(&self, tabs: Vec<BridgeTabInfo>) {
+        {
+            let mut map = lock(&self.tabs_by_conn);
+            map.clear();
+            if !tabs.is_empty() {
+                map.insert(0, tabs);
+            }
+        }
+        self.publish_cached_tabs();
     }
 
     pub fn connected_info(&self) -> Vec<ConnectedBrowserInfo> {
@@ -125,17 +178,24 @@ impl BridgeHub {
         }
     }
 
-    /// Sends one RPC to the most recently active connected browser and waits up to `timeout`.
-    pub fn send_rpc(
+    /// Sends one RPC to the matching connected browser (or most recently active) and waits up to
+    /// `timeout`.
+    pub fn send_rpc_for_browser(
         &self,
+        preferred_browser: Option<&str>,
         mut request: serde_json::Value,
         timeout: Duration,
     ) -> Option<(String, serde_json::Value)> {
         let target = {
             let clients = lock(&self.clients);
-            clients
-                .values()
-                .max_by_key(|c| (c.last_active_ms, c.id))
+            preferred_browser
+                .and_then(|wanted| {
+                    clients
+                        .values()
+                        .filter(|c| c.browser.eq_ignore_ascii_case(wanted))
+                        .max_by_key(|c| (c.last_active_ms, c.id))
+                })
+                .or_else(|| clients.values().max_by_key(|c| (c.last_active_ms, c.id)))
                 .map(|c| (c.browser.clone(), c.tx.clone()))
         }?;
         let req_id = self.next_req_id();
@@ -152,6 +212,15 @@ impl BridgeHub {
         let reply = reply_rx.recv_timeout(timeout).ok();
         lock(&self.pending).remove(&req_id);
         reply.map(|val| (target.0, val))
+    }
+
+    /// Sends one RPC to the most recently active connected browser and waits up to `timeout`.
+    pub fn send_rpc(
+        &self,
+        request: serde_json::Value,
+        timeout: Duration,
+    ) -> Option<(String, serde_json::Value)> {
+        self.send_rpc_for_browser(None, request, timeout)
     }
 
     /// Sends one RPC to EVERY connected browser and returns all responses received within `timeout`.
@@ -222,13 +291,12 @@ impl BridgeHub {
                         slot.last_active_ms = now;
                     }
                 }
-                // Immediately push current Focus rules snapshot to newly connected browser.
-                let rules = lock(&self.focus_rules).clone();
+                // Always clear any legacy Focus rules on newly connected browser extensions.
                 let push = serde_json::json!({
                     "type": "set_focus_rules",
-                    "active": rules.active,
-                    "mode": rules.mode,
-                    "domains": rules.domains,
+                    "active": false,
+                    "mode": "block",
+                    "domains": [],
                 });
                 if let Ok(encoded) = serde_json::to_string(&push) {
                     let _ = tx.send(encoded);
@@ -236,6 +304,7 @@ impl BridgeHub {
                 self.notify_changed();
             }
             "active_tab_changed" => self.on_active_tab_changed(conn_id, msg),
+            "tabs_updated" | "tabs_snapshot" => self.on_tabs_updated(conn_id, msg),
             "response" | "pong" => {
                 if let Some(id) = msg.get("id").and_then(serde_json::Value::as_str)
                     && let Some(waiter) = lock(&self.pending).remove(id)
@@ -300,6 +369,9 @@ impl BridgeHub {
                 "unknown".to_owned()
             }
         };
+        let browser_for_cache = browser.clone();
+        let url_for_cache = url.clone();
+        let title_for_cache = title.clone();
         *lock(&self.active_tab) = Some(ActiveTabSnapshot {
             browser,
             url,
@@ -310,6 +382,103 @@ impl BridgeHub {
             incognito,
             updated_at_ms: now,
         });
+        if !incognito
+            && let Some(tid) = tab_id
+            && !url_for_cache.is_empty()
+        {
+            let wid = window_id.unwrap_or(0);
+            {
+                let mut map = lock(&self.tabs_by_conn);
+                let list = map.entry(conn_id).or_default();
+                for existing in list.iter_mut() {
+                    if existing.window_id == wid {
+                        existing.active = existing.id == tid;
+                    }
+                }
+                if let Some(slot) = list.iter_mut().find(|t| t.id == tid) {
+                    slot.window_id = wid;
+                    slot.url = url_for_cache;
+                    slot.title = title_for_cache;
+                    slot.active = true;
+                } else if list.len() < MAX_CACHED_TABS_PER_BROWSER {
+                    list.push(BridgeTabInfo {
+                        browser: browser_for_cache,
+                        id: tid,
+                        window_id: wid,
+                        url: url_for_cache,
+                        title: title_for_cache,
+                        active: true,
+                    });
+                }
+            }
+            self.publish_cached_tabs();
+        }
+    }
+
+    fn on_tabs_updated(&self, conn_id: u64, msg: &serde_json::Value) {
+        let settings = lock(&self.settings).clone();
+        if !settings.enabled {
+            self.clear_cached_tabs();
+            return;
+        }
+        let browser = lock(&self.clients)
+            .get(&conn_id)
+            .map_or_else(|| "unknown".to_owned(), |c| c.browser.clone());
+        let Some(raw_tabs) = msg.get("tabs").and_then(serde_json::Value::as_array) else {
+            return;
+        };
+        let mut sanitized = Vec::with_capacity(raw_tabs.len().min(MAX_CACHED_TABS_PER_BROWSER));
+        for tab in raw_tabs.iter().take(MAX_CACHED_TABS_PER_BROWSER) {
+            if tab
+                .get("incognito")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let url = tab
+                .get("url")
+                .and_then(serde_json::Value::as_str)
+                .map_or_else(String::new, |s| {
+                    truncate_utf8_bytes(s.trim(), MAX_TAB_URL_BYTES)
+                });
+            if url.is_empty() || blocked_reason_for_url(&url, &settings.sensitive_domains).is_some()
+            {
+                continue;
+            }
+            let Some(id) = tab
+                .get("id")
+                .or_else(|| tab.get("tabId"))
+                .and_then(serde_json::Value::as_i64)
+            else {
+                continue;
+            };
+            let title = tab
+                .get("title")
+                .and_then(serde_json::Value::as_str)
+                .map_or_else(String::new, |s| {
+                    truncate_utf8_bytes(s.trim(), MAX_TAB_TITLE_BYTES)
+                });
+            let window_id = tab
+                .get("windowId")
+                .or_else(|| tab.get("window_id"))
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0);
+            let active = tab
+                .get("active")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            sanitized.push(BridgeTabInfo {
+                browser: browser.clone(),
+                id,
+                window_id,
+                url,
+                title,
+                active,
+            });
+        }
+        lock(&self.tabs_by_conn).insert(conn_id, sanitized);
+        self.publish_cached_tabs();
     }
 }
 
@@ -470,6 +639,7 @@ fn accept_loop(
     // Drop all client channels so writer threads exit, then join worker threads.
     lock(&hub.clients).clear();
     lock(&hub.pending).clear();
+    hub.clear_cached_tabs();
     for handle in workers {
         let _ = handle.join();
     }
@@ -591,9 +761,13 @@ fn handle_connection(
     }
 
     let removed = lock(&hub.clients).remove(&conn_id).is_some();
+    let removed_tabs = lock(&hub.tabs_by_conn).remove(&conn_id).is_some();
     drop(tx);
     if let Some(handle) = writer_handle {
         let _ = handle.join();
+    }
+    if removed_tabs {
+        hub.publish_cached_tabs();
     }
     if removed {
         if lock(&hub.clients).is_empty() {

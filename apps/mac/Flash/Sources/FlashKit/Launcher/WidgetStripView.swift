@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 
-/// Compact horizontal opt-in widget strip rendered under the Root Search input ONLY when
-/// `[widgets] enabled = true` and Root Search holds the empty Home view.
+/// Compact horizontal opt-in Liquid Glass widget strip rendered under the Root Search input ONLY
+/// when `[widgets] enabled = true` and Root Search holds the empty Home view.
 @MainActor
 public final class WidgetStripView: NSView {
     public override var isFlipped: Bool { true }
@@ -105,7 +105,11 @@ public final class WidgetStripView: NSView {
     }
 }
 
-/// One compact clickable widget card inside `WidgetStripView`.
+/// One sleek Liquid Glass clickable mini-card inside `WidgetStripView`:
+/// - Left: 32pt semantic tinted continuous squircle icon tile
+/// - Top: full-width single-line title with generous breathing room
+/// - Bottom: subtitle paired with a subtle trailing `⌥⌘1–9` monospaced keycap (swapped cleanly
+///   for the circular 20pt secondary action button on hover when `secondaryActionId` exists)
 @MainActor
 final class WidgetCardView: NSView {
     override var isFlipped: Bool { true }
@@ -118,13 +122,13 @@ final class WidgetCardView: NSView {
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
-    private let badgeContainer = FlippedView()
-    private let badgeLabel = NSTextField(labelWithString: "")
     private let shortcutContainer = FlippedView()
     private let shortcutLabel = NSTextField(labelWithString: "")
     private let secondaryButton = NSButton()
     private var trackingAreaRef: NSTrackingArea?
     private var isHovered = false
+
+    private var hasSecondaryAction: Bool { card.secondaryActionId != nil }
 
     init(card: WidgetCardDTO, showShortcut: Bool) {
         self.card = card
@@ -138,7 +142,7 @@ final class WidgetCardView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityIdentifier("flash.widgets.card.\(card.id)")
-        setAccessibilityLabel("\(card.title), \(card.badge)")
+        setAccessibilityLabel(card.badge.isEmpty ? card.title : "\(card.title), \(card.badge)")
 
         iconContainer.wantsLayer = true
         iconContainer.layer?.cornerRadius = WidgetMetrics.iconBoxRadius
@@ -155,36 +159,43 @@ final class WidgetCardView: NSView {
         titleLabel.cell?.usesSingleLineMode = true
         addSubview(titleLabel)
 
-        subtitleLabel.stringValue = card.subtitle
+        let subtitleText = Self.resolvedSubtitle(card: card, showShortcut: showShortcut)
+        subtitleLabel.stringValue = subtitleText
         subtitleLabel.font = WidgetMetrics.subtitleFont
         subtitleLabel.lineBreakMode = .byTruncatingTail
         subtitleLabel.cell?.usesSingleLineMode = true
         addSubview(subtitleLabel)
 
-        badgeContainer.wantsLayer = true
-        badgeContainer.layer?.cornerRadius = WidgetMetrics.badgeRadius
-        badgeContainer.layer?.cornerCurve = .continuous
-        badgeLabel.stringValue = card.badge
-        badgeLabel.font = WidgetMetrics.badgeFont
-        badgeLabel.lineBreakMode = .byTruncatingTail
-        badgeContainer.addSubview(badgeLabel)
-        addSubview(badgeContainer)
-
         shortcutContainer.wantsLayer = true
-        shortcutContainer.layer?.cornerRadius = WidgetMetrics.badgeRadius
+        shortcutContainer.layer?.cornerRadius = WidgetMetrics.shortcutRadius
         shortcutContainer.layer?.cornerCurve = .continuous
-        shortcutLabel.stringValue = "\u{2325}\u{2318}\(card.slot)"
-        shortcutLabel.font = WidgetMetrics.shortcutFont
+        shortcutContainer.layer?.borderWidth = WidgetMetrics.borderWidth
+        if showShortcut && card.slot > 0 {
+            shortcutLabel.stringValue = "\u{2325}\u{2318}\(card.slot)"
+            shortcutLabel.font = WidgetMetrics.shortcutFont
+            shortcutContainer.isHidden = false
+        } else if !card.badge.isEmpty {
+            shortcutLabel.stringValue = card.badge
+            shortcutLabel.font = WidgetMetrics.badgeFont
+            shortcutContainer.isHidden = false
+        } else {
+            shortcutContainer.isHidden = true
+        }
+        shortcutLabel.lineBreakMode = .byTruncatingTail
         shortcutContainer.addSubview(shortcutLabel)
-        shortcutContainer.isHidden = !showShortcut || card.slot == 0
         addSubview(shortcutContainer)
 
+        secondaryButton.wantsLayer = true
+        secondaryButton.layer?.cornerRadius = WidgetMetrics.secondaryRadius
+        secondaryButton.layer?.cornerCurve = .continuous
         secondaryButton.isBordered = false
         secondaryButton.bezelStyle = .inline
-        secondaryButton.image = CommandSymbols.image(symbol: "forward.end", description: "Next")
+        secondaryButton.image = CommandSymbols.image(symbol: "forward.end.fill", description: "Next")
+        secondaryButton.imageScaling = .scaleProportionallyDown
         secondaryButton.target = self
         secondaryButton.action = #selector(secondaryClicked)
-        secondaryButton.isHidden = card.secondaryActionId == nil
+        secondaryButton.isHidden = !hasSecondaryAction
+        secondaryButton.alphaValue = WidgetMetrics.hiddenAlpha
         secondaryButton.setAccessibilityIdentifier("flash.widgets.secondary.\(card.id)")
         addSubview(secondaryButton)
 
@@ -196,18 +207,34 @@ final class WidgetCardView: NSView {
         nil
     }
 
+    private static func resolvedSubtitle(card: WidgetCardDTO, showShortcut: Bool) -> String {
+        if !card.subtitle.isEmpty {
+            return card.subtitle
+        }
+        if showShortcut && !card.badge.isEmpty {
+            return card.badge
+        }
+        return ""
+    }
+
     func resolveColors() {
         layer?.backgroundColor = WidgetMetrics.cardFill(active: card.active, hovered: isHovered, for: self)
         layer?.borderColor = WidgetMetrics.cardBorder(active: card.active, hovered: isHovered, for: self)
-        iconContainer.layer?.backgroundColor = WidgetMetrics.iconBoxFill(active: card.active, for: self)
-        iconView.contentTintColor = card.active ? FlashColor.accentText : FlashColor.textPrimary
+        iconContainer.layer?.backgroundColor = WidgetMetrics.iconBoxFill(
+            widgetID: card.id, iconToken: card.icon, active: card.active, for: self)
+        iconView.contentTintColor = WidgetMetrics.iconTint(
+            widgetID: card.id, iconToken: card.icon, active: card.active)
         titleLabel.textColor = FlashColor.textPrimary
         subtitleLabel.textColor = FlashColor.textSecondary
-        badgeContainer.layer?.backgroundColor = WidgetMetrics.badgeFill(active: card.active, for: self)
-        badgeLabel.textColor = card.active ? FlashColor.accentText : FlashColor.textSecondary
         shortcutContainer.layer?.backgroundColor = WidgetMetrics.shortcutFill(for: self)
-        shortcutLabel.textColor = FlashColor.textTertiary
-        secondaryButton.contentTintColor = FlashColor.textSecondary
+        shortcutContainer.layer?.borderColor = WidgetMetrics.shortcutBorder(for: self)
+        shortcutLabel.textColor = card.active && !showShortcut ? FlashColor.accentText : FlashColor.textTertiary
+        secondaryButton.layer?.backgroundColor = WidgetMetrics.secondaryFill(hovered: isHovered, for: self)
+        secondaryButton.contentTintColor = FlashColor.textPrimary
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .pointingHand)
     }
 
     override func updateTrackingAreas() {
@@ -224,17 +251,25 @@ final class WidgetCardView: NSView {
     override func mouseEntered(with event: NSEvent) {
         isHovered = true
         resolveColors()
+        if hasSecondaryAction {
+            secondaryButton.animator().alphaValue = WidgetMetrics.visibleAlpha
+            shortcutContainer.animator().alphaValue = WidgetMetrics.hiddenAlpha
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
         isHovered = false
         resolveColors()
+        if hasSecondaryAction {
+            secondaryButton.animator().alphaValue = WidgetMetrics.hiddenAlpha
+            shortcutContainer.animator().alphaValue = WidgetMetrics.visibleAlpha
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard bounds.contains(point) else { return }
-        if !secondaryButton.isHidden, secondaryButton.frame.contains(point) {
+        if hasSecondaryAction, !secondaryButton.isHidden, secondaryButton.frame.contains(point) {
             return
         }
         onActivate?()
@@ -261,41 +296,36 @@ final class WidgetCardView: NSView {
             x: RowLayout.centred(glyph, in: iconSize), y: RowLayout.centred(glyph, in: iconSize),
             width: glyph, height: glyph)
 
-        var rightEdge = bounds.width - padH
-        if !secondaryButton.isHidden {
-            let btn = WidgetMetrics.secondaryButtonSize
-            secondaryButton.frame = NSRect(
-                x: rightEdge - btn, y: RowLayout.centred(btn, in: bounds.height), width: btn, height: btn)
-            rightEdge = secondaryButton.frame.minX - WidgetMetrics.textGap
-        }
-
-        let badgeLine = FlashFont.lineHeight(WidgetMetrics.badgeFont)
-        let badgeH = badgeLine + WidgetMetrics.badgeDoublePadV
         let textLeft = iconContainer.frame.maxX + WidgetMetrics.innerGap
-        let badgeW = min(
-            RowLayout.textWidth(badgeLabel) + WidgetMetrics.badgeDoublePadH,
-            max((rightEdge - textLeft) * WidgetMetrics.badgeMaxWidthShare, 0))
-        badgeContainer.frame = NSRect(x: rightEdge - badgeW, y: padV, width: badgeW, height: badgeH)
-        badgeLabel.frame = NSRect(
-            x: WidgetMetrics.badgePadH, y: WidgetMetrics.badgePadV,
-            width: max(badgeW - WidgetMetrics.badgeDoublePadH, 0), height: badgeLine)
+        let rightEdge = bounds.width - padH
 
         let titleLine = FlashFont.lineHeight(WidgetMetrics.titleFont)
-        let titleW = max(badgeContainer.frame.minX - WidgetMetrics.textGap - textLeft, 0)
-        titleLabel.frame = NSRect(x: textLeft, y: padV, width: titleW, height: titleLine)
-
         let subLine = FlashFont.lineHeight(WidgetMetrics.subtitleFont)
-        let subY = max(bounds.height - padV - subLine, titleLabel.frame.maxY + WidgetMetrics.textGap)
+        let stackHeight = titleLine + WidgetMetrics.titleSubtitleGap + subLine
+        let stackTop = RowLayout.centred(stackHeight, in: bounds.height)
+
+        titleLabel.frame = NSRect(
+            x: textLeft, y: stackTop, width: max(rightEdge - textLeft, 0), height: titleLine)
+
+        let subY = titleLabel.frame.maxY + WidgetMetrics.titleSubtitleGap
         var subRight = rightEdge
         if !shortcutContainer.isHidden {
-            let keyLine = FlashFont.lineHeight(WidgetMetrics.shortcutFont)
-            let keyH = keyLine + WidgetMetrics.badgePadV
-            let keyW = RowLayout.textWidth(shortcutLabel) + WidgetMetrics.badgePadH
-            shortcutContainer.frame = NSRect(x: subRight - keyW, y: subY, width: keyW, height: keyH)
+            let keyLine = FlashFont.lineHeight(shortcutLabel.font ?? WidgetMetrics.shortcutFont)
+            let keyH = keyLine + WidgetMetrics.shortcutDoublePadV
+            let maxPillW = max((rightEdge - textLeft) / 2, 0)
+            let keyW = min(RowLayout.textWidth(shortcutLabel) + WidgetMetrics.shortcutDoublePadH, maxPillW)
+            let keyY = min(max(padV, subY + (subLine - keyH) / 2), max(bounds.height - padV - keyH, padV))
+            shortcutContainer.frame = NSRect(x: rightEdge - keyW, y: keyY, width: keyW, height: keyH)
             shortcutLabel.frame = NSRect(
-                x: WidgetMetrics.badgeHalfPadH, y: WidgetMetrics.badgeHalfPadV,
-                width: max(keyW - WidgetMetrics.badgePadH, 0), height: keyLine)
-            subRight = shortcutContainer.frame.minX - WidgetMetrics.textGap
+                x: WidgetMetrics.shortcutPadH, y: WidgetMetrics.shortcutPadV,
+                width: max(keyW - WidgetMetrics.shortcutDoublePadH, 0), height: keyLine)
+            subRight = shortcutContainer.frame.minX - WidgetMetrics.trailingGap
+        }
+        if hasSecondaryAction {
+            let btn = WidgetMetrics.secondaryButtonSize
+            let btnY = min(max(padV, subY + (subLine - btn) / 2), max(bounds.height - padV - btn, padV))
+            secondaryButton.frame = NSRect(x: rightEdge - btn, y: btnY, width: btn, height: btn)
+            subRight = min(subRight, secondaryButton.frame.minX - WidgetMetrics.trailingGap)
         }
         subtitleLabel.frame = NSRect(
             x: textLeft, y: subY, width: max(subRight - textLeft, 0), height: subLine)

@@ -328,6 +328,23 @@ public sealed class BrowserExtensionTests
     }
 
     [Fact]
+    public void RootSearchBrowserTabExtFocusParsesAndMapsBrowserProcessesWithoutDoubleOpening()
+    {
+        Assert.Equal("Globe", RowGlyphs.For(RecordKinds.Command, "browsers.tab"));
+        Assert.Equal("Globe", RowGlyphs.For(RecordKinds.Tab, "browsers.tab"));
+
+        Assert.True(BrowserTabFocus.TryParseExtFocus("ext_focus\nchrome\n12\n99\nhttps://example.com/docs", out var parsed));
+        Assert.Equal("chrome", parsed.Browser);
+        Assert.Equal("12", parsed.WindowId);
+        Assert.Equal("99", parsed.TabId);
+        Assert.Equal("https://example.com/docs", parsed.Url);
+        Assert.True(BrowserTabFocus.MatchesBrowserProcess("chrome", @"C:\Program Files\Google\Chrome\Application\chrome.exe"));
+        Assert.True(BrowserTabFocus.MatchesBrowserProcess("edge", "msedge.exe"));
+        Assert.False(BrowserTabFocus.MatchesBrowserProcess("firefox", "chrome.exe"));
+        Assert.False(BrowserTabFocus.TryParseExtFocus("https://example.com", out _));
+    }
+
+    [Fact]
     public void CoreListsAllFiveBrowserExtensionCommandsAndCliHelperResolvesCleanly()
     {
         using var scratch = new Scratch("browser-commands");

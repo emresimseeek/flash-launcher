@@ -75,7 +75,7 @@ internal sealed partial class QuickAiWindow : Window
         _prompt.TextCompositionEnded += (_, _) => _isComposing = false;
         _historyButton = NotesLook.Pill("flash.ai.quick.history", "Quick AI History", () => ToggleSide(SidePane.History));
         _commandsButton = NotesLook.Pill("flash.ai.quick.commands", "AI Commands", () => ToggleSide(SidePane.Commands));
-        _stopButton = ActionButton("flash.ai.quick.stop", Symbol.Stop, "Stop", _ai.Cancel);
+        _stopButton = ActionButton("flash.ai.quick.stop", Symbol.Stop, "Esc Stop", _ai.Cancel);
         _copyButton = ActionButton("flash.ai.quick.copy", Symbol.Copy, "Copy Response", () => _ai.Copy(ShownText()));
         _pasteButton = ActionButton("flash.ai.quick.paste", Symbol.Paste, "Paste Response", PasteAnswer);
         _chatButton = ActionButton("flash.ai.quick.continue", Symbol.Message, "Continue in Chat", Promote);
@@ -364,13 +364,39 @@ internal sealed partial class QuickAiWindow : Window
         }
         if (text.Length > 0)
         {
-            body.Children.Add(AiLook.Markdown(text, code => _ai.Copy(code), "flash.ai.quick.answer"));
+            var label = showsStream
+                ? (AiValues.IsCliProvider(stream.Provider) ? AiValues.CliDisplayName(stream.Provider) : stream.Model)
+                : "History";
+            body.Children.Add(AiLook.AssistantReply(
+                text,
+                label,
+                isStreaming: showsStream && stream.IsStreaming,
+                code => _ai.Copy(code),
+                () => _ai.Copy(text),
+                "flash.ai.quick.answer"));
         }
         else if (!showsStream || !stream.IsAwaitingToolApproval)
         {
-            body.Children.Add(AiLook.Wrapped(
-                showsStream && stream.IsStreaming ? "Thinking…" : "Ask a question, or pick an AI Command.",
-                "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextTertiaryBrush"));
+            if (showsStream && stream.IsStreaming)
+            {
+                var streamingRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
+                streamingRow.Children.Add(AiLook.StreamingPulse());
+                streamingRow.Children.Add(NotesLook.Line("Answering…", "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush"));
+                body.Children.Add(streamingRow);
+            }
+            else
+            {
+                body.Children.Add(AiLook.EmptyStarterCards((starterPrompt, tag) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(tag))
+                    {
+                        _ = _tags.Add(tag);
+                        RenderChips();
+                    }
+                    _prompt.Text = starterPrompt;
+                    Submit();
+                }));
+            }
         }
         _answer.Content = body;
         var active = showsStream && stream.IsActive;

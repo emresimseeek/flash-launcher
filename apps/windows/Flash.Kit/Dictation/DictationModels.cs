@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Flash.Design;
 using Flash.Kit.Focus;
 using Flash.Kit.Settings;
 
@@ -8,14 +10,40 @@ namespace Flash.Kit.Dictation;
 /// <summary>The core's string values of the <c>[dictation]</c> choices, with what the user reads.</summary>
 public static class DictationValues
 {
-    /// <summary>The system speech engine (the setting keeps the core's shared name).</summary>
+    /// <summary>The system speech engine with online fallback when an offline pack is unavailable.</summary>
     public const string SystemSpeech = "apple_speech";
+
+    /// <summary>Strictly on-device OS speech recognition (never falls back to online servers).</summary>
+    public const string AppleOnDevice = "apple_on_device";
 
     /// <summary>The local whisper.cpp engine.</summary>
     public const string WhisperLocal = "whisper_local";
 
     /// <summary>The engines in picker order.</summary>
-    public static IReadOnlyList<(string Value, string Label)> Engines { get; } = [(SystemSpeech, "System Speech"), (WhisperLocal, "Local whisper.cpp")];
+    public static IReadOnlyList<(string Value, string Label)> Engines { get; } =
+    [
+        (SystemSpeech, "System Speech"),
+        (AppleOnDevice, "On-Device Speech"),
+        (WhisperLocal, "Local whisper.cpp"),
+    ];
+
+    /// <summary>Common BCP-47 dictation language choices (<c>[dictation_locale].language</c>).</summary>
+    public static IReadOnlyList<(string Value, string Label)> Languages { get; } =
+    [
+        ("auto", "Auto (System)"),
+        ("en-US", "English (US)"),
+        ("en-GB", "English (UK)"),
+        ("tr-TR", "Turkish (tr-TR)"),
+        ("de-DE", "German (de-DE)"),
+        ("fr-FR", "French (fr-FR)"),
+        ("es-ES", "Spanish (es-ES)"),
+        ("ja-JP", "Japanese (ja-JP)"),
+        ("zh-CN", "Chinese (zh-CN)"),
+        ("ko-KR", "Korean (ko-KR)"),
+        ("pt-BR", "Portuguese (pt-BR)"),
+        ("it-IT", "Italian (it-IT)"),
+        ("nl-NL", "Dutch (nl-NL)"),
+    ];
 
     /// <summary>The local models in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> Models { get; } = [("tiny", "Tiny"), ("base", "Base"), ("small", "Small")];
@@ -47,6 +75,29 @@ public static class DictationValues
     /// <summary>The label of <paramref name="value"/> among <paramref name="choices"/>.</summary>
     public static string Label(string value, IReadOnlyList<(string Value, string Label)> choices) =>
         choices.FirstOrDefault(c => c.Value == value).Label ?? value;
+
+    /// <summary>Normalizes a <c>[dictation_locale].language</c> setting value (<c>"auto"</c> or a BCP-47 tag).</summary>
+    public static string NormalizeLanguage(string? raw)
+    {
+        var trimmed = raw?.Trim() ?? "";
+        return trimmed.Length == 0 || string.Equals(trimmed, "auto", StringComparison.OrdinalIgnoreCase)
+            ? "auto"
+            : trimmed;
+    }
+
+    /// <summary>Short uppercase badge for the active dictation language (e.g., <c>EN</c>, <c>TR</c>).</summary>
+    public static string LanguageBadge(string? language)
+    {
+        var normalized = NormalizeLanguage(language);
+        if (string.Equals(normalized, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            var sys = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
+            return string.IsNullOrWhiteSpace(sys) ? "AUTO" : sys.ToUpperInvariant();
+        }
+        var dash = normalized.IndexOfAny(['-', '_']);
+        var code = dash > 0 ? normalized[..dash] : normalized;
+        return code.Length > 4 ? code[..4].ToUpperInvariant() : code.ToUpperInvariant();
+    }
 }
 
 /// <summary>How the Dictate hotkey starts and stops a recording.</summary>
@@ -95,6 +146,9 @@ public sealed record DictationSettings
     /// <summary>Whether the target app picks the style.</summary>
     public bool AutoStyling { get; init; } = true;
 
+    /// <summary>Dictation language from <c>[dictation_locale].language</c> (<c>"auto"</c> or a BCP-47 tag).</summary>
+    public string Language { get; init; } = "auto";
+
     /// <summary>Reads the settings through <paramref name="read"/> (a key to its TOML fragment, or null).</summary>
     public static DictationSettings Read(Func<string, string?> read)
     {
@@ -110,6 +164,7 @@ public sealed record DictationSettings
             Duck = ParseDuck(Str("dictation.duck_audio")),
             KeepHistory = Bool("dictation.keep_history", true),
             AutoStyling = Bool("dictation.auto_styling", true),
+            Language = DictationValues.NormalizeLanguage(Str("dictation_locale.language")),
         };
     }
 
@@ -242,6 +297,31 @@ public static class DictationPill
     {
         var b = Flash.Kit.Speech.ReadAloudModel.TopCenterBounds(new Flash.Kit.Speech.ReadAloudBounds(area.X, area.Y, area.Width, area.Height), scale);
         return (b.X, b.Y, b.Width, b.Height);
+    }
+
+    /// <summary>The capsule pill's rectangle in physical pixels inside <paramref name="area"/> at <paramref name="scale"/>.</summary>
+    public static (int X, int Y, int Width, int Height) CapsuleBounds((int X, int Y, int Width, int Height) area, double scale)
+    {
+        var s = scale > 0 ? scale : 1.0;
+        var width = (int)Math.Round(FlashTokens.Dictation.PillWidth * s);
+        var height = (int)Math.Round(FlashTokens.Dictation.PillHeight * s);
+        var margin = (int)Math.Round(FlashTokens.Space.L * s);
+        var x = area.X + Math.Max(0, (area.Width - width) / 2);
+        var y = area.Y + margin;
+        return (x, y, width, height);
+    }
+
+    /// <summary>Symmetrically weighted waveform bar height in DIPs for <paramref name="level"/> (<c>0..1</c>).</summary>
+    public static double BarHeight(double level, int index, int count, bool breathing = false)
+    {
+        var min = FlashTokens.Dictation.BarMinHeight;
+        var max = FlashTokens.Dictation.BarMaxHeight;
+        var n = Math.Max(1, count);
+        var center = (n - 1) / 2.0;
+        var dist = center > 0 ? Math.Abs(index - center) / center : 0.0;
+        var envelope = Math.Max(0.22, 1.0 - (dist * 0.72));
+        var amp = breathing ? 0.35 + (0.25 * Math.Sin((index * 0.65) + (level * Math.PI * 2.0))) : Math.Clamp(level, 0.0, 1.0);
+        return min + ((max - min) * envelope * Math.Clamp(amp, 0.0, 1.0));
     }
 
     /// <summary>What the pill reads for a style.</summary>

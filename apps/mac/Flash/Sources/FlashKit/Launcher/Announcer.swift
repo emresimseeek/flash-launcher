@@ -53,7 +53,7 @@ public enum SettingsTarget: Equatable, Sendable {
     case appActions
     case plugins(id: String?, field: String?)
     case advanced
-    case focus
+    case widgets
     case dictation
     case ai
     case mcpHub

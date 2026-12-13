@@ -90,14 +90,16 @@ export function buildProjectRow(project: VercelProject): Row {
     { kind: "pasteText", title: "Paste Project Name", text: project.name },
   ];
 
+  const subtitleParts = [prodHost, repoLabel].filter((v): v is string => Boolean(v));
+
   return {
     id: `proj:${project.id}`,
     title: project.name,
-    subtitle: prodHost ? `${prodHost} · ${framework}` : framework,
+    subtitle: subtitleParts.length > 0 ? subtitleParts.join(" · ") : project.id,
     accessory: updated,
     section: "Projects",
     icon: "globe",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
       markdown: `# ${project.name}\n\n${prodUrl ? `Production deployment: [${prodHost}](${prodUrl})` : "No production domain assigned yet."}${repoLabel ? `\n\nLinked Git repository: \`${repoLabel}\`` : ""}`,
       metadata,
@@ -111,7 +113,7 @@ export function buildDeploymentRow(dep: VercelDeployment): Row {
   const deployUrl = ensureHttps(dep.url);
   const inspectorUrl = ensureHttps(dep.inspectorUrl);
   const target = dep.target === "production" ? "Production" : "Preview";
-  const branch = dep.meta?.githubCommitRef;
+  const branch = dep.meta?.githubCommitRef?.trim();
   const commitMsg = dep.meta?.githubCommitMessage?.split("\n")[0]?.trim();
   const created = formatEpochDate(dep.created ?? dep.createdAt);
   const creator = dep.creator?.username ?? dep.creator?.email;
@@ -119,14 +121,16 @@ export function buildDeploymentRow(dep: VercelDeployment): Row {
   const badges: RowBadge[] = [
     { text: state, tone: stateTone(state) },
     { text: target, tone: target === "Production" ? "purple" : "neutral" },
-    ...(branch ? [{ text: branch.slice(0, 24), tone: "accent" as const }] : []),
   ];
 
   const metadata: MetadataEntry[] = [
     { label: "Project", text: dep.name },
     { label: "State", text: state },
     { label: "Environment", text: target },
-    ...(deployUrl ? [{ label: "URL", text: deployUrl, url: deployUrl }] : []),
+    ...(deployUrl
+      ? [{ label: target === "Production" ? "Production URL" : "Preview URL", text: deployUrl, url: deployUrl }]
+      : []),
+    ...(inspectorUrl ? [{ label: "Inspector", text: inspectorUrl, url: inspectorUrl }] : []),
     ...(branch ? [{ label: "Branch", text: branch }] : []),
     ...(creator ? [{ label: "Creator", text: creator }] : []),
     ...(created ? [{ label: "Created", text: created }] : []),
@@ -141,16 +145,22 @@ export function buildDeploymentRow(dep: VercelDeployment): Row {
     ...(deployUrl ? [{ kind: "pasteText" as const, title: "Paste Deployment URL", text: deployUrl }] : []),
   ];
 
+  const subtitleParts = [branch, commitMsg].filter((v): v is string => Boolean(v));
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : (dep.url ?? dep.uid);
+  const links: string[] = [];
+  if (deployUrl) links.push(`[Open ${target}](${deployUrl})`);
+  if (inspectorUrl) links.push(`[Build Inspector](${inspectorUrl})`);
+
   return {
     id: `dep:${dep.uid}`,
     title: dep.name,
-    subtitle: commitMsg ? `${target} · ${commitMsg}` : `${target} · ${dep.url ?? dep.uid}`,
+    subtitle,
     accessory: created,
     section: target,
     icon: "bolt",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
-      markdown: `# ${dep.name} (${state})\n\n${commitMsg ? `**Commit:** ${commitMsg}\n\n` : ""}${deployUrl ? `[Open Deployment](${deployUrl})` : ""}`,
+      markdown: `# ${dep.name} · ${state}\n\n${commitMsg ? `**Commit:** ${commitMsg}\n\n` : ""}${links.join(" · ")}`,
       metadata,
     },
     actions,

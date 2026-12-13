@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The floating Quick AI window.
+/// The floating Liquid Glass Quick AI window.
 ///
 /// `↩` asks (in the prompt) or pastes the reply into the app in front (once it is done),
 /// `⌘C` copies the reply, `⌘↩` continues in AI Chat, `⌘Y` shows past prompts, `⌘K` opens
@@ -15,23 +15,36 @@ struct QuickAiView: View {
     @Bindable var model: QuickAiModel
     @FocusState private var focus: Field?
 
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
+
     var body: some View {
-        VStack(spacing: 0) {
-            promptBar
-            hairline
-            chipsBar
-            hairline
-            if model.showsCommands {
-                AiCommandsView(model: model, focus: $focus)
-            } else if model.showsHistory {
-                historyList
-            } else {
-                replyPane
+        ZStack {
+            FlashStyle.bgWindow
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            FlashStyle.settingsWindowFill(dark: isDark)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                FlashStyle.clear.frame(height: AiMetrics.quickTopClearance)
+                promptBar
+                hairline
+                chipsBar
+                hairline
+                if model.showsCommands {
+                    AiCommandsView(model: model, focus: $focus)
+                } else if model.showsHistory {
+                    historyList
+                } else {
+                    replyPane
+                }
+                hairline
+                footer
             }
-            hairline
-            footer
+            .ignoresSafeArea()
         }
-        .background(FlashStyle.bgWindow)
+        .scrollEdgeEffectHidden()
         .foregroundStyle(FlashStyle.textPrimary)
         .background(shortcuts)
         .onAppear { focus = model.showsCommands ? .commandSearch : .prompt }
@@ -47,9 +60,14 @@ struct QuickAiView: View {
 
     private var promptBar: some View {
         HStack(alignment: .center, spacing: AiMetrics.spaceSmall) {
-            Image(systemName: "sparkles")
-                .font(FlashTextStyle.heading)
-                .foregroundStyle(FlashStyle.accentText)
+            ZStack {
+                Circle().fill(AiMetrics.avatarFill(dark: isDark))
+                Image(systemName: "sparkles")
+                    .font(FlashTextStyle.captionMedium)
+                    .foregroundStyle(FlashStyle.accentText)
+            }
+            .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
+
             TextField(
                 "Ask anything\u{2026} use @clipboard, @selection, @notes, @browser, @screen, @mcp", text: $model.prompt,
                 axis: .vertical
@@ -61,21 +79,27 @@ struct QuickAiView: View {
             .onSubmit { model.submit() }
             .onChange(of: model.prompt) { _, _ in model.promptChanged() }
             .accessibilityIdentifier("flash.ai.quick.prompt")
+
             if model.isStreaming {
-                ProgressView()
+                AiStreamingPulseView()
             }
         }
-        .padding(.horizontal, AiMetrics.spaceMedium)
+        .padding(.horizontal, AiMetrics.spaceLarge)
         .padding(.vertical, AiMetrics.spaceMedium)
-        .background(FlashStyle.bgElevated)
     }
 
     private var chipsBar: some View {
         HStack(spacing: AiMetrics.spaceExtraSmall) {
             ScrollView(.horizontal, showsIndicators: false) {
                 AiContextChips(prompt: model.prompt, hasImage: model.image != nil) { model.toggle($0) }
+                    .padding(.trailing, AiMetrics.chipFadeTrailingInset)
             }
-            AiModelPicker(models: model.ai.usableModels, defaultLabel: model.defaultModelLabel, selection: $model.model)
+            .mask(AiMetrics.chipTrailingFadeMask)
+            AiModelPicker(
+                models: model.ai.usableModels,
+                defaultLabel: model.defaultModelLabel,
+                defaultProvider: model.ai.defaultProvider,
+                selection: $model.model)
             AiPillButton(
                 title: "", symbol: "mic", help: "Dictate to AI", identifier: "flash.ai.quick.dictate"
             ) { model.onDictate?() }
@@ -97,8 +121,8 @@ struct QuickAiView: View {
 
     private var replyPane: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: AiMetrics.spaceMedium) {
                     if let reply = model.reply {
                         if reply.isFailed {
                             Text(reply.error.isEmpty ? "The model could not answer" : reply.error)
@@ -106,7 +130,7 @@ struct QuickAiView: View {
                                 .foregroundStyle(FlashStyle.statusDanger)
                         }
                         if reply.text.isEmpty, reply.isStreaming {
-                            Text("Thinking\u{2026}").font(FlashTextStyle.note).foregroundStyle(FlashStyle.textTertiary)
+                            AiStreamingPulseView(label: "Thinking\u{2026}")
                         }
                         if !reply.pendingToolCalls.isEmpty || !reply.toolEvents.isEmpty {
                             AiToolApprovalView(
@@ -117,15 +141,29 @@ struct QuickAiView: View {
                                 _ = model.approveToolCall(callId: callId, allow: allow)
                             }
                         }
-                        AiMarkdownView(text: reply.text)
+                        if !reply.text.isEmpty {
+                            AiMarkdownView(text: reply.text)
+                        }
                         if !reply.contextTags.isEmpty {
-                            Text(reply.contextTags.joined(separator: "  "))
-                                .font(FlashTextStyle.note)
-                                .foregroundStyle(FlashStyle.textTertiary)
+                            HStack(spacing: AiMetrics.spaceExtraSmall) {
+                                ForEach(reply.contextTags, id: \.self) { tag in
+                                    Text(tag)
+                                        .font(AiMetrics.microPillFont)
+                                        .foregroundStyle(FlashStyle.accentText)
+                                        .padding(.horizontal, AiMetrics.microPillPadH)
+                                        .padding(.vertical, AiMetrics.microPillPadV)
+                                        .background(
+                                            RoundedRectangle(
+                                                cornerRadius: AiMetrics.microPillRadius, style: .continuous
+                                            )
+                                            .fill(AiMetrics.chipFill(active: true, dark: isDark))
+                                        )
+                                }
+                            }
                         }
                     } else {
                         Text(
-                            "Local models answer for free and privately. Add your own key in Settings > AI for cloud models."
+                            "Local CLI agents (claude, codex, agy) and local models answer with zero API key. Add your own cloud key in Settings > AI."
                         )
                         .font(FlashTextStyle.note)
                         .foregroundStyle(FlashStyle.textTertiary)
@@ -143,28 +181,39 @@ struct QuickAiView: View {
     private enum ReplyAnchor: Hashable { case bottom }
 
     private var historyList: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AiMetrics.spaceExtraSmall) {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
                 if model.history.isEmpty {
                     Text("No past prompts").font(FlashTextStyle.note).foregroundStyle(FlashStyle.textTertiary)
                 }
                 ForEach(model.history) { item in
+                    let shape = RoundedRectangle(cornerRadius: AiMetrics.starterCardRadius, style: .continuous)
                     Button {
                         model.use(item)
                         focus = .prompt
                     } label: {
                         VStack(alignment: .leading, spacing: AiMetrics.spaceExtraSmall) {
-                            Text(item.prompt).font(FlashTextStyle.body).lineLimit(AiMetrics.rowTitleLines)
-                            Text(item.response).font(FlashTextStyle.note).foregroundStyle(FlashStyle.textSecondary)
+                            Text(item.prompt)
+                                .font(FlashTextStyle.settingsRow)
+                                .foregroundStyle(FlashStyle.textPrimary)
+                                .lineLimit(AiMetrics.rowTitleLines)
+                            Text(item.response)
+                                .font(FlashTextStyle.note)
+                                .foregroundStyle(FlashStyle.textSecondary)
                                 .lineLimit(AiMetrics.rowTitleLines)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(AiMetrics.spaceSmall)
+                        .padding(.horizontal, AiMetrics.starterCardPadH)
+                        .padding(.vertical, AiMetrics.starterCardPadV)
                         .background(
-                            RoundedRectangle(cornerRadius: AiMetrics.controlRadius, style: .continuous)
-                                .fill(FlashStyle.bgCard)
+                            shape
+                                .fill(AiMetrics.starterCardFill(hovered: false, dark: isDark))
+                                .overlay(
+                                    shape.strokeBorder(
+                                        AiMetrics.starterCardBorder(hovered: false, dark: isDark),
+                                        lineWidth: AiMetrics.dividerWidth))
                         )
-                        .contentShape(Rectangle())
+                        .contentShape(shape)
                     }
                     .buttonStyle(StitchPlainButtonStyle())
                 }
@@ -191,33 +240,60 @@ struct QuickAiView: View {
             }
             Spacer(minLength: 0)
             if model.isActiveStream {
-                AiPillButton(
-                    title: "Stop", symbol: "stop.circle.fill", help: "Stop (Esc)", identifier: "flash.ai.quick.stop"
-                ) {
-                    model.ai.cancel()
-                }
+                quickFooterPill(
+                    title: "Stop", keycap: "Esc", symbol: "stop.circle.fill",
+                    identifier: "flash.ai.quick.stop", isDisabled: false
+                ) { model.ai.cancel() }
             }
-            AiPillButton(
-                title: "Copy", symbol: "doc.on.doc", help: "Copy Reply (\u{2318}C)", identifier: "flash.ai.quick.copy"
-            ) {
-                model.copyReply()
-            }
-            .disabled(!model.hasReply)
-            AiPillButton(
-                title: "Paste", symbol: "arrow.turn.down.left", help: "Paste into the App (\u{21A9})",
-                identifier: "flash.ai.quick.paste"
+            quickFooterPill(
+                title: "Copy", keycap: "\u{2318}C", symbol: "doc.on.doc",
+                identifier: "flash.ai.quick.copy", isDisabled: !model.hasReply
+            ) { model.copyReply() }
+            quickFooterPill(
+                title: "Paste", keycap: "\u{21A9}", symbol: "arrow.turn.down.left",
+                identifier: "flash.ai.quick.paste", isDisabled: !model.hasReply || model.isActiveStream
             ) { model.pasteReply() }
-            .disabled(!model.hasReply || model.isActiveStream)
-            AiPillButton(
-                title: "Continue in Chat", symbol: "bubble.left.and.text.bubble.right",
-                help: "Continue in AI Chat (\u{2318}\u{21A9})",
-                identifier: "flash.ai.quick.continue"
+            quickFooterPill(
+                title: "Chat", keycap: "\u{2318}\u{21A9}", symbol: "bubble.left.and.text.bubble.right",
+                identifier: "flash.ai.quick.continue", isDisabled: model.reply == nil
             ) { model.continueInChat() }
-            .disabled(model.reply == nil)
         }
         .padding(.horizontal, AiMetrics.spaceMedium)
         .frame(height: AiMetrics.footerHeight)
-        .background(FlashStyle.bgElevated)
+        .background(AiMetrics.quietSurfaceFill(dark: isDark))
+    }
+
+    private func quickFooterPill(
+        title: String, keycap: String, symbol: String, identifier: String, isDisabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AiMetrics.pillRadius, style: .continuous)
+        return Button(action: action) {
+            HStack(spacing: AiMetrics.spaceExtraSmall) {
+                Image(systemName: symbol).font(FlashTextStyle.badge)
+                Text(title).font(FlashTextStyle.onboardingCaption)
+                Text(keycap)
+                    .font(AiMetrics.keycapFont)
+                    .foregroundStyle(FlashStyle.textTertiary)
+                    .padding(.horizontal, AiMetrics.microPillPadH)
+                    .padding(.vertical, AiMetrics.microPillPadV)
+                    .background(
+                        RoundedRectangle(cornerRadius: AiMetrics.microPillRadius, style: .continuous)
+                            .fill(AiMetrics.quietSurfaceFill(dark: isDark))
+                    )
+            }
+            .foregroundStyle(isDisabled ? FlashStyle.textTertiary : FlashStyle.textPrimary)
+            .padding(.horizontal, AiMetrics.pillPadH)
+            .frame(height: AiMetrics.pillHeight)
+            .background(shape.fill(AiMetrics.chipFill(active: false, dark: isDark)))
+            .overlay(
+                shape.strokeBorder(
+                    AiMetrics.chipBorder(active: false, dark: isDark),
+                    lineWidth: AiMetrics.dividerWidth))
+        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .disabled(isDisabled)
+        .accessibilityIdentifier(identifier)
     }
 
     private var hairline: some View {

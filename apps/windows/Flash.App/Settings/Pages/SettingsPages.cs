@@ -37,8 +37,8 @@ internal static class SettingsPages
         {
             IsSelfScrolling = true,
         });
-        registry.Register(new("focus", "Focus", "Target", core => new FocusPageModel(core, services), FocusPageModel.Sections,
-            (host, model) => new FocusPage(host, (FocusPageModel)model)));
+        registry.Register(new(SettingsTarget.WidgetsPage, "Widgets", "ViewAll", core => new WidgetsPageModel(core, services), WidgetsPageModel.Sections,
+            (host, model) => new WidgetsPage(host, (WidgetsPageModel)model)));
         registry.Register(new("dictation", "Dictation", "Microphone", core => new DictationPageModel(core, services), DictationPageModel.Sections,
             (host, model) => new DictationPage(host, (DictationPageModel)model)));
         registry.Register(new("ai", "AI", "Comment", core => new AiPageModel(core), AiPageModel.Sections,
@@ -50,7 +50,7 @@ internal static class SettingsPages
         registry.Register(new(SettingsTarget.ThemeStudioPage, "Theme Studio", "Edit", core => new ThemeStudioPageModel(core, services), ThemeStudioPageModel.Sections,
             (host, model) => new ThemeStudioPage(host, (ThemeStudioPageModel)model)));
         registry.Register(new(SettingsTarget.AdvancedPage, "Advanced", "Repair", core => new AdvancedPageModel(core, services),
-            new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes", "backup", "byo_sync", "sync_e2ee" },
+            new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes", "sync_e2ee" },
             (host, model) => new AdvancedPage(host, (AdvancedPageModel)model, pickFolder, pickFile)));
         registry.Check(name => SymbolOf(name) is not null);
         return registry;

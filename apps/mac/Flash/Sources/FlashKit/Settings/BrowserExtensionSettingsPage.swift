@@ -57,7 +57,7 @@ struct BrowserExtensionSettingsPage: View {
             }
             StitchToggleRow(
                 "Enable Browser Extension Bridge",
-                subtitle: "Accept Native Messaging connections for @browser, Focus blocking, and tab switching",
+                subtitle: "Accept Native Messaging connections for @browser and direct Root Search tab switching",
                 isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }),
                 identifier: "flash.settings.browser.enabled")
         }
@@ -162,7 +162,7 @@ struct BrowserExtensionSettingsPage: View {
 
     private var privacyCard: some View {
         StitchSectionCard(
-            "Web Context & Focus",
+            "Web Context & Tab Matching",
             footer:
                 "Active tab metadata stays in RAM only and is never written to disk or logs. Page Markdown is extracted on demand and capped at 16 KB."
         ) {
@@ -176,28 +176,6 @@ struct BrowserExtensionSettingsPage: View {
                 subtitle: "Off by default; keeps private and incognito tabs excluded from tab context",
                 isOn: Binding(get: { model.allowIncognitoContext }, set: { model.setAllowIncognitoContext($0) }),
                 identifier: "flash.settings.browser.allowIncognito")
-            StitchToggleRow(
-                "Focus Website Blocking",
-                subtitle: focusBlockingSubtitle,
-                isOn: Binding(get: { model.focusWebsiteBlocking }, set: { model.setFocusWebsiteBlocking($0) }),
-                identifier: "flash.settings.browser.focusBlocking")
-            if model.focusWebsiteBlocking {
-                StitchSettingRow(
-                    "Focus Rules Sync",
-                    subtitle: model.focusRulesActive
-                        ? "Active (\(model.focusMode) \u{00B7} \(model.focusDomainCount) domain(s))"
-                        : "No active Focus website rules",
-                    compact: true
-                ) {
-                    StitchPillButton(
-                        title: "Sync Rules",
-                        isDark: isDark,
-                        identifier: "flash.settings.browser.pushFocusRules"
-                    ) {
-                        model.pushFocusRules()
-                    }
-                }
-            }
             StitchMenuPicker(
                 "Prefer Existing Tab Matching",
                 subtitle: "How Quicklinks with Prefer Existing Tab match open browser tabs",
@@ -207,10 +185,6 @@ struct BrowserExtensionSettingsPage: View {
                     set: { model.setPreferExistingTabMatch($0) }),
                 identifier: "flash.settings.browser.tabMatchMode")
         }
-    }
-
-    private var focusBlockingSubtitle: String {
-        "Automatically push active Flash Focus website lists to connected browser extensions"
     }
 
     // MARK: Sensitive Domains

@@ -64,27 +64,26 @@ fn enabled_aggregates_live_cards_in_configured_order() {
     };
     let snap = build_widgets_snapshot(&settings, &inputs);
     assert!(snap.enabled);
-    assert_eq!(snap.cards.len(), 6);
-    assert_eq!(snap.cards[0].id, "focus");
+    // Legacy "focus" entry in order is silently skipped; 4 built-ins + 1 plugin slot = 5 cards.
+    assert_eq!(snap.cards.len(), 5);
+    assert_eq!(snap.cards[0].id, "now_playing");
     assert_eq!(snap.cards[0].slot, 1);
-    assert_eq!(snap.cards[0].badge, "18:40");
-    assert!(snap.cards[0].active);
+    assert_eq!(snap.cards[0].title, "Midnight City");
+    assert_eq!(snap.cards[0].badge, "Playing");
 
-    assert_eq!(snap.cards[1].id, "now_playing");
+    assert_eq!(snap.cards[1].id, "pinned_notes");
     assert_eq!(snap.cards[1].slot, 2);
-    assert_eq!(snap.cards[1].title, "Midnight City");
-    assert_eq!(snap.cards[1].badge, "Playing");
+    assert_eq!(snap.cards[1].title, "Release Checklist");
 
-    assert_eq!(snap.cards[2].id, "pinned_notes");
+    assert_eq!(snap.cards[2].id, "ai_sessions");
     assert_eq!(snap.cards[2].slot, 3);
-    assert_eq!(snap.cards[2].title, "Release Checklist");
+    assert_eq!(snap.cards[2].badge, "3 chats");
 
-    assert_eq!(snap.cards[3].id, "ai_sessions");
+    assert_eq!(snap.cards[3].id, "next_event");
     assert_eq!(snap.cards[3].slot, 4);
-    assert_eq!(snap.cards[3].badge, "3 chats");
 
-    assert_eq!(snap.cards[5].id, "plugin:github");
-    assert_eq!(snap.cards[5].slot, 6);
+    assert_eq!(snap.cards[4].id, "plugin:github");
+    assert_eq!(snap.cards[4].slot, 5);
 }
 
 #[test]

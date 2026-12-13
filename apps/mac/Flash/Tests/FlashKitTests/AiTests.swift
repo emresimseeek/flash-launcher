@@ -72,8 +72,15 @@ struct AiTests {
         #expect(state.temperature == "0.7")
         #expect(state.stream.status == "idle")
         let ids = Set(state.providers.map { AiProviderID.normalized($0.id) })
-        #expect(ids == Set(AiProviderID.local + AiProviderID.cloud))
-        #expect(state.providers.filter { $0.isLocal }.allSatisfy { $0.hasKey }, "local engines need no key")
+        #expect(ids == Set(AiProviderID.cli + AiProviderID.local + AiProviderID.cloud))
+        #expect(
+            state.providers.filter { $0.isLocal || $0.isCli }.allSatisfy { $0.hasKey },
+            "local and CLI agents need no key")
+        #expect(AiProviderID.normalized("claude-cli") == AiProviderID.claudeCli)
+        #expect(AiProviderID.normalized("codex") == AiProviderID.codexCli)
+        #expect(AiProviderID.normalized("agy") == AiProviderID.agyCli)
+        let blocks = NotesWindowModel.parseMarkdownBlocks("```swift\nlet x = 1\n```")
+        #expect(blocks == [.code(id: 0, language: "swift", text: "let x = 1")])
         #expect(!state.models.isEmpty, "the starter catalog is always there")
         for model in state.models {
             #expect(ids.contains(model.providerID), "\(model.provider) normalizes to a provider id")

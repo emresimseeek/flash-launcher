@@ -68,11 +68,20 @@ test("issues command lists and filters Linear issues with splitView detail", asy
     await plugin.start?.({ apiKey: "lin_api_secret", teamKey: "eng" }, ctx);
     const ans = await plugin.query("", ctx);
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     // Active filter excludes completed ENG-99; includes ENG-101 + create row
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "Ship plugin API 1.0");
-    assert.equal(ans.rows[0]?.badges?.[0]?.text, "ENG-101");
-    assert.equal(ans.rows[0]?.badges?.[2]?.text, "Urgent");
+    assert.equal(ans.rows[0]?.subtitle, "Ada · Engineering");
+    assert.equal(ans.rows[0]?.accessory, "2026-12-10");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "ENG-101", tone: "purple" },
+      { text: "In Progress", tone: "accent" },
+      { text: "Urgent", tone: "danger" },
+    ]);
+    assert.equal(ans.rows[0]?.actions?.[1]?.title, "Copy Git Branch");
+    assert.ok(ans.rows[0]?.detail?.markdown.includes("git checkout -b eng-101-ship-plugin-api"));
+    assert.ok(ans.rows[0]?.detail?.metadata?.some((m) => m.label === "Git Branch" && m.text === "eng-101-ship-plugin-api"));
     assert.equal(stub.requests[0]?.headers["authorization"], "lin_api_secret");
 
     const completedCtx = Object.assign(fakeContext(), { filter: "completed", cache: ctx.cache });

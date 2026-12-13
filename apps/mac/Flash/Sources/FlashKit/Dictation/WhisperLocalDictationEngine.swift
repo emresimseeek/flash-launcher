@@ -98,6 +98,7 @@ public final class WhisperLocalDictationEngine: DictationEngine {
 
     private let models: WhisperModelManager
     private let modelSize: @MainActor () -> WhisperModelSize
+    private let languageProvider: @MainActor () -> String
     private let scratch: URL
     private var audioEngine: AVAudioEngine?
     private var accumulator: WhisperPCMAccumulator?
@@ -108,10 +109,12 @@ public final class WhisperLocalDictationEngine: DictationEngine {
 
     public init(
         models: WhisperModelManager, modelSize: @escaping @MainActor () -> WhisperModelSize,
+        languageProvider: @escaping @MainActor () -> String = { "auto" },
         scratch: URL = FileManager.default.temporaryDirectory
     ) {
         self.models = models
         self.modelSize = modelSize
+        self.languageProvider = languageProvider
         self.scratch = scratch
     }
 
@@ -192,9 +195,11 @@ public final class WhisperLocalDictationEngine: DictationEngine {
         let pcm = accumulator.take()
         let size = modelSize()
         let base = scratch.appending(path: "flash-dictation-\(UUID().uuidString)")
+        let requestedLanguage = DictationLocaleCapabilities.whisperLanguageCode(for: languageProvider())
+        let whisperLanguage = size == .tiny ? "en" : requestedLanguage
         let arguments = Self.arguments(
             model: models.modelURL(size), wav: base.appendingPathExtension("wav"), outputBase: base,
-            language: size == .tiny ? "en" : "auto", vocabulary: vocabulary)
+            language: whisperLanguage, vocabulary: vocabulary)
         let current = token
         let run = WhisperRun()
         currentRun = run

@@ -61,7 +61,6 @@ public partial class App
 
     private void DisposeAllOverlays()
     {
-        DisposeFocus();
         DisposeMcp();
         DisposeBrowserExtension();
         DisposeAi();

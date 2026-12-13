@@ -21,6 +21,10 @@ export interface NpmPackageResult {
       readonly repository?: string;
     };
   };
+  readonly downloads?: {
+    readonly weekly?: number;
+    readonly monthly?: number;
+  };
   readonly score?: {
     readonly final?: number;
   };

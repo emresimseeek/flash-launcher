@@ -127,7 +127,6 @@ public final class SettingsModel {
     @ObservationIgnored public let rates: RatesSettingsModel
     @ObservationIgnored public let web: WebSettingsModel
     @ObservationIgnored public let ergonomics: ErgonomicsSettingsModel
-    @ObservationIgnored public let focusSettings: FocusSettingsModel
     @ObservationIgnored public let dictationSettings: DictationSettingsModel
     @ObservationIgnored public let aiSettings: AiSettingsModel
     @ObservationIgnored public let mcpSettings: McpSettingsModel
@@ -246,7 +245,6 @@ public final class SettingsModel {
         rates = RatesSettingsModel(core: core)
         web = WebSettingsModel(core: core)
         ergonomics = ErgonomicsSettingsModel(core: core)
-        focusSettings = FocusSettingsModel(core: core)
         dictationSettings = DictationSettingsModel(core: core)
         aiSettings = AiSettingsModel(core: core)
         mcpSettings = McpSettingsModel(core: core)
@@ -391,9 +389,7 @@ public final class SettingsModel {
             passwordSymbols = core.boolSetting("devtools.password_symbols") ?? defaultBool("devtools.password_symbols")
         case "hyperkey", "auto_quit", "quicklinks", "paste":
             ergonomics.reload(section: section)
-        case "focus":
-            focusSettings.reload()
-        case "dictation":
+        case "dictation", "dictation_locale":
             dictationSettings.reload()
         case "ai":
             aiSettings.reload()
@@ -664,7 +660,6 @@ public final class SettingsModel {
         rates.detach()
         appActions?.onDisappear()
         ergonomics.detach()
-        focusSettings.detach()
         dictationSettings.detach()
         aiSettings.detach()
         mcpSettings.detach()

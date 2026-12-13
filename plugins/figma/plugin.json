@@ -29,7 +29,7 @@
   ],
   "permissions": {
     "network": [
-      "api.figma.com"
+      "*.figma.com"
     ]
   },
   "settings": [

@@ -119,6 +119,7 @@ export function createHackerNewsPlugin(): Plugin {
             return {
               rows: [],
               layout: { kind: "list", splitView: true },
+              window: "studio",
               filter,
               emptyView: {
                 title: "No Hacker News stories matched",
@@ -129,14 +130,15 @@ export function createHackerNewsPlugin(): Plugin {
               },
             };
           }
-          return { rows, layout: { kind: "list", splitView: true }, filter };
+          return { rows, layout: { kind: "list", splitView: true }, window: "studio", filter };
         } catch (error) {
           if (isAbortError(error, ctx.signal)) {
-            return { rows: [], layout: { kind: "list", splitView: true }, filter };
+            return { rows: [], layout: { kind: "list", splitView: true }, window: "studio", filter };
           }
           return {
             rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "none")],
             layout: { kind: "list", splitView: true },
+            window: "studio",
             filter,
           };
         }
@@ -172,6 +174,7 @@ export function createHackerNewsPlugin(): Plugin {
           return {
             rows: [],
             layout: { kind: "list", splitView: true },
+            window: "studio",
             filter,
             emptyView: {
               title: "No matching stories in this feed",
@@ -180,14 +183,15 @@ export function createHackerNewsPlugin(): Plugin {
             },
           };
         }
-        return { rows, layout: { kind: "list", splitView: true }, filter };
+        return { rows, layout: { kind: "list", splitView: true }, window: "studio", filter };
       } catch (error) {
         if (isAbortError(error, ctx.signal)) {
-          return { rows: [], layout: { kind: "list", splitView: true }, filter };
+          return { rows: [], layout: { kind: "list", splitView: true }, window: "studio", filter };
         }
         return {
           rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "none")],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       }

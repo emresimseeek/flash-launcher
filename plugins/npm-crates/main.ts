@@ -65,9 +65,15 @@ export function createNpmCratesPlugin(): Plugin {
           }
         : undefined;
 
+      const starterEmptyView = {
+        title: "Search npm & crates.io",
+        description: 'Type a package or crate name such as "typescript", "zod", "serde", or "tokio".',
+        icon: "search",
+      };
+
       const emptyView = {
-        title: "No packages found",
-        description: "Type at least 2 characters to search npm packages and Rust crates.",
+        title: "No matching packages",
+        description: `No packages matched “${trimmed}”. Try another keyword or switch registry tabs.`,
         icon: "code",
       };
 
@@ -77,7 +83,7 @@ export function createNpmCratesPlugin(): Plugin {
           layout: { kind: "list", splitView: true },
           window: "studio",
           ...(filterConfig ? { filter: filterConfig } : {}),
-          emptyView,
+          emptyView: starterEmptyView,
         };
       }
 

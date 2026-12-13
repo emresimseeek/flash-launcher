@@ -642,9 +642,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             handleNotesChanged()
             refreshWidgetsIfEnabled()
         case .focusChanged:
-            focus?.coreChanged()
-            settingsModel?.focusSettings.reload()
-            refreshWidgetsIfEnabled()
+            break
         case .dictationChanged:
             settingsModel?.dictationSettings.reloadHistory()
         case .aiChanged:

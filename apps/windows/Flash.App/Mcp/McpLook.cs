@@ -5,6 +5,7 @@ using Flash.Kit.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Flash.App.Mcp;
 
@@ -46,16 +47,57 @@ internal static class McpLook
         };
     }
 
-    /// <summary>A bordered card surface on <c>FlashBgCardBrush</c>.</summary>
+    /// <summary>A bordered card surface on <c>FlashBgCardBrush</c> using MCP card radius.</summary>
     public static Border Card(UIElement child) => new()
     {
         Background = NotesLook.Brush("FlashBgCardBrush"),
         BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
         BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
-        CornerRadius = new CornerRadius(FlashTokens.Radius.Popover),
+        CornerRadius = new CornerRadius(FlashTokens.Mcp.CardRadius),
         Padding = new Thickness(FlashTokens.Space.M),
         Child = child,
     };
+
+    /// <summary>A small circular status indicator dot.</summary>
+    public static Ellipse StatusDot(BadgeTone tone)
+    {
+        var brushKey = tone switch
+        {
+            BadgeTone.Success => "FlashStatusSuccessBrush",
+            BadgeTone.Warning => "FlashStatusWarningBrush",
+            BadgeTone.Danger => "FlashStatusDangerBrush",
+            BadgeTone.Accent => "FlashAccentFillBrush",
+            _ => "FlashTextTertiaryBrush",
+        };
+        return new Ellipse
+        {
+            Width = FlashTokens.Mcp.StatusDotSize,
+            Height = FlashTokens.Mcp.StatusDotSize,
+            Fill = NotesLook.Brush(brushKey),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+    }
+
+    /// <summary>A callout banner tinted with a semantic badge background.</summary>
+    public static Border Callout(UIElement child, BadgeTone tone)
+    {
+        var (bgKey, strokeKey) = tone switch
+        {
+            BadgeTone.Warning => ("FlashBadgeWarningBgBrush", "FlashStatusWarningBrush"),
+            BadgeTone.Danger => ("FlashBadgeDangerBgBrush", "FlashStatusDangerBrush"),
+            BadgeTone.Success => ("FlashBadgeSuccessBgBrush", "FlashStatusSuccessBrush"),
+            _ => ("FlashBadgeAccentBgBrush", "FlashAccentFillBrush"),
+        };
+        return new Border
+        {
+            Background = NotesLook.Brush(bgKey),
+            BorderBrush = NotesLook.Brush(strokeKey),
+            BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
+            CornerRadius = new CornerRadius(FlashTokens.Mcp.CardRadius),
+            Padding = new Thickness(FlashTokens.Space.M),
+            Child = child,
+        };
+    }
 
     /// <summary>A wrapping, selectable text block at a token font size and brush.</summary>
     public static TextBlock Wrapped(string text, string style, double size, string brush = "FlashTextPrimaryBrush")

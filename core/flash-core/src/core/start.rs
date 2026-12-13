@@ -487,7 +487,13 @@ impl Core {
         let browser_settings = crate::browser_bridge::BrowserBridgeSettings::from_snapshot(&snap);
         self.browser_bridge
             .attach(Arc::clone(&self.search), browser_settings);
-        self.focus.attach_browser_bridge(&self.browser_bridge);
+        if let Some(browser_tabs) = &self.browser_tabs {
+            browser_tabs.attach_bridge(Arc::clone(&self.browser_bridge));
+            let tabs_plugin = Arc::clone(browser_tabs);
+            self.browser_bridge.set_tabs_observer(Arc::new(move |tabs| {
+                tabs_plugin.set_bridge_tabs(&tabs);
+            }));
+        }
         let bridge_for_hook = Arc::clone(&self.browser_bridge);
         self.settings.set_browser_hook(Arc::new(move |next_snap| {
             bridge_for_hook.on_settings_changed(next_snap);

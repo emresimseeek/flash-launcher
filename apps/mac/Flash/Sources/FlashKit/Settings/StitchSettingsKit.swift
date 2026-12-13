@@ -121,12 +121,26 @@ struct StitchDivider: View {
     }
 }
 
+/// Environment flag set by `StitchSectionCard` so `StitchSettingRow` drops its own card inset
+/// when nested inside a section card that already applies `SettingsMetrics.cardPadH/V`.
+private struct InsideStitchSectionCardKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var insideStitchSectionCard: Bool {
+        get { self[InsideStitchSectionCardKey.self] }
+        set { self[InsideStitchSectionCardKey.self] = newValue }
+    }
+}
+
 /// Standard Stitch settings row: title + muted subtitle on left, trailing control on right.
 struct StitchSettingRow<Control: View>: View {
     let title: String
     let subtitle: String?
     let compact: Bool
     @ViewBuilder let control: Control
+    @Environment(\.insideStitchSectionCard) private var insideSectionCard
 
     init(_ title: String, subtitle: String? = nil, compact: Bool = false, @ViewBuilder control: () -> Control) {
         self.title = title
@@ -136,7 +150,7 @@ struct StitchSettingRow<Control: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
+        let row = HStack(alignment: .center, spacing: SettingsMetrics.sheetSpacing) {
             VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
                 Text(title)
                     .font(FlashTextStyle.settingsRow)
@@ -151,8 +165,13 @@ struct StitchSettingRow<Control: View>: View {
             Spacer(minLength: SettingsMetrics.rowSpacing)
             control
         }
-        .padding(.horizontal, SettingsMetrics.cardPadH)
-        .padding(.vertical, compact ? SettingsMetrics.cardCompactPadV : SettingsMetrics.cardPadV)
+        if insideSectionCard {
+            row
+        } else {
+            row
+                .padding(.horizontal, SettingsMetrics.cardPadH)
+                .padding(.vertical, compact ? SettingsMetrics.cardCompactPadV : SettingsMetrics.cardPadV)
+        }
     }
 }
 
@@ -495,6 +514,7 @@ struct StitchSectionCard<Content: View>: View {
                 VStack(alignment: .leading, spacing: SettingsMetrics.cardPadV) {
                     content
                 }
+                .environment(\.insideStitchSectionCard, true)
                 .padding(.horizontal, SettingsMetrics.cardPadH)
                 .padding(.vertical, SettingsMetrics.cardPadV)
                 .frame(maxWidth: .infinity, alignment: .leading)

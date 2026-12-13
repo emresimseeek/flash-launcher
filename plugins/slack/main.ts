@@ -105,6 +105,7 @@ export function createSlackPlugin(): Plugin {
         return {
           rows: [],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
           emptyView: {
             title: text.trim() ? "No matching Slack channels" : "No Slack channels found",
@@ -118,15 +119,17 @@ export function createSlackPlugin(): Plugin {
       return {
         rows,
         layout: { kind: "list", splitView: true },
+        window: "studio",
         filter,
       };
     } catch (error) {
       if (isAbortError(error, ctx.signal)) {
-        return { rows: [], layout: { kind: "list", splitView: true }, filter };
+        return { rows: [], layout: { kind: "list", splitView: true }, window: "studio", filter };
       }
       return {
         rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "token")],
         layout: { kind: "list", splitView: true },
+        window: "studio",
         filter,
       };
     }
@@ -140,6 +143,7 @@ export function createSlackPlugin(): Plugin {
       return {
         rows: [],
         layout: { kind: "list", splitView: true },
+        window: "studio",
         filter,
         emptyView: {
           title: "Search Slack Messages",
@@ -163,6 +167,7 @@ export function createSlackPlugin(): Plugin {
         return {
           rows: [],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
           emptyView: {
             title: "No Slack messages matched",
@@ -174,15 +179,17 @@ export function createSlackPlugin(): Plugin {
       return {
         rows,
         layout: { kind: "list", splitView: true },
+        window: "studio",
         filter,
       };
     } catch (error) {
       if (isAbortError(error, ctx.signal)) {
-        return { rows: [], layout: { kind: "list", splitView: true }, filter };
+        return { rows: [], layout: { kind: "list", splitView: true }, window: "studio", filter };
       }
       return {
         rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "token")],
         layout: { kind: "list", splitView: true },
+        window: "studio",
         filter,
       };
     }

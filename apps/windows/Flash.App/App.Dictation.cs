@@ -104,6 +104,7 @@ public partial class App
         }
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _speech = new SystemSpeechDictationEngine(queue);
+        _speech.PartialTranscriptChanged += text => _dictationPill?.SetPartialTranscript(text);
         IMediaOutput output = Program.Switches.IsTestLaunch ? new SilentOutput() : new Win32MediaOutput();
         var client = new CoreClient(_core!);
         _dictation = new DictationController(
@@ -118,7 +119,11 @@ public partial class App
             aiSink: text => _ai?.DictationArrived(text));
         _dictation.Changed += () =>
         {
-            if (_dictation.Phase == DictationPhase.Idle)
+            if (_dictation.Phase == DictationPhase.Finishing)
+            {
+                _dictationPill?.SetFinishing();
+            }
+            else if (_dictation.Phase == DictationPhase.Idle)
             {
                 _dictationKeys?.Reset();
             }
@@ -169,7 +174,7 @@ public partial class App
                 app._dictationPill.StopRequested += () => _ = app._dictation?.StopAsync();
                 app._dictationPill.CancelRequested += () => _ = app._dictation?.CancelAsync();
             }
-            app._dictationPill.ShowFor(style);
+            app._dictationPill.ShowFor(style, app.CurrentDictationSettings().Language);
         }
 
         public void PillLevel(double level) => app._dictationPill?.SetLevel(level);

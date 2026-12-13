@@ -29,11 +29,12 @@ test("projects command lists projects, filters by status, and pushes Edge Functi
       body: JSON.stringify([
         {
           id: "abc123xyz",
+          organization_id: "org_acme",
           name: "flash-prod",
           region: "eu-central-1",
           status: "ACTIVE_HEALTHY",
           created_at: "2026-05-01T10:00:00Z",
-          database: { version: "15.8.1" },
+          database: { version: "15.8.1", host: "db.abc123xyz.supabase.co" },
         },
         {
           id: "paused99",
@@ -67,8 +68,18 @@ test("projects command lists projects, filters by status, and pushes Edge Functi
     await plugin.start?.({ accessToken: "sbp_secret" }, ctx);
     const ans = await plugin.query("", ctx);
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "flash-prod");
+    assert.equal(ans.rows[0]?.subtitle, "eu-central-1 · org_acme");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "Healthy", tone: "success" },
+      { text: "PG 15", tone: "accent" },
+    ]);
+    assert.ok(ans.rows[0]?.detail?.metadata?.some((m) => m.label === "REST Endpoint" && m.url === "https://abc123xyz.supabase.co/rest/v1"));
+    assert.ok(ans.rows[0]?.detail?.metadata?.some((m) => m.label === "Postgres Host" && m.text === "db.abc123xyz.supabase.co"));
+    assert.ok(ans.rows[0]?.actions?.some((a) => a.title === "Copy Project Ref"));
+    assert.ok(ans.rows[0]?.actions?.some((a) => a.title === "Copy URL"));
     assert.equal(stub.requests[0]?.headers["authorization"], "Bearer sbp_secret");
 
     const pausedCtx = Object.assign(fakeContext(), { filter: "paused", cache: ctx.cache });
@@ -76,6 +87,7 @@ test("projects command lists projects, filters by status, and pushes Edge Functi
     assert.ok(!Array.isArray(paused));
     assert.equal(paused.rows.length, 1);
     assert.equal(paused.rows[0]?.title, "flash-staging");
+    assert.deepEqual(paused.rows[0]?.badges, [{ text: "Paused", tone: "warning" }]);
 
     const pushed = await plugin.action?.(
       { id: "proj:abc123xyz" },

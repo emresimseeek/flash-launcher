@@ -101,8 +101,8 @@ impl Plugin for FocusPlugin {
         Scope::Root
     }
 
-    fn runs_for(&self, scope: Scope, _folded: &FoldedQuery) -> bool {
-        scope == Scope::Root && self.service.is_active()
+    fn runs_for(&self, _scope: Scope, _folded: &FoldedQuery) -> bool {
+        false
     }
 
     fn view(&self) -> Arc<dyn PluginView> {

@@ -1,7 +1,7 @@
 import FlashCore
 import SwiftUI
 
-/// Notion Calendar / Control Center-style menu bar popover showing the active/next meeting
+/// Control Center-style menu bar popover showing the active/next meeting
 /// hero with 1-click Join and today's full timed schedule.
 struct CalendarMenuBarPopoverView: View {
     let upNext: CalendarEventRecord?

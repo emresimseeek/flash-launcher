@@ -84,8 +84,9 @@ extension SettingsModel {
             page = .appActions
         case .advanced:
             page = .advanced
-        case .focus:
-            page = .focus
+        case .widgets:
+            page = .widgets
+            themeStudio.reload()
         case .dictation:
             page = .dictation
         case .ai:

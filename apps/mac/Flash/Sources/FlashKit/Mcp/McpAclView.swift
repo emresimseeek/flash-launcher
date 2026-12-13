@@ -123,11 +123,12 @@ struct McpAclView: View {
         }
         .padding(McpMetrics.spaceMedium)
         .background(
-            RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous).fill(FlashStyle.bgCard)
+            RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous)
+                .fill(McpMetrics.glassCardFill(dark: isDark))
         )
         .overlay(
             RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous)
-                .strokeBorder(FlashStyle.strokeDivider, lineWidth: McpMetrics.dividerWidth)
+                .strokeBorder(McpMetrics.glassCardBorder(dark: isDark), lineWidth: McpMetrics.dividerWidth)
         )
     }
 
@@ -188,11 +189,12 @@ struct McpAclView: View {
         }
         .padding(McpMetrics.spaceMedium)
         .background(
-            RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous).fill(FlashStyle.bgCard)
+            RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous)
+                .fill(McpMetrics.glassCardFill(dark: isDark))
         )
         .overlay(
             RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous)
-                .strokeBorder(FlashStyle.strokeDivider, lineWidth: McpMetrics.dividerWidth)
+                .strokeBorder(McpMetrics.glassCardBorder(dark: isDark), lineWidth: McpMetrics.dividerWidth)
         )
     }
 

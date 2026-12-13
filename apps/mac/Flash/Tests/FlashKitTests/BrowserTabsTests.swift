@@ -983,9 +983,22 @@ private final class FakeTabRunningApps: RunningApps {
     }
 
     @Test func browserTabsSymbolsExist() {
-        for key in ["browsers.tabs", "browsers.allow", "browsers.denied"] {
+        for key in ["browsers.tabs", "browsers.tab", "browsers.allow", "browsers.denied"] {
             let symbol = CommandSymbols.symbol(forIconKey: key)
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
         }
+        #expect(CommandSymbols.ownSymbol(forIconKey: "browsers.tab") == "globe")
+    }
+
+    @Test func extFocusPayloadParsesAndMapsBrowserBundleIDs() {
+        let parsed = ParsedTabCommand.parse("ext_focus\nchrome\n10\n42\nhttps://example.com")
+        #expect(parsed == .extFocus(browser: "chrome", window: "10", tab: "42", url: "https://example.com"))
+        #expect(TabCommands.bundleIDs(forExtensionBrowser: "chrome").contains("com.google.Chrome"))
+        #expect(TabCommands.bundleIDs(forExtensionBrowser: "arc").contains("company.thebrowser.Browser"))
+        #expect(TabCommands.bundleIDs(forExtensionBrowser: "brave").contains("com.brave.Browser"))
+        #expect(TabCommands.bundleIDs(forExtensionBrowser: "edge").contains("com.microsoft.edgemac"))
+        #expect(TabCommands.bundleIDs(forExtensionBrowser: "firefox").contains("org.mozilla.firefox"))
+        #expect(TabCommands.bundleIDs(forExtensionBrowser: "zen").contains("app.zen-browser.zen"))
+        #expect(TabCommands.bundleIDs(forExtensionBrowser: "chromium").contains("org.chromium.Chromium"))
     }
 }

@@ -41,6 +41,7 @@ export function missingSlackTokenAnswer(): QueryAnswer {
   return {
     rows: [],
     layout: { kind: "list", splitView: true },
+    window: "studio",
     emptyView: {
       title: "Connect Slack in Settings",
       description:
@@ -50,14 +51,19 @@ export function missingSlackTokenAnswer(): QueryAnswer {
   };
 }
 
-function channelKindLabel(ch: SlackChannel): { label: string; tone: RowBadge["tone"]; icon: string } {
+function channelKindLabel(ch: SlackChannel): { label: string; typeText: string; tone: RowBadge["tone"]; icon: string } {
   if (ch.isIm || ch.isMpim) {
-    return { label: ch.isMpim ? "Group DM" : "DM", tone: "purple", icon: "message" };
+    return {
+      label: ch.isMpim ? "Group DM" : "DM",
+      typeText: ch.isMpim ? "Group Direct Message" : "Direct Message",
+      tone: "neutral",
+      icon: "message",
+    };
   }
   if (ch.isPrivate) {
-    return { label: "Private", tone: "warning", icon: "lock" };
+    return { label: "Private", typeText: "Private Channel", tone: "purple", icon: "lock" };
   }
-  return { label: "Public", tone: "accent", icon: "globe" };
+  return { label: "#channel", typeText: "Public Channel", tone: "accent", icon: "globe" };
 }
 
 function isDefaultChannel(ch: SlackChannel, defaultChannel: string): boolean {
@@ -73,6 +79,20 @@ function matchesChannelFilter(ch: SlackChannel, filter: ChannelFilterValue): boo
   if (filter === "dm") return ch.isIm || ch.isMpim;
   if (filter === "private") return ch.isPrivate && !ch.isIm && !ch.isMpim;
   return !ch.isPrivate && !ch.isIm && !ch.isMpim;
+}
+
+function formatMemberCount(ch: SlackChannel): string {
+  if (ch.numMembers > 0) {
+    return ch.numMembers === 1 ? "1 member" : `${ch.numMembers} members`;
+  }
+  return ch.isIm || ch.isMpim ? "Direct" : ch.id;
+}
+
+function quoteLines(text: string): string {
+  return markdownFromPlainText(text)
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n");
 }
 
 export function buildChannelRows(
@@ -105,18 +125,20 @@ export function buildChannelRows(
     const pinned = isDefaultChannel(ch, defaultChannel);
     const displayName = ch.isIm || ch.isMpim ? ch.name : `#${ch.name}`;
     const url = `https://slack.com/app_redirect?channel=${encodeURIComponent(ch.id)}`;
+    const memberSummary = formatMemberCount(ch);
+
     const badges: RowBadge[] = [];
     if (pinned) {
       badges.push({ text: "Default", tone: "success" });
     }
     badges.push({ text: meta.label, tone: meta.tone });
-    if (ch.numMembers > 0) {
-      badges.push({ text: `${ch.numMembers} members`, tone: "neutral" });
-    }
 
-    const mdParts = [`### ${markdownFromPlainText(displayName)}`];
+    const mdParts = [
+      `### ${markdownFromPlainText(displayName)}`,
+      `**${meta.typeText}** · ${memberSummary} · ${ch.isMember ? "Joined" : "Not joined"}`,
+    ];
     if (ch.topic) {
-      mdParts.push(`**Topic**\n\n${markdownFromPlainText(ch.topic)}`);
+      mdParts.push(`**Topic**\n\n${quoteLines(ch.topic)}`);
     }
     if (ch.purpose) {
       mdParts.push(`**Purpose**\n\n${markdownFromPlainText(ch.purpose)}`);
@@ -136,16 +158,17 @@ export function buildChannelRows(
     return {
       id: `channel:${ch.id}`,
       title: displayName,
-      subtitle: ch.topic || ch.purpose || `${meta.label} conversation`,
-      accessory: ch.numMembers > 0 ? `${ch.numMembers}` : ch.id,
+      subtitle: ch.topic || ch.purpose || meta.typeText,
+      accessory: memberSummary,
       section: pinned ? "Default Channel" : ch.isIm || ch.isMpim ? "Direct Messages" : "Channels",
       icon: meta.icon,
       badges,
       detail: {
         markdown: mdParts.join("\n\n"),
         metadata: [
+          { label: "Channel", text: displayName },
           { label: "Channel ID", text: ch.id },
-          { label: "Type", text: meta.label },
+          { label: "Type", text: meta.typeText },
           { label: "Members", text: ch.numMembers > 0 ? String(ch.numMembers) : "Direct" },
           { label: "Membership", text: ch.isMember ? "Joined" : "Not joined" },
           { label: "Link", text: "Open in Slack", url },
@@ -184,6 +207,12 @@ export function buildMessageRows(matches: readonly SlackMessageMatch[], query: s
       { kind: "run", id: REFRESH_ACTION_ID, title: "Refresh Results", icon: "refresh" },
     ];
 
+    const mdParts = [
+      `### ${markdownFromPlainText(channelTag)}`,
+      `**@${markdownFromPlainText(msg.username)}** · ${formattedDate}`,
+      quoteLines(msg.text),
+    ];
+
     return {
       id: `msg:${msg.id}`,
       title: snippetTitle(msg.text),
@@ -191,12 +220,9 @@ export function buildMessageRows(matches: readonly SlackMessageMatch[], query: s
       accessory: formattedDate.slice(0, 10),
       section: `Matches for "${query}"`,
       icon: "message",
-      badges: [
-        { text: channelTag, tone: "accent" },
-        { text: msg.username, tone: "neutral" },
-      ],
+      badges: [{ text: channelTag, tone: "accent" }],
       detail: {
-        markdown: `### ${markdownFromPlainText(channelTag)} — ${markdownFromPlainText(msg.username)}\n\n${markdownFromPlainText(msg.text)}`,
+        markdown: mdParts.join("\n\n"),
         metadata: [
           { label: "Channel", text: channelTag },
           { label: "Author", text: msg.username },

@@ -702,7 +702,7 @@ public struct NotesWindowView: View {
                     .font(FlashTextStyle.body)
                     .foregroundStyle(FlashStyle.textSecondary)
             }
-        case .code(_, let text):
+        case .code(_, _, let text):
             Text(text)
                 .font(FlashTextStyle.code)
                 .foregroundStyle(FlashStyle.textPrimary)

@@ -11,7 +11,7 @@ namespace Flash.Kit.Settings.Pages;
 public sealed class BackupSyncPageModel : PageModel
 {
     /// <summary>Core settings sections that trigger a reload of this model.</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["backup", "byo_sync", "sync_e2ee"];
+    public static IReadOnlyList<string> Sections { get; } = ["sync_e2ee"];
 
     private readonly StudioController _studio;
 
@@ -55,8 +55,8 @@ public sealed class BackupSyncPageModel : PageModel
         Backup = _studio.Current.Backup;
         ByoSync = _studio.Current.ByoSync;
         CloudE2ee = _studio.Current.CloudE2ee;
-        Backups = _studio.ListBackups()?.Backups ?? [];
-        ByoConflicts = ByoSync.ConflictsCount > 0 ? _studio.ListByoConflicts() : [];
+        Backups = [];
+        ByoConflicts = [];
         RaiseChanged();
     }
 

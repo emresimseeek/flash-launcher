@@ -36,7 +36,7 @@ public enum CalendarMeetingService: String, Equatable, Sendable {
     }
 }
 
-/// Curated quick-pick secondary timezone presets for Notion Calendar-style multi-timezone gutters.
+/// Curated quick-pick secondary timezone presets for multi-timezone gutters.
 public struct CalendarTimeZonePreset: Identifiable, Equatable, Sendable {
     public let id: String
     public let shortCode: String

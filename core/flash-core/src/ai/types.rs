@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex};
 
 use flash_ai::{
-    AiImageAttachment, AiModel, AiProviderKind, ReasoningEffort, default_model_catalog,
+    AiImageAttachment, AiModel, AiProviderKind, CliProviderInfo, ReasoningEffort,
+    default_model_catalog, resolve_cli_binary,
 };
 use flash_store::{AiChatRow, AiMemoryRow, AiMessageRow, AiQuickHistoryRow, WriteOp};
 use serde::Serialize;
@@ -283,11 +284,18 @@ impl Default for AiStreamSnapshot {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "wire DTO mirrors independent provider capability flags for native UIs"
+)]
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct ProviderStatusWire {
     pub(super) id: &'static str,
     pub(super) name: &'static str,
     pub(super) is_local: bool,
+    pub(super) is_cli: bool,
+    pub(super) cli_installed: bool,
+    pub(super) cli_version: Option<String>,
     pub(super) base_url: String,
     pub(super) has_key: bool,
 }
@@ -349,13 +357,14 @@ pub(super) struct AiInner {
     pub(super) approval_gate: Option<Arc<ToolApprovalGate>>,
     pub(super) mcp: Option<Arc<crate::core::mcp::McpService>>,
     pub(super) key_cache: HashMap<AiProviderKind, bool>,
+    pub(super) cli_cache: HashMap<AiProviderKind, CliProviderInfo>,
 }
 
 pub(super) fn provider_statuses(g: &mut AiInner) -> Vec<ProviderStatusWire> {
     AiProviderKind::ALL
         .iter()
         .map(|&p| {
-            let has_key = if p.is_local() {
+            let has_key = if !p.requires_api_key() {
                 true
             } else if let Some(&cached) = g.key_cache.get(&p) {
                 cached
@@ -364,10 +373,22 @@ pub(super) fn provider_statuses(g: &mut AiInner) -> Vec<ProviderStatusWire> {
                 g.key_cache.insert(p, present);
                 present
             };
+            let (cli_installed, cli_version) = if p.is_cli() {
+                if let Some(info) = g.cli_cache.get(&p) {
+                    (info.installed, info.version.clone())
+                } else {
+                    (resolve_cli_binary(p).is_some(), None)
+                }
+            } else {
+                (false, None)
+            };
             ProviderStatusWire {
                 id: p.id(),
                 name: p.display_name(),
                 is_local: p.is_local(),
+                is_cli: p.is_cli(),
+                cli_installed,
+                cli_version,
                 base_url: g.settings.base_url_for(p),
                 has_key,
             }
@@ -409,9 +430,9 @@ pub(super) fn merged_models(g: &AiInner) -> Vec<AiModel> {
 pub(super) fn parse_cloud_provider(v: &JsonValue) -> Result<AiProviderKind, Error> {
     let raw = require_str(v, "provider")?;
     let provider = AiProviderKind::parse(raw).ok_or(Error::InvalidArgument { what: "provider" })?;
-    if provider.is_local() {
+    if !provider.requires_api_key() {
         return Err(Error::InvalidArgument {
-            what: "local provider does not use an API key",
+            what: "local or CLI provider does not use an API key",
         });
     }
     Ok(provider)

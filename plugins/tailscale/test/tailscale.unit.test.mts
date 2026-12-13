@@ -11,18 +11,19 @@ function asAnswer(res: QueryAnswer | unknown[]): QueryAnswer {
   return Array.isArray(res) ? { rows: res as QueryAnswer["rows"] } : (res as QueryAnswer);
 }
 
-test("missing apiKey shows helpful emptyView without network calls", async () => {
+test("missing apiKey shows helpful emptyView with studio window and zero network calls", async () => {
   const plugin = createTailscalePlugin();
   const ctx = fakeContext();
   await plugin.start?.({}, ctx);
 
   const ans = asAnswer(await plugin.query("", ctx));
+  assert.equal(ans.window, "studio");
   assert.equal(ans.rows.length, 0);
   assert.equal(ans.emptyView?.title, "Connect Tailscale in Settings");
   assert.ok(ans.emptyView?.description?.includes("tskey-api-"));
 });
 
-test("devices command lists online first, filters locally, and exit-nodes shows CLI switch command", async () => {
+test("devices command caps badges at 3, formats fenced SSH/CLI block, and surfaces exit-node command", async () => {
   const plugin = createTailscalePlugin();
   const ctx = fakeContext();
   await plugin.start?.({ apiKey: "tskey-api-secret", tailnet: "corp.example" }, ctx);
@@ -50,6 +51,7 @@ test("devices command lists online first, filters locally, and exit-nodes shows 
             os: "linux",
             addresses: ["100.64.0.10"],
             connectedToControl: true,
+            updateAvailable: true,
             enabledRoutes: ["0.0.0.0/0", "::/0"],
             advertisedRoutes: ["0.0.0.0/0", "::/0"],
             tags: ["tag:exit"],
@@ -62,15 +64,26 @@ test("devices command lists online first, filters locally, and exit-nodes shows 
 
   try {
     const ans = asAnswer(await plugin.query("", ctx));
+    assert.equal(ans.window, "studio");
     assert.equal(stub.requests.length, 1);
     assert.equal(stub.requests[0]?.headers["authorization"], "Bearer tskey-api-secret");
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "fra-exit");
+    assert.equal(ans.rows[0]?.subtitle, "100.64.0.10 · fra-exit.tailnet.ts.net");
+    assert.equal(ans.rows[0]?.accessory, "linux");
     assert.equal(ans.rows[0]?.section, "Online Devices");
-    assert.ok(ans.rows[0]?.badges?.some((b) => b.text === "Exit Node"));
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "Online", tone: "success" },
+      { text: "Exit Node", tone: "accent" },
+      { text: "Update", tone: "orange" },
+    ]);
+    assert.ok(ans.rows[0]?.detail?.markdown.includes("```bash"));
+    assert.ok(ans.rows[0]?.detail?.markdown.includes("ssh fra-exit.tailnet.ts.net"));
+    assert.ok(ans.rows[0]?.detail?.markdown.includes("tailscale set --exit-node=100.64.0.10"));
 
     // Exit nodes command uses cached devices and surfaces CLI command first
     const exitAns = asAnswer(await plugin.query("", { ...ctx, command: "exit-nodes" }));
+    assert.equal(exitAns.window, "studio");
     assert.equal(stub.requests.length, 1);
     assert.equal(exitAns.rows.length, 1);
     assert.equal(exitAns.rows[0]?.title, "fra-exit");
@@ -100,6 +113,7 @@ test("HTTP 401 returns tokenRefused failure row and refresh action returns refre
 
   try {
     const ans = asAnswer(await plugin.query("", ctx));
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.id, "error");
     assert.ok(ans.rows[0]?.title.includes("Tailscale refused the token"));

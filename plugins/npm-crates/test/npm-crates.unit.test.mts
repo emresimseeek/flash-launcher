@@ -13,8 +13,11 @@ test("empty query shows popular suggestions without network requests", async () 
     await plugin.start?.({}, ctx);
     const ans = await plugin.query("", ctx);
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     assert.ok(ans.rows.length >= 6);
     assert.equal(ans.rows[0]?.actions?.[0]?.kind, "setQuery");
+    assert.deepEqual(ans.rows[0]?.badges, [{ text: "npm", tone: "danger" }]);
+    assert.equal(ans.emptyView?.title, "Search npm & crates.io");
     assert.equal(stub.requests.length, 0);
   } finally {
     stub.restore();
@@ -40,6 +43,7 @@ test("search command queries npm and crates.io in parallel with install snippets
               publisher: { username: "dev" },
               links: { npm: "https://www.npmjs.com/package/serde-js", repository: "https://github.com/acme/serde-js" },
             },
+            downloads: { weekly: 12500 },
             score: { final: 0.88 },
           },
         ],
@@ -76,10 +80,23 @@ test("search command queries npm and crates.io in parallel with install snippets
     mock.timers.tick(TYPING_PAUSE_MS);
     const ans = await pending;
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
+    assert.equal(ans.emptyView?.title, "No matching packages");
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "serde-js");
-    assert.ok(ans.rows[0]?.detail?.markdown.includes("npm install serde-js"));
+    assert.equal(ans.rows[0]?.accessory, "12.5k dl");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "npm", tone: "danger" },
+      { text: "v1.4.2", tone: "accent" },
+    ]);
+    assert.ok(ans.rows[0]?.detail?.markdown.includes("npm i serde-js"));
     assert.equal(ans.rows[1]?.title, "serde");
+    assert.equal(ans.rows[1]?.accessory, "450.0M dl");
+    assert.deepEqual(ans.rows[1]?.badges, [
+      { text: "crates.io", tone: "orange" },
+      { text: "v1.0.217", tone: "accent" },
+    ]);
+    assert.ok(ans.rows[1]?.detail?.markdown.includes("cargo add serde"));
     assert.ok(ans.rows[1]?.detail?.markdown.includes('serde = "1.0.217"'));
     assert.ok(stub.requests[1]?.headers["user-agent"]?.includes("Flash-Launcher-Plugin"));
   } finally {

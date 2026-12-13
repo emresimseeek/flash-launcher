@@ -112,8 +112,8 @@ public sealed class AiTests
             Assert.Equal("ollama", state.DefaultProvider);
             Assert.Equal("0.7", state.Temperature);
             Assert.Equal(["ollama", "lmstudio", "mlx"], state.Providers.Where(p => p.IsLocal).Select(p => p.Id));
-            Assert.All(state.Providers.Where(p => p.IsLocal), p => Assert.True(p.HasKey));
-            Assert.All(state.Providers.Where(p => !p.IsLocal), p => Assert.False(p.HasKey));
+            Assert.All(state.Providers.Where(p => p.IsLocal || p.IsCli), p => Assert.True(p.HasKey));
+            Assert.All(state.Providers.Where(p => !p.IsLocal && !p.IsCli), p => Assert.False(p.HasKey));
             Assert.NotEmpty(state.Models);
             // The model list spells providers in snake case; each still names a listed provider.
             Assert.All(state.Models, m => Assert.NotNull(state.ProviderOf(m.ProviderId)));
@@ -131,7 +131,7 @@ public sealed class AiTests
         using (core)
         {
             var (ai, _, lines) = Controller(new CoreAi(client));
-            var cloud = ai.Current.Providers.First(p => !p.IsLocal).Id;
+            var cloud = ai.Current.Providers.First(p => !p.IsLocal && !p.IsCli).Id;
 
             Assert.True(ai.SetApiKey(cloud, "  " + SecretKey + "  "));
             Assert.True(ai.Current.ProviderOf(cloud)!.HasKey);
@@ -594,6 +594,41 @@ public sealed class AiTests
         Assert.NotEqual(RowGlyphs.CommandFallback, symbol);
         Assert.Contains(symbol, RowGlyphs.AllNames);
         Assert.Equal(symbol, RowGlyphs.For(RecordKinds.Command, key));
+    }
+
+    [Fact]
+    public void LocalCliProvidersAreExposedAndSeparatedFromCloudApiKeyProviders()
+    {
+        using var scratch = new Scratch("ai-cli-providers");
+        var (core, client) = RealCore(scratch);
+        using (core)
+        {
+            using var page = new AiPageModel(client);
+            page.Reload();
+
+            Assert.Equal("claude_cli", AiValues.ProviderId("claude_cli"));
+            Assert.Equal("codex_cli", AiValues.ProviderId("codex_cli"));
+            Assert.Equal("agy_cli", AiValues.ProviderId("agy_cli"));
+            Assert.Equal("openai", AiValues.ProviderId("open_ai"));
+            Assert.Equal("lmstudio", AiValues.ProviderId("lm_studio"));
+
+            var cliIds = page.CliProviders.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            Assert.Contains("claude_cli", cliIds);
+            Assert.Contains("codex_cli", cliIds);
+            Assert.Contains("agy_cli", cliIds);
+            Assert.All(page.CloudProviders, p => Assert.False(p.IsCli));
+            Assert.All(page.LocalProviders, p => Assert.False(p.IsCli));
+
+            Assert.True(page.SelectCliProvider("claude_cli"));
+            Assert.Equal("claude_cli", page.State.DefaultProvider);
+            Assert.NotEmpty(page.DefaultProviderModels);
+
+            var blocks = Flash.Kit.Notes.NotesText.Blocks("```rust\nfn main() {}\n```");
+            var code = Assert.Single(blocks);
+            Assert.Equal(Flash.Kit.Notes.MarkdownBlockKind.Code, code.Kind);
+            Assert.Equal("rust", code.Language);
+            Assert.Equal("fn main() {}", code.Text);
+        }
     }
 
     [Fact]

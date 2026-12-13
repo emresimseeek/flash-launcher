@@ -22,9 +22,21 @@ public sealed record AiProvider
     [JsonPropertyName("base_url")]
     public string BaseUrl { get; set; } = "";
 
-    /// <summary>Whether a key is saved (always true for a local provider).</summary>
+    /// <summary>Whether a key is saved (always true for a local or CLI provider).</summary>
     [JsonPropertyName("has_key")]
     public bool HasKey { get; set; }
+
+    /// <summary>Whether this provider runs an installed local agent CLI (zero API key).</summary>
+    [JsonPropertyName("is_cli")]
+    public bool IsCli { get; set; }
+
+    /// <summary>Whether the CLI binary was found on PATH or standard install directories.</summary>
+    [JsonPropertyName("cli_installed")]
+    public bool CliInstalled { get; set; }
+
+    /// <summary>Detected CLI version string, or null when not installed or not yet probed.</summary>
+    [JsonPropertyName("cli_version")]
+    public string? CliVersion { get; set; }
 }
 
 /// <summary>One model a provider serves.</summary>
@@ -277,7 +289,7 @@ public sealed record AiState
     /// </summary>
     public string ConfigFingerprint() => string.Join('\u001f',
         Enabled, DefaultProvider, DefaultModel, QuickAiTab, Temperature, ReasoningEffort, Profile, MemoryEnabled, SystemPrompt,
-        string.Join(',', Providers.Select(p => $"{p.Id}:{p.BaseUrl}:{p.HasKey}")),
+        string.Join(',', Providers.Select(p => $"{p.Id}:{p.BaseUrl}:{p.HasKey}:{p.IsCli}:{p.CliInstalled}:{p.CliVersion}")),
         string.Join(',', Models.Select(m => $"{m.ProviderId}/{m.Id}")),
         Counts.Chats, Counts.CustomCommands, Counts.Memories, Counts.QuickHistory);
 }
@@ -461,6 +473,10 @@ public sealed record AiDiscovery
     [JsonPropertyName("models")]
     public IReadOnlyList<AiModel> Models { get; set; } = [];
 
+    /// <summary>Updated provider statuses including probed CLI versions.</summary>
+    [JsonPropertyName("providers")]
+    public IReadOnlyList<AiProvider> Providers { get; set; } = [];
+
     /// <summary>How many of <see cref="Models"/> a local server reported.</summary>
     [JsonIgnore]
     public int LocalCount => Models.Count(m => m.LocalDiscovered);
@@ -563,10 +579,36 @@ public static class AiValues
     };
 
     /// <summary>
-    /// A provider in the settings' spelling: the model list spells the same providers in snake case
-    /// ("lm_studio", "open_ai"), the provider list and the settings without the underscore.
+    /// A provider in the settings' spelling: preserves <c>claude_cli</c>, <c>codex_cli</c>, and <c>agy_cli</c>,
+    /// while normalizing <c>lm_studio</c>, <c>open_ai</c>, and <c>open_router</c> to their settings IDs.
     /// </summary>
-    public static string ProviderId(string raw) => raw.Trim().Replace("_", "", StringComparison.Ordinal).ToLowerInvariant();
+    public static string ProviderId(string raw)
+    {
+        var normalized = raw.Trim().Replace('-', '_').ToLowerInvariant();
+        return normalized switch
+        {
+            "claude_cli" or "claudecli" or "claude_code" => "claude_cli",
+            "codex_cli" or "codexcli" or "codex" => "codex_cli",
+            "agy_cli" or "agycli" or "agy" => "agy_cli",
+            "lm_studio" => "lmstudio",
+            "open_ai" => "openai",
+            "open_router" => "openrouter",
+            _ => normalized.Replace("_", "", StringComparison.Ordinal),
+        };
+    }
+
+    /// <summary>Friendly display name for a local CLI agent provider id.</summary>
+    public static string CliDisplayName(string providerId, string? fallback = null) => ProviderId(providerId) switch
+    {
+        "claude_cli" => "Claude Code",
+        "codex_cli" => "Codex",
+        "agy_cli" => "AGY",
+        _ => fallback is { Length: > 0 } name ? name : providerId,
+    };
+
+    /// <summary>Whether <paramref name="providerId"/> is one of the built-in local CLI agents.</summary>
+    public static bool IsCliProvider(string providerId) =>
+        ProviderId(providerId) is "claude_cli" or "codex_cli" or "agy_cli";
 
     /// <summary>A temperature the user typed, in the core's form ("0.7"), or null when it is not 0 to 2.</summary>
     public static string? Temperature(string typed)

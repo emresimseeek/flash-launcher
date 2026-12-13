@@ -28,11 +28,14 @@ public sealed class AiPageModel : PageModel
     /// <summary>The state now (settings, providers, models, counts).</summary>
     public AiState State { get; private set; } = AiState.Empty;
 
-    /// <summary>The providers that run on this PC.</summary>
-    public IReadOnlyList<AiProvider> LocalProviders => State.Providers.Where(p => p.IsLocal).ToList();
+    /// <summary>Installed/available local agent CLIs (zero API key).</summary>
+    public IReadOnlyList<AiProvider> CliProviders => State.Providers.Where(p => p.IsCli).ToList();
 
-    /// <summary>The providers that need a key.</summary>
-    public IReadOnlyList<AiProvider> CloudProviders => State.Providers.Where(p => !p.IsLocal).ToList();
+    /// <summary>The local HTTP model servers that run on this PC.</summary>
+    public IReadOnlyList<AiProvider> LocalProviders => State.Providers.Where(p => p.IsLocal && !p.IsCli).ToList();
+
+    /// <summary>The cloud providers that need an API key.</summary>
+    public IReadOnlyList<AiProvider> CloudProviders => State.Providers.Where(p => !p.IsLocal && !p.IsCli).ToList();
 
     /// <summary>The default provider's models.</summary>
     public IReadOnlyList<AiModel> DefaultProviderModels => State.ModelsOf(State.DefaultProvider);
@@ -188,6 +191,12 @@ public sealed class AiPageModel : PageModel
         Reload();
         return deleted;
     }
+
+    /// <summary>Probes installed local CLI agents and local HTTP servers (off the UI thread).</summary>
+    public Task DetectCliProvidersAsync() => DetectLocalModelsAsync();
+
+    /// <summary>Selects a local CLI agent as the active default provider in one click.</summary>
+    public bool SelectCliProvider(string providerId) => SetDefaultProvider(providerId);
 
     /// <summary>Asks the local servers for their models (off the UI thread).</summary>
     public async Task DetectLocalModelsAsync()

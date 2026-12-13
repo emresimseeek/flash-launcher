@@ -8,6 +8,7 @@ export function missingFigmaTokenAnswer(): QueryAnswer {
   return {
     rows: [],
     layout: { kind: "list", splitView: true },
+    window: "studio",
     emptyView: {
       title: "Connect Figma in Settings",
       description:
@@ -21,6 +22,7 @@ export function missingFigmaTeamAnswer(): QueryAnswer {
   return {
     rows: [],
     layout: { kind: "list", splitView: true },
+    window: "studio",
     emptyView: {
       title: "Set Your Figma Team ID",
       description:
@@ -52,6 +54,13 @@ function formatDate(iso: string): string {
   return new Date(parsed).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 }
 
+function shortIsoDate(iso: string): string | undefined {
+  if (!iso) return undefined;
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return undefined;
+  return new Date(parsed).toISOString().slice(0, 10);
+}
+
 export function buildFigmaFileRows(
   files: readonly FigmaFileSummary[],
   query: string,
@@ -67,12 +76,20 @@ export function buildFigmaFileRows(
   });
 
   return filtered.map((file): Row => {
-    const designUrl = `https://www.figma.com/design/${encodeURIComponent(file.key)}`;
+    const isFigJam = file.editorType === "figjam";
+    const editorLabel = isFigJam ? "FigJam" : "Figma";
+    const designUrl = isFigJam
+      ? `https://www.figma.com/board/${encodeURIComponent(file.key)}`
+      : `https://www.figma.com/design/${encodeURIComponent(file.key)}`;
     const updated = formatDate(file.lastModified);
+    const shortDate = shortIsoDate(file.lastModified);
+    const mdLink = `[${file.name}](${designUrl})`;
+
     const actions: Action[] = [
-      { kind: "openUrl", title: "Open in Figma", url: designUrl, target: "browser", icon: "link" },
+      { kind: "openUrl", title: `Open in ${editorLabel}`, url: designUrl, target: "browser", icon: "link" },
       { kind: "copyText", title: "Copy Design Link", text: designUrl, icon: "copy" },
       { kind: "pasteText", title: "Paste Design Link", text: designUrl, icon: "doc" },
+      { kind: "copyText", title: "Copy Markdown Link", text: mdLink, icon: "code" },
       { kind: "copyText", title: "Copy File Key", text: file.key, icon: "code" },
       { kind: "run", id: REFRESH_ACTION_ID, title: "Refresh Files", icon: "refresh" },
     ];
@@ -80,23 +97,24 @@ export function buildFigmaFileRows(
     return {
       id: `file:${file.key}`,
       title: file.name,
-      subtitle: file.projectName,
-      accessory: updated !== "Unknown" ? updated.slice(0, 10) : undefined,
+      subtitle: shortDate ? `Updated ${shortDate}` : `Key ${file.key}`,
+      accessory: file.key,
       section: file.projectName,
       icon: "image",
-      badges: [{ text: file.projectName, tone: "purple" }],
+      ...(file.thumbnailUrl ? { image: file.thumbnailUrl } : {}),
+      badges: [{ text: editorLabel, tone: isFigJam ? "orange" : "purple" }],
       detail: {
         markdown: [
           `### ${markdownFromPlainText(file.name)}`,
-          `**Project:** ${markdownFromPlainText(file.projectName)}`,
-          `**File Key:** \`${file.key}\``,
-          `**Last Modified:** ${updated}`,
+          `**${editorLabel}** · **Project:** ${markdownFromPlainText(file.projectName)}`,
+          `**File Key:** \`${file.key}\` · **Last Modified:** ${updated}`,
         ].join("\n\n"),
         metadata: [
+          { label: "Editor", text: editorLabel },
           { label: "Project", text: file.projectName },
           { label: "File Key", text: file.key },
           { label: "Last Modified", text: updated },
-          { label: "Design Link", text: "Open in Figma", url: designUrl },
+          { label: "Design Link", text: `Open in ${editorLabel}`, url: designUrl },
         ],
       },
       actions,
@@ -128,7 +146,8 @@ export function buildFigmaProjectRows(
     return {
       id: `project:${proj.id}`,
       title: proj.name,
-      subtitle: `${teamName} · Project ${proj.id}`,
+      subtitle: `Project ID ${proj.id}`,
+      accessory: proj.id,
       section: teamName,
       icon: "folder",
       badges: [{ text: "Project", tone: "accent" }],

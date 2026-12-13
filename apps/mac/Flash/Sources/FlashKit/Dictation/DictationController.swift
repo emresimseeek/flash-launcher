@@ -92,6 +92,9 @@ public final class DictationController {
     public var duckMode: DictationDuckMode {
         DictationDuckMode(rawValue: core.stringSetting("dictation.duck_audio") ?? "") ?? .duck
     }
+    public var languageSetting: String {
+        core.stringSetting("dictation_locale.language") ?? "auto"
+    }
 
     /// Custom terms first, then the built-in list the core ships, for engines that take hints.
     public func vocabulary() -> [String] {
@@ -153,7 +156,11 @@ public final class DictationController {
         engine.onPartial = { [weak self] text in self?.pill.model.state.partial = text }
         engine.onFailure = { [weak self] error in self?.fail(error) }
         pill.model.resetLevels()
-        pill.model.state = DictationPillState(phase: .listening, style: previewStyle(for: target), target: target)
+        pill.model.state = DictationPillState(
+            phase: .listening,
+            style: previewStyle(for: target),
+            languageBadge: DictationLocaleCapabilities.shortLanguageBadge(for: languageSetting),
+            target: target)
         pill.present()
         onActiveChange?(true)
         engine.start(vocabulary: vocabulary()) { [weak self] error in

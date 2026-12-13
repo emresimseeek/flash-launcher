@@ -163,16 +163,6 @@ extension AppDelegate {
             saveCurrentWindowLayout()
         case "auto_quit_settings":
             openAutoQuitSettings()
-        case "focus_start":
-            startFocus()
-        case "focus_toggle":
-            toggleFocus()
-        case "focus_pause":
-            pauseOrResumeFocus()
-        case "focus_complete":
-            completeFocus()
-        case "focus_edit", "focus_categories":
-            openSettings(.focus)
         case "dictate":
             runDictation(toNote: false)
         case "dictate_to_note":
@@ -188,8 +178,7 @@ extension AppDelegate {
         case "browser_settings", "browser_copy_url", "browser_copy_markdown", "browser_ask_ai",
             "browser_install_host":
             runBrowserExtensionCommand(name)
-        case "studio_themes", "studio_widgets", "studio_backup_now", "studio_byo_sync_now",
-            "studio_e2ee_settings":
+        case "studio_themes", "studio_widgets", "studio_e2ee_settings":
             runStudioCommand(name)
         case "migrator_open":
             openSettings(.importExport)

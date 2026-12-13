@@ -10,8 +10,7 @@ namespace Flash.App.Settings.Pages;
 /// <summary>
 /// Settings → Browser Extension page: master enable toggle, loopback bridge status and Start/Stop controls,
 /// detected browsers with Native Messaging host Install/Uninstall (passing packaged <c>helpers\flash.exe</c>),
-/// page content &amp; incognito context toggles, Focus website blocking toggle &amp; sync, Prefer Existing Tab
-/// match mode picker, and sensitive domain exclusions.
+/// page content &amp; incognito context toggles, Prefer Existing Tab match mode picker, and sensitive domain exclusions.
 /// </summary>
 internal sealed partial class BrowserExtensionPage : UserControl
 {
@@ -39,7 +38,7 @@ internal sealed partial class BrowserExtensionPage : UserControl
             Row("Enable Browser Extension", Switch(s.Enabled, "Enable Browser Extension", _model.SetEnabled, "flash.settings.browser.enabled"),
                 _model.ErrorOf("enabled") is { } enErr
                     ? Error(enErr)
-                    : Note("Local loopback Native Messaging bridge for active tab context, @browser AI, Quicklinks tab reuse, and Focus website blocking.")),
+                    : Note("Local loopback Native Messaging bridge for direct Root Search browser tabs, active tab context, @browser AI, and Quicklinks tab reuse.")),
             Row("Bridge Status", BridgeControls(s),
                 _model.ErrorOf("bridge") is { } brErr
                     ? Error(brErr)
@@ -51,8 +50,8 @@ internal sealed partial class BrowserExtensionPage : UserControl
         _body.Children.Add(Heading("Context & Privacy"));
         _body.Children.Add(PrivacyCard(s));
 
-        _body.Children.Add(Heading("Focus & Quicklinks"));
-        _body.Children.Add(FocusAndQuicklinksCard(s));
+        _body.Children.Add(Heading("Quicklinks"));
+        _body.Children.Add(QuicklinksCard(s));
     }
 
     private UIElement BridgeControls(BrowserExtensionState s) => Buttons(
@@ -145,13 +144,7 @@ internal sealed partial class BrowserExtensionPage : UserControl
                     : Note("Comma-separated hostnames excluded from active tab context and page Markdown extraction (banking and password managers are excluded by default).")));
     }
 
-    private UIElement FocusAndQuicklinksCard(BrowserExtensionState s) => Card(
-        Row("Focus Website Blocking", Buttons(
-            Switch(s.FocusBlockingEnabled, "Focus Website Blocking", _model.SetFocusWebsiteBlocking, "flash.settings.browser.focus-blocking"),
-            Button("Sync Rules", () => _ = _model.PushFocusRules(), automationId: "flash.settings.browser.sync-focus")),
-            _model.ErrorOf("focus_blocking") is { } fbErr
-                ? Error(fbErr)
-                : Note(BrowserExtensionValues.FocusRulesSummary(s))),
+    private UIElement QuicklinksCard(BrowserExtensionState s) => Card(
         Row("Prefer Existing Tab Match", Choices("browserTabMatch", BrowserExtensionValues.TabMatchModes, s.PreferExistingTabMatch, v => _ = _model.SetPreferExistingTabMatch(v), "flash.settings.browser.tab-match"),
             _model.ErrorOf("tab_match") is { } tmErr
                 ? Error(tmErr)

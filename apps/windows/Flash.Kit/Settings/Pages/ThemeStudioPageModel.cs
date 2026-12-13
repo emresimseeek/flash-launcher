@@ -5,14 +5,14 @@ using Flash.Kit.Support;
 namespace Flash.Kit.Settings.Pages;
 
 /// <summary>
-/// Settings model for Theme Studio (<c>[theme_studio]</c>) and Opt-In Root Search Widgets (<c>[widgets]</c>).
+/// Settings model for Theme Studio (<c>[theme_studio]</c>).
 /// Drives custom <c>.flashtheme</c> CRUD, live WCAG 2.1 AA contrast validation, live multi-window preview,
-/// 1-click export/import, and Root Search widget enable/order configuration.
+/// and 1-click export/import. Root Search Widgets live in <see cref="WidgetsPageModel"/>.
 /// </summary>
 public sealed class ThemeStudioPageModel : PageModel, ISettingsTargetPage
 {
     /// <summary>Core settings sections that trigger a reload of this page.</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["theme_studio", "widgets"];
+    public static IReadOnlyList<string> Sections { get; } = ["theme_studio"];
 
     private readonly StudioController _studio;
     private string _fingerprint = "";

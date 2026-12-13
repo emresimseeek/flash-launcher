@@ -130,8 +130,11 @@ pub(super) fn spawn_stream(
     let _ = std::thread::Builder::new()
         .name(format!("flash-ai-{stream_id}"))
         .spawn(move || {
-            let (discovered, tool_defs) =
-                load_mcp_tools(mcp.as_ref(), wants_mcp, mcp_server_filter.as_deref());
+            let (discovered, tool_defs) = if req.provider.is_cli() {
+                (Vec::new(), Vec::new())
+            } else {
+                load_mcp_tools(mcp.as_ref(), wants_mcp, mcp_server_filter.as_deref())
+            };
             let mut req = req;
             req.tools = tool_defs;
             let provider = req.provider;

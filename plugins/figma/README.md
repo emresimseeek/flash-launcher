@@ -16,4 +16,4 @@ Browse Figma team projects and design files, inspect file keys and timestamps, a
 
 ## Permissions
 
-- Network: `api.figma.com`
+- Network: `*.figma.com` (Figma API and file thumbnails)

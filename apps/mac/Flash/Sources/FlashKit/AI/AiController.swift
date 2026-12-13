@@ -105,9 +105,10 @@ public final class AiController {
     public var defaultProvider: String { AiProviderID.normalized(state?.defaultProvider ?? AiProviderID.ollama) }
     public var defaultModel: String { state?.defaultModel ?? "" }
 
-    /// The models a picker offers: those of providers that can answer (local, or with a key).
+    /// The models a picker offers: those of providers that can answer (local, CLI agent, or with a key).
     public var usableModels: [AiModelInfo] {
-        let ready = Set(providers.filter { $0.isLocal || $0.hasKey }.map { AiProviderID.normalized($0.id) })
+        let ready = Set(
+            providers.filter { $0.isLocal || $0.isCli || $0.hasKey }.map { AiProviderID.normalized($0.id) })
         return models.filter { ready.contains($0.providerID) }
     }
 

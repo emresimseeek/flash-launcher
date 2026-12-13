@@ -221,6 +221,9 @@ public interface IActionPerformers
     /// <summary>Plays or pauses the Now Playing track whose token is <paramref name="token"/>;
     /// <paramref name="done"/> gets the failure line or null, on the UI thread.</summary>
     void TogglePlayback(string token, Action<string?> done) => done(null);
+
+    /// <summary>Focuses a browser tab (for <c>ext_focus\n...</c> payloads, raises the matching browser window without double-opening the URL).</summary>
+    string? FocusBrowserTab(string payload) => null;
 }
 
 /// <summary>
@@ -511,6 +514,9 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
                 return;
             case FlashActionKind.FocusWindow:
                 done(performers.FocusWindow(arg));
+                return;
+            case FlashActionKind.BrowserTab:
+                done(performers.FocusBrowserTab(arg));
                 return;
             case FlashActionKind.SetBluetoothConnection:
                 {

@@ -1,15 +1,57 @@
 import Foundation
 
-/// The offline engine that turns speech into text (`[dictation] engine`).
+/// The speech-to-text engine (`[dictation] engine`).
 public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
+    /// Uses Apple on-device speech when installed, and seamlessly falls back to Apple Speech online
+    /// when a language pack is not installed locally.
     case appleSpeech = "apple_speech"
+    /// Strictly offline Apple Speech (`requiresOnDeviceRecognition = true` always).
+    case appleOnDevice = "apple_on_device"
+    /// Offline multilingual `whisper.cpp` running locally on CPU / Metal.
     case whisperLocal = "whisper_local"
 
     public var title: String {
         switch self {
-        case .appleSpeech: "Apple On-Device Speech"
+        case .appleSpeech: "Apple Speech"
+        case .appleOnDevice: "Apple Offline Only"
         case .whisperLocal: "Local whisper.cpp"
         }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .appleSpeech: "On-device when installed; automatic Apple Speech fallback if language pack is missing"
+        case .appleOnDevice: "Strictly offline on this Mac; requires a downloaded macOS Dictation language pack"
+        case .whisperLocal: "100% offline multilingual transcription powered by local whisper.cpp (Metal)"
+        }
+    }
+}
+
+/// Live availability status of a dictation locale in Apple's Speech framework.
+public enum DictationLocaleStatus: String, Sendable, Equatable {
+    case installedOnDevice
+    case onlineOnly
+    case unsupported
+
+    public var badgeTitle: String {
+        switch self {
+        case .installedOnDevice: "On-Device Ready"
+        case .onlineOnly: "Online Fallback"
+        case .unsupported: "Unsupported"
+        }
+    }
+}
+
+/// One selectable dictation language in Settings > Dictation (`[dictation_locale] language`).
+public struct DictationLocaleOption: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let label: String
+    public let status: DictationLocaleStatus
+
+    public init(id: String, label: String, status: DictationLocaleStatus) {
+        self.id = id
+        self.label = label
+        self.status = status
     }
 }
 
@@ -94,8 +136,8 @@ public enum WhisperModelSize: String, Sendable, Equatable, CaseIterable {
     public var title: String {
         switch self {
         case .tiny: "Tiny (English, 75 MB)"
-        case .base: "Base (142 MB)"
-        case .small: "Small (466 MB)"
+        case .base: "Base (Multilingual, 142 MB)"
+        case .small: "Small (Multilingual, 466 MB)"
         }
     }
 }
@@ -139,16 +181,18 @@ public struct DictationPillState: Equatable, Sendable {
     public var level: Double
     public var partial: String
     public var style: DictationStyle
+    public var languageBadge: String
     public var target: DictationTarget
 
     public init(
         phase: Phase = .listening, level: Double = 0, partial: String = "", style: DictationStyle = .raw,
-        target: DictationTarget = .cursor(bundleID: nil)
+        languageBadge: String = "EN", target: DictationTarget = .cursor(bundleID: nil)
     ) {
         self.phase = phase
         self.level = level
         self.partial = partial
         self.style = style
+        self.languageBadge = languageBadge
         self.target = target
     }
 }

@@ -6,18 +6,38 @@ public enum AiProviderID {
     public static let ollama = "ollama"
     public static let lmStudio = "lmstudio"
     public static let mlx = "mlx"
+    public static let claudeCli = "claude_cli"
+    public static let codexCli = "codex_cli"
+    public static let agyCli = "agy_cli"
     public static let openAI = "openai"
     public static let anthropic = "anthropic"
     public static let gemini = "gemini"
     public static let openRouter = "openrouter"
 
+    public static let cli = [claudeCli, codexCli, agyCli]
     public static let local = [ollama, lmStudio, mlx]
     public static let cloud = [openAI, anthropic, gemini, openRouter]
+
+    public static func isCli(_ id: String) -> Bool {
+        cli.contains(normalized(id))
+    }
+
+    public static func binaryName(_ id: String) -> String? {
+        switch normalized(id) {
+        case claudeCli: return "claude"
+        case codexCli: return "codex"
+        case agyCli: return "agy"
+        default: return nil
+        }
+    }
 
     public static func normalized(_ raw: String) -> String {
         switch raw.trimmingCharacters(in: .whitespaces).lowercased() {
         case "lm_studio": return lmStudio
         case "apple_mlx": return mlx
+        case "claude-cli", "claude_code": return claudeCli
+        case "codex", "codex-cli": return codexCli
+        case "agy", "agy-cli": return agyCli
         case "open_ai": return openAI
         case "open_router": return openRouter
         case "google", "google_gemini": return gemini
@@ -27,6 +47,9 @@ public enum AiProviderID {
 
     public static func displayName(_ id: String) -> String {
         switch normalized(id) {
+        case claudeCli: return "Claude Code"
+        case codexCli: return "Codex"
+        case agyCli: return "AGY"
         case ollama: return "Ollama"
         case lmStudio: return "LM Studio"
         case mlx: return "Apple MLX"
@@ -37,6 +60,13 @@ public enum AiProviderID {
         case let other: return other
         }
     }
+
+    public static func symbolName(_ id: String) -> String {
+        let norm = normalized(id)
+        if isCli(norm) { return "terminal" }
+        if local.contains(norm) { return "desktopcomputer" }
+        return "cloud"
+    }
 }
 
 /// One provider's status; `hasKey` is all the app ever learns about a stored key.
@@ -46,6 +76,35 @@ public struct AiProviderStatus: Codable, Equatable, Sendable, Identifiable {
     public var isLocal: Bool
     public var baseUrl: String
     public var hasKey: Bool
+    public var isCli: Bool
+    public var cliInstalled: Bool
+    public var cliVersion: String?
+
+    public init(
+        id: String, name: String, isLocal: Bool, baseUrl: String, hasKey: Bool,
+        isCli: Bool = false, cliInstalled: Bool = false, cliVersion: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.isLocal = isLocal
+        self.baseUrl = baseUrl
+        self.hasKey = hasKey
+        self.isCli = isCli
+        self.cliInstalled = cliInstalled
+        self.cliVersion = cliVersion
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        isLocal = try c.decodeIfPresent(Bool.self, forKey: .isLocal) ?? false
+        baseUrl = try c.decodeIfPresent(String.self, forKey: .baseUrl) ?? ""
+        hasKey = try c.decodeIfPresent(Bool.self, forKey: .hasKey) ?? false
+        isCli = try c.decodeIfPresent(Bool.self, forKey: .isCli) ?? AiProviderID.isCli(id)
+        cliInstalled = try c.decodeIfPresent(Bool.self, forKey: .cliInstalled) ?? false
+        cliVersion = try c.decodeIfPresent(String.self, forKey: .cliVersion)
+    }
 }
 
 /// One model a provider serves, from the starter catalog or local discovery.
@@ -349,6 +408,7 @@ struct AiImportReply: Decodable { var imported: Int }
 struct AiDiscoverReply: Decodable {
     var reachable: [String]
     var models: [AiModelInfo]
+    var providers: [AiProviderStatus]?
 }
 
 /// The launcher commands that run one built-in AI Command on the selection.

@@ -7,8 +7,8 @@ using Flash.Kit.Support;
 namespace Flash.App;
 
 /// <summary>
-/// Milestone M7 Studio integration on Windows: Theme Studio &amp; <c>.flashtheme</c> live multi-window recoloring,
-/// Opt-In Root Search Widgets, Scheduled Encrypted Backups, BYO-Folder Sync, and Cloud Sync Client-Side E2EE.
+/// Studio integration on Windows: Theme Studio &amp; <c>.flashtheme</c> live multi-window recoloring,
+/// Opt-In Root Search Widgets, and Cloud Sync Client-Side E2EE.
 /// Passphrases, recovery keys, and private file paths are never logged.
 /// </summary>
 public partial class App
@@ -26,7 +26,6 @@ public partial class App
             new StudioDesktop(this),
             line => ((IActionHost)this).SetActionStatus(line));
         _ = _studio.Refresh();
-        ReportBatteryAndCheckBackupSchedule();
     }
 
     private void OnStudioChangedEvent()
@@ -38,8 +37,6 @@ public partial class App
         _ = _studio.OnCoreChanged();
         _settings?.OnSettingsChanged("theme_studio");
         _settings?.OnSettingsChanged("widgets");
-        _settings?.OnSettingsChanged("backup");
-        _settings?.OnSettingsChanged("byo_sync");
         _settings?.OnSettingsChanged("sync_e2ee");
     }
 
@@ -58,26 +55,7 @@ public partial class App
     }
 
     private static bool IsStudioSection(string section) =>
-        section is "theme_studio" or "widgets" or "backup" or "byo_sync" or "sync_e2ee";
-
-    private void ReportBatteryAndCheckBackupSchedule()
-    {
-        if (_studio is null)
-        {
-            return;
-        }
-        try
-        {
-            var onBattery = Windows.System.Power.PowerManager.PowerSupplyStatus
-                == Windows.System.Power.PowerSupplyStatus.NotPresent;
-            _ = _studio.SetBatteryState(onBattery);
-        }
-        catch (Exception)
-        {
-            // Some desktop/VM environments do not report a battery status; default AC applies.
-        }
-        _ = _studio.CheckBackupSchedule();
-    }
+        section is "theme_studio" or "widgets" or "sync_e2ee";
 
     private void DisposeStudio() => _studio = null;
 
@@ -94,29 +72,7 @@ public partial class App
                 OpenSettingsWindow(new SettingsTarget(SettingsTarget.ThemeStudioPage, "themes", SettingsFocus.Plugin));
                 break;
             case "studio_widgets":
-                OpenSettingsWindow(new SettingsTarget(SettingsTarget.ThemeStudioPage, "widgets", SettingsFocus.Plugin));
-                break;
-            case "studio_backup_now":
-                if (_studio.Current.Backup.HasSavedPassphrase)
-                {
-                    _ = _studio.BackupNow();
-                }
-                else
-                {
-                    ((IActionHost)this).SetActionStatus("Save a backup passphrase in Settings › Advanced › Encrypted Backups first.");
-                    OpenSettingsWindow(new SettingsTarget(SettingsTarget.AdvancedPage, "backup", SettingsFocus.Plugin));
-                }
-                break;
-            case "studio_byo_sync_now":
-                if (!string.IsNullOrWhiteSpace(_studio.Current.ByoSync.Folder))
-                {
-                    _ = _studio.ByoSyncNow();
-                }
-                else
-                {
-                    ((IActionHost)this).SetActionStatus("Choose a BYO-Folder Sync folder in Settings › Advanced first.");
-                    OpenSettingsWindow(new SettingsTarget(SettingsTarget.AdvancedPage, "byo_sync", SettingsFocus.Plugin));
-                }
+                OpenSettingsWindow(new SettingsTarget(SettingsTarget.WidgetsPage, "", SettingsFocus.Plugin));
                 break;
             case "studio_e2ee_settings":
                 OpenSettingsWindow(new SettingsTarget(SettingsTarget.AdvancedPage, "sync_e2ee", SettingsFocus.Plugin));
@@ -166,10 +122,6 @@ public partial class App
             case "notes":
                 ((IActionHost)this).HideForAction();
                 ((IActionPerformers)this).OpenNotesWindow(arg);
-                break;
-            case "focus_toggle":
-                RunFocusCommand("focus_toggle");
-                _ = _studio?.RefreshWidgets();
                 break;
             case "ai_chat":
                 RunAiCommand("ai_chat");

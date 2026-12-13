@@ -87,14 +87,16 @@ export function createFigmaPlugin(): Plugin {
           return {
             rows: buildFigmaFileRows([summary], "", "all"),
             layout: { kind: "list", splitView: true },
+            window: "studio",
           };
         } catch (error) {
           if (isAbortError(error, ctx.signal)) {
-            return { rows: [], layout: { kind: "list", splitView: true } };
+            return { rows: [], layout: { kind: "list", splitView: true }, window: "studio" };
           }
           return {
             rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "token")],
             layout: { kind: "list", splitView: true },
+            window: "studio",
           };
         }
       }
@@ -134,6 +136,7 @@ export function createFigmaPlugin(): Plugin {
             return {
               rows: [],
               layout: { kind: "list", splitView: true },
+              window: "studio",
               emptyView: {
                 title: text.trim() ? "No matching Figma projects" : "No projects in this Figma team",
                 description: "Verify your Team ID and Personal Access Token permissions.",
@@ -141,14 +144,15 @@ export function createFigmaPlugin(): Plugin {
               },
             };
           }
-          return { rows, layout: { kind: "list", splitView: true } };
+          return { rows, layout: { kind: "list", splitView: true }, window: "studio" };
         } catch (error) {
           if (isAbortError(error, ctx.signal)) {
-            return { rows: [], layout: { kind: "list", splitView: true } };
+            return { rows: [], layout: { kind: "list", splitView: true }, window: "studio" };
           }
           return {
             rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "token")],
             layout: { kind: "list", splitView: true },
+            window: "studio",
           };
         }
       }
@@ -183,6 +187,7 @@ export function createFigmaPlugin(): Plugin {
           return {
             rows: [],
             layout: { kind: "list", splitView: true },
+            window: "studio",
             filter,
             emptyView: {
               title: text.trim() ? "No matching Figma files" : "No Figma files found",
@@ -191,14 +196,15 @@ export function createFigmaPlugin(): Plugin {
             },
           };
         }
-        return { rows, layout: { kind: "list", splitView: true }, filter };
+        return { rows, layout: { kind: "list", splitView: true }, window: "studio", filter };
       } catch (error) {
         if (isAbortError(error, ctx.signal)) {
-          return { rows: [], layout: { kind: "list", splitView: true } };
+          return { rows: [], layout: { kind: "list", splitView: true }, window: "studio" };
         }
         return {
           rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "token")],
           layout: { kind: "list", splitView: true },
+          window: "studio",
         };
       }
     },

@@ -20,6 +20,9 @@ internal sealed partial class SystemSpeechDictationEngine(DispatcherQueue queue)
     private string _pending = "";
     private Action<double>? _level;
 
+    /// <summary>Raised on the UI thread with the live partial transcript while listening (never logged).</summary>
+    public event Action<string>? PartialTranscriptChanged;
+
     /// <inheritdoc />
     public async Task<bool> StartAsync(Action<double> level, CancellationToken ct = default)
     {
@@ -66,21 +69,35 @@ internal sealed partial class SystemSpeechDictationEngine(DispatcherQueue queue)
 
     private void OnHypothesis(string text)
     {
+        string combined;
         lock (_gate)
         {
             _pending = text;
+            combined = (_text.ToString() + _pending).Trim();
         }
+        ReportPartial(combined);
         Level(1.0);
     }
 
     private void OnFinal(string text)
     {
+        string combined;
         lock (_gate)
         {
             _ = _text.Append(text).Append(' ');
             _pending = "";
+            combined = _text.ToString().Trim();
         }
+        ReportPartial(combined);
         Level(0.35);
+    }
+
+    private void ReportPartial(string text)
+    {
+        if (PartialTranscriptChanged is { } handler)
+        {
+            _ = queue.TryEnqueue(() => handler(text));
+        }
     }
 
     private void Level(double value)

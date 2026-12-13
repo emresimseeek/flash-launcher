@@ -61,15 +61,13 @@ extension AppDelegate {
         controller?.content.widgetStrip.resolveColors()
     }
 
-    /// Routes all 5 built-in `studio_*` launcher commands (`studio.*`).
+    /// Routes the built-in `studio_*` launcher commands (`studio.*`).
     func runStudioCommand(_ name: String) {
         switch name {
-        case "studio_themes", "studio_widgets":
+        case "studio_themes":
             openSettings(.themeStudio)
-        case "studio_backup_now":
-            runStudioBackupNowCommand()
-        case "studio_byo_sync_now":
-            runStudioByoSyncNowCommand()
+        case "studio_widgets":
+            openSettings(.widgets)
         case "studio_e2ee_settings":
             if let model = settingsModel, !model.account.isServerConfigured {
                 openSettings(.importExport)
@@ -102,8 +100,6 @@ extension AppDelegate {
                 controller?.enter(.flashNotes)
             case "ai_chat":
                 runAiCommand("ai_chat")
-            case "focus_toggle":
-                runFlashCommand("focus_toggle")
             default:
                 runFlashCommand(outcome.target)
             }
@@ -121,59 +117,4 @@ extension AppDelegate {
         }
     }
 
-    private func runStudioBackupNowCommand() {
-        controller?.hide(.action)
-        guard let core else {
-            openSettings(.importExport)
-            return
-        }
-        do {
-            let raw = try core.studioCommandJSON(StudioJSON.command("backup_now"))
-            if let reply = StudioJSON.decode(BackupNowReplyDTO.self, raw) {
-                showStudioHud("Encrypted snapshot saved: \(reply.fileName)", isSuccess: true)
-            } else {
-                showStudioHud("Encrypted snapshot saved", isSuccess: true)
-            }
-            settingsModel?.backupSync.reload()
-        } catch {
-            openSettings(.importExport)
-            showStudioHud("Set a backup passphrase in Import & Export first", isSuccess: false)
-        }
-    }
-
-    private func runStudioByoSyncNowCommand() {
-        controller?.hide(.action)
-        guard let core else {
-            openSettings(.importExport)
-            return
-        }
-        do {
-            let raw = try core.studioCommandJSON(StudioJSON.command("byo_sync_now"))
-            if let reply = StudioJSON.decode(ByoSyncNowReplyDTO.self, raw) {
-                showStudioHud(
-                    "Folder sync complete (\(reply.pushed) pushed, \(reply.pulled) pulled)", isSuccess: true)
-            } else {
-                showStudioHud("Local folder sync complete", isSuccess: true)
-            }
-            settingsModel?.backupSync.reload()
-        } catch {
-            openSettings(.importExport)
-            showStudioHud("Configure a local sync folder in Import & Export first", isSuccess: false)
-        }
-    }
-
-    private func showStudioHud(_ message: String, isSuccess: Bool) {
-        if let controller {
-            controller.handlePluginToast(
-                PluginToastEvent(
-                    plugin: "native.studio",
-                    style: isSuccess ? .success : .failure,
-                    isHud: true,
-                    title: message,
-                    icon: isSuccess ? "check" : "exclamation"
-                ))
-        } else {
-            showToolStatus(message)
-        }
-    }
 }

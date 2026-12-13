@@ -310,15 +310,10 @@ public final class AppModel {
     /// Concise Quick Checklist summary without task text (`Checklist` or `Checklist · 2/5`).
     public var quickChecklistSummary = "Checklist"
     /// Auto Day/Night Theme & Wallpaper Switcher controller; zero timers while disabled and zero panels while hidden.
-    /// Flash Focus: enforcement, countdown and paired tools; holds no timer while idle.
-    @ObservationIgnored public var focus: FocusController?
-    /// The running Focus session as the menu shows it; nil while idle.
-    public var focusMenu: FocusMenuSnapshot?
     /// Offline dictation into the front app or a Flash Note.
     @ObservationIgnored public var dictation: DictationController?
     /// Whether a dictation is recording or transcribing now.
     public var isDictating = false
-    @ObservationIgnored var focusFilterObserver: (any NSObjectProtocol)?
     /// The optional whisper.cpp models, shared by the engine and Settings > Dictation.
     @ObservationIgnored public var whisperModels: WhisperModelManager?
     @ObservationIgnored public var autoTheme: AutoThemeController?

@@ -131,7 +131,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartExecutor();
         StartKeys();
         StartErgonomics();
-        StartFocus();
         StartAi();
         StartMcp();
         StartBrowserExtension();
@@ -713,9 +712,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         {
             case TrayCommand.OpenCalendar or TrayCommand.JoinMeeting or TrayCommand.OpenSchedule or TrayCommand.RefreshCalendars:
                 RunCalendarTrayCommand(command, argument);
-                break;
-            case TrayCommand.FocusPauseResume or TrayCommand.FocusSnooze or TrayCommand.FocusComplete:
-                RunFocusTrayCommand(command);
                 break;
             case TrayCommand.OpenMcpHub or TrayCommand.McpToggleGateway:
                 RunMcpTrayCommand(command);

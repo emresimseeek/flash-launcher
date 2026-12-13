@@ -445,4 +445,29 @@ private struct DictationFixture {
         let quiet = DictationLevel.normalized(rms: 0.01)
         #expect(quiet > 0.1 && quiet < 1, "the square root lifts quiet speech")
     }
+
+    @Test func dictationLocaleAndEngineSettingsWorkEndToEnd() throws {
+        #expect(DictationLocaleCapabilities.shortLanguageBadge(for: "tr-TR") == "TR")
+        #expect(DictationLocaleCapabilities.shortLanguageBadge(for: "en-US") == "EN")
+        #expect(DictationLocaleCapabilities.whisperLanguageCode(for: "tr-TR") == "tr")
+        #expect(DictationLocaleCapabilities.whisperLanguageCode(for: "auto") == "auto")
+        #expect(DictationEngineKind(rawValue: "apple_speech") == .appleSpeech)
+        #expect(DictationEngineKind(rawValue: "apple_on_device") == .appleOnDevice)
+        #expect(DictationEngineKind(rawValue: "whisper_local") == .whisperLocal)
+
+        let scratch = Scratch("dictation-locale-settings")
+        let core = try Core(
+            dataDirectory: scratch.url.appending(path: "data"), features: [],
+            randomKey: Array(repeating: 0x31, count: 32)
+        ) { _ in }
+        let model = DictationSettingsModel(core: core)
+        defer { model.detach() }
+        model.setLanguage("tr-TR")
+        model.setEngine(.appleOnDevice)
+        #expect(model.language == "tr-TR")
+        #expect(model.engine == .appleOnDevice)
+        model.reload()
+        #expect(model.language == "tr-TR")
+        #expect(model.engine == .appleOnDevice)
+    }
 }

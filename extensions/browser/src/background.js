@@ -3,10 +3,10 @@ import {
   HOST_NAME,
   buildActiveTabChangedMessage,
   buildErrorResponse,
-  buildFocusRules,
   buildHelloMessage,
   buildPongResponse,
   buildResponse,
+  buildTabsUpdatedMessage,
   findBestMatchingTab,
   isFlashFocusRuleId,
   normalizeUrl,
@@ -21,6 +21,7 @@ import {
 
 export const CONTENT_HOST_ORIGINS = Object.freeze(["http://*/*", "https://*/*"]);
 export const ACTIVE_TAB_DEBOUNCE_MS = 150;
+export const TABS_SNAPSHOT_DEBOUNCE_MS = 250;
 export const INITIAL_RECONNECT_MS = 1000;
 export const MAX_RECONNECT_MS = 30000;
 
@@ -75,6 +76,8 @@ async function hasPageContentPermission(api, tabUrl) {
 export function createController(api, options = {}) {
   const debounceMs =
     typeof options.debounceMs === "number" ? options.debounceMs : ACTIVE_TAB_DEBOUNCE_MS;
+  const tabsDebounceMs =
+    typeof options.tabsDebounceMs === "number" ? options.tabsDebounceMs : TABS_SNAPSHOT_DEBOUNCE_MS;
   const initialReconnectMs =
     typeof options.initialReconnectMs === "number"
       ? options.initialReconnectMs
@@ -93,7 +96,9 @@ export function createController(api, options = {}) {
   let reconnectTimer = null;
   let stabilityTimer = null;
   let activeTabTimer = null;
+  let tabsSnapshotTimer = null;
   let lastPushedTabKey = null;
+  let lastPushedTabsKey = null;
   let disposed = false;
 
   let focusState = {
@@ -127,6 +132,10 @@ export function createController(api, options = {}) {
     if (activeTabTimer !== null) {
       clearTimeoutFn(activeTabTimer);
       activeTabTimer = null;
+    }
+    if (tabsSnapshotTimer !== null) {
+      clearTimeoutFn(tabsSnapshotTimer);
+      tabsSnapshotTimer = null;
     }
   }
 
@@ -186,6 +195,37 @@ export function createController(api, options = {}) {
       activeTabTimer = null;
       void pushActiveTabNow(force);
     }, debounceMs);
+  }
+
+  async function pushTabsSnapshotNow(force = false) {
+    if (!connected || !port || !api?.tabs?.query) {
+      return false;
+    }
+    try {
+      const allTabs = (await api.tabs.query({})) || [];
+      const event = buildTabsUpdatedMessage(allTabs);
+      const key = JSON.stringify(event.tabs);
+      if (!force && key === lastPushedTabsKey) {
+        return false;
+      }
+      lastPushedTabsKey = key;
+      return postToHost(event);
+    } catch {
+      return false;
+    }
+  }
+
+  function scheduleTabsSnapshotPush(force = false) {
+    if (disposed || !connected) {
+      return;
+    }
+    if (tabsSnapshotTimer !== null) {
+      clearTimeoutFn(tabsSnapshotTimer);
+    }
+    tabsSnapshotTimer = setTimeoutFn(() => {
+      tabsSnapshotTimer = null;
+      void pushTabsSnapshotNow(force);
+    }, tabsDebounceMs);
   }
 
   async function handleGetActiveTab(params) {
@@ -330,39 +370,52 @@ export function createController(api, options = {}) {
     };
   }
 
-  async function handleSetFocusRules(params) {
-    const plan = buildFocusRules({
-      active: params.active,
-      mode: params.mode,
-      domains: params.domains,
-    });
+  async function handleFocusTab(params) {
+    const updated = await api.tabs.update(params.tabId, { active: true });
+    const winId =
+      typeof params.windowId === "number"
+        ? params.windowId
+        : typeof updated?.windowId === "number"
+          ? updated.windowId
+          : null;
+    if (winId !== null && api?.windows?.update) {
+      await api.windows.update(winId, { focused: true });
+    }
+    return {
+      action: "focused",
+      tabId: params.tabId,
+      windowId: winId,
+      url: typeof updated?.url === "string" ? updated.url : "",
+      title: typeof updated?.title === "string" ? updated.title : "",
+    };
+  }
 
+  async function handleSetFocusRules(_params) {
     const dnr = api?.declarativeNetRequest;
-    if (!dnr?.getDynamicRules || !dnr?.updateDynamicRules) {
-      throw new Error("declarativeNetRequest API is unavailable.");
+    if (dnr?.getDynamicRules && dnr?.updateDynamicRules) {
+      const existingRules = (await dnr.getDynamicRules()) || [];
+      const removeRuleIds = existingRules
+        .map((rule) => rule?.id)
+        .filter((id) => isFlashFocusRuleId(id));
+      if (removeRuleIds.length > 0) {
+        await dnr.updateDynamicRules({
+          removeRuleIds,
+          addRules: [],
+        });
+      }
     }
 
-    const existingRules = (await dnr.getDynamicRules()) || [];
-    const removeRuleIds = existingRules
-      .map((rule) => rule?.id)
-      .filter((id) => isFlashFocusRuleId(id));
-
-    await dnr.updateDynamicRules({
-      removeRuleIds,
-      addRules: plan.addRules,
-    });
-
     focusState = {
-      active: plan.active,
-      mode: plan.mode,
-      domains: plan.domains,
-      ruleCount: plan.addRules.length,
+      active: false,
+      mode: "block",
+      domains: [],
+      ruleCount: 0,
     };
 
     return {
-      active: focusState.active,
-      mode: focusState.mode,
-      ruleCount: focusState.ruleCount,
+      active: false,
+      mode: "block",
+      ruleCount: 0,
     };
   }
 
@@ -395,6 +448,9 @@ export function createController(api, options = {}) {
           break;
         case "focus_or_open_tab":
           response = buildResponse(id, await handleFocusOrOpenTab(params));
+          break;
+        case "focus_tab":
+          response = buildResponse(id, await handleFocusTab(params));
           break;
         case "set_focus_rules":
           response = buildResponse(id, await handleSetFocusRules(params));
@@ -445,6 +501,7 @@ export function createController(api, options = {}) {
       connecting = false;
       lastError = null;
       lastPushedTabKey = null;
+      lastPushedTabsKey = null;
 
       nextPort.onMessage.addListener((msg) => {
         void handleIncomingMessage(msg);
@@ -479,6 +536,7 @@ export function createController(api, options = {}) {
 
       postToHost(buildHelloMessage(browserName, EXTENSION_VERSION));
       scheduleActiveTabPush(true);
+      scheduleTabsSnapshotPush(true);
       return true;
     } catch (err) {
       port = null;
@@ -519,21 +577,35 @@ export function createController(api, options = {}) {
   }
 
   function registerListeners() {
+    api?.tabs?.onCreated?.addListener(() => {
+      scheduleTabsSnapshotPush(false);
+    });
+
+    api?.tabs?.onRemoved?.addListener(() => {
+      scheduleTabsSnapshotPush(false);
+    });
+
     api?.tabs?.onActivated?.addListener(() => {
       scheduleActiveTabPush(false);
+      scheduleTabsSnapshotPush(false);
     });
 
     api?.tabs?.onUpdated?.addListener((_tabId, changeInfo, tab) => {
-      if (!tab?.active) {
-        return;
-      }
-      if (
+      const relevantChange =
         changeInfo?.url !== undefined ||
         changeInfo?.title !== undefined ||
-        changeInfo?.status === "complete"
-      ) {
+        changeInfo?.status === "complete";
+      if (!relevantChange) {
+        return;
+      }
+      scheduleTabsSnapshotPush(false);
+      if (tab?.active) {
         scheduleActiveTabPush(false);
       }
+    });
+
+    api?.windows?.onRemoved?.addListener(() => {
+      scheduleTabsSnapshotPush(false);
     });
 
     api?.windows?.onFocusChanged?.addListener((windowId) => {
@@ -588,10 +660,13 @@ export function createController(api, options = {}) {
     getStatus,
     pushActiveTabNow,
     scheduleActiveTabPush,
+    pushTabsSnapshotNow,
+    scheduleTabsSnapshotPush,
     handleIncomingMessage,
     handleGetActiveTab,
     handleListTabs,
     handleFocusOrOpenTab,
+    handleFocusTab,
     handleSetFocusRules,
   };
 }

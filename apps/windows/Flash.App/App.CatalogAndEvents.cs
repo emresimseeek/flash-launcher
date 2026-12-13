@@ -502,11 +502,7 @@ public partial class App
                 OnErgonomicsSettingsChanged(ergonomic.Section);
                 _settings?.OnSettingsChanged(ergonomic.Section);
                 break;
-            case SettingsChangedEvent { Section: "focus" }:
-                OnFocusSettingsChanged();
-                _settings?.OnSettingsChanged("focus");
-                break;
-            case SettingsChangedEvent { Section: "dictation" }:
+            case SettingsChangedEvent { Section: "dictation" or "dictation_locale" }:
                 OnDictationSettingsChanged();
                 _settings?.OnSettingsChanged("dictation");
                 break;
@@ -595,9 +591,6 @@ public partial class App
             case NotesChangedEvent:
                 OnNotesChanged();
                 break;
-            case FocusChangedEvent:
-                OnFocusChangedEvent();
-                break;
             case DictationChangedEvent:
                 _settings?.OnSettingsChanged("dictation");
                 break;
@@ -659,7 +652,7 @@ public partial class App
         else if (notification == PInvoke.WM_CONTEXTMENU)
         {
             var note = _holderNote;
-            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn, CalendarUpNextSection(), FocusTraySection(), McpTraySection());
+            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn, CalendarUpNextSection(), McpTraySection());
             if (note is not null && _uiState is not null)
             {
                 // Shown once per app and combo: recorded as soon as the menu carries it.
@@ -735,7 +728,6 @@ public partial class App
             ErgonomicsResumed();
             SuspendKeys(false);
             EvaluateSnippets();
-            ReportBatteryAndCheckBackupSchedule();
         }
     }
 

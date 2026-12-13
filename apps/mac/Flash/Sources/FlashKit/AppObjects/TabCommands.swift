@@ -22,6 +22,7 @@ public enum ParsedTabCommand: Equatable, Sendable {
 
     case act(mode: Mode, app: String, window: String, tab: String, url: String)
     case allow(app: String)
+    case extFocus(browser: String, window: String, tab: String, url: String)
 
     public static func parse(_ arg: String) -> ParsedTabCommand? {
         let parts = arg.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -29,6 +30,10 @@ public enum ParsedTabCommand: Equatable, Sendable {
         if head == "allow" {
             guard parts.count == 2, !parts[1].isEmpty else { return nil }
             return .allow(app: parts[1])
+        }
+        if head == "ext_focus" {
+            guard parts.count >= 5, !parts[1].isEmpty else { return nil }
+            return .extFocus(browser: parts[1], window: parts[2], tab: parts[3], url: parts[4])
         }
         guard let mode = Mode(rawValue: head), parts.count == 5,
             !parts[1].isEmpty, !parts[2].isEmpty, !parts[3].isEmpty
@@ -105,10 +110,78 @@ public final class TabCommands {
         switch command {
         case .allow(let app):
             performAllow(bundleID: app, origin: origin, completion: completion)
+        case .extFocus(let browser, _, _, _):
+            performExtFocus(browser: browser, origin: origin, completion: completion)
         case .act(let mode, let app, let window, let tab, let url):
             performTabAction(
                 mode: mode, app: app, window: window, tab: tab, url: url, origin: origin, completion: completion)
         }
+    }
+
+    /// Maps browser extension slugs to macOS bundle identifiers for foreground activation after
+    /// Rust core has already sent `focus_tab` to the browser extension.
+    public static func bundleIDs(forExtensionBrowser browser: String) -> [String] {
+        let normalized = browser.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch normalized {
+        case "chrome", "google-chrome", "google chrome":
+            return ["com.google.Chrome", "com.google.Chrome.canary", "com.google.Chrome.beta"]
+        case "arc":
+            return ["company.thebrowser.Browser"]
+        case "brave", "brave-browser":
+            return ["com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly"]
+        case "edge", "msedge", "microsoft-edge":
+            return ["com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Canary"]
+        case "firefox":
+            return ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"]
+        case "zen", "zen-browser":
+            return ["app.zen-browser.zen", "io.github.zen-browser.zen"]
+        case "chromium":
+            return ["org.chromium.Chromium"]
+        case "vivaldi":
+            return ["com.vivaldi.Vivaldi"]
+        case "opera":
+            return ["com.operasoftware.Opera"]
+        case "safari":
+            return ["com.apple.Safari"]
+        default:
+            return browser.contains(".") ? [browser] : []
+        }
+    }
+
+    private func performExtFocus(
+        browser: String,
+        origin: ActionOrigin,
+        completion: (@MainActor () -> Void)?
+    ) {
+        if recordMode {
+            hidePanel()
+            timingLine?("app_object ext_focus_tab items=1")
+            onStatus(nil, .appObject, origin)
+            completion?()
+            return
+        }
+        let candidates = Self.bundleIDs(forExtensionBrowser: browser)
+        for bundleID in candidates {
+            let instances = runningApps.instances(of: bundleID).filter { !$0.isTerminated }
+            if !instances.isEmpty {
+                bringBrowserForward(bundleID: bundleID)
+                onStatus(nil, .appObject, origin)
+                completion?()
+                return
+            }
+        }
+        for bundleID in candidates {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                hidePanel()
+                openApplication(url)
+                onStatus(nil, .appObject, origin)
+                completion?()
+                return
+            }
+        }
+        hidePanel()
+        onStatus(nil, .appObject, origin)
+        completion?()
     }
 
     private func performAllow(

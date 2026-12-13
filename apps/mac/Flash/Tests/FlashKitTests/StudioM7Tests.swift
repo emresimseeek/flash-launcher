@@ -39,13 +39,11 @@ private final class StudioEventBox {
 
 @MainActor
 @Suite(.serialized) struct StudioM7Tests {
-    @Test("All 5 studio.* commands have valid macOS SF Symbols, namespace fallback, and violet tone")
+    @Test("All 3 studio.* commands have valid macOS SF Symbols, namespace fallback, and violet tone")
     func studioCommandsAndSymbols() throws {
         let expected: [(key: String, symbol: String)] = [
             ("studio.theme_studio", "paintpalette"),
             ("studio.widgets", "square.grid.2x2"),
-            ("studio.backup_now", "lock.doc"),
-            ("studio.byo_sync_now", "folder.badge.gearshape"),
             ("studio.e2ee_settings", "key.icloud"),
         ]
         for entry in expected {
@@ -56,11 +54,14 @@ private final class StudioEventBox {
             let row = ResultRow(title: entry.key, iconKey: entry.key, kind: ResultRow.commandKind)
             #expect(FlashIconTone.forResultRow(row) == .violet)
         }
+        #expect(CommandSymbols.ownSymbol(forIconKey: "studio.backup_now") == nil)
+        #expect(CommandSymbols.ownSymbol(forIconKey: "studio.byo_sync_now") == nil)
         #expect(CommandSymbols.symbol(forIconKey: "studio.future_command") == "paintpalette")
         #expect(FlashIconTone.forSettingsPage(.themeStudio) == .violet)
+        #expect(FlashIconTone.forSettingsPage(.widgets) == .violet)
 
         // Verify all widget semantic icon tokens resolve to real macOS SF Symbols too.
-        for token in ["calendar", "music", "focus", "note", "sparkles", "puzzle", "unknown"] {
+        for token in ["calendar", "music", "note", "sparkles", "puzzle", "unknown"] {
             let sym = WidgetMetrics.symbolName(for: token)
             #expect(NSImage(systemSymbolName: sym, accessibilityDescription: nil) != nil, "Widget symbol \(sym)")
         }
@@ -199,62 +200,6 @@ private final class StudioEventBox {
         #expect(controller.content.showsWidgetStrip == false)
     }
 
-    @Test("Scheduled Encrypted Backups encrypt, preview, reject wrong passphrase, and restore atomically")
-    func encryptedBackupLifecycle() throws {
-        let fx = try StudioCoreFixture("m7-backup")
-        _ = try fx.core.addSnippet(name: "Release Greeting", keyword: "@@m7hi", text: "Hello from M7")
-        let model = BackupSyncSettingsModel(core: fx.core)
-        defer { model.detach() }
-
-        #expect(model.saveBackupPassphrase("correct-horse-battery-staple") == true)
-        #expect(model.passphraseInput.isEmpty)
-        #expect(model.backup?.hasSavedPassphrase == true)
-
-        let created = try #require(model.backupNow())
-        #expect(created.ok == true)
-        #expect(created.fileName.hasSuffix(".flashbackup"))
-        #expect(created.counts.snippets >= 1)
-        #expect(model.backups.contains(where: { $0.fileName == created.fileName }))
-
-        // Wrong passphrase must fail preview.
-        model.beginRestore(path: created.path)
-        let wrongPreview = model.previewPendingRestore(passphrase: "wrong-passphrase")
-        #expect(wrongPreview == nil)
-        #expect(model.errorMessage != nil)
-
-        // Correct passphrase previews and restores cleanly.
-        let preview = try #require(model.previewPendingRestore(passphrase: "correct-horse-battery-staple"))
-        #expect(preview.counts.snippets >= 1)
-        let restored = try #require(model.confirmRestore(passphrase: "correct-horse-battery-staple"))
-        #expect(restored.ok == true)
-        #expect(model.restorePassphraseInput.isEmpty)
-        #expect(model.showingRestoreSheet == false)
-
-        // Clear saved Keychain passphrase.
-        model.clearBackupPassphrase()
-        #expect(model.backup?.hasSavedPassphrase == false)
-    }
-
-    @Test("BYO-Folder Sync configures folder and syncs items losslessly without a cloud account")
-    func byoFolderSyncRoundTrip() throws {
-        let fx = try StudioCoreFixture("m7-byo-sync")
-        let syncFolder = fx.scratch.url.appending(path: "shared-folder")
-        try FileManager.default.createDirectory(at: syncFolder, withIntermediateDirectories: true)
-        _ = try fx.core.addSnippet(name: "BYO Sig", keyword: "@@sig", text: "Synced locally")
-
-        let model = BackupSyncSettingsModel(core: fx.core)
-        defer { model.detach() }
-
-        #expect(model.setByoFolder(syncFolder.path(percentEncoded: false), enabled: true) == true)
-        #expect(model.byoSync?.enabled == true)
-        #expect(model.byoSync?.folder == syncFolder.path(percentEncoded: false))
-
-        let outcome = try #require(model.syncByoNow())
-        #expect(outcome.ok == true)
-        #expect(outcome.pushed >= 1)
-        #expect(FileManager.default.fileExists(atPath: syncFolder.appending(path: "flash-sync-v1.json").path))
-    }
-
     @Test("Cloud Sync E2EE enables, reveals/copies Recovery Key transiently, unlocks, and disables")
     func cloudE2eeLifecycle() throws {
         let fx = try StudioCoreFixture("m7-cloud-e2ee")
@@ -302,6 +247,11 @@ private final class StudioEventBox {
         #expect(settings.page == .themeStudio)
         #expect(SettingsPage.themeStudio.symbol == "paintpalette")
         #expect(SettingsPage.themeStudio.axName == "theme-studio")
+
+        settings.focus(.widgets)
+        #expect(settings.page == .widgets)
+        #expect(SettingsPage.widgets.symbol == "square.grid.2x2")
+        #expect(SettingsPage.widgets.axName == "widgets")
 
         settings.focus(.importExport)
         #expect(settings.page == .importExport)

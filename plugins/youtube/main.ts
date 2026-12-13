@@ -83,11 +83,12 @@ export function createYouTubePlugin(): Plugin {
         return {
           rows: [],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
           emptyView: {
             title: "Search YouTube",
             description: hasApiKey
-              ? "Type a query to search YouTube videos, channels, and playlists via YouTube Data API v3."
+              ? "Type a query to search YouTube videos, channels, and playlists with thumbnails, duration, and view counts."
               : "Type a query for instant keyless YouTube suggestions, or add an optional Data API v3 key in Settings for rich video previews.",
             icon: "play",
           },
@@ -98,6 +99,7 @@ export function createYouTubePlugin(): Plugin {
         return {
           rows: [buildDirectSearchRow(trimmed, hasApiKey)],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       }
@@ -129,10 +131,15 @@ export function createYouTubePlugin(): Plugin {
           return {
             rows: buildSuggestionRows(trimmed, suggestions),
             layout: { kind: "list", splitView: true },
+            window: "studio",
           };
         } catch (error) {
           if (isAbortError(error, ctx.signal)) {
-            return { rows: [buildDirectSearchRow(trimmed, false)], layout: { kind: "list", splitView: true } };
+            return {
+              rows: [buildDirectSearchRow(trimmed, false)],
+              layout: { kind: "list", splitView: true },
+              window: "studio",
+            };
           }
           return {
             rows: [
@@ -140,6 +147,7 @@ export function createYouTubePlugin(): Plugin {
               failureRow("YouTube suggestions", failureOf(error), Date.now(), "none"),
             ],
             layout: { kind: "list", splitView: true },
+            window: "studio",
           };
         }
       }
@@ -171,11 +179,17 @@ export function createYouTubePlugin(): Plugin {
         return {
           rows: buildYouTubeApiRows(trimmed, items),
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       } catch (error) {
         if (isAbortError(error, ctx.signal)) {
-          return { rows: [buildDirectSearchRow(trimmed, true)], layout: { kind: "list", splitView: true }, filter };
+          return {
+            rows: [buildDirectSearchRow(trimmed, true)],
+            layout: { kind: "list", splitView: true },
+            window: "studio",
+            filter,
+          };
         }
         return {
           rows: [
@@ -183,6 +197,7 @@ export function createYouTubePlugin(): Plugin {
             buildDirectSearchRow(trimmed, true),
           ],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       }

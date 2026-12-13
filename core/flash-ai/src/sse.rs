@@ -34,6 +34,9 @@ pub fn parse_stream_deltas(
         | AiProviderKind::Mlx => parse_openai_sse_line(trimmed),
         AiProviderKind::Anthropic => parse_anthropic_sse_line(trimmed),
         AiProviderKind::Gemini => parse_gemini_sse_line(trimmed),
+        AiProviderKind::ClaudeCli | AiProviderKind::CodexCli | AiProviderKind::AgyCli => {
+            Ok(Vec::new())
+        }
     }
 }
 

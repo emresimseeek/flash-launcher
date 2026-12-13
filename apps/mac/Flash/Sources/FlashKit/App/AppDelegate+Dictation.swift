@@ -25,13 +25,23 @@ extension AppDelegate {
             engineFor = { _ in scripted }
         } else {
             engineFor = { kind in
+                let langProvider: @MainActor () -> String = {
+                    core.stringSetting("dictation_locale.language") ?? "auto"
+                }
                 switch kind {
                 case .appleSpeech:
-                    return AppleSpeechDictationEngine(scheduler: scheduler)
+                    return AppleSpeechDictationEngine(
+                        scheduler: scheduler, strictlyOnDevice: false, languageProvider: langProvider)
+                case .appleOnDevice:
+                    return AppleSpeechDictationEngine(
+                        scheduler: scheduler, strictlyOnDevice: true, languageProvider: langProvider)
                 case .whisperLocal:
-                    return WhisperLocalDictationEngine(models: models) {
-                        WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
-                    }
+                    return WhisperLocalDictationEngine(
+                        models: models,
+                        modelSize: {
+                            WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
+                        },
+                        languageProvider: langProvider)
                 }
             }
         }

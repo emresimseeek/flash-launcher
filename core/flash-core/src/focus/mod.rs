@@ -181,6 +181,38 @@ impl FocusStatePayload {
         }
     }
 
+    /// Returns a safe idle JSON snapshot for the Bridge v1 `flash_focus_state_json` export.
+    pub fn idle_state_json() -> Result<String, Error> {
+        let idle = Self::idle(&FocusDefaults::default());
+        serde_json::to_string(&idle).map_err(|e| Error::Internal {
+            message: format!("serializing focus idle state: {e}"),
+        })
+    }
+
+    /// Safe idle no-op handler for the Bridge v1 `flash_focus_command_json` export.
+    pub fn idle_command_json(raw: &str) -> Result<String, Error> {
+        let val: serde_json::Value =
+            serde_json::from_str(raw).map_err(|_| Error::InvalidArgument {
+                what: "focus command json",
+            })?;
+        if !val.is_object() {
+            return Err(Error::InvalidArgument {
+                what: "focus command json",
+            });
+        }
+        let idle = Self::idle(&FocusDefaults::default());
+        serde_json::to_string(&serde_json::json!({
+            "ok": true,
+            "unavailable": true,
+            "shouldBlock": false,
+            "categories": [],
+            "state": idle,
+        }))
+        .map_err(|e| Error::Internal {
+            message: format!("serializing focus idle reply: {e}"),
+        })
+    }
+
     fn from_session(s: &FocusSession, now_ms: i64) -> Self {
         Self {
             status: s.status,
@@ -318,12 +350,6 @@ impl FocusService {
         }
     }
 
-    /// Lock-free check for whether a Focus session is currently active, paused, or snoozed.
-    #[must_use]
-    pub(super) fn is_active(&self) -> bool {
-        self.active.load(Ordering::Acquire)
-    }
-
     /// Attaches persisted categories/session, `[focus]` settings, writer, and search notifier.
     pub(crate) fn attach(
         &self,
@@ -356,19 +382,6 @@ impl FocusService {
             .store(inner.session.is_some(), Ordering::Release);
         inner.writer = Some(writer);
         inner.shared = Some(shared);
-    }
-
-    /// Attaches the browser extension bridge so Focus transitions push `set_focus_rules`.
-    pub(crate) fn attach_browser_bridge(
-        &self,
-        bridge: &Arc<crate::browser_bridge::BrowserBridgeService>,
-    ) {
-        let session = {
-            let mut inner = lock(&self.inner);
-            inner.browser_bridge = Some(Arc::clone(bridge));
-            inner.session.clone()
-        };
-        bridge.sync_focus_session(session.as_ref());
     }
 
     /// Updates cached `[focus]` defaults when settings change.
@@ -776,44 +789,6 @@ impl FocusService {
             session.status_subtitle(),
             session.status,
         ))
-    }
-
-    /// Returns `(name, remaining_secs, is_paused)` for an active Focus session (used by Root Widgets).
-    #[must_use]
-    pub(crate) fn widget_snapshot(&self) -> Option<(String, i64, bool)> {
-        let now = self.clock.now_ms();
-        let mut inner = lock(&self.inner);
-        Self::advance_locked(&self.active, &mut inner, now);
-        let session = inner.session.as_ref()?;
-        let remaining_s = session.remaining_seconds(now);
-        Some((
-            session.category_name.clone(),
-            remaining_s,
-            session.status == FocusStatus::Paused,
-        ))
-    }
-
-    /// Returns a cloned snapshot of all saved Focus categories (used by encrypted backups).
-    #[must_use]
-    pub(crate) fn categories_snapshot(&self) -> Vec<FocusCategory> {
-        lock(&self.inner).categories.clone()
-    }
-
-    /// Replaces Focus categories from an encrypted backup restore and persists them.
-    pub(crate) fn replace_categories(&self, categories: Vec<FocusCategory>) {
-        let mut inner = lock(&self.inner);
-        if let Some(writer) = &inner.writer {
-            for existing in &inner.categories {
-                let _ = writer.commit(vec![WriteOp::FocusCategoryDelete {
-                    id: existing.id.clone(),
-                }]);
-            }
-            for cat in &categories {
-                let _ = writer.commit(vec![WriteOp::FocusCategoryPut(cat.to_row())]);
-            }
-        }
-        inner.categories = categories;
-        notify_changed(&inner);
     }
 }
 

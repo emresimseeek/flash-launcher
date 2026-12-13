@@ -1,6 +1,6 @@
 import AppKit
 
-/// Raycast-inspired native dual-pane multiline Translator Studio (`layout.multiline == true`).
+/// Native dual-pane multiline Translator Studio (`layout.multiline == true`).
 /// Matte canvas, top language bar (detected source -> target picker), 50/50 split source editor
 /// and live translation output with pronunciation and character counter.
 @MainActor
