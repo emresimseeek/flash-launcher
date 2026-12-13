@@ -129,6 +129,7 @@ public final class SettingsModel {
     @ObservationIgnored public let focusSettings: FocusSettingsModel
     @ObservationIgnored public let dictationSettings: DictationSettingsModel
     @ObservationIgnored public let aiSettings: AiSettingsModel
+    @ObservationIgnored public let mcpSettings: McpSettingsModel
     public var pendingQuicklinkDraft: QuicklinkDraft?
     public var appActions: AppActionsSettingsModel?
     public var snippetStatus: SnippetStatus = .noSnippets
@@ -243,6 +244,7 @@ public final class SettingsModel {
         focusSettings = FocusSettingsModel(core: core)
         dictationSettings = DictationSettingsModel(core: core)
         aiSettings = AiSettingsModel(core: core)
+        mcpSettings = McpSettingsModel(core: core)
         self.account = account ?? AccountModel(core: core)
         plugins = PluginsSettingsModel(
             core: core,
@@ -377,6 +379,8 @@ public final class SettingsModel {
             dictationSettings.reload()
         case "ai":
             aiSettings.reload()
+        case "mcp":
+            mcpSettings.reload()
         case "fallbacks":
             reloadFallbacks()
         case "root":
@@ -903,6 +907,8 @@ public final class SettingsModel {
             page = .dictation
         case .ai:
             page = .ai
+        case .mcpHub:
+            page = .mcpHub
         case .plugins(let id, let field):
             if id == "native.calendar" {
                 page = .calendar
@@ -943,6 +949,7 @@ public final class SettingsModel {
         focusSettings.detach()
         dictationSettings.detach()
         aiSettings.detach()
+        mcpSettings.detach()
         web.detach()
         account.detach()
     }

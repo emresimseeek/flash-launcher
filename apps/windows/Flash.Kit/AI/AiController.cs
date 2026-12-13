@@ -125,7 +125,7 @@ public sealed class AiController
     /// </summary>
     public bool OnCoreChanged()
     {
-        if (!Stream.IsStreaming)
+        if (!Stream.IsActive)
         {
             return Refresh();
         }
@@ -202,6 +202,24 @@ public sealed class AiController
         {
             SetStream(AiJson.Stream(json));
         }
+    }
+
+    /// <summary>Approves or denies a pending MCP tool call waiting on <see cref="AiStream.IsAwaitingToolApproval"/>.</summary>
+    public bool ApproveToolCall(ulong streamId, string callId, bool allow)
+    {
+        if (streamId == 0 || string.IsNullOrWhiteSpace(callId))
+        {
+            return false;
+        }
+        if (Send(AiJson.ToolApprove(streamId, callId.Trim(), allow)) is null)
+        {
+            return false;
+        }
+        if (Send(AiJson.Op("stream_snapshot"), quiet: true) is { } snap)
+        {
+            SetStream(AiJson.Stream(snap));
+        }
+        return true;
     }
 
     /// <summary>Takes the last Quick AI exchange into a new chat; null when there is none.</summary>
@@ -413,8 +431,13 @@ public sealed class AiController
 
     private void SetStream(AiStream stream)
     {
-        var same = stream.StreamId == Stream.StreamId && stream.Status == Stream.Status && stream.Text.Length == Stream.Text.Length
-            && stream.Error == Stream.Error;
+        var same = stream.StreamId == Stream.StreamId
+            && stream.Status == Stream.Status
+            && stream.Text.Length == Stream.Text.Length
+            && stream.Error == Stream.Error
+            && stream.PendingToolCalls.Count == Stream.PendingToolCalls.Count
+            && stream.ToolEvents.Count == Stream.ToolEvents.Count
+            && SamePendingIds(stream.PendingToolCalls, Stream.PendingToolCalls);
         Stream = stream;
         if (_pendingFix != 0 && stream.StreamId == _pendingFix && stream.IsFinished)
         {
@@ -424,6 +447,22 @@ public sealed class AiController
         {
             StreamChanged?.Invoke();
         }
+    }
+
+    private static bool SamePendingIds(IReadOnlyList<AiPendingToolCall> a, IReadOnlyList<AiPendingToolCall> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i].CallId != b[i].CallId)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Only a complete answer replaces the selection; a failed or stopped one leaves the user's text alone.

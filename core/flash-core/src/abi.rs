@@ -441,6 +441,8 @@ pub enum EventKind {
     DictationChanged = 27,
     /// Flash AI stream, chats, commands, models, or memories changed; payload is NULL.
     AiChanged = 28,
+    /// Flash MCP Hub gateway, servers, clients, ACL, or watch events changed; payload is NULL.
+    McpChanged = 29,
 }
 
 pub use crate::plugins::external::host_rpc::{

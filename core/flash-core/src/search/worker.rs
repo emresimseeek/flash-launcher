@@ -360,6 +360,7 @@ impl Worker {
                     Notice::FocusChanged => Event::FocusChanged,
                     Notice::DictationChanged => Event::DictationChanged,
                     Notice::AiChanged => Event::AiChanged,
+                    Notice::McpChanged => Event::McpChanged,
                     Notice::TimersChanged => Event::PluginAction {
                         plugin: String::new(),
                         action: crate::action::Action::TimersChanged,

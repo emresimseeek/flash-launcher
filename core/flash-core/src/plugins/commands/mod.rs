@@ -6,6 +6,7 @@ mod extra_defs;
 mod groups;
 mod m3_defs;
 mod m4_defs;
+mod m5_defs;
 mod pack16_a_defs;
 mod pack16_b_defs;
 mod pack16_c_defs;
@@ -25,6 +26,8 @@ mod pack36_e_defs;
 mod pack36_f_defs;
 mod personal_defs;
 mod table;
+mod table_mac;
+mod table_win;
 mod tools_defs;
 
 use std::borrow::Cow;

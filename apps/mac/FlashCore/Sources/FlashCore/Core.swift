@@ -65,6 +65,8 @@ public enum FlashEvent: Sendable {
     case dictationChanged
     /// Flash AI stream, chats, commands, models, or memories changed.
     case aiChanged
+    /// Flash MCP Hub gateway, servers, clients, ACL, or live watch changed.
+    case mcpChanged
 }
 
 /// Visual style for a plugin toast notification.
@@ -154,6 +156,8 @@ private func decodeEvent(kind: UInt32, payload: UnsafeRawPointer?) -> FlashEvent
         return .dictationChanged
     case FLASH_EVENT_KIND_AI_CHANGED.rawValue:
         return .aiChanged
+    case FLASH_EVENT_KIND_MCP_CHANGED.rawValue:
+        return .mcpChanged
     case FLASH_EVENT_KIND_PLUGIN_HOST_CALL.rawValue:
         guard let payload else { return nil }
         let structSize = payload.load(as: UInt32.self)

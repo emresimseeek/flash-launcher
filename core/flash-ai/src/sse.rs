@@ -12,9 +12,18 @@ pub fn parse_stream_line(
     provider: AiProviderKind,
     line: &str,
 ) -> Result<Option<StreamDelta>, String> {
+    Ok(parse_stream_deltas(provider, line)?.into_iter().next())
+}
+
+/// Parses one streaming line from `provider` into zero or more [`StreamDelta`] events (including
+/// text chunks, tool call start/delta/complete events, and `Done`).
+pub fn parse_stream_deltas(
+    provider: AiProviderKind,
+    line: &str,
+) -> Result<Vec<StreamDelta>, String> {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.starts_with(':') || trimmed.starts_with("event:") {
-        return Ok(None);
+        return Ok(Vec::new());
     }
 
     match provider {
@@ -38,94 +47,203 @@ fn strip_sse_data(line: &str) -> Option<&str> {
     }
 }
 
-fn parse_ollama_line(line: &str) -> Result<Option<StreamDelta>, String> {
+fn parse_ollama_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     let v: Value =
         serde_json::from_str(line).map_err(|_| "invalid Ollama stream JSON".to_owned())?;
     if let Some(err) = v.get("error").and_then(Value::as_str) {
         return Err(sanitize_error_text(err));
     }
-    if let Some(content) = v
-        .get("message")
-        .and_then(|m| m.get("content"))
-        .and_then(Value::as_str)
-        && !content.is_empty()
-    {
-        return Ok(Some(StreamDelta::Text(content.to_owned())));
+    let mut out = Vec::new();
+    if let Some(msg) = v.get("message") {
+        if let Some(content) = msg.get("content").and_then(Value::as_str)
+            && !content.is_empty()
+        {
+            out.push(StreamDelta::Text(content.to_owned()));
+        }
+        if let Some(calls) = msg.get("tool_calls").and_then(Value::as_array) {
+            for tc in calls {
+                if let Some(func) = tc.get("function")
+                    && let Some(name) = func.get("name").and_then(Value::as_str)
+                    && !name.is_empty()
+                {
+                    let args = func.get("arguments").map_or_else(
+                        || "{}".to_owned(),
+                        |a| {
+                            if let Some(s) = a.as_str() {
+                                s.to_owned()
+                            } else {
+                                serde_json::to_string(a).unwrap_or_else(|_| "{}".to_owned())
+                            }
+                        },
+                    );
+                    let id = tc
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                    out.push(StreamDelta::ToolCallComplete {
+                        id,
+                        name: name.to_owned(),
+                        arguments_json: args,
+                    });
+                }
+            }
+        }
     }
     if v.get("done").and_then(Value::as_bool) == Some(true) {
-        return Ok(Some(StreamDelta::Done));
+        out.push(StreamDelta::Done);
     }
-    Ok(None)
+    Ok(out)
 }
 
-fn parse_openai_sse_line(line: &str) -> Result<Option<StreamDelta>, String> {
+fn parse_openai_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     let Some(payload) = strip_sse_data(line) else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     if payload == "[DONE]" {
-        return Ok(Some(StreamDelta::Done));
+        return Ok(vec![StreamDelta::Done]);
     }
     let v: Value = match serde_json::from_str(payload) {
         Ok(v) => v,
-        Err(_) => return Ok(None),
+        Err(_) => return Ok(Vec::new()),
     };
     if let Some(msg) = extract_json_error(&v) {
         return Err(msg);
     }
-    if let Some(content) = v
+    let mut out = Vec::new();
+    let Some(delta) = v
         .get("choices")
         .and_then(Value::as_array)
         .and_then(|arr| arr.first())
         .and_then(|c| c.get("delta"))
-        .and_then(|d| d.get("content"))
-        .and_then(Value::as_str)
+    else {
+        return Ok(out);
+    };
+    if let Some(content) = delta.get("content").and_then(Value::as_str)
         && !content.is_empty()
     {
-        return Ok(Some(StreamDelta::Text(content.to_owned())));
+        out.push(StreamDelta::Text(content.to_owned()));
     }
-    Ok(None)
+    if let Some(tool_calls) = delta.get("tool_calls").and_then(Value::as_array) {
+        for (fallback_idx, tc) in tool_calls.iter().enumerate() {
+            let idx = tc
+                .get("index")
+                .and_then(Value::as_u64)
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(fallback_idx);
+            let id = tc
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let func = tc.get("function");
+            let name = func
+                .and_then(|f| f.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            if !id.is_empty() || !name.is_empty() {
+                out.push(StreamDelta::ToolCallStart {
+                    index: idx,
+                    id,
+                    name,
+                });
+            }
+            if let Some(args_delta) = func
+                .and_then(|f| f.get("arguments"))
+                .and_then(Value::as_str)
+                && !args_delta.is_empty()
+            {
+                out.push(StreamDelta::ToolCallArgumentsDelta {
+                    index: idx,
+                    delta: args_delta.to_owned(),
+                });
+            }
+        }
+    }
+    Ok(out)
 }
 
-fn parse_anthropic_sse_line(line: &str) -> Result<Option<StreamDelta>, String> {
+fn parse_anthropic_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     let Some(payload) = strip_sse_data(line) else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let v: Value = match serde_json::from_str(payload) {
         Ok(v) => v,
-        Err(_) => return Ok(None),
+        Err(_) => return Ok(Vec::new()),
     };
     match v.get("type").and_then(Value::as_str) {
-        Some("content_block_delta") => {
-            if let Some(text) = v
-                .get("delta")
-                .and_then(|d| d.get("text"))
-                .and_then(Value::as_str)
-                && !text.is_empty()
+        Some("content_block_start") => {
+            let idx = v
+                .get("index")
+                .and_then(Value::as_u64)
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(0);
+            if let Some(cb) = v.get("content_block")
+                && cb.get("type").and_then(Value::as_str) == Some("tool_use")
             {
-                return Ok(Some(StreamDelta::Text(text.to_owned())));
+                let id = cb
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
+                let name = cb
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
+                return Ok(vec![StreamDelta::ToolCallStart {
+                    index: idx,
+                    id,
+                    name,
+                }]);
             }
-            Ok(None)
+            Ok(Vec::new())
         }
-        Some("message_stop") => Ok(Some(StreamDelta::Done)),
+        Some("content_block_delta") => {
+            let idx = v
+                .get("index")
+                .and_then(Value::as_u64)
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(0);
+            if let Some(delta) = v.get("delta") {
+                if let Some(text) = delta.get("text").and_then(Value::as_str)
+                    && !text.is_empty()
+                {
+                    return Ok(vec![StreamDelta::Text(text.to_owned())]);
+                }
+                if let Some(partial) = delta.get("partial_json").and_then(Value::as_str)
+                    && !partial.is_empty()
+                {
+                    return Ok(vec![StreamDelta::ToolCallArgumentsDelta {
+                        index: idx,
+                        delta: partial.to_owned(),
+                    }]);
+                }
+            }
+            Ok(Vec::new())
+        }
+        Some("message_stop") => Ok(vec![StreamDelta::Done]),
         Some("error") => {
             let msg = extract_json_error(&v).unwrap_or_else(|| "Anthropic stream error".to_owned());
             Err(msg)
         }
-        _ => Ok(None),
+        _ => Ok(Vec::new()),
     }
 }
 
-fn parse_gemini_sse_line(line: &str) -> Result<Option<StreamDelta>, String> {
+fn parse_gemini_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     let Some(payload) = strip_sse_data(line) else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let v: Value = match serde_json::from_str(payload) {
         Ok(v) => v,
-        Err(_) => return Ok(None),
+        Err(_) => return Ok(Vec::new()),
     };
     if let Some(msg) = extract_json_error(&v) {
         return Err(msg);
     }
+    let mut out = Vec::new();
     if let Some(parts) = v
         .get("candidates")
         .and_then(Value::as_array)
@@ -139,12 +257,26 @@ fn parse_gemini_sse_line(line: &str) -> Result<Option<StreamDelta>, String> {
             if let Some(text) = part.get("text").and_then(Value::as_str) {
                 combined.push_str(text);
             }
+            if let Some(fc) = part.get("functionCall")
+                && let Some(name) = fc.get("name").and_then(Value::as_str)
+                && !name.is_empty()
+            {
+                let args_json = fc.get("args").map_or_else(
+                    || "{}".to_owned(),
+                    |a| serde_json::to_string(a).unwrap_or_else(|_| "{}".to_owned()),
+                );
+                out.push(StreamDelta::ToolCallComplete {
+                    id: String::new(),
+                    name: name.to_owned(),
+                    arguments_json: args_json,
+                });
+            }
         }
         if !combined.is_empty() {
-            return Ok(Some(StreamDelta::Text(combined)));
+            out.insert(0, StreamDelta::Text(combined));
         }
     }
-    Ok(None)
+    Ok(out)
 }
 
 /// Extracts a concise, sanitized error string from a non-2xx provider response body.
@@ -255,5 +387,56 @@ mod tests {
     fn extracts_provider_error_cleanly() {
         let body = br#"{"error":{"message":"Invalid API key provided"}}"#;
         assert_eq!(extract_error_message(body), "Invalid API key provided");
+    }
+
+    #[test]
+    fn parses_tool_call_deltas_across_all_four_wire_protocols() {
+        // OpenAI
+        let oa1 = r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"mcp__flash__notes","arguments":"{\"limit\":"}}]}}]}"#;
+        let oa_deltas = parse_stream_deltas(AiProviderKind::OpenAi, oa1).unwrap_or_default();
+        assert_eq!(oa_deltas.len(), 2);
+        assert!(matches!(
+            oa_deltas[0],
+            StreamDelta::ToolCallStart { index: 0, .. }
+        ));
+        assert!(matches!(
+            oa_deltas[1],
+            StreamDelta::ToolCallArgumentsDelta { index: 0, .. }
+        ));
+
+        // Ollama
+        let ollama_line = r#"{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"mcp__flash__notes","arguments":{"limit":5}}}]},"done":false}"#;
+        let ollama_deltas =
+            parse_stream_deltas(AiProviderKind::Ollama, ollama_line).unwrap_or_default();
+        assert_eq!(ollama_deltas.len(), 1);
+        assert!(matches!(
+            ollama_deltas[0],
+            StreamDelta::ToolCallComplete { .. }
+        ));
+
+        // Anthropic
+        let an1 = r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"mcp__flash__notes"}}"#;
+        let an2 = r#"data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"q\":\"hi\"}"}}"#;
+        assert!(matches!(
+            parse_stream_deltas(AiProviderKind::Anthropic, an1)
+                .unwrap_or_default()
+                .first(),
+            Some(StreamDelta::ToolCallStart { index: 1, .. })
+        ));
+        assert!(matches!(
+            parse_stream_deltas(AiProviderKind::Anthropic, an2)
+                .unwrap_or_default()
+                .first(),
+            Some(StreamDelta::ToolCallArgumentsDelta { index: 1, .. })
+        ));
+
+        // Gemini
+        let gm = r#"data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"mcp__flash__notes","args":{"limit":3}}}]}}]}"#;
+        assert!(matches!(
+            parse_stream_deltas(AiProviderKind::Gemini, gm)
+                .unwrap_or_default()
+                .first(),
+            Some(StreamDelta::ToolCallComplete { .. })
+        ));
     }
 }

@@ -294,6 +294,14 @@ pub(super) fn null_outs_text_tools(
                 "flash_ai_command_json.out_json",
                 flash_ffi::flash_ai_command_json(core, fs(b"{}"), ptr::null_mut(), e),
             ),
+            (
+                "flash_mcp_state_json.out_json",
+                flash_ffi::flash_mcp_state_json(core, ptr::null_mut(), e),
+            ),
+            (
+                "flash_mcp_command_json.out_json",
+                flash_ffi::flash_mcp_command_json(core, fs(b"{}"), ptr::null_mut(), e),
+            ),
         ]);
     }
 }

@@ -266,6 +266,7 @@ impl Core {
         self.attach_sync(writer_handle.clone());
         self.attach_focus_and_dictation(writer_handle.clone())?;
         self.attach_ai(writer_handle.clone())?;
+        self.attach_mcp();
         if let Some(store) = &self.store {
             store
                 .runtime()
@@ -453,6 +454,31 @@ impl Core {
         }));
         Ok(())
     }
+
+    fn attach_mcp(&self) {
+        let snap = self.settings.snapshot();
+        let mcp_settings = crate::core::mcp::McpSettings::from_snapshot(&snap);
+        let local_server = Arc::new(crate::core::mcp_local::FlashLocalMcpServer::new(
+            mcp_settings.local_server_enabled,
+            mcp_settings.local_server_write_enabled,
+            crate::core::mcp_local::LocalMcpDeps {
+                clock: Arc::clone(&self.clock),
+                notes: self.personal.notes.clone(),
+                calendar: Arc::clone(&self.calendar),
+                clipboard: self.clipboard.clone(),
+                snippets: self.snippets.clone(),
+                files: self.files.clone(),
+                windows: self.windows.clone(),
+            },
+        ));
+        self.mcp
+            .attach(Arc::clone(&self.search), local_server, mcp_settings);
+        self.ai.attach_mcp(Arc::clone(&self.mcp));
+        let mcp_for_hook = Arc::clone(&self.mcp);
+        self.settings.set_mcp_hook(Arc::new(move |next_snap| {
+            mcp_for_hook.on_settings_changed(next_snap);
+        }));
+    }
 }
 
 #[expect(
@@ -506,6 +532,9 @@ fn build_core(
         .unwrap_or_else(|| Arc::new(crate::dictation::DictationService::new(Arc::clone(&clock))));
     let ai = Arc::new(crate::ai::AiService::new(
         Arc::clone(&clock),
+        env!("CARGO_PKG_VERSION").to_owned(),
+    ));
+    let mcp = Arc::new(crate::core::mcp::McpService::new(
         env!("CARGO_PKG_VERSION").to_owned(),
     ));
     Core {
@@ -570,6 +599,7 @@ fn build_core(
         focus,
         dictation,
         ai,
+        mcp,
         image_text,
         clipboard: builtins.clipboard,
         snippets: builtins.snippets,

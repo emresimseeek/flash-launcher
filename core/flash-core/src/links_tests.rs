@@ -388,6 +388,14 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "ai.summarize",
     "ai.explain",
     "ai.find_bugs",
+    "mcp.hub",
+    "mcp.toggle_gateway",
+    "mcp.sync_clients",
+    "mcp.watch",
+    "mcp.acl",
+    "mcp.doctor",
+    "mcp.add_server",
+    "mcp.settings",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

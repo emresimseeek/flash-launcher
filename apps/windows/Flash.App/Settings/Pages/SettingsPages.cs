@@ -42,6 +42,8 @@ internal static class SettingsPages
             (host, model) => new DictationPage(host, (DictationPageModel)model)));
         registry.Register(new("ai", "AI", "Comment", core => new AiPageModel(core), AiPageModel.Sections,
             (host, model) => new AiPage(host, (AiPageModel)model)));
+        registry.Register(new("mcp", "MCP Hub", "AllApps", core => new McpPageModel(core, services), McpPageModel.Sections,
+            (host, model) => new McpPage(host, (McpPageModel)model, services.OpenMcpHub)));
         registry.Register(new("advanced", "Advanced", "Repair", core => new AdvancedPageModel(core, services), new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes" },
             (host, model) => new AdvancedPage(host, (AdvancedPageModel)model)));
         registry.Check(name => SymbolOf(name) is not null);

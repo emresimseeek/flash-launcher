@@ -160,15 +160,28 @@ struct AiChatView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AiMetrics.spaceMedium) {
                     if model.messages.isEmpty, model.liveReply == nil {
-                        Text("Ask anything. Attach @clipboard, @selection, @notes, @calendar, @files or @screen.")
-                            .font(FlashTextStyle.note)
-                            .foregroundStyle(FlashStyle.textTertiary)
+                        Text(
+                            "Ask anything. Attach @clipboard, @selection, @notes, @calendar, @files, @screen or @mcp."
+                        )
+                        .font(FlashTextStyle.note)
+                        .foregroundStyle(FlashStyle.textTertiary)
                     }
                     ForEach(model.messages) { message in
                         bubble(text: message.content, isUser: message.isUser, tags: message.contextTags)
                     }
                     if let live = model.liveReply {
-                        bubble(text: live.text.isEmpty ? "Thinking\u{2026}" : live.text, isUser: false, tags: [])
+                        if !live.pendingToolCalls.isEmpty || !live.toolEvents.isEmpty {
+                            AiToolApprovalView(
+                                streamId: live.streamId,
+                                pendingCalls: live.pendingToolCalls,
+                                toolEvents: live.toolEvents
+                            ) { callId, allow in
+                                _ = model.approveToolCall(callId: callId, allow: allow)
+                            }
+                        }
+                        if !live.text.isEmpty || live.isStreaming {
+                            bubble(text: live.text.isEmpty ? "Thinking\u{2026}" : live.text, isUser: false, tags: [])
+                        }
                     }
                     if let failed = failedReply {
                         Text(failed).font(FlashTextStyle.note).foregroundStyle(FlashStyle.statusDanger)
@@ -180,6 +193,9 @@ struct AiChatView: View {
                 .padding(AiMetrics.spaceLarge)
             }
             .onChange(of: model.liveReply?.text) { _, _ in proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom) }
+            .onChange(of: model.liveReply?.pendingToolCalls.count) { _, _ in
+                proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom)
+            }
             .onChange(of: model.messages.count) { _, _ in proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom) }
         }
         .accessibilityIdentifier("flash.ai.chat.messages")

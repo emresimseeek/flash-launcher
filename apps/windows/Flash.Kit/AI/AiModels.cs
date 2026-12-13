@@ -55,6 +55,62 @@ public sealed record AiModel
     public string ProviderId => AiValues.ProviderId(Provider);
 }
 
+/// <summary>One pending MCP tool call waiting for explicit user Allow/Deny approval.</summary>
+public sealed record AiPendingToolCall
+{
+    /// <summary>Unique call id echoed in <c>tool_approve</c>.</summary>
+    [JsonPropertyName("call_id")]
+    public string CallId { get; set; } = "";
+
+    /// <summary>Owning MCP server name (e.g. "flash", "github").</summary>
+    [JsonPropertyName("server")]
+    public string Server { get; set; } = "";
+
+    /// <summary>Unprefixed MCP tool name.</summary>
+    [JsonPropertyName("tool")]
+    public string Tool { get; set; } = "";
+
+    /// <summary>Redacted, bounded JSON preview of arguments.</summary>
+    [JsonPropertyName("arguments_preview")]
+    public string ArgumentsPreview { get; set; } = "";
+
+    /// <summary>True when the tool mutates or writes state.</summary>
+    [JsonPropertyName("is_mutating")]
+    public bool IsMutating { get; set; }
+
+    /// <summary>True when the current <c>flash-ai</c> ACL permits this tool.</summary>
+    [JsonPropertyName("acl_allowed")]
+    public bool AclAllowed { get; set; } = true;
+}
+
+/// <summary>One completed, denied, or failed MCP tool call recorded on the stream.</summary>
+public sealed record AiToolEvent
+{
+    /// <summary>Call identifier.</summary>
+    [JsonPropertyName("call_id")]
+    public string CallId { get; set; } = "";
+
+    /// <summary>Owning MCP server name.</summary>
+    [JsonPropertyName("server")]
+    public string Server { get; set; } = "";
+
+    /// <summary>Unprefixed MCP tool name.</summary>
+    [JsonPropertyName("tool")]
+    public string Tool { get; set; } = "";
+
+    /// <summary>"completed", "denied", or "error".</summary>
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "";
+
+    /// <summary>Short human-readable summary.</summary>
+    [JsonPropertyName("summary")]
+    public string Summary { get; set; } = "";
+
+    /// <summary>Execution duration in milliseconds (0 when denied).</summary>
+    [JsonPropertyName("duration_ms")]
+    public ulong DurationMs { get; set; }
+}
+
 /// <summary>The current or last stream: a Quick AI answer, a chat turn or a command's result.</summary>
 public sealed record AiStream
 {
@@ -105,9 +161,25 @@ public sealed record AiStream
     [JsonPropertyName("started_at")]
     public long StartedAt { get; set; }
 
+    /// <summary>Pending MCP tool calls awaiting explicit user approval.</summary>
+    [JsonPropertyName("pending_tool_calls")]
+    public IReadOnlyList<AiPendingToolCall> PendingToolCalls { get; set; } = [];
+
+    /// <summary>Completed, denied, or failed MCP tool call pills for this turn.</summary>
+    [JsonPropertyName("tool_events")]
+    public IReadOnlyList<AiToolEvent> ToolEvents { get; set; } = [];
+
     /// <summary>Whether text is still arriving.</summary>
     [JsonIgnore]
     public bool IsStreaming => Status == AiValues.StatusStreaming;
+
+    /// <summary>Whether the stream is paused awaiting user Allow/Deny approval for an MCP tool call.</summary>
+    [JsonIgnore]
+    public bool IsAwaitingToolApproval => Status == AiValues.StatusAwaitingToolApproval;
+
+    /// <summary>Whether the stream is actively running or waiting on user tool approval.</summary>
+    [JsonIgnore]
+    public bool IsActive => IsStreaming || IsAwaitingToolApproval;
 
     /// <summary>Whether it ended (done, error or cancelled).</summary>
     [JsonIgnore]
@@ -404,6 +476,14 @@ public sealed record AiResolvedContext
     /// <summary>Whether the prompt names <c>@screen</c>.</summary>
     [JsonPropertyName("wants_screen")]
     public bool WantsScreen { get; set; }
+
+    /// <summary>Whether the prompt or chips request <c>@mcp</c> tools.</summary>
+    [JsonPropertyName("wants_mcp")]
+    public bool WantsMcp { get; set; }
+
+    /// <summary>Optional server filter when the user typed <c>@mcp:&lt;server&gt;</c>.</summary>
+    [JsonPropertyName("mcp_server_filter")]
+    public string? McpServerFilter { get; set; }
 }
 
 /// <summary>A screenshot for a vision model, as base64 PNG.</summary>
@@ -448,6 +528,9 @@ public static class AiValues
     /// <summary>Text is arriving.</summary>
     public const string StatusStreaming = "streaming";
 
+    /// <summary>Paused awaiting explicit user Allow/Deny decision on pending MCP tool calls.</summary>
+    public const string StatusAwaitingToolApproval = "awaiting_tool_approval";
+
     /// <summary>The answer is complete.</summary>
     public const string StatusDone = "done";
 
@@ -461,7 +544,7 @@ public static class AiValues
     public const double MaxTemperature = 2.0;
 
     /// <summary>The <c>@context</c> chips, in the core's order.</summary>
-    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@notes", "@calendar", "@files", "@screen"];
+    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@notes", "@calendar", "@files", "@screen", "@mcp"];
 
     /// <summary>The reasoning efforts in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> ReasoningEfforts { get; } = [("low", "Low"), ("medium", "Medium"), ("high", "High")];
@@ -550,6 +633,7 @@ public static class AiValues
     public static string StatusLine(AiStream stream) => stream.Status switch
     {
         StatusStreaming => "Answering…",
+        StatusAwaitingToolApproval => "Waiting for MCP tool approval…",
         StatusDone => "Done",
         StatusError => stream.Error.Length > 0 ? stream.Error : "The model did not answer",
         StatusCancelled => "Stopped",

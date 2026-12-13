@@ -127,7 +127,9 @@ public final class AiController {
         {
             stream = next
         }
-        let tick = previous.isStreaming && stream.isStreaming && previous.streamId == stream.streamId
+        let tick =
+            previous.isStreaming && stream.isStreaming && previous.streamId == stream.streamId
+            && previous.pendingToolCalls == stream.pendingToolCalls && previous.toolEvents == stream.toolEvents
         if !tick {
             // Nothing has shown the state yet, so there is nothing to bring up to date.
             if state != nil { refresh() }
@@ -159,6 +161,24 @@ public final class AiController {
             pendingFix = nil
             onStatus?("Quick Fix cancelled")
         }
+    }
+
+    /// Resolves one paused MCP tool call with explicit Allow Once or Deny approval.
+    @discardableResult
+    public func approveToolCall(streamId: UInt64, callId: String, allow: Bool) -> Bool {
+        let decision = allow ? "allow" : "deny"
+        guard
+            run(
+                AiJSON.command(
+                    "tool_approve",
+                    ["stream_id": streamId, "call_id": callId, "decision": decision])) != nil
+        else { return false }
+        if let json = try? core.aiCommandJSON(AiJSON.command("stream_snapshot")),
+            let next = AiJSON.decode(AiStreamState.self, json)
+        {
+            stream = next
+        }
+        return true
     }
 
     /// The last Quick AI exchange becomes a saved chat.

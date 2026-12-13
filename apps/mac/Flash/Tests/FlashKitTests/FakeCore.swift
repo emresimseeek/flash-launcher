@@ -186,6 +186,11 @@ final class FakeCore: CoreClient {
         var aiState: String?
         var aiReplies: [String: String] = [:]
         var aiFailures: [String: FlashError] = [:]
+        /// Every Flash MCP Hub command JSON, in order; replies are scripted per `op`.
+        var mcpCommands: [String] = []
+        var mcpState: String?
+        var mcpReplies: [String: String] = [:]
+        var mcpFailures: [String: FlashError] = [:]
     }
 
     let state = Mutex(State())
@@ -1100,5 +1105,26 @@ extension FakeCore {
     /// The commands sent with `op`, in order.
     func focusCommands(op: String) -> [String] {
         state.withLock { $0.focusCommands.filter { Self.op(of: $0) == op } }
+    }
+
+    func mcpStateJSON() throws(FlashError) -> String {
+        let scripted = state.withLock { $0.mcpState }
+        guard let scripted else { throw FlashError(kind: .notFound, message: "no mcp state scripted") }
+        return scripted
+    }
+
+    func mcpCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        let op = Self.op(of: commandJSON)
+        let answer: Result<String, FlashError> = state.withLock {
+            $0.mcpCommands.append(commandJSON)
+            if let failure = $0.mcpFailures[op] { return .failure(failure) }
+            return .success($0.mcpReplies[op] ?? "{}")
+        }
+        return try answer.get()
+    }
+
+    /// The MCP Hub commands sent with `op`, in order.
+    func mcpCommands(op: String) -> [String] {
+        state.withLock { $0.mcpCommands.filter { Self.op(of: $0) == op } }
     }
 }

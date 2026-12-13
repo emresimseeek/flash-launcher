@@ -2,19 +2,18 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
-use flash_ai::{AiMessageInput, AiProviderConfig, AiProviderKind, AiRequest, stream_chat};
+use flash_ai::{AiMessageInput, AiProviderConfig, AiProviderKind, AiRequest};
 use flash_store::{AiMessageRow, AiQuickHistoryRow, MAX_AI_QUICK_HISTORY, WriteOp};
 
 use crate::clock::CoreClock;
 
 use super::context::compose_system_prompt;
+use super::mcp_tools::{load_mcp_tools, run_stream_with_mcp_tools};
 use super::types::{
-    AiInner, AiStreamSnapshot, commit_ops, emit_ai_changed, lock, read_provider_key,
+    AiInner, AiStreamSnapshot, ToolApprovalGate, commit_ops, emit_ai_changed, lock,
+    read_provider_key,
 };
-
-const STREAM_EMIT_INTERVAL: Duration = Duration::from_millis(30);
 
 pub(super) struct StreamLaunch {
     pub(super) stream_id: u64,
@@ -22,6 +21,8 @@ pub(super) struct StreamLaunch {
     pub(super) chat_id: String,
     pub(super) display_prompt: String,
     pub(super) context_tags: Vec<String>,
+    pub(super) wants_mcp: bool,
+    pub(super) mcp_server_filter: Option<String>,
     pub(super) messages: Vec<AiMessageInput>,
     pub(super) provider_override: Option<AiProviderKind>,
     pub(super) model_override: Option<String>,
@@ -32,7 +33,7 @@ pub(super) struct StreamLaunch {
 
 #[expect(
     clippy::too_many_lines,
-    reason = "single streaming worker lifecycle with coalescing and atomic completion persistence"
+    reason = "single streaming worker lifecycle with MCP tool approval and atomic completion persistence"
 )]
 pub(super) fn spawn_stream(
     inner: &Arc<Mutex<AiInner>>,
@@ -41,9 +42,10 @@ pub(super) fn spawn_stream(
 ) -> AiStreamSnapshot {
     let now = clock.now_ms();
     let cancel = Arc::new(AtomicBool::new(false));
+    let gate = Arc::new(ToolApprovalGate::default());
     let stream_id = launch.stream_id;
 
-    let (prev_cancel, req, cfg, snap, shared) = {
+    let (prev_cancel, prev_gate, mcp, req, cfg, snap, shared) = {
         let mut g = lock(inner);
         let provider = launch
             .provider_override
@@ -76,8 +78,10 @@ pub(super) fn spawn_stream(
             messages: launch.messages,
             temperature,
             reasoning_effort: g.settings.reasoning_effort,
+            tools: Vec::new(),
         };
         let prev = g.active_cancel.replace(Arc::clone(&cancel));
+        let prev_g = g.approval_gate.replace(Arc::clone(&gate));
         let snap = AiStreamSnapshot {
             stream_id,
             status: "streaming".into(),
@@ -90,13 +94,26 @@ pub(super) fn spawn_stream(
             error: String::new(),
             context_tags: launch.context_tags,
             started_at: now,
+            pending_tool_calls: Vec::new(),
+            tool_events: Vec::new(),
         };
         g.stream = snap.clone();
-        (prev, req, cfg, snap, g.shared.clone())
+        (
+            prev,
+            prev_g,
+            g.mcp.clone(),
+            req,
+            cfg,
+            snap,
+            g.shared.clone(),
+        )
     };
 
     if let Some(prev) = prev_cancel {
         prev.store(true, Ordering::Release);
+    }
+    if let Some(prev_g) = prev_gate {
+        prev_g.cancel();
     }
     emit_ai_changed(shared.as_ref());
 
@@ -107,35 +124,39 @@ pub(super) fn spawn_stream(
     let display_prompt = launch.display_prompt;
     let msg_id_for_chat = launch.msg_id_for_chat;
     let hist_id = launch.hist_id;
+    let wants_mcp = launch.wants_mcp;
+    let mcp_server_filter = launch.mcp_server_filter;
 
     let _ = std::thread::Builder::new()
         .name(format!("flash-ai-{stream_id}"))
         .spawn(move || {
-            let mut last_emit = Instant::now();
-            let mut accumulated = String::new();
-            let result = stream_chat(&req, &cfg, &cancel, |chunk| {
-                accumulated.push_str(chunk);
-                {
-                    let mut g = lock(&inner_arc);
-                    if g.stream.stream_id != stream_id {
-                        return false;
-                    }
-                    g.stream.text.push_str(chunk);
-                }
-                if last_emit.elapsed() >= STREAM_EMIT_INTERVAL {
-                    last_emit = Instant::now();
-                    emit_ai_changed(shared.as_ref());
-                }
-                true
-            });
+            let (discovered, tool_defs) =
+                load_mcp_tools(mcp.as_ref(), wants_mcp, mcp_server_filter.as_deref());
+            let mut req = req;
+            req.tools = tool_defs;
+            let provider = req.provider;
+            let model_name = req.model.clone();
+
+            let result = run_stream_with_mcp_tools(
+                &inner_arc,
+                shared.as_ref(),
+                mcp.as_ref(),
+                &gate,
+                stream_id,
+                req,
+                &cfg,
+                &cancel,
+                &discovered,
+            );
 
             let finished_at = clock_arc.now_ms();
             let mut ops_to_write = Vec::new();
             let writer = {
                 let mut g = lock(&inner_arc);
                 if g.stream.stream_id == stream_id {
+                    g.stream.pending_tool_calls.clear();
                     match result {
-                        Ok(true) => {
+                        Ok((true, accumulated)) => {
                             g.stream.status = "done".into();
                             if mode == "chat" && !chat_id.is_empty() && !accumulated.is_empty() {
                                 let assistant_msg = AiMessageRow {
@@ -143,7 +164,7 @@ pub(super) fn spawn_stream(
                                     chat_id: chat_id.clone(),
                                     role: "assistant".into(),
                                     content: accumulated.clone(),
-                                    model: req.model.clone(),
+                                    model: model_name.clone(),
                                     context_tags: String::new(),
                                     created_at: finished_at,
                                 };
@@ -163,8 +184,8 @@ pub(super) fn spawn_stream(
                                     id: hist_id,
                                     prompt: display_prompt,
                                     response: accumulated,
-                                    provider: req.provider.id().to_owned(),
-                                    model: req.model.clone(),
+                                    provider: provider.id().to_owned(),
+                                    model: model_name,
                                     created_at: finished_at,
                                 };
                                 g.quick_history.insert(0, row.clone());
@@ -172,7 +193,7 @@ pub(super) fn spawn_stream(
                                 ops_to_write.push(WriteOp::AiQuickHistoryPut(row));
                             }
                         }
-                        Ok(false) => {
+                        Ok((false, _)) => {
                             g.stream.status = "cancelled".into();
                         }
                         Err(err) => {
@@ -181,6 +202,7 @@ pub(super) fn spawn_stream(
                         }
                     }
                     g.active_cancel = None;
+                    g.approval_gate = None;
                 }
                 g.writer.clone()
             };

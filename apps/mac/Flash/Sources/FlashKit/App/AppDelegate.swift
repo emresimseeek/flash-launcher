@@ -424,6 +424,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startErgonomics(core: core, paths: paths)
             startFocusAndDictation(core: core, paths: paths)
             wireAI(core: core, paths: paths)
+            wireMcp(core: core)
         }
         refreshStatus()
         flushPendingLink()
@@ -641,6 +642,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsModel?.dictationSettings.reloadHistory()
         case .aiChanged:
             aiCoreChanged()
+        case .mcpChanged:
+            mcpCoreChanged()
         case .pluginHostCall(let req):
             pluginHostCallCoordinator?.handle(req)
         case .pluginToast(let toast):
@@ -731,6 +734,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownDictation()
         shutdownFocus()
         shutdownAI()
+        shutdownMcp()
         notifier = nil
         settingsModel?.detach()
         settingsWindow?.close()

@@ -393,6 +393,14 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("ai.summarize", "Run Command"),
     ("ai.explain", "Run Command"),
     ("ai.find_bugs", "Run Command"),
+    ("mcp.hub", "Open MCP Hub"),
+    ("mcp.toggle_gateway", "Run Command"),
+    ("mcp.sync_clients", "Open Client Sync"),
+    ("mcp.watch", "Open Live Watch"),
+    ("mcp.acl", "Open Access Control"),
+    ("mcp.doctor", "Run MCP Doctor"),
+    ("mcp.add_server", "Add MCP Server"),
+    ("mcp.settings", "Open MCP Settings"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {

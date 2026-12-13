@@ -112,6 +112,7 @@ fn late_sections_keep_their_merge_order() {
             "focus",
             "dictation",
             "ai",
+            "mcp",
         ]
     );
     let after_home: Vec<&str> = sections

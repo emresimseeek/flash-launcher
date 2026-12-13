@@ -83,4 +83,6 @@ pub(crate) enum Notice {
     DictationChanged,
     /// Flash AI state or active stream changed.
     AiChanged,
+    /// Flash MCP Hub state, servers, clients, ACL, or traffic watch changed.
+    McpChanged,
 }

@@ -16,6 +16,7 @@ members = [
     "flash-pages",
     "flash-http",
     "flash-ai",
+    "flash-mcp",
     "flash-box",
     "flash-cli",
     "xtask",
@@ -24,7 +25,7 @@ members = [
 [workspace.package]
 edition = "2024"
 rust-version = "1.100"
-version = "0.1.7"
+version = "0.1.8"
 license = "MIT"
 publish = false
 
@@ -43,6 +44,7 @@ flash-plugin-scaffold = { path = "flash-plugin-scaffold" }
 flash-pages = { path = "flash-pages" }
 flash-http = { path = "flash-http" }
 flash-ai = { path = "flash-ai" }
+flash-mcp = { path = "flash-mcp" }
 flash-types = { path = "flash-types" }
 frizbee = "=0.13.0"
 unicode-normalization = "0.1.26"

@@ -356,6 +356,10 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func aiStateJSON() throws(FlashError) -> String
     /// One `{"op": ...}` Flash AI command; the reply shape depends on the op.
     func aiCommandJSON(_ commandJSON: String) throws(FlashError) -> String
+    /// Flash MCP Hub state snapshot (gateway mode, servers, clients, counts); never carries secrets.
+    func mcpStateJSON() throws(FlashError) -> String
+    /// One `{"op": ...}` Flash MCP Hub command; the reply shape depends on the op.
+    func mcpCommandJSON(_ commandJSON: String) throws(FlashError) -> String
 }
 
 /// One clip as a paste or copy writes it back.

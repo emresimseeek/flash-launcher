@@ -220,6 +220,8 @@ public partial class App : IAnnouncerHost, IRowActionHost
         WhisperModels = WhisperModels(),
         CopyText = text => ((IActionPerformers)this).CopyText(text, line => ((IActionHost)this).SetActionStatus(line)),
         PasteText = text => ((IActionPerformers)this).PasteText(text, line => ((IActionHost)this).SetActionStatus(line)),
+        Mcp = _mcp,
+        OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
     };
 
     // The folder picker of the Files page, owned by the settings window.

@@ -140,7 +140,17 @@
     {"op": "setting_describe", "index": 134, "expect": {"key": "ai.profile", "kind": "string", "default": "\"\""}},
     {"op": "setting_describe", "index": 135, "expect": {"key": "ai.memory_enabled", "kind": "bool", "default": "false"}},
     {"op": "setting_describe", "index": 136, "expect": {"key": "ai.system_prompt", "kind": "string", "default": "\"\""}},
-    {"op": "setting_describe", "index": 137, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 137, "expect": {"key": "mcp.enabled", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 138, "expect": {"key": "mcp.gateway_autostart", "kind": "bool", "default": "false"}},
+    {"op": "setting_describe", "index": 139, "expect": {"key": "mcp.bind_host", "kind": "string", "default": "\"127.0.0.1\""}},
+    {"op": "setting_describe", "index": 140, "expect": {"key": "mcp.port", "kind": "integer", "default": "8137"}},
+    {"op": "setting_describe", "index": 141, "expect": {"key": "mcp.require_auth", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 142, "expect": {"key": "mcp.local_server_enabled", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 143, "expect": {"key": "mcp.local_server_write_enabled", "kind": "bool", "default": "false"}},
+    {"op": "setting_describe", "index": 144, "expect": {"key": "mcp.ai_tools_enabled", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 145, "expect": {"key": "mcp.capture_mode", "kind": "string", "default": "\"redacted\""}},
+    {"op": "setting_describe", "index": 146, "expect": {"key": "mcp.config_path", "kind": "string", "default": "\"\""}},
+    {"op": "setting_describe", "index": 147, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",

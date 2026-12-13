@@ -37,33 +37,65 @@ pub struct AiContextInputs {
 /// Resolved `@context` metadata returned alongside prompts.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ResolvedContext {
-    /// Mention tags found or explicitly requested (e.g. `["@clipboard", "@notes"]`).
+    /// Mention tags found or explicitly requested (e.g. `["@clipboard", "@notes", "@mcp"]`).
     pub tags: Vec<String>,
     /// Combined bounded context preamble to inject ahead of the user prompt.
     pub preamble: String,
     /// True when `@screen` was mentioned in the prompt.
     pub wants_screen: bool,
+    /// True when `@mcp` or `@mcp:<server>` was mentioned or explicitly attached.
+    pub wants_mcp: bool,
+    /// Optional server name when `@mcp:<server>` was requested.
+    pub mcp_server_filter: Option<String>,
 }
 
 /// Extracts known `@context` tags from `prompt` in stable deduplicated order.
 #[must_use]
 pub fn detect_context_tags(prompt: &str) -> Vec<&'static str> {
-    const KNOWN: [&str; 6] = [
+    const KNOWN: [&str; 7] = [
         "@clipboard",
         "@selection",
         "@notes",
         "@calendar",
         "@files",
         "@screen",
+        "@mcp",
     ];
     let lower = prompt.to_ascii_lowercase();
     let mut found = Vec::new();
     for tag in KNOWN {
-        if contains_mention(&lower, tag) {
+        if contains_mention(&lower, tag)
+            || (tag == "@mcp" && extract_mcp_server_filter(prompt).is_some())
+        {
             found.push(tag);
         }
     }
     found
+}
+
+/// Extracts an explicit `@mcp:<server>` server filter from a prompt or tag string, if present.
+#[must_use]
+pub fn extract_mcp_server_filter(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut offset = 0;
+    while let Some(pos) = lower[offset..].find("@mcp:") {
+        let abs = offset + pos;
+        let left_ok = abs == 0 || !bytes[abs - 1].is_ascii_alphanumeric();
+        if left_ok {
+            let start = abs + 5;
+            let rest = &text[start..];
+            let server: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                .collect();
+            if !server.is_empty() {
+                return Some(server);
+            }
+        }
+        offset = abs + 1;
+    }
+    None
 }
 
 fn contains_mention(haystack: &str, mention: &str) -> bool {
@@ -95,15 +127,25 @@ pub fn assemble_context(
         .into_iter()
         .map(str::to_owned)
         .collect();
+    let mut mcp_server_filter = extract_mcp_server_filter(prompt);
     for raw in explicit_tags {
         let norm = if raw.starts_with('@') {
             raw.to_ascii_lowercase()
         } else {
             format!("@{}", raw.to_ascii_lowercase())
         };
+        if let Some(srv) = extract_mcp_server_filter(&norm) {
+            if mcp_server_filter.is_none() {
+                mcp_server_filter = Some(srv);
+            }
+            if !tags.iter().any(|t| t == "@mcp") {
+                tags.push("@mcp".to_owned());
+            }
+            continue;
+        }
         if matches!(
             norm.as_str(),
-            "@clipboard" | "@selection" | "@notes" | "@calendar" | "@files" | "@screen"
+            "@clipboard" | "@selection" | "@notes" | "@calendar" | "@files" | "@screen" | "@mcp"
         ) && !tags.contains(&norm)
         {
             tags.push(norm);
@@ -111,6 +153,7 @@ pub fn assemble_context(
     }
 
     let wants_screen = tags.iter().any(|t| t == "@screen") || inputs.has_screen_image;
+    let wants_mcp = tags.iter().any(|t| t == "@mcp") || mcp_server_filter.is_some();
     let mut sections = Vec::new();
 
     for tag in &tags {
@@ -171,6 +214,8 @@ pub fn assemble_context(
         tags,
         preamble: sections.join("\n\n"),
         wants_screen,
+        wants_mcp,
+        mcp_server_filter,
     }
 }
 

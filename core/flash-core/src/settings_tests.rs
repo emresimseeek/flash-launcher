@@ -19,8 +19,9 @@ use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowSc
 use crate::settings::{
     AI_SCHEMA, AUTO_QUIT_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA,
     CORE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA,
-    NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA,
-    Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file, parse,
+    MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA,
+    SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file,
+    parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -159,6 +160,7 @@ const SCHEMAS: &[&Schema] = &[
     &FOCUS_SCHEMA,
     &DICTATION_SCHEMA,
     &AI_SCHEMA,
+    &MCP_SCHEMA,
 ];
 
 struct Fixture {
@@ -422,6 +424,16 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "ai.profile",
             "ai.memory_enabled",
             "ai.system_prompt",
+            "mcp.enabled",
+            "mcp.gateway_autostart",
+            "mcp.bind_host",
+            "mcp.port",
+            "mcp.require_auth",
+            "mcp.local_server_enabled",
+            "mcp.local_server_write_enabled",
+            "mcp.ai_tools_enabled",
+            "mcp.capture_mode",
+            "mcp.config_path",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -883,6 +895,16 @@ fn describe_order_keeps_existing_indexes() {
             "ai.profile",
             "ai.memory_enabled",
             "ai.system_prompt",
+            "mcp.enabled",
+            "mcp.gateway_autostart",
+            "mcp.bind_host",
+            "mcp.port",
+            "mcp.require_auth",
+            "mcp.local_server_enabled",
+            "mcp.local_server_write_enabled",
+            "mcp.ai_tools_enabled",
+            "mcp.capture_mode",
+            "mcp.config_path",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

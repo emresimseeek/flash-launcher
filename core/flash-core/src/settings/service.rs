@@ -8,18 +8,15 @@ use arc_swap::ArcSwap;
 use tracing::warn;
 
 use super::edit::{Written, put_keeping_decor, section_table};
-use super::ergonomics_schema::{
-    AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
-};
-use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
-use super::m3_schema::{DICTATION_SCHEMA, FOCUS_SCHEMA};
+use super::late::{LATE_SECTIONS, late_section_entry};
 use super::m4_schema::AI_SCHEMA;
+use super::m5_schema::MCP_SCHEMA;
 use super::parse::{
     SettingsSnapshot, Warning, default_file, not_utf8, parse, read, syntax_error, validate,
 };
 use super::schema::{
-    CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA, HOME_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA,
-    ROOT_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, UI_SCHEMA,
+    CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA, HOME_SCHEMA, NETWORK_SCHEMA, ROOT_SCHEMA,
+    SYNC_SCHEMA, Schema, SettingDescriptor, UI_SCHEMA,
 };
 use super::value::Value;
 use super::{CONFIG_FILE, CONFIG_TMP};
@@ -34,48 +31,6 @@ use crate::plugin::{Plugin, PluginEvent, Reply};
 use crate::root::RootRulesHolder;
 use crate::search::Shared;
 use crate::shortcuts::Shortcuts;
-
-/// Sections described after `[home]`, core-owned or plugin-owned, in merge order.
-/// New sections append at the end so earlier describe indices never shift.
-pub(crate) const LATE_SECTIONS: &[&str] = &[
-    "fallbacks",
-    "plugins",
-    "timers",
-    "text",
-    "windows",
-    "root",
-    "devtools",
-    "launcher",
-    "projects",
-    "obsidian",
-    "shell",
-    "terminals",
-    "packages",
-    "onepassword",
-    "bitwarden",
-    "network",
-    "cloud",
-    "sync",
-    "store",
-    "browsers",
-    "web",
-    "screenshots",
-    "text_in_images",
-    "contacts",
-    "calendar",
-    "reminders",
-    "app_notes",
-    "emoji",
-    "hyperkey",
-    "auto_quit",
-    "notes",
-    "quicklinks",
-    "paste",
-    "clipboard_history",
-    "focus",
-    "dictation",
-    "ai",
-];
 
 /// Where a settings write came from, so sync echo-suppresses its own writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +48,8 @@ pub(crate) type SyncSettingsHook =
 pub(crate) type TextInImagesHook = Arc<dyn Fn(bool) + Send + Sync>;
 /// Callback invoked when `[ai]` settings change.
 pub(crate) type AiSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
+/// Callback invoked when `[mcp]` settings change.
+pub(crate) type McpSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 
 /// Typed `[sync]` switches read from a [`SettingsSnapshot`].
 #[expect(
@@ -208,70 +165,14 @@ pub(crate) struct SettingsService {
     text_in_images_hook: Mutex<Option<TextInImagesHook>>,
     // Notified when `[ai]` changes.
     ai_hook: Mutex<Option<AiSettingsHook>>,
+    // Notified when `[mcp]` changes.
+    mcp_hook: Mutex<Option<McpSettingsHook>>,
     core_id: u64,
 }
 
 fn log_warnings(core_id: u64, warnings: &[Warning]) {
     for w in warnings {
         warn!(target: "flash::core", core_id, key = %w.key_path, line = w.line, "unknown setting in config.toml");
-    }
-}
-
-fn late_section_entry(
-    section: &str,
-    plugin_schemas: &[(&'static Schema, usize)],
-) -> Option<(&'static Schema, Option<usize>)> {
-    if section == ROOT_SCHEMA.section {
-        Some((&ROOT_SCHEMA, None))
-    } else if section == LAUNCHER_SCHEMA.section {
-        Some((&LAUNCHER_SCHEMA, None))
-    } else if section == NETWORK_SCHEMA.section {
-        Some((&NETWORK_SCHEMA, None))
-    } else if section == CLOUD_SCHEMA.section {
-        Some((&CLOUD_SCHEMA, None))
-    } else if section == SYNC_SCHEMA.section {
-        Some((&SYNC_SCHEMA, None))
-    } else if section == TEXT_IN_IMAGES_SCHEMA.section {
-        Some((&TEXT_IN_IMAGES_SCHEMA, None))
-    } else if section == HYPERKEY_SCHEMA.section {
-        Some((&HYPERKEY_SCHEMA, None))
-    } else if section == AUTO_QUIT_SCHEMA.section {
-        Some((&AUTO_QUIT_SCHEMA, None))
-    } else if section == NOTES_SCHEMA.section {
-        let owner = plugin_schemas
-            .iter()
-            .find(|(s, _)| s.section == section)
-            .map(|&(_, index)| index);
-        Some((&NOTES_SCHEMA, owner))
-    } else if section == QUICKLINKS_SCHEMA.section {
-        Some((&QUICKLINKS_SCHEMA, None))
-    } else if section == PASTE_SCHEMA.section {
-        Some((&PASTE_SCHEMA, None))
-    } else if section == CLIPBOARD_HISTORY_SCHEMA.section {
-        let owner = plugin_schemas
-            .iter()
-            .find(|(s, _)| s.section == "clipboard")
-            .map(|&(_, index)| index);
-        Some((&CLIPBOARD_HISTORY_SCHEMA, owner))
-    } else if section == FOCUS_SCHEMA.section {
-        let owner = plugin_schemas
-            .iter()
-            .find(|(s, _)| s.section == "focus")
-            .map(|&(_, index)| index);
-        Some((&FOCUS_SCHEMA, owner))
-    } else if section == DICTATION_SCHEMA.section {
-        let owner = plugin_schemas
-            .iter()
-            .find(|(s, _)| s.section == "focus")
-            .map(|&(_, index)| index);
-        Some((&DICTATION_SCHEMA, owner))
-    } else if section == AI_SCHEMA.section {
-        Some((&AI_SCHEMA, None))
-    } else {
-        plugin_schemas
-            .iter()
-            .find(|(s, _)| s.section == section)
-            .map(|&(schema, index)| (schema, Some(index)))
     }
 }
 
@@ -355,6 +256,7 @@ impl SettingsService {
             sync_hook: Mutex::new(None),
             text_in_images_hook: Mutex::new(None),
             ai_hook: Mutex::new(None),
+            mcp_hook: Mutex::new(None),
             core_id,
         };
         service.load_initial();
@@ -372,6 +274,11 @@ impl SettingsService {
     /// Registers a callback invoked when `[ai]` settings change.
     pub(crate) fn set_ai_hook(&self, hook: AiSettingsHook) {
         *crate::sync::lock(&self.ai_hook) = Some(hook);
+    }
+
+    /// Registers a callback invoked when `[mcp]` settings change.
+    pub(crate) fn set_mcp_hook(&self, hook: McpSettingsHook) {
+        *crate::sync::lock(&self.mcp_hook) = Some(hook);
     }
 
     /// Returns whether `[text_in_images] enabled` is currently true.
@@ -809,6 +716,13 @@ impl SettingsService {
             .iter()
             .any(|&i| self.schemas[i].section == AI_SCHEMA.section)
             && let Some(hook) = crate::sync::lock(&self.ai_hook).clone()
+        {
+            hook(&current);
+        }
+        if changed
+            .iter()
+            .any(|&i| self.schemas[i].section == MCP_SCHEMA.section)
+            && let Some(hook) = crate::sync::lock(&self.mcp_hook).clone()
         {
             hook(&current);
         }

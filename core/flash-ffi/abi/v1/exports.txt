@@ -89,6 +89,8 @@ flash_log_init(byte*, nuint, uint, FlashError**) -> FlashStatus
 flash_log_shutdown() -> void
 flash_lookup_answer(FlashCore*, FlashLookupAnswer*, FlashError**) -> FlashStatus
 flash_lookup_clear(FlashCore*, FlashError**) -> FlashStatus
+flash_mcp_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
+flash_mcp_state_json(FlashCore*, FlashStr*, FlashError**) -> FlashStatus
 flash_menu_items_set(FlashCore*, byte*, nuint, FlashMenuItemRecord*, nuint, nuint, FlashError**) -> FlashStatus
 flash_monitor_clear(FlashCore*, FlashError**) -> FlashStatus
 flash_monitor_sample_set(FlashCore*, FlashMonitorSample*, FlashError**) -> FlashStatus

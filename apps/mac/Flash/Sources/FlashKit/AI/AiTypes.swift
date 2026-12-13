@@ -62,6 +62,51 @@ public struct AiModelInfo: Codable, Equatable, Sendable, Identifiable, Hashable 
     public var key: String { "\(providerID)/\(id)" }
 }
 
+/// One pending MCP tool call paused for explicit user Allow Once / Deny approval.
+public struct AiPendingToolCall: Codable, Equatable, Sendable, Identifiable {
+    public var id: String { callId }
+    public var callId: String
+    public var server: String
+    public var tool: String
+    public var argumentsPreview: String
+    public var isMutating: Bool
+    public var aclAllowed: Bool
+
+    public init(
+        callId: String, server: String, tool: String, argumentsPreview: String = "{}",
+        isMutating: Bool = false, aclAllowed: Bool = true
+    ) {
+        self.callId = callId
+        self.server = server
+        self.tool = tool
+        self.argumentsPreview = argumentsPreview
+        self.isMutating = isMutating
+        self.aclAllowed = aclAllowed
+    }
+}
+
+/// One completed, denied, or failed MCP tool call recorded on the stream snapshot.
+public struct AiToolEvent: Codable, Equatable, Sendable, Identifiable {
+    public var id: String { "\(callId)-\(status)" }
+    public var callId: String
+    public var server: String
+    public var tool: String
+    public var status: String
+    public var summary: String
+    public var durationMs: UInt64
+
+    public init(
+        callId: String, server: String, tool: String, status: String, summary: String = "", durationMs: UInt64 = 0
+    ) {
+        self.callId = callId
+        self.server = server
+        self.tool = tool
+        self.status = status
+        self.summary = summary
+        self.durationMs = durationMs
+    }
+}
+
 /// The current or last streaming request.
 public struct AiStreamState: Codable, Equatable, Sendable {
     public var streamId: UInt64
@@ -75,12 +120,53 @@ public struct AiStreamState: Codable, Equatable, Sendable {
     public var error: String
     public var contextTags: [String]
     public var startedAt: Int64
+    public var pendingToolCalls: [AiPendingToolCall]
+    public var toolEvents: [AiToolEvent]
+
+    public init(
+        streamId: UInt64, status: String, mode: String, chatId: String, provider: String, model: String,
+        prompt: String, text: String, error: String, contextTags: [String], startedAt: Int64,
+        pendingToolCalls: [AiPendingToolCall] = [], toolEvents: [AiToolEvent] = []
+    ) {
+        self.streamId = streamId
+        self.status = status
+        self.mode = mode
+        self.chatId = chatId
+        self.provider = provider
+        self.model = model
+        self.prompt = prompt
+        self.text = text
+        self.error = error
+        self.contextTags = contextTags
+        self.startedAt = startedAt
+        self.pendingToolCalls = pendingToolCalls
+        self.toolEvents = toolEvents
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        streamId = try c.decode(UInt64.self, forKey: .streamId)
+        status = try c.decode(String.self, forKey: .status)
+        mode = try c.decode(String.self, forKey: .mode)
+        chatId = try c.decode(String.self, forKey: .chatId)
+        provider = try c.decode(String.self, forKey: .provider)
+        model = try c.decode(String.self, forKey: .model)
+        prompt = try c.decode(String.self, forKey: .prompt)
+        text = try c.decode(String.self, forKey: .text)
+        error = try c.decode(String.self, forKey: .error)
+        contextTags = try c.decodeIfPresent([String].self, forKey: .contextTags) ?? []
+        startedAt = try c.decodeIfPresent(Int64.self, forKey: .startedAt) ?? 0
+        pendingToolCalls = try c.decodeIfPresent([AiPendingToolCall].self, forKey: .pendingToolCalls) ?? []
+        toolEvents = try c.decodeIfPresent([AiToolEvent].self, forKey: .toolEvents) ?? []
+    }
 
     public static let idle = AiStreamState(
         streamId: 0, status: "idle", mode: "quick", chatId: "", provider: "", model: "", prompt: "", text: "",
         error: "", contextTags: [], startedAt: 0)
 
     public var isStreaming: Bool { status == "streaming" }
+    public var isAwaitingToolApproval: Bool { status == "awaiting_tool_approval" }
+    public var isActive: Bool { isStreaming || isAwaitingToolApproval }
     public var isDone: Bool { status == "done" }
     public var isFailed: Bool { status == "error" }
     public var isFinished: Bool { status == "done" || status == "error" || status == "cancelled" }
@@ -178,6 +264,7 @@ public enum AiContextTag: String, CaseIterable, Sendable, Identifiable {
     case calendar = "@calendar"
     case files = "@files"
     case screen = "@screen"
+    case mcp = "@mcp"
 
     public var id: String { rawValue }
 
@@ -189,6 +276,7 @@ public enum AiContextTag: String, CaseIterable, Sendable, Identifiable {
         case .calendar: return "calendar"
         case .files: return "folder"
         case .screen: return "camera.viewfinder"
+        case .mcp: return "server.rack"
         }
     }
 

@@ -116,6 +116,8 @@ pub enum Event {
     DictationChanged,
     /// Flash AI stream, chats, commands, models, or memories changed; open AI views refresh.
     AiChanged,
+    /// Flash MCP Hub gateway, servers, clients, ACL, or live watch changed; open MCP views refresh.
+    McpChanged,
 }
 
 /// What one typed key means for the app: almost always nothing.

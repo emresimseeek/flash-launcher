@@ -118,6 +118,9 @@ use super::status::FlashStr;
 /// `FLASH_EVENT_KIND_AI_CHANGED`: NULL. Flash AI stream, chats, custom commands, models, or
 /// memories changed; re-read via `flash_ai_state_json` or `flash_ai_command_json`.
 ///
+/// `FLASH_EVENT_KIND_MCP_CHANGED`: NULL. Flash MCP Hub gateway, servers, clients, ACL, or live
+/// watch traffic changed; re-read via `flash_mcp_state_json` or `flash_mcp_command_json`.
+///
 /// Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
 /// must be ignored and their payload neither read nor freed.
 pub type FlashEventCallback =
@@ -679,6 +682,8 @@ pub enum FlashEventKind {
     DictationChanged = 27,
     /// The payload is NULL: Flash AI stream, chats, commands, models, or memories changed.
     AiChanged = 28,
+    /// The payload is NULL: Flash MCP Hub gateway, servers, clients, ACL, or live watch changed.
+    McpChanged = 29,
 }
 
 /// What a result row is.
