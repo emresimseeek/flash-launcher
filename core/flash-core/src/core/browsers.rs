@@ -94,4 +94,32 @@ impl Core {
         self.refuse_when_closing_lock_free()?;
         address_bar_url(text)
     }
+
+    /// Returns the redacted Flash Browser Extension bridge state snapshot serialized as UTF-8 JSON.
+    /// Never includes bridge authentication tokens, tab URLs, titles, or page content.
+    pub fn browser_state_json(&self) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.browser_bridge.state_json()
+    }
+
+    /// Executes one JSON-encoded Flash Browser Extension command (`{"op": ...}`) and returns its
+    /// JSON response.
+    pub fn browser_command_json(&self, raw: &str) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.browser_bridge.handle_command_json(raw)
+    }
+
+    pub(super) fn read_browser_tab_field(
+        &self,
+        field: crate::plugins::snippets::template::BrowserTabField,
+    ) -> Option<String> {
+        use crate::plugins::snippets::template::BrowserTabField;
+        let include_md = field == BrowserTabField::Markdown;
+        let tab = self.browser_bridge.active_tab(include_md)?;
+        match field {
+            BrowserTabField::Url => (!tab.url.is_empty()).then_some(tab.url),
+            BrowserTabField::Title => (!tab.title.is_empty()).then_some(tab.title),
+            BrowserTabField::Markdown => tab.markdown,
+        }
+    }
 }

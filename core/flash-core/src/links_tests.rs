@@ -396,6 +396,11 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "mcp.doctor",
     "mcp.add_server",
     "mcp.settings",
+    "browser.extension_settings",
+    "browser.copy_active_tab_url",
+    "browser.copy_active_tab_markdown",
+    "browser.ask_ai_about_tab",
+    "browser.install_native_host",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

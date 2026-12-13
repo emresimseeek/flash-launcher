@@ -263,6 +263,7 @@ public enum AiContextTag: String, CaseIterable, Sendable, Identifiable {
     case notes = "@notes"
     case calendar = "@calendar"
     case files = "@files"
+    case browser = "@browser"
     case screen = "@screen"
     case mcp = "@mcp"
 
@@ -275,6 +276,7 @@ public enum AiContextTag: String, CaseIterable, Sendable, Identifiable {
         case .notes: return "note.text"
         case .calendar: return "calendar"
         case .files: return "folder"
+        case .browser: return "globe"
         case .screen: return "camera.viewfinder"
         case .mcp: return "server.rack"
         }

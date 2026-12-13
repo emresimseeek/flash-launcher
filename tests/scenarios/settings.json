@@ -150,7 +150,13 @@
     {"op": "setting_describe", "index": 144, "expect": {"key": "mcp.ai_tools_enabled", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 145, "expect": {"key": "mcp.capture_mode", "kind": "string", "default": "\"redacted\""}},
     {"op": "setting_describe", "index": 146, "expect": {"key": "mcp.config_path", "kind": "string", "default": "\"\""}},
-    {"op": "setting_describe", "index": 147, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 147, "expect": {"key": "browser.enabled", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 148, "expect": {"key": "browser.allow_page_content", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 149, "expect": {"key": "browser.allow_incognito_context", "kind": "bool", "default": "false"}},
+    {"op": "setting_describe", "index": 150, "expect": {"key": "browser.focus_website_blocking", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 151, "expect": {"key": "browser.prefer_existing_tab_match", "kind": "string", "default": "\"origin_path\""}},
+    {"op": "setting_describe", "index": 152, "expect": {"key": "browser.sensitive_domains", "kind": "string_list", "default": "[]"}},
+    {"op": "setting_describe", "index": 153, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",

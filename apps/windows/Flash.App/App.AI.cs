@@ -69,6 +69,22 @@ public partial class App
         }
     }
 
+    /// <summary>Opens Quick AI with <paramref name="contextTag"/> pre-selected (for example <c>@browser</c>).</summary>
+    private void OpenQuickAiWithContext(string contextTag)
+    {
+        if (_ai is null)
+        {
+            ((IActionHost)this).SetActionStatus("Flash AI needs the core, which did not start");
+            return;
+        }
+        if (!_ai.Current.Enabled)
+        {
+            ((IActionHost)this).SetActionStatus("Flash AI is off. Turn it on in Settings › AI.");
+            return;
+        }
+        QuickAiWindow()?.ShowWithContext(contextTag);
+    }
+
     private void RunAiCommand(string name)
     {
         if (_ai is null)

@@ -1998,6 +1998,15 @@ namespace Flash.Core.Native
         /// </summary>
         internal const uint FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH = 2;
         /// <summary>
+        ///  `FlashQuicklinkRecordV2.flags` / `FlashQuicklinkRenderRecordV2.flags` bit: prefer focusing an
+        ///  existing matching browser tab before opening a new tab.
+        /// </summary>
+        internal const uint FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB = 4;
+        /// <summary>
+        ///  `FlashQuicklinkInput.flags` bit: prefer focusing an existing matching browser tab.
+        /// </summary>
+        internal const uint FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB = 1;
+        /// <summary>
         ///  `FlashQuicklinkInput.opens_in`: open in the default browser (or `open_with`).
         /// </summary>
         internal const uint FLASH_QUICKLINK_OPENS_IN_DEFAULT = 0;
@@ -2319,6 +2328,29 @@ namespace Flash.Core.Native
         /// </summary>
         [DllImport(__DllName, EntryPoint = "flash_apps_changed", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern FlashStatus flash_apps_changed(FlashCore* core, FlashAppRecord* added, nuint added_count, nuint record_size, FlashStr* removed, nuint removed_count, FlashError** out_err);
+
+        /// <summary>
+        ///  Writes the current redacted Flash Browser Extension bridge state snapshot as a UTF-8 JSON
+        ///  string to `*out_json` (free with `flash_string_free`). Never contains authentication tokens,
+        ///  tab URLs, titles, or page content.
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+        ///  writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_browser_state_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_browser_state_json(FlashCore* core, FlashStr* out_json, FlashError** out_err);
+
+        /// <summary>
+        ///  Executes one JSON-encoded Flash Browser Extension command (`cmd_json`) and writes the JSON
+        ///  response to `*out_json` (free with `flash_string_free`).
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+        ///  `out_json` and `out_err` must be NULL or valid for writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_browser_command_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_browser_command_json(FlashCore* core, FlashStr cmd_json, FlashStr* out_json, FlashError** out_err);
 
         /// <summary>
         ///  Supplies app-read bookmarks for `source` (currently `FLASH_BOOKMARK_SOURCE_SAFARI`).
@@ -9281,8 +9313,9 @@ namespace Flash.Core.Native
     }
 
     /// <summary>
-    ///  Input to `flash_quicklink_put` (88 bytes, align 8; callers passing the 80-byte V1 prefix
-    ///  default `opens_in` to `FLASH_QUICKLINK_OPENS_IN_DEFAULT`).
+    ///  Input to `flash_quicklink_put` (96 bytes, align 8; callers passing the 80-byte V1 prefix
+    ///  default `opens_in` to `FLASH_QUICKLINK_OPENS_IN_DEFAULT` and `flags` to `0`; 88-byte V2 callers
+    ///  default `flags` to `0`).
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe partial struct FlashQuicklinkInput
@@ -9323,6 +9356,14 @@ namespace Flash.Core.Native
         ///  Must be 0 when `struct_size &gt;= 88`.
         /// </summary>
         public uint reserved2;
+        /// <summary>
+        ///  `FLASH_QUICKLINK_INPUT_FLAG_*` bits; read only when `struct_size &gt;= 96`.
+        /// </summary>
+        public uint flags;
+        /// <summary>
+        ///  Must be 0 when `struct_size &gt;= 96`.
+        /// </summary>
+        public uint reserved3;
     }
 
     /// <summary>
@@ -10715,6 +10756,11 @@ namespace Flash.Core.Native
         ///  The payload is NULL: Flash MCP Hub gateway, servers, clients, ACL, or live watch changed.
         /// </summary>
         McpChanged = 29,
+        /// <summary>
+        ///  The payload is NULL: Flash Browser Extension bridge status, connected browsers, or Focus
+        ///  website rules changed.
+        /// </summary>
+        BrowserBridgeChanged = 30,
     }
 
     /// <summary>

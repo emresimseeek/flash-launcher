@@ -126,6 +126,7 @@ pub(crate) fn sink() -> (EventSink, Receiver<Seen>) {
             | Event::DictationChanged
             | Event::AiChanged
             | Event::McpChanged
+            | Event::BrowserBridgeChanged
             | Event::PluginHostCall(_)
             | Event::PluginToast(_) => return,
         };

@@ -132,6 +132,10 @@ public partial class App
                 or "mcp_acl" or "mcp_doctor" or "mcp_add_server" or "mcp_settings":
                 RunMcpCommand(name);
                 break;
+            case "browser_settings" or "browser_copy_url" or "browser_copy_markdown"
+                or "browser_ask_ai" or "browser_install_host":
+                RunBrowserCommand(name);
+                break;
             default:
                 AppLog.Info("flash command not known");
                 break;

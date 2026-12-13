@@ -518,6 +518,10 @@ public partial class App
                 OnMcpSettingsChanged();
                 _settings?.OnSettingsChanged("mcp");
                 break;
+            case SettingsChangedEvent { Section: "browser" }:
+                OnBrowserSettingsChanged();
+                _settings?.OnSettingsChanged("browser");
+                break;
             case SettingsChangedEvent other:
                 _settings?.OnSettingsChanged(other.Section);
                 break;
@@ -599,6 +603,9 @@ public partial class App
                 break;
             case McpChangedEvent:
                 OnMcpChangedEvent();
+                break;
+            case BrowserBridgeChangedEvent:
+                OnBrowserBridgeChangedEvent();
                 break;
             case OAuthChangedEvent oauth:
                 _settings?.OnSettingsChanged("plugins");

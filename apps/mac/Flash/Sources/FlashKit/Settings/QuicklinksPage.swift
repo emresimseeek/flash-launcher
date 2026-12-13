@@ -16,7 +16,7 @@ struct QuicklinksPage: View {
                             editing = QuicklinkDraft(
                                 id: link.id, name: link.name, url: link.urlTemplate,
                                 openWith: link.openWith, tags: TagText.toDisplay(link.tags),
-                                opensInFlash: link.opensInFlash)
+                                opensInFlash: link.opensInFlash, preferExistingTab: link.preferExistingTab)
                         },
                         onRemove: { model.removeQuicklink(id: link.id) })
                 }
@@ -78,7 +78,7 @@ struct QuicklinksPage: View {
             QuicklinkSheet(draft: draft, resolveApps: { link in model.openWithApps(for: link) }) { saved in
                 model.putQuicklink(
                     id: saved.id, name: saved.name, link: saved.url, openWith: saved.openWith,
-                    tags: saved.tags, opensInFlash: saved.opensInFlash)
+                    tags: saved.tags, opensInFlash: saved.opensInFlash, preferExistingTab: saved.preferExistingTab)
                 editing = nil
             } cancel: {
                 editing = nil
@@ -129,10 +129,11 @@ public struct QuicklinkDraft: Identifiable, Equatable, Sendable {
     public var openWith: String
     public var tags: String
     public var opensInFlash: Bool
+    public var preferExistingTab: Bool
 
     public init(
         id: Int64? = nil, name: String, url: String, openWith: String = "", tags: String = "",
-        opensInFlash: Bool = false
+        opensInFlash: Bool = false, preferExistingTab: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -140,6 +141,7 @@ public struct QuicklinkDraft: Identifiable, Equatable, Sendable {
         self.openWith = openWith
         self.tags = tags
         self.opensInFlash = opensInFlash
+        self.preferExistingTab = preferExistingTab
     }
 }
 
@@ -183,7 +185,18 @@ struct QuicklinkSheet: View {
                 Text("Flash").tag(true)
             }
             .disabled(!draft.openWith.isEmpty)
+            .onChange(of: draft.opensInFlash) {
+                if draft.opensInFlash {
+                    draft.preferExistingTab = false
+                }
+            }
             .accessibilityIdentifier("flash.settings.quicklink.opensIn")
+            Toggle("Prefer Existing Tab", isOn: $draft.preferExistingTab)
+                .disabled(draft.opensInFlash)
+                .accessibilityIdentifier("flash.settings.quicklink.preferExistingTab")
+            Text("Focuses an already-open matching tab via the Flash Browser Extension when connected.")
+                .font(FlashTextStyle.note)
+                .foregroundStyle(FlashStyle.textSecondary)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { cancel() }

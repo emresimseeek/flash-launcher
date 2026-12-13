@@ -64,6 +64,7 @@ fn context_assembly_detects_mentions_and_composes_profile_and_memories() {
         calendar_events: vec!["10:00 Design sync".into()],
         files: vec!["/Users/demo/README.md".into()],
         has_screen_image: false,
+        browser_tab: None,
     };
     let res = assemble_context(
         "Summarize @clipboard and @notes and check @screen",

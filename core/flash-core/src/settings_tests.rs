@@ -17,11 +17,11 @@ use crate::error::{Error, ErrorKind};
 use crate::image_text::TEXT_IN_IMAGES_SCHEMA;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::settings::{
-    AI_SCHEMA, AUTO_QUIT_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA,
-    CORE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA,
-    MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA,
-    SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning, default_file,
-    parse,
+    AI_SCHEMA, AUTO_QUIT_SCHEMA, BROWSER_EXTENSION_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA,
+    COMMANDS_SCHEMA, CORE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA,
+    LAUNCHER_SCHEMA, MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
+    ROOT_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, UI_SCHEMA, Value, Warning,
+    default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -161,6 +161,7 @@ const SCHEMAS: &[&Schema] = &[
     &DICTATION_SCHEMA,
     &AI_SCHEMA,
     &MCP_SCHEMA,
+    &BROWSER_EXTENSION_SCHEMA,
 ];
 
 struct Fixture {
@@ -434,6 +435,12 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "mcp.ai_tools_enabled",
             "mcp.capture_mode",
             "mcp.config_path",
+            "browser.enabled",
+            "browser.allow_page_content",
+            "browser.allow_incognito_context",
+            "browser.focus_website_blocking",
+            "browser.prefer_existing_tab_match",
+            "browser.sensitive_domains",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -905,6 +912,12 @@ fn describe_order_keeps_existing_indexes() {
             "mcp.ai_tools_enabled",
             "mcp.capture_mode",
             "mcp.config_path",
+            "browser.enabled",
+            "browser.allow_page_content",
+            "browser.allow_incognito_context",
+            "browser.focus_website_blocking",
+            "browser.prefer_existing_tab_match",
+            "browser.sensitive_domains",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

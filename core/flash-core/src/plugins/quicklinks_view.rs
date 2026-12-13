@@ -120,8 +120,9 @@ impl QuicklinksView {
             .map(|e| &e.link)
     }
 
-    /// Returns `(url_template, open_with, opens_in)` for quicklink `id` when it is an eligible fallback.
-    pub(crate) fn fallback_entry(&self, id: i64) -> Option<(&str, &str, u32)> {
+    /// Returns `(url_template, open_with, opens_in, prefer_existing_tab)` for quicklink `id` when
+    /// it is an eligible fallback.
+    pub(crate) fn fallback_entry(&self, id: i64) -> Option<(&str, &str, u32, bool)> {
         self.by_id(id)
             .filter(|e| e.is_single_arg_fallback)
             .map(|e| {
@@ -129,6 +130,7 @@ impl QuicklinksView {
                     e.link.url_template.as_str(),
                     e.link.open_with.as_str(),
                     e.link.opens_in,
+                    e.link.prefer_existing_tab,
                 )
             })
     }

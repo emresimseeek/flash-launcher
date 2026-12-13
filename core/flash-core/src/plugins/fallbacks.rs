@@ -877,12 +877,18 @@ impl Plugin for FallbacksPlugin {
             .ok_or(Error::NotFound { what: "fallback" })?;
         // A quicklink removed, or edited to take no text, since the block was built opens nothing.
         let view = self.quicklinks.snapshot();
-        let (template, open_with, opens_in) = view
+        let (template, open_with, opens_in, prefer_existing_tab) = view
             .fallback_entry(id)
             .ok_or(Error::NotFound { what: "fallback" })?;
-        Ok(self
-            .quicklinks
-            .activate_entry(id, template, open_with, opens_in, arg.trim(), pick))
+        Ok(self.quicklinks.activate_entry(
+            id,
+            template,
+            open_with,
+            opens_in,
+            prefer_existing_tab,
+            arg.trim(),
+            pick,
+        ))
     }
 
     fn learns(&self) -> bool {
@@ -915,7 +921,7 @@ impl Plugin for FallbacksPlugin {
         out.push(RowAction::activate(Pick::Primary, ENTER, verb, verb));
         if self.quicklinks.web_panel_enabled()
             && let Some(id) = stable_id.strip_prefix(QUICKLINK_PREFIX).and_then(parse_id)
-            && let Some((template, open_with, opens_in)) =
+            && let Some((template, open_with, opens_in, _)) =
                 self.quicklinks.snapshot().fallback_entry(id)
             && open_with.is_empty()
             && crate::plugins::quicklinks::is_panel_template(template)

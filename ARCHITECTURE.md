@@ -26,7 +26,7 @@ colour falls under its contrast minimum (`design/README.md`).
 | `flash-box` | sandboxed WebAssembly plugin helper binary (`flash-box`): compiles and runs Wasmtime `.cwasm` plugin artifacts with memory/fuel limiters, WASI restrictions, and a watchdog; `unsafe` is denied everywhere except `code`, which loads core-verified `.cwasm` artifacts |
 | `flash-http` | pure-Rust HTTPS client for plugins and first-party/cloud calls: declared-host membership, HTTPS-only URLs on port 443, globally-reachable IP checks in the resolver before dial, proxy resolution, owned redirect loop, transfer helpers, and strict size caps; `#![forbid(unsafe_code)]` |
 | `flash-pages` | pure document compiler (Markdown and HTML), form compiler, and form validator; no I/O, threads, or clock (`flash-core` calls it on a prep thread so large or hostile inputs never touch search or UI); `#![forbid(unsafe_code)]` |
-| `flash-cli` | the developer CLI binary `flash` (bundled at `Contents/Helpers/flash` in `Flash.app`): `flash check` (runs `flash-plugin-check` plus strict `tsc --noEmit` via `run_once`) and `flash harness` (drives a real `flash-plugin-host` over NDJSON for `#flash/testing`); no flash-core and no test-hooks dependency |
+| `flash-cli` | the developer CLI binary `flash` (bundled at `Contents/Helpers/flash` in `Flash.app`): `flash check` (runs `flash-plugin-check` plus strict `tsc --noEmit` via `run_once`), `flash harness` (drives a real `flash-plugin-host` over NDJSON for `#flash/testing`), and `flash browser-host` (Native Messaging 4-byte LE stdio bridge to `flash-core`'s loopback browser bridge); no flash-core and no test-hooks dependency |
 | `flash-ffi` | the C bridge: `extern "C"` functions over `flash-core`, no search or storage logic; it also holds the process-wide log (its own `tracing` subscriber and the `flash-log` writer thread) |
 | `flash-search` | matching and ranking math: fold, keys with word starts, tiers (with the Alias and Pinned tiers on top), the whole-word rule and the typo edit distance for names, the matcher trait (frizbee by default; nucleo-matcher behind the `nucleo` feature, never in release builds), the bounded Sink, highlights, frecency math and per-plugin boosts, the recency-ordered passes for plugins that order by their own last use (`search_substrings_by_recency`, `search_keys_by_recency`, `Sink::contains`), and the snippet keyword matcher (a window of the last typed chars up to the longest keyword, a reverse trie of every keyword, the keyword rules and the conflict check, the echo of an expansion); every loop runs over a `KeySource`, and `search_source` runs the name loop over one range of one (for workers), with per-plugin row caps and sink forks; no disk, no threads |
 | `flash-store` | SQLite only: opening `flash.db` in the `db/` folder it is handed, numbered migrations, the ranking tables, the quicklink table, the clip table with its recency index and its contentless FTS5 index, and the snippet table; no threads, no clock, no config |
@@ -229,6 +229,16 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   without one; a reveal is a use. `flash_row_action_shortcuts` writes every row-action shortcut of
   this OS that carries a modifier as a `SHORTCUTS` list (16-byte records: key, modifiers, the combo
   in the hotkey grammar, sorted by combo), which the hotkey recorders refuse as "Used by Flash".
+- **Browser Extension & Web Context Bridge.** `core/flash-core/src/browser_bridge/` runs an
+  on-demand loopback TCP NDJSON server on `127.0.0.1:0` (zero idle listener unless `[browser].enabled`
+  and at least one browser native host is installed), publishing an ephemeral `0600` `bridge.json`
+  with a 256-bit token verified in constant time and deleted on `Core::shutdown()`. Connected
+  MV3 WebExtensions in `extensions/browser/` talk to `flash browser-host` over Native Messaging
+  stdio, feeding a RAM-only active-tab cache (`<= 16 KiB` sanitized Markdown) for `{browser-tab}`
+  placeholders and `@browser` Flash AI context, handling `Prefer Existing Tab` quicklinks, and
+  applying atomic `declarativeNetRequest` Focus rules. The C bridge exposes redacted state and
+  commands via `flash_browser_state_json` and `flash_browser_command_json` and pushes updates via
+  `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED` (30).
 - `flash_files_set_blocked` (a `FlashPathList`, 40 bytes: refs into one text area) sets the folders
   the app cannot read without a system prompt: walks list such a folder but never open anything at
   or below it, changes there are skipped before the disk is touched, entries already indexed below it
@@ -250,8 +260,8 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   (Results, Files, fallback rows, and `pinned` for clipboard blocks), and `flash_fallback_list` every eligible
   fallback entry. Short-lived programs (Apple Shortcuts, discovery probes, CLI checks) run through the unified
   `flash_plugin_host::run` runner with process-group/Job-Object containment, in-memory socket/pipe capture, and
-  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 235 exports:
-  216 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
+  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 237 exports:
+  218 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
 
 ### Result block
 

@@ -37,6 +37,8 @@ pub(super) fn null_outs_text_tools(
         tags: empty_str(),
         opens_in: 0,
         reserved2: 0,
+        flags: 0,
+        reserved3: 0,
     };
     let render_req = FlashSnippetRenderRequest {
         struct_size: u32::try_from(size_of::<FlashSnippetRenderRequest>()).unwrap(),
@@ -301,6 +303,14 @@ pub(super) fn null_outs_text_tools(
             (
                 "flash_mcp_command_json.out_json",
                 flash_ffi::flash_mcp_command_json(core, fs(b"{}"), ptr::null_mut(), e),
+            ),
+            (
+                "flash_browser_state_json.out_json",
+                flash_ffi::flash_browser_state_json(core, ptr::null_mut(), e),
+            ),
+            (
+                "flash_browser_command_json.out_json",
+                flash_ffi::flash_browser_command_json(core, fs(b"{}"), ptr::null_mut(), e),
             ),
         ]);
     }

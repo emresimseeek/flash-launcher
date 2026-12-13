@@ -1,0 +1,14 @@
+{
+  "name": "@flashlauncher/browser-extension",
+  "version": "0.1.9",
+  "private": true,
+  "type": "module",
+  "description": "Cross-browser WebExtension for Flash native messaging, web context bridge, and Flash Focus website blocking.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/extension.test.mjs"
+  }
+}

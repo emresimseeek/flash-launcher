@@ -121,6 +121,9 @@ use super::status::FlashStr;
 /// `FLASH_EVENT_KIND_MCP_CHANGED`: NULL. Flash MCP Hub gateway, servers, clients, ACL, or live
 /// watch traffic changed; re-read via `flash_mcp_state_json` or `flash_mcp_command_json`.
 ///
+/// `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED`: NULL. Flash Browser Extension bridge status,
+/// connected browsers, or Focus website rules changed; re-read via `flash_browser_state_json`.
+///
 /// Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
 /// must be ignored and their payload neither read nor freed.
 pub type FlashEventCallback =
@@ -684,6 +687,9 @@ pub enum FlashEventKind {
     AiChanged = 28,
     /// The payload is NULL: Flash MCP Hub gateway, servers, clients, ACL, or live watch changed.
     McpChanged = 29,
+    /// The payload is NULL: Flash Browser Extension bridge status, connected browsers, or Focus
+    /// website rules changed.
+    BrowserBridgeChanged = 30,
 }
 
 /// What a result row is.

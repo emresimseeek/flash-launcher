@@ -14,7 +14,7 @@ struct WebPanelTests {
 
         #expect(MemoryLayout<FlashWebCheck>.size == 24)
         #expect(MemoryLayout<FlashWebVisit>.size == 40)
-        #expect(MemoryLayout<FlashQuicklinkInput>.size == 88)
+        #expect(MemoryLayout<FlashQuicklinkInput>.size == 96)
 
         let core = try Core(dataDirectory: dir, features: [.webPanel]) { _ in }
 

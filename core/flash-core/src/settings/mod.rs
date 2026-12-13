@@ -17,6 +17,7 @@ mod m2_schema;
 mod m3_schema;
 mod m4_schema;
 mod m5_schema;
+mod m6_schema;
 mod parse;
 mod schema;
 mod service;
@@ -36,6 +37,7 @@ pub use self::m3_schema::{
 };
 pub use self::m4_schema::{AI_SCHEMA, ALLOWED_AI_PROVIDERS, ALLOWED_REASONING_EFFORTS};
 pub use self::m5_schema::{ALLOWED_MCP_CAPTURE_MODES, MCP_SCHEMA};
+pub use self::m6_schema::BROWSER_EXTENSION_SCHEMA;
 pub use self::parse::{
     CoreSettings, SettingsSnapshot, UiSettings, Warning, default_file, is_default_value, parse,
 };

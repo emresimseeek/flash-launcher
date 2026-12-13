@@ -37,11 +37,11 @@ pub use crate::abi_plugin::{
 };
 pub use crate::abi_web::{
     BookmarkSource, NOW_PLAYING_MAX_TRACKS, NOW_PLAYING_TOKEN_MAX_BYTES, ProjectSource,
-    QUICKLINK_FLAG_OPENS_IN_FLASH, QUICKLINK_OPENS_IN_DEFAULT, QUICKLINK_OPENS_IN_FLASH,
-    TAB_FLAG_CAN_READING_LIST, TAB_FLAGS_MASK, TAB_URL_MAX_BYTES, TRACK_FLAG_CAN_FAVORITE,
-    TRACK_FLAG_FAVORITED, TRACK_FLAG_PLAYING, TRACK_FLAGS_MASK, WEB_STATE_CAN_GO_BACK,
-    WEB_STATE_CAN_GO_FORWARD, WEB_STATE_LOADING, WEB_STATE_MASK, WEB_VISIT_FLAG_TITLE_ONLY,
-    WEB_VISIT_FLAGS_MASK,
+    QUICKLINK_FLAG_OPENS_IN_FLASH, QUICKLINK_FLAG_PREFER_EXISTING_TAB, QUICKLINK_OPENS_IN_DEFAULT,
+    QUICKLINK_OPENS_IN_FLASH, TAB_FLAG_CAN_READING_LIST, TAB_FLAGS_MASK, TAB_URL_MAX_BYTES,
+    TRACK_FLAG_CAN_FAVORITE, TRACK_FLAG_FAVORITED, TRACK_FLAG_PLAYING, TRACK_FLAGS_MASK,
+    WEB_STATE_CAN_GO_BACK, WEB_STATE_CAN_GO_FORWARD, WEB_STATE_LOADING, WEB_STATE_MASK,
+    WEB_VISIT_FLAG_TITLE_ONLY, WEB_VISIT_FLAGS_MASK,
 };
 
 /// Version of the result block layout; the wrappers refuse any other value.
@@ -443,6 +443,9 @@ pub enum EventKind {
     AiChanged = 28,
     /// Flash MCP Hub gateway, servers, clients, ACL, or watch events changed; payload is NULL.
     McpChanged = 29,
+    /// Flash Browser Extension bridge status, connected browsers, or Focus blocking rules changed;
+    /// payload is NULL.
+    BrowserBridgeChanged = 30,
 }
 
 pub use crate::plugins::external::host_rpc::{

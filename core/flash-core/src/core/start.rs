@@ -267,6 +267,7 @@ impl Core {
         self.attach_focus_and_dictation(writer_handle.clone())?;
         self.attach_ai(writer_handle.clone())?;
         self.attach_mcp();
+        self.attach_browser_bridge();
         if let Some(store) = &self.store {
             store
                 .runtime()
@@ -479,6 +480,18 @@ impl Core {
             mcp_for_hook.on_settings_changed(next_snap);
         }));
     }
+
+    fn attach_browser_bridge(&self) {
+        let snap = self.settings.snapshot();
+        let browser_settings = crate::browser_bridge::BrowserBridgeSettings::from_snapshot(&snap);
+        self.browser_bridge
+            .attach(Arc::clone(&self.search), browser_settings);
+        self.focus.attach_browser_bridge(&self.browser_bridge);
+        let bridge_for_hook = Arc::clone(&self.browser_bridge);
+        self.settings.set_browser_hook(Arc::new(move |next_snap| {
+            bridge_for_hook.on_settings_changed(next_snap);
+        }));
+    }
 }
 
 #[expect(
@@ -536,6 +549,12 @@ fn build_core(
     ));
     let mcp = Arc::new(crate::core::mcp::McpService::new(
         env!("CARGO_PKG_VERSION").to_owned(),
+    ));
+    let browser_bridge = Arc::new(crate::browser_bridge::BrowserBridgeService::new(
+        config.data_dir.clone(),
+        config.home_dir.clone(),
+        config.box_helper.clone(),
+        Arc::clone(&clock),
     ));
     Core {
         id,
@@ -600,6 +619,7 @@ fn build_core(
         dictation,
         ai,
         mcp,
+        browser_bridge,
         image_text,
         clipboard: builtins.clipboard,
         snippets: builtins.snippets,

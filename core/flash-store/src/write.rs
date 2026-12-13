@@ -98,6 +98,8 @@ pub enum WriteOp {
         sync_id: Option<String>,
         /// Where a web quicklink opens (`0` = default browser, `1` = Flash web panel).
         opens_in: u32,
+        /// Focus an existing matching browser tab before opening a new tab.
+        prefer_existing_tab: bool,
     },
     /// Assigns or replaces the portable sync record id of one quicklink.
     QuicklinkSetSyncId {
@@ -536,6 +538,7 @@ impl WriterConn {
                 &row.tags,
                 row.sync_id.as_deref(),
                 row.opens_in,
+                row.prefer_existing_tab,
             )
             .map_err(write)?;
         }
@@ -569,6 +572,7 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
             tags,
             sync_id,
             opens_in,
+            prefer_existing_tab,
         } => put_quicklink(
             tx,
             *id,
@@ -578,6 +582,7 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
             tags,
             sync_id.as_deref(),
             *opens_in,
+            *prefer_existing_tab,
         )
         .map_err(write_quicklinks),
         WriteOp::QuicklinkSetSyncId { id, sync_id } => {

@@ -121,17 +121,29 @@ public static class CoreStart
     /// <summary>The sandbox helper's file name on Windows.</summary>
     public const string BoxHelperFile = "flash-box.exe";
 
+    /// <summary>The CLI helper's file name on Windows (used by the Browser Extension Native Messaging host).</summary>
+    public const string CliHelperFile = "flash.exe";
+
     /// <summary>
     /// The packaged sandbox helper under <paramref name="appDir"/>, as the absolute path the core requires, or
     /// null when it is not there: a build without it still starts, with sandboxed plugins reporting no box.
     /// </summary>
-    public static string? ResolveBoxHelper(string appDir, Func<string, bool>? exists = null)
+    public static string? ResolveBoxHelper(string appDir, Func<string, bool>? exists = null) =>
+        ResolveHelper(appDir, BoxHelperFile, exists);
+
+    /// <summary>
+    /// The packaged CLI helper (<c>helpers\flash.exe</c>) under <paramref name="appDir"/>, or null when missing.
+    /// </summary>
+    public static string? ResolveCliHelper(string appDir, Func<string, bool>? exists = null) =>
+        ResolveHelper(appDir, CliHelperFile, exists);
+
+    private static string? ResolveHelper(string appDir, string fileName, Func<string, bool>? exists)
     {
         if (string.IsNullOrEmpty(appDir))
         {
             return null;
         }
-        var path = Path.GetFullPath(Path.Combine(appDir, HelperFolder, BoxHelperFile));
+        var path = Path.GetFullPath(Path.Combine(appDir, HelperFolder, fileName));
         return (exists ?? File.Exists)(path) ? path : null;
     }
 

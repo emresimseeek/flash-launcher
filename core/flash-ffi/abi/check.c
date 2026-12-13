@@ -426,8 +426,10 @@ _Static_assert(FLASH_ROW_ACTION_FLAG_IN_SUBLIST == 16, "FLASH_ROW_ACTION_FLAG_IN
 _Static_assert(FLASH_DECISION_KIND_EXPAND_THEN_KEY == 3 && FLASH_DECISION_KIND_EXPAND_TEMPLATE_THEN_KEY == 4 && FLASH_DECISION_KIND_EXPAND_ARGUMENTS == 5 && FLASH_DECISION_KIND_EXPAND_ARGUMENTS_THEN_KEY == 6, "text tools decision kinds");
 _Static_assert(FLASH_LIST_KIND_ARGUMENTS == 21 && FLASH_LIST_KIND_QUICKLINK_RENDER == 22 && FLASH_LIST_KIND_CLIP_WINDOWS == 23 && FLASH_LIST_KIND_QR_CODE == 24 && FLASH_LIST_KIND_IMPORT_PREVIEW == 25 && FLASH_LIST_KIND_EXPORT == 26, "text tools list kinds");
 _Static_assert(sizeof(FlashSnippetInput) == 80 && _Alignof(FlashSnippetInput) == 8, "FlashSnippetInput");
-_Static_assert(sizeof(FlashQuicklinkInput) == 88 && _Alignof(FlashQuicklinkInput) == 8, "FlashQuicklinkInput");
-_Static_assert(offsetof(FlashQuicklinkInput, opens_in) == 80 && offsetof(FlashQuicklinkInput, reserved2) == 84, "FlashQuicklinkInput v2 offsets");
+_Static_assert(sizeof(FlashQuicklinkInput) == 96 && _Alignof(FlashQuicklinkInput) == 8, "FlashQuicklinkInput");
+_Static_assert(offsetof(FlashQuicklinkInput, opens_in) == 80 && offsetof(FlashQuicklinkInput, reserved2) == 84 && offsetof(FlashQuicklinkInput, flags) == 88 && offsetof(FlashQuicklinkInput, reserved3) == 92, "FlashQuicklinkInput v2/v3 offsets");
+_Static_assert(FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB == 4 && FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB == 1, "quicklink prefer_existing_tab flags");
+_Static_assert(FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED == 30, "FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED");
 _Static_assert(sizeof(FlashSnippetRecordV2) == 48 && _Alignof(FlashSnippetRecordV2) == 8, "FlashSnippetRecordV2");
 _Static_assert(sizeof(FlashQuicklinkRecordV2) == 48 && _Alignof(FlashQuicklinkRecordV2) == 8, "FlashQuicklinkRecordV2");
 _Static_assert(sizeof(FlashArgumentRecord) == 32 && _Alignof(FlashArgumentRecord) == 4, "FlashArgumentRecord");

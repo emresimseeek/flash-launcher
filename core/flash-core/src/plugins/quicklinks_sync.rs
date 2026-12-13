@@ -43,6 +43,7 @@ impl QuicklinksPlugin {
                 tags,
                 is_app_missing: false,
                 opens_in: 0,
+                prefer_existing_tab: false,
             };
             let sync_id = self.next_sync_id();
             if let Some(sid) = &sync_id {
@@ -96,6 +97,7 @@ impl QuicklinksPlugin {
                 tags: String::new(),
                 is_app_missing: false,
                 opens_in: 0,
+                prefer_existing_tab: false,
             };
             let sid = crate::sync_engine::ids::seed_quicklink_id(name);
             seed_sync_ids.push((id, sid.clone()));
@@ -137,6 +139,7 @@ impl QuicklinksPlugin {
                 tags: link.tags.clone(),
                 sync_id: map.get(&link.id).cloned(),
                 opens_in: link.opens_in,
+                prefer_existing_tab: link.prefer_existing_tab,
             })
             .collect()
     }
@@ -226,6 +229,7 @@ impl QuicklinksPlugin {
                 tags,
                 is_app_missing: false,
                 opens_in: input.opens_in,
+                prefer_existing_tab: input.prefer_existing_tab,
             };
             commit(vec![put_op_with_sync_id(
                 &updated,
@@ -262,6 +266,7 @@ impl QuicklinksPlugin {
             tags,
             is_app_missing: false,
             opens_in: input.opens_in,
+            prefer_existing_tab: input.prefer_existing_tab,
         };
         commit(vec![put_op_with_sync_id(&item, Some(sync_id.to_owned()))])?;
         let mut links: Vec<Quicklink> = current.links().cloned().collect();

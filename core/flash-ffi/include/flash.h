@@ -2360,6 +2360,17 @@
 #define FLASH_QUICKLINK_FLAG_OPENS_IN_FLASH 2
 
 /**
+ * `FlashQuicklinkRecordV2.flags` / `FlashQuicklinkRenderRecordV2.flags` bit: prefer focusing an
+ * existing matching browser tab before opening a new tab.
+ */
+#define FLASH_QUICKLINK_FLAG_PREFER_EXISTING_TAB 4
+
+/**
+ * `FlashQuicklinkInput.flags` bit: prefer focusing an existing matching browser tab.
+ */
+#define FLASH_QUICKLINK_INPUT_FLAG_PREFER_EXISTING_TAB 1
+
+/**
  * `FlashQuicklinkInput.opens_in`: open in the default browser (or `open_with`).
  */
 #define FLASH_QUICKLINK_OPENS_IN_DEFAULT 0
@@ -2661,6 +2672,11 @@ enum FlashEventKind
    * The payload is NULL: Flash MCP Hub gateway, servers, clients, ACL, or live watch changed.
    */
   FLASH_EVENT_KIND_MCP_CHANGED = 29,
+  /**
+   * The payload is NULL: Flash Browser Extension bridge status, connected browsers, or Focus
+   * website rules changed.
+   */
+  FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED = 30,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum FlashEventKind FlashEventKind;
@@ -7219,6 +7235,9 @@ typedef struct FlashClipItem {
  * `FLASH_EVENT_KIND_MCP_CHANGED`: NULL. Flash MCP Hub gateway, servers, clients, ACL, or live
  * watch traffic changed; re-read via `flash_mcp_state_json` or `flash_mcp_command_json`.
  *
+ * `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED`: NULL. Flash Browser Extension bridge status,
+ * connected browsers, or Focus website rules changed; re-read via `flash_browser_state_json`.
+ *
  * Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
  * must be ignored and their payload neither read nor freed.
  */
@@ -8481,8 +8500,9 @@ typedef struct FlashPluginEnv {
 } FlashPluginEnv;
 
 /**
- * Input to `flash_quicklink_put` (88 bytes, align 8; callers passing the 80-byte V1 prefix
- * default `opens_in` to `FLASH_QUICKLINK_OPENS_IN_DEFAULT`).
+ * Input to `flash_quicklink_put` (96 bytes, align 8; callers passing the 80-byte V1 prefix
+ * default `opens_in` to `FLASH_QUICKLINK_OPENS_IN_DEFAULT` and `flags` to `0`; 88-byte V2 callers
+ * default `flags` to `0`).
  */
 typedef struct FlashQuicklinkInput {
   /**
@@ -8521,6 +8541,14 @@ typedef struct FlashQuicklinkInput {
    * Must be 0 when `struct_size >= 88`.
    */
   uint32_t reserved2;
+  /**
+   * `FLASH_QUICKLINK_INPUT_FLAG_*` bits; read only when `struct_size >= 96`.
+   */
+  uint32_t flags;
+  /**
+   * Must be 0 when `struct_size >= 96`.
+   */
+  uint32_t reserved3;
 } FlashQuicklinkInput;
 
 /**
@@ -11237,6 +11265,32 @@ FlashStatus flash_apps_changed(const struct FlashCore *core,
                                const struct FlashStr *removed,
                                size_t removed_count,
                                struct FlashError **out_err);
+
+/**
+ * Writes the current redacted Flash Browser Extension bridge state snapshot as a UTF-8 JSON
+ * string to `*out_json` (free with `flash_string_free`). Never contains authentication tokens,
+ * tab URLs, titles, or page content.
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+ * writing their target types.
+ */
+FlashStatus flash_browser_state_json(const struct FlashCore *core,
+                                     struct FlashStr *out_json,
+                                     struct FlashError **out_err);
+
+/**
+ * Executes one JSON-encoded Flash Browser Extension command (`cmd_json`) and writes the JSON
+ * response to `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_browser_command_json(const struct FlashCore *core,
+                                       struct FlashStr cmd_json,
+                                       struct FlashStr *out_json,
+                                       struct FlashError **out_err);
 
 /**
  * Supplies app-read bookmarks for `source` (currently `FLASH_BOOKMARK_SOURCE_SAFARI`).

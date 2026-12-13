@@ -119,6 +119,7 @@ public enum FlashIconTone: CaseIterable, Hashable, Sendable {
         case .dictation: return .teal
         case .ai: return .magenta
         case .mcpHub: return .teal
+        case .browserExtension: return .sky
         case .windowManagement: return .violet
         case .quicklinks: return .sky
         case .fallbacks: return .amber
@@ -181,7 +182,7 @@ public enum FlashIconTone: CaseIterable, Hashable, Sendable {
         if key.hasPrefix("capture.") || key.hasPrefix("screenshots.") { return .coral }
         if key.hasPrefix("files.") || key.hasPrefix("projects.") { return .azure }
         if key.hasPrefix("obsidian.") { return .violet }
-        if key.hasPrefix("browsers.") || key.hasPrefix("web.") { return .sky }
+        if key.hasPrefix("browsers.") || key.hasPrefix("browser.") || key.hasPrefix("web.") { return .sky }
         if key.hasPrefix("timers.") || key.hasPrefix("tool.floating_timer") { return .rose }
         if key.hasPrefix("notes.") || key.hasPrefix("app_notes.") { return .amber }
         if key.hasPrefix("tasks.") || key.hasPrefix("reminders.") { return .gold }

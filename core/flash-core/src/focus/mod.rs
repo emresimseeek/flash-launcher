@@ -290,6 +290,7 @@ struct FocusInner {
     defaults: FocusDefaults,
     writer: Option<WriterHandle>,
     shared: Option<Arc<Shared>>,
+    browser_bridge: Option<Arc<crate::browser_bridge::BrowserBridgeService>>,
 }
 
 /// Core-owned Flash Focus service shared between Root Search, FFI, and native shells.
@@ -312,6 +313,7 @@ impl FocusService {
                 defaults: FocusDefaults::default(),
                 writer: None,
                 shared: None,
+                browser_bridge: None,
             }),
         }
     }
@@ -354,6 +356,19 @@ impl FocusService {
             .store(inner.session.is_some(), Ordering::Release);
         inner.writer = Some(writer);
         inner.shared = Some(shared);
+    }
+
+    /// Attaches the browser extension bridge so Focus transitions push `set_focus_rules`.
+    pub(crate) fn attach_browser_bridge(
+        &self,
+        bridge: &Arc<crate::browser_bridge::BrowserBridgeService>,
+    ) {
+        let session = {
+            let mut inner = lock(&self.inner);
+            inner.browser_bridge = Some(Arc::clone(bridge));
+            inner.session.clone()
+        };
+        bridge.sync_focus_session(session.as_ref());
     }
 
     /// Updates cached `[focus]` defaults when settings change.
@@ -855,6 +870,9 @@ fn persist_session(inner: &FocusInner, session: Option<&FocusSession>) {
 }
 
 fn notify_changed(inner: &FocusInner) {
+    if let Some(bridge) = &inner.browser_bridge {
+        bridge.sync_focus_session(inner.session.as_ref());
+    }
     if let Some(shared) = &inner.shared {
         shared.mark_stale();
         shared.post(Notice::FocusChanged);

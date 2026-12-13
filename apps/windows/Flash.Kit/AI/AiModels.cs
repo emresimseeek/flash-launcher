@@ -484,6 +484,10 @@ public sealed record AiResolvedContext
     /// <summary>Optional server filter when the user typed <c>@mcp:&lt;server&gt;</c>.</summary>
     [JsonPropertyName("mcp_server_filter")]
     public string? McpServerFilter { get; set; }
+
+    /// <summary>Whether the prompt or chips request <c>@browser</c> active tab context.</summary>
+    [JsonPropertyName("wants_browser")]
+    public bool WantsBrowser { get; set; }
 }
 
 /// <summary>A screenshot for a vision model, as base64 PNG.</summary>
@@ -544,7 +548,7 @@ public static class AiValues
     public const double MaxTemperature = 2.0;
 
     /// <summary>The <c>@context</c> chips, in the core's order.</summary>
-    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@notes", "@calendar", "@files", "@screen", "@mcp"];
+    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@notes", "@calendar", "@files", "@screen", "@mcp", "@browser"];
 
     /// <summary>The reasoning efforts in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> ReasoningEfforts { get; } = [("low", "Low"), ("medium", "Medium"), ("high", "High")];

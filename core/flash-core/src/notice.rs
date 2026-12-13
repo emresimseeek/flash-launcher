@@ -85,4 +85,6 @@ pub(crate) enum Notice {
     AiChanged,
     /// Flash MCP Hub state, servers, clients, ACL, or traffic watch changed.
     McpChanged,
+    /// Flash Browser Extension bridge state, connections, or Focus rules changed.
+    BrowserBridgeChanged,
 }

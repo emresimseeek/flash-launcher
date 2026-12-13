@@ -311,7 +311,8 @@ public sealed class AiTests
             Assert.Contains("@calendar", resolved.Tags);
             Assert.True(resolved.WantsScreen);
             Assert.Contains("@mcp", AiValues.ContextTags);
-            Assert.Equal(7, AiValues.ContextTags.Count);
+            Assert.Contains("@browser", AiValues.ContextTags);
+            Assert.Equal(8, AiValues.ContextTags.Count);
         }
     }
 

@@ -63,6 +63,7 @@ public partial class App
     {
         DisposeFocus();
         DisposeMcp();
+        DisposeBrowserExtension();
         DisposeAi();
         DisposeDictation();
         RestoreWindowPinOpacity();

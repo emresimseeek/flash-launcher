@@ -154,6 +154,7 @@ func inlineEditor(_ core: FakeCore) -> SnippetEditorModel {
             SettingsPage.allCases.map(\.rawValue) == [
                 "General", "Account", "Search", "Commands", "Timers", "Calendar", "Focus", "Dictation", "AI",
                 "MCP Hub",
+                "Browser Extension",
                 "Window Management",
                 "Quicklinks",
                 "Fallbacks",

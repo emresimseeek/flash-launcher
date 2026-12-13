@@ -68,6 +68,8 @@ pub struct QuicklinkInput<'a> {
     pub tags: &'a str,
     /// Where a web quicklink opens (`0` = default browser, `1` = Flash web panel).
     pub opens_in: u32,
+    /// When true, prefer focusing an existing matching browser tab before opening a new tab.
+    pub prefer_existing_tab: bool,
 }
 
 /// One quicklink as the bridge lists it.
@@ -87,6 +89,8 @@ pub struct Quicklink {
     pub is_app_missing: bool,
     /// Where a web quicklink opens (`0` = default browser, `1` = Flash web panel).
     pub opens_in: u32,
+    /// When true, prefer focusing an existing matching browser tab before opening a new tab.
+    pub prefer_existing_tab: bool,
 }
 
 /// `url_template` with every `{query}` replaced by `arg`, percent-encoded; an empty `arg`
@@ -179,6 +183,7 @@ pub(super) fn put_op_with_sync_id(link: &Quicklink, sync_id: Option<String>) -> 
         tags: link.tags.clone(),
         sync_id,
         opens_in: link.opens_in,
+        prefer_existing_tab: link.prefer_existing_tab,
     }
 }
 
@@ -302,6 +307,7 @@ impl QuicklinksPlugin {
                     tags: r.tags,
                     is_app_missing: false,
                     opens_in: r.opens_in,
+                    prefer_existing_tab: r.prefer_existing_tab,
                 }
             })
             .collect();
@@ -379,11 +385,14 @@ impl QuicklinksPlugin {
         } else {
             QUICKLINK_OPENS_IN_DEFAULT
         };
+        let prefer_existing_tab =
+            entry.link.prefer_existing_tab && is_url && opens_in != QUICKLINK_OPENS_IN_FLASH;
         Ok(RenderedQuicklink {
             link: final_link,
             launch,
             kind: kind.code(),
             opens_in,
+            prefer_existing_tab,
         })
     }
 
@@ -427,6 +436,7 @@ impl QuicklinksPlugin {
                 tags,
                 is_app_missing: false,
                 opens_in: input.opens_in,
+                prefer_existing_tab: input.prefer_existing_tab,
             };
             let sync_id = self.next_sync_id();
             commit(vec![put_op_with_sync_id(&link, sync_id.clone())])?;
@@ -455,6 +465,7 @@ impl QuicklinksPlugin {
                 tags,
                 is_app_missing: false,
                 opens_in: input.opens_in,
+                prefer_existing_tab: input.prefer_existing_tab,
             };
             commit(vec![put_op(&updated)])?;
             let links = current
@@ -492,6 +503,7 @@ impl QuicklinksPlugin {
                 open_with: "",
                 tags: "",
                 opens_in: QUICKLINK_OPENS_IN_DEFAULT,
+                prefer_existing_tab: false,
             },
             named,
             commit,
@@ -554,6 +566,7 @@ impl QuicklinksPlugin {
             tags: existing.link.tags.clone(),
             is_app_missing: false,
             opens_in: existing.link.opens_in,
+            prefer_existing_tab: existing.link.prefer_existing_tab,
         };
         commit(vec![put_op(&updated)])?;
         let links = current
@@ -607,35 +620,42 @@ impl QuicklinksPlugin {
     }
 
     /// Returns the action for activating `entry` with `arg` (also used by fallbacks).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "shared activation helper called by quicklinks, fallbacks, and bangs"
+    )]
     pub(crate) fn activate_entry(
         &self,
         entry_id: i64,
         url_template: &str,
         open_with: &str,
         opens_in: u32,
+        prefer_existing_tab: bool,
         arg: &str,
         pick: Pick,
     ) -> Action {
-        if self.features.arguments {
-            let has_ext = has_extended_link_placeholder(url_template, |name| {
-                self.snippets
-                    .as_ref()
-                    .is_some_and(|s| s.snippet_text_by_name(name).is_some())
-            });
-            if has_ext {
-                let is_alt_panel = pick == Pick::Alternate
-                    && self.features.web_panel
-                    && open_with.is_empty()
-                    && is_panel_template(url_template);
-                return Action::OpenQuicklink(if is_alt_panel {
-                    format!("{entry_id}:alt\n{arg}")
-                } else {
-                    format!("{entry_id}\n{arg}")
-                });
-            }
-        }
         let kind = classify_link(url_template, self.features.text_records)
             .unwrap_or(QuicklinkLinkKind::Url);
+        let needs_render = (prefer_existing_tab
+            && kind == QuicklinkLinkKind::Url
+            && opens_in != QUICKLINK_OPENS_IN_FLASH)
+            || (self.features.arguments
+                && has_extended_link_placeholder(url_template, |name| {
+                    self.snippets
+                        .as_ref()
+                        .is_some_and(|s| s.snippet_text_by_name(name).is_some())
+                }));
+        if needs_render {
+            let is_alt_panel = pick == Pick::Alternate
+                && self.features.web_panel
+                && open_with.is_empty()
+                && is_panel_template(url_template);
+            return Action::OpenQuicklink(if is_alt_panel {
+                format!("{entry_id}:alt\n{arg}")
+            } else {
+                format!("{entry_id}\n{arg}")
+            });
+        }
         let target = expand_for_kind(url_template, arg, kind, &self.home_dir);
         let launch = self.resolve_launch(open_with);
         if !launch.is_empty() {
@@ -809,6 +829,7 @@ impl Plugin for QuicklinksPlugin {
             &entry.link.url_template,
             &entry.link.open_with,
             entry.link.opens_in,
+            entry.link.prefer_existing_tab,
             arg,
             pick,
         ))

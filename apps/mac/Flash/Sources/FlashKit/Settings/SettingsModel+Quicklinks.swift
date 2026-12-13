@@ -11,13 +11,14 @@ extension SettingsModel {
     }
 
     public func putQuicklink(
-        id: Int64?, name: String, link: String, openWith: String, tags: String, opensInFlash: Bool = false
+        id: Int64?, name: String, link: String, openWith: String, tags: String, opensInFlash: Bool = false,
+        preferExistingTab: Bool = false
     ) {
         write(.quicklink) { () throws(FlashError) in
             _ = try core.putQuicklink(
                 QuicklinkInput(
                     id: id ?? 0, name: name, link: link, openWith: openWith, tags: TagText.toCore(tags),
-                    opensInFlash: opensInFlash))
+                    opensInFlash: opensInFlash, preferExistingTab: preferExistingTab))
         }
         reloadQuicklinks()
     }

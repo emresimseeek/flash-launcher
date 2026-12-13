@@ -7,6 +7,7 @@ use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
 use super::m3_schema::{DICTATION_SCHEMA, FOCUS_SCHEMA};
 use super::m4_schema::AI_SCHEMA;
 use super::m5_schema::MCP_SCHEMA;
+use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::schema::{
     CLOUD_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA, Schema,
 };
@@ -53,6 +54,7 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "dictation",
     "ai",
     "mcp",
+    "browser",
 ];
 
 pub(super) fn late_section_entry(
@@ -107,6 +109,8 @@ pub(super) fn late_section_entry(
         Some((&AI_SCHEMA, None))
     } else if section == MCP_SCHEMA.section {
         Some((&MCP_SCHEMA, None))
+    } else if section == BROWSER_EXTENSION_SCHEMA.section {
+        Some((&BROWSER_EXTENSION_SCHEMA, None))
     } else {
         plugin_schemas
             .iter()

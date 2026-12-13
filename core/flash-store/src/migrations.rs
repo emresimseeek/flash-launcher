@@ -499,6 +499,11 @@ CREATE TABLE ai_quick_history (
 
 CREATE INDEX idx_ai_quick_history_created ON ai_quick_history(created_at DESC);",
     },
+    // Step 29: browser extension quicklink prefer_existing_tab flag (default 0 = false).
+    Step {
+        owner: "quicklinks",
+        sql: "ALTER TABLE quicklink ADD COLUMN prefer_existing_tab INTEGER NOT NULL DEFAULT 0;",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -558,6 +563,7 @@ mod tests {
         (26, 0x8a10_441b_175c_d2f2),
         (27, 0x2bda_6b04_c8fd_262a),
         (28, 0x78ba_56de_88f4_4cb1),
+        (29, 0xfd70_77e1_44ba_a423),
     ];
 
     #[test]
@@ -628,6 +634,6 @@ mod tests {
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 28);
+        assert_eq!(super::known(), 29);
     }
 }

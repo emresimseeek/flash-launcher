@@ -189,7 +189,8 @@ fn invalid_placeholders_stay_as_typed() {
         "{selection}",
         "{calculator}",
         "{argument name=\"x\"}",
-        "{browser-tab}",
+        "{browser-tab:bogus}",
+        "{browser-tab format=\"html\"}",
         "if (x) { return { a: 1 }; }",
     ];
     let req = SnippetRenderRequest::default();
@@ -597,12 +598,14 @@ fn each_offset_is_read_once() {
         Ok(Some(format!("c{offset}")))
     };
     let lookup = |_name: &str| None;
+    let read_tab = |_field: super::template::BrowserTabField| Ok(None);
     let deps = RenderDeps {
         now_ms: Y2100_MS,
         paste_threshold: 100,
         random: &random,
         read_clip: &read_clip,
         lookup_snippet: &lookup,
+        read_browser_tab: &read_tab,
     };
     let req = SnippetRenderRequest::default();
     let r = render_template(
@@ -903,12 +906,14 @@ fn the_rendered_text_is_capped() {
     let big = "a".repeat(1_000_000);
     let read_clip = |_offset: usize| Ok(Some(big.clone()));
     let lookup = |_name: &str| None;
+    let read_tab = |_field: super::template::BrowserTabField| Ok(None);
     let deps = RenderDeps {
         now_ms: Y2100_MS,
         paste_threshold: 100,
         random: &random,
         read_clip: &read_clip,
         lookup_snippet: &lookup,
+        read_browser_tab: &read_tab,
     };
     let template = "{clipboard}".repeat((MAX_RENDERED_BYTES / 1_000_000) + 2);
     let err = render_template(&template, &SnippetRenderRequest::default(), &deps).unwrap_err();

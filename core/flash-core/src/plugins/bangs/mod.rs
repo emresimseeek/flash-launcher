@@ -556,6 +556,7 @@ impl Plugin for BangsPlugin {
                 &entry.link.url_template,
                 &entry.link.open_with,
                 entry.link.opens_in,
+                entry.link.prefer_existing_tab,
                 arg,
                 pick,
             ));

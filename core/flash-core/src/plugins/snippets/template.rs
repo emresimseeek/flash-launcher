@@ -1,8 +1,9 @@
-//! Snippet placeholder parser and renderer.
+//! Snippet and quicklink placeholder renderer.
 //!
-//! Parses Raycast-compatible `{name [key=value ...] [| modifier ...]}` placeholders, leaving
-//! unrecognized or invalid placeholders literal. Called at view build (to mark template snippets)
-//! and by `Core::snippet_render` off the key thread.
+//! Evaluates dynamic `{name [key=value ...] [| modifier ...]}` placeholders parsed by
+//! [`super::template_parse`], leaving unrecognized or invalid placeholders literal. Called at
+//! view build (to mark template snippets) and by `Core::snippet_render` / `Core::quicklink_render`
+//! off the key thread.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -12,8 +13,11 @@ use percent_encoding::utf8_percent_encode;
 use tracing::debug;
 
 use super::check_text;
-use super::date::{
-    DateOffset, DateWords, LocalDateTime, MAX_UTC_OFFSET_S, format_date, is_valid_pattern,
+use super::date::{DateWords, LocalDateTime, MAX_UTC_OFFSET_S, format_date};
+pub use super::template_parse::extract_arguments;
+use super::template_parse::{DateKind, Modifier, ParsedPlaceholder, Placeholder, parse_candidate};
+pub(crate) use super::template_parse::{
+    has_explicit_argument, has_extended_link_placeholder, has_valid_placeholder_with_args,
 };
 use crate::abi::ExpandMode;
 use crate::devtools::random::RandomStream;
@@ -47,6 +51,17 @@ pub const MAX_ARGUMENT_OPTION_BYTES: usize = 64;
 pub const MAX_ARGUMENT_VALUE_BYTES: usize = 1024;
 /// `FlashArgumentRecord.flags` bit: the argument has no default and requires a non-empty value.
 pub const ARGUMENT_FLAG_REQUIRED: u32 = 1;
+
+/// Field requested by `{browser-tab}` / `{browser-tab:url|title|markdown}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserTabField {
+    /// Active browser tab URL (`{browser-tab}` or `{browser-tab:url}`).
+    Url,
+    /// Active browser tab title (`{browser-tab:title}`).
+    Title,
+    /// Active browser tab sanitized Markdown (`{browser-tab:markdown}`).
+    Markdown,
+}
 
 /// One distinct argument declared by a snippet, quicklink, or command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,491 +106,11 @@ pub struct RenderedSnippet {
     pub mode: ExpandMode,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Modifier {
-    Uppercase,
-    Lowercase,
-    Trim,
-    PercentEncode,
-    JsonStringify,
-    Raw,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DateKind {
-    Date,
-    Time,
-    DateTime,
-    Day,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Placeholder<'a> {
-    Clipboard {
-        offset: usize,
-    },
-    Cursor,
-    Date {
-        kind: DateKind,
-        format: Option<&'a str>,
-        offset: DateOffset,
-    },
-    Uuid,
-    Snippet {
-        name: &'a str,
-    },
-    Argument {
-        name: &'a str,
-        default_value: Option<&'a str>,
-        options: Vec<&'a str>,
-    },
-    Query,
-}
-
-struct ParsedPlaceholder<'a> {
-    kind: Placeholder<'a>,
-    modifiers: Vec<Modifier>,
-}
-
 /// Returns `true` when `text` contains at least one valid placeholder (excluding `{argument}`).
 #[cfg(test)]
 #[must_use]
 pub(crate) fn has_valid_placeholder(text: &str, snippet_exists: impl Fn(&str) -> bool) -> bool {
     has_valid_placeholder_with_args(text, false, snippet_exists)
-}
-
-/// Returns `true` when `text` contains at least one valid snippet placeholder, optionally counting
-/// `{argument}` placeholders when `allow_arguments` is true.
-#[must_use]
-pub(crate) fn has_valid_placeholder_with_args(
-    text: &str,
-    allow_arguments: bool,
-    snippet_exists: impl Fn(&str) -> bool,
-) -> bool {
-    if !text.as_bytes().contains(&b'{') {
-        return false;
-    }
-    let bytes = text.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let Some(rel) = bytes[i..].iter().position(|&b| b == b'{') else {
-            return false;
-        };
-        let start = i + rel;
-        if let Some((_, parsed)) = parse_candidate(text, start, false) {
-            let valid = match parsed.kind {
-                Placeholder::Snippet { name } => snippet_exists(name),
-                Placeholder::Argument { .. } => allow_arguments,
-                Placeholder::Query => false,
-                _ => true,
-            };
-            if valid {
-                return true;
-            }
-        }
-        i = start + 1;
-    }
-    false
-}
-
-/// Returns `true` when a quicklink `url_template` contains any valid link-mode placeholder other
-/// than bare `{query}` (without modifiers), so it needs `OPEN_QUICKLINK` rendering.
-#[must_use]
-pub(crate) fn has_extended_link_placeholder(
-    text: &str,
-    snippet_exists: impl Fn(&str) -> bool,
-) -> bool {
-    if !text.as_bytes().contains(&b'{') {
-        return false;
-    }
-    let bytes = text.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let Some(rel) = bytes[i..].iter().position(|&b| b == b'{') else {
-            return false;
-        };
-        let start = i + rel;
-        if let Some((_, parsed)) = parse_candidate(text, start, true) {
-            let extended = match parsed.kind {
-                Placeholder::Query => !parsed.modifiers.is_empty(),
-                Placeholder::Cursor => false,
-                Placeholder::Snippet { name } => snippet_exists(name),
-                _ => true,
-            };
-            if extended {
-                return true;
-            }
-        }
-        i = start + 1;
-    }
-    false
-}
-
-/// Returns `true` when `text` contains at least one valid `{argument ...}` placeholder.
-#[must_use]
-pub(crate) fn has_explicit_argument(text: &str) -> bool {
-    if !text.as_bytes().contains(&b'{') {
-        return false;
-    }
-    let bytes = text.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let Some(rel) = bytes[i..].iter().position(|&b| b == b'{') else {
-            return false;
-        };
-        let start = i + rel;
-        if let Some((_, parsed)) = parse_candidate(text, start, false)
-            && matches!(parsed.kind, Placeholder::Argument { .. })
-        {
-            return true;
-        }
-        i = start + 1;
-    }
-    false
-}
-
-/// Extracts up to [`MAX_ARGUMENTS`] distinct arguments from `text` in first-occurrence order.
-/// When `is_link` is true, `{query}` is treated as an optional argument named `"query"`.
-#[must_use]
-pub fn extract_arguments(text: &str, is_link: bool) -> Vec<ArgumentSpec> {
-    if !text.as_bytes().contains(&b'{') {
-        return Vec::new();
-    }
-    let mut specs: Vec<ArgumentSpec> = Vec::new();
-    let bytes = text.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let Some(rel) = bytes[i..].iter().position(|&b| b == b'{') else {
-            break;
-        };
-        let start = i + rel;
-        if let Some((end, parsed)) = parse_candidate(text, start, is_link) {
-            match parsed.kind {
-                Placeholder::Argument {
-                    name,
-                    default_value,
-                    options,
-                } => {
-                    if !specs.iter().any(|s| s.name == name) && specs.len() < MAX_ARGUMENTS {
-                        specs.push(ArgumentSpec {
-                            name: name.to_owned(),
-                            default_value: default_value.unwrap_or("").to_owned(),
-                            options: options.into_iter().map(str::to_owned).collect(),
-                            is_required: default_value.is_none(),
-                        });
-                    }
-                    i = end;
-                    continue;
-                }
-                Placeholder::Query if is_link => {
-                    if !specs.iter().any(|s| s.name == "query") && specs.len() < MAX_ARGUMENTS {
-                        specs.push(ArgumentSpec {
-                            name: "query".to_owned(),
-                            default_value: String::new(),
-                            options: Vec::new(),
-                            is_required: false,
-                        });
-                    }
-                    i = end;
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        i = start + 1;
-    }
-    specs
-}
-
-/// Searches for the first `}` within [`MAX_PLACEHOLDER_BYTES`] of `start` and parses `{...}`.
-fn parse_candidate(
-    text: &str,
-    start: usize,
-    is_link: bool,
-) -> Option<(usize, ParsedPlaceholder<'_>)> {
-    let bytes = text.as_bytes();
-    let max_end = bytes.len().min(start + MAX_PLACEHOLDER_BYTES);
-    let rel_close = bytes[start + 1..max_end].iter().position(|&b| b == b'}')?;
-    let close = start + 1 + rel_close;
-    let inner = &text[start + 1..close];
-    let parsed = parse_inner(inner, is_link)?;
-    Some((close + 1, parsed))
-}
-
-fn parse_inner(inner: &str, is_link: bool) -> Option<ParsedPlaceholder<'_>> {
-    if inner.is_empty() {
-        return None;
-    }
-    let (name, rest) = split_token(inner);
-    let (raw_options, mods_part) = split_options_and_modifiers(rest)?;
-    // Spaces before `|` are allowed; trailing spaces directly before `}` are not.
-    let options_part = if mods_part.is_some() {
-        raw_options.trim_end_matches(' ')
-    } else {
-        raw_options
-    };
-    let modifiers = parse_modifiers(mods_part)?;
-    let kind = match name {
-        "clipboard" => parse_clipboard(options_part)?,
-        "cursor" => {
-            if !options_part.is_empty() || !modifiers.is_empty() {
-                return None;
-            }
-            Placeholder::Cursor
-        }
-        "uuid" => {
-            if !options_part.is_empty() {
-                return None;
-            }
-            Placeholder::Uuid
-        }
-        "date" => parse_date(DateKind::Date, options_part)?,
-        "time" => parse_date(DateKind::Time, options_part)?,
-        "datetime" => parse_date(DateKind::DateTime, options_part)?,
-        "day" => parse_date(DateKind::Day, options_part)?,
-        "snippet" => parse_snippet(options_part)?,
-        "argument" => parse_argument(options_part)?,
-        "query" if is_link => {
-            if !options_part.is_empty() {
-                return None;
-            }
-            Placeholder::Query
-        }
-        _ => return None,
-    };
-    Some(ParsedPlaceholder { kind, modifiers })
-}
-
-fn split_token(s: &str) -> (&str, &str) {
-    let end = s
-        .bytes()
-        .position(|b| matches!(b, b' ' | b'|'))
-        .unwrap_or(s.len());
-    (&s[..end], &s[end..])
-}
-
-/// Splits the remainder after the placeholder name into `(options, modifiers)` while respecting
-/// double-quoted option values that may contain `|`.
-fn split_options_and_modifiers(rest: &str) -> Option<(&str, Option<&str>)> {
-    let bytes = rest.as_bytes();
-    let mut in_quotes = false;
-    for (i, &b) in bytes.iter().enumerate() {
-        if b == b'"' {
-            in_quotes = !in_quotes;
-        } else if b == b'|' && !in_quotes {
-            let opts = &rest[..i];
-            let mods = &rest[i + 1..];
-            return Some((opts, Some(mods)));
-        }
-    }
-    if in_quotes {
-        return None;
-    }
-    Some((rest, None))
-}
-
-fn parse_modifiers(part: Option<&str>) -> Option<Vec<Modifier>> {
-    let Some(part) = part else {
-        return Some(Vec::new());
-    };
-    let mut mods = Vec::new();
-    let mut segments = part.split('|').peekable();
-    while let Some(seg) = segments.next() {
-        let is_last = segments.peek().is_none();
-        let trimmed_start = seg.trim_start_matches(' ');
-        // Spaces (U+0020) are allowed around `|`, not trailing before `}`.
-        let name = if is_last {
-            trimmed_start
-        } else {
-            trimmed_start.trim_end_matches(' ')
-        };
-        let m = match name {
-            "uppercase" => Modifier::Uppercase,
-            "lowercase" => Modifier::Lowercase,
-            "trim" => Modifier::Trim,
-            "percent-encode" => Modifier::PercentEncode,
-            "json-stringify" => Modifier::JsonStringify,
-            "raw" => Modifier::Raw,
-            _ => return None,
-        };
-        mods.push(m);
-    }
-    if mods.is_empty() {
-        return None;
-    }
-    Some(mods)
-}
-
-/// Parses space-separated `key=value` options, yielding each `(key, value)`.
-fn parse_options<'a>(
-    raw: &'a str,
-    mut on_opt: impl FnMut(&'a str, &'a str) -> Option<()>,
-) -> Option<()> {
-    if raw.is_empty() {
-        return Some(());
-    }
-    // At least one space must separate the placeholder name from its first option.
-    if !raw.starts_with(' ') {
-        return None;
-    }
-    let mut rest = raw;
-    while !rest.is_empty() {
-        let after_spaces = rest.trim_start_matches(' ');
-        if after_spaces.is_empty() || after_spaces.len() == rest.len() {
-            return None;
-        }
-        let eq = after_spaces.find('=')?;
-        let key = &after_spaces[..eq];
-        if key.is_empty() || key.bytes().any(|b| matches!(b, b' ' | b'"' | b'|')) {
-            return None;
-        }
-        let val_start = &after_spaces[eq + 1..];
-        let (val, next) = if let Some(quoted) = val_start.strip_prefix('"') {
-            let close = quoted.find('"')?;
-            let v = &quoted[..close];
-            if v.chars().any(char::is_control) {
-                return None;
-            }
-            let after = &quoted[close + 1..];
-            if !after.is_empty() && !after.starts_with(' ') {
-                return None;
-            }
-            (v, after)
-        } else {
-            let end = val_start
-                .bytes()
-                .position(|b| b == b' ')
-                .unwrap_or(val_start.len());
-            let v = &val_start[..end];
-            if v.is_empty()
-                || v.bytes().any(|b| matches!(b, b'"' | b'|' | b'}'))
-                || v.chars().any(char::is_control)
-            {
-                return None;
-            }
-            (v, &val_start[end..])
-        };
-        on_opt(key, val)?;
-        rest = next;
-    }
-    Some(())
-}
-
-fn parse_clipboard(options_part: &str) -> Option<Placeholder<'_>> {
-    let mut offset: Option<usize> = None;
-    parse_options(options_part, |key, val| {
-        if key != "offset" || offset.is_some() {
-            return None;
-        }
-        if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        let n: usize = val.parse().ok()?;
-        if n > MAX_CLIPBOARD_OFFSET {
-            return None;
-        }
-        offset = Some(n);
-        Some(())
-    })?;
-    Some(Placeholder::Clipboard {
-        offset: offset.unwrap_or(0),
-    })
-}
-
-fn parse_date(kind: DateKind, options_part: &str) -> Option<Placeholder<'_>> {
-    let mut format: Option<&str> = None;
-    let mut offset: Option<DateOffset> = None;
-    parse_options(options_part, |key, val| match key {
-        "format" if format.is_none() => {
-            if val.is_empty() || !is_valid_pattern(val) {
-                return None;
-            }
-            format = Some(val);
-            Some(())
-        }
-        "offset" if offset.is_none() => {
-            offset = Some(DateOffset::parse(val)?);
-            Some(())
-        }
-        _ => None,
-    })?;
-    Some(Placeholder::Date {
-        kind,
-        format,
-        offset: offset.unwrap_or_default(),
-    })
-}
-
-fn parse_snippet(options_part: &str) -> Option<Placeholder<'_>> {
-    let mut name: Option<&str> = None;
-    parse_options(options_part, |key, val| {
-        if key != "name" || name.is_some() {
-            return None;
-        }
-        name = Some(val);
-        Some(())
-    })?;
-    let name = name?;
-    if name.is_empty() {
-        return None;
-    }
-    Some(Placeholder::Snippet { name })
-}
-
-fn parse_argument(options_part: &str) -> Option<Placeholder<'_>> {
-    let mut name: Option<&str> = None;
-    let mut default_value: Option<&str> = None;
-    let mut raw_options: Option<&str> = None;
-    parse_options(options_part, |key, val| match key {
-        "name" if name.is_none() => {
-            if val.is_empty()
-                || val.len() > MAX_ARGUMENT_NAME_BYTES
-                || val.chars().any(char::is_control)
-            {
-                return None;
-            }
-            name = Some(val);
-            Some(())
-        }
-        "default" if default_value.is_none() => {
-            if val.len() > MAX_ARGUMENT_VALUE_BYTES || val.chars().any(char::is_control) {
-                return None;
-            }
-            default_value = Some(val);
-            Some(())
-        }
-        "options" if raw_options.is_none() => {
-            raw_options = Some(val);
-            Some(())
-        }
-        _ => None,
-    })?;
-    let mut options: Vec<&str> = Vec::new();
-    if let Some(raw) = raw_options {
-        for piece in raw.split(',') {
-            let trimmed = piece.trim();
-            if trimmed.is_empty()
-                || trimmed.len() > MAX_ARGUMENT_OPTION_BYTES
-                || trimmed.chars().any(char::is_control)
-            {
-                return None;
-            }
-            options.push(trimmed);
-        }
-        if !(MIN_ARGUMENT_OPTIONS..=MAX_ARGUMENT_OPTIONS).contains(&options.len()) {
-            return None;
-        }
-        if let Some(def) = default_value
-            && !options.contains(&def)
-        {
-            return None;
-        }
-    }
-    Some(Placeholder::Argument {
-        name: name.unwrap_or(""),
-        default_value,
-        options,
-    })
 }
 
 fn resolve_arguments(
@@ -627,15 +162,17 @@ struct RenderCounts {
     cursor: u32,
     uuid: u32,
     snippet: u32,
+    browser_tab: u32,
 }
 
-/// Dependencies supplied by `Core` to render a snippet template.
+/// Dependencies supplied by `Core` to render a snippet or quicklink template.
 pub(crate) struct RenderDeps<'a> {
     pub(crate) now_ms: i64,
     pub(crate) paste_threshold: u32,
     pub(crate) random: &'a RandomStream,
     pub(crate) read_clip: &'a dyn Fn(usize) -> Result<Option<String>, Error>,
     pub(crate) lookup_snippet: &'a dyn Fn(&str) -> Option<Arc<str>>,
+    pub(crate) read_browser_tab: &'a dyn Fn(BrowserTabField) -> Result<Option<String>, Error>,
 }
 
 struct RenderCtx<'a> {
@@ -647,6 +184,7 @@ struct RenderCtx<'a> {
     encode_url: bool,
     arguments: Option<Vec<(String, String)>>,
     clip_cache: Vec<(usize, Option<String>)>,
+    tab_cache: Vec<(BrowserTabField, Option<String>)>,
     counts: RenderCounts,
 }
 
@@ -666,6 +204,15 @@ impl RenderCtx<'_> {
         let fetched = (self.deps.read_clip)(effective)?;
         self.clip_cache.push((effective, fetched));
         Ok(self.clip_cache.last().and_then(|(_, v)| v.as_deref()))
+    }
+
+    fn browser_tab_text(&mut self, field: BrowserTabField) -> Result<Option<&str>, Error> {
+        if let Some(pos) = self.tab_cache.iter().position(|(k, _)| *k == field) {
+            return Ok(self.tab_cache[pos].1.as_deref());
+        }
+        let fetched = (self.deps.read_browser_tab)(field)?;
+        self.tab_cache.push((field, fetched));
+        Ok(self.tab_cache.last().and_then(|(_, v)| v.as_deref()))
     }
 }
 
@@ -690,6 +237,7 @@ pub(crate) fn render_template(
                 cursor = counts.cursor,
                 uuid = counts.uuid,
                 snippet = counts.snippet,
+                browser_tab = counts.browser_tab,
                 rendered_bytes = rendered.text.len(),
                 cursor_set = (rendered.cursor_at as usize) < rendered.text.len(),
                 duration_us,
@@ -735,6 +283,7 @@ fn render_inner(
         encode_url: false,
         arguments,
         clip_cache: Vec::new(),
+        tab_cache: Vec::new(),
         counts: RenderCounts::default(),
     };
     let mut out = String::with_capacity(text.len());
@@ -790,6 +339,7 @@ pub(crate) fn render_link(
         encode_url: is_url,
         arguments,
         clip_cache: Vec::new(),
+        tab_cache: Vec::new(),
         counts: RenderCounts::default(),
     };
     let mut out = String::with_capacity(text.len());
@@ -831,6 +381,10 @@ fn render_pass(
 /// Evaluates one parsed placeholder. Returns `Ok(None)` when runtime facts (such as a missing
 /// snippet name, a nested `{snippet}`, or a date outside years 1..=9999) make the placeholder
 /// invalid so it stays literal.
+#[expect(
+    clippy::too_many_lines,
+    reason = "evaluates every Placeholder variant in a single dispatch match"
+)]
 fn eval_placeholder(
     parsed: &ParsedPlaceholder<'_>,
     allow_outer_only: bool,
@@ -876,6 +430,10 @@ fn eval_placeholder(
         Placeholder::Clipboard { offset } => {
             ctx.counts.clipboard = ctx.counts.clipboard.saturating_add(1);
             ctx.clip_text(*offset)?.unwrap_or("").to_owned()
+        }
+        Placeholder::BrowserTab { field } => {
+            ctx.counts.browser_tab = ctx.counts.browser_tab.saturating_add(1);
+            ctx.browser_tab_text(*field)?.unwrap_or("").to_owned()
         }
         Placeholder::Date {
             kind,

@@ -192,6 +192,11 @@ public static class RowGlyphs
         ["mcp.doctor"] = "Repair",
         ["mcp.add_server"] = "Add",
         ["mcp.settings"] = "Setting",
+        ["browser.extension_settings"] = "Globe",
+        ["browser.copy_active_tab_url"] = "Link",
+        ["browser.copy_active_tab_markdown"] = "Document",
+        ["browser.ask_ai_about_tab"] = "Comment",
+        ["browser.install_native_host"] = "Download",
     };
 
     /// <summary>A command whose icon key has no symbol here.</summary>

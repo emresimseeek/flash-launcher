@@ -185,6 +185,9 @@ extension AppDelegate {
         case "mcp_hub", "mcp_toggle_gateway", "mcp_sync_clients", "mcp_watch", "mcp_acl", "mcp_doctor",
             "mcp_add_server", "mcp_settings":
             runMcpCommand(name)
+        case "browser_settings", "browser_copy_url", "browser_copy_markdown", "browser_ask_ai",
+            "browser_install_host":
+            runBrowserExtensionCommand(name)
         default:
             services.log.write(.info, "an unknown Flash command was asked for")
         }

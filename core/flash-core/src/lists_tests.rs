@@ -60,6 +60,7 @@ fn quicklink_records_carry_the_id_and_two_texts() {
             tags: "Dev\nWork".into(),
             is_app_missing: true,
             opens_in: 0,
+            prefer_existing_tab: false,
         },
         Quicklink {
             id: 9,
@@ -69,6 +70,7 @@ fn quicklink_records_carry_the_id_and_two_texts() {
             tags: String::new(),
             is_app_missing: false,
             opens_in: 0,
+            prefer_existing_tab: false,
         },
     ];
     let b = quicklinks_block(&links).unwrap();

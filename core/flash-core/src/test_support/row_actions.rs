@@ -401,6 +401,11 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("mcp.doctor", "Run MCP Doctor"),
     ("mcp.add_server", "Add MCP Server"),
     ("mcp.settings", "Open MCP Settings"),
+    ("browser.extension_settings", "Open Settings"),
+    ("browser.copy_active_tab_url", "Copy URL"),
+    ("browser.copy_active_tab_markdown", "Copy Markdown"),
+    ("browser.ask_ai_about_tab", "Ask Flash AI"),
+    ("browser.install_native_host", "Run Command"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {

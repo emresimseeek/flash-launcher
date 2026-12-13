@@ -20,6 +20,8 @@ flash_block_layout(FlashCore*, ulong, ulong, FlashBlockLayout*, uint, FlashListH
 flash_block_sections(FlashCore*, ulong, ulong, FlashBlockSections*, uint, FlashError**) -> FlashStatus
 flash_bluetooth_devices_set(FlashCore*, FlashRadioStatus*, FlashBluetoothDeviceRecord*, nuint, nuint, FlashError**) -> FlashStatus
 flash_bookmarks_supply(FlashCore*, uint, FlashBookmarkRecord*, uint, FlashError**) -> FlashStatus
+flash_browser_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
+flash_browser_state_json(FlashCore*, FlashStr*, FlashError**) -> FlashStatus
 flash_browser_tabs_set(FlashCore*, FlashBrowserTabsFeed*, FlashError**) -> FlashStatus
 flash_build_version(FlashStr*, FlashError**) -> FlashStatus
 flash_calc_history_clear(FlashCore*, ulong*, FlashError**) -> FlashStatus

@@ -100,6 +100,12 @@ public sealed class SettingsServices
 
     /// <summary>Opens the floating Flash MCP Hub window from Settings.</summary>
     public Action? OpenMcpHub { get; init; }
+
+    /// <summary>The shared Flash Browser Extension controller; null lets the settings page create one directly over the core.</summary>
+    public Flash.Kit.Browser.BrowserExtensionController? BrowserExtension { get; init; }
+
+    /// <summary>Resolves the packaged <c>helpers\flash.exe</c> path for Native Messaging host install; null uses core fallback.</summary>
+    public Func<string?> ResolveCliHelper { get; init; } = () => null;
 }
 
 /// <summary>The common part of every page model: the change event and the error line per control.</summary>

@@ -165,6 +165,7 @@ fn the_cap_refuses_the_next_add() {
                 tags: String::new(),
                 sync_id: None,
                 opens_in: 0,
+                prefer_existing_tab: false,
             })
             .collect(),
         cap + 1,

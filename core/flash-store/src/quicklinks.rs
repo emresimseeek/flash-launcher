@@ -6,12 +6,13 @@ use rusqlite::Transaction;
 use crate::error::StoreError;
 use crate::open::{ReaderConn, load_rows, text_of};
 
-const UPSERT_QUICKLINK: &str = "INSERT INTO quicklink (id, name, url_template, open_with, tags, sync_id, opens_in) \
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+const UPSERT_QUICKLINK: &str = "INSERT INTO quicklink (id, name, url_template, open_with, tags, sync_id, opens_in, prefer_existing_tab) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
      ON CONFLICT (id) DO UPDATE SET name = excluded.name, url_template = excluded.url_template, \
      open_with = excluded.open_with, tags = excluded.tags, \
      sync_id = COALESCE(excluded.sync_id, quicklink.sync_id), \
-     opens_in = excluded.opens_in";
+     opens_in = excluded.opens_in, \
+     prefer_existing_tab = excluded.prefer_existing_tab";
 const SET_QUICKLINK_SYNC_ID: &str = "UPDATE quicklink SET sync_id = ?2 WHERE id = ?1";
 const DELETE_QUICKLINK: &str = "DELETE FROM quicklink WHERE id = ?1";
 const MARK_QUICKLINK_SEED: &str = "INSERT OR IGNORE INTO quicklink_seed (name) VALUES (?1)";
@@ -29,6 +30,7 @@ pub(crate) fn put_quicklink(
     tags: &str,
     sync_id: Option<&str>,
     opens_in: u32,
+    prefer_existing_tab: bool,
 ) -> rusqlite::Result<()> {
     tx.prepare_cached(UPSERT_QUICKLINK)?.execute((
         id,
@@ -38,6 +40,7 @@ pub(crate) fn put_quicklink(
         tags,
         sync_id,
         opens_in,
+        i64::from(prefer_existing_tab),
     ))?;
     Ok(())
 }
@@ -79,6 +82,8 @@ pub struct QuicklinkRow {
     pub sync_id: Option<String>,
     /// Where a web quicklink opens (`0` = default browser, `1` = Flash web panel).
     pub opens_in: u32,
+    /// When true, opening this URL quicklink focuses an existing matching browser tab if possible.
+    pub prefer_existing_tab: bool,
 }
 
 impl ReaderConn {
@@ -107,7 +112,7 @@ impl ReaderConn {
         load_rows(
             self.db(),
             "loading quicklinks",
-            "SELECT id, name, url_template, open_with, tags, sync_id, opens_in FROM quicklink ORDER BY id",
+            "SELECT id, name, url_template, open_with, tags, sync_id, opens_in, prefer_existing_tab FROM quicklink ORDER BY id",
             "quicklink",
             |row| {
                 let (Some(name), Some(url_template), Some(open_with), Some(tags)) = (
@@ -133,6 +138,7 @@ impl ReaderConn {
                     tags,
                     sync_id,
                     opens_in: row.get::<_, i64>(6)?.try_into().unwrap_or(0),
+                    prefer_existing_tab: row.get::<_, i64>(7)? != 0,
                 }))
             },
         )
@@ -155,6 +161,7 @@ mod tests {
             tags: String::new(),
             sync_id: None,
             opens_in: 0,
+            prefer_existing_tab: false,
         }
     }
 
@@ -185,6 +192,7 @@ mod tests {
                 tags: String::new(),
                 sync_id: None,
                 opens_in: 0,
+                prefer_existing_tab: false,
             }]
         );
         assert_eq!(next, 3, "the deleted id 2 is remembered");

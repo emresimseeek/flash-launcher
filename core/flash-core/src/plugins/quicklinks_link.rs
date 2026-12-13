@@ -55,6 +55,8 @@ pub struct RenderedQuicklink {
     pub kind: u32,
     /// Where a rendered web quicklink opens (`0` = default browser, `1` = Flash web panel).
     pub opens_in: u32,
+    /// True when opening this URL quicklink should prefer focusing an existing matching tab.
+    pub prefer_existing_tab: bool,
 }
 
 /// True when `s` has the Windows drive-letter shape (`C:\...` or `C:/...`).

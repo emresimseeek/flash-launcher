@@ -182,6 +182,11 @@ public enum CommandSymbols {
         "mcp.doctor": "stethoscope",
         "mcp.add_server": "plus.circle",
         "mcp.settings": "gearshape",
+        "browser.extension_settings": "puzzlepiece.extension",
+        "browser.copy_active_tab_url": "link",
+        "browser.copy_active_tab_markdown": "doc.richtext",
+        "browser.ask_ai_about_tab": "sparkles",
+        "browser.install_native_host": "arrow.down.circle",
     ]
 
     /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
@@ -206,6 +211,7 @@ public enum CommandSymbols {
         "capture": "camera.viewfinder",
         "screenshots": "photo.on.rectangle",
         "browsers": "globe",
+        "browser": "puzzlepiece.extension",
         "security": "lock.shield",
         "plugins": "puzzlepiece.extension",
         "media": "music.note",

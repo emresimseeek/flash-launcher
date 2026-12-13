@@ -400,8 +400,8 @@ pub(super) const SYSTEM_MONITOR: Command = grouped(
 
 // Rows are only ever appended: a slot number is where frecency and aliases find an item inside
 // one view, and the stable ids are item keys users have written into config.toml.
-pub(crate) const MAC_COUNT: usize = 186;
-pub(crate) const WINDOWS_COUNT: usize = 180;
+pub(crate) const MAC_COUNT: usize = 191;
+pub(crate) const WINDOWS_COUNT: usize = 185;
 #[cfg(not(target_os = "windows"))]
 pub(crate) const COUNT: usize = MAC_COUNT;
 #[cfg(target_os = "windows")]

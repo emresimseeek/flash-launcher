@@ -161,7 +161,7 @@ struct AiChatView: View {
                 VStack(alignment: .leading, spacing: AiMetrics.spaceMedium) {
                     if model.messages.isEmpty, model.liveReply == nil {
                         Text(
-                            "Ask anything. Attach @clipboard, @selection, @notes, @calendar, @files, @screen or @mcp."
+                            "Ask anything. Attach @clipboard, @selection, @notes, @calendar, @files, @browser, @screen or @mcp."
                         )
                         .font(FlashTextStyle.note)
                         .foregroundStyle(FlashStyle.textTertiary)
