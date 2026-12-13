@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Settings > Dictation: engine and models, hotkey and sound, styles, vocabulary and history.
+/// Settings > Dictation: live readiness & language picker, engine cards (Apple Speech / Apple
+/// Strictly Offline / Local whisper.cpp), permissions card, models, hotkey, styles, vocabulary,
+/// and history.
 struct DictationSettingsPage: View {
     @Bindable var model: DictationSettingsModel
 
@@ -8,10 +10,12 @@ struct DictationSettingsPage: View {
 
     var body: some View {
         SettingsPageLayout(title: SettingsPage.dictation.rawValue) {
+            readinessAndLanguageCard
             engineCard
             if model.engine == .whisperLocal {
                 whisperCard
             }
+            permissionsCard
             behaviourCard
             stylesCard
             vocabularyCard
@@ -22,21 +26,228 @@ struct DictationSettingsPage: View {
             }
         }
         .accessibilityIdentifier("flash.settings.dictation")
-        .onAppear { model.reload() }
-    }
-
-    private var engineCard: some View {
-        StitchSectionCard("Engine", footer: "Speech never leaves this Mac.") {
-            StitchToggleRow(
-                "Dictation", subtitle: "Dictate into any app or into a Flash Note",
-                isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }),
-                identifier: "flash.settings.dictation.enabled")
-            StitchSegmentedControl(
-                options: DictationEngineKind.allCases.map { ($0, $0.title) },
-                selection: Binding(get: { model.engine }, set: { model.setEngine($0) }),
-                isDark: isDark)
+        .onAppear {
+            model.reload()
+            model.refreshCapabilities()
         }
     }
+
+    // MARK: Readiness & Language
+
+    private var readinessAndLanguageCard: some View {
+        StitchSectionCard(
+            "Language & Readiness",
+            footer:
+                "Apple Speech uses on-device packs whenever installed and falls back automatically if a language pack is missing."
+        ) {
+            StitchToggleRow(
+                "Enable Dictation", subtitle: "Dictate into any app or into a Flash Note",
+                isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }),
+                identifier: "flash.settings.dictation.enabled")
+
+            StitchSettingRow(
+                "Dictation Language",
+                subtitle: languageSubtitle,
+                compact: true
+            ) {
+                HStack(spacing: DictationMetrics.statusPillGap) {
+                    statusPill(localeBadgeTitle, color: localeBadgeColor)
+                        .accessibilityIdentifier("flash.settings.dictation.localeStatus")
+                    Menu {
+                        ForEach(model.localeOptions) { option in
+                            Button(option.label) {
+                                model.setLanguage(option.id)
+                            }
+                        }
+                    } label: {
+                        StitchMenuPillLabel(title: model.selectedLanguageLabel, isDark: isDark)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityIdentifier("flash.settings.dictation.language")
+                }
+            }
+
+            if model.needsOfflinePackAttention {
+                offlinePackBanner
+            }
+
+            StitchSettingRow(
+                "macOS Dictation Language Packs",
+                subtitle: "Manage offline Apple Speech packs in System Settings > Keyboard > Dictation",
+                compact: true
+            ) {
+                HStack(spacing: SettingsMetrics.rowSpacing) {
+                    StitchPillButton(
+                        title: "Refresh", isDark: isDark, identifier: "flash.settings.dictation.refreshCapabilities"
+                    ) {
+                        model.refreshCapabilities()
+                    }
+                    StitchPillButton(
+                        title: "Open Keyboard Settings\u{2026}", isDark: isDark,
+                        identifier: "flash.settings.dictation.openKeyboardSettings"
+                    ) {
+                        model.openSystemDictationSettings()
+                    }
+                }
+            }
+        }
+    }
+
+    private var offlinePackBanner: some View {
+        let shape = RoundedRectangle(cornerRadius: DictationMetrics.bannerRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
+            HStack(spacing: DictationMetrics.statusPillGap) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(FlashTextStyle.captionMedium)
+                    .foregroundStyle(FlashStyle.statusWarning)
+                Text("Offline Apple Speech pack is not installed for \(model.selectedLanguageLabel)")
+                    .font(FlashTextStyle.settingsRow)
+                    .foregroundStyle(FlashStyle.textPrimary)
+            }
+            Text(
+                "Switch to Apple Speech (automatic fallback), use Local whisper.cpp (multilingual offline), or download the macOS language pack."
+            )
+            .font(FlashTextStyle.settingsCaption)
+            .foregroundStyle(FlashStyle.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: SettingsMetrics.rowSpacing) {
+                StitchPillButton(
+                    title: "Use Apple Speech", isDark: isDark,
+                    identifier: "flash.settings.dictation.useAppleSpeech"
+                ) {
+                    model.setEngine(.appleSpeech)
+                }
+                StitchPillButton(
+                    title: "Use Local whisper.cpp (Base)", isDark: isDark,
+                    identifier: "flash.settings.dictation.useWhisperBase"
+                ) {
+                    model.switchToWhisperMultilingual()
+                }
+                StitchPillButton(title: "Keyboard Settings\u{2026}", isDark: isDark) {
+                    model.openSystemDictationSettings()
+                }
+            }
+        }
+        .padding(DictationMetrics.engineCardPadH)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            shape
+                .fill(FlashStyle.statusWarning.opacity(DictationMetrics.warningBannerFillOpacity))
+                .overlay(
+                    shape.strokeBorder(
+                        FlashStyle.statusWarning.opacity(DictationMetrics.warningBannerBorderOpacity),
+                        lineWidth: PageMetrics.dividerWidth))
+        )
+    }
+
+    private var languageSubtitle: String {
+        switch model.engine {
+        case .whisperLocal:
+            return model.whisperModel == .tiny
+                ? "Tiny model is English-only; select Base or Small for multilingual transcription"
+                : "Passed to local whisper.cpp (\(DictationLocaleCapabilities.whisperLanguageCode(for: model.language)))"
+        case .appleSpeech:
+            return model.localeStatus == .installedOnDevice
+                ? "On-device Apple Speech pack installed"
+                : "On-device pack missing; Apple Speech will automatically use online fallback"
+        case .appleOnDevice:
+            return model.localeStatus == .installedOnDevice
+                ? "On-device Apple Speech pack installed (100% offline)"
+                : "Requires downloading the language pack in macOS Keyboard Settings"
+        }
+    }
+
+    private var localeBadgeTitle: String {
+        if model.engine == .whisperLocal {
+            return "Offline"
+        }
+        return model.localeStatus.badgeTitle
+    }
+
+    private var localeBadgeColor: Color {
+        if model.engine == .whisperLocal {
+            return FlashStyle.statusSuccess
+        }
+        switch model.localeStatus {
+        case .installedOnDevice: return FlashStyle.statusSuccess
+        case .onlineOnly: return model.engine == .appleOnDevice ? FlashStyle.statusWarning : FlashStyle.accentText
+        case .unsupported: return FlashStyle.statusDanger
+        }
+    }
+
+    // MARK: Engine Cards
+
+    private var engineCard: some View {
+        StitchSectionCard(
+            "Recognition Engine",
+            footer: "Choose between Apple Speech (smart fallback), strictly offline Apple Speech, or local whisper.cpp."
+        ) {
+            VStack(spacing: SettingsMetrics.rowSpacing) {
+                ForEach(DictationEngineKind.allCases, id: \.self) { kind in
+                    engineOptionCard(kind)
+                }
+            }
+        }
+    }
+
+    private func engineOptionCard(_ kind: DictationEngineKind) -> some View {
+        let selected = model.engine == kind
+        let shape = RoundedRectangle(cornerRadius: DictationMetrics.engineCardRadius, style: .continuous)
+        return Button {
+            model.setEngine(kind)
+        } label: {
+            HStack(spacing: SettingsMetrics.rowSpacing) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(FlashTextStyle.settingsRow)
+                    .foregroundStyle(selected ? FlashStyle.accentFill : FlashStyle.textTertiary)
+                VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
+                    HStack(spacing: DictationMetrics.statusPillGap) {
+                        Text(kind.title)
+                            .font(FlashTextStyle.settingsRow)
+                            .foregroundStyle(FlashStyle.textPrimary)
+                        statusPill(engineTag(for: kind), color: engineTagColor(for: kind))
+                    }
+                    Text(kind.subtitle)
+                        .font(FlashTextStyle.settingsCaption)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DictationMetrics.engineCardPadH)
+            .padding(.vertical, DictationMetrics.engineCardPadV)
+            .background(
+                shape
+                    .fill(DictationMetrics.engineCardFill(selected: selected, dark: isDark))
+                    .overlay(
+                        shape.strokeBorder(
+                            DictationMetrics.engineCardBorder(selected: selected, dark: isDark),
+                            lineWidth: PageMetrics.dividerWidth))
+            )
+            .contentShape(shape)
+        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .accessibilityIdentifier("flash.settings.dictation.engine.\(kind.rawValue)")
+    }
+
+    private func engineTag(for kind: DictationEngineKind) -> String {
+        switch kind {
+        case .appleSpeech: "Recommended"
+        case .appleOnDevice: "Strictly Offline"
+        case .whisperLocal: "Multilingual Offline"
+        }
+    }
+
+    private func engineTagColor(for kind: DictationEngineKind) -> Color {
+        switch kind {
+        case .appleSpeech: FlashStyle.accentText
+        case .appleOnDevice: FlashStyle.statusSuccess
+        case .whisperLocal: FlashStyle.statusSuccess
+        }
+    }
+
+    // MARK: Local Whisper Models
 
     private var whisperCard: some View {
         StitchSectionCard(
@@ -46,10 +257,17 @@ struct DictationSettingsPage: View {
                 : "whisper-cli not found: install whisper.cpp (brew install whisper-cpp)."
         ) {
             ForEach(WhisperModelSize.allCases, id: \.self) { size in
+                let installed = model.installedModels.contains(size)
+                let inUse = model.whisperModel == size
                 StitchSettingRow(size.title, subtitle: subtitle(for: size), compact: true) {
                     HStack(spacing: SettingsMetrics.rowSpacing) {
-                        if model.installedModels.contains(size) {
-                            if model.whisperModel != size {
+                        if inUse {
+                            statusPill("In Use", color: FlashStyle.accentText)
+                        } else if installed {
+                            statusPill("Installed", color: FlashStyle.statusSuccess)
+                        }
+                        if installed {
+                            if !inUse {
                                 StitchPillButton(title: "Use", isDark: isDark) { model.setWhisperModel(size) }
                             }
                             StitchPillButton(
@@ -69,9 +287,55 @@ struct DictationSettingsPage: View {
     }
 
     private func subtitle(for size: WhisperModelSize) -> String {
-        let state = model.installedModels.contains(size) ? "Installed" : "Not downloaded"
-        return model.whisperModel == size ? "\(state) \u{00B7} In use" : state
+        let state = model.installedModels.contains(size) ? "Installed locally" : "Not downloaded"
+        return model.whisperModel == size ? "\(state) \u{00B7} Active" : state
     }
+
+    // MARK: Permissions
+
+    private var permissionsCard: some View {
+        StitchSectionCard(
+            "Permissions",
+            footer: "Flash requests permissions only when you start dictation and releases the microphone immediately."
+        ) {
+            StitchSettingRow(
+                "Microphone",
+                subtitle: model.microphoneAuthorized ? "Access granted" : "Required to capture your voice",
+                compact: true
+            ) {
+                HStack(spacing: SettingsMetrics.rowSpacing) {
+                    statusPill(
+                        model.microphoneAuthorized ? "Granted" : "Not Granted",
+                        color: model.microphoneAuthorized ? FlashStyle.statusSuccess : FlashStyle.statusWarning)
+                    if !model.microphoneAuthorized {
+                        StitchPillButton(title: "Open Settings\u{2026}", isDark: isDark) {
+                            model.openMicrophonePrivacySettings()
+                        }
+                    }
+                }
+            }
+            StitchSettingRow(
+                "Speech Recognition",
+                subtitle: model.speechAuthorized
+                    ? "Access granted for Apple Speech"
+                    : "Required for Apple Speech (not needed for Local whisper.cpp)",
+                compact: true
+            ) {
+                HStack(spacing: SettingsMetrics.rowSpacing) {
+                    statusPill(
+                        model.speechAuthorized ? "Granted" : "Not Granted",
+                        color: model.speechAuthorized ? FlashStyle.statusSuccess : FlashStyle.textSecondary)
+                    if !model.speechAuthorized {
+                        StitchPillButton(title: "Open Settings\u{2026}", isDark: isDark) {
+                            model.openSpeechPrivacySettings()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Hotkey, Styles, Vocabulary, History
 
     private var behaviourCard: some View {
         StitchSectionCard("Hotkey & Sound") {
@@ -175,5 +439,21 @@ struct DictationSettingsPage: View {
                 }
             }
         }
+    }
+
+    private func statusPill(_ title: String, color: Color) -> some View {
+        let shape = RoundedRectangle(cornerRadius: StudioMetrics.badgeRadius, style: .continuous)
+        return Text(title)
+            .font(FlashTextStyle.onboardingBadge)
+            .foregroundStyle(color)
+            .padding(.horizontal, StudioMetrics.badgePadH)
+            .padding(.vertical, StudioMetrics.badgePadV)
+            .background(
+                shape.fill(StudioColorCodec.statusPillFill(color))
+                    .overlay(
+                        shape.strokeBorder(
+                            StudioColorCodec.statusPillBorder(color),
+                            lineWidth: PageMetrics.dividerWidth))
+            )
     }
 }

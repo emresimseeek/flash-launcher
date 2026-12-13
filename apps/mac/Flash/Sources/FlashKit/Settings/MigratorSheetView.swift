@@ -91,7 +91,7 @@ struct MigratorSectionView: View {
     private var sourceFileRow: some View {
         let subtitle =
             model.selectedFileName.map { "Selected: \($0)" }
-            ?? "Import snippets, quicklinks, aliases, hotkeys, and window layouts from a JSON, ZIP, gzip, CSV, or .flashbackup file"
+            ?? "Import snippets, quicklinks, aliases, hotkeys, and window layouts from a JSON, ZIP, gzip, CSV, or local backup file"
         return StitchSettingRow("Launcher Archive or Export", subtitle: subtitle, compact: true) {
             HStack(spacing: StudioMetrics.compactGap) {
                 StitchInvertedButton(

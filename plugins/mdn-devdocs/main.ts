@@ -76,7 +76,7 @@ export function createMdnDevDocsPlugin(): Plugin {
         },
         emptyView: {
           title: "No documentation matches",
-          description: "Type at least 2 characters to search MDN Web Docs and DevDocs.",
+          description: `No docs matched “${trimmed}”. Try queries like "fetch", "grid", or "Array.prototype.map".`,
           icon: "doc",
         },
       };
@@ -85,6 +85,11 @@ export function createMdnDevDocsPlugin(): Plugin {
         return {
           ...baseAnswer,
           rows: buildQuickRefRows(),
+          emptyView: {
+            title: "Search MDN & DevDocs",
+            description: 'Try queries like "fetch", "grid", or "Array.prototype.map".',
+            icon: "search",
+          },
         };
       }
 

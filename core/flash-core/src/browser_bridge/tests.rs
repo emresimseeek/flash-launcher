@@ -316,7 +316,7 @@ fn loopback_bridge_auth_rpcs_focus_push_and_shutdown_cleanup() {
     assert!(reader.read_line(&mut auth_reply).is_ok());
     assert!(auth_reply.contains("auth_ok"));
 
-    // Send hello + active_tab_changed (sensitive URL ignored, normal URL cached).
+    // Send hello + tabs_updated (sensitive & incognito tabs ignored, normal tab cached).
     assert!(
         conn.write_all(b"{\"type\":\"hello\",\"browser\":\"chrome\",\"version\":\"0.1.9\"}\n")
             .is_ok()
@@ -327,8 +327,35 @@ fn loopback_bridge_auth_rpcs_focus_push_and_shutdown_cleanup() {
         panic!("parse focus_push");
     };
     assert_eq!(focus_val["type"], "set_focus_rules");
-    assert_eq!(focus_val["active"], true);
-    assert_eq!(focus_val["domains"][0], "x.com");
+    assert_eq!(focus_val["active"], false);
+    assert_eq!(focus_val["domains"].as_array().map(Vec::len), Some(0));
+
+    assert!(
+        conn.write_all(
+            concat!(
+                "{\"type\":\"tabs_updated\",\"tabs\":[",
+                "{\"id\":7,\"windowId\":1,\"url\":\"https://flashlauncher.app/docs\",\"title\":\"Flash Docs\",\"active\":true,\"incognito\":false},",
+                "{\"id\":8,\"windowId\":1,\"url\":\"https://my.1password.com/vault\",\"title\":\"Vault\",\"active\":false,\"incognito\":false},",
+                "{\"id\":9,\"windowId\":2,\"url\":\"https://secret.example.com/\",\"title\":\"Private\",\"active\":false,\"incognito\":true}",
+                "]}\n"
+            )
+            .as_bytes()
+        )
+        .is_ok()
+    );
+    let _ = conn.flush();
+
+    // Wait briefly for tabs_updated to reach the RAM-only hub cache.
+    for _ in 0..40 {
+        if !svc.cached_tabs().is_empty() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    let cached = svc.cached_tabs();
+    assert_eq!(cached.len(), 1);
+    assert_eq!(cached[0].id, 7);
+    assert_eq!(cached[0].title, "Flash Docs");
 
     // Spawn mock extension responder thread for RPCs.
     let ext_thread = thread::spawn(move || {
@@ -349,6 +376,18 @@ fn loopback_bridge_auth_rpcs_focus_push_and_shutdown_cleanup() {
                             "windowId": 1,
                             "incognito": false,
                             "markdown": "# Flash Docs\nHello browser bridge"
+                        }
+                    }),
+                    "focus_tab" => serde_json::json!({
+                        "type": "response",
+                        "id": id,
+                        "ok": true,
+                        "result": {
+                            "action": "focused",
+                            "tabId": req["tabId"],
+                            "windowId": req["windowId"],
+                            "url": "https://flashlauncher.app/docs",
+                            "title": "Flash Docs"
                         }
                     }),
                     "focus_or_open_tab" => serde_json::json!({
@@ -407,6 +446,12 @@ fn loopback_bridge_auth_rpcs_focus_push_and_shutdown_cleanup() {
     assert_eq!(focus_res.action, "focused");
     assert_eq!(focus_res.tab_id, Some(7));
 
+    let exact_res = svc.focus_tab(Some("chrome"), 7, Some(1));
+    assert!(exact_res.handled);
+    assert_eq!(exact_res.action, "focused");
+    assert_eq!(exact_res.tab_id, Some(7));
+    assert_eq!(exact_res.window_id, Some(1));
+
     // Sensitive 1Password tab is stripped from list_tabs!
     let tabs = svc.list_tabs();
     assert_eq!(tabs.len(), 1);
@@ -448,9 +493,11 @@ fn browser_tab_placeholders_quicklink_prefer_existing_tab_and_at_browser_ai_cont
     let tmp = flash_testkit::Scratch::new("flash-core", "browser_core_integration");
     let data_dir = tmp.path().join("data");
     let fake_home = tmp.path().join("home");
+    let (events, rx) = crate::test_support::events::channel_sink();
     let Ok(core) = Core::new(CoreConfig {
         data_dir,
         home_dir: Some(fake_home),
+        events: Some(events),
         snippet_templates: true,
         arguments: true,
         text_records: true,
@@ -546,31 +593,71 @@ fn browser_tab_placeholders_quicklink_prefer_existing_tab_and_at_browser_ai_cont
         assert!(preamble.contains("Local-first launcher"));
     }
 
-    // 4. Focus session lifecycle automatically syncs & clears browser Focus rules.
-    let start_focus = core.focus_command_json(
-        r#"{"op":"start","name":"Deep Work","mode":"block","duration_min":25,"urls":["https://www.x.com/home","reddit.com"]}"#,
+    // 4. Direct Root Search surfaces matching open browser tabs (capped at 5) and focuses on Enter.
+    let mut seeded_tabs = Vec::new();
+    for idx in 1..=7_i64 {
+        seeded_tabs.push(super::BridgeTabInfo {
+            browser: "chrome".to_owned(),
+            id: 100 + idx,
+            window_id: 1,
+            url: format!("https://docs.rs/flash/page-{idx}"),
+            title: format!("Flash Rust Guide {idx}"),
+            active: idx == 1,
+        });
+    }
+    core.browser_bridge.set_cached_tabs_for_test(seeded_tabs);
+
+    let q_no = core
+        .search(&crate::search::SearchRequest {
+            text: "flash rust",
+            scope: crate::abi::Scope::Root,
+            limit: 20,
+            offset: 0,
+            plugin: "",
+            clip_kinds: 0,
+            tag: "",
+        })
+        .unwrap();
+    let mut found_block = None;
+    for _ in 0..20 {
+        if let Ok(crate::test_support::events::Got::Results {
+            query_no,
+            block_no,
+            rows,
+            ..
+        }) = rx.recv_timeout(Duration::from_secs(3))
+            && query_no == q_no
+        {
+            found_block = Some((block_no, rows));
+            break;
+        }
+    }
+    let (block_no, rows) = found_block.expect("expected Root search results block");
+    let mut tab_rows = Vec::new();
+    let mut first_tab_idx = None;
+    for (idx, row) in rows.iter().enumerate() {
+        if row.kind == crate::abi::RecordKind::Tab as u16 {
+            if first_tab_idx.is_none() {
+                first_tab_idx = Some(u32::try_from(idx).unwrap_or(0));
+            }
+            tab_rows.push((row.title.clone(), row.subtitle.clone()));
+        }
+    }
+    assert_eq!(tab_rows.len(), 5, "root browser tabs must be capped at 5");
+    assert_eq!(tab_rows[0].1, "docs.rs \u{00B7} Chrome");
+    let action = core
+        .activate(
+            q_no,
+            block_no,
+            first_tab_idx.unwrap(),
+            crate::abi::Pick::Primary,
+        )
+        .unwrap();
+    assert!(
+        matches!(action, crate::action::Action::BrowserTab(ref s) if s.starts_with("ext_focus\nchrome\n1\n"))
     );
-    assert!(start_focus.is_ok());
-    let Ok(st_active) = core.browser_state_json() else {
-        panic!("browser_state_json");
-    };
-    let Ok(v_active) = serde_json::from_str::<serde_json::Value>(&st_active) else {
-        panic!("parse active state");
-    };
-    assert_eq!(v_active["focusRulesActive"], true);
-    assert_eq!(v_active["focusMode"], "block");
-    assert_eq!(v_active["focusDomainCount"], 2);
 
-    // Pause Focus -> rules clear immediately.
-    assert!(core.focus_command_json(r#"{"op":"pause"}"#).is_ok());
-    let Ok(st_paused) = core.browser_state_json() else {
-        panic!("browser_state_json paused");
-    };
-    let Ok(v_paused) = serde_json::from_str::<serde_json::Value>(&st_paused) else {
-        panic!("parse paused state");
-    };
-    assert_eq!(v_paused["focusRulesActive"], false);
-    assert_eq!(v_paused["focusDomainCount"], 0);
-
+    // Clearing cached tabs (e.g. on disconnect) removes them from Root Search immediately.
+    core.browser_bridge.set_cached_tabs_for_test(Vec::new());
     core.shutdown();
 }

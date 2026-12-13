@@ -93,6 +93,11 @@ pub fn build_chat_request(
     if req.messages.is_empty() {
         return Err(AiError::InvalidRequest("messages must not be empty"));
     }
+    if req.provider.is_cli() {
+        return Err(AiError::InvalidRequest(
+            "CLI provider does not use HTTP requests",
+        ));
+    }
     if req.provider.is_local() {
         return build_local_chat_request(req, cfg);
     }
@@ -220,9 +225,12 @@ fn build_cloud_chat_request(
                 host.to_owned(),
             ))
         }
-        AiProviderKind::Ollama | AiProviderKind::LmStudio | AiProviderKind::Mlx => {
-            Err(AiError::InvalidRequest("expected cloud provider"))
-        }
+        AiProviderKind::Ollama
+        | AiProviderKind::LmStudio
+        | AiProviderKind::Mlx
+        | AiProviderKind::ClaudeCli
+        | AiProviderKind::CodexCli
+        | AiProviderKind::AgyCli => Err(AiError::InvalidRequest("expected cloud provider")),
     }
 }
 
@@ -362,6 +370,9 @@ pub fn stream_chat_with_tools<F>(
 where
     F: FnMut(&str) -> bool,
 {
+    if req.provider.is_cli() {
+        return crate::cli::stream_cli_chat(req, cancel, on_text);
+    }
     let (http_req, target) = build_chat_request(req, cfg)?;
     let timeouts = HttpTimeouts {
         connect: STREAM_CONNECT_TIMEOUT,

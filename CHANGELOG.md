@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 (2026-12-13)
+
+### Highlights
+
+- **Local AI Agent CLIs (`claude_cli`, `codex_cli`, `agy_cli`):** Stream Quick AI and AI Chat directly from locally installed **Claude Code (`claude`)**, **Codex (`codex`)**, and **Antigravity (`agy`)** CLI binaries with argv-only execution (zero shell interpolation), stdin prompt passing, NDJSON streaming, immediate cancellation/timeout cleanup, on-demand `--version` detection, and zero API key prompts.
+- **Direct Open Browser Tabs in Root Search:** Open non-incognito browser tabs pushed from the Flash Browser Extension now appear directly inside Root Search (`Scope::Root`, capped at top 5 matches alongside Apps & Files) with `domain · Browser` subtitles and instant `Enter` tab focusing via the loopback bridge (strictly RAM-only, privacy-filtered, and cleared on disconnect).
+- **Dictation Locale & Engine Improvements:** Added `apple_on_device` alongside `apple_speech` (allowing Apple Speech online fallback when an on-device locale pack is not installed) and `whisper_local`, plus persisted `[dictation_locale].language` (`"auto"` or BCP-47 tags such as `"en-US"`, `"tr-TR"`) without shifting any existing settings descriptor index.
+- **Liquid Glass Craft Polish & Focused Simplification:** Updated shared design tokens for Liquid Glass AI Chat, Root Search Widgets, MCP Hub master-detail views, and the Dictation waveform pill; streamlined the launcher and browser extension by removing legacy Focus, Encrypted Snapshot, and BYO-Folder Sync surfaces while preserving Bridge v1 ABI exports, Theme Studio, Root Search Widgets, and Cloud Sync E2EE intact.
+
 ## 0.3.0 (2026-12-13)
 
 ### Highlights

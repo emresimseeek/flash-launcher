@@ -1,8 +1,9 @@
 import AppKit
 import Foundation
+import SwiftUI
 
-/// Tokens of the dictation waveform pill and the numbers of its audio path. Kept in `Design/` so
-/// `ui-values` sees every literal in one place.
+/// Tokens of the Liquid Glass dictation pill and its audio path. Kept in `Design/` so `ui-values`
+/// sees every literal in one place and reads dimensions directly from `FlashTokens.Dictation.*`.
 public enum DictationMetrics {
     /// Ducking lowers the sound to this share of its level (20%).
     public static let duckFactor: Float32 = 0.2
@@ -13,7 +14,7 @@ public enum DictationMetrics {
     public static let inputBus = 0
     /// RMS of loud speech maps to a full bar; the square root lifts quiet speech so the bars move.
     public static let rmsFullScale: Float = 0.3
-    public static let levelSmoothing: Double = 0.5
+    public static let levelSmoothing: Double = 0.45
 
     /// Hold mode checks the hotkey's key this often while recording.
     public static let holdPollInterval: Duration = .milliseconds(50)
@@ -35,29 +36,106 @@ public enum DictationMetrics {
     public static let msPerSecond: Double = 1000
     public static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * msPerSecond) }
 
-    /// Pill geometry.
-    public static let pillWidth: CGFloat = 360
-    public static let pillHeight: CGFloat = 56
-    public static let pillCornerRadius: CGFloat = 28
+    /// Floating capsule geometry (backed by `FlashTokens.Dictation.*`).
+    public static let pillWidth = CGFloat(FlashTokens.Dictation.pillWidth)
+    public static let pillHeight = CGFloat(FlashTokens.Dictation.pillHeight)
+    public static let pillCornerRadius = CGFloat(FlashTokens.Dictation.pillCornerRadius)
     public static let pillPadding: CGFloat = 14
     public static let pillGap: CGFloat = 10
+    public static let pillCompactGap: CGFloat = 6
     public static let pillBottomInset: CGFloat = 96
-    public static let barCount = 14
-    public static let barWidth: CGFloat = 3
-    public static let barGap: CGFloat = 2
-    public static let barMinHeight: CGFloat = 3
-    public static let barMaxHeight: CGFloat = 26
-    public static let barCornerRadius: CGFloat = 1.5
-    public static let badgePadH: CGFloat = 8
-    public static let badgePadV: CGFloat = 3
-    public static let buttonSize: CGFloat = 26
-    public static let waveformWidth: CGFloat = 70
+    public static let barCount = Int(FlashTokens.Dictation.barCount)
+    public static let barWidth = CGFloat(FlashTokens.Dictation.barWidth)
+    public static let barGap = CGFloat(FlashTokens.Dictation.barGap)
+    public static let barMinHeight = CGFloat(FlashTokens.Dictation.barMinHeight)
+    public static let barMaxHeight = CGFloat(FlashTokens.Dictation.barMaxHeight)
+    public static let barCornerRadius: CGFloat = barWidth / 2
+    public static let badgePadH: CGFloat = 6
+    public static let badgePadV: CGFloat = 2
+    public static let badgeRadius: CGFloat = 5
+    public static let buttonSize = CGFloat(FlashTokens.Dictation.controlButtonSize)
+    public static let statusDotSize = CGFloat(FlashTokens.Dictation.statusDotSize)
+    public static let waveformWidth: CGFloat = CGFloat(barCount) * barWidth + CGFloat(max(barCount - 1, 0)) * barGap
     /// Bars nearer the middle swing further, so the waveform reads as a voice, not a meter.
     public static let barShapeFloor: Double = 0.35
+    public static let transcribingWaveMin: Double = 0.22
+    public static let transcribingWaveSpan: Double = 0.38
+    public static let transcribingWaveSpeed: Double = 4.2
+    public static let transcribingWavePhaseStep: Double = 0.45
+    public static let barAnimation: Animation = .easeOut(duration: 0.08)
+    public static let pulseOpacityLow: Double = 0.35
+    public static let pulseOpacityHigh: Double = 1.0
+    public static let pulsePeriod: Double = 1.1
 
-    /// The pill's glass fill, a deep translucent surface of the theme.
+    public static let badgeFont = Font.system(size: 10, weight: .semibold, design: .monospaced)
+    public static let keycapFont = Font.system(size: 10, weight: .medium, design: .monospaced)
+
+    /// Theme-aware translucent Liquid Glass fill for the floating dictation capsule.
     @MainActor
     public static func pillFill(for view: NSView) -> CGColor {
-        FlashTokens.Color.Bg.window.cgColor(dark: true)
+        let isDark = FlashThemeStore.shared.isDarkTheme
+        if isDark {
+            let base = FlashColor.cgColor(FlashColor.bgWindow, for: view)
+            return base.copy(alpha: 0.72) ?? base
+        }
+        let base = FlashColor.cgColor(FlashColor.bgWindow, for: view)
+        return base.copy(alpha: 0.86) ?? base
     }
+
+    public static func pillBorder(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.16)
+            : FlashTokens.Color.Stroke.overlay.swiftUIColor(dark: false, opacity: 0.80)
+    }
+
+    public static func quietBadgeFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.09)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.85)
+    }
+
+    @MainActor
+    public static func accentTintFill(dark: Bool) -> Color {
+        FlashStyle.accentFill.opacity(dark ? 0.20 : 0.14)
+    }
+
+    public static func cancelButtonFill(hovered: Bool, dark: Bool) -> Color {
+        if dark {
+            return FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: hovered ? 0.16 : 0.08)
+        }
+        return FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: hovered ? 0.95 : 0.75)
+    }
+
+    @MainActor
+    public static func doneButtonFill(hovered: Bool, dark: Bool) -> Color {
+        FlashStyle.accentFill.opacity(hovered ? (dark ? 0.34 : 0.24) : (dark ? 0.22 : 0.16))
+    }
+
+    @MainActor
+    public static func engineCardFill(selected: Bool, dark: Bool) -> Color {
+        if selected {
+            return FlashStyle.accentFill.opacity(dark ? 0.14 : 0.10)
+        }
+        return dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.04)
+            : FlashTokens.Color.Bg.card.swiftUIColor(dark: false, opacity: 0.70)
+    }
+
+    @MainActor
+    public static func engineCardBorder(selected: Bool, dark: Bool) -> Color {
+        if selected {
+            return FlashStyle.accentFill.opacity(dark ? 0.50 : 0.45)
+        }
+        return dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.10)
+            : FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: 0.70)
+    }
+
+    public static let engineCardRadius: CGFloat = 10
+    public static let engineCardPadH: CGFloat = 12
+    public static let engineCardPadV: CGFloat = 10
+    public static let bannerRadius: CGFloat = 10
+    public static let statusPillGap: CGFloat = 6
+    public static let warningBannerFillOpacity: Double = 0.12
+    public static let warningBannerBorderOpacity: Double = 0.32
 }

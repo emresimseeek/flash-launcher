@@ -170,27 +170,32 @@ public sealed class StudioM7Tests
             var host = new FakeStudioHost();
             var controller = new StudioController(new CoreStudio(client), host, _ => { });
             var services = new SettingsServices { Studio = controller, CopyText = _ => { } };
-            using var page = new ThemeStudioPageModel(client, services);
+            using var page = new WidgetsPageModel(client, services);
             page.Reload();
 
-            Assert.Equal(["theme_studio", "widgets"], ThemeStudioPageModel.Sections);
+            Assert.Equal(["widgets"], WidgetsPageModel.Sections);
+            Assert.Equal("widgets", SettingsTarget.WidgetsPage);
+            Assert.Equal(["theme_studio"], ThemeStudioPageModel.Sections);
             Assert.Equal("theme_studio", SettingsTarget.ThemeStudioPage);
+            Assert.DoesNotContain("focus", StudioValues.DefaultWidgetOrder);
+            Assert.DoesNotContain(StudioValues.BuiltinWidgets, w => w.Id == "focus");
 
             // Strict minimalist invariant: [widgets] enabled = false by default -> 0 cards!
             Assert.False(page.Widgets.Enabled);
             Assert.Empty(page.Widgets.Cards);
             Assert.Null(controller.ActivateWidgetSlot(1));
 
-            // Enable widgets -> live cards populate with 1-based slots 1..N.
+            // Enable widgets -> live cards populate with 1-based slots 1..N (zero Focus card).
             Assert.True(page.SetWidgetsEnabled(true));
             Assert.True(page.Widgets.Enabled);
             Assert.NotEmpty(page.Widgets.Cards);
+            Assert.DoesNotContain(page.Widgets.Cards, c => c.Id == "focus");
             Assert.Equal((byte)1, page.Widgets.Cards[0].Slot);
             Assert.Equal("next_event", page.Widgets.Cards[0].Id);
 
-            // Reorder: move focus up & toggle pinned_notes off.
-            Assert.True(page.MoveWidget("focus", -1));
-            Assert.Equal("focus", page.Widgets.Order[1]);
+            // Reorder: move ai_sessions up & toggle pinned_notes off.
+            Assert.True(page.MoveWidget("ai_sessions", -1));
+            Assert.Equal("ai_sessions", page.Widgets.Order[2]);
             Assert.True(page.ToggleWidget("pinned_notes"));
             Assert.DoesNotContain("pinned_notes", page.Widgets.Order);
 
@@ -213,131 +218,26 @@ public sealed class StudioM7Tests
         }
     }
 
-    // 3. Scheduled Encrypted Local Backups (.flashbackup): encrypt, preview, wrong-passphrase rejection, restore, redaction.
+    // 3. Removed backup_* and byo_sync_* commands return safe disabled no-ops while E2EE remains active.
 
     [Fact]
-    public void EncryptedBackupsEncryptPreviewRejectWrongPassphraseRestoreAndNeverLeakPassphrase()
+    public void RemovedBackupAndByoSyncOpsAreDisabledNoOps()
     {
-        const string secretPassphrase = "correct-horse-battery-staple-99";
-        using var scratch = new Scratch("studio-backup");
+        using var scratch = new Scratch("studio-disabled-ops");
         var (core, client) = HermeticCore(scratch);
         using (core)
         {
             var host = new FakeStudioHost();
-            var lines = new List<string>();
-            var controller = new StudioController(new CoreStudio(client), host, lines.Add);
+            var controller = new StudioController(new CoreStudio(client), host, _ => { });
             var services = new SettingsServices { Studio = controller, CopyText = _ => { } };
             using var page = new BackupSyncPageModel(client, services);
             page.Reload();
 
-            Assert.Equal(["backup", "byo_sync", "sync_e2ee"], BackupSyncPageModel.Sections);
+            Assert.Equal(["sync_e2ee"], BackupSyncPageModel.Sections);
             Assert.False(page.Backup.Enabled);
-            Assert.False(page.Backup.HasSavedPassphrase);
-
-            // Seed a snippet and a custom theme so the backup carries real user data.
-            _ = client.AddSnippet("Deploy Cmd", "!deploy", "deploy-secret-body-42");
-            var themeDoc = StudioValues.StarterTheme("backup-theme", "Backup Theme");
-            Assert.NotNull(controller.SaveTheme(themeDoc));
-
-            // Save passphrase in in-memory OS vault and verify zero leakage in StudioStateJson or status lines.
-            Assert.False(page.SaveBackupPassphrase("short"));
-            Assert.NotNull(page.ErrorOf("backup_passphrase"));
-            Assert.True(page.SaveBackupPassphrase(secretPassphrase));
-            Assert.True(page.Backup.HasSavedPassphrase);
-
-            var rawState = client.StudioStateJson();
-            Assert.DoesNotContain(secretPassphrase, rawState, StringComparison.Ordinal);
-
-            // Create encrypted .flashbackup using saved passphrase.
-            var created = page.BackupNow();
-            Assert.NotNull(created);
-            Assert.True(created!.Ok);
-            Assert.EndsWith(".flashbackup", created.FileName, StringComparison.Ordinal);
-            Assert.True(File.Exists(created.Path));
-            var onDisk = File.ReadAllText(created.Path);
-            Assert.DoesNotContain("deploy-secret-body-42", onDisk, StringComparison.Ordinal);
-            Assert.DoesNotContain(secretPassphrase, onDisk, StringComparison.Ordinal);
-
-            // Wrong passphrase must fail preview cleanly.
-            Assert.Null(page.PreviewBackup(created.Path, "totally-wrong-passphrase"));
-            Assert.NotNull(page.ErrorOf("backup_restore"));
-
-            // Correct passphrase succeeds and reports authenticated counts.
-            var preview = page.PreviewBackup(created.Path, secretPassphrase);
-            Assert.NotNull(preview);
-            Assert.True(preview!.Counts.Snippets >= 1);
-            Assert.True(preview.Counts.Themes >= 1);
-
-            // Delete the snippet and custom theme, then restore from encrypted archive.
-            var existingSnippet = Assert.Single(client.GetSnippets(), s => s.Name == "Deploy Cmd");
-            client.RemoveSnippet(existingSnippet.Id);
-            Assert.NotNull(controller.DeleteTheme("backup-theme"));
-            Assert.DoesNotContain(client.GetSnippets(), s => s.Name == "Deploy Cmd");
-
-            Assert.True(page.RestoreBackup(created.Path, secretPassphrase));
-            Assert.Contains(client.GetSnippets(), s => s.Name == "Deploy Cmd");
-            Assert.NotNull(controller.GetTheme("backup-theme"));
-
-            // Battery state & schedule validation.
-            var battery = controller.SetBatteryState(true);
-            Assert.NotNull(battery);
-            Assert.True(battery!.OnBattery);
-            Assert.False(page.SetBackupSchedule("hourly"));
-            Assert.True(page.SetBackupSchedule("daily"));
-            Assert.Equal("daily", page.Backup.Schedule);
-
-            // Clear saved passphrase.
-            Assert.True(page.ClearBackupPassphrase());
-            Assert.False(page.Backup.HasSavedPassphrase);
-
-            // Status lines must never leak the passphrase.
-            Assert.DoesNotContain(lines, l => l.Contains(secretPassphrase, StringComparison.Ordinal));
-        }
-    }
-
-    // 4. BYO-Folder Sync: set folder, sync push, second core pull, conflicts listing.
-
-    [Fact]
-    public void ByoFolderSyncPushesAndPullsAcrossTwoHermeticCores()
-    {
-        using var scratchA = new Scratch("studio-byo-a");
-        using var scratchB = new Scratch("studio-byo-b");
-        using var syncFolder = new Scratch("studio-byo-shared");
-
-        var (coreA, clientA) = HermeticCore(scratchA);
-        var (coreB, clientB) = HermeticCore(scratchB);
-        using (coreA)
-        using (coreB)
-        {
-            var ctrlA = new StudioController(new CoreStudio(clientA), new FakeStudioHost(), _ => { });
-            var ctrlB = new StudioController(new CoreStudio(clientB), new FakeStudioHost(), _ => { });
-            _ = ctrlA.Refresh();
-            _ = ctrlB.Refresh();
-
-            var theme = StudioValues.StarterTheme("synced-theme", "Synced Theme");
-            Assert.NotNull(ctrlA.SaveTheme(theme));
-
-            var folderA = ctrlA.SetByoSyncFolder(syncFolder.Path, enabled: true);
-            Assert.NotNull(folderA);
-            Assert.True(folderA!.Ok);
-            Assert.True(folderA.Enabled);
-
-            var pushRes = ctrlA.ByoSyncNow();
-            Assert.NotNull(pushRes);
-            Assert.True(pushRes!.Ok);
-            Assert.True(pushRes.Pushed > 0);
-            Assert.True(File.Exists(Path.Combine(syncFolder.Path, "manifest.json")));
-            Assert.True(File.Exists(Path.Combine(syncFolder.Path, "flash-sync-v1.json")));
-
-            // Device B configures the same sync folder and pulls the custom theme.
-            var folderB = ctrlB.SetByoSyncFolder(syncFolder.Path, enabled: true);
-            Assert.NotNull(folderB);
-            var pullRes = ctrlB.ByoSyncNow();
-            Assert.NotNull(pullRes);
-            Assert.True(pullRes!.Ok);
-            Assert.True(pullRes.Pulled > 0);
-            Assert.NotNull(ctrlB.GetTheme("synced-theme"));
-            Assert.Empty(ctrlB.ListByoConflicts());
+            Assert.False(page.ByoSync.Enabled);
+            Assert.False(page.SaveBackupPassphrase("correct-horse-battery-staple-99"));
+            Assert.False(page.SetByoFolder(scratch.Path, enabled: true));
         }
     }
 
@@ -413,13 +313,11 @@ public sealed class StudioM7Tests
         }
     }
 
-    // 6. All 5 studio.* built-in commands & RowGlyphs.
+    // 6. All 3 remaining studio.* built-in commands & RowGlyphs (backup_now and byo_sync_now removed in v0.3.1).
 
     [Theory]
     [InlineData("studio.theme_studio", "Edit")]
     [InlineData("studio.widgets", "ViewAll")]
-    [InlineData("studio.backup_now", "SaveLocal")]
-    [InlineData("studio.byo_sync_now", "SyncFolder")]
     [InlineData("studio.e2ee_settings", "Permissions")]
     public void EveryStudioCommandHasItsDedicatedRowGlyph(string key, string expectedSymbol)
     {
@@ -431,7 +329,7 @@ public sealed class StudioM7Tests
     }
 
     [Fact]
-    public void CoreListsAllFiveStudioCommands()
+    public void CoreListsActiveStudioCommandsWithoutRemovedBackupOrByoSync()
     {
         using var scratch = new Scratch("studio-commands");
         var (core, _) = HermeticCore(scratch);
@@ -445,13 +343,15 @@ public sealed class StudioM7Tests
             {
                 "studio.theme_studio",
                 "studio.widgets",
-                "studio.backup_now",
-                "studio.byo_sync_now",
                 "studio.e2ee_settings",
             })
             {
                 Assert.Contains(expected, keys);
             }
+            Assert.DoesNotContain("studio.backup_now", keys);
+            Assert.DoesNotContain("studio.byo_sync_now", keys);
+            Assert.False(RowGlyphs.ByIconKey.ContainsKey("studio.backup_now"));
+            Assert.False(RowGlyphs.ByIconKey.ContainsKey("studio.byo_sync_now"));
         }
     }
 }

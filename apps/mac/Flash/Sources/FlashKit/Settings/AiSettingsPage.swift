@@ -9,6 +9,7 @@ struct AiSettingsPage: View {
     var body: some View {
         SettingsPageLayout(title: SettingsPage.ai.rawValue) {
             generalCard
+            cliAgentsCard
             localCard
             keysCard
             commandsCard
@@ -27,11 +28,15 @@ struct AiSettingsPage: View {
     // MARK: General
 
     private var providerOptions: [(value: String, label: String)] {
-        (AiProviderID.local + AiProviderID.cloud).map { ($0, AiProviderID.displayName($0)) }
+        (AiProviderID.cli + AiProviderID.local + AiProviderID.cloud).map { ($0, AiProviderID.displayName($0)) }
     }
 
     private var generalCard: some View {
-        StitchSectionCard("General", footer: "Local engines are free and private. Cloud providers use your own key.") {
+        StitchSectionCard(
+            "General",
+            footer:
+                "Use installed local agent CLIs, local HTTP engines (Ollama/LM Studio/MLX), or your own cloud API keys."
+        ) {
             StitchToggleRow(
                 "Flash AI", subtitle: "Quick AI, AI Chat and AI Commands",
                 isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }),
@@ -60,6 +65,96 @@ struct AiSettingsPage: View {
                 options: AiSettingsModel.reasoningEfforts.map { ($0, $0.capitalized) },
                 selection: Binding(get: { model.reasoningEffort }, set: { model.setReasoningEffort($0) }),
                 identifier: "flash.settings.ai.reasoning")
+        }
+    }
+
+    // MARK: Local Agent CLIs (Zero API Key)
+
+    private var cliAgentsCard: some View {
+        StitchSectionCard(
+            "Local Agent CLIs (Zero API Key)",
+            footer:
+                "Runs your signed-in local CLI tools directly (argv-only, zero shell) with no API key required."
+        ) {
+            ForEach(model.cliProviders) { provider in
+                cliAgentRow(provider)
+            }
+            HStack {
+                if let discovery = model.discoveryText {
+                    Text(discovery)
+                        .font(FlashTextStyle.settingsCaption)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                        .lineLimit(AiMetrics.singleLine)
+                }
+                Spacer(minLength: 0)
+                StitchPillButton(
+                    title: model.isDiscovering ? "Detecting\u{2026}" : "Detect", isDark: isDark,
+                    isDisabled: model.isDiscovering, identifier: "flash.settings.ai.cliDetect"
+                ) { model.detectLocalModels() }
+            }
+        }
+    }
+
+    private func cliAgentRow(_ provider: AiProviderStatus) -> some View {
+        let normalized = AiProviderID.normalized(provider.id)
+        let binary = AiProviderID.binaryName(normalized) ?? normalized
+        let isDefault = model.defaultProvider == normalized
+        let statusColor = provider.cliInstalled ? FlashStyle.statusSuccess : FlashStyle.textTertiary
+        let statusLabel: String =
+            if provider.cliInstalled {
+                if let version = provider.cliVersion, !version.isEmpty {
+                    "Installed \u{00B7} \(version)"
+                } else {
+                    "Installed"
+                }
+            } else {
+                "Not Found"
+            }
+        return StitchSettingRow(
+            "\(AiProviderID.displayName(normalized)) (\(binary))",
+            subtitle: statusLabel,
+            compact: true
+        ) {
+            HStack(spacing: SettingsMetrics.rowSpacing) {
+                HStack(spacing: AiMetrics.spaceExtraSmall) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: AiMetrics.statusDotSize, height: AiMetrics.statusDotSize)
+                    Text(provider.cliInstalled ? "Ready" : "Missing")
+                        .font(FlashTextStyle.onboardingBadge)
+                        .foregroundStyle(statusColor)
+                }
+                .padding(.horizontal, StudioMetrics.badgePadH)
+                .padding(.vertical, StudioMetrics.badgePadV)
+                .background(
+                    RoundedRectangle(cornerRadius: StudioMetrics.badgeRadius, style: .continuous)
+                        .fill(StudioColorCodec.statusPillFill(statusColor))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: StudioMetrics.badgeRadius, style: .continuous)
+                                .strokeBorder(
+                                    StudioColorCodec.statusPillBorder(statusColor),
+                                    lineWidth: PageMetrics.dividerWidth))
+                )
+
+                if isDefault {
+                    Text("Default")
+                        .font(FlashTextStyle.onboardingBadge)
+                        .foregroundStyle(FlashStyle.accentText)
+                        .padding(.horizontal, StudioMetrics.badgePadH)
+                        .padding(.vertical, StudioMetrics.badgePadV)
+                        .background(
+                            RoundedRectangle(cornerRadius: StudioMetrics.badgeRadius, style: .continuous)
+                                .fill(StudioColorCodec.statusPillFill(FlashStyle.accentText))
+                        )
+                } else {
+                    StitchPillButton(
+                        title: "Use as Default", isDark: isDark,
+                        identifier: "flash.settings.ai.useDefault.\(normalized)"
+                    ) {
+                        model.useAsDefaultProvider(normalized)
+                    }
+                }
+            }
         }
     }
 

@@ -58,13 +58,13 @@ public enum MarkdownPreviewBlock: Equatable, Sendable, Identifiable {
     case heading3(id: Int, text: String)
     case bullet(id: Int, text: String)
     case quote(id: Int, text: String)
-    case code(id: Int, text: String)
+    case code(id: Int, language: String?, text: String)
     case paragraph(id: Int, text: String)
 
     public var id: Int {
         switch self {
         case .heading1(let id, _), .heading2(let id, _), .heading3(let id, _),
-            .bullet(let id, _), .quote(let id, _), .code(let id, _), .paragraph(let id, _):
+            .bullet(let id, _), .quote(let id, _), .code(let id, _, _), .paragraph(let id, _):
             return id
         }
     }
@@ -686,6 +686,7 @@ public final class NotesWindowModel {
         var blocks: [MarkdownPreviewBlock] = []
         var nextID = 0
         var inCodeFence = false
+        var codeLanguage: String?
         var codeLines: [String] = []
 
         func push(_ block: MarkdownPreviewBlock) {
@@ -698,10 +699,14 @@ public final class NotesWindowModel {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 if inCodeFence {
-                    push(.code(id: nextID, text: codeLines.joined(separator: "\n")))
+                    push(.code(id: nextID, language: codeLanguage, text: codeLines.joined(separator: "\n")))
                     codeLines.removeAll()
+                    codeLanguage = nil
                     inCodeFence = false
                 } else {
+                    let info = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                    let lang = info.split(whereSeparator: \.isWhitespace).first.map(String.init)
+                    codeLanguage = (lang?.isEmpty == false) ? lang?.lowercased() : nil
                     inCodeFence = true
                 }
                 continue
@@ -728,7 +733,7 @@ public final class NotesWindowModel {
             }
         }
         if inCodeFence, !codeLines.isEmpty {
-            push(.code(id: nextID, text: codeLines.joined(separator: "\n")))
+            push(.code(id: nextID, language: codeLanguage, text: codeLines.joined(separator: "\n")))
         }
         return blocks
     }

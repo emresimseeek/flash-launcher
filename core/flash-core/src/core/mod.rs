@@ -52,7 +52,6 @@ mod small_wins;
 mod start;
 mod store_api;
 mod studio;
-mod studio_sync;
 #[cfg(test)]
 mod studio_tests;
 mod test_hooks;
@@ -686,16 +685,16 @@ impl Core {
         }
         Ok(())
     }
-    /// Returns the active/paused/idle Flash Focus session state serialized as JSON.
+    /// Returns a safe idle Flash Focus state JSON (Bridge v1 ABI compatibility no-op).
     pub fn focus_state_json(&self) -> Result<String, Error> {
         self.refuse_when_closing()?;
-        self.focus.state_json()
+        crate::focus::FocusStatePayload::idle_state_json()
     }
 
-    /// Executes one JSON-encoded Flash Focus command and returns its JSON result.
+    /// Safe idle no-op handler for Bridge v1 `flash_focus_command_json` (never starts timers or writes DB).
     pub fn focus_command_json(&self, raw: &str) -> Result<String, Error> {
         self.refuse_when_closing()?;
-        self.focus.handle_command_json(raw)
+        crate::focus::FocusStatePayload::idle_command_json(raw)
     }
 
     /// Executes one JSON-encoded offline Dictation command and returns its JSON result.

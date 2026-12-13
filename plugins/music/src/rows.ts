@@ -30,6 +30,7 @@ export function missingSpotifyTokenAnswer(): QueryAnswer {
   return {
     rows: [],
     layout: { kind: "list", splitView: true },
+    window: "studio",
     filter: providerFilter("spotify"),
     emptyView: {
       title: "Connect Spotify in Settings",
@@ -59,27 +60,37 @@ export function buildMusicRows(items: readonly MusicItem[]): Row[] {
     const shareText = item.kind === "artist" ? item.artist : `${item.artist} - ${item.title}`;
 
     const badges: RowBadge[] = [
-      { text: providerLabel, tone: item.provider === "spotify" ? "success" : "accent" },
-      {
-        text: item.kind === "track" ? "Track" : item.kind === "album" ? "Album" : "Artist",
-        tone: "neutral",
-      },
+      { text: providerLabel, tone: item.provider === "spotify" ? "success" : "danger" },
     ];
     if (item.explicit) {
       badges.push({ text: "Explicit", tone: "warning" });
     }
 
+    const subtitleLine = [
+      item.kind !== "artist" ? `**${markdownFromPlainText(item.artist)}**` : "",
+      item.album && item.kind === "track" ? markdownFromPlainText(item.album) : "",
+      duration,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
     const mdLines = [
       `### ${markdownFromPlainText(item.title)}`,
-      item.kind !== "artist" ? `**Artist:** ${markdownFromPlainText(item.artist)}` : "",
-      item.album && item.kind === "track" ? `**Album:** ${markdownFromPlainText(item.album)}` : "",
-      duration ? `**Duration:** ${duration}` : "",
-      item.genre ? `**Genre:** ${markdownFromPlainText(item.genre)}` : "",
-      item.releaseDate ? `**Released:** ${item.releaseDate}` : "",
+      subtitleLine,
+      [
+        item.genre ? `**Genre:** ${markdownFromPlainText(item.genre)}` : "",
+        item.releaseDate ? `**Released:** ${item.releaseDate}` : "",
+        item.explicit ? "**Content:** Explicit" : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     ].filter(Boolean);
 
     const actions: Action[] = [
       { kind: "openUrl", title: `Open in ${providerLabel}`, url: item.url, target: "browser", icon: "link" },
+      ...(item.previewUrl
+        ? [{ kind: "openUrl" as const, title: "Open Audio Preview", url: item.previewUrl, target: "browser" as const, icon: "play" }]
+        : []),
       { kind: "copyText", title: "Copy Share Link", text: item.url, icon: "copy" },
       { kind: "copyText", title: "Copy Artist & Title", text: shareText, icon: "doc" },
       { kind: "pasteText", title: "Paste Artist & Title", text: shareText, icon: "doc" },
@@ -88,7 +99,7 @@ export function buildMusicRows(items: readonly MusicItem[]): Row[] {
       actions.push({ kind: "copyText", title: "Copy Spotify URI", text: item.uri, icon: "code" });
     }
     if (item.previewUrl) {
-      actions.push({ kind: "openUrl", title: "Open Audio Preview", url: item.previewUrl, target: "browser", icon: "play" });
+      actions.push({ kind: "copyText", title: "Copy Preview URL", text: item.previewUrl, icon: "copy" });
     }
     actions.push({ kind: "run", id: REFRESH_ACTION_ID, title: "Refresh Search", icon: "refresh" });
 
@@ -99,11 +110,12 @@ export function buildMusicRows(items: readonly MusicItem[]): Row[] {
         item.kind === "track" && item.album
           ? `${item.artist} · ${item.album}`
           : item.kind === "artist"
-            ? item.genre || `${providerLabel} Artist`
+            ? item.genre || "Artist"
             : item.artist,
       accessory: duration || item.releaseDate?.slice(0, 4) || undefined,
       section: sectionForKind(item.kind),
       icon: iconForKind(item.kind),
+      ...(item.artworkUrl ? { image: item.artworkUrl } : {}),
       badges,
       detail: {
         markdown: mdLines.join("\n\n"),
@@ -115,6 +127,7 @@ export function buildMusicRows(items: readonly MusicItem[]): Row[] {
           ...(item.genre ? [{ label: "Genre", text: item.genre }] : []),
           ...(item.releaseDate ? [{ label: "Release Date", text: item.releaseDate }] : []),
           ...(item.uri ? [{ label: "URI", text: item.uri }] : []),
+          ...(item.previewUrl ? [{ label: "Preview", text: "Listen to Sample", url: item.previewUrl }] : []),
           { label: "Link", text: `Open in ${providerLabel}`, url: item.url },
         ],
       },

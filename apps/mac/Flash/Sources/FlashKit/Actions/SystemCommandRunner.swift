@@ -20,7 +20,7 @@ public enum SystemCommandOutcome: Equatable, Sendable {
 }
 
 /// Runs the system commands the core names. No command asks for confirmation: choosing it is the
-/// confirmation (Raycast behaves the same way).
+/// confirmation, matching standard launcher behavior.
 @MainActor
 public protocol SystemCommandRunner: AnyObject {
     /// Runs `name`; `done` gets the outcome.

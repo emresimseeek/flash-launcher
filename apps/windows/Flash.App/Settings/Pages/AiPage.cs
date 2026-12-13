@@ -57,6 +57,9 @@ internal sealed partial class AiPage : UserControl
         _body.Children.Add(Heading("Default Model"));
         _body.Children.Add(DefaultsCard());
 
+        _body.Children.Add(Heading("Local Agent CLIs (Zero API Key)"));
+        _body.Children.Add(CliAgentsCard());
+
         _body.Children.Add(Heading("Local Servers"));
         _body.Children.Add(LocalCard());
 
@@ -75,7 +78,7 @@ internal sealed partial class AiPage : UserControl
     private UIElement DefaultsCard()
     {
         var s = _model.State;
-        var providers = s.Providers.Select(p => (p.Id, p.Name)).ToList();
+        var providers = s.Providers.Select(p => (p.Id, p.IsCli ? AiValues.CliDisplayName(p.Id, p.Name) : p.Name)).ToList();
         var models = _model.DefaultProviderModels;
         var modelBox = new ComboBox { MinWidth = FlashTokens.Settings.ControlMinWidth };
         AutomationProperties.SetAutomationId(modelBox, "flash.settings.ai.model");
@@ -122,7 +125,37 @@ internal sealed partial class AiPage : UserControl
                 _model.ErrorOf("temperature") is { } te ? Error(te) : Note("0 is focused and repeatable, 2 is creative.")),
             Row("Reasoning", Choices("aiEffort", AiValues.ReasoningEfforts, s.ReasoningEffort, _model.SetReasoningEffort, "flash.settings.ai.effort"),
                 Note("How hard a reasoning model thinks before it answers.")),
-            Row("Local Models", detect, Note(_model.DiscoveryLine ?? "Asks Ollama, LM Studio and MLX on this PC which models they have.")));
+            Row("Local & CLI Detection", detect, Note(_model.DiscoveryLine ?? "Probes Ollama, LM Studio, MLX, and installed Claude Code, Codex, and AGY CLIs.")));
+    }
+
+    private UIElement CliAgentsCard()
+    {
+        var s = _model.State;
+        var detectBtn = _model.IsDiscovering
+            ? Button("Detecting…", () => { }, automationId: "flash.settings.ai.cli.detect")
+            : Button("Detect CLIs", () => _ = Detect(), automationId: "flash.settings.ai.cli.detect");
+        var rows = new List<UIElement>
+        {
+            Row("Installed CLI Agents", detectBtn,
+                Note("Use your existing local Claude Code, Codex, or AGY CLI login with zero API keys. Invoked safely via stdin/argv with no shell.")),
+        };
+        foreach (var provider in _model.CliProviders)
+        {
+            var id = provider.Id;
+            var label = AiValues.CliDisplayName(id, provider.Name);
+            var isSelected = string.Equals(AiValues.ProviderId(s.DefaultProvider), id, StringComparison.Ordinal);
+            var status = provider.CliInstalled
+                ? string.IsNullOrWhiteSpace(provider.CliVersion) ? "Detected on PATH" : $"Installed · {provider.CliVersion}"
+                : "Not detected · click Detect CLIs after installing";
+            var action = Button(
+                isSelected ? "Active" : "Use",
+                () => _ = _model.SelectCliProvider(id),
+                primary: provider.CliInstalled && !isSelected,
+                automationId: $"flash.settings.ai.cli.select.{id}");
+            action.IsEnabled = !isSelected;
+            rows.Add(Row(label, action, Note(status)));
+        }
+        return Card(rows.ToArray());
     }
 
     private async Task Detect()

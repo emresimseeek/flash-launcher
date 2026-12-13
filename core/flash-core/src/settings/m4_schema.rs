@@ -16,6 +16,9 @@ pub const ALLOWED_AI_PROVIDERS: &[&str] = &[
     "ollama",
     "lmstudio",
     "mlx",
+    "claude_cli",
+    "codex_cli",
+    "agy_cli",
     "openai",
     "anthropic",
     "gemini",
@@ -41,7 +44,7 @@ pub const AI_SCHEMA: Schema = Schema {
             key: "default_provider",
             kind: SettingKind::String,
             default: "\"ollama\"",
-            doc: "Default AI provider: \"ollama\", \"lmstudio\", \"mlx\", \"openai\", \"anthropic\", \"gemini\", or \"openrouter\".",
+            doc: "Default AI provider: \"ollama\", \"lmstudio\", \"mlx\", \"claude_cli\", \"codex_cli\", \"agy_cli\", \"openai\", \"anthropic\", \"gemini\", or \"openrouter\".",
             check: Some(check_provider),
             sync: SyncRule::PLAIN,
         },
@@ -133,7 +136,7 @@ fn check_provider(val: &Value) -> Result<(), &'static str> {
     match val.as_str() {
         Some(s) if ALLOWED_AI_PROVIDERS.contains(&s) => Ok(()),
         _ => Err(
-            "must be \"ollama\", \"lmstudio\", \"mlx\", \"openai\", \"anthropic\", \"gemini\", or \"openrouter\"",
+            "must be \"ollama\", \"lmstudio\", \"mlx\", \"claude_cli\", \"codex_cli\", \"agy_cli\", \"openai\", \"anthropic\", \"gemini\", or \"openrouter\"",
         ),
     }
 }

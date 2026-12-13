@@ -25,7 +25,8 @@ public enum MarkdownBlockKind
 /// <summary>One block of the note preview.</summary>
 /// <param name="Kind">How it is drawn.</param>
 /// <param name="Text">Its text, markers removed.</param>
-public sealed record MarkdownBlock(MarkdownBlockKind Kind, string Text);
+/// <param name="Language">Optional fenced code language identifier (lowercase), or empty.</param>
+public sealed record MarkdownBlock(MarkdownBlockKind Kind, string Text, string Language = "");
 
 /// <summary>A quick-add line after its inline tokens were read.</summary>
 /// <param name="Title">The words that are not tokens.</param>
@@ -112,6 +113,7 @@ public static class NotesText
         var blocks = new List<MarkdownBlock>();
         var code = new List<string>();
         var inFence = false;
+        var fenceLang = "";
         foreach (var line in body.Split('\n'))
         {
             var trimmed = line.Trim(' ', '\t');
@@ -119,8 +121,15 @@ public static class NotesText
             {
                 if (inFence)
                 {
-                    blocks.Add(new MarkdownBlock(MarkdownBlockKind.Code, string.Join('\n', code)));
+                    blocks.Add(new MarkdownBlock(MarkdownBlockKind.Code, string.Join('\n', code), fenceLang));
                     code.Clear();
+                    fenceLang = "";
+                }
+                else
+                {
+                    var info = trimmed[3..].Trim();
+                    var space = info.IndexOfAny([' ', '\t']);
+                    fenceLang = (space > 0 ? info[..space] : info).ToLowerInvariant();
                 }
                 inFence = !inFence;
                 continue;
@@ -137,7 +146,7 @@ public static class NotesText
         }
         if (inFence && code.Count > 0)
         {
-            blocks.Add(new MarkdownBlock(MarkdownBlockKind.Code, string.Join('\n', code)));
+            blocks.Add(new MarkdownBlock(MarkdownBlockKind.Code, string.Join('\n', code), fenceLang));
         }
         return blocks;
     }

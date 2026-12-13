@@ -7,18 +7,40 @@ import { createJiraPlugin } from "../main.ts";
 import { encodeBase64Utf8, extractAdfText } from "../src/client.ts";
 import { CREATE_JIRA_FORM_ID } from "../src/pages.ts";
 
-test("encodeBase64Utf8 and extractAdfText handle Basic auth and ADF documents", () => {
+test("encodeBase64Utf8 and extractAdfText handle Basic auth and ADF markdown", () => {
   assert.equal(encodeBase64Utf8("ada@acme.dev:secret123"), "YWRhQGFjbWUuZGV2OnNlY3JldDEyMw==");
   const text = extractAdfText({
     type: "doc",
     version: 1,
     content: [
-      { type: "paragraph", content: [{ type: "text", text: "First line." }] },
-      { type: "paragraph", content: [{ type: "text", text: "Second line." }] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Overview" }] },
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "First line with " },
+          { type: "text", text: "bold", marks: [{ type: "strong" }] },
+          { type: "text", text: " and " },
+          { type: "text", text: "tls", marks: [{ type: "code" }] },
+        ],
+      },
+      {
+        type: "bulletList",
+        content: [
+          { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Rotate certs" }] }] },
+        ],
+      },
+      {
+        type: "codeBlock",
+        attrs: { language: "bash" },
+        content: [{ type: "text", text: "curl -I https://example.com" }],
+      },
     ],
   });
-  assert.ok(text.includes("First line."));
-  assert.ok(text.includes("Second line."));
+  assert.ok(text.includes("### Overview"));
+  assert.ok(text.includes("**bold**"));
+  assert.ok(text.includes("`tls`"));
+  assert.ok(text.includes("- Rotate certs"));
+  assert.ok(text.includes("```bash\ncurl -I https://example.com\n```"));
 });
 
 test("missing credentials returns setup row and emptyView without network requests", async () => {
@@ -81,7 +103,16 @@ test("issues command queries Atlassian gateway with Basic auth and parses ADF", 
     mock.timers.tick(TYPING_PAUSE_MS);
     const ans = await pending;
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows[0]?.title, "Upgrade gateway TLS");
+    assert.equal(ans.rows[0]?.subtitle, "Ada Lovelace · Task");
+    assert.equal(ans.rows[0]?.accessory, "2026-12-11");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "PLAT-42", tone: "accent" },
+      { text: "In Progress", tone: "accent" },
+      { text: "High", tone: "warning" },
+    ]);
+    assert.ok(ans.rows[0]?.actions?.some((a) => a.title === "Copy JQL Query"));
     assert.ok(ans.rows[0]?.detail?.markdown.includes("Rotate edge certs."));
     assert.equal(
       stub.requests[0]?.headers["authorization"],

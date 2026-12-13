@@ -12,7 +12,7 @@ namespace Flash.App.Launcher;
 /// <summary>
 /// Opt-in horizontal widget strip rendered above empty Root Search only when <c>[widgets] enabled == true</c>.
 /// Collapsed (<c>0 px</c>) when disabled. Every dimension, radius, font, and brush comes strictly from
-/// <see cref="FlashTokens"/> and app theme resources.
+/// <see cref="FlashTokens"/> and app theme resources (zero literal design values).
 /// </summary>
 internal sealed class WidgetStripControl
 {
@@ -45,7 +45,7 @@ internal sealed class WidgetStripControl
             Height = FlashTokens.Widgets.StripHeight,
             Padding = new Thickness(
                 FlashTokens.Launcher.ContentInset,
-                0,
+                FlashTokens.Widgets.StripPadTop,
                 FlashTokens.Launcher.ContentInset,
                 FlashTokens.Widgets.StripPadBottom),
             Visibility = Visibility.Collapsed,
@@ -73,7 +73,16 @@ internal sealed class WidgetStripControl
         _cards.Children.Clear();
         foreach (var card in snapshot.Cards)
         {
+            if (string.Equals(card.Id, "focus", StringComparison.Ordinal))
+            {
+                continue;
+            }
             _cards.Children.Add(BuildCard(card, snapshot.ShowShortcuts));
+        }
+        if (_cards.Children.Count == 0)
+        {
+            _root.Visibility = Visibility.Collapsed;
+            return false;
         }
         _root.Visibility = Visibility.Visible;
         return true;
@@ -81,7 +90,12 @@ internal sealed class WidgetStripControl
 
     private Button BuildCard(WidgetCard card, bool showShortcuts)
     {
-        var grid = new Grid
+        var restingBg = BrushOf(card.Active ? "FlashBgElevatedBrush" : "FlashBgCardBrush");
+        var hoverBg = BrushOf("FlashFillHoverBrush");
+        var restingBorder = BrushOf(card.Active ? "FlashAccentFillBrush" : "FlashStrokeControlBrush");
+        var hoverBorder = BrushOf(card.Active ? "FlashAccentFillBrush" : "FlashStrokeOverlayBrush");
+
+        var surface = new Grid
         {
             MinWidth = FlashTokens.Widgets.CardMinWidth,
             MaxWidth = FlashTokens.Widgets.CardMaxWidth,
@@ -92,44 +106,61 @@ internal sealed class WidgetStripControl
                 FlashTokens.Widgets.CardPaddingH,
                 FlashTokens.Widgets.CardPaddingV),
             CornerRadius = new CornerRadius(FlashTokens.Widgets.CardRadius),
-            Background = BrushOf(card.Active ? "FlashBgElevatedBrush" : "FlashBgCardBrush"),
-            BorderBrush = BrushOf(card.Active ? "FlashAccentFillBrush" : "FlashStrokeDividerBrush"),
+            Background = restingBg,
+            BorderBrush = restingBorder,
             BorderThickness = new Thickness(SettingsLayout.Border),
+            ColumnSpacing = FlashTokens.Space.S,
         };
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        surface.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        surface.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var topRow = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
-        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
+        // Left: semantic squircle icon tile.
+        var (tileBgKey, tileFgKey) = IconBrushKeys(card.Icon, card.Active);
         var glyph = SymbolNames.Of(StudioValues.WidgetSymbolName(card.Icon)) ?? Symbol.ViewAll;
-        var icon = new Viewbox
+        var iconTile = new Border
         {
-            Width = FlashTokens.FontSize.Body,
-            Height = FlashTokens.FontSize.Body,
+            Width = FlashTokens.Widgets.IconBoxSize,
+            Height = FlashTokens.Widgets.IconBoxSize,
+            CornerRadius = new CornerRadius(FlashTokens.Widgets.IconBoxRadius),
+            Background = BrushOf(tileBgKey),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new SymbolIcon
+            Child = new Viewbox
             {
-                Symbol = glyph,
-                Foreground = BrushOf(card.Active ? "FlashAccentTextBrush" : "FlashTextSecondaryBrush"),
+                Width = FlashTokens.Widgets.IconGlyphSize,
+                Height = FlashTokens.Widgets.IconGlyphSize,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new SymbolIcon
+                {
+                    Symbol = glyph,
+                    Foreground = BrushOf(tileFgKey),
+                },
             },
         };
-        Grid.SetColumn(icon, 0);
-        topRow.Children.Add(icon);
+        Grid.SetColumn(iconTile, 0);
+        surface.Children.Add(iconTile);
+
+        // Right: clean 2-line vertical stack (title + quiet keycap on line 1; full-width subtitle on line 2).
+        var textStack = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        textStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        textStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var headerRow = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var title = new TextBlock
         {
             Text = card.Title,
-            FontSize = FlashTokens.FontSize.Footer,
+            FontSize = FlashTokens.Font.Size.Footer,
+            FontWeight = new Windows.UI.Text.FontWeight(FlashTokens.Font.Weight.Match),
             Foreground = BrushOf("FlashTextPrimaryBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        Grid.SetColumn(title, 1);
-        topRow.Children.Add(title);
+        Grid.SetColumn(title, 0);
+        headerRow.Children.Add(title);
 
         if (showShortcuts && card.Slot is >= 1 and <= 9)
         {
@@ -138,51 +169,48 @@ internal sealed class WidgetStripControl
                 Style = SettingsUi.StyleOf("SettingsKeycap"),
                 BorderThickness = new Thickness(SettingsLayout.Border),
                 Padding = new Thickness(FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs, 0),
+                VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
                     Style = SettingsUi.StyleOf("SettingsKeycapText"),
                     Text = $"Alt+{card.Slot}",
                 },
             };
-            Grid.SetColumn(cap, 2);
-            topRow.Children.Add(cap);
+            Grid.SetColumn(cap, 1);
+            headerRow.Children.Add(cap);
         }
-
-        Grid.SetRow(topRow, 0);
-        grid.Children.Add(topRow);
-
-        var bottomRow = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
-        bottomRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bottomRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var subtitle = new TextBlock
-        {
-            Text = card.Subtitle,
-            FontSize = FlashTokens.FontSize.Keycap,
-            Foreground = BrushOf("FlashTextSecondaryBrush"),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Grid.SetColumn(subtitle, 0);
-        bottomRow.Children.Add(subtitle);
-
-        if (!string.IsNullOrWhiteSpace(card.Badge))
+        else if (!string.IsNullOrWhiteSpace(card.Badge))
         {
             var badge = new TextBlock
             {
                 Text = card.Badge,
-                FontSize = FlashTokens.FontSize.Keycap,
+                FontSize = FlashTokens.Font.Size.Keycap,
                 Foreground = BrushOf(card.Active ? "FlashAccentTextBrush" : "FlashTextTertiaryBrush"),
                 MaxLines = 1,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             Grid.SetColumn(badge, 1);
-            bottomRow.Children.Add(badge);
+            headerRow.Children.Add(badge);
         }
 
-        Grid.SetRow(bottomRow, 1);
-        grid.Children.Add(bottomRow);
+        Grid.SetRow(headerRow, 0);
+        textStack.Children.Add(headerRow);
+
+        var detailLine = !string.IsNullOrWhiteSpace(card.Subtitle) ? card.Subtitle : card.Badge;
+        var subtitle = new TextBlock
+        {
+            Text = detailLine,
+            FontSize = FlashTokens.Font.Size.Keycap,
+            Foreground = BrushOf("FlashTextSecondaryBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetRow(subtitle, 1);
+        textStack.Children.Add(subtitle);
+
+        Grid.SetColumn(textStack, 1);
+        surface.Children.Add(textStack);
 
         var button = new Button
         {
@@ -190,12 +218,39 @@ internal sealed class WidgetStripControl
             Padding = new Thickness(0),
             BorderThickness = new Thickness(0),
             IsTabStop = false,
-            Content = grid,
+            Content = surface,
+        };
+        button.PointerEntered += (_, _) =>
+        {
+            surface.Background = hoverBg;
+            surface.BorderBrush = hoverBorder;
+        };
+        button.PointerExited += (_, _) =>
+        {
+            surface.Background = restingBg;
+            surface.BorderBrush = restingBorder;
         };
         AutomationProperties.SetAutomationId(button, $"flash.widgets.card.{card.Id}");
-        AutomationProperties.SetName(button, $"{card.Title}, {card.Badge}");
+        AutomationProperties.SetName(button, string.IsNullOrWhiteSpace(detailLine) ? card.Title : $"{card.Title}, {detailLine}");
         button.Click += (_, _) => CardActivated?.Invoke(card);
         return button;
+    }
+
+    private static (string BgKey, string FgKey) IconBrushKeys(string icon, bool active)
+    {
+        if (active)
+        {
+            return ("FlashBadgeAccentBgBrush", "FlashBadgeAccentFgBrush");
+        }
+        return icon switch
+        {
+            "calendar" => ("FlashBadgeAccentBgBrush", "FlashBadgeAccentFgBrush"),
+            "music" => ("FlashBadgeDangerBgBrush", "FlashBadgeDangerFgBrush"),
+            "note" => ("FlashBadgeWarningBgBrush", "FlashBadgeWarningFgBrush"),
+            "sparkles" => ("FlashBadgePurpleBgBrush", "FlashBadgePurpleFgBrush"),
+            "puzzle" => ("FlashBadgeSuccessBgBrush", "FlashBadgeSuccessFgBrush"),
+            _ => ("FlashBadgeNeutralBgBrush", "FlashBadgeNeutralFgBrush"),
+        };
     }
 
     private static Brush? BrushOf(string key) =>

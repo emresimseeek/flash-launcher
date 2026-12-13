@@ -12,22 +12,30 @@ function asAnswer(res: QueryAnswer | unknown[]): QueryAnswer {
   return Array.isArray(res) ? { rows: res as QueryAnswer["rows"] } : (res as QueryAnswer);
 }
 
-test("empty query shows curated starter topic rows with setQuery actions", async () => {
+test("empty query shows curated starter cards in native grid layout with collection tabs", async () => {
   const plugin = createIconifyPlugin();
-  const ctx = fakeContext();
+  const ctx = { ...fakeContext(), views: ["list", "grid"] };
 
   const ans = asAnswer(await plugin.query("", ctx));
+  assert.equal(ans.window, "studio");
+  assert.deepEqual(ans.layout, { kind: "grid", columns: 6, aspect: "1", cellStyle: "glyph" });
   assert.ok(ans.rows.length >= 6);
+  assert.ok(ans.rows[0]?.glyph);
   assert.equal(ans.rows[0]?.actions?.[0]?.kind, "setQuery");
+  assert.deepEqual(
+    ans.filter?.options.map((o) => o.title),
+    ["All", "Lucide", "Heroicons", "Tabler", "Phosphor", "Simple Icons"],
+  );
 });
 
-test("search queries api.iconify.design with collection prefix and renders metadata & SVG actions", async () => {
+test("search queries api.iconify.design, attaches inline SVG previews, and supports instant Copy/Paste SVG", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const plugin = createIconifyPlugin();
   const baseCtx = fakeContext();
-  const ctx = { ...baseCtx, filter: "lucide" };
+  const ctx = { ...baseCtx, filter: "lucide", views: ["list", "grid"] };
 
-  const svgMarkup = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M3 10L12 3l9 7"/></svg>';
+  const pathBody = '<path d="M3 10L12 3l9 7"/>';
+  const expectedBatchSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">${pathBody}</svg>`;
   const stub = stubFetch([
     {
       method: "GET",
@@ -48,9 +56,16 @@ test("search queries api.iconify.design with collection prefix and renders metad
     },
     {
       method: "GET",
-      url: `${ICONIFY_API_BASE}/lucide/home.svg`,
+      url: `${ICONIFY_API_BASE}/lucide.json?icons=home%2Chome-plus`,
       status: 200,
-      body: svgMarkup,
+      body: JSON.stringify({
+        width: 24,
+        height: 24,
+        icons: {
+          home: { body: pathBody },
+          "home-plus": { body: pathBody },
+        },
+      }),
     },
   ]);
 
@@ -59,12 +74,24 @@ test("search queries api.iconify.design with collection prefix and renders metad
     await Promise.resolve();
     mock.timers.tick(SUGGEST_PAUSE_MS);
     const ans = asAnswer(await pending);
+    assert.equal(ans.window, "studio");
+    assert.deepEqual(ans.layout, { kind: "grid", columns: 6, aspect: "1", cellStyle: "glyph" });
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "home");
-    assert.equal(ans.rows[0]?.subtitle, "Lucide (lucide:home)");
+    assert.equal(ans.rows[0]?.subtitle, "Lucide");
+    assert.equal(ans.rows[0]?.glyph, "⌂");
+    assert.deepEqual(ans.rows[0]?.visual, {
+      kind: "image",
+      src: expectedBatchSvg,
+      checkerboard: true,
+      caption: "lucide:home",
+    });
+    assert.equal(ans.rows[0]?.actions?.[0]?.title, "Copy SVG");
+    assert.equal(ans.rows[0]?.actions?.[1]?.title, "Copy Icon Name");
+    assert.equal(ans.rows[0]?.actions?.[2]?.title, "Paste SVG");
     assert.ok(ans.rows[0]?.detail?.markdown.includes('<Icon icon="lucide:home" />'));
 
-    // Copy raw SVG fetches once, then Paste raw SVG reuses ctx.cache
+    // Copy SVG and Paste SVG reuse cached inline SVG from batch with zero extra network calls
     const copyRes = await plugin.action?.(
       { id: "icon:lucide:home" },
       { id: COPY_SVG_ACTION_ID, data: { id: "lucide:home", prefix: "lucide", name: "home" } },
@@ -72,7 +99,7 @@ test("search queries api.iconify.design with collection prefix and renders metad
     );
     assert.equal(copyRes?.then?.kind, "copyText");
     if (copyRes?.then?.kind === "copyText") {
-      assert.equal(copyRes.then.text, svgMarkup);
+      assert.equal(copyRes.then.text, expectedBatchSvg);
     }
 
     const pasteRes = await plugin.action?.(
@@ -107,6 +134,7 @@ test("HTTP 500 returns failureRow and refresh clears cache", async () => {
     await Promise.resolve();
     mock.timers.tick(SUGGEST_PAUSE_MS);
     const ans = asAnswer(await pending);
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.id, "error");
     assert.ok(ans.rows[0]?.title.includes("Iconify is not answering"));

@@ -4,7 +4,7 @@ use super::ergonomics_schema::{
     AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
 };
 use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
-use super::m3_schema::{DICTATION_SCHEMA, FOCUS_SCHEMA};
+use super::m3_schema::{DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA};
 use super::m4_schema::AI_SCHEMA;
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
@@ -63,6 +63,7 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "backup",
     "byo_sync",
     "sync_e2ee",
+    "dictation_locale",
 ];
 
 pub(super) fn late_section_entry(
@@ -129,6 +130,8 @@ pub(super) fn late_section_entry(
         Some((&BYO_SYNC_SCHEMA, None))
     } else if section == SYNC_E2EE_SCHEMA.section {
         Some((&SYNC_E2EE_SCHEMA, None))
+    } else if section == DICTATION_LOCALE_SCHEMA.section {
+        Some((&DICTATION_LOCALE_SCHEMA, None))
     } else {
         plugin_schemas
             .iter()

@@ -35,22 +35,27 @@ const POPULAR_SUGGESTIONS: readonly QuickPkg[] = [
 ];
 
 export function buildSuggestionRows(mode: "search" | "npm" | "crates"): Row[] {
-  return POPULAR_SUGGESTIONS.filter((s) => mode === "search" || s.ecosystem === mode).map((s) => ({
-    id: `suggest:${s.ecosystem}:${s.name}`,
-    title: s.name,
-    subtitle: s.description,
-    section: "Popular Searches",
-    icon: "search",
-    badges: [
-      { text: s.ecosystem === "npm" ? "npm" : "crate", tone: s.ecosystem === "npm" ? "danger" : "orange" },
-    ],
-    detail: {
-      markdown: `# ${s.name}\n\n${s.description}\n\nPress Enter to search for \`${s.name}\`.`,
-    },
-    actions: [
-      { kind: "setQuery", title: `Search “${s.name}”`, text: s.name, icon: "search" },
-    ],
-  }));
+  return POPULAR_SUGGESTIONS.filter((s) => mode === "search" || s.ecosystem === mode).map((s) => {
+    const installSnippet = s.ecosystem === "npm" ? `npm i ${s.name}` : `cargo add ${s.name}`;
+    return {
+      id: `suggest:${s.ecosystem}:${s.name}`,
+      title: s.name,
+      subtitle: s.description,
+      accessory: s.ecosystem === "npm" ? "npm i" : "cargo add",
+      section: "Popular Searches",
+      icon: "search",
+      badges: [
+        { text: s.ecosystem === "npm" ? "npm" : "crates.io", tone: s.ecosystem === "npm" ? "danger" : "orange" },
+      ],
+      detail: {
+        markdown: `# ${s.name}\n\n${s.description}\n\n\`\`\`bash\n${installSnippet}\n\`\`\`\n\nPress Enter to search for \`${s.name}\`.`,
+      },
+      actions: [
+        { kind: "setQuery", title: `Search “${s.name}”`, text: s.name, icon: "search" },
+        { kind: "copyText", title: `Copy ${installSnippet}`, text: installSnippet, icon: "copy" },
+      ],
+    };
+  });
 }
 
 export function buildNpmRow(item: NpmPackageResult): Row {
@@ -58,10 +63,14 @@ export function buildNpmRow(item: NpmPackageResult): Row {
   const npmUrl = safeHttps(pkg.links?.npm) ?? `https://www.npmjs.com/package/${encodeURIComponent(pkg.name)}`;
   const repoUrl = safeHttps(pkg.links?.repository);
   const homeUrl = safeHttps(pkg.links?.homepage);
-  const installCmd = `npm install ${pkg.name}`;
+  const installCmd = `npm i ${pkg.name}`;
   const pnpmCmd = `pnpm add ${pkg.name}`;
   const pkgJsonEntry = `"${pkg.name}": "^${pkg.version}"`;
   const published = shortDate(pkg.date);
+  const rawDownloads = item.downloads?.weekly ?? item.downloads?.monthly;
+  const formattedDl = typeof rawDownloads === "number" && Number.isFinite(rawDownloads)
+    ? formatDownloads(rawDownloads)
+    : undefined;
   const scorePct = typeof item.score?.final === "number"
     ? `${Math.round(item.score.final * 100)}%`
     : undefined;
@@ -70,7 +79,6 @@ export function buildNpmRow(item: NpmPackageResult): Row {
     { text: "npm", tone: "danger" },
     { text: `v${pkg.version}`, tone: "accent" },
   ];
-  if (scorePct) badges.push({ text: scorePct, tone: "neutral" });
 
   const keywords = Array.isArray(pkg.keywords) && pkg.keywords.length > 0
     ? `\n\n**Keywords:** ${pkg.keywords.slice(0, 8).map((k) => `\`${k}\``).join(" ")}`
@@ -79,6 +87,7 @@ export function buildNpmRow(item: NpmPackageResult): Row {
   const metadata: MetadataEntry[] = [
     { label: "Package", text: pkg.name, url: npmUrl },
     { label: "Version", text: pkg.version },
+    ...(formattedDl ? [{ label: "Downloads", text: formattedDl }] : []),
     ...(pkg.publisher?.username ? [{ label: "Publisher", text: pkg.publisher.username }] : []),
     ...(published ? [{ label: "Published", text: published }] : []),
     ...(scorePct ? [{ label: "Quality Score", text: scorePct }] : []),
@@ -87,7 +96,7 @@ export function buildNpmRow(item: NpmPackageResult): Row {
   ];
 
   const actions: Action[] = [
-    { kind: "copyText", title: "Copy npm install Command", text: installCmd, icon: "copy" },
+    { kind: "copyText", title: "Copy npm i Command", text: installCmd, icon: "copy" },
     { kind: "openUrl", title: "Open on npmjs.com", url: npmUrl, icon: "globe" },
     { kind: "copyText", title: "Copy package.json Entry", text: pkgJsonEntry, icon: "code" },
     { kind: "copyText", title: "Copy pnpm add Command", text: pnpmCmd, icon: "copy" },
@@ -99,10 +108,10 @@ export function buildNpmRow(item: NpmPackageResult): Row {
     id: `npm:${pkg.name}`,
     title: pkg.name,
     subtitle: pkg.description?.trim() || "npm package",
-    accessory: `v${pkg.version}`,
+    accessory: formattedDl ? `${formattedDl} dl` : scorePct ?? published,
     section: "npm",
     icon: "code",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
       markdown: `# ${pkg.name} \`v${pkg.version}\`\n\n${pkg.description?.trim() || "_No description provided._"}\n\n\`\`\`bash\n${installCmd}\n\`\`\`\n\n\`\`\`json\n${pkgJsonEntry}\n\`\`\`${keywords}`,
       metadata,
@@ -125,9 +134,8 @@ export function buildCrateRow(crate: CrateResult): Row {
   const updated = shortDate(crate.updated_at);
 
   const badges: RowBadge[] = [
-    { text: "crate", tone: "orange" },
+    { text: "crates.io", tone: "orange" },
     { text: `v${version}`, tone: "accent" },
-    { text: `↓ ${totalDl}`, tone: "neutral" },
   ];
 
   const metadata: MetadataEntry[] = [
@@ -153,10 +161,10 @@ export function buildCrateRow(crate: CrateResult): Row {
     id: `crate:${crate.name}`,
     title: crate.name,
     subtitle: crate.description?.trim() || "Rust crate",
-    accessory: `v${version}`,
+    accessory: `${totalDl} dl`,
     section: "crates.io",
     icon: "code",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
       markdown: `# ${crate.name} \`v${version}\`\n\n${crate.description?.trim() || "_No description provided._"}\n\n\`\`\`bash\n${cargoAdd}\n\`\`\`\n\n\`\`\`toml\n${cargoToml}\n\`\`\``,
       metadata,

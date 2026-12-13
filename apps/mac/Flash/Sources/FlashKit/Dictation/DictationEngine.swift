@@ -16,13 +16,120 @@ public struct DictationEngineError: Error, Equatable, Sendable {
     public static let speechDenied = DictationEngineError(
         "Flash needs speech recognition access: System Settings > Privacy & Security > Speech Recognition")
     public static let onDeviceUnavailable = DictationEngineError(
-        "On-device speech is not available for this language; download it in System Settings > Keyboard > Dictation")
+        "On-device speech pack is not installed for this language; switch to Apple Speech (auto fallback), Local whisper.cpp, or download it in System Settings > Keyboard > Dictation"
+    )
+    public static let speechUnavailable = DictationEngineError(
+        "Apple Speech recognition is currently unavailable for this language; choose another language or Local whisper.cpp in Settings > Dictation"
+    )
     public static let noInput = DictationEngineError("No microphone input is available")
     public static let routeChanged = DictationEngineError("The audio device changed; dictation stopped")
 }
 
-/// One offline speech-to-text engine. Nothing it hears leaves the Mac, and it holds no microphone,
-/// tap or task between dictations.
+/// Probes macOS Speech locale support and maps `[dictation_locale] language` settings cleanly.
+public enum DictationLocaleCapabilities {
+    /// Curated BCP-47 tags always surfaced in the language picker (filtered/probed live).
+    public static let curatedTags: [(tag: String, name: String)] = [
+        ("en-US", "English (US)"),
+        ("en-GB", "English (UK)"),
+        ("tr-TR", "Turkish (T\u{00FC}rk\u{00E7}e)"),
+        ("de-DE", "German (Deutsch)"),
+        ("fr-FR", "French (Fran\u{00E7}ais)"),
+        ("es-ES", "Spanish (Espa\u{00F1}ol)"),
+        ("it-IT", "Italian (Italiano)"),
+        ("pt-BR", "Portuguese (Brasil)"),
+        ("nl-NL", "Dutch (Nederlands)"),
+        ("pl-PL", "Polish (Polski)"),
+        ("ja-JP", "Japanese (\u{65E5}\u{672C}\u{8A9E})"),
+        ("ko-KR", "Korean (\u{D55C}\u{AD6D}\u{C5B4})"),
+        ("zh-CN", "Chinese (Simplified)"),
+        ("ar-SA", "Arabic (\u{0627}\u{0644}\u{0639}\u{0631}\u{0628}\u{064A}\u{0629})"),
+    ]
+
+    /// Resolves `"auto"` or a BCP-47 tag into a concrete `Locale`.
+    public static func resolvedLocale(for setting: String) -> Locale {
+        let trimmed = setting.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.caseInsensitiveCompare("auto") == .orderedSame {
+            return Locale.autoupdatingCurrent
+        }
+        return Locale(identifier: trimmed)
+    }
+
+    /// Short uppercase language code shown on the floating dictation pill (`EN`, `TR`, `DE`, ...).
+    public static func shortLanguageBadge(for setting: String) -> String {
+        let locale = resolvedLocale(for: setting)
+        if let code = locale.language.languageCode?.identifier, !code.isEmpty {
+            return code.uppercased()
+        }
+        let prefix = locale.identifier.split(whereSeparator: { $0 == "-" || $0 == "_" }).first
+        return prefix.map { String($0).uppercased() } ?? "EN"
+    }
+
+    /// Maps `[dictation_locale] language` to whisper.cpp `-l` ISO-639-1 code (`"auto"`, `"tr"`, `"en"`).
+    public static func whisperLanguageCode(for setting: String) -> String {
+        let trimmed = setting.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.caseInsensitiveCompare("auto") == .orderedSame {
+            return "auto"
+        }
+        let parts = trimmed.split(whereSeparator: { $0 == "-" || $0 == "_" })
+        return parts.first.map { String($0).lowercased() } ?? "auto"
+    }
+
+    /// Probes whether Apple Speech supports `setting` on-device, online-only, or not at all.
+    public static func probe(setting: String) -> DictationLocaleStatus {
+        let locale = resolvedLocale(for: setting)
+        guard let recognizer = SFSpeechRecognizer(locale: locale) else {
+            return .unsupported
+        }
+        if recognizer.supportsOnDeviceRecognition {
+            return .installedOnDevice
+        }
+        return .onlineOnly
+    }
+
+    /// Human-readable display label for a language setting.
+    public static func displayLabel(for setting: String) -> String {
+        let trimmed = setting.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.caseInsensitiveCompare("auto") == .orderedSame {
+            let sysCode = shortLanguageBadge(for: "auto")
+            return "Auto (System \u{00B7} \(sysCode))"
+        }
+        if let curated = curatedTags.first(where: { $0.tag.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            return curated.name
+        }
+        return Locale.current.localizedString(forIdentifier: trimmed) ?? trimmed
+    }
+
+    /// Fast zero-IPC options list (safe during Settings init & tests without probing Speech XPC).
+    public static func staticOptions() -> [DictationLocaleOption] {
+        var result: [DictationLocaleOption] = [
+            DictationLocaleOption(id: "auto", label: displayLabel(for: "auto"), status: .onlineOnly)
+        ]
+        for entry in curatedTags {
+            result.append(DictationLocaleOption(id: entry.tag, label: entry.name, status: .onlineOnly))
+        }
+        return result
+    }
+
+    /// Returns the picker options with live on-device/online availability probed from Apple Speech.
+    public static func options() -> [DictationLocaleOption] {
+        var result: [DictationLocaleOption] = [
+            DictationLocaleOption(
+                id: "auto",
+                label: displayLabel(for: "auto"),
+                status: probe(setting: "auto"))
+        ]
+        for entry in curatedTags {
+            result.append(
+                DictationLocaleOption(
+                    id: entry.tag,
+                    label: entry.name,
+                    status: probe(setting: entry.tag)))
+        }
+        return result
+    }
+}
+
+/// One speech-to-text engine. It holds no microphone, tap or task between dictations.
 @MainActor
 public protocol DictationEngine: AnyObject {
     /// The input level, `0...1`, about every tap buffer.
@@ -58,9 +165,17 @@ public enum DictationLevel {
     }
 }
 
-/// The microphone permission dance shared by both engines, outside the main actor so the
+/// The microphone and speech permission checks shared by both engines, outside the main actor so the
 /// framework's callbacks on other queues never trip Swift 6's isolation checks.
 enum DictationPermissions {
+    nonisolated static var isMicrophoneAuthorized: Bool {
+        AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    }
+
+    nonisolated static var isSpeechAuthorized: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized
+    }
+
     nonisolated static func microphone(_ done: @escaping @Sendable (Bool) -> Void) {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: done(true)
@@ -98,8 +213,12 @@ enum DictationPermissions {
     }
 }
 
-/// `AVAudioEngine` + `SFSpeechRecognizer` with `requiresOnDeviceRecognition`, so audio never leaves
-/// the Mac. Custom vocabulary goes in as `contextualStrings`.
+/// `AVAudioEngine` + `SFSpeechRecognizer`.
+///
+/// - When `strictlyOnDevice == false` (`apple_speech`): uses on-device recognition whenever the
+///   selected locale has a downloaded pack, and seamlessly falls back to Apple Speech online when
+///   the on-device pack is missing (preventing `"bu dil yüklü değil"` dead-ends).
+/// - When `strictlyOnDevice == true` (`apple_on_device`): strictly enforces on-device recognition.
 @MainActor
 public final class AppleSpeechDictationEngine: DictationEngine {
     public var onLevel: (@MainActor (Double) -> Void)?
@@ -111,13 +230,23 @@ public final class AppleSpeechDictationEngine: DictationEngine {
     private var task: SFSpeechRecognitionTask?
     private var routeObserver: (any NSObjectProtocol)?
     private var latest = ""
+    private var lastVocabulary: [String] = []
+    private var didRetryOnlineFallback = false
     private var finishing: (@MainActor (Result<String, DictationEngineError>) -> Void)?
     private var finalWait: (any ScheduledWork)?
     private var token: UInt64 = 0
     private let scheduler: Scheduler
+    private let strictlyOnDevice: Bool
+    private let languageProvider: @MainActor () -> String
 
-    public init(scheduler: Scheduler) {
+    public init(
+        scheduler: Scheduler,
+        strictlyOnDevice: Bool = false,
+        languageProvider: @escaping @MainActor () -> String = { "auto" }
+    ) {
         self.scheduler = scheduler
+        self.strictlyOnDevice = strictlyOnDevice
+        self.languageProvider = languageProvider
     }
 
     public func start(vocabulary: [String], completion: @escaping @MainActor (DictationEngineError?) -> Void) {
@@ -125,24 +254,46 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         // never opens the microphone.
         token &+= 1
         let requested = token
-        DictationPermissions.microphone { micOK in
-            DictationPermissions.speech { speechOK in
+        lastVocabulary = vocabulary
+        didRetryOnlineFallback = false
+        DictationPermissions.microphone { [weak self] micOK in
+            DictationPermissions.speech { [weak self] speechOK in
                 Task { @MainActor [weak self] in
                     guard let self, self.token == requested else { return }
                     guard micOK else { return completion(.microphoneDenied) }
                     guard speechOK else { return completion(.speechDenied) }
-                    completion(self.begin(vocabulary: vocabulary))
+                    completion(self.begin(vocabulary: vocabulary, forceOnline: false))
                 }
             }
         }
     }
 
-    private func begin(vocabulary: [String]) -> DictationEngineError? {
+    private func begin(vocabulary: [String], forceOnline: Bool) -> DictationEngineError? {
         tearDown()
-        guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable, recognizer.supportsOnDeviceRecognition
-        else { return .onDeviceUnavailable }
+        let setting = languageProvider()
+        let locale = DictationLocaleCapabilities.resolvedLocale(for: setting)
+        guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(),
+            recognizer.isAvailable
+        else {
+            return .speechUnavailable
+        }
+
+        let useOnDevice: Bool
+        if forceOnline {
+            useOnDevice = false
+        } else if recognizer.supportsOnDeviceRecognition {
+            useOnDevice = true
+        } else if !strictlyOnDevice {
+            useOnDevice = false
+        } else {
+            let label = DictationLocaleCapabilities.displayLabel(for: setting)
+            return DictationEngineError(
+                "On-device speech pack is not installed for \(label); switch to Apple Speech (auto fallback), Local whisper.cpp, or install it in System Settings > Keyboard > Dictation"
+            )
+        }
+
         let request = SFSpeechAudioBufferRecognitionRequest()
-        request.requiresOnDeviceRecognition = true
+        request.requiresOnDeviceRecognition = useOnDevice
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
         // Apple asks for no more than 100 phrases; custom terms come first, so those are kept.
@@ -155,7 +306,7 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         let current = token
         Self.installSpeechTap(
             on: input, format: format, request: request,
-            level: { value in Task { @MainActor [weak self] in self?.level(value, token: current) } })
+            level: { [weak self] value in Task { @MainActor [weak self] in self?.level(value, token: current) } })
         engine.prepare()
         do {
             try engine.start()
@@ -163,15 +314,17 @@ public final class AppleSpeechDictationEngine: DictationEngine {
             input.removeTap(onBus: DictationMetrics.inputBus)
             return .noInput
         }
-        routeObserver = DictationPermissions.observeRouteChange(engine: engine) {
+        routeObserver = DictationPermissions.observeRouteChange(engine: engine) { [weak self] in
             Task { @MainActor [weak self] in self?.fail(.routeChanged, token: current) }
         }
         task = Self.recognize(
             recognizer: recognizer, request: request,
-            onText: { text, isFinal in
+            onText: { [weak self] text, isFinal in
                 Task { @MainActor [weak self] in self?.heard(text, isFinal: isFinal, token: current) }
             },
-            onError: { Task { @MainActor [weak self] in self?.recognizerEnded(token: current) } })
+            onError: { [weak self] message in
+                Task { @MainActor [weak self] in self?.recognizerEnded(errorMessage: message, token: current) }
+            })
         self.request = request
         audioEngine = engine
         latest = ""
@@ -193,13 +346,14 @@ public final class AppleSpeechDictationEngine: DictationEngine {
 
     private nonisolated static func recognize(
         recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest,
-        onText: @escaping @Sendable (String, Bool) -> Void, onError: @escaping @Sendable () -> Void
+        onText: @escaping @Sendable (String, Bool) -> Void,
+        onError: @escaping @Sendable (String?) -> Void
     ) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, error in
             if let result {
                 onText(result.bestTranscription.formattedString, result.isFinal)
-            } else if error != nil {
-                onError()
+            } else if let error {
+                onError(error.localizedDescription)
             }
         }
     }
@@ -219,12 +373,28 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         }
     }
 
-    private func recognizerEnded(token: UInt64) {
+    private func recognizerEnded(errorMessage: String?, token: UInt64) {
         guard token == self.token else { return }
         if finishing != nil {
             deliverFinal()
-        } else {
+            return
+        }
+        // If macOS reported `supportsOnDeviceRecognition == true` even though the local language
+        // pack isn't installed and failed before hearing any speech, seamlessly retry using Apple
+        // Speech online when `apple_speech` (non-strict) is selected.
+        if !strictlyOnDevice, !didRetryOnlineFallback, request?.requiresOnDeviceRecognition == true, latest.isEmpty {
+            didRetryOnlineFallback = true
+            if let retryError = begin(vocabulary: lastVocabulary, forceOnline: true) {
+                fail(retryError, token: self.token)
+            }
+            return
+        }
+        if strictlyOnDevice {
             fail(.onDeviceUnavailable, token: token)
+        } else if let errorMessage, !errorMessage.isEmpty {
+            fail(DictationEngineError(errorMessage), token: token)
+        } else {
+            fail(.speechUnavailable, token: token)
         }
     }
 

@@ -2,7 +2,7 @@
   "id": "flash/iconify",
   "name": "Iconify",
   "version": "1.0.0",
-  "description": "Search 200,000+ open-source SVG icons across Lucide, Material, Heroicons, Tabler, and Phosphor without an API key.",
+  "description": "Search 200,000+ open-source SVG icons across Lucide, Heroicons, Tabler, Phosphor, and Simple Icons without an API key.",
   "author": "Flash",
   "api": "1.0",
   "keyword": "ico",

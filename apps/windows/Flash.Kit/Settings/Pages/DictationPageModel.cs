@@ -12,7 +12,7 @@ namespace Flash.Kit.Settings.Pages;
 public sealed class DictationPageModel : PageModel
 {
     /// <summary>The sections whose change reloads this model (a DictationChanged event reloads "dictation" too).</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["dictation"];
+    public static IReadOnlyList<string> Sections { get; } = ["dictation", "dictation_locale"];
 
     /// <summary>How many history items the page lists.</summary>
     public const int HistoryLimit = 100;
@@ -64,11 +64,28 @@ public sealed class DictationPageModel : PageModel
     public WhisperModelManager? Models => _services.WhisperModels;
 
     /// <summary>The line about the chosen engine.</summary>
-    public string EngineNote => Settings.Engine == DictationValues.WhisperLocal
-        ? Models is { } m && m.IsInstalled(Settings.WhisperModel)
+    public string EngineNote => Settings.Engine switch
+    {
+        DictationValues.WhisperLocal => Models is { } m && m.IsInstalled(Settings.WhisperModel)
             ? "The model is installed. The local engine itself is not in this build yet, so Dictate needs System Speech for now."
-            : "Download the selected model. The local engine itself is not in this build yet, so Dictate needs System Speech for now."
-        : "Uses the Windows speech recognizer. Windows decides whether it runs on this PC or online (Settings › Privacy & security › Speech).";
+            : "Download the selected model. The local engine itself is not in this build yet, so Dictate needs System Speech for now.",
+        DictationValues.AppleOnDevice => "Strictly on-device speech recognition: refuses online fallback when an offline language pack is unavailable.",
+        _ => "Uses the Windows speech recognizer (allows online fallback if an offline pack is unavailable in Settings › Privacy & security › Speech).",
+    };
+
+    /// <summary>Compact status summary line for the top readiness card.</summary>
+    public string ReadinessSummary
+    {
+        get
+        {
+            var engineLabel = DictationValues.Label(Settings.Engine, DictationValues.Engines);
+            var langLabel = DictationValues.Label(Settings.Language, DictationValues.Languages);
+            var modelNote = Settings.Engine == DictationValues.WhisperLocal
+                ? Models is { } m && m.IsInstalled(Settings.WhisperModel) ? $"Model {Settings.WhisperModel} installed" : $"Model {Settings.WhisperModel} not downloaded"
+                : "System speech ready";
+            return $"{engineLabel} · {langLabel} · {modelNote}";
+        }
+    }
 
     /// <inheritdoc />
     public override void Reload()
@@ -102,6 +119,13 @@ public sealed class DictationPageModel : PageModel
 
     /// <summary>Picks the local model.</summary>
     public void SetWhisperModel(string model) => WriteChoice("engine", "dictation.whisper_model", model, DictationValues.Models);
+
+    /// <summary>Sets the dictation language (<c>[dictation_locale].language</c>: <c>"auto"</c> or a BCP-47 tag).</summary>
+    public void SetLanguage(string language)
+    {
+        var normalized = DictationValues.NormalizeLanguage(language);
+        _ = Write("language", () => Core.SetSetting("dictation_locale.language", Toml.Quote(normalized)));
+    }
 
     /// <summary>Picks the hotkey mode.</summary>
     public void SetHotkeyMode(string mode) => WriteChoice("hotkey", "dictation.hotkey_mode", mode, DictationValues.HotkeyModes);

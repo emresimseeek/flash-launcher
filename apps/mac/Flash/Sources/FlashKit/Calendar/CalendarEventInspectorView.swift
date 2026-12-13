@@ -1,7 +1,7 @@
 import FlashCore
 import SwiftUI
 
-/// Docked Notion Calendar-style dark glass right inspector pane showing event schedule card,
+/// Docked dark glass right inspector pane showing event schedule card,
 /// secondary timezone, service-aware 1-click Join, Meeting Note creation, unified RSVP pill bar,
 /// and styled Edit/Cancel/Delete actions with zero default grey AppKit bezels.
 struct CalendarEventInspectorView: View {

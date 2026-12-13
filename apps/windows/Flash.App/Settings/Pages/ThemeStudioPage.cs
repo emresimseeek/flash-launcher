@@ -15,15 +15,14 @@ namespace Flash.App.Settings.Pages;
 
 /// <summary>
 /// Settings → Theme Studio page: visual <c>.flashtheme</c> custom theme editor with live swatch previews,
-/// glass opacity/tint controls, live WCAG 2.1 AA contrast report, 1-click export/import, instant multi-window
-/// activation, and the opt-in Root Search Widgets configuration card (off by default).
+/// glass opacity/tint controls, live WCAG 2.1 AA contrast report, 1-click export/import, and instant multi-window
+/// activation. Root Search Widgets now live on their dedicated Settings → Widgets page.
 /// </summary>
 internal sealed partial class ThemeStudioPage : UserControl
 {
     private readonly ThemeStudioPageModel _model;
     private readonly StackPanel _body = new();
     private string? _importDraft;
-    private string? _pluginSlotsDraft;
 
     public ThemeStudioPage(SettingsPageHost host, ThemeStudioPageModel model)
     {
@@ -49,9 +48,6 @@ internal sealed partial class ThemeStudioPage : UserControl
 
         _body.Children.Add(Heading("Import .flashtheme"));
         _body.Children.Add(ImportCard());
-
-        _body.Children.Add(Heading("Root Search Widgets"));
-        _body.Children.Add(WidgetsCard());
     }
 
     private UIElement SavedThemesCard()
@@ -248,70 +244,6 @@ internal sealed partial class ThemeStudioPage : UserControl
                 _model.ErrorOf("import") is { } importErr
                     ? Error(importErr)
                     : Note("Strictly validated in Rust (max 64 KiB, version 1 schema, reserved built-in IDs refused).")));
-    }
-
-    private UIElement WidgetsCard()
-    {
-        var w = _model.Widgets;
-        var rows = new List<UIElement>
-        {
-            Row("Enable Root Search Widgets",
-                Switch(w.Enabled, "Enable Root Search Widgets", on => _ = _model.SetWidgetsEnabled(on), "flash.settings.widgets.enabled"),
-                _model.ErrorOf("widgets") is { } err
-                    ? Error(err)
-                    : Note("Off by default for a minimal launcher. When on, shows a compact strip above empty Root Search (Alt+1..9 or Ctrl+Alt+1..9).")),
-            Row("Compact single-row strip",
-                Switch(w.Compact, "Compact single-row strip", _model.SetWidgetsCompact, "flash.settings.widgets.compact")),
-            Row("Show shortcut badges",
-                Switch(w.ShowShortcuts, "Show shortcut badges", _model.SetWidgetsShowShortcuts, "flash.settings.widgets.shortcuts")),
-        };
-
-        var enabledOrder = w.Order.ToList();
-        var orderedDisplay = new List<string>(enabledOrder);
-        foreach (var (id, _) in StudioValues.BuiltinWidgets)
-        {
-            if (!orderedDisplay.Contains(id, StringComparer.Ordinal))
-            {
-                orderedDisplay.Add(id);
-            }
-        }
-
-        foreach (var id in orderedDisplay)
-        {
-            var widgetId = id;
-            var isEnabled = enabledOrder.Contains(widgetId, StringComparer.Ordinal);
-            var index = enabledOrder.IndexOf(widgetId);
-            var controls = new List<UIElement>
-            {
-                Switch(isEnabled, StudioValues.WidgetLabel(widgetId), _ => _ = _model.ToggleWidget(widgetId), $"flash.settings.widgets.toggle.{widgetId}"),
-            };
-            if (isEnabled)
-            {
-                var up = Button("Up", () => _ = _model.MoveWidget(widgetId, -1), automationId: $"flash.settings.widgets.up.{widgetId}");
-                up.IsEnabled = index > 0;
-                var down = Button("Down", () => _ = _model.MoveWidget(widgetId, 1), automationId: $"flash.settings.widgets.down.{widgetId}");
-                down.IsEnabled = index < enabledOrder.Count - 1;
-                controls.Add(up);
-                controls.Add(down);
-            }
-            var caption = isEnabled ? $"Slot {index + 1}" : "Hidden";
-            rows.Add(Row(StudioValues.WidgetLabel(widgetId), Buttons(controls.ToArray()), Note(caption)));
-        }
-
-        var pluginField = Field(_pluginSlotsDraft ?? _model.PluginSlotsText, "Optional plugin IDs (comma-separated)", "flash.settings.widgets.plugin-slots");
-        pluginField.TextChanged += (_, _) => _pluginSlotsDraft = pluginField.Text;
-        rows.Add(Row("Plugin widget slots", Buttons(
-            pluginField,
-            Button("Save Slots", () =>
-            {
-                if (_model.SetPluginSlots(_pluginSlotsDraft ?? pluginField.Text))
-                {
-                    _pluginSlotsDraft = null;
-                }
-            }, automationId: "flash.settings.widgets.plugin-slots-save")),
-            Note("Pin installed plugin IDs into extra widget slots (up to 9 total widgets).")));
-
-        return Card(rows.ToArray());
     }
 
     private static UIElement SwatchControl(string? hex, TextBox field)

@@ -32,14 +32,11 @@ public final class ThemeStudioModel {
             id: "now_playing", title: "Now Playing",
             subtitle: "Current track, play/pause, and next track", symbol: "music.note"),
         WidgetOptionDescriptor(
-            id: "focus", title: "Focus Timer",
-            subtitle: "Active focus session countdown and quick toggle", symbol: "target"),
-        WidgetOptionDescriptor(
             id: "pinned_notes", title: "Pinned Notes",
             subtitle: "Quick jump to your pinned Flash Notes", symbol: "note.text"),
         WidgetOptionDescriptor(
             id: "ai_sessions", title: "AI Sessions",
-            subtitle: "Resume recent local or BYOK Flash AI chats", symbol: "sparkles"),
+            subtitle: "Resume recent local, CLI, or BYOK Flash AI chats", symbol: "sparkles"),
     ]
 
     public static func defaultDraft(id: String = "custom-studio", name: String = "My Custom Theme") -> ThemeDocumentDTO

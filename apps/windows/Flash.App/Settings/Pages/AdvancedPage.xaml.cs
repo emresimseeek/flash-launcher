@@ -11,7 +11,6 @@ internal sealed partial class AdvancedPage : UserControl
 {
     private readonly SettingsPageHost _host;
     private readonly AdvancedPageModel _model;
-    private readonly Func<Task<string?>>? _pickFolder;
     private readonly Func<Task<string?>>? _pickFile;
 
     public AdvancedPage(
@@ -20,9 +19,9 @@ internal sealed partial class AdvancedPage : UserControl
         Func<Task<string?>>? pickFolder = null,
         Func<Task<string?>>? pickFile = null)
     {
+        _ = pickFolder;
         _host = host;
         _model = model;
-        _pickFolder = pickFolder;
         _pickFile = pickFile;
         InitializeComponent();
         model.Changed += () => DispatcherQueue.TryEnqueue(Build);
@@ -42,10 +41,6 @@ internal sealed partial class AdvancedPage : UserControl
             Row("Developer mode", Switch(_model.DeveloperMode, "Developer mode", _model.SetDeveloperMode), Error(_model.ErrorOf("developer")))));
         Body.Children.Add(Heading("Migrate from Another Launcher (30-Second Switch)"));
         Body.Children.Add(MigratorSection.ImportCard(_model.Migrator, _pickFile));
-        Body.Children.Add(Heading("Scheduled Encrypted Backups"));
-        Body.Children.Add(BackupSyncSection.EncryptedBackupsCard(_model.BackupSync, _pickFolder));
-        Body.Children.Add(Heading("BYO-Folder Sync"));
-        Body.Children.Add(BackupSyncSection.ByoFolderSyncCard(_model.BackupSync, _pickFolder));
         Body.Children.Add(Heading("Cloud Sync Encryption (E2EE)"));
         Body.Children.Add(BackupSyncSection.CloudE2eeCard(_model.BackupSync));
         Body.Children.Add(Heading("Hyper Key"));

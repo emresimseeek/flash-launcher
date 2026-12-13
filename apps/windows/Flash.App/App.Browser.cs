@@ -1,9 +1,11 @@
+using Flash.App.Platform;
 using Flash.Core;
 using Flash.Kit.Actions;
 using Flash.Kit.App;
 using Flash.Kit.Browser;
 using Flash.Kit.Settings;
 using Flash.Kit.Support;
+using Windows.Win32.Foundation;
 
 namespace Flash.App;
 
@@ -45,6 +47,27 @@ public partial class App
         rendered.PreferExistingTab
         && rendered.Kind == QuicklinkLinkKind.Url
         && _browser?.FocusOrOpenTab(rendered.Link) is { Handled: true };
+
+    string? IActionPerformers.FocusBrowserTab(string payload)
+    {
+        // For ext_focus payloads, Rust core already dispatched focus_tab to the browser extension;
+        // raise the matching browser window without ever double-opening the URL.
+        if (!BrowserTabFocus.TryParseExtFocus(payload, out var target))
+        {
+            return null;
+        }
+        var own = _window?.Handle ?? HWND.Null;
+        foreach (var window in Win32WindowManager.EnumerateOpenWindows(own))
+        {
+            var appId = _runningApps?.AppIdOf(window.ProcessId);
+            if (BrowserTabFocus.MatchesBrowserProcess(target.Browser, appId))
+            {
+                _ = Win32WindowManager.FocusWindow(window.Token);
+                return null;
+            }
+        }
+        return null;
+    }
 
     private void RunBrowserCommand(string name)
     {

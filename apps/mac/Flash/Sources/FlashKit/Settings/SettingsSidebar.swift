@@ -21,7 +21,7 @@ struct SettingsSidebar: View {
 
     static let extensionPages: [SettingsPage] = [
         .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement,
-        .timers, .calendar, .focus, .dictation, .ai, .mcpHub, .browserExtension, .themeStudio, .fallbacks,
+        .timers, .calendar, .widgets, .dictation, .ai, .mcpHub, .browserExtension, .themeStudio, .fallbacks,
         .integrations, .appActions, .plugins,
     ]
 

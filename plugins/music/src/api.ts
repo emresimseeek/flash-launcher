@@ -15,6 +15,7 @@ export interface MusicItem {
   readonly artist: string;
   readonly album: string;
   readonly url: string;
+  readonly artworkUrl?: string;
   readonly uri?: string;
   readonly durationMs?: number;
   readonly releaseDate?: string;
@@ -39,12 +40,19 @@ interface RawItunesResult {
   readonly trackViewUrl?: string;
   readonly collectionViewUrl?: string;
   readonly artistLinkUrl?: string;
+  readonly artworkUrl100?: string;
+  readonly artworkUrl60?: string;
   readonly trackTimeMillis?: number;
   readonly releaseDate?: string;
   readonly primaryGenreName?: string;
   readonly trackExplicitness?: string;
   readonly collectionExplicitness?: string;
   readonly previewUrl?: string;
+}
+
+interface RawSpotifyImage {
+  readonly url?: string;
+  readonly width?: number | null;
 }
 
 interface RawSpotifyResponse {
@@ -65,6 +73,7 @@ interface RawSpotifyTrack {
   readonly album?: {
     readonly name?: string;
     readonly release_date?: string;
+    readonly images?: readonly RawSpotifyImage[];
   };
 }
 
@@ -73,6 +82,7 @@ interface RawSpotifyAlbum {
   readonly name?: string;
   readonly uri?: string;
   readonly release_date?: string;
+  readonly images?: readonly RawSpotifyImage[];
   readonly external_urls?: { readonly spotify?: string };
   readonly artists?: readonly { readonly name?: string }[];
 }
@@ -82,6 +92,7 @@ interface RawSpotifyArtist {
   readonly name?: string;
   readonly uri?: string;
   readonly genres?: readonly string[];
+  readonly images?: readonly RawSpotifyImage[];
   readonly external_urls?: { readonly spotify?: string };
 }
 
@@ -97,6 +108,30 @@ export function cacheTag(text: string): string {
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0).toString(36);
+}
+
+function permittedArtwork(url: string | undefined, provider: MusicProvider): string | undefined {
+  if (!url || !url.startsWith("https://")) return undefined;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    if (provider === "apple" && host.endsWith(".mzstatic.com")) {
+      return url.replace(/\/100x100bb\./, "/300x300bb.").replace(/\/60x60bb\./, "/300x300bb.");
+    }
+    if (provider === "spotify" && host === "i.scdn.co") {
+      return url;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function pickSpotifyImage(images: readonly RawSpotifyImage[] | undefined): string | undefined {
+  if (!Array.isArray(images) || images.length === 0) return undefined;
+  const preferred =
+    images.find((img) => typeof img.width === "number" && img.width >= 200 && img.width <= 400 && img.url) ??
+    images.find((img) => typeof img.url === "string" && img.url.startsWith("https://"));
+  return permittedArtwork(preferred?.url, "spotify");
 }
 
 export async function searchAppleMusic(
@@ -132,6 +167,8 @@ export async function searchAppleMusic(
       continue;
     }
     const artist = typeof entry.artistName === "string" ? entry.artistName : "Unknown Artist";
+    const artworkUrl = permittedArtwork(entry.artworkUrl100 ?? entry.artworkUrl60, "apple");
+
     if (entry.wrapperType === "track" || entry.kind === "song") {
       const title = typeof entry.trackName === "string" ? entry.trackName : "";
       if (!title) continue;
@@ -146,6 +183,7 @@ export async function searchAppleMusic(
           typeof entry.trackViewUrl === "string"
             ? entry.trackViewUrl
             : `https://music.apple.com/${country.toLowerCase()}/search?term=${encodeURIComponent(title)}`,
+        artworkUrl,
         durationMs: typeof entry.trackTimeMillis === "number" ? entry.trackTimeMillis : undefined,
         releaseDate: typeof entry.releaseDate === "string" ? entry.releaseDate.slice(0, 10) : undefined,
         genre: typeof entry.primaryGenreName === "string" ? entry.primaryGenreName : undefined,
@@ -166,6 +204,7 @@ export async function searchAppleMusic(
           typeof entry.collectionViewUrl === "string"
             ? entry.collectionViewUrl
             : `https://music.apple.com/${country.toLowerCase()}/search?term=${encodeURIComponent(title)}`,
+        artworkUrl,
         releaseDate: typeof entry.releaseDate === "string" ? entry.releaseDate.slice(0, 10) : undefined,
         genre: typeof entry.primaryGenreName === "string" ? entry.primaryGenreName : undefined,
         explicit: entry.collectionExplicitness === "explicit",
@@ -182,6 +221,7 @@ export async function searchAppleMusic(
           typeof entry.artistLinkUrl === "string"
             ? entry.artistLinkUrl
             : `https://music.apple.com/${country.toLowerCase()}/search?term=${encodeURIComponent(artist)}`,
+        artworkUrl,
         genre: typeof entry.primaryGenreName === "string" ? entry.primaryGenreName : undefined,
         explicit: false,
       });
@@ -237,6 +277,7 @@ export async function searchSpotify(
         typeof track.external_urls?.spotify === "string"
           ? track.external_urls.spotify
           : `https://open.spotify.com/search/${encodeURIComponent(track.name)}`,
+      artworkUrl: pickSpotifyImage(track.album?.images),
       uri: typeof track.uri === "string" ? track.uri : undefined,
       durationMs: typeof track.duration_ms === "number" ? track.duration_ms : undefined,
       releaseDate: typeof track.album?.release_date === "string" ? track.album.release_date : undefined,
@@ -262,6 +303,7 @@ export async function searchSpotify(
         typeof album.external_urls?.spotify === "string"
           ? album.external_urls.spotify
           : `https://open.spotify.com/search/${encodeURIComponent(album.name)}`,
+      artworkUrl: pickSpotifyImage(album.images),
       uri: typeof album.uri === "string" ? album.uri : undefined,
       releaseDate: typeof album.release_date === "string" ? album.release_date : undefined,
       explicit: false,
@@ -281,6 +323,7 @@ export async function searchSpotify(
         typeof artist.external_urls?.spotify === "string"
           ? artist.external_urls.spotify
           : `https://open.spotify.com/search/${encodeURIComponent(artist.name)}`,
+      artworkUrl: pickSpotifyImage(artist.images),
       uri: typeof artist.uri === "string" ? artist.uri : undefined,
       genre: Array.isArray(artist.genres) && typeof artist.genres[0] === "string" ? artist.genres[0] : undefined,
       explicit: false,

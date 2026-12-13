@@ -89,6 +89,7 @@ export function buildCreatedJiraDetail(
   return {
     id: `created:${created.id}`,
     kind: "detail",
+    window: "studio",
     title: `${created.key}: ${summary}`,
     markdown: `# ${created.key} · ${summary}\n\n${body}`,
     metadata,

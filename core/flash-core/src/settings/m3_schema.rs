@@ -15,7 +15,8 @@ const MAX_APP_ID_BYTES: usize = 256;
 /// Allowed snooze policy strings for `[focus].snooze_policy`.
 pub const ALLOWED_SNOOZE_POLICIES: &[&str] = &["none", "1m", "3m", "5m", "10m"];
 /// Allowed dictation engine strings for `[dictation].engine`.
-pub const ALLOWED_DICTATION_ENGINES: &[&str] = &["apple_speech", "whisper_local"];
+pub const ALLOWED_DICTATION_ENGINES: &[&str] =
+    &["apple_speech", "apple_on_device", "whisper_local"];
 /// Allowed whisper model sizes for `[dictation].whisper_model`.
 pub const ALLOWED_WHISPER_MODELS: &[&str] = &["tiny", "base", "small"];
 /// Allowed hotkey trigger modes for `[dictation].hotkey_mode`.
@@ -113,7 +114,7 @@ pub const DICTATION_SCHEMA: Schema = Schema {
             key: "engine",
             kind: SettingKind::String,
             default: "\"apple_speech\"",
-            doc: "Offline transcription engine: \"apple_speech\" (OS on-device) or \"whisper_local\" (whisper.cpp).",
+            doc: "Transcription engine: \"apple_speech\" (Apple Speech with online fallback when on-device pack is missing), \"apple_on_device\" (Apple Speech strictly on-device), or \"whisper_local\" (local whisper.cpp).",
             check: Some(check_engine),
             sync: SyncRule::PLAIN,
         },
@@ -177,6 +178,23 @@ pub const DICTATION_SCHEMA: Schema = Schema {
     check: None,
 };
 
+const MAX_LANGUAGE_BYTES: usize = 32;
+
+/// Late-appended `[dictation_locale]` section (appended after `[sync_e2ee]` so earlier indices
+/// never shift) holding the preferred dictation speech recognition language tag.
+pub const DICTATION_LOCALE_SCHEMA: Schema = Schema {
+    section: "dictation_locale",
+    settings: &[SettingDescriptor {
+        key: "language",
+        kind: SettingKind::String,
+        default: "\"auto\"",
+        doc: "Preferred dictation language: \"auto\" (system locale) or a BCP-47 tag such as \"en-US\" or \"tr-TR\".",
+        check: Some(check_dictation_language),
+        sync: SyncRule::PLAIN,
+    }],
+    check: None,
+};
+
 fn check_duration_min(value: &Value) -> Result<(), &'static str> {
     match value.as_integer() {
         Some(1..=480) => Ok(()),
@@ -201,8 +219,24 @@ fn check_snooze_policy(value: &Value) -> Result<(), &'static str> {
 fn check_engine(value: &Value) -> Result<(), &'static str> {
     match value.as_str() {
         Some(s) if ALLOWED_DICTATION_ENGINES.contains(&s) => Ok(()),
-        _ => Err("must be \"apple_speech\" or \"whisper_local\""),
+        _ => Err("must be \"apple_speech\", \"apple_on_device\", or \"whisper_local\""),
     }
+}
+
+fn check_dictation_language(value: &Value) -> Result<(), &'static str> {
+    let Some(raw) = value.as_str() else {
+        return Err("language must be a string");
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_LANGUAGE_BYTES
+        || !trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err("language must be \"auto\" or a valid BCP-47 locale tag (e.g. \"en-US\")");
+    }
+    Ok(())
 }
 
 fn check_whisper_model(value: &Value) -> Result<(), &'static str> {
@@ -297,6 +331,12 @@ mod tests {
         assert!(check_snooze_policy(&Value::String("none".into())).is_ok());
         assert!(check_snooze_policy(&Value::String("99m".into())).is_err());
         assert!(check_engine(&Value::String("whisper_local".into())).is_ok());
+        assert!(check_engine(&Value::String("apple_on_device".into())).is_ok());
         assert!(check_engine(&Value::String("cloud".into())).is_err());
+        assert!(check_dictation_language(&Value::String("auto".into())).is_ok());
+        assert!(check_dictation_language(&Value::String("tr-TR".into())).is_ok());
+        assert!(check_dictation_language(&Value::String("en_US".into())).is_ok());
+        assert!(check_dictation_language(&Value::String(String::new())).is_err());
+        assert!(check_dictation_language(&Value::String("en US!".into())).is_err());
     }
 }

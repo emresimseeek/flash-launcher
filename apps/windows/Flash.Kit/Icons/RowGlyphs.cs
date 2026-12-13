@@ -79,6 +79,7 @@ public static class RowGlyphs
         ["media.now_playing"] = "Play",
         ["browsers.history"] = "Clock",
         ["browsers.bookmarks"] = "Bookmarks",
+        ["browsers.tab"] = "Globe",
         ["web.history"] = "Clock",
         ["screenshots.search"] = "Camera",
         ["screenshots.paste_latest"] = "Paste",
@@ -164,12 +165,6 @@ public static class RowGlyphs
         ["tool.display_inspector"] = "Preview",
         ["tool.mic_mute"] = "Mute",
         ["tool.color_loupe"] = "Edit",
-        ["focus.start"] = "Target",
-        ["focus.toggle"] = "Sync",
-        ["focus.pause"] = "Pause",
-        ["focus.complete"] = "Accept",
-        ["focus.edit"] = "Edit",
-        ["focus.categories"] = "List",
         ["dictation.dictate"] = "Microphone",
         ["dictation.to_note"] = "Document",
         ["dictation.history"] = "Memo",
@@ -199,8 +194,6 @@ public static class RowGlyphs
         ["browser.install_native_host"] = "Download",
         ["studio.theme_studio"] = "Edit",
         ["studio.widgets"] = "ViewAll",
-        ["studio.backup_now"] = "SaveLocal",
-        ["studio.byo_sync_now"] = "SyncFolder",
         ["studio.e2ee_settings"] = "Permissions",
         ["migrator.open"] = "Import",
     };
@@ -210,7 +203,7 @@ public static class RowGlyphs
 
     /// <summary>Every symbol name this map can return, so the app can prove it maps each one.</summary>
     public static IEnumerable<string> AllNames =>
-        ByIconKey.Values.Concat([CommandFallback, "Link", "Calculator", "Font", "Paste", "Document", "Folder"]).Distinct(StringComparer.Ordinal);
+        ByIconKey.Values.Concat([CommandFallback, "Link", "Calculator", "Font", "Paste", "Document", "Folder", "Globe"]).Distinct(StringComparer.Ordinal);
 
     /// <summary>The symbol for a row, or null for an app row (its icon comes from the icon cache) and a
     /// record kind this app does not know.</summary>
@@ -223,6 +216,7 @@ public static class RowGlyphs
         RecordKinds.Clip => "Paste",
         RecordKinds.File => "Document",
         RecordKinds.Folder => "Folder",
+        RecordKinds.Tab => "Globe",
         _ => null,
     };
 }

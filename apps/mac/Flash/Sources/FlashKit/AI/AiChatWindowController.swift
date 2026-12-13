@@ -259,6 +259,9 @@ public final class AiChatWindowController {
                 size: NSSize(width: AiMetrics.chatWidth, height: AiMetrics.chatHeight),
                 autosaveName: "FlashAiChatWindow",
                 minSize: NSSize(width: AiMetrics.chatMinWidth, height: AiMetrics.chatMinHeight),
+                unifiedToolbar: true,
+                cornerRadius: SettingsSidebarMetrics.windowCornerRadius,
+                contentIgnoresSafeArea: true,
                 showsInDock: true
             ),
             activator: activator, scheduler: scheduler, probe: probe, registry: registry)

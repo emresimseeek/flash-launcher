@@ -1,7 +1,6 @@
-//! Built-in command definitions for Milestone M7 (Theme Studio, Opt-In Widgets,
-//! Scheduled Encrypted Backups, BYO-Folder Sync, and Cloud Sync E2EE).
+//! Built-in command definitions for Theme Studio, Opt-In Widgets, and Cloud Sync E2EE.
 
-use super::table::{RUN_COMMAND, grouped};
+use super::table::grouped;
 use super::{Command, CommandAction, CommandGroup};
 
 pub(super) const STUDIO_THEME_STUDIO: Command = grouped(
@@ -28,28 +27,6 @@ pub(super) const STUDIO_WIDGETS: Command = grouped(
     ],
     CommandAction::Flash("studio_widgets"),
     "Open Widgets Settings",
-    CommandGroup::HostTools,
-);
-
-pub(super) const STUDIO_BACKUP_NOW: Command = grouped(
-    "studio.backup_now",
-    "Encrypted Snapshot Now",
-    &[
-        "Create .flashbackup",
-        "FlashBackup Now",
-        "Encrypted Archive",
-    ],
-    CommandAction::Flash("studio_backup_now"),
-    RUN_COMMAND,
-    CommandGroup::HostTools,
-);
-
-pub(super) const STUDIO_BYO_SYNC_NOW: Command = grouped(
-    "studio.byo_sync_now",
-    "Sync Local Folder Now",
-    &["BYO Folder Sync", "Sync Folder", "Local Folder Sync"],
-    CommandAction::Flash("studio_byo_sync_now"),
-    RUN_COMMAND,
     CommandGroup::HostTools,
 );
 

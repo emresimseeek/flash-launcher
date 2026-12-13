@@ -159,7 +159,7 @@
     {"op": "setting_describe", "index": 153, "expect": {"key": "theme_studio.active_theme_id", "kind": "string", "default": "\"\""}},
     {"op": "setting_describe", "index": 154, "expect": {"key": "theme_studio.live_preview", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 155, "expect": {"key": "widgets.enabled", "kind": "bool", "default": "false"}},
-    {"op": "setting_describe", "index": 156, "expect": {"key": "widgets.order", "kind": "string_list", "default": "[\"next_event\", \"now_playing\", \"focus\", \"pinned_notes\", \"ai_sessions\"]"}},
+    {"op": "setting_describe", "index": 156, "expect": {"key": "widgets.order", "kind": "string_list", "default": "[\"next_event\", \"now_playing\", \"pinned_notes\", \"ai_sessions\"]"}},
     {"op": "setting_describe", "index": 157, "expect": {"key": "widgets.compact", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 158, "expect": {"key": "widgets.show_shortcuts", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 159, "expect": {"key": "widgets.plugin_slots", "kind": "string_list", "default": "[]"}},
@@ -179,7 +179,8 @@
     {"op": "setting_describe", "index": 173, "expect": {"key": "byo_sync.ai_commands", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 174, "expect": {"key": "sync_e2ee.enabled", "kind": "bool", "default": "false"}},
     {"op": "setting_describe", "index": 175, "expect": {"key": "sync_e2ee.key_fingerprint", "kind": "string", "default": "\"\""}},
-    {"op": "setting_describe", "index": 176, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 176, "expect": {"key": "dictation_locale.language", "kind": "string", "default": "\"auto\""}},
+    {"op": "setting_describe", "index": 177, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",

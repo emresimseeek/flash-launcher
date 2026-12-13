@@ -13,8 +13,14 @@ test("empty query returns curated quick references without network calls", async
     await plugin.start?.({}, ctx);
     const ans = await plugin.query("", ctx);
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     assert.ok(ans.rows.length >= 5);
     assert.equal(ans.rows[0]?.id, "quick:fetch");
+    assert.equal(ans.rows[0]?.accessory, "Web API");
+    assert.deepEqual(ans.rows[0]?.badges, [{ text: "MDN", tone: "accent" }]);
+    assert.ok(ans.emptyView?.description?.includes("fetch"));
+    assert.ok(ans.emptyView?.description?.includes("grid"));
+    assert.ok(ans.emptyView?.description?.includes("Array.prototype.map"));
     assert.equal(stub.requests.length, 0);
   } finally {
     stub.restore();
@@ -63,7 +69,11 @@ test("all filter queries MDN and DevDocs in parallel and renders splitView rows"
     assert.ok(!Array.isArray(ans));
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "Promise");
+    assert.equal(ans.rows[0]?.accessory, "JS");
+    assert.deepEqual(ans.rows[0]?.badges, [{ text: "MDN", tone: "purple" }]);
     assert.equal(ans.rows[1]?.title, "PromiseLike");
+    assert.equal(ans.rows[1]?.accessory, "TS");
+    assert.equal(ans.rows[1]?.badges?.[0]?.tone, "accent");
     assert.ok(ans.rows[0]?.detail?.markdown.includes("https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise"));
   } finally {
     stub.restore();
@@ -104,6 +114,8 @@ test("rust filter searches cached DevDocs index and HTTP 503 returns unavailable
     assert.ok(!Array.isArray(ans1));
     assert.equal(ans1.rows.length, 1);
     assert.equal(ans1.rows[0]?.title, "std::vec::Vec");
+    assert.equal(ans1.rows[0]?.accessory, "Rust");
+    assert.equal(ans1.rows[0]?.badges?.[0]?.tone, "orange");
 
     const mdnCtx = Object.assign(fakeContext(), { filter: "mdn" });
     const p2 = Promise.resolve(plugin.query("grid", mdnCtx));

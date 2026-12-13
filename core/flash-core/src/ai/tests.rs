@@ -270,3 +270,72 @@ fn streams_live_quick_ai_from_local_loopback_server_and_records_history() {
     .unwrap();
     assert_eq!(hist["history"][0]["response"], "Local AI works");
 }
+
+#[test]
+fn cli_providers_are_exposed_in_state_and_reject_api_key_writes() {
+    use flash_ai::AiProviderKind;
+
+    assert_eq!(
+        AiProviderKind::parse("claude"),
+        Some(AiProviderKind::Anthropic)
+    );
+    assert_eq!(
+        AiProviderKind::parse("claude_cli"),
+        Some(AiProviderKind::ClaudeCli)
+    );
+    assert_eq!(
+        AiProviderKind::parse("codex_cli"),
+        Some(AiProviderKind::CodexCli)
+    );
+    assert_eq!(
+        AiProviderKind::parse("agy_cli"),
+        Some(AiProviderKind::AgyCli)
+    );
+    assert!(!AiProviderKind::ClaudeCli.requires_api_key());
+    assert!(!AiProviderKind::CodexCli.requires_api_key());
+    assert!(!AiProviderKind::AgyCli.requires_api_key());
+    assert!(!AiProviderKind::Ollama.requires_api_key());
+    assert!(AiProviderKind::Anthropic.requires_api_key());
+
+    let clock = Arc::new(CoreClock::fixed(1_765_000_000_000));
+    let svc = AiService::new(clock, "0.3.1".into());
+    let state: Value = serde_json::from_str(&svc.state_json().unwrap()).unwrap();
+    let providers = state["providers"].as_array().unwrap();
+
+    for cli_id in ["claude_cli", "codex_cli", "agy_cli"] {
+        let entry = providers
+            .iter()
+            .find(|p| p["id"] == cli_id)
+            .unwrap_or_else(|| panic!("missing CLI provider {cli_id}"));
+        assert_eq!(entry["is_cli"], true);
+        assert_eq!(entry["is_local"], false);
+        assert_eq!(entry["has_key"], true);
+        assert!(entry["cli_installed"].is_boolean());
+    }
+
+    let models = state["models"].as_array().unwrap();
+    for m_id in ["default", "sonnet", "opus", "haiku"] {
+        assert!(
+            models
+                .iter()
+                .any(|m| m["provider"] == "claude_cli" && m["id"] == m_id),
+            "missing claude_cli model {m_id}"
+        );
+    }
+    assert!(
+        models
+            .iter()
+            .any(|m| m["provider"] == "codex_cli" && m["id"] == "default")
+    );
+    assert!(
+        models
+            .iter()
+            .any(|m| m["provider"] == "agy_cli" && m["id"] == "default")
+    );
+
+    let err = svc.handle_command_json(
+        &json!({"op":"set_api_key","provider":"claude_cli","api_key":"sk-nope"}).to_string(),
+        &AiContextInputs::default(),
+    );
+    assert!(err.is_err());
+}

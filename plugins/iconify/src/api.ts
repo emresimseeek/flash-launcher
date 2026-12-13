@@ -3,7 +3,13 @@ import { fetchWithTimeout, HttpError, queryString } from "#flash/helpers";
 
 export const ICONIFY_API_BASE = "https://api.iconify.design";
 
-export type IconCollectionPrefix = "all" | "lucide" | "mdi" | "heroicons" | "tabler" | "ph";
+export type IconCollectionPrefix =
+  | "all"
+  | "lucide"
+  | "heroicons"
+  | "tabler"
+  | "ph"
+  | "simple-icons";
 
 export interface IconCollectionInfo {
   readonly prefix: string;
@@ -21,6 +27,7 @@ export interface IconResult {
   readonly svgUrl: string;
   readonly pageUrl: string;
   readonly collection: IconCollectionInfo;
+  readonly inlineSvg?: string;
 }
 
 export interface IconSearchPayload {
@@ -39,6 +46,19 @@ interface RawIconifySearchResponse {
       readonly height?: number;
       readonly author?: { readonly name?: string };
       readonly license?: { readonly title?: string; readonly spdx?: string };
+    }
+  >;
+}
+
+interface RawIconifySetResponse {
+  readonly width?: number;
+  readonly height?: number;
+  readonly icons?: Record<
+    string,
+    {
+      readonly body?: string;
+      readonly width?: number;
+      readonly height?: number;
     }
   >;
 }
@@ -67,6 +87,16 @@ export function parseIconId(iconId: string): { prefix: string; name: string } | 
 
 export function iconSvgUrl(prefix: string, name: string): string {
   return `${ICONIFY_API_BASE}/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg`;
+}
+
+function buildInlineSvg(body: string, width: number, height: number): string | undefined {
+  const trimmed = body.trim();
+  if (!trimmed || trimmed.length > 16_000 || /<script\b/i.test(trimmed)) {
+    return undefined;
+  }
+  const w = Number.isFinite(width) && width > 0 ? Math.round(width) : 24;
+  const h = Number.isFinite(height) && height > 0 ? Math.round(height) : 24;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="24" height="24">${trimmed}</svg>`;
 }
 
 export async function searchIconify(
@@ -124,6 +154,62 @@ export async function searchIconify(
     total: typeof body?.total === "number" ? body.total : icons.length,
     icons,
   };
+}
+
+export async function fetchIconSvgBatch(
+  icons: readonly IconResult[],
+  ctx: Pick<QueryContext, "signal">,
+): Promise<Map<string, string>> {
+  const byPrefix = new Map<string, string[]>();
+  for (const icon of icons) {
+    const list = byPrefix.get(icon.prefix);
+    if (list) {
+      if (list.length < 36) {
+        list.push(icon.name);
+      }
+    } else if (byPrefix.size < 6) {
+      byPrefix.set(icon.prefix, [icon.name]);
+    }
+  }
+
+  const svgs = new Map<string, string>();
+  const entries = Array.from(byPrefix.entries());
+  await Promise.all(
+    entries.map(async ([prefix, names]) => {
+      const url = `${ICONIFY_API_BASE}/${encodeURIComponent(prefix)}.json${queryString({
+        icons: names.join(","),
+      })}`;
+      try {
+        const response = await fetchWithTimeout(
+          url,
+          { method: "GET", headers: { Accept: "application/json" } },
+          ctx,
+        );
+        if (!response.ok) return;
+        const body = (await response.json()) as RawIconifySetResponse;
+        const defaultW = typeof body?.width === "number" ? body.width : 24;
+        const defaultH = typeof body?.height === "number" ? body.height : 24;
+        const iconMap = body?.icons;
+        if (!iconMap || typeof iconMap !== "object") return;
+        for (const name of names) {
+          const entry = iconMap[name];
+          if (!entry || typeof entry.body !== "string") continue;
+          const svg = buildInlineSvg(
+            entry.body,
+            typeof entry.width === "number" ? entry.width : defaultW,
+            typeof entry.height === "number" ? entry.height : defaultH,
+          );
+          if (svg) {
+            svgs.set(`${prefix}:${name}`, svg);
+          }
+        }
+      } catch {
+        // Best-effort SVG preview batch; search results still render cleanly without it.
+      }
+    }),
+  );
+
+  return svgs;
 }
 
 export async function fetchIconSvg(

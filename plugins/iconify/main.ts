@@ -1,4 +1,4 @@
-import type { ActionContext, ActionResult, Plugin, QueryAnswer, QueryContext } from "#flash";
+import type { ActionContext, ActionResult, Layout, Plugin, QueryAnswer, QueryContext } from "#flash";
 import {
   failureOf,
   failureRow,
@@ -12,9 +12,11 @@ import {
 import {
   cacheTag,
   fetchIconSvg,
+  fetchIconSvgBatch,
   parseIconId,
   searchIconify,
   type IconCollectionPrefix,
+  type IconResult,
   type IconSearchPayload,
 } from "./src/api.ts";
 import {
@@ -31,10 +33,10 @@ const SERVICE_NAME = "Iconify";
 function parsePrefix(value: string | undefined): IconCollectionPrefix {
   if (
     value === "lucide" ||
-    value === "mdi" ||
     value === "heroicons" ||
     value === "tabler" ||
-    value === "ph"
+    value === "ph" ||
+    value === "simple-icons"
   ) {
     return value;
   }
@@ -43,6 +45,13 @@ function parsePrefix(value: string | undefined): IconCollectionPrefix {
 
 function isAbortError(error: unknown, signal: AbortSignal): boolean {
   return signal.aborted || (error instanceof Error && error.name === "AbortError");
+}
+
+function resolveGridLayout(ctx: QueryContext): Layout {
+  if (ctx.views.includes("grid")) {
+    return { kind: "grid", columns: 6, aspect: "1", cellStyle: "glyph" };
+  }
+  return { kind: "list", splitView: true };
 }
 
 function extractActionIcon(data: unknown): { id: string; prefix: string; name: string } | undefined {
@@ -64,7 +73,19 @@ export function createIconifyPlugin(): Plugin {
     const sep = key.indexOf("\0");
     const prefix = parsePrefix(key.slice(0, sep));
     const query = key.slice(sep + 1);
-    return searchIconify(query, prefix, activeCtx!);
+    const result = await searchIconify(query, prefix, activeCtx!);
+    if (result.icons.length === 0) {
+      return result;
+    }
+    const batchSvgs = await fetchIconSvgBatch(result.icons, activeCtx!);
+    if (batchSvgs.size === 0) {
+      return result;
+    }
+    const enriched: IconResult[] = result.icons.map((icon) => {
+      const inlineSvg = batchSvgs.get(icon.id);
+      return inlineSvg ? { ...icon, inlineSvg } : icon;
+    });
+    return { total: result.total, icons: enriched };
   });
 
   const svgMemo = memo<string>(SEARCH_MEMO_MS * 5, async (iconId) => {
@@ -84,12 +105,14 @@ export function createIconifyPlugin(): Plugin {
     async query(text, ctx): Promise<QueryAnswer> {
       const prefix = parsePrefix(ctx.filter);
       const filter = collectionFilter(prefix);
+      const layout = resolveGridLayout(ctx);
       const trimmed = text.trim();
 
       if (trimmed.length < SEARCH_MIN_CHARS) {
         return {
           rows: buildStarterRows(prefix),
-          layout: { kind: "list", splitView: true },
+          layout,
+          window: "studio",
           filter,
         };
       }
@@ -118,6 +141,11 @@ export function createIconifyPlugin(): Plugin {
             cacheKey,
             JSON.stringify({ expiresAt: Date.now() + SEARCH_MEMO_MS, data: payload }),
           );
+          for (const icon of payload.icons) {
+            if (icon.inlineSvg) {
+              await ctx.cache.set(`ico:svg:${icon.id}`, icon.inlineSvg);
+            }
+          }
         }
 
         const rows = buildIconRows(payload.icons, payload.total);
@@ -125,26 +153,29 @@ export function createIconifyPlugin(): Plugin {
           return {
             rows: [],
             layout: { kind: "list", splitView: true },
+            window: "studio",
             filter,
             emptyView: {
               title: "No matching icons",
-              description: `No icons matched "${trimmed}"${prefix === "all" ? "" : ` in ${prefix}`}. Try another keyword or switch to All Sets.`,
+              description: `No icons matched "${trimmed}"${prefix === "all" ? "" : ` in ${prefix}`}. Try another keyword or switch to All.`,
               icon: "sparkles",
             },
           };
         }
         return {
           rows,
-          layout: { kind: "list", splitView: true },
+          layout,
+          window: "studio",
           filter,
         };
       } catch (error) {
         if (isAbortError(error, ctx.signal)) {
-          return { rows: [], layout: { kind: "list", splitView: true }, filter };
+          return { rows: [], layout, window: "studio", filter };
         }
         return {
           rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "none")],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       }

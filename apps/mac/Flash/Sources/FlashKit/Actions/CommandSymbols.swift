@@ -154,12 +154,6 @@ public enum CommandSymbols {
         "tool.display_inspector": "display",
         "tool.mic_mute": "mic.slash",
         "tool.color_loupe": "eyedropper",
-        "focus.start": "target",
-        "focus.toggle": "power.circle",
-        "focus.pause": "pause.circle",
-        "focus.complete": "checkmark.circle",
-        "focus.edit": "slider.horizontal.below.rectangle",
-        "focus.categories": "list.bullet.rectangle",
         "dictation.dictate": "waveform",
         "dictation.to_note": "note.text.badge.plus",
         "dictation.history": "clock.arrow.circlepath",
@@ -189,8 +183,6 @@ public enum CommandSymbols {
         "browser.install_native_host": "arrow.down.circle",
         "studio.theme_studio": "paintpalette",
         "studio.widgets": "square.grid.2x2",
-        "studio.backup_now": "lock.doc",
-        "studio.byo_sync_now": "folder.badge.gearshape",
         "studio.e2ee_settings": "key.icloud",
         "migrator.open": "arrow.down.doc",
     ]
@@ -244,6 +236,7 @@ public enum CommandSymbols {
         "obsidian.create": "square.and.pencil",
         "obsidian.access": "lock.shield",
         "browsers.loading": "hourglass",
+        "browsers.tab": "globe",
         "browsers.access": "lock",
         "browsers.allow": "lock.open",
         "browsers.denied": "lock.slash",
@@ -427,7 +420,8 @@ public enum CommandSymbols {
         case ResultRow.windowKind: return row.iconKey.isEmpty ? "macwindow" : nil
         case ResultRow.menuItemKind: return row.iconKey.isEmpty ? "menubar.rectangle" : nil
         case ResultRow.fileSelectionKind: return "doc.on.doc"
-        case ResultRow.tabKind: return row.iconKey.isEmpty ? "globe" : nil
+        case ResultRow.tabKind:
+            return (row.iconKey.isEmpty || row.iconKey == "browsers.tab") ? "globe" : nil
         case ResultRow.trackKind: return row.iconKey.isEmpty ? "music.note" : nil
         case ResultRow.webPageKind: return "globe"
         case ResultRow.bookmarkKind: return "bookmark"

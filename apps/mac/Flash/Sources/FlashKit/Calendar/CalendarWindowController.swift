@@ -2,7 +2,7 @@ import AppKit
 import FlashCore
 import Foundation
 
-/// Owns the native Notion Calendar-style day/week window on demand; drops the window and model on close.
+/// Owns the native macOS day/week calendar window on demand; drops the window and model on close.
 @MainActor
 public final class CalendarWindowController {
     private let hosted: HostedWindowController

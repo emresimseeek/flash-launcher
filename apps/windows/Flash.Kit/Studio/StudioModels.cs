@@ -337,7 +337,7 @@ public sealed record ThemeGetResult
 /// <summary>One compact live widget card rendered in the opt-in Root Search widget strip.</summary>
 public sealed record WidgetCard
 {
-    /// <summary>Widget id (<c>"next_event"</c>, <c>"now_playing"</c>, <c>"focus"</c>, <c>"pinned_notes"</c>, <c>"ai_sessions"</c>, or <c>"plugin:&lt;id&gt;"</c>).</summary>
+    /// <summary>Widget id (<c>"next_event"</c>, <c>"now_playing"</c>, <c>"pinned_notes"</c>, <c>"ai_sessions"</c>, or <c>"plugin:&lt;id&gt;"</c>).</summary>
     [JsonPropertyName("id")]
     public string Id { get; set; } = "";
 
@@ -361,7 +361,7 @@ public sealed record WidgetCard
     [JsonPropertyName("badge")]
     public string Badge { get; set; } = "";
 
-    /// <summary>Semantic icon token (<c>"calendar"</c>, <c>"music"</c>, <c>"focus"</c>, <c>"note"</c>, <c>"sparkles"</c>, <c>"puzzle"</c>).</summary>
+    /// <summary>Semantic icon token (<c>"calendar"</c>, <c>"music"</c>, <c>"note"</c>, <c>"sparkles"</c>, <c>"puzzle"</c>).</summary>
     [JsonPropertyName("icon")]
     public string Icon { get; set; } = "";
 
@@ -511,7 +511,6 @@ public static class StudioValues
     [
         "next_event",
         "now_playing",
-        "focus",
         "pinned_notes",
         "ai_sessions",
     ];
@@ -521,7 +520,6 @@ public static class StudioValues
     [
         ("next_event", "Next Calendar Event"),
         ("now_playing", "Now Playing"),
-        ("focus", "Flash Focus"),
         ("pinned_notes", "Pinned Notes"),
         ("ai_sessions", "Flash AI Sessions"),
     ];
@@ -620,7 +618,6 @@ public static class StudioValues
     {
         "calendar" => "Calendar",
         "music" => "Audio",
-        "focus" => "Target",
         "note" => "Document",
         "sparkles" => "Comment",
         "puzzle" => "AllApps",

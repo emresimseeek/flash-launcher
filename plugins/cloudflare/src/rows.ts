@@ -13,6 +13,30 @@ function shortDate(iso: string | undefined): string | undefined {
   return typeof iso === "string" && iso.length >= 10 ? iso.slice(0, 10) : undefined;
 }
 
+function formatZoneStatus(zone: CfZone): { label: string; tone: BadgeTone } {
+  if (zone.paused) return { label: "Paused", tone: "warning" };
+  const raw = (zone.status ?? "active").trim().toLowerCase();
+  if (raw === "active") return { label: "Active", tone: "success" };
+  if (raw === "pending" || raw === "initializing") {
+    return { label: `${raw.charAt(0).toUpperCase()}${raw.slice(1)}`, tone: "warning" };
+  }
+  return {
+    label: raw.length > 0 ? `${raw.charAt(0).toUpperCase()}${raw.slice(1)}` : "Unknown",
+    tone: "neutral",
+  };
+}
+
+function formatBuildStatus(status: string | undefined): { label: string; tone: BadgeTone } {
+  const raw = (status ?? "unknown").trim().toLowerCase();
+  if (raw === "success") return { label: "Ready", tone: "success" };
+  if (raw === "failure") return { label: "Failed", tone: "danger" };
+  if (raw === "active") return { label: "Building", tone: "warning" };
+  return {
+    label: raw.length > 0 ? `${raw.charAt(0).toUpperCase()}${raw.slice(1)}` : "Unknown",
+    tone: "neutral",
+  };
+}
+
 export function buildMissingTokenRow(): Row {
   return {
     id: "setup:cf-token",
@@ -45,7 +69,9 @@ export function buildWorkerRow(worker: CfWorkerScript, accountId: string): Row {
     { label: "Worker", text: worker.id, url: dashUrl },
     { label: "Format", text: format },
     { label: "Handlers", text: handlers },
+    ...(worker.usage_model ? [{ label: "Usage Model", text: worker.usage_model }] : []),
     ...(worker.compatibility_date ? [{ label: "Compat Date", text: worker.compatibility_date }] : []),
+    { label: "Account ID", text: accountId },
     ...(modified ? [{ label: "Modified", text: modified }] : []),
   ];
 
@@ -56,14 +82,17 @@ export function buildWorkerRow(worker: CfWorkerScript, accountId: string): Row {
     { kind: "pasteText", title: "Paste Worker Name", text: worker.id },
   ];
 
+  const subtitleParts = [`handlers: ${handlers}`];
+  if (worker.compatibility_date) subtitleParts.push(`compat ${worker.compatibility_date}`);
+
   return {
     id: `worker:${worker.id}`,
     title: worker.id,
-    subtitle: `${format} · handlers: ${handlers}`,
+    subtitle: subtitleParts.join(" · "),
     accessory: modified,
     section: "Workers",
     icon: "bolt",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
       markdown: `# ${worker.id}\n\nCloudflare Worker script deployed in account \`${accountId}\`.\n\n\`\`\`bash\n${tailCmd}\n\`\`\``,
       metadata,
@@ -73,12 +102,7 @@ export function buildWorkerRow(worker: CfWorkerScript, accountId: string): Row {
 }
 
 export function buildZoneRow(zone: CfZone): Row {
-  const status = zone.paused ? "Paused" : zone.status ?? "active";
-  const tone: BadgeTone = zone.paused
-    ? "warning"
-    : status === "active"
-      ? "success"
-      : "neutral";
+  const { label: status, tone } = formatZoneStatus(zone);
   const accountSegment = zone.account?.id ? `${encodeURIComponent(zone.account.id)}/` : "";
   const dashUrl = `https://dash.cloudflare.com/${accountSegment}${encodeURIComponent(zone.name)}/dns/records`;
   const modified = shortDate(zone.modified_on);
@@ -89,10 +113,12 @@ export function buildZoneRow(zone: CfZone): Row {
   ];
 
   const ns = Array.isArray(zone.name_servers) ? zone.name_servers.join(", ") : "";
+  const nsCount = Array.isArray(zone.name_servers) ? zone.name_servers.length : 0;
   const metadata: MetadataEntry[] = [
     { label: "Domain", text: zone.name, url: dashUrl },
     { label: "Status", text: status },
     { label: "Zone ID", text: zone.id },
+    ...(zone.account?.name ? [{ label: "Account", text: zone.account.name }] : []),
     ...(zone.plan?.name ? [{ label: "Plan", text: zone.plan.name }] : []),
     ...(ns ? [{ label: "Nameservers", text: ns }] : []),
     ...(modified ? [{ label: "Modified", text: modified }] : []),
@@ -111,14 +137,19 @@ export function buildZoneRow(zone: CfZone): Row {
     { kind: "copyText", title: "Copy Domain", text: zone.name, icon: "copy" },
   ];
 
+  const subtitleParts: string[] = [];
+  if (zone.account?.name) subtitleParts.push(zone.account.name);
+  if (nsCount > 0) subtitleParts.push(`${nsCount} nameserver${nsCount === 1 ? "" : "s"}`);
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : zone.id;
+
   return {
     id: `zone:${zone.id}`,
     title: zone.name,
-    subtitle: `${status}${zone.plan?.name ? ` · ${zone.plan.name}` : ""}`,
+    subtitle,
     accessory: modified,
     section: "DNS Zones",
     icon: "globe",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
       markdown: `# ${zone.name}\n\nPress **Inspect DNS Records** to browse all DNS records for this zone.${ns ? `\n\n**Nameservers:** \`${ns}\`` : ""}`,
       metadata,
@@ -135,6 +166,7 @@ export function buildDnsRecordsPage(
 ): Extract<Page, { kind: "list" }> {
   const rows: Row[] = records.map((rec) => {
     const ttlLabel = rec.ttl === 1 || rec.ttl === undefined ? "Auto" : `${rec.ttl}s`;
+    const modified = shortDate(rec.modified_on);
     const badges: RowBadge[] = [
       { text: rec.type, tone: "accent" },
       { text: rec.proxied ? "Proxied" : "DNS Only", tone: rec.proxied ? "orange" : "neutral" },
@@ -144,19 +176,21 @@ export function buildDnsRecordsPage(
       { label: "Name", text: rec.name },
       { label: "Content", text: rec.content },
       { label: "TTL", text: ttlLabel },
-      { label: "Proxy", text: rec.proxied ? "Proxied (Orange Cloud)" : "DNS Only" },
+      { label: "Proxy", text: rec.proxied ? "Proxied" : "DNS Only" },
+      { label: "Zone", text: zoneName, url: dashUrl },
+      ...(modified ? [{ label: "Modified", text: modified }] : []),
       ...(rec.comment ? [{ label: "Comment", text: rec.comment }] : []),
     ];
     return {
       id: `dns:${rec.id}`,
       title: rec.name,
-      subtitle: `${rec.type} → ${rec.content}`,
+      subtitle: rec.comment ? `${rec.content} · ${rec.comment}` : rec.content,
       accessory: ttlLabel,
       section: rec.type,
       icon: "globe",
       badges,
       detail: {
-        markdown: `# ${rec.type} ${rec.name}\n\n\`\`\`\n${rec.content}\n\`\`\``,
+        markdown: `# ${rec.type} · ${rec.name}\n\n\`\`\`\n${rec.content}\n\`\`\`${rec.comment ? `\n\n${rec.comment}` : ""}`,
         metadata,
       },
       actions: [
@@ -188,20 +222,15 @@ export function buildPagesRow(project: CfPagesProject, accountId: string): Row {
   const dashUrl = `https://dash.cloudflare.com/${encodeURIComponent(accountId)}/pages/view/${encodeURIComponent(project.name)}`;
   const liveHost = project.domains?.[0] ?? project.subdomain ?? `${project.name}.pages.dev`;
   const liveUrl = liveHost.startsWith("http") ? liveHost : `https://${liveHost}`;
-  const stageStatus = project.latest_deployment?.latest_stage?.status ?? "unknown";
-  const statusTone: BadgeTone = stageStatus === "success"
-    ? "success"
-    : stageStatus === "failure"
-      ? "danger"
-      : stageStatus === "active"
-        ? "warning"
-        : "neutral";
+  const { label: statusLabel, tone: statusTone } = formatBuildStatus(
+    project.latest_deployment?.latest_stage?.status,
+  );
   const commitMsg = project.latest_deployment?.deployment_trigger?.metadata?.commit_message?.trim();
   const branch = project.latest_deployment?.deployment_trigger?.metadata?.branch ?? project.production_branch ?? "main";
   const deployedAt = shortDate(project.latest_deployment?.created_on ?? project.created_on);
 
   const badges: RowBadge[] = [
-    { text: stageStatus, tone: statusTone },
+    { text: statusLabel, tone: statusTone },
     { text: branch.slice(0, 24), tone: "purple" },
   ];
 
@@ -209,7 +238,7 @@ export function buildPagesRow(project: CfPagesProject, accountId: string): Row {
     { label: "Project", text: project.name, url: dashUrl },
     { label: "Live URL", text: liveUrl, url: liveUrl },
     { label: "Branch", text: branch },
-    { label: "Latest Build", text: stageStatus },
+    { label: "Latest Build", text: statusLabel },
     ...(project.domains && project.domains.length > 0
       ? [{ label: "Domains", text: project.domains.join(", ") }]
       : []),
@@ -227,11 +256,11 @@ export function buildPagesRow(project: CfPagesProject, accountId: string): Row {
   return {
     id: `pages:${project.id ?? project.name}`,
     title: project.name,
-    subtitle: `${liveHost} · ${branch}${commitMsg ? ` · ${commitMsg}` : ""}`,
+    subtitle: commitMsg ? `${liveHost} · ${commitMsg}` : liveHost,
     accessory: deployedAt,
     section: "Pages Projects",
     icon: "globe",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
       markdown: `# ${project.name}\n\nLive at [${liveHost}](${liveUrl}).${commitMsg ? `\n\n**Latest commit:** ${commitMsg}` : ""}`,
       metadata,

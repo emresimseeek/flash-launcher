@@ -12,7 +12,7 @@ function asAnswer(res: QueryAnswer | unknown[]): QueryAnswer {
   return Array.isArray(res) ? { rows: res as QueryAnswer["rows"] } : (res as QueryAnswer);
 }
 
-test("top command fetches Firebase stories, caches them, and filters locally", async () => {
+test("top command renders studio window, emoji-free accessory, and deduped Show/Ask/Trending badges", async () => {
   const plugin = createHackerNewsPlugin();
   const ctx = fakeContext();
 
@@ -55,14 +55,23 @@ test("top command fetches Firebase stories, caches them, and filters locally", a
 
   try {
     const ans = asAnswer(await plugin.query("", ctx));
+    assert.equal(ans.window, "studio");
     assert.equal(stub.requests.length, 3);
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "Show HN: Flash Native Launcher");
-    assert.ok(ans.rows[0]?.badges?.some((b) => b.text === "Show HN"));
-    assert.ok(ans.rows[1]?.badges?.some((b) => b.text === "Ask HN"));
+    assert.equal(ans.rows[0]?.accessory, "245 pts · 91 cmt");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "Show HN", tone: "success" },
+      { text: "Trending", tone: "orange" },
+    ]);
+    assert.ok(ans.rows[0]?.detail?.markdown.includes("[Open Article](https://flashlauncher.app/)"));
+
+    assert.equal(ans.rows[1]?.accessory, "88 pts · 44 cmt");
+    assert.deepEqual(ans.rows[1]?.badges, [{ text: "Ask HN", tone: "purple" }]);
 
     // Local filter reuses cached feed with zero additional fetches
     const filtered = asAnswer(await plugin.query("wasm", ctx));
+    assert.equal(filtered.window, "studio");
     assert.equal(stub.requests.length, 3);
     assert.equal(filtered.rows.length, 1);
     assert.equal(filtered.rows[0]?.id, "hn:1002");
@@ -71,7 +80,7 @@ test("top command fetches Firebase stories, caches them, and filters locally", a
   }
 });
 
-test("search command queries Algolia after typing pause", async () => {
+test("search command queries Algolia after typing pause with Trending badge and clean accessory", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const plugin = createHackerNewsPlugin();
   const ctx = { ...fakeContext(), command: "search" };
@@ -102,9 +111,12 @@ test("search command queries Algolia after typing pause", async () => {
     await Promise.resolve();
     mock.timers.tick(TYPING_PAUSE_MS);
     const ans = asAnswer(await pending);
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.title, "SQLite Performance Guide");
     assert.equal(ans.rows[0]?.subtitle, "example.org · by dbdev");
+    assert.equal(ans.rows[0]?.accessory, "312 pts · 118 cmt");
+    assert.deepEqual(ans.rows[0]?.badges, [{ text: "Trending", tone: "orange" }]);
     assert.ok(ans.rows[0]?.actions?.some((a) => a.kind === "openUrl" && a.url === "https://news.ycombinator.com/item?id=42001"));
   } finally {
     stub.restore();
@@ -127,6 +139,7 @@ test("HTTP 503 returns unavailable failureRow and refresh clears cache", async (
 
   try {
     const ans = asAnswer(await plugin.query("", ctx));
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.id, "error");
     assert.ok(ans.rows[0]?.title.includes("not answering"));

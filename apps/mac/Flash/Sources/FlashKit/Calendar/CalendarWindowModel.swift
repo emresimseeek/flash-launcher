@@ -229,7 +229,7 @@ public struct CalendarDragDraft: Equatable, Sendable {
     }
 }
 
-/// View model for the Notion Calendar-style native macOS day/week window.
+/// View model for the native macOS day/week calendar window.
 /// Never starts background timers: refreshes only when opened or explicitly requested.
 @MainActor
 @Observable

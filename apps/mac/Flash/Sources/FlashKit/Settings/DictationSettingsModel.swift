@@ -10,12 +10,20 @@ public struct DictationStyleRule: Equatable, Identifiable, Sendable {
     public var id: String { bundleID }
 }
 
-/// Settings > Dictation: `[dictation]`, the whisper.cpp models, vocabulary, per-app styles and
-/// the history. Every write goes through the core, which validates it.
+/// Settings > Dictation: `[dictation]`, `[dictation_locale]`, live locale/permission readiness,
+/// the whisper.cpp models, vocabulary, per-app styles and history.
 @MainActor
 @Observable
 public final class DictationSettingsModel {
+    public static let systemDictationURL = URL(
+        string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!
+    public static let microphonePrivacyURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
+    public static let speechPrivacyURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition")!
+
     @ObservationIgnored private var core: CoreClient
+    @ObservationIgnored public var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// The whisper.cpp models; nil until the app hands them over (tests use a scratch folder).
     @ObservationIgnored public var models: WhisperModelManager? {
         didSet { refreshModels() }
@@ -25,6 +33,11 @@ public final class DictationSettingsModel {
 
     public var isEnabled = true
     public var engine: DictationEngineKind = .appleSpeech
+    public var language = "auto"
+    public var localeStatus: DictationLocaleStatus = .installedOnDevice
+    public var localeOptions: [DictationLocaleOption] = DictationLocaleCapabilities.staticOptions()
+    public var microphoneAuthorized = false
+    public var speechAuthorized = false
     public var whisperModel: WhisperModelSize = .base
     public var triggerMode: DictationTriggerMode = .toggle
     public var duckMode: DictationDuckMode = .duck
@@ -53,9 +66,22 @@ public final class DictationSettingsModel {
         onPaste = nil
     }
 
+    public var selectedLanguageLabel: String {
+        DictationLocaleCapabilities.displayLabel(for: language)
+    }
+
+    public var selectedLanguageBadge: String {
+        DictationLocaleCapabilities.shortLanguageBadge(for: language)
+    }
+
+    public var needsOfflinePackAttention: Bool {
+        engine == .appleOnDevice && localeStatus != .installedOnDevice
+    }
+
     public func reload() {
         isEnabled = core.boolSetting("dictation.enabled") ?? true
         engine = DictationEngineKind(rawValue: core.stringSetting("dictation.engine") ?? "") ?? .appleSpeech
+        language = core.stringSetting("dictation_locale.language") ?? "auto"
         whisperModel = WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
         triggerMode = DictationTriggerMode(rawValue: core.stringSetting("dictation.hotkey_mode") ?? "") ?? .toggle
         duckMode = DictationDuckMode(rawValue: core.stringSetting("dictation.duck_audio") ?? "") ?? .duck
@@ -72,6 +98,15 @@ public final class DictationSettingsModel {
         }
         reloadHistory()
         refreshModels()
+    }
+
+    /// Probes live Speech locale and permission status; called lazily when Settings > Dictation
+    /// appears or when the user changes language / presses Refresh (zero XPC at Settings launch).
+    public func refreshCapabilities() {
+        localeStatus = DictationLocaleCapabilities.probe(setting: language)
+        localeOptions = DictationLocaleCapabilities.staticOptions()
+        microphoneAuthorized = DictationPermissions.isMicrophoneAuthorized
+        speechAuthorized = DictationPermissions.isSpeechAuthorized
     }
 
     public func reloadHistory() {
@@ -91,8 +126,36 @@ public final class DictationSettingsModel {
         if write("dictation.engine", TomlList.encodeString(kind.rawValue)) { engine = kind }
     }
 
+    public func setLanguage(_ tag: String) {
+        let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = trimmed.isEmpty ? "auto" : trimmed
+        if write("dictation_locale.language", TomlList.encodeString(normalized)) {
+            language = normalized
+            localeStatus = DictationLocaleCapabilities.probe(setting: normalized)
+        }
+    }
+
     public func setWhisperModel(_ size: WhisperModelSize) {
         if write("dictation.whisper_model", TomlList.encodeString(size.rawValue)) { whisperModel = size }
+    }
+
+    public func switchToWhisperMultilingual() {
+        setEngine(.whisperLocal)
+        if whisperModel == .tiny {
+            setWhisperModel(.base)
+        }
+    }
+
+    public func openSystemDictationSettings() {
+        openURL(Self.systemDictationURL)
+    }
+
+    public func openMicrophonePrivacySettings() {
+        openURL(Self.microphonePrivacyURL)
+    }
+
+    public func openSpeechPrivacySettings() {
+        openURL(Self.speechPrivacyURL)
     }
 
     public func setTriggerMode(_ mode: DictationTriggerMode) {

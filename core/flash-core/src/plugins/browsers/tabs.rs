@@ -17,6 +17,7 @@ use crate::abi::{
     MAX_TAB_REF_BYTES, MAX_TABS, Pick, PluginId, RecordKind, Scope,
 };
 use crate::action::Action;
+use crate::browser_bridge::{BridgeTabInfo, BrowserBridgeService};
 use crate::error::Error;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::plugins::apps::AppRecord;
@@ -240,6 +241,9 @@ fn tab_url_host_and_path(url: &str) -> (&str, String) {
     (host, host_and_path)
 }
 
+const ROOT_TABS_CAP: usize = 5;
+const ROOT_MIN_QUERY_BYTES: usize = 2;
+
 struct TabEntry {
     stable_id: String,
     app: String,
@@ -250,6 +254,42 @@ struct TabEntry {
     subtitle: String,
     url: String,
     can_reload: bool,
+    is_bridge: bool,
+    bridge_browser: String,
+    bridge_tab_id: i64,
+    bridge_window_id: i64,
+}
+
+fn bridge_browser_display(browser: &str) -> &str {
+    match browser.to_ascii_lowercase().as_str() {
+        "chrome" => "Chrome",
+        "chromium" => "Chromium",
+        "arc" => "Arc",
+        "brave" => "Brave",
+        "edge" => "Edge",
+        "firefox" => "Firefox",
+        "safari" => "Safari",
+        "zen" => "Zen",
+        "vivaldi" => "Vivaldi",
+        "opera" => "Opera",
+        _ => browser,
+    }
+}
+
+fn bridge_browser_icon_key(browser: &str) -> &'static str {
+    match browser.to_ascii_lowercase().as_str() {
+        "chrome" => "com.google.Chrome",
+        "chromium" => "org.chromium.Chromium",
+        "arc" => "company.thebrowser.Browser",
+        "brave" => "com.brave.Browser",
+        "edge" => "com.microsoft.edgemac",
+        "firefox" => "org.mozilla.firefox",
+        "safari" => "com.apple.Safari",
+        "zen" => "app.zen-browser.zen",
+        "vivaldi" => "com.vivaldi.Vivaldi",
+        "opera" => "com.operasoftware.Opera",
+        _ => "browsers.tab",
+    }
 }
 
 struct BrowserTabsView {
@@ -331,6 +371,76 @@ impl BrowserTabsView {
                     .get(tab.app.as_str())
                     .copied()
                     .unwrap_or(false),
+                is_bridge: false,
+                bridge_browser: String::new(),
+                bridge_tab_id: 0,
+                bridge_window_id: 0,
+            });
+        }
+
+        Self {
+            rows,
+            by_id,
+            recency,
+            keys: builder.build(),
+        }
+    }
+
+    fn build_bridge(tabs: &[BridgeTabInfo]) -> Self {
+        if tabs.is_empty() {
+            return Self::empty();
+        }
+        let mut indexed: Vec<(bool, usize, &BridgeTabInfo)> = tabs
+            .iter()
+            .enumerate()
+            .map(|(idx, tab)| (!tab.active, idx, tab))
+            .collect();
+        indexed.sort_unstable_by_key(|item| (item.0, item.1));
+
+        let total = indexed.len();
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "bridge tabs are capped at 500 per browser, exact in f64"
+        )]
+        let recency: Vec<f64> = (0..total).map(|idx| (total - idx) as f64).collect();
+        let mut builder = KeySet::builder();
+        let mut rows = Vec::with_capacity(total);
+        let mut by_id = HashMap::with_capacity(total);
+
+        for (slot, (_, _, tab)) in indexed.into_iter().enumerate() {
+            let display_title = if tab.title.is_empty() {
+                tab.url.clone()
+            } else {
+                tab.title.clone()
+            };
+            let browser_label = bridge_browser_display(&tab.browser);
+            let (host, host_and_path) = tab_url_host_and_path(&tab.url);
+            let subtitle = if host.is_empty() {
+                browser_label.to_owned()
+            } else {
+                format!("{host} \u{00B7} {browser_label}")
+            };
+            let url_key = capped_url_key(&host_and_path);
+            builder.push_item(&display_title, &[host, url_key.as_str(), browser_label]);
+
+            let window_str = tab.window_id.to_string();
+            let tab_str = tab.id.to_string();
+            let stable_id = format!("ext/{}/{}/{}", tab.browser, window_str, tab_str);
+            by_id.entry(stable_id.clone()).or_insert(slot);
+            rows.push(TabEntry {
+                stable_id,
+                app: bridge_browser_icon_key(&tab.browser).to_owned(),
+                window: window_str,
+                tab: tab_str,
+                title: tab.title.clone(),
+                display_title,
+                subtitle,
+                url: tab.url.clone(),
+                can_reload: false,
+                is_bridge: true,
+                bridge_browser: tab.browser.clone(),
+                bridge_tab_id: tab.id,
+                bridge_window_id: tab.window_id,
             });
         }
 
@@ -406,12 +516,15 @@ struct TabsState {
     apps: Vec<AppRecord>,
 }
 
-/// Built-in plugin serving [`Scope::BrowserTabs`] from the RAM-only snapshot fed by the app.
+/// Built-in plugin serving [`Scope::BrowserTabs`] and direct [`Scope::Root`] browser-tab matches
+/// from RAM-only snapshots (native app feed + connected Flash Browser Extension).
 pub struct BrowserTabsPlugin {
     flag_enabled: bool,
     tail_flags: Arc<BrowsersTailFlags>,
     state: Arc<Mutex<TabsState>>,
     view: Arc<ArcSwap<BrowserTabsView>>,
+    bridge_view: Arc<ArcSwap<BrowserTabsView>>,
+    bridge: Mutex<Option<Arc<BrowserBridgeService>>>,
 }
 
 impl BrowserTabsPlugin {
@@ -428,7 +541,21 @@ impl BrowserTabsPlugin {
                 apps: Vec::new(),
             })),
             view: Arc::new(ArcSwap::from_pointee(BrowserTabsView::empty())),
+            bridge_view: Arc::new(ArcSwap::from_pointee(BrowserTabsView::empty())),
+            bridge: Mutex::new(None),
         }
+    }
+
+    /// Attaches the loopback browser bridge service so activating a Root browser-tab row focuses
+    /// that exact tab/window directly via the connected extension.
+    pub(crate) fn attach_bridge(&self, bridge: Arc<BrowserBridgeService>) {
+        *lock(&self.bridge) = Some(bridge);
+    }
+
+    /// Replaces the RAM-only cache of non-incognito open tabs pushed by the browser extension.
+    pub(crate) fn set_bridge_tabs(&self, tabs: &[BridgeTabInfo]) {
+        let next = Arc::new(BrowserTabsView::build_bridge(tabs));
+        self.bridge_view.store(next);
     }
 
     /// Marks `Scope::BrowserTabs` open so subsequent feeds are accepted.
@@ -591,26 +718,80 @@ impl Plugin for BrowserTabsPlugin {
     }
 
     fn answers_in(&self, scope: Scope) -> bool {
-        scope == Scope::BrowserTabs
+        scope == Scope::BrowserTabs || scope == Scope::Root
     }
 
     fn learns(&self) -> bool {
         false
     }
 
-    fn runs_for(&self, scope: Scope, _folded: &FoldedQuery) -> bool {
-        self.flag_enabled && scope == Scope::BrowserTabs
+    fn runs_for(&self, scope: Scope, folded: &FoldedQuery) -> bool {
+        match scope {
+            Scope::BrowserTabs => self.flag_enabled,
+            Scope::Root => {
+                folded.text().len() >= ROOT_MIN_QUERY_BYTES
+                    && !self.bridge_view.load().rows.is_empty()
+            }
+            _ => false,
+        }
     }
 
-    fn row_cap(&self, _scope: Scope) -> Option<usize> {
-        Some(MAX_TABS)
+    fn row_cap(&self, scope: Scope) -> Option<usize> {
+        match scope {
+            Scope::Root => Some(ROOT_TABS_CAP),
+            _ => Some(MAX_TABS),
+        }
     }
 
     fn view(&self) -> Arc<dyn PluginView> {
         self.view.load_full()
     }
 
+    fn view_in(
+        &self,
+        scope: Scope,
+        _plugin: &str,
+        _clip_kinds: u32,
+        _tag: &str,
+        _query_no: u64,
+    ) -> Arc<dyn PluginView> {
+        if scope == Scope::Root {
+            self.bridge_view.load_full()
+        } else {
+            self.view.load_full()
+        }
+    }
+
     fn activate(&self, stable_id: &str, _arg: &str, pick: Pick) -> Result<Action, Error> {
+        if stable_id.starts_with("ext/") {
+            let view = self.bridge_view.load();
+            let Some(&slot) = view.by_id.get(stable_id) else {
+                return Err(Error::NotFound {
+                    what: "browser_tabs",
+                });
+            };
+            let entry = &view.rows[slot];
+            return match pick {
+                Pick::Primary => {
+                    if entry.is_bridge
+                        && let Some(bridge) = lock(&self.bridge).clone()
+                    {
+                        let _ = bridge.focus_tab(
+                            Some(&entry.bridge_browser),
+                            entry.bridge_tab_id,
+                            Some(entry.bridge_window_id),
+                        );
+                    }
+                    Ok(Action::BrowserTab(format!(
+                        "ext_focus\n{}\n{}\n{}\n{}",
+                        entry.bridge_browser, entry.window, entry.tab, entry.url
+                    )))
+                }
+                Pick::Action3 => Ok(Action::CopyText(entry.url.clone())),
+                Pick::Action4 => Ok(Action::CopyText(markdown_link(&entry.title, &entry.url))),
+                _ => Err(Error::InvalidArgument { what: "pick" }),
+            };
+        }
         if !self.flag_enabled {
             return Err(Error::NotFound {
                 what: "browser_tabs",
@@ -679,6 +860,18 @@ impl Plugin for BrowserTabsPlugin {
     }
 
     fn row_actions(&self, stable_id: &str, _place: RowPlace, out: &mut ActionsOut) {
+        if stable_id.starts_with("ext/") {
+            out.push(SWITCH_TO_TAB);
+            out.push(COPY_TITLE);
+            out.push(if cfg!(target_os = "windows") {
+                WIN_COPY_URL
+            } else {
+                MAC_COPY_URL
+            });
+            out.push(COPY_MARKDOWN);
+            out.push(SAVE_AS_QUICKLINK);
+            return;
+        }
         let view = self.view.load();
         let can_reload = view
             .by_id

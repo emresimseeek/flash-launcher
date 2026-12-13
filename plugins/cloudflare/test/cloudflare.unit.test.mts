@@ -58,8 +58,14 @@ test("workers command auto-detects accountId when omitted and caches list", asyn
     await plugin.start?.({ apiToken: "cf_secret" }, ctx);
     const ans = await plugin.query("gateway", ctx);
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.title, "api-gateway");
+    assert.equal(ans.rows[0]?.subtitle, "handlers: fetch · compat 2026-09-01");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "ES Module", tone: "accent" },
+      { text: "standard", tone: "neutral" },
+    ]);
     assert.ok(ans.rows[0]?.detail?.markdown.includes("npx wrangler tail api-gateway"));
     assert.equal(stub.requests[0]?.headers["authorization"], "Bearer cf_secret");
   } finally {
@@ -124,6 +130,11 @@ test("dns command lists zones and inspectDns pushes DNS records list page", asyn
     assert.ok(!Array.isArray(ans));
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.title, "flashlauncher.app");
+    assert.equal(ans.rows[0]?.subtitle, "Acme · 2 nameservers");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "Active", tone: "success" },
+      { text: "Pro", tone: "neutral" },
+    ]);
 
     const pushed = await plugin.action?.(
       { id: "zone:zone-1" },
@@ -136,7 +147,16 @@ test("dns command lists zones and inspectDns pushes DNS records list page", asyn
     assert.equal(pushed?.then?.kind, "push");
     if (pushed?.then?.kind === "push" && pushed.then.view.kind === "list") {
       assert.equal(pushed.then.view.rows.length, 2);
-      assert.equal(pushed.then.view.rows[0]?.badges?.[1]?.text, "Proxied");
+      assert.equal(pushed.then.view.rows[0]?.subtitle, "198.51.100.10");
+      assert.deepEqual(pushed.then.view.rows[0]?.badges, [
+        { text: "A", tone: "accent" },
+        { text: "Proxied", tone: "orange" },
+      ]);
+      assert.deepEqual(pushed.then.view.rows[1]?.badges, [
+        { text: "TXT", tone: "accent" },
+        { text: "DNS Only", tone: "neutral" },
+      ]);
+      assert.ok(pushed.then.view.rows[0]?.detail?.metadata?.some((m) => m.label === "Zone" && m.url === "https://dash.cloudflare.com"));
     }
   } finally {
     stub.restore();
@@ -183,6 +203,11 @@ test("pages command lists projects and HTTP 401 surfaces token failure", async (
     assert.ok(!Array.isArray(ans));
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.title, "flash-docs");
+    assert.equal(ans.rows[0]?.subtitle, "developers.flashlauncher.app · Update API docs");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "Ready", tone: "success" },
+      { text: "main", tone: "purple" },
+    ]);
 
     const dnsCtx = Object.assign(fakeContext(), { command: "dns" });
     const errAns = await plugin.query("", dnsCtx);

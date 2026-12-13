@@ -32,8 +32,11 @@ internal sealed partial class DictationPage : UserControl
         var s = _model.Settings;
         _body.Children.Clear();
         _body.Children.Add(Title("Dictation"));
-        _body.Children.Add(Card(Row("Dictate", Switch(s.Enabled, "Dictate", _model.SetEnabled, "flash.settings.dictation.enabled"),
-            _model.ErrorOf("enabled") is { } e ? Error(e) : Note("Dictate types where the cursor is; Dictate to Note saves a new note. Spoken text is never logged."))));
+        _body.Children.Add(Card(
+            Row("Dictate", Switch(s.Enabled, "Dictate", _model.SetEnabled, "flash.settings.dictation.enabled"),
+                _model.ErrorOf("enabled") is { } e ? Error(e) : Note("Dictate types where the cursor is; Dictate to Note saves a new note. Spoken text is never logged.")),
+            Row("Readiness", Note(_model.ReadinessSummary),
+                Note("Audio and transcripts stay private and are never logged."))));
 
         _body.Children.Add(Heading("Engine"));
         _body.Children.Add(EngineCard());
@@ -62,6 +65,10 @@ internal sealed partial class DictationPage : UserControl
         {
             Row("Engine", Choices("dictationEngine", DictationValues.Engines, s.Engine, _model.SetEngine, "flash.settings.dictation.engine"),
                 _model.ErrorOf("engine") is { } e ? Error(e) : Note(_model.EngineNote)),
+            Row("Language", LanguagePicker(s.Language),
+                _model.ErrorOf("language") is { } langErr
+                    ? Error(langErr)
+                    : Note("Auto follows the system locale, or pick a specific BCP-47 language tag (stored in [dictation_locale].language).")),
         };
         if (_model.Models is { } models)
         {
@@ -78,6 +85,40 @@ internal sealed partial class DictationPage : UserControl
                 _model.ErrorOf("model") is { } m ? Error(m) : Note("Models are saved under %LOCALAPPDATA%\\Flash\\models\\whisper and downloaded only when you press Download.")));
         }
         return Card(rows.ToArray());
+    }
+
+    private UIElement LanguagePicker(string current)
+    {
+        var combo = new ComboBox
+        {
+            MinWidth = Flash.Design.FlashTokens.Settings.ControlMinWidth,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(combo, "flash.settings.dictation.language");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(combo, "Dictation language");
+        var options = DictationValues.Languages.ToList();
+        if (!options.Any(o => string.Equals(o.Value, current, StringComparison.OrdinalIgnoreCase)))
+        {
+            options.Add((current, current));
+        }
+        var selectedIndex = 0;
+        for (var i = 0; i < options.Count; i++)
+        {
+            combo.Items.Add(new ComboBoxItem { Content = options[i].Label, Tag = options[i].Value });
+            if (string.Equals(options[i].Value, current, StringComparison.OrdinalIgnoreCase))
+            {
+                selectedIndex = i;
+            }
+        }
+        combo.SelectedIndex = selectedIndex;
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is ComboBoxItem { Tag: string tag }
+                && !string.Equals(tag, _model.Settings.Language, StringComparison.OrdinalIgnoreCase))
+            {
+                _model.SetLanguage(tag);
+            }
+        };
+        return combo;
     }
 
     private async Task Download(string model)

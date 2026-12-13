@@ -75,6 +75,45 @@ struct McpBadge: View {
     }
 }
 
+/// Reusable Liquid Glass card container for MCP Hub panes.
+struct McpGlassCard<Content: View>: View {
+    let isDark: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: McpMetrics.spaceSmall) {
+            content
+        }
+        .padding(McpMetrics.spaceMedium)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(McpMetrics.glassCardFill(dark: isDark)))
+        .overlay(shape.strokeBorder(McpMetrics.glassCardBorder(dark: isDark), lineWidth: McpMetrics.dividerWidth))
+    }
+}
+
+/// Real Liquid Glass backdrop used in MCP Hub's server list sidebar and top bar.
+struct McpGlassBackdrop: NSViewRepresentable {
+    let cornerRadius: CGFloat
+    let isDark: Bool
+    var isSidebar: Bool = true
+
+    func makeNSView(context: Context) -> GlassBackdropView {
+        if isSidebar {
+            return GlassBackdropView(
+                cornerRadius: cornerRadius,
+                fill: { FlashStyle.settingsSidebarGlassFill(for: $0) })
+        }
+        return GlassBackdropView(
+            cornerRadius: cornerRadius,
+            fill: { McpMetrics.topBarGlassFill(for: $0) })
+    }
+
+    func updateNSView(_ view: GlassBackdropView, context: Context) {
+        view.applyColors()
+    }
+}
+
 /// Sheet for adding or editing a stdio or HTTP MCP server.
 struct McpServerEditorSheet: View {
     @Bindable var model: McpHubModel

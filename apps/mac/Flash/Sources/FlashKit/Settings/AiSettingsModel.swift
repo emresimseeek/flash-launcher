@@ -128,7 +128,21 @@ public final class AiSettingsModel {
 
     public var customCommands: [AiCommand] { commands.filter { !$0.isBuiltin } }
     public var builtinCommands: [AiCommand] { commands.filter(\.isBuiltin) }
-    public var cloudProviders: [AiProviderStatus] { providers.filter { !$0.isLocal } }
+    public var cliProviders: [AiProviderStatus] {
+        let byID = Dictionary(uniqueKeysWithValues: providers.map { (AiProviderID.normalized($0.id), $0) })
+        return AiProviderID.cli.map { id in
+            byID[id]
+                ?? AiProviderStatus(
+                    id: id, name: AiProviderID.displayName(id), isLocal: false, baseUrl: "", hasKey: true,
+                    isCli: true, cliInstalled: false, cliVersion: nil)
+        }
+    }
+    public var cloudProviders: [AiProviderStatus] { providers.filter { !$0.isLocal && !$0.isCli } }
+
+    public func useAsDefaultProvider(_ provider: String) {
+        setDefaultProvider(provider)
+        noticeText = "\(AiProviderID.displayName(provider)) set as default AI provider"
+    }
 
     /// Models of the chosen default provider, with the saved model kept even when no list has it.
     public var modelsForDefaultProvider: [String] {
@@ -231,11 +245,24 @@ public final class AiSettingsModel {
                 return
             }
             self.reachableLocal = found.reachable.map(AiProviderID.normalized)
+            if let refreshedProviders = found.providers, !refreshedProviders.isEmpty {
+                self.providers = refreshedProviders
+            }
             let local = found.models.filter(\.localDiscovered).count
+            let installedClis = self.cliProviders.filter(\.cliInstalled).map(\.name)
+            var parts: [String] = []
+            if !installedClis.isEmpty {
+                parts.append("CLIs: \(installedClis.joined(separator: ", "))")
+            }
+            if !found.reachable.isEmpty {
+                parts.append(
+                    "\(local) local models on \(found.reachable.map(AiProviderID.displayName).joined(separator: ", "))"
+                )
+            }
             self.discoveryText =
-                found.reachable.isEmpty
-                ? "No local engine answered. Start Ollama, LM Studio or an MLX server and try again."
-                : "Found \(local) local models on \(found.reachable.map(AiProviderID.displayName).joined(separator: ", "))"
+                parts.isEmpty
+                ? "No local CLI agents or local HTTP engines detected. Install claude, codex, agy, or start Ollama / LM Studio."
+                : "Detected " + parts.joined(separator: " \u{00B7} ")
             self.reloadWorkspace()
         }
     }

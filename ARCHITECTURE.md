@@ -16,7 +16,7 @@ colour falls under its contrast minimum (`design/README.md`).
 | crate | job |
 |---|---|
 | `flash-core` | the core handle, the plugin contract with scopes and two-phase plugins, the built-in plugins (apps, commands, quicklinks, calculator, clipboard history, snippets, files, and the fallback rows that end a root list), the search thread, the indexer thread, the ranking service, the shortcuts service (aliases, hotkeys) and its dangling count, the empty window (pins, hides, suggestions), the row action lists and the command list, the writer thread, settings and the config watcher, error kinds, the result and list block formats, the `migrator` engine (dry-run preview and atomic import across snippets, quicklinks, aliases, hotkeys, and window layouts); installed local plugins and script folders (`plugins/external`: the `[plugins]` section including `entries` and `scripts`, install and remove, the folder hash and its cache, the plugin loader, script commands 2.0 with positional arguments and inline refresh, the root entry rows and the plugin scope) |
-| `flash-ai` | pure-Rust local and BYOK streaming AI client (`Ollama`, `LM Studio`, `Apple MLX`, `OpenAI`, `Anthropic`, `Google Gemini`, `OpenRouter`): request/response SSE and NDJSON stream parsing, loopback local-model discovery, model catalog, cancellation tokens, and zero-secret logging; `#![forbid(unsafe_code)]` |
+| `flash-ai` | pure-Rust local agent CLI (`claude`, `codex`, `agy` — zero API key, argv-only, stdin-only prompts and system instructions), local HTTP (`Ollama`, `LM Studio`, `Apple MLX`), and BYOK cloud (`OpenAI`, `Anthropic`, `Google Gemini`, `OpenRouter`) streaming AI client: SSE and NDJSON stream parsing, loopback local-model discovery, model catalog, cancellation tokens, and zero-secret logging; `#![forbid(unsafe_code)]` |
 | `flash-mcp` | pure-Rust `mcpgw`-compatible loopback MCP gateway, comment-preserving config and `0600` state management, one-click client sync, stacked server/client ACLs, per-server rate limiting, BLAKE3 tool pinning, redacted JSONL traffic capture, live watch tailer, and doctor diagnostics; `#![forbid(unsafe_code)]` |
 | `flash-plugin-protocol` | the plugin wire protocol v1 and harness protocol v1: serde types of every message, harness messages, and plugin.json, the limits, NDJSON line framing, decoding a plugin's line by its in-flight id, and the checks that turn rows and actions into checked types (one bad element drops only itself); no I/O, no threads; `schemars` derives only under its `schema` feature, which only xtask turns on |
 | `flash-plugin-check` | static validator shared by `flash-core`, `flash-plugin-host` and `flash-cli`: manifest and script-command header rules, JSON line/column diagnostics, portable folder walk (skip rules, symlinks, size and count caps), and TypeScript/SDK checks; no flash-core dependency |
@@ -229,17 +229,18 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   without one; a reveal is a use. `flash_row_action_shortcuts` writes every row-action shortcut of
   this OS that carries a modifier as a `SHORTCUTS` list (16-byte records: key, modifiers, the combo
   in the hotkey grammar, sorted by combo), which the hotkey recorders refuse as "Used by Flash".
-- **Browser Extension & Web Context Bridge.** `core/flash-core/src/browser_bridge/` runs an
+- **Browser Extension & Direct Root Search Tabs.** `core/flash-core/src/browser_bridge/` runs an
   on-demand loopback TCP NDJSON server on `127.0.0.1:0` (zero idle listener unless `[browser].enabled`
   and at least one browser native host is installed), publishing an ephemeral `0600` `bridge.json`
   with a 256-bit token verified in constant time and deleted on `Core::shutdown()`. Connected
   MV3 WebExtensions in `extensions/browser/` talk to `flash browser-host` over Native Messaging
-  stdio, feeding a RAM-only active-tab cache (`<= 16 KiB` sanitized Markdown) for `{browser-tab}`
-  placeholders and `@browser` Flash AI context, handling `Prefer Existing Tab` quicklinks, and
-  applying atomic `declarativeNetRequest` Focus rules. The C bridge exposes redacted state and
+  stdio, feeding a RAM-only active-tab and open-tab cache (`<= 16 KiB` sanitized Markdown, incognito
+  and sensitive domains excluded) for direct Root Search tab switching (`plugins/browsers/tabs.rs`,
+  `focus_tab` RPC), `{browser-tab}` placeholders, `@browser` Flash AI context, and
+  `Prefer Existing Tab` quicklinks. The C bridge exposes redacted state and
   commands via `flash_browser_state_json` and `flash_browser_command_json` and pushes updates via
   `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED` (30).
-- **Studio (`themes`, `widgets`, `encrypted_backup`, `byo_sync`, `sync_e2ee`).** The C bridge exposes
+- **Studio (`themes`, `widgets`, `sync_e2ee`).** The C bridge exposes
   redacted state and commands via `flash_studio_state_json` and `flash_studio_command_json` and
   pushes updates via `FLASH_EVENT_KIND_STUDIO_CHANGED` (31).
 - **30-Second Full Migrator (`migrator`).** Dry-run preview and atomic apply across snippets,
@@ -443,11 +444,8 @@ and hide, and a quicklink id still named in `[home]` is never reused.
 
 `[theme_studio]` holds `active_theme` (empty uses the curated `[ui] theme`) and `live_preview`.
 `[widgets]` holds `enabled` (default `false`; zero widget work or UI space when off), `compact`,
-`show_shortcuts`, `order`, and `plugin_slots`. `[backup]` holds `enabled`, `schedule` (`off`,
-`daily`, `weekly`, `monthly`), `directory`, `keep_last_n`, and `skip_on_battery` (passphrases live
-only in OS Keychain / Credential Manager, never in `config.toml`). `[byo_sync]` holds `enabled`,
-`folder`, `auto_watch`, and per-collection toggles (`settings`, `snippets`, `quicklinks`, `notes`,
-`themes`, `ai_commands`). `[sync_e2ee]` holds `enabled` (default `false`; 256-bit Master Key lives
+`show_shortcuts`, `order`, and `plugin_slots` (configured from the dedicated **Widgets** Settings
+tab). `[sync_e2ee]` holds `enabled` (default `false`; 256-bit Master Key lives
 only in OS Keychain / Credential Manager).
 
 ## Search pipeline
@@ -636,7 +634,7 @@ when nothing changed), so a changed folder stops until it is installed again.
   protocol` regenerates the schemas and type definitions from `flash-plugin-protocol`, and
   `flash-plugin-scaffold` embeds `sdk/types/` for Create Plugin and `flash sdk`.
 
-## Core subsystems (`cloud`, `sync_engine`, `calendar`, `rates`, `notes`, `focus`, `dictation`, `ai`, `mcp`)
+## Core subsystems (`cloud`, `sync_engine`, `calendar`, `rates`, `notes`, `dictation`, `ai`, `mcp`)
 
 - **Cloud account (`core/flash-core/src/cloud`).** `CloudService` runs a lazy `flash.cloud`
   background worker thread (exiting when signed out and idle) and publishes account snapshots
@@ -653,12 +651,10 @@ when nothing changed), so a changed folder stops until it is installed again.
   and pull via cursor pagination (falling back to full resync on HTTP 409), with conflict fetch
   and resolution. Covers settings, snippets, quicklinks, plugins, and notes/tasks without logging
   item keys, record content, or conflict previews.
-- **Studio (`themes`, `widgets`, `encrypted_backup`, `byo_sync`).** Pure-Rust `.flashtheme` v1
-  palette resolution and WCAG 2.1 AA contrast validation (`core/flash-core/src/themes`), opt-in
-  Root Search live widget aggregation (`core/flash-core/src/widgets`, disabled by default),
-  scheduled PBKDF2-HMAC-SHA256 + ChaCha20-Poly1305 `.flashbackup` archives
-  (`core/flash-core/src/encrypted_backup`), and zero-cloud Bring-Your-Own-Folder sync with atomic
-  envelopes, LWW merge, and conflict copy preservation (`core/flash-core/src/byo_sync`).
+- **Studio (`themes`, `widgets`).** Pure-Rust `.flashtheme` v1
+  palette resolution and WCAG 2.1 AA contrast validation (`core/flash-core/src/themes`) and opt-in
+  Root Search live widget aggregation (`core/flash-core/src/widgets`, disabled by default, configured
+  from the dedicated `Widgets` Settings tab).
 - **Calendar (`core/flash-core/src/calendar`).** `CalendarService` coordinates Google Calendar v3
   (`google`, `google_write`), Microsoft Graph (`graph`, `graph_write`), iCloud CalDAV
   (`caldav`, `caldav_write`, `ics`, `ics_write`, `rrule`), and macOS Apple Calendar (EventKit feed)
@@ -683,22 +679,22 @@ when nothing changed), so a changed folder stops until it is installed again.
   atomic in-place migration, FTS wipe/rebuild, `VACUUM` + WAL truncation, configurable retention
   (`1d`..`365d` or unlimited while preserving pinned clips), per-app auto-tags (`#tag` filter),
   and automatic `#json` detection with `Copy Formatted JSON`.
-- **Flash Focus (`core/flash-core/src/focus`, `[focus]`).** Native Block and Allow (whitelist)
-  focus session engine with reusable categories (JSON import/export), snooze intervals or strict
-  mode, terminated-app tracking for automatic restore on session completion, live Root Search
-  status rows, and `FLASH_EVENT_KIND_FOCUS_CHANGED` notifications.
 - **Offline Dictation (`core/flash-core/src/dictation`, `[dictation]`).** Pure-Rust technical
   vocabulary canonicalizer (50+ built-in + custom terms), app-aware styling (`Formal`, `Casual`,
   `Code`, `Raw`), local SQLite dictation history, and `FLASH_EVENT_KIND_DICTATION_CHANGED`
-  notifications, paired with native on-device speech and local `whisper.cpp` engines in each app.
-- **Flash AI (`core/flash-core/src/ai`, `core/flash-ai`, `[ai]`).** Pure-Rust local (Ollama, LM
-  Studio, Apple MLX) and BYOK cloud (OpenAI, Anthropic, Google Gemini, OpenRouter) streaming AI
-  workspace with API keys stored exclusively in OS Keychain / Credential Manager, persistent SQLite
-  chats, built-in and custom commands (`{selection}`, `{clipboard}`, `{argument}`), local AI
-  profile and opt-in memories, `@context`/`@screen` resolution, and `FLASH_EVENT_KIND_AI_CHANGED`
-  stream events.
+  notifications, paired with native Apple Speech (smart on-device + automatic fallback), Apple
+  Offline Only, local `whisper.cpp` engines, and the non-activating Liquid Glass waveform pill.
+- **Flash AI (`core/flash-core/src/ai`, `core/flash-ai`, `[ai]`).** Pure-Rust local agent CLIs
+  (`claude`, `codex`, `agy` with zero API keys, argv-only invocation, and stdin-only prompts and
+  system instructions), local HTTP engines (Ollama, LM Studio, Apple MLX), and BYOK cloud (OpenAI,
+  Anthropic, Google Gemini, OpenRouter) streaming AI workspace with API keys stored exclusively in
+  OS Keychain / Credential Manager, persistent SQLite chats, floating Liquid Glass AI Chat and
+  Quick AI windows, built-in and custom commands (`{selection}`, `{clipboard}`, `{argument}`),
+  local AI profile and opt-in memories, `@context`/`@screen` resolution, and
+  `FLASH_EVENT_KIND_AI_CHANGED` stream events.
 - **Flash MCP Hub (`core/flash-mcp`, `core/flash-core/src/core/mcp*.rs`, `[mcp]`).** Hybrid
-  Embedded / Attached `mcpgw`-compatible loopback Streamable HTTP gateway with constant-time Bearer
+  Embedded / Attached `mcpgw`-compatible loopback Streamable HTTP gateway with compact status bar,
+  5-tab segmented switcher, master-detail server inspector, constant-time Bearer
   auth, non-loopback `Origin` 403 guard, argv-only stdio/HTTP upstreams, stacked server/client
   ACLs, BLAKE3 tool pinning, one-click client sync (9 AI clients with dry-run, `0600` backups, and
   eject), on-demand Live Watch tailer, Doctor diagnostics, a built-in read/write-gated Flash Local
@@ -743,8 +739,6 @@ across updates and removed with the app). It holds:
   removed plugin's process is gone or at the next orphan sweep; `logs/plugins/<id with / as _>.<UTC
   date>.log`: plugin output in developer mode only, 4 MiB per plugin per day, 7 days kept
 - `themes/<slug>.flashtheme`: user-authored custom theme documents (`*.tmp` while written atomically)
-- `backups/scheduled/`: scheduled encrypted `.flashbackup` archives and `scheduler_state.json`
-- `byo_sync/state.json`: local device id and last-synced payload hashes for BYO-Folder sync
 - `config.toml.tmp`: only for the instant of a settings write
 
 The Mac app keeps its icon cache outside the data folder, in `~/Library/Caches/flash/icons/` (re-creatable). The
@@ -820,7 +814,7 @@ Development signature below).
 
 **Shell.** A SwiftUI `MenuBarExtra` (`.menuBarExtraStyle(.menu)`) is the menu-bar scene. `LSUIElement` keeps Flash out of the Dock while only the launcher runs, switching activation policy to `.regular` while Settings, Calendar, Notes, or AI windows are open so they appear in the Dock and `⌘Tab`.
 `MenuBarExtra(isInserted:)` keeps Flash running when the item is removed, and opening Flash.app again shows the
-launcher. Transient menu-bar status items (active timers, pomodoro, Focus countdown, and keep awake) are AppKit `NSStatusItem`s
+launcher. Transient menu-bar status items (active timers, pomodoro, and keep awake) are AppKit `NSStatusItem`s
 managed on demand by `StatusItemHost`, created only while an item runs and removed when idle. Persisted timers and
 the pomodoro are stored in SQLite (`timer` table); keep awake lives in RAM only so a crash or reboot never leaves
 the machine awake. The launcher is an AppKit `NSPanel` (borderless, non-activating, floating, on every

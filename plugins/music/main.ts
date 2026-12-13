@@ -89,6 +89,7 @@ export function createMusicPlugin(): Plugin {
         return {
           rows: [],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
           emptyView: {
             title: provider === "spotify" ? "Search Spotify Catalog" : "Search Apple Music Catalog",
@@ -131,6 +132,7 @@ export function createMusicPlugin(): Plugin {
           return {
             rows: [],
             layout: { kind: "list", splitView: true },
+            window: "studio",
             filter,
             emptyView: {
               title: `No ${serviceName} matches`,
@@ -142,11 +144,12 @@ export function createMusicPlugin(): Plugin {
         return {
           rows,
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       } catch (error) {
         if (isAbortError(error, ctx.signal)) {
-          return { rows: [], layout: { kind: "list", splitView: true }, filter };
+          return { rows: [], layout: { kind: "list", splitView: true }, window: "studio", filter };
         }
         return {
           rows: [
@@ -158,6 +161,7 @@ export function createMusicPlugin(): Plugin {
             ),
           ],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       }

@@ -4,6 +4,7 @@ export const EXTENSION_VERSION = "0.1.9";
 export const FOCUS_RULE_ID_BASE = 10000;
 export const FOCUS_RULE_ID_MAX = 19999;
 export const MAX_FOCUS_DOMAINS = 256;
+export const MAX_SNAPSHOT_TABS = 500;
 export const BLOCKED_PAGE_PATH = "/src/blocked.html";
 
 export const PROTECTED_SCHEME_FILTERS = Object.freeze([
@@ -21,6 +22,7 @@ export const VALID_RPC_TYPES = Object.freeze([
   "get_active_tab",
   "list_tabs",
   "focus_or_open_tab",
+  "focus_tab",
   "set_focus_rules",
 ]);
 
@@ -349,6 +351,39 @@ export function buildActiveTabChangedMessage(tab) {
   };
 }
 
+export function buildTabsUpdatedMessage(tabs, maxTabs = MAX_SNAPSHOT_TABS) {
+  const out = [];
+  if (Array.isArray(tabs)) {
+    for (const tab of tabs) {
+      if (!tab || tab.incognito) {
+        continue;
+      }
+      const url = typeof tab.url === "string" ? tab.url.trim() : "";
+      if (!url || isInternalOrBlockedScheme(url)) {
+        continue;
+      }
+      const id = typeof tab.id === "number" ? tab.id : typeof tab.tabId === "number" ? tab.tabId : null;
+      if (id === null) {
+        continue;
+      }
+      out.push({
+        id,
+        windowId: typeof tab.windowId === "number" ? tab.windowId : 0,
+        url,
+        title: typeof tab.title === "string" ? tab.title : "",
+        active: Boolean(tab.active),
+      });
+      if (out.length >= maxTabs) {
+        break;
+      }
+    }
+  }
+  return {
+    type: "tabs_updated",
+    tabs: out,
+  };
+}
+
 export function buildPongResponse(id, browser = "unknown", version = EXTENSION_VERSION) {
   const message = {
     type: "pong",
@@ -487,6 +522,30 @@ export function validateIncomingMessage(raw) {
           type,
           id,
           params: { url, matchMode, allowIncognito },
+        },
+      };
+    }
+
+    case "focus_tab": {
+      const rawTabId = pickField(body, "tabId", "tab_id");
+      const tabId = typeof rawTabId === "number" && Number.isInteger(rawTabId) ? rawTabId : null;
+      if (tabId === null) {
+        return {
+          ok: false,
+          id,
+          code: "invalid_tab_id",
+          message: "focus_tab requires an integer tabId.",
+        };
+      }
+      const rawWinId = pickField(body, "windowId", "window_id");
+      const windowId =
+        typeof rawWinId === "number" && Number.isInteger(rawWinId) ? rawWinId : null;
+      return {
+        ok: true,
+        request: {
+          type,
+          id,
+          params: { tabId, windowId },
         },
       };
     }

@@ -273,23 +273,11 @@ public sealed class FocusController
     public string TrayTooltip(bool showCountdown) =>
         showCountdown && Current.IsRunning && Current.StatusTitle.Length > 0 ? "Flash · " + Current.StatusTitle : "Flash";
 
-    /// <summary>Runs one tray command; false for a command that is not Focus's.</summary>
+    /// <summary>Runs one tray command; Focus tray commands were removed in v0.3.1 so this returns false.</summary>
     public bool RunTray(TrayCommand command)
     {
-        switch (command)
-        {
-            case TrayCommand.FocusPauseResume:
-                PauseOrResume();
-                return true;
-            case TrayCommand.FocusSnooze:
-                _ = Snooze();
-                return true;
-            case TrayCommand.FocusComplete:
-                Complete();
-                return true;
-            default:
-                return false;
-        }
+        _ = command;
+        return false;
     }
 
     /// <summary>One tick: the core advances snooze and expiry, and the app in front is checked again.</summary>

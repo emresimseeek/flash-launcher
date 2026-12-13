@@ -15,13 +15,8 @@ use super::value::Value;
 pub const ALLOWED_BACKUP_SCHEDULES: &[&str] = &["off", "daily", "weekly", "monthly"];
 
 /// Built-in widget ids supported in `[widgets] order`.
-pub const ALLOWED_WIDGET_IDS: &[&str] = &[
-    "next_event",
-    "now_playing",
-    "focus",
-    "pinned_notes",
-    "ai_sessions",
-];
+pub const ALLOWED_WIDGET_IDS: &[&str] =
+    &["next_event", "now_playing", "pinned_notes", "ai_sessions"];
 
 const MAX_WIDGET_SLOTS: usize = 9;
 const MAX_THEME_ID_BYTES: usize = 48;
@@ -69,8 +64,8 @@ pub const WIDGETS_SCHEMA: Schema = Schema {
         SettingDescriptor {
             key: "order",
             kind: SettingKind::StringList,
-            default: "[\"next_event\", \"now_playing\", \"focus\", \"pinned_notes\", \"ai_sessions\"]",
-            doc: "Ordered list of enabled root widget ids (next_event, now_playing, focus, pinned_notes, ai_sessions).",
+            default: "[\"next_event\", \"now_playing\", \"pinned_notes\", \"ai_sessions\"]",
+            doc: "Ordered list of enabled root widget ids (next_event, now_playing, pinned_notes, ai_sessions).",
             check: Some(check_widget_order),
             sync: SyncRule::PLAIN,
         },
@@ -332,6 +327,7 @@ impl WidgetsSettings {
             |arr| {
                 arr.iter()
                     .filter_map(Value::as_str)
+                    .filter(|s| *s != "focus")
                     .map(str::to_owned)
                     .collect()
             },
@@ -556,7 +552,8 @@ fn check_widget_order(val: &Value) -> Result<(), &'static str> {
         let Some(id) = item.as_str() else {
             return Err("each widget id must be a string");
         };
-        let valid_builtin = ALLOWED_WIDGET_IDS.contains(&id);
+        // Silently accept legacy "focus" entries so existing config.toml files still validate.
+        let valid_builtin = ALLOWED_WIDGET_IDS.contains(&id) || id == "focus";
         let valid_plugin = id.strip_prefix("plugin:").is_some_and(|slug| {
             !slug.is_empty()
                 && slug.len() <= 64

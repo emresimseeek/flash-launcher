@@ -153,30 +153,6 @@ private struct FocusFixture {
         #expect(f.core.focusCommands(op: "push_terminated").count == 1)
     }
 
-    /// Allow mode against the real core: only the listed app may stay; Flash and system apps are
-    /// never blocked.
-    @Test func allowModeAgainstTheRealCore() throws {
-        let scratch = Scratch("focus-allow")
-        let core = try realCore(scratch, box: SessionBox())
-        let apps = RecordingFocusAppControl(front: "com.apple.dt.Xcode")
-        let focus = FocusController(
-            core: core, apps: apps, timers: ManualTimers(), statusHost: nil, log: RecordingLogSink(),
-            ownBundleID: "app.flash")
-        let reply = try core.focusCommandJSON(
-            FocusJSON.command(
-                "start", ["name": "Ship", "mode": "allow", "apps": ["com.apple.dt.Xcode"], "duration_min": 30]))
-        #expect(FocusJSON.decode(FocusSessionState.self, reply)?.mode == .allow)
-        focus.coreChanged()
-        #expect(focus.state.status == .active)
-        #expect(apps.enforced.isEmpty, "the allowed front app stays")
-        focus.appActivated("com.hnc.Discord")
-        focus.appActivated("com.apple.finder")
-        #expect(apps.enforced == ["com.hnc.Discord"], "Finder is a protected system app")
-        let state = try #require(FocusJSON.decode(FocusSessionState.self, try core.focusStateJSON()))
-        #expect(state.restoreApps.map(\.appID) == ["com.hnc.Discord"], "push_terminated reached the core")
-        _ = try core.focusCommandJSON(FocusJSON.command("complete"))
-    }
-
     // MARK: Restore
 
     @Test func completeReopensTheCoresRestoreListOnce() {
@@ -349,59 +325,18 @@ private struct FocusFixture {
         #expect(!f.focus.isRunning)
     }
 
-    // MARK: Real core JSON and settings
+    // MARK: Bridge v1 Focus stub safety
 
-    @Test func theRealCoresStateDecodesIntoTheTypedPayload() throws {
-        let scratch = Scratch("focus-json")
+    @Test func realCoreFocusReturnsSafeIdleNoOp() throws {
+        let scratch = Scratch("focus-stub")
         let core = try realCore(scratch, box: SessionBox())
         let idle = try #require(FocusJSON.decode(FocusSessionState.self, try core.focusStateJSON()))
         #expect(idle.status == .idle)
         let started = try #require(
             FocusJSON.decode(
                 FocusSessionState.self,
-                try core.focusCommandJSON(FocusJSON.command("start", ["duration_min": 10, "pair_dimmer": true]))))
-        #expect(started.status == .active)
-        #expect(started.pairDimmer)
-        #expect(started.remainingSeconds > 590 && started.remainingSeconds <= 600)
-        #expect(!started.categoryName.isEmpty)
-        let toggled = try #require(
-            FocusJSON.decode(FocusTransition.self, try core.focusCommandJSON(FocusJSON.command("toggle"))))
-        #expect(toggled.action == "completed")
-        #expect(toggled.state.status == .idle)
-    }
-
-    @Test func categoriesCrudExportAndImportThroughTheSettingsModel() throws {
-        let scratch = Scratch("focus-categories")
-        let core = try realCore(scratch, box: SessionBox())
-        let model = FocusSettingsModel(core: core)
-        let seeded = model.categories.count
-        #expect(seeded > 0, "the core seeds starter categories")
-        model.newCategory()
-        model.editing?.name = "Release Crunch"
-        model.editing?.mode = .allow
-        model.appInput = "com.apple.TextEdit"
-        model.addApp()
-        model.addApp("com.apple.textedit")
-        model.urlInput = "docs.example.com"
-        model.addURL()
-        model.saveEditing()
-        #expect(model.errorText == nil)
-        let writing = try #require(model.categories.first { $0.name == "Release Crunch" })
-        #expect(writing.mode == .allow)
-        #expect(writing.apps == ["com.apple.TextEdit"], "the same app is not added twice")
-        #expect(writing.urls == ["docs.example.com"])
-
-        let exported = try #require(model.exportJSON())
-        model.delete(writing)
-        #expect(model.categories.count == seeded)
-        #expect(model.importJSON(exported))
-        #expect(model.categories.contains { $0.name == "Release Crunch" })
-
-        model.setSnoozePolicy(.none)
-        model.setPairDimmer(true)
-        model.setDefaultDuration(45)
-        model.reload()
-        #expect(model.snoozePolicy == .none && model.pairDimmer && model.defaultDuration == 45)
+                try core.focusCommandJSON(FocusJSON.command("start", ["duration_min": 10]))))
+        #expect(started.status == .idle, "removed Focus returns safe Bridge v1 idle no-op")
     }
 
     @Test func settingsSessionButtonsGoThroughTheController() {
@@ -429,22 +364,6 @@ private struct FocusFixture {
         #expect(FocusFilterRequest(startsSession: intent.startsSession, category: intent.category).isOn == false)
         #expect(FocusFilterRequest(startsSession: true, category: "  ").categoryID == nil)
         #expect(FocusFilterRequest(startsSession: true, category: " Deep Coding ").categoryID == "Deep Coding")
-    }
-
-    @Test func theFilterFindsACategoryByNameAgainstTheRealCore() throws {
-        let scratch = Scratch("focus-filter-name")
-        let core = try realCore(scratch, box: SessionBox())
-        let focus = FocusController(
-            core: core, apps: RecordingFocusAppControl(), timers: ManualTimers(), statusHost: nil,
-            log: RecordingLogSink(), ownBundleID: "app.flash")
-        let categories = try #require(
-            FocusJSON.decode([FocusCategory].self, try core.focusCommandJSON(FocusJSON.command("categories_list"))))
-        let target = try #require(categories.last)
-        focus.applyFilter(FocusFilterRequest(isOn: true, categoryID: target.name.uppercased()))
-        #expect(focus.state.categoryId == target.id)
-        #expect(focus.state.apps == target.apps, "the session blocks the category's apps, not nothing")
-        focus.applyFilter(FocusFilterRequest(isOn: false))
-        #expect(!focus.isRunning)
     }
 
     /// After a relaunch the session's closed apps live only in the core; if another read sees the

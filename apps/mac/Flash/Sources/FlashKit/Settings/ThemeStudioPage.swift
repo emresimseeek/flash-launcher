@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings > Theme Studio: create, edit, live-preview, validate (WCAG 2.1 AA), export/import
-/// `.flashtheme` files, and configure opt-in Root Search Widgets.
+/// Settings > Theme Studio: create, edit, live-preview, validate (WCAG 2.1 AA), and export/import
+/// `.flashtheme` files.
 struct ThemeStudioPage: View {
     @Bindable var model: ThemeStudioModel
     private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
@@ -11,7 +11,6 @@ struct ThemeStudioPage: View {
             themesLibraryCard
             editorCard
             contrastCard
-            widgetsCard
             StitchSettingsNote(error: model.errorText, warning: nil)
             if let notice = model.noticeText {
                 Text(notice)
@@ -411,79 +410,6 @@ struct ThemeStudioPage: View {
                 }
             }
         }
-    }
-
-    // MARK: Root Search Widgets (Opt-In)
-
-    private var widgetsCard: some View {
-        StitchSectionCard(
-            "Root Search Widgets",
-            footer:
-                "Strictly opt-in (off by default). When enabled, a compact widget strip appears above the empty Root Search list with \u{2325}\u{2318}1\u{2013}9 shortcuts."
-        ) {
-            StitchToggleRow(
-                "Show Root Search Widgets",
-                subtitle: "Keep empty Root Search minimalist when off (0 px overhead)",
-                isOn: Binding(get: { model.widgetsEnabled }, set: { model.setWidgetsEnabled($0) }),
-                identifier: "flash.settings.widgets.enabled")
-
-            if model.widgetsEnabled {
-                StitchToggleRow(
-                    "Compact Single-Row Strip",
-                    subtitle: "Keep cards compact so launcher rows remain immediately visible",
-                    isOn: Binding(get: { model.widgetsCompact }, set: { model.setWidgetsCompact($0) }),
-                    identifier: "flash.settings.widgets.compact")
-
-                StitchToggleRow(
-                    "Show Shortcut Badges (\u{2325}\u{2318}1\u{2013}9)",
-                    subtitle: "Display slot shortcut labels on widget cards",
-                    isOn: Binding(
-                        get: { model.widgetsShowShortcuts },
-                        set: { model.setWidgetsShowShortcuts($0) }),
-                    identifier: "flash.settings.widgets.showShortcuts")
-
-                ForEach(model.orderedWidgetDescriptors) { desc in
-                    let enabled = model.isWidgetEnabled(desc.id)
-                    let idx = model.widgetOrder.firstIndex(of: desc.id)
-                    StitchSettingRow(desc.title, subtitle: desc.subtitle, compact: true) {
-                        HStack(spacing: StudioMetrics.compactGap) {
-                            if let idx {
-                                reorderButton("chevron.up", label: "Move \(desc.title) Up", disabled: idx == 0) {
-                                    model.moveWidget(desc.id, up: true)
-                                }
-                                reorderButton(
-                                    "chevron.down", label: "Move \(desc.title) Down",
-                                    disabled: idx + 1 >= model.widgetOrder.count
-                                ) {
-                                    model.moveWidget(desc.id, up: false)
-                                }
-                            }
-                            StitchToggle(
-                                isOn: Binding(
-                                    get: { enabled },
-                                    set: { model.toggleWidget(desc.id, enabled: $0) }),
-                                isDark: isDark,
-                                identifier: "flash.settings.widgets.toggle.\(desc.id)")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func reorderButton(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void)
-        -> some View
-    {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(FlashTextStyle.settingsCaption)
-                .foregroundStyle(disabled ? FlashStyle.textTertiary : FlashStyle.textSecondary)
-                .frame(width: StudioMetrics.reorderButtonSize, height: StudioMetrics.reorderButtonSize)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(StitchPlainButtonStyle())
-        .disabled(disabled)
-        .accessibilityLabel(label)
     }
 
     private func contrastBadge(passesAA: Bool) -> some View {

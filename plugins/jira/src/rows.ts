@@ -25,8 +25,6 @@ function priorityTone(name: string | undefined): BadgeTone {
       return "danger";
     case "high":
       return "warning";
-    case "medium":
-      return "accent";
     default:
       return "neutral";
   }
@@ -109,7 +107,7 @@ export function buildJiraIssueRow(issue: JiraIssue): Row {
     : "_No description provided._";
 
   const badges: RowBadge[] = [
-    { text: issue.key, tone: "purple" },
+    { text: issue.key, tone: "accent" },
     { text: statusName, tone: statusTone(statusCat) },
     { text: priorityName, tone: priorityTone(priorityName) },
   ];
@@ -132,6 +130,7 @@ export function buildJiraIssueRow(issue: JiraIssue): Row {
     { kind: "copyText", title: "Copy Issue Key", text: issue.key, icon: "copy" },
     ...(browseUrl ? [{ kind: "copyText" as const, title: "Copy Issue URL", text: browseUrl, icon: "copy" }] : []),
     { kind: "copyText", title: "Copy Key & Summary", text: `${issue.key}: ${summary}`, icon: "code" },
+    { kind: "copyText", title: "Copy JQL Query", text: `key = "${issue.key}"`, icon: "search" },
     { kind: "pasteText", title: "Paste Issue Key", text: issue.key },
     { kind: "run", id: "openCreateForm", title: "Create New Issue…", icon: "plus" },
   ];
@@ -139,11 +138,11 @@ export function buildJiraIssueRow(issue: JiraIssue): Row {
   return {
     id: `jira:${issue.id}`,
     title: summary,
-    subtitle: `${issue.key} · ${issueType} · ${assignee}`,
+    subtitle: `${assignee} · ${issueType}`,
     accessory: updated,
     section: statusName,
     icon: "doc",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 3),
     detail: {
       markdown: `# ${issue.key} · ${summary}\n\n${markdownDesc}`,
       metadata,

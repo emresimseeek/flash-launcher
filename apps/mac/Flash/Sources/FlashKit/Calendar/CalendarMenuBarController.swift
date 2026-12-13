@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 
 /// Owns the transient macOS menu bar Up Next item (`StatusItemHost` key `"calendar.upnext"`)
-/// and its Notion Calendar-style `NSPopover` showing today's schedule and 1-click Join buttons.
+/// and its native `NSPopover` showing today's schedule and 1-click Join buttons.
 /// Keeps zero timers while idle; when an item is visibly shown, schedules a single minute-boundary
 /// timer to keep the live countdown fresh and cancels it immediately on `hide()`.
 @MainActor

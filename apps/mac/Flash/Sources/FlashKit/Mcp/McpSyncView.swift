@@ -1,83 +1,126 @@
 import SwiftUI
 
-/// Client Sync tab: detected MCP clients, dry-run diff preview, Sync, and Eject.
+/// Client Sync tab: detected MCP clients grouped cleanly above not-installed clients, dry-run diff
+/// chips, and 1-click Sync / Eject controls.
 struct McpSyncView: View {
     @Bindable var model: McpHubModel
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
+
+    private var previews: [McpSyncPreview] { model.mcp.syncPreviews }
+    private var detectedPreviews: [McpSyncPreview] { previews.filter(\.detected) }
+    private var missingPreviews: [McpSyncPreview] { previews.filter { !$0.detected } }
 
     var body: some View {
-        ScrollView {
+        ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: McpMetrics.spaceMedium) {
-                headerRow
+                headerCard
                 if previews.isEmpty {
                     emptyCard
                 } else {
-                    ForEach(previews) { preview in
-                        clientCard(preview)
+                    if !detectedPreviews.isEmpty {
+                        sectionHeading("Detected Clients (\(detectedPreviews.count))")
+                        ForEach(detectedPreviews) { clientCard($0, muted: false) }
+                    }
+                    if !missingPreviews.isEmpty {
+                        sectionHeading("Not Installed (\(missingPreviews.count))")
+                        ForEach(missingPreviews) { clientCard($0, muted: true) }
                     }
                 }
                 if !model.mcp.syncOutcomes.isEmpty {
                     outcomesCard
                 }
             }
-            .padding(McpMetrics.spaceLarge)
+            .padding(McpMetrics.inspectorPadding)
         }
         .accessibilityIdentifier("flash.mcp.sync")
     }
 
-    private var previews: [McpSyncPreview] { model.mcp.syncPreviews }
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title)
+            .font(FlashTextStyle.captionMedium)
+            .foregroundStyle(FlashStyle.textTertiary)
+    }
 
-    private var headerRow: some View {
-        HStack(spacing: McpMetrics.spaceSmall) {
-            VStack(alignment: .leading, spacing: McpMetrics.spaceExtraSmall) {
-                Text("Client Sync").font(FlashTextStyle.heading)
-                Text(
-                    "Writes gateway endpoints into installed clients while preserving foreign entries and 0600 backups."
-                )
-                .font(FlashTextStyle.note)
-                .foregroundStyle(FlashStyle.textSecondary)
-            }
-            Spacer(minLength: 0)
-            McpPillButton(title: "Preview", symbol: "eye", identifier: "flash.mcp.sync.preview") {
-                model.mcp.previewSync()
-            }
-            McpPillButton(
-                title: "Sync Detected", symbol: "arrow.triangle.2.circlepath", prominent: true,
-                identifier: "flash.mcp.sync.applyAll"
-            ) {
-                _ = model.mcp.applySync()
+    private var headerCard: some View {
+        let syncedCount = model.mcp.state?.counts.syncedClients ?? 0
+        return McpGlassCard(isDark: isDark) {
+            HStack(spacing: McpMetrics.spaceSmall) {
+                VStack(alignment: .leading, spacing: McpMetrics.spaceExtraSmall) {
+                    Text("Client Sync").font(FlashTextStyle.heading)
+                    Text(
+                        "\(detectedPreviews.count) detected \u{00B7} \(syncedCount) synced \u{00B7} preserves foreign entries with 0600 backups"
+                    )
+                    .font(FlashTextStyle.note)
+                    .foregroundStyle(FlashStyle.textSecondary)
+                }
+                Spacer(minLength: 0)
+                McpPillButton(title: "Refresh Preview", symbol: "eye", identifier: "flash.mcp.sync.preview") {
+                    model.mcp.previewSync()
+                }
+                McpPillButton(
+                    title: "Sync All Detected", symbol: "arrow.triangle.2.circlepath", prominent: true,
+                    identifier: "flash.mcp.sync.applyAll"
+                ) {
+                    _ = model.mcp.applySync()
+                }
             }
         }
     }
 
     private var emptyCard: some View {
-        Text("No client sync preview loaded yet. Choose Preview to scan installed MCP clients.")
-            .font(FlashTextStyle.note)
-            .foregroundStyle(FlashStyle.textSecondary)
-            .padding(McpMetrics.spaceMedium)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous).fill(FlashStyle.bgCard))
+        McpGlassCard(isDark: isDark) {
+            Text("No client sync preview loaded yet. Choose Refresh Preview to scan installed MCP clients.")
+                .font(FlashTextStyle.note)
+                .foregroundStyle(FlashStyle.textSecondary)
+        }
     }
 
-    private func clientCard(_ preview: McpSyncPreview) -> some View {
+    private func clientCard(_ preview: McpSyncPreview, muted: Bool) -> some View {
         let clientInfo = model.mcp.state?.clients.first { $0.id == preview.id }
-        return VStack(alignment: .leading, spacing: McpMetrics.spaceSmall) {
+        let isSynced = clientInfo?.synced == true
+        let hasPendingChanges = !preview.add.isEmpty || !preview.update.isEmpty || !preview.remove.isEmpty
+        let dotColor: Color =
+            if !preview.detected {
+                FlashStyle.textTertiary
+            } else if isSynced && !hasPendingChanges {
+                FlashStyle.statusSuccess
+            } else if hasPendingChanges {
+                FlashStyle.statusWarning
+            } else {
+                FlashStyle.accentText
+            }
+        return McpGlassCard(isDark: isDark) {
             HStack(spacing: McpMetrics.spaceSmall) {
-                Text(preview.name).font(FlashTextStyle.settingsSection)
-                McpBadge(
-                    text: preview.detected ? "Detected" : "Not Installed",
-                    color: preview.detected ? FlashStyle.statusSuccess : FlashStyle.textTertiary)
-                if clientInfo?.synced == true {
-                    McpBadge(text: "Synced", color: FlashStyle.accentText)
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: McpMetrics.statusDotSize, height: McpMetrics.statusDotSize)
+                VStack(alignment: .leading, spacing: McpMetrics.dividerWidth) {
+                    HStack(spacing: McpMetrics.spaceSmall) {
+                        Text(preview.name).font(FlashTextStyle.settingsSection)
+                        if isSynced {
+                            McpBadge(text: "Synced", color: FlashStyle.statusSuccess)
+                        } else if preview.detected {
+                            McpBadge(text: "Detected", color: FlashStyle.accentText)
+                        } else {
+                            McpBadge(text: "Not Installed", color: FlashStyle.textTertiary)
+                        }
+                    }
+                    if !preview.configPath.isEmpty {
+                        Text(preview.configPath)
+                            .font(McpMetrics.monoSmallFont)
+                            .foregroundStyle(FlashStyle.textTertiary)
+                            .lineLimit(McpMetrics.singleLine)
+                    }
                 }
                 Spacer(minLength: 0)
                 McpPillButton(
                     title: "Sync", symbol: "arrow.triangle.2.circlepath",
+                    prominent: preview.detected && !isSynced,
                     identifier: "flash.mcp.sync.apply.\(preview.id)"
                 ) {
                     _ = model.mcp.applySync(clients: [preview.id])
                 }
-                if clientInfo?.synced == true {
+                if isSynced {
                     McpPillButton(
                         title: "Eject", symbol: "eject", destructive: true,
                         identifier: "flash.mcp.sync.eject.\(preview.id)"
@@ -86,45 +129,35 @@ struct McpSyncView: View {
                     }
                 }
             }
-            if !preview.configPath.isEmpty {
-                Text(preview.configPath)
-                    .font(FlashTextStyle.code)
-                    .foregroundStyle(FlashStyle.textTertiary)
-                    .lineLimit(McpMetrics.singleLine)
+
+            if hasPendingChanges || !preview.foreignPreserved.isEmpty {
+                HStack(spacing: McpMetrics.spaceSmall) {
+                    if !preview.add.isEmpty {
+                        McpBadge(text: "+\(preview.add.count) Add", color: FlashStyle.statusSuccess)
+                    }
+                    if !preview.update.isEmpty {
+                        McpBadge(text: "~\(preview.update.count) Update", color: FlashStyle.accentText)
+                    }
+                    if !preview.remove.isEmpty {
+                        McpBadge(text: "-\(preview.remove.count) Remove", color: FlashStyle.statusWarning)
+                    }
+                    if !preview.foreignPreserved.isEmpty {
+                        McpBadge(
+                            text: "\(preview.foreignPreserved.count) Foreign Preserved",
+                            color: FlashStyle.textSecondary)
+                    }
+                }
             }
-            diffLine(label: "Add", items: preview.add, color: FlashStyle.statusSuccess)
-            diffLine(label: "Update", items: preview.update, color: FlashStyle.accentText)
-            diffLine(label: "Remove", items: preview.remove, color: FlashStyle.statusWarning)
-            diffLine(label: "Foreign Preserved", items: preview.foreignPreserved, color: FlashStyle.textSecondary)
+
             ForEach(preview.warnings, id: \.self) { warning in
                 Text(warning).font(FlashTextStyle.note).foregroundStyle(FlashStyle.statusWarning)
             }
         }
-        .padding(McpMetrics.spaceMedium)
-        .background(
-            RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous).fill(FlashStyle.bgCard)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous)
-                .strokeBorder(FlashStyle.strokeDivider, lineWidth: McpMetrics.dividerWidth)
-        )
-    }
-
-    @ViewBuilder
-    private func diffLine(label: String, items: [String], color: Color) -> some View {
-        if !items.isEmpty {
-            HStack(spacing: McpMetrics.spaceSmall) {
-                McpBadge(text: label, color: color)
-                Text(items.joined(separator: ", "))
-                    .font(FlashTextStyle.caption)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .lineLimit(McpMetrics.twoLines)
-            }
-        }
+        .opacity(muted ? McpMetrics.mutedCardOpacity : McpMetrics.fullOpacity)
     }
 
     private var outcomesCard: some View {
-        VStack(alignment: .leading, spacing: McpMetrics.spaceExtraSmall) {
+        McpGlassCard(isDark: isDark) {
             Text("Last Sync Results").font(FlashTextStyle.captionMedium).foregroundStyle(FlashStyle.textSecondary)
             ForEach(model.mcp.syncOutcomes) { outcome in
                 HStack(spacing: McpMetrics.spaceSmall) {
@@ -142,8 +175,5 @@ struct McpSyncView: View {
                 }
             }
         }
-        .padding(McpMetrics.spaceMedium)
-        .background(
-            RoundedRectangle(cornerRadius: McpMetrics.cardRadius, style: .continuous).fill(FlashStyle.bgElevated))
     }
 }

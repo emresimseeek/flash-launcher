@@ -147,9 +147,6 @@ extension AppDelegate {
             installUpdate: { [weak self] in self?.installReadyUpdate() },
             openUpdateNotes: { [weak self] in self?.openUpdateNotes() },
             openWhatsNew: { [weak self] in self?.openWhatsNew() })
-        actions.focusPauseResume = { [weak self] in self?.focus?.pauseOrResume() }
-        actions.focusSnooze = { [weak self] minutes in self?.focus?.snooze(minutes: minutes) }
-        actions.focusComplete = { [weak self] in self?.focus?.complete() }
         actions.openMcpHub = { [weak self] in self?.openMcpHub() }
         actions.toggleMcpGateway = { [weak self] in self?.toggleMcpGateway() }
         return actions

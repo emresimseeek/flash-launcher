@@ -79,21 +79,26 @@ export function buildCreatedIssueDetail(issue: LinearIssue): Extract<Page, { kin
     ...(issue.team?.key ? [{ label: "Team", text: `${issue.team.name ?? issue.team.key} (${issue.team.key})` }] : []),
     ...(issue.state?.name ? [{ label: "State", text: issue.state.name }] : []),
     { label: "Priority", text: priorityLabel(issue.priority) },
+    ...(issue.branchName ? [{ label: "Git Branch", text: issue.branchName }] : []),
   ];
   const actions: Action[] = [
     { kind: "openUrl", title: "Open in Linear", url: issue.url, icon: "globe" },
-    { kind: "copyText", title: "Copy Issue URL", text: issue.url, icon: "copy" },
-    { kind: "copyText", title: "Copy Issue ID", text: issue.identifier, icon: "code" },
     ...(issue.branchName
       ? [{ kind: "copyText" as const, title: "Copy Git Branch", text: issue.branchName, icon: "code" }]
       : []),
+    { kind: "copyText", title: "Copy Issue URL", text: issue.url, icon: "copy" },
+    { kind: "copyText", title: "Copy Issue ID", text: issue.identifier, icon: "code" },
   ];
   const body = issue.description?.trim() || "_Issue created without description._";
+  const branchBlock = issue.branchName
+    ? `\n\n\`\`\`bash\ngit checkout -b ${issue.branchName}\n\`\`\``
+    : "";
   return {
     id: `created:${issue.id}`,
     kind: "detail",
+    window: "studio",
     title: `${issue.identifier}: ${issue.title}`,
-    markdown: `# ${issue.identifier} · ${issue.title}\n\n${body}`,
+    markdown: `# ${issue.identifier} · ${issue.title}\n\n${body}${branchBlock}`,
     metadata,
     actions,
   };

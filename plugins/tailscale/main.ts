@@ -89,6 +89,7 @@ export function createTailscalePlugin(): Plugin {
           return {
             rows: [],
             layout: { kind: "list", splitView: true },
+            window: "studio",
             filter,
             emptyView: {
               title: exitNodesCommand
@@ -107,15 +108,17 @@ export function createTailscalePlugin(): Plugin {
         return {
           rows,
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       } catch (error) {
         if (isAbortError(error, ctx.signal)) {
-          return { rows: [], layout: { kind: "list", splitView: true }, filter };
+          return { rows: [], layout: { kind: "list", splitView: true }, window: "studio", filter };
         }
         return {
           rows: [failureRow(SERVICE_NAME, failureOf(error), Date.now(), "token")],
           layout: { kind: "list", splitView: true },
+          window: "studio",
           filter,
         };
       }

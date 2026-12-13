@@ -43,14 +43,14 @@ export function buildRepoRow(repo: GitHubRepo): Row {
     badges.push({ text: "Archived", tone: "warning" });
   } else if (repo.private) {
     badges.push({ text: "Private", tone: "purple" });
-  } else {
-    badges.push({ text: "Public", tone: "neutral" });
   }
-  if (repo.fork) badges.push({ text: "Fork", tone: "neutral" });
 
   const stars = formatCompactCount(repo.stargazers_count);
   const forks = formatCompactCount(repo.forks_count);
   const updated = shortDate(repo.updated_at);
+  const visibilityFlags: string[] = [repo.private ? "Private" : "Public"];
+  if (repo.archived) visibilityFlags.push("Archived");
+  if (repo.fork) visibilityFlags.push("Fork");
   const topics = Array.isArray(repo.topics) && repo.topics.length > 0
     ? `\n\n**Topics:** ${repo.topics.slice(0, 8).map((t) => `\`${t}\``).join(" ")}`
     : "";
@@ -59,6 +59,7 @@ export function buildRepoRow(repo: GitHubRepo): Row {
 
   const metadata: MetadataEntry[] = [
     { label: "Repository", text: repo.full_name, url: repo.html_url },
+    { label: "Visibility", text: visibilityFlags.join(" · ") },
     ...(repo.language ? [{ label: "Language", text: repo.language }] : []),
     { label: "Stars", text: stars },
     { label: "Forks", text: forks },
@@ -84,7 +85,7 @@ export function buildRepoRow(repo: GitHubRepo): Row {
     accessory: `★ ${stars}`,
     section: repo.private ? "Private Repositories" : "Repositories",
     icon: "code",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
       markdown: `# ${repo.full_name}\n\n${repo.description?.trim() || "_No description provided._"}${topics}\n\n\`\`\`bash\ngit clone ${cloneUrl}\n\`\`\``,
       metadata,
@@ -115,17 +116,20 @@ export function buildIssueOrPrRow(item: GitHubIssueItem, kind: "pr" | "issue"): 
   const labelNames = (item.labels ?? [])
     .map((l) => l.name?.trim() ?? "")
     .filter((name) => name.length > 0);
-  for (const label of labelNames.slice(0, 2)) {
-    badges.push({ text: label.slice(0, 24), tone: "neutral" });
+  const primaryLabel = labelNames[0];
+  if (primaryLabel) {
+    badges.push({ text: primaryLabel.slice(0, 24), tone: "neutral" });
   }
 
   const updated = shortDate(item.updated_at);
   const author = item.user?.login ?? "unknown";
   const numberRef = `#${item.number}`;
   const fullRef = repoFull ? `${repoFull}${numberRef}` : numberRef;
+  const checkoutCmd = kind === "pr" ? `gh pr checkout ${item.number}` : undefined;
 
   const metadata: MetadataEntry[] = [
     { label: kind === "pr" ? "Pull Request" : "Issue", text: fullRef, url: item.html_url },
+    ...(repoFull ? [{ label: "Repository", text: repoFull, url: `https://github.com/${repoFull}` }] : []),
     { label: "State", text: stateLabel },
     { label: "Author", text: `@${author}` },
     { label: "Comments", text: String(item.comments ?? 0) },
@@ -140,21 +144,26 @@ export function buildIssueOrPrRow(item: GitHubIssueItem, kind: "pr" | "issue"): 
       url: item.html_url,
       icon: "globe",
     },
+    ...(checkoutCmd
+      ? [{ kind: "copyText" as const, title: "Copy Checkout Command", text: checkoutCmd, icon: "code" }]
+      : []),
     { kind: "copyText", title: "Copy URL", text: item.html_url, icon: "copy" },
     { kind: "copyText", title: "Copy Reference", text: fullRef, icon: "code" },
     { kind: "pasteText", title: "Paste URL", text: item.html_url },
   ];
 
+  const checkoutBlock = checkoutCmd ? `\n\n\`\`\`bash\n${checkoutCmd}\n\`\`\`` : "";
+
   return {
     id: `${kind}:${item.id}`,
     title: item.title,
-    subtitle: repoFull ? `${repoFull} ${numberRef} · @${author}` : `${numberRef} · @${author}`,
+    subtitle: repoFull ? `${repoFull} · ${numberRef} · @${author}` : `${numberRef} · @${author}`,
     accessory: updated,
     section: kind === "pr" ? "Pull Requests" : "Issues",
     icon: kind === "pr" ? "code" : "doc",
-    badges: badges.slice(0, 4),
+    badges: badges.slice(0, 2),
     detail: {
-      markdown: `# ${item.title}\n\n${trimBody(item.body)}`,
+      markdown: `# ${item.title}\n\n${trimBody(item.body)}${checkoutBlock}`,
       metadata,
     },
     actions,

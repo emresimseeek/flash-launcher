@@ -35,6 +35,43 @@ public static class FlashTokens
         public const double TimeWidth = 120;
     }
 
+    /// <summary>The ai tokens.</summary>
+    public static class Ai
+    {
+        /// <summary>ai.actionCircleSize</summary>
+        public const double ActionCircleSize = 30;
+
+        /// <summary>ai.avatarSize</summary>
+        public const double AvatarSize = 22;
+
+        /// <summary>ai.bubbleMaxWidth</summary>
+        public const double BubbleMaxWidth = 560;
+
+        /// <summary>ai.bubbleRadius</summary>
+        public const double BubbleRadius = 16;
+
+        /// <summary>ai.codeCardRadius</summary>
+        public const double CodeCardRadius = 10;
+
+        /// <summary>ai.codeHeaderHeight</summary>
+        public const double CodeHeaderHeight = 30;
+
+        /// <summary>ai.composerRadius</summary>
+        public const double ComposerRadius = 16;
+
+        /// <summary>ai.contentMaxWidth</summary>
+        public const double ContentMaxWidth = 760;
+
+        /// <summary>ai.pulseDotSize</summary>
+        public const double PulseDotSize = 6;
+
+        /// <summary>ai.sidebarWidth</summary>
+        public const double SidebarWidth = 236;
+
+        /// <summary>ai.starterCardRadius</summary>
+        public const double StarterCardRadius = 12;
+    }
+
     /// <summary>The calc tokens.</summary>
     public static class Calc
     {
@@ -1053,6 +1090,40 @@ public static class FlashTokens
         public const double StackGap = 14;
     }
 
+    /// <summary>The dictation tokens.</summary>
+    public static class Dictation
+    {
+        /// <summary>dictation.barCount</summary>
+        public const double BarCount = 14;
+
+        /// <summary>dictation.barGap</summary>
+        public const double BarGap = 2.5;
+
+        /// <summary>dictation.barMaxHeight</summary>
+        public const double BarMaxHeight = 24;
+
+        /// <summary>dictation.barMinHeight</summary>
+        public const double BarMinHeight = 4;
+
+        /// <summary>dictation.barWidth</summary>
+        public const double BarWidth = 3;
+
+        /// <summary>dictation.controlButtonSize</summary>
+        public const double ControlButtonSize = 28;
+
+        /// <summary>dictation.pillCornerRadius</summary>
+        public const double PillCornerRadius = 27;
+
+        /// <summary>dictation.pillHeight</summary>
+        public const double PillHeight = 54;
+
+        /// <summary>dictation.pillWidth</summary>
+        public const double PillWidth = 396;
+
+        /// <summary>dictation.statusDotSize</summary>
+        public const double StatusDotSize = 7;
+    }
+
     /// <summary>The emoji tokens.</summary>
     public static class Emoji
     {
@@ -1374,6 +1445,25 @@ public static class FlashTokens
 
         /// <summary>launcherSize.standardWidth</summary>
         public const double StandardWidth = 750;
+    }
+
+    /// <summary>The mcp tokens.</summary>
+    public static class Mcp
+    {
+        /// <summary>mcp.cardRadius</summary>
+        public const double CardRadius = 12;
+
+        /// <summary>mcp.inspectorPadding</summary>
+        public const double InspectorPadding = 18;
+
+        /// <summary>mcp.serverListWidth</summary>
+        public const double ServerListWidth = 280;
+
+        /// <summary>mcp.statusDotSize</summary>
+        public const double StatusDotSize = 8;
+
+        /// <summary>mcp.topBarHeight</summary>
+        public const double TopBarHeight = 52;
     }
 
     /// <summary>The media tokens.</summary>
@@ -1821,27 +1911,42 @@ public static class FlashTokens
         public const double CardGap = 8;
 
         /// <summary>widgets.cardHeight</summary>
-        public const double CardHeight = 54;
+        public const double CardHeight = 60;
 
         /// <summary>widgets.cardMaxWidth</summary>
-        public const double CardMaxWidth = 196;
+        public const double CardMaxWidth = 210;
 
         /// <summary>widgets.cardMinWidth</summary>
-        public const double CardMinWidth = 132;
+        public const double CardMinWidth = 156;
 
         /// <summary>widgets.cardPaddingH</summary>
-        public const double CardPaddingH = 10;
+        public const double CardPaddingH = 12;
 
         /// <summary>widgets.cardPaddingV</summary>
-        public const double CardPaddingV = 8;
+        public const double CardPaddingV = 9;
 
         /// <summary>widgets.cardRadius</summary>
-        public const double CardRadius = 10;
+        public const double CardRadius = 12;
+
+        /// <summary>widgets.iconBoxRadius</summary>
+        public const double IconBoxRadius = 8;
+
+        /// <summary>widgets.iconBoxSize</summary>
+        public const double IconBoxSize = 32;
+
+        /// <summary>widgets.iconGlyphSize</summary>
+        public const double IconGlyphSize = 15;
+
+        /// <summary>widgets.secondaryButtonSize</summary>
+        public const double SecondaryButtonSize = 20;
 
         /// <summary>widgets.stripHeight</summary>
-        public const double StripHeight = 62;
+        public const double StripHeight = 68;
 
         /// <summary>widgets.stripPadBottom</summary>
-        public const double StripPadBottom = 6;
+        public const double StripPadBottom = 8;
+
+        /// <summary>widgets.stripPadTop</summary>
+        public const double StripPadTop = 4;
     }
 }

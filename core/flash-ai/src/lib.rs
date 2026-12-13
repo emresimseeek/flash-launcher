@@ -8,6 +8,7 @@
 //! - Prompts, responses, and API keys are never logged.
 #![forbid(unsafe_code)]
 
+pub mod cli;
 pub mod client;
 pub mod sse;
 pub mod tools;
@@ -15,10 +16,13 @@ pub mod tools;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub use cli::{
+    CliProviderInfo, detect_cli_provider, detect_cli_providers, resolve_cli_binary, stream_cli_chat,
+};
 pub use client::{discover_local_models, stream_chat, stream_chat_with_tools};
 pub use tools::{AiToolCall, AiToolDefinition, StreamTurnResult};
 
-/// Supported local and BYOK AI providers.
+/// Supported local HTTP, local CLI agent, and BYOK cloud AI providers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AiProviderKind {
@@ -28,6 +32,12 @@ pub enum AiProviderKind {
     LmStudio,
     /// Local Apple MLX OpenAI-compatible server (`http://127.0.0.1:8080`).
     Mlx,
+    /// Local Claude Code CLI binary (`claude`).
+    ClaudeCli,
+    /// Local Codex CLI binary (`codex`).
+    CodexCli,
+    /// Local Antigravity CLI binary (`agy`).
+    AgyCli,
     /// `OpenAI` API (`https://api.openai.com`).
     OpenAi,
     /// Anthropic Messages API (`https://api.anthropic.com`).
@@ -39,11 +49,14 @@ pub enum AiProviderKind {
 }
 
 impl AiProviderKind {
-    /// All providers in display order (local-first, then BYOK cloud).
-    pub const ALL: [AiProviderKind; 7] = [
+    /// All providers in display order (local HTTP, local CLI agents, then BYOK cloud).
+    pub const ALL: [AiProviderKind; 10] = [
         AiProviderKind::Ollama,
         AiProviderKind::LmStudio,
         AiProviderKind::Mlx,
+        AiProviderKind::ClaudeCli,
+        AiProviderKind::CodexCli,
+        AiProviderKind::AgyCli,
         AiProviderKind::OpenAi,
         AiProviderKind::Anthropic,
         AiProviderKind::Gemini,
@@ -57,6 +70,9 @@ impl AiProviderKind {
             AiProviderKind::Ollama => "ollama",
             AiProviderKind::LmStudio => "lmstudio",
             AiProviderKind::Mlx => "mlx",
+            AiProviderKind::ClaudeCli => "claude_cli",
+            AiProviderKind::CodexCli => "codex_cli",
+            AiProviderKind::AgyCli => "agy_cli",
             AiProviderKind::OpenAi => "openai",
             AiProviderKind::Anthropic => "anthropic",
             AiProviderKind::Gemini => "gemini",
@@ -71,6 +87,9 @@ impl AiProviderKind {
             AiProviderKind::Ollama => "Ollama (Local)",
             AiProviderKind::LmStudio => "LM Studio (Local)",
             AiProviderKind::Mlx => "Apple MLX (Local)",
+            AiProviderKind::ClaudeCli => "Claude CLI",
+            AiProviderKind::CodexCli => "Codex CLI",
+            AiProviderKind::AgyCli => "Agy CLI",
             AiProviderKind::OpenAi => "OpenAI",
             AiProviderKind::Anthropic => "Anthropic",
             AiProviderKind::Gemini => "Google Gemini",
@@ -85,6 +104,11 @@ impl AiProviderKind {
             "ollama" => Some(AiProviderKind::Ollama),
             "lmstudio" | "lm_studio" => Some(AiProviderKind::LmStudio),
             "mlx" | "apple_mlx" => Some(AiProviderKind::Mlx),
+            "claude_cli" | "claude-cli" | "claude_code" | "claude-code" => {
+                Some(AiProviderKind::ClaudeCli)
+            }
+            "codex_cli" | "codex-cli" | "codex" => Some(AiProviderKind::CodexCli),
+            "agy_cli" | "agy-cli" | "agy" => Some(AiProviderKind::AgyCli),
             "openai" | "open_ai" => Some(AiProviderKind::OpenAi),
             "anthropic" | "claude" => Some(AiProviderKind::Anthropic),
             "gemini" | "google" | "google_gemini" => Some(AiProviderKind::Gemini),
@@ -93,13 +117,39 @@ impl AiProviderKind {
         }
     }
 
-    /// True when the provider runs locally on loopback and requires no API key.
+    /// True when the provider runs as a local loopback HTTP server.
     #[must_use]
     pub const fn is_local(self) -> bool {
         matches!(
             self,
             AiProviderKind::Ollama | AiProviderKind::LmStudio | AiProviderKind::Mlx
         )
+    }
+
+    /// True when the provider invokes a local AI agent CLI binary (`claude`, `codex`, `agy`).
+    #[must_use]
+    pub const fn is_cli(self) -> bool {
+        matches!(
+            self,
+            AiProviderKind::ClaudeCli | AiProviderKind::CodexCli | AiProviderKind::AgyCli
+        )
+    }
+
+    /// True when the provider requires a user-configured API key in OS Keychain / Credential Manager.
+    #[must_use]
+    pub const fn requires_api_key(self) -> bool {
+        !self.is_local() && !self.is_cli()
+    }
+
+    /// Allowlisted binary name for CLI agent providers.
+    #[must_use]
+    pub const fn cli_binary_name(self) -> Option<&'static str> {
+        match self {
+            AiProviderKind::ClaudeCli => Some("claude"),
+            AiProviderKind::CodexCli => Some("codex"),
+            AiProviderKind::AgyCli => Some("agy"),
+            _ => None,
+        }
     }
 
     /// OS Keychain / Credential Manager secret key name for BYOK cloud providers.
@@ -110,17 +160,23 @@ impl AiProviderKind {
             AiProviderKind::Anthropic => Some("ai.key.anthropic"),
             AiProviderKind::Gemini => Some("ai.key.gemini"),
             AiProviderKind::OpenRouter => Some("ai.key.openrouter"),
-            AiProviderKind::Ollama | AiProviderKind::LmStudio | AiProviderKind::Mlx => None,
+            AiProviderKind::Ollama
+            | AiProviderKind::LmStudio
+            | AiProviderKind::Mlx
+            | AiProviderKind::ClaudeCli
+            | AiProviderKind::CodexCli
+            | AiProviderKind::AgyCli => None,
         }
     }
 
-    /// Default base URL for this provider.
+    /// Default base URL for this provider (`""` for local CLI agent providers).
     #[must_use]
     pub const fn default_base_url(self) -> &'static str {
         match self {
             AiProviderKind::Ollama => "http://127.0.0.1:11434",
             AiProviderKind::LmStudio => "http://127.0.0.1:1234",
             AiProviderKind::Mlx => "http://127.0.0.1:8080",
+            AiProviderKind::ClaudeCli | AiProviderKind::CodexCli | AiProviderKind::AgyCli => "",
             AiProviderKind::OpenAi => "https://api.openai.com",
             AiProviderKind::Anthropic => "https://api.anthropic.com",
             AiProviderKind::Gemini => "https://generativelanguage.googleapis.com",
@@ -136,7 +192,12 @@ impl AiProviderKind {
             AiProviderKind::Anthropic => Some("api.anthropic.com"),
             AiProviderKind::Gemini => Some("generativelanguage.googleapis.com"),
             AiProviderKind::OpenRouter => Some("openrouter.ai"),
-            AiProviderKind::Ollama | AiProviderKind::LmStudio | AiProviderKind::Mlx => None,
+            AiProviderKind::Ollama
+            | AiProviderKind::LmStudio
+            | AiProviderKind::Mlx
+            | AiProviderKind::ClaudeCli
+            | AiProviderKind::CodexCli
+            | AiProviderKind::AgyCli => None,
         }
     }
 }
@@ -156,109 +217,127 @@ pub struct AiModel {
     pub local_discovered: bool,
 }
 
+const DEFAULT_CATALOG_SPECS: &[(&str, &str, AiProviderKind, bool)] = &[
+    (
+        "llama3.2",
+        "Llama 3.2 (Local)",
+        AiProviderKind::Ollama,
+        false,
+    ),
+    (
+        "llama3.2-vision",
+        "Llama 3.2 Vision (Local)",
+        AiProviderKind::Ollama,
+        true,
+    ),
+    (
+        "qwen2.5-coder:7b",
+        "Qwen 2.5 Coder 7B (Local)",
+        AiProviderKind::Ollama,
+        false,
+    ),
+    (
+        "local-model",
+        "LM Studio Active Model",
+        AiProviderKind::LmStudio,
+        true,
+    ),
+    (
+        "mlx-community/Llama-3.2-3B-Instruct-4bit",
+        "MLX Llama 3.2 3B (Local)",
+        AiProviderKind::Mlx,
+        false,
+    ),
+    (
+        "default",
+        "Claude CLI (Default)",
+        AiProviderKind::ClaudeCli,
+        false,
+    ),
+    (
+        "sonnet",
+        "Claude CLI · Sonnet",
+        AiProviderKind::ClaudeCli,
+        false,
+    ),
+    (
+        "opus",
+        "Claude CLI · Opus",
+        AiProviderKind::ClaudeCli,
+        false,
+    ),
+    (
+        "haiku",
+        "Claude CLI · Haiku",
+        AiProviderKind::ClaudeCli,
+        false,
+    ),
+    (
+        "default",
+        "Codex CLI (Default)",
+        AiProviderKind::CodexCli,
+        false,
+    ),
+    (
+        "default",
+        "Agy CLI (Default)",
+        AiProviderKind::AgyCli,
+        false,
+    ),
+    ("gpt-4o-mini", "GPT-4o mini", AiProviderKind::OpenAi, true),
+    ("gpt-4o", "GPT-4o", AiProviderKind::OpenAi, true),
+    ("o3-mini", "o3-mini", AiProviderKind::OpenAi, false),
+    (
+        "claude-sonnet-4-5",
+        "Claude Sonnet 4.5",
+        AiProviderKind::Anthropic,
+        true,
+    ),
+    (
+        "claude-haiku-4-5",
+        "Claude Haiku 4.5",
+        AiProviderKind::Anthropic,
+        true,
+    ),
+    (
+        "gemini-2.5-flash",
+        "Gemini 2.5 Flash",
+        AiProviderKind::Gemini,
+        true,
+    ),
+    (
+        "gemini-2.5-pro",
+        "Gemini 2.5 Pro",
+        AiProviderKind::Gemini,
+        true,
+    ),
+    (
+        "anthropic/claude-sonnet-4.5",
+        "OpenRouter: Claude Sonnet 4.5",
+        AiProviderKind::OpenRouter,
+        true,
+    ),
+    (
+        "openai/gpt-4o-mini",
+        "OpenRouter: GPT-4o mini",
+        AiProviderKind::OpenRouter,
+        true,
+    ),
+];
+
 /// Curated starter model catalog (augmented dynamically by local Ollama/LM Studio/MLX discovery).
 #[must_use]
 pub fn default_model_catalog() -> Vec<AiModel> {
-    vec![
-        AiModel {
-            id: "llama3.2".into(),
-            name: "Llama 3.2 (Local)".into(),
-            provider: AiProviderKind::Ollama,
-            supports_vision: false,
+    DEFAULT_CATALOG_SPECS
+        .iter()
+        .map(|&(id, name, provider, supports_vision)| AiModel {
+            id: id.into(),
+            name: name.into(),
+            provider,
+            supports_vision,
             local_discovered: false,
-        },
-        AiModel {
-            id: "llama3.2-vision".into(),
-            name: "Llama 3.2 Vision (Local)".into(),
-            provider: AiProviderKind::Ollama,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "qwen2.5-coder:7b".into(),
-            name: "Qwen 2.5 Coder 7B (Local)".into(),
-            provider: AiProviderKind::Ollama,
-            supports_vision: false,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "local-model".into(),
-            name: "LM Studio Active Model".into(),
-            provider: AiProviderKind::LmStudio,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "mlx-community/Llama-3.2-3B-Instruct-4bit".into(),
-            name: "MLX Llama 3.2 3B (Local)".into(),
-            provider: AiProviderKind::Mlx,
-            supports_vision: false,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "gpt-4o-mini".into(),
-            name: "GPT-4o mini".into(),
-            provider: AiProviderKind::OpenAi,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "gpt-4o".into(),
-            name: "GPT-4o".into(),
-            provider: AiProviderKind::OpenAi,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "o3-mini".into(),
-            name: "o3-mini".into(),
-            provider: AiProviderKind::OpenAi,
-            supports_vision: false,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "claude-sonnet-4-5".into(),
-            name: "Claude Sonnet 4.5".into(),
-            provider: AiProviderKind::Anthropic,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "claude-haiku-4-5".into(),
-            name: "Claude Haiku 4.5".into(),
-            provider: AiProviderKind::Anthropic,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "gemini-2.5-flash".into(),
-            name: "Gemini 2.5 Flash".into(),
-            provider: AiProviderKind::Gemini,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "gemini-2.5-pro".into(),
-            name: "Gemini 2.5 Pro".into(),
-            provider: AiProviderKind::Gemini,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "anthropic/claude-sonnet-4.5".into(),
-            name: "OpenRouter: Claude Sonnet 4.5".into(),
-            provider: AiProviderKind::OpenRouter,
-            supports_vision: true,
-            local_discovered: false,
-        },
-        AiModel {
-            id: "openai/gpt-4o-mini".into(),
-            name: "OpenRouter: GPT-4o mini".into(),
-            provider: AiProviderKind::OpenRouter,
-            supports_vision: true,
-            local_discovered: false,
-        },
-    ]
+        })
+        .collect()
 }
 
 /// Role of a single chat turn.

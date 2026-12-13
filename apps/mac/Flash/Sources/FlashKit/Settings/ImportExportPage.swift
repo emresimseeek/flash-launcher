@@ -95,8 +95,6 @@ struct StitchImportExportTab: View {
                     }
                 }
 
-                BackupSyncSectionsView(model: backupSync, isDark: isDark)
-
                 if let status = model.statusMessage {
                     Text(status)
                         .font(FlashTextStyle.onboardingCaption)

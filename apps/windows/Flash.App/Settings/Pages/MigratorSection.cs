@@ -22,7 +22,7 @@ internal static class MigratorSection
     {
         var pathField = Field(
             model.FilePath,
-            "Archive path (.json, .zip, .gz, .csv, .flashbackup)",
+            "Archive path (.json, .zip, .gz, .csv)",
             "flash.settings.migrator.path");
 
         var passBox = SecretField(
@@ -59,7 +59,7 @@ internal static class MigratorSection
         {
             Row("Source archive",
                 Buttons(pathControls.ToArray()),
-                Note("Supports external launcher JSON/ZIP/gzip archives, snippet bundles, CSV tables, and .flashbackup exports (up to 16 MiB).")),
+                Note("Supports external launcher JSON/ZIP/gzip archives, snippet bundles, CSV tables, and local backup exports (up to 16 MiB).")),
         };
 
         var formats = model.Formats;

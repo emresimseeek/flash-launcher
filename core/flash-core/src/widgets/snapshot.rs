@@ -16,7 +16,7 @@ const NEXT_EVENT_HORIZON_S: i64 = 24 * 3600;
 /// One live compact widget card rendered in the opt-in Root Search widget strip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetCard {
-    /// Widget identifier (`"next_event"`, `"now_playing"`, `"focus"`, `"pinned_notes"`,
+    /// Widget identifier (`"next_event"`, `"now_playing"`, `"pinned_notes"`,
     /// `"ai_sessions"`, or `"plugin:<id>"`).
     pub id: String,
     /// Kind category for native iconography and styling.
@@ -181,11 +181,6 @@ pub fn route_widget_action(
             target: "play_pause".to_owned(),
             arg: String::new(),
         },
-        ("focus", _) | (_, "focus_toggle") => WidgetActionOutcome {
-            dispatch: "flash_command".to_owned(),
-            target: "focus_toggle".to_owned(),
-            arg: String::new(),
-        },
         ("pinned_notes", _) | (_, "open_note") => WidgetActionOutcome {
             dispatch: "flash_command".to_owned(),
             target: "notes".to_owned(),
@@ -216,7 +211,6 @@ fn build_card(id: &str, inputs: &WidgetInputs<'_>) -> Option<WidgetCard> {
     match id {
         "next_event" => Some(build_next_event_card(inputs)),
         "now_playing" => Some(build_now_playing_card(inputs)),
-        "focus" => Some(build_focus_card(inputs)),
         "pinned_notes" => Some(build_pinned_notes_card(inputs)),
         "ai_sessions" => Some(build_ai_sessions_card(inputs)),
         other => other
@@ -324,45 +318,6 @@ fn build_now_playing_card(inputs: &WidgetInputs<'_>) -> WidgetCard {
             action_id: "media_toggle".to_owned(),
             action_target: String::new(),
             secondary_action_id: Some("media_next".to_owned()),
-        }
-    }
-}
-
-fn build_focus_card(inputs: &WidgetInputs<'_>) -> WidgetCard {
-    if let Some((name, remaining_s, is_paused)) = inputs.focus {
-        let mins = remaining_s / 60;
-        let secs = remaining_s % 60;
-        let badge = format!("{mins:02}:{secs:02}");
-        WidgetCard {
-            id: "focus".to_owned(),
-            kind: "focus".to_owned(),
-            slot: 0,
-            title: clip_text(name, MAX_TITLE_CHARS),
-            subtitle: if is_paused {
-                "Focus paused".to_owned()
-            } else {
-                "Deep focus active".to_owned()
-            },
-            badge,
-            icon: "focus".to_owned(),
-            active: !is_paused,
-            action_id: "focus_toggle".to_owned(),
-            action_target: String::new(),
-            secondary_action_id: None,
-        }
-    } else {
-        WidgetCard {
-            id: "focus".to_owned(),
-            kind: "focus".to_owned(),
-            slot: 0,
-            title: "Flash Focus".to_owned(),
-            subtitle: "Start a focus session".to_owned(),
-            badge: "Ready".to_owned(),
-            icon: "focus".to_owned(),
-            active: false,
-            action_id: "focus_toggle".to_owned(),
-            action_target: String::new(),
-            secondary_action_id: None,
         }
     }
 }

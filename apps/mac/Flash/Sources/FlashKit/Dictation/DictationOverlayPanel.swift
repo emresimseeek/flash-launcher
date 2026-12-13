@@ -28,14 +28,15 @@ public final class DictationPillModel {
     }
 }
 
-/// A minimal floating Liquid Glass pill: live waveform, style badge, the words heard so far, and
-/// Stop/Cancel. It is a non-activating panel that can never become key or main, so the app the
-/// user dictates into keeps its focus and its cursor the whole time.
+/// A sleek floating Liquid Glass pill: animated audio-level waveform bars, active language badge,
+/// live partial transcript preview, subtle Esc hint, and Done/Cancel controls. It is a
+/// non-activating panel that can never become key or main, so the target app keeps its cursor.
 @MainActor
 public final class DictationOverlayPanel: NSPanel {
     public let model: DictationPillModel
     private let ordersOnScreen: Bool
     private let screenFrame: @MainActor () -> NSRect
+    private let glass: GlassBackdropView
     public private(set) var isShown = false
 
     public init(model: DictationPillModel, ordersOnScreen: Bool = true, screenFrame: (@MainActor () -> NSRect)? = nil) {
@@ -43,6 +44,9 @@ public final class DictationOverlayPanel: NSPanel {
         self.ordersOnScreen = ordersOnScreen
         self.screenFrame = screenFrame ?? { NSScreen.main?.visibleFrame ?? .zero }
         let rect = NSRect(x: 0, y: 0, width: DictationMetrics.pillWidth, height: DictationMetrics.pillHeight)
+        let glass = GlassBackdropView(
+            cornerRadius: DictationMetrics.pillCornerRadius, fill: { DictationMetrics.pillFill(for: $0) })
+        self.glass = glass
         super.init(contentRect: rect, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         isFloatingPanel = true
         becomesKeyOnlyIfNeeded = true
@@ -59,8 +63,6 @@ public final class DictationOverlayPanel: NSPanel {
         setAccessibilityLabel("Dictation")
 
         let container = NSView(frame: rect)
-        let glass = GlassBackdropView(
-            cornerRadius: DictationMetrics.pillCornerRadius, fill: { DictationMetrics.pillFill(for: $0) })
         glass.frame = container.bounds
         glass.autoresizingMask = [.width, .height]
         // The glass never takes the mouse, so the controls are its sibling above, not its child.
@@ -83,6 +85,7 @@ public final class DictationOverlayPanel: NSPanel {
     }
 
     public func present() {
+        glass.applyColors()
         setFrame(Self.frame(in: screenFrame()), display: false)
         guard !isShown else { return }
         isShown = true
@@ -98,22 +101,24 @@ public final class DictationOverlayPanel: NSPanel {
 
 struct DictationPillView: View {
     @Bindable var model: DictationPillModel
+    @State private var hoveredDone = false
+    @State private var hoveredCancel = false
+
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     var body: some View {
+        let shape = Capsule(style: .continuous)
         HStack(spacing: DictationMetrics.pillGap) {
             waveform
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: DictationMetrics.pillGap) {
+            VStack(alignment: .leading, spacing: DictationMetrics.badgePadV) {
+                HStack(spacing: DictationMetrics.pillCompactGap) {
+                    statusDot
                     Text(statusTitle)
                         .font(FlashTextStyle.captionMedium)
                         .foregroundStyle(FlashStyle.textPrimary)
-                    Text(model.state.style.title)
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(FlashStyle.accentOnFill)
-                        .padding(.horizontal, DictationMetrics.badgePadH)
-                        .padding(.vertical, DictationMetrics.badgePadV)
-                        .background(Capsule().fill(FlashStyle.accentFill))
-                        .accessibilityIdentifier("flash.dictation.style")
+                        .lineLimit(1)
+                    languageBadge
+                    styleBadge
                 }
                 Text(model.state.partial.isEmpty ? hint : model.state.partial)
                     .font(FlashTextStyle.caption)
@@ -122,11 +127,23 @@ struct DictationPillView: View {
                     .truncationMode(.head)
             }
             Spacer(minLength: 0)
-            pillButton("stop.fill", label: "Stop", identifier: "flash.dictation.stop") { model.onStop?() }
-            pillButton("xmark", label: "Cancel", identifier: "flash.dictation.cancel") { model.onCancel?() }
+            HStack(spacing: DictationMetrics.pillCompactGap) {
+                Text("Esc")
+                    .font(DictationMetrics.keycapFont)
+                    .foregroundStyle(FlashStyle.textTertiary)
+                    .padding(.horizontal, DictationMetrics.badgePadH)
+                    .padding(.vertical, DictationMetrics.badgePadV)
+                    .background(
+                        RoundedRectangle(cornerRadius: DictationMetrics.badgeRadius, style: .continuous)
+                            .fill(DictationMetrics.quietBadgeFill(dark: isDark))
+                    )
+                doneButton
+                cancelButton
+            }
         }
         .padding(.horizontal, DictationMetrics.pillPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(shape.strokeBorder(DictationMetrics.pillBorder(dark: isDark), lineWidth: PageMetrics.dividerWidth))
     }
 
     private var statusTitle: String {
@@ -134,41 +151,117 @@ struct DictationPillView: View {
     }
 
     private var hint: String {
-        model.state.target == .note ? "Speaking into a Flash Note" : "Speak, then press Stop"
+        model.state.target == .note ? "Speaking into Flash Notes" : "Speak now \u{00B7} Esc to cancel"
     }
 
-    private var waveform: some View {
-        HStack(alignment: .center, spacing: DictationMetrics.barGap) {
-            ForEach(Array(model.levels.enumerated()), id: \.offset) { index, level in
-                RoundedRectangle(cornerRadius: DictationMetrics.barCornerRadius)
-                    .fill(model.state.phase == .transcribing ? FlashStyle.textTertiary : FlashStyle.accentFill)
-                    .frame(width: DictationMetrics.barWidth, height: barHeight(level, index: index))
-            }
+    private var statusDot: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: model.state.phase == .transcribing)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let wave = (sin(t * (.pi * 2 / DictationMetrics.pulsePeriod)) + 1) / 2
+            let opacity =
+                model.state.phase == .transcribing
+                ? DictationMetrics.pulseOpacityHigh
+                : DictationMetrics.pulseOpacityLow
+                    + wave * (DictationMetrics.pulseOpacityHigh - DictationMetrics.pulseOpacityLow)
+            Circle()
+                .fill(model.state.phase == .transcribing ? FlashStyle.accentText : FlashStyle.statusDanger)
+                .frame(width: DictationMetrics.statusDotSize, height: DictationMetrics.statusDotSize)
+                .opacity(opacity)
         }
-        .frame(width: DictationMetrics.waveformWidth, height: DictationMetrics.barMaxHeight)
         .accessibilityHidden(true)
     }
 
+    private var languageBadge: some View {
+        Text(model.state.languageBadge)
+            .font(DictationMetrics.badgeFont)
+            .foregroundStyle(FlashStyle.textPrimary)
+            .padding(.horizontal, DictationMetrics.badgePadH)
+            .padding(.vertical, DictationMetrics.badgePadV)
+            .background(Capsule().fill(DictationMetrics.quietBadgeFill(dark: isDark)))
+            .accessibilityIdentifier("flash.dictation.language")
+    }
+
+    private var styleBadge: some View {
+        Text(model.state.style.title)
+            .font(FlashTextStyle.onboardingBadge)
+            .foregroundStyle(FlashStyle.accentText)
+            .padding(.horizontal, DictationMetrics.badgePadH)
+            .padding(.vertical, DictationMetrics.badgePadV)
+            .background(Capsule().fill(DictationMetrics.accentTintFill(dark: isDark)))
+            .accessibilityIdentifier("flash.dictation.style")
+    }
+
+    @ViewBuilder
+    private var waveform: some View {
+        if model.state.phase == .transcribing {
+            TimelineView(.animation) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                HStack(alignment: .center, spacing: DictationMetrics.barGap) {
+                    ForEach(0..<DictationMetrics.barCount, id: \.self) { index in
+                        let wave =
+                            (sin(
+                                t * DictationMetrics.transcribingWaveSpeed
+                                    + Double(index) * DictationMetrics.transcribingWavePhaseStep) + 1) / 2
+                        let level = DictationMetrics.transcribingWaveMin + wave * DictationMetrics.transcribingWaveSpan
+                        RoundedRectangle(cornerRadius: DictationMetrics.barCornerRadius)
+                            .fill(FlashStyle.accentText)
+                            .frame(width: DictationMetrics.barWidth, height: barHeight(level, index: index))
+                    }
+                }
+            }
+            .frame(width: DictationMetrics.waveformWidth, height: DictationMetrics.barMaxHeight)
+            .accessibilityHidden(true)
+        } else {
+            HStack(alignment: .center, spacing: DictationMetrics.barGap) {
+                ForEach(Array(model.levels.enumerated()), id: \.offset) { index, level in
+                    RoundedRectangle(cornerRadius: DictationMetrics.barCornerRadius)
+                        .fill(FlashStyle.accentFill)
+                        .frame(width: DictationMetrics.barWidth, height: barHeight(level, index: index))
+                }
+            }
+            .animation(DictationMetrics.barAnimation, value: model.levels)
+            .frame(width: DictationMetrics.waveformWidth, height: DictationMetrics.barMaxHeight)
+            .accessibilityHidden(true)
+        }
+    }
+
     private func barHeight(_ level: Double, index: Int) -> CGFloat {
-        let count = Double(model.levels.count)
+        let count = Double(DictationMetrics.barCount)
         let fromMiddle = abs(Double(index) - (count - 1) / 2) / max(count / 2, 1)
         let shape = 1 - fromMiddle * (1 - DictationMetrics.barShapeFloor)
         let span = DictationMetrics.barMaxHeight - DictationMetrics.barMinHeight
         return DictationMetrics.barMinHeight + span * CGFloat(min(1, level * shape))
     }
 
-    private func pillButton(
-        _ symbol: String, label: String, identifier: String, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
+    private var doneButton: some View {
+        Button {
+            model.onStop?()
+        } label: {
+            Image(systemName: "checkmark")
                 .font(FlashTextStyle.captionMedium)
-                .foregroundStyle(FlashStyle.textPrimary)
+                .foregroundStyle(FlashStyle.accentText)
                 .frame(width: DictationMetrics.buttonSize, height: DictationMetrics.buttonSize)
-                .background(Circle().fill(FlashStyle.fillControl))
+                .background(Circle().fill(DictationMetrics.doneButtonFill(hovered: hoveredDone, dark: isDark)))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
+        .onHover { hoveredDone = $0 }
+        .accessibilityLabel("Stop")
+        .accessibilityIdentifier("flash.dictation.stop")
+    }
+
+    private var cancelButton: some View {
+        Button {
+            model.onCancel?()
+        } label: {
+            Image(systemName: "xmark")
+                .font(FlashTextStyle.captionMedium)
+                .foregroundStyle(FlashStyle.textSecondary)
+                .frame(width: DictationMetrics.buttonSize, height: DictationMetrics.buttonSize)
+                .background(Circle().fill(DictationMetrics.cancelButtonFill(hovered: hoveredCancel, dark: isDark)))
+        }
+        .buttonStyle(.plain)
+        .onHover { hoveredCancel = $0 }
+        .accessibilityLabel("Cancel")
+        .accessibilityIdentifier("flash.dictation.cancel")
     }
 }

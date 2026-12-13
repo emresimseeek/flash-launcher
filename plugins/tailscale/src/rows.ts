@@ -24,6 +24,7 @@ export function missingTailscaleKeyAnswer(): QueryAnswer {
   return {
     rows: [],
     layout: { kind: "list", splitView: true },
+    window: "studio",
     emptyView: {
       title: "Connect Tailscale in Settings",
       description:
@@ -88,10 +89,7 @@ export function buildDeviceRows(
     } else if (dev.exitNodeAdvertised) {
       badges.push({ text: "Exit Advertised", tone: "warning" });
     }
-    if (dev.os && dev.os !== "unknown") {
-      badges.push({ text: dev.os, tone: "neutral" });
-    }
-    if (dev.updateAvailable) {
+    if (dev.updateAvailable && badges.length < 3) {
       badges.push({ text: "Update", tone: "orange" });
     }
 
@@ -103,17 +101,24 @@ export function buildDeviceRows(
       : `tailscale set --exit-node=${dev.hostname}`;
     const sshCmd = `ssh ${dev.name || dev.ipv4 || dev.hostname}`;
 
+    const cliLines = [sshCmd];
+    if (dev.isExitNode || dev.exitNodeAdvertised) {
+      cliLines.push(exitCmd);
+    }
+
     const mdLines = [
       `### ${markdownFromPlainText(dev.hostname)}`,
-      dev.name !== dev.hostname ? `**MagicDNS:** \`${dev.name}\`` : "",
-      dev.ipv4 ? `**Tailscale IPv4:** \`${dev.ipv4}\`` : "",
-      dev.ipv6 ? `**Tailscale IPv6:** \`${dev.ipv6}\`` : "",
+      [
+        dev.online ? "**Online**" : "**Offline**",
+        dev.os !== "unknown" ? dev.os : "",
+        dev.clientVersion ? `v${dev.clientVersion}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      `\`\`\`bash\n${cliLines.join("\n")}\n\`\`\``,
       dev.tags.length > 0 ? `**Tags:** ${dev.tags.map((t) => `\`${t}\``).join(", ")}` : "",
       dev.enabledRoutes.length > 0
         ? `**Enabled Routes:** ${dev.enabledRoutes.map((r) => `\`${r}\``).join(", ")}`
-        : "",
-      dev.isExitNode || dev.exitNodeAdvertised
-        ? `**CLI Switch:** \`${exitCmd}\``
         : "",
     ].filter(Boolean);
 

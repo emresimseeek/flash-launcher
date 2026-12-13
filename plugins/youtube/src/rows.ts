@@ -18,25 +18,53 @@ export function typeFilter(selected: YouTubeFilterValue): ListFilter {
   };
 }
 
+export function formatViewCount(views: number | undefined): string {
+  if (typeof views !== "number" || !Number.isFinite(views) || views < 0) return "";
+  if (views >= 1_000_000_000) return `${(views / 1_000_000_000).toFixed(1).replace(/\.0$/, "")}B views`;
+  if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1).replace(/\.0$/, "")}M views`;
+  if (views >= 1_000) return `${(views / 1_000).toFixed(1).replace(/\.0$/, "")}K views`;
+  return `${Math.round(views)} views`;
+}
+
+function buildVideoAccessory(item: YouTubeItem): string | undefined {
+  const parts: string[] = [];
+  if (item.isLive) {
+    parts.push("LIVE");
+  } else if (item.duration) {
+    parts.push(item.duration);
+  }
+  const views = formatViewCount(item.viewCount);
+  if (views) {
+    parts.push(views);
+  }
+  if (parts.length > 0) {
+    return parts.join(" · ");
+  }
+  return item.publishedAt || undefined;
+}
+
 export function buildDirectSearchRow(query: string, hasApiKey: boolean): Row {
   const url = youtubeSearchUrl(query);
   return {
     id: "yt-direct",
     title: `Search YouTube for "${query}"`,
-    subtitle: hasApiKey ? "Open full YouTube search results" : "Instant keyless YouTube search",
+    subtitle: hasApiKey ? "Open full results on youtube.com" : "Instant keyless YouTube search",
+    accessory: hasApiKey ? "Web Search" : "Keyless",
     section: "Search",
     icon: "search",
     badges: [{ text: hasApiKey ? "API v3" : "Keyless", tone: hasApiKey ? "accent" : "neutral" }],
     detail: {
-      markdown: `### Search YouTube\n\nQuery: **${markdownFromPlainText(query)}**\n\n${
+      markdown: [
+        "### Search YouTube",
+        `Query: **${markdownFromPlainText(query)}**`,
         hasApiKey
           ? "Press Enter to open full search results on YouTube."
-          : "Using keyless YouTube suggestions. Add an optional YouTube Data API v3 key in Plugin Settings for rich video metadata."
-      }`,
+          : "Using keyless YouTube suggestions. Add an optional YouTube Data API v3 key in Plugin Settings for thumbnails, duration, and view counts.",
+      ].join("\n\n"),
       metadata: [
         { label: "Query", text: query },
         { label: "Mode", text: hasApiKey ? "YouTube Data API v3" : "Keyless Suggest" },
-        { label: "URL", text: "Open YouTube Search", url },
+        { label: "Watch Search", text: "Open on YouTube", url },
       ],
     },
     actions: [
@@ -55,14 +83,19 @@ export function buildSuggestionRows(query: string, suggestions: readonly string[
     rows.push({
       id: `yt-sug-${i}`,
       title: term,
-      subtitle: "YouTube suggestion",
+      subtitle: "YouTube search suggestion",
+      accessory: `#${i + 1}`,
       section: "Suggestions",
       icon: "play",
       detail: {
-        markdown: `### ${markdownFromPlainText(term)}\n\nLive autocomplete suggestion from YouTube.`,
+        markdown: [
+          `### ${markdownFromPlainText(term)}`,
+          "Live autocomplete suggestion from YouTube. Press Enter to open results or refine the query in Flash.",
+        ].join("\n\n"),
         metadata: [
-          { label: "Suggestion", text: `#${i + 1}` },
-          { label: "Search Link", text: "Open on YouTube", url },
+          { label: "Query", text: term },
+          { label: "Rank", text: `#${i + 1}` },
+          { label: "Watch Search", text: "Open on YouTube", url },
         ],
       },
       actions: [
@@ -78,41 +111,66 @@ export function buildSuggestionRows(query: string, suggestions: readonly string[
 export function buildYouTubeApiRows(query: string, items: readonly YouTubeItem[]): Row[] {
   const rows: Row[] = items.map((item): Row => {
     const kindLabel = item.kind === "video" ? "Video" : item.kind === "channel" ? "Channel" : "Playlist";
-    const badges: RowBadge[] = [{ text: kindLabel, tone: item.kind === "video" ? "danger" : "accent" }];
-    if (item.isLive) {
-      badges.push({ text: "LIVE", tone: "danger" });
-    }
+    const badges: RowBadge[] = item.isLive
+      ? [{ text: "LIVE", tone: "danger" }]
+      : [
+          {
+            text: kindLabel,
+            tone: item.kind === "video" ? "danger" : item.kind === "playlist" ? "purple" : "accent",
+          },
+        ];
+
+    const subtitleParts = [item.channelTitle, item.publishedAt].filter(Boolean);
+    const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : kindLabel;
+    const viewsText = formatViewCount(item.viewCount);
     const mdLink = `[${item.title}](${item.url})`;
+
     const actions: Action[] = [
       ...linkActions(item.url, item.kind === "video" ? "Watch on YouTube" : "Open on YouTube", "Browser"),
       { kind: "copyText", title: "Copy Markdown Link", text: mdLink, icon: "code" },
-      { kind: "copyText", title: "Copy ID", text: item.id, icon: "copy" },
       { kind: "pasteText", title: "Paste URL", text: item.url, icon: "doc" },
+      ...(item.channelUrl
+        ? [{ kind: "openUrl" as const, title: "Open Channel", url: item.channelUrl, target: "browser" as const, icon: "globe" }]
+        : []),
+      { kind: "copyText", title: "Copy ID", text: item.id, icon: "copy" },
       { kind: "run", id: REFRESH_ACTION_ID, title: "Refresh Results", icon: "refresh" },
     ];
+
+    const statsLine = [
+      item.channelTitle ? `**${markdownFromPlainText(item.channelTitle)}**` : "",
+      item.publishedAt,
+      item.isLive ? "**LIVE**" : item.duration ?? "",
+      viewsText,
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
     return {
       id: `yt:${item.kind}:${item.id}`,
       title: item.title,
-      subtitle: item.channelTitle || kindLabel,
-      accessory: item.publishedAt || undefined,
+      subtitle,
+      accessory: buildVideoAccessory(item),
       section: `${kindLabel}s`,
       icon: item.kind === "video" ? "play" : item.kind === "playlist" ? "folder" : "globe",
+      ...(item.thumbnailUrl ? { image: item.thumbnailUrl } : {}),
       badges,
       detail: {
         markdown: [
           `### ${markdownFromPlainText(item.title)}`,
-          item.channelTitle ? `**Channel:** ${markdownFromPlainText(item.channelTitle)}` : "",
+          statsLine,
           item.description ? markdownFromPlainText(item.description) : "No description provided.",
         ]
           .filter(Boolean)
           .join("\n\n"),
         metadata: [
-          { label: "Type", text: kindLabel },
-          ...(item.channelTitle ? [{ label: "Channel", text: item.channelTitle }] : []),
+          { label: "Type", text: item.isLive ? "Live Video" : kindLabel },
+          ...(item.channelTitle
+            ? [{ label: "Channel", text: item.channelTitle, ...(item.channelUrl ? { url: item.channelUrl } : {}) }]
+            : []),
           ...(item.publishedAt ? [{ label: "Published", text: item.publishedAt }] : []),
-          { label: "ID", text: item.id },
-          { label: "Link", text: "Open on YouTube", url: item.url },
+          ...(item.duration ? [{ label: "Duration", text: item.duration }] : []),
+          ...(viewsText ? [{ label: "Views", text: viewsText }] : []),
+          { label: "Watch", text: "Open on YouTube", url: item.url },
         ],
       },
       actions,

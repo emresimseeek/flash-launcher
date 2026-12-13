@@ -223,4 +223,6 @@ public enum StudioMetrics {
     public static let sheetMinWidth: CGFloat = 420
     public static let colorPickerMinColumnWidth: CGFloat = 210
     public static let jsonEditorMinHeight: CGFloat = 140
+    public static let fullOpacity: Double = 1.0
+    public static let mutedPreviewOpacity: Double = 0.45
 }

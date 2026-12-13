@@ -1,7 +1,10 @@
 using System.Globalization;
 using Flash.App.Notes;
+using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.Mcp;
+using Flash.Kit.Settings;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using static Flash.App.Settings.SettingsUi;
 
@@ -11,12 +14,20 @@ internal sealed partial class McpHubWindow
 {
     private void RenderActiveTab()
     {
+        if (_activeTab is McpHubTab.Servers or McpHubTab.LocalTools)
+        {
+            if (_activeTab == McpHubTab.LocalTools)
+            {
+                _selectedServer = LocalServerSelection;
+                _showServerForm = false;
+            }
+            _contentHost.Content = BuildServersMasterDetail();
+            return;
+        }
+
         _body.Children.Clear();
         switch (_activeTab)
         {
-            case McpHubTab.Servers:
-                RenderServersTab();
-                break;
             case McpHubTab.Clients:
                 RenderClientsTab();
                 break;
@@ -29,55 +40,336 @@ internal sealed partial class McpHubWindow
             case McpHubTab.Doctor:
                 RenderDoctorTab();
                 break;
-            case McpHubTab.LocalTools:
-                RenderLocalToolsTab();
-                break;
             default:
                 break;
         }
+        _contentHost.Content = _bodyScroll;
     }
 
-    // 1. Upstream Servers tab.
+    // 1. Servers Master-Detail Split View.
 
-    private void RenderServersTab()
+    private Grid BuildServersMasterDetail()
     {
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        header.Children.Add(McpLook.ActionPill("flash.mcp.servers.add", Symbol.Add, _showServerForm ? "Hide Server Form" : "Add MCP Server", () =>
-        {
-            _showServerForm = !_showServerForm;
-            if (_showServerForm && _srvName.Length == 0)
-            {
-                ResetServerForm();
-            }
-            RenderAll();
-        }, primary: !_showServerForm));
-        header.Children.Add(McpLook.ActionPill("flash.mcp.servers.refresh", Symbol.Refresh, "Refresh Servers", () => _ = _mcp.Refresh()));
-        _body.Children.Add(header);
+        var split = new Grid();
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FlashTokens.Mcp.ServerListWidth) });
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        if (_showServerForm)
+        var leftPane = BuildServerListPane();
+        var divider = NotesLook.Hairline(isVertical: true);
+        var rightPane = BuildServerInspectorPane();
+
+        Grid.SetColumn(leftPane, 0);
+        Grid.SetColumn(divider, 1);
+        Grid.SetColumn(rightPane, 2);
+        split.Children.Add(leftPane);
+        split.Children.Add(divider);
+        split.Children.Add(rightPane);
+        return split;
+    }
+
+    private Grid BuildServerListPane()
+    {
+        var pane = new Grid
         {
-            _body.Children.Add(BuildServerForm());
-        }
+            Background = NotesLook.Brush("FlashBgSidebarBrush"),
+            Padding = new Thickness(FlashTokens.Space.S),
+            RowSpacing = FlashTokens.Space.S,
+        };
+        pane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        pane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var header = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(NotesLook.Line("Servers", "SettingsBodyMedium", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush"));
+        var addBtn = McpLook.ActionPill("flash.mcp.servers.add", Symbol.Add, "Add", () =>
+        {
+            ResetServerForm();
+            _showServerForm = true;
+            RenderAll();
+        }, primary: true);
+        Grid.SetColumn(addBtn, 1);
+        header.Children.Add(addBtn);
+
+        var list = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        list.Children.Add(BuildServerListRow(
+            id: LocalServerSelection,
+            name: "Flash Local MCP",
+            subtitle: $"LOCAL · {_localTools.Tools.Count} tools",
+            tone: _localTools.Enabled ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral,
+            hasDrift: false));
 
         var servers = _mcp.Current.Servers;
-        if (servers.Count == 0)
+        if (servers.Count > 0)
         {
-            _body.Children.Add(McpLook.Card(McpLook.Wrapped(
-                "No upstream MCP servers configured yet. Add a stdio or HTTP server above, or enable the built-in Flash Local MCP Server.",
-                "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush")));
+            var sep = NotesLook.Line("UPSTREAM SERVERS", "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
+            sep.Margin = new Thickness(FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.Xs);
+            list.Children.Add(sep);
+            foreach (var srv in servers)
+            {
+                var hasDrift = _mcp.Current.Drifts.TryGetValue(srv.Name, out var d) && d.Count > 0;
+                var toolHint = _probes.TryGetValue(srv.Name, out var probed) ? $" · {probed.Tools.Count} tools" : "";
+                list.Children.Add(BuildServerListRow(
+                    id: srv.Name,
+                    name: srv.Name,
+                    subtitle: $"{srv.TransportType.ToUpperInvariant()}{toolHint}",
+                    tone: srv.Enabled ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral,
+                    hasDrift: hasDrift));
+            }
+        }
+
+        var scroller = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = list,
+        };
+        Grid.SetRow(header, 0);
+        Grid.SetRow(scroller, 1);
+        pane.Children.Add(header);
+        pane.Children.Add(scroller);
+        return pane;
+    }
+
+    private Border BuildServerListRow(string id, string name, string subtitle, McpLook.BadgeTone tone, bool hasDrift)
+    {
+        var selected = !_showServerForm && string.Equals(_selectedServer, id, StringComparison.Ordinal);
+        var restingBg = NotesLook.Brush(selected ? "FlashFillSelectedBrush" : "FlashBgSidebarBrush");
+        var hoverBg = NotesLook.Brush("FlashFillHoverBrush");
+
+        var grid = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var dot = McpLook.StatusDot(tone);
+        Grid.SetColumn(dot, 0);
+        grid.Children.Add(dot);
+
+        var textStack = new StackPanel { Spacing = 0 };
+        textStack.Children.Add(NotesLook.Line(name, selected ? "SettingsBodyMedium" : "SettingsBody", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
+        textStack.Children.Add(NotesLook.Line(subtitle, "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush"));
+        Grid.SetColumn(textStack, 1);
+        grid.Children.Add(textStack);
+
+        if (hasDrift)
+        {
+            var driftDot = McpLook.StatusDot(McpLook.BadgeTone.Warning);
+            Grid.SetColumn(driftDot, 2);
+            grid.Children.Add(driftDot);
+        }
+
+        var btn = new Button
+        {
+            Style = StyleOf("FooterButtonStyle"),
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = grid,
+        };
+        btn.Click += (_, _) =>
+        {
+            _selectedServer = id;
+            _showServerForm = false;
+            RenderAll();
+        };
+
+        var row = new Border
+        {
+            Background = restingBg,
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Row),
+            Padding = new Thickness(FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
+            Child = btn,
+        };
+        row.PointerEntered += (_, _) =>
+        {
+            if (!selected)
+            {
+                row.Background = hoverBg;
+            }
+        };
+        row.PointerExited += (_, _) => row.Background = restingBg;
+        return row;
+    }
+
+    private ScrollViewer BuildServerInspectorPane()
+    {
+        var stack = new StackPanel { Spacing = FlashTokens.Space.M };
+        if (_showServerForm)
+        {
+            stack.Children.Add(BuildServerForm());
+        }
+        else if (_selectedServer == LocalServerSelection)
+        {
+            BuildLocalServerInspector(stack);
+        }
+        else if (_mcp.Current.Servers.FirstOrDefault(s => string.Equals(s.Name, _selectedServer, StringComparison.Ordinal)) is { } srv)
+        {
+            BuildUpstreamServerInspector(stack, srv);
         }
         else
         {
-            foreach (var srv in servers)
-            {
-                _body.Children.Add(BuildServerCard(srv));
-            }
+            _selectedServer = LocalServerSelection;
+            BuildLocalServerInspector(stack);
         }
 
-        if (_lastProbe is { } probe)
+        return new ScrollViewer
         {
-            _body.Children.Add(BuildProbeCard(probe));
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(FlashTokens.Mcp.InspectorPadding),
+            Content = stack,
+        };
+    }
+
+    private void BuildLocalServerInspector(StackPanel stack)
+    {
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
+        header.Children.Add(NotesLook.Line("Flash Local MCP Server", "SettingsHeading", FlashTokens.Font.Size.Heading2, "FlashTextPrimaryBrush"));
+        header.Children.Add(McpLook.Badge(_localTools.Enabled ? "Enabled" : "Disabled", _localTools.Enabled ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral));
+        header.Children.Add(McpLook.Badge(_localTools.WriteEnabled ? "Write Allowed" : "Read-Only", _localTools.WriteEnabled ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Accent));
+        stack.Children.Add(header);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        actions.Children.Add(McpLook.ActionPill("flash.mcp.local.refresh", Symbol.Refresh, "Refresh Tools", () =>
+        {
+            _localTools = _mcp.ListLocalTools();
+            RenderAll();
+        }));
+        actions.Children.Add(McpLook.ActionPill("flash.mcp.local.settings", Symbol.Setting, "Configure in Settings", _openSettings));
+        stack.Children.Add(actions);
+
+        if (_localTools.Tools.Count == 0)
+        {
+            stack.Children.Add(McpLook.Card(McpLook.Wrapped(
+                "No Flash Local MCP Server tools are currently exposed. Enable the local server in Settings › MCP Hub.",
+                "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush")));
+            return;
         }
+
+        var toolList = new StackPanel { Spacing = FlashTokens.Space.S };
+        foreach (var tool in _localTools.Tools)
+        {
+            var item = new StackPanel { Spacing = FlashTokens.Space.Xs };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+            var nameBlock = NotesLook.Line(tool.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Code, "FlashTextPrimaryBrush");
+            nameBlock.FontFamily = NotesLook.Mono;
+            row.Children.Add(nameBlock);
+            row.Children.Add(McpLook.Badge(tool.IsMutating ? "Write" : "Read", tool.IsMutating ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Success));
+            item.Children.Add(row);
+            if (!string.IsNullOrWhiteSpace(tool.Description))
+            {
+                item.Children.Add(McpLook.Wrapped(tool.Description, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
+            }
+            toolList.Children.Add(McpLook.Card(item));
+        }
+        stack.Children.Add(toolList);
+    }
+
+    private void BuildUpstreamServerInspector(StackPanel stack, McpServerSummary srv)
+    {
+        var drifts = _mcp.Current.Drifts.TryGetValue(srv.Name, out var list) ? list : [];
+
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
+        titleRow.Children.Add(NotesLook.Line(srv.Name, "SettingsHeading", FlashTokens.Font.Size.Heading2, "FlashTextPrimaryBrush"));
+        titleRow.Children.Add(McpLook.Badge(srv.TransportType.ToUpperInvariant(), McpLook.BadgeTone.Neutral));
+        titleRow.Children.Add(McpLook.Badge(srv.Enabled ? "Enabled" : "Disabled", srv.Enabled ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral));
+        stack.Children.Add(titleRow);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.toggle.{srv.Name}", Symbol.SwitchApps, srv.Enabled ? "Disable" : "Enable", () =>
+        {
+            _ = _mcp.ToggleServer(srv.Name, !srv.Enabled);
+            RenderAll();
+        }));
+        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.probe.{srv.Name}", Symbol.Find, _isProbing ? "Probing…" : "Probe Tools", () => _ = ProbeServerAsync(srv.Name), primary: true));
+        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.edit.{srv.Name}", Symbol.Edit, "Edit Server", () =>
+        {
+            _srvName = srv.Name;
+            _srvTransport = srv.TransportType;
+            _srvTarget = srv.Target;
+            _srvArgs = string.Join(' ', srv.Args);
+            _srvSecrets = "";
+            _srvTags = string.Join(", ", srv.Tags);
+            _srvCpm = srv.CallsPerMinute?.ToString(CultureInfo.InvariantCulture) ?? "";
+            _showServerForm = true;
+            RenderAll();
+        }));
+        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.delete.{srv.Name}", Symbol.Delete, "Delete Server", () =>
+        {
+            _ = _mcp.DeleteServer(srv.Name);
+            _ = _probes.Remove(srv.Name);
+            _selectedServer = LocalServerSelection;
+            RenderAll();
+        }));
+        stack.Children.Add(actions);
+
+        if (drifts.Count > 0)
+        {
+            var driftBody = new StackPanel { Spacing = FlashTokens.Space.S };
+            driftBody.Children.Add(NotesLook.Line($"Schema Pin Drift Detected ({drifts.Count})", "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashBadgeWarningFgBrush"));
+            driftBody.Children.Add(McpLook.Wrapped(string.Join(", ", drifts), "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush"));
+            driftBody.Children.Add(McpLook.ActionPill($"flash.mcp.srv.pin.{srv.Name}", Symbol.Accept, "Accept Updated Pin", () =>
+            {
+                _ = _mcp.AcceptPin(srv.Name);
+                RenderAll();
+            }, primary: true));
+            stack.Children.Add(McpLook.Callout(driftBody, McpLook.BadgeTone.Warning));
+        }
+
+        // Configuration Card.
+        var cfg = new StackPanel { Spacing = FlashTokens.Space.S };
+        cfg.Children.Add(NotesLook.Line("Configuration", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"));
+        var targetLine = srv.Args.Count > 0 ? $"{srv.Target} {string.Join(' ', srv.Args)}" : srv.Target;
+        cfg.Children.Add(McpLook.MonoBox(targetLine));
+        cfg.Children.Add(McpLook.Wrapped($"Gateway endpoint: http://{_mcp.Current.BindHost}:{_mcp.Current.Port}/s/{srv.Name}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
+
+        var metaParts = new List<string>();
+        if (srv.EnvKeys.Count > 0)
+        {
+            metaParts.Add($"Env keys: {string.Join(", ", srv.EnvKeys)}");
+        }
+        if (srv.HeaderKeys.Count > 0)
+        {
+            metaParts.Add($"Header keys: {string.Join(", ", srv.HeaderKeys)}");
+        }
+        if (srv.CallsPerMinute is { } limit)
+        {
+            metaParts.Add($"Rate limit: {limit}/min");
+        }
+        if (srv.Tags.Count > 0)
+        {
+            metaParts.Add($"Tags: {string.Join(", ", srv.Tags)}");
+        }
+        if (metaParts.Count > 0)
+        {
+            cfg.Children.Add(McpLook.Wrapped(string.Join(" · ", metaParts), "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
+        }
+        stack.Children.Add(McpLook.Card(cfg));
+
+        // Probed Tools Card.
+        var toolsCard = new StackPanel { Spacing = FlashTokens.Space.S };
+        if (_probes.TryGetValue(srv.Name, out var probe))
+        {
+            toolsCard.Children.Add(NotesLook.Line($"Discovered Tools ({probe.Tools.Count})", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"));
+            foreach (var tool in probe.Tools.Take(50))
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+                var nameLabel = NotesLook.Line(tool.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Code, "FlashTextPrimaryBrush");
+                nameLabel.FontFamily = NotesLook.Mono;
+                row.Children.Add(nameLabel);
+                row.Children.Add(McpLook.Badge(tool.IsMutating ? "Write" : "Read", tool.IsMutating ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Neutral));
+                toolsCard.Children.Add(row);
+            }
+        }
+        else
+        {
+            toolsCard.Children.Add(NotesLook.Line("Tools", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"));
+            toolsCard.Children.Add(McpLook.Wrapped("Click Probe Tools above to inspect available tools and verify schema pins.", "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush"));
+        }
+        stack.Children.Add(McpLook.Card(toolsCard));
     }
 
     private Border BuildServerForm()
@@ -126,7 +418,7 @@ internal sealed partial class McpHubWindow
 
         stack.Children.Add(Buttons(
             McpLook.ActionPill("flash.mcp.form.save", Symbol.Save, "Save Server", SaveServerFromForm, primary: true),
-            McpLook.ActionPill("flash.mcp.form.cancel", Symbol.Cancel, "Cancel Edit", () =>
+            McpLook.ActionPill("flash.mcp.form.cancel", Symbol.Cancel, "Cancel", () =>
             {
                 ResetServerForm();
                 _showServerForm = false;
@@ -143,9 +435,10 @@ internal sealed partial class McpHubWindow
         uint? cpm = uint.TryParse(_srvCpm.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsedCpm) && parsedCpm >= 1
             ? parsedCpm
             : null;
+        var name = _srvName.Trim();
         var input = new McpServerSaveInput
         {
-            Name = _srvName.Trim(),
+            Name = name,
             TransportType = _srvTransport,
             Command = isHttp ? "" : _srvTarget.Trim(),
             Args = isHttp ? [] : McpValues.SplitArgs(_srvArgs),
@@ -157,6 +450,7 @@ internal sealed partial class McpHubWindow
         };
         if (_mcp.SaveServer(input) is not null)
         {
+            _selectedServer = name;
             ResetServerForm();
             _showServerForm = false;
         }
@@ -174,86 +468,6 @@ internal sealed partial class McpHubWindow
         _srvCpm = "";
     }
 
-    private Border BuildServerCard(McpServerSummary srv)
-    {
-        var drifts = _mcp.Current.Drifts.TryGetValue(srv.Name, out var list) ? list : [];
-        var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
-
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        titleRow.Children.Add(NotesLook.Line(srv.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush"));
-        titleRow.Children.Add(McpLook.Badge(srv.TransportType.ToUpperInvariant(), McpLook.BadgeTone.Neutral));
-        titleRow.Children.Add(McpLook.Badge(srv.Enabled ? "Enabled" : "Disabled", srv.Enabled ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral));
-        if (drifts.Count > 0)
-        {
-            titleRow.Children.Add(McpLook.Badge($"Drift ({drifts.Count})", McpLook.BadgeTone.Warning));
-        }
-        stack.Children.Add(titleRow);
-
-        var targetLine = srv.Args.Count > 0 ? $"{srv.Target} {string.Join(' ', srv.Args)}" : srv.Target;
-        stack.Children.Add(McpLook.MonoBox(targetLine));
-
-        var metaParts = new List<string>();
-        if (srv.EnvKeys.Count > 0)
-        {
-            metaParts.Add($"Env keys: {string.Join(", ", srv.EnvKeys)}");
-        }
-        if (srv.HeaderKeys.Count > 0)
-        {
-            metaParts.Add($"Header keys: {string.Join(", ", srv.HeaderKeys)}");
-        }
-        if (srv.CallsPerMinute is { } limit)
-        {
-            metaParts.Add($"Rate limit: {limit}/min");
-        }
-        if (srv.Tags.Count > 0)
-        {
-            metaParts.Add($"Tags: {string.Join(", ", srv.Tags)}");
-        }
-        if (metaParts.Count > 0)
-        {
-            stack.Children.Add(McpLook.Wrapped(string.Join(" · ", metaParts), "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
-        }
-
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.toggle.{srv.Name}", Symbol.SwitchApps, srv.Enabled ? "Disable Server" : "Enable Server", () =>
-        {
-            _ = _mcp.ToggleServer(srv.Name, !srv.Enabled);
-            RenderAll();
-        }));
-        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.probe.{srv.Name}", Symbol.Find, _isProbing ? "Probing…" : "Probe Tools", () => _ = ProbeServerAsync(srv.Name)));
-        if (drifts.Count > 0)
-        {
-            actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.pin.{srv.Name}", Symbol.Accept, "Accept Pin", () =>
-            {
-                _ = _mcp.AcceptPin(srv.Name);
-                RenderAll();
-            }, primary: true));
-        }
-        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.edit.{srv.Name}", Symbol.Edit, "Edit Server", () =>
-        {
-            _srvName = srv.Name;
-            _srvTransport = srv.TransportType;
-            _srvTarget = srv.Target;
-            _srvArgs = string.Join(' ', srv.Args);
-            _srvSecrets = "";
-            _srvTags = string.Join(", ", srv.Tags);
-            _srvCpm = srv.CallsPerMinute?.ToString(CultureInfo.InvariantCulture) ?? "";
-            _showServerForm = true;
-            RenderAll();
-        }));
-        actions.Children.Add(McpLook.ActionPill($"flash.mcp.srv.delete.{srv.Name}", Symbol.Delete, "Delete Server", () =>
-        {
-            _ = _mcp.DeleteServer(srv.Name);
-            if (_lastProbe?.Server == srv.Name)
-            {
-                _lastProbe = null;
-            }
-            RenderAll();
-        }));
-        stack.Children.Add(actions);
-        return McpLook.Card(stack);
-    }
-
     private async Task ProbeServerAsync(string name)
     {
         if (_isProbing)
@@ -264,7 +478,10 @@ internal sealed partial class McpHubWindow
         RenderAll();
         try
         {
-            _lastProbe = await _mcp.ProbeServerAsync(name).ConfigureAwait(true);
+            if (await _mcp.ProbeServerAsync(name).ConfigureAwait(true) is { } probe)
+            {
+                _probes[name] = probe;
+            }
         }
         finally
         {
@@ -276,95 +493,57 @@ internal sealed partial class McpHubWindow
         }
     }
 
-    private Border BuildProbeCard(McpServerProbeResult probe)
-    {
-        var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
-        stack.Children.Add(NotesLook.Line($"Probe Result: {probe.Server} ({probe.Tools.Count} tools)", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"));
-        if (probe.Drift.Count > 0)
-        {
-            stack.Children.Add(McpLook.Badge($"Pin drift detected: {string.Join(", ", probe.Drift)}", McpLook.BadgeTone.Warning));
-        }
-        foreach (var tool in probe.Tools.Take(25))
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-            row.Children.Add(NotesLook.Line(tool.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
-            row.Children.Add(McpLook.Badge(tool.IsMutating ? "Write" : "Read", tool.IsMutating ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Neutral));
-            stack.Children.Add(row);
-        }
-        return McpLook.Card(stack);
-    }
-
     // 2. Client Sync tab.
 
     private void RenderClientsTab()
     {
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        actions.Children.Add(McpLook.ActionPill("flash.mcp.clients.preview", Symbol.Preview, "Preview All Sync", () =>
+        var clients = _mcp.Current.Clients;
+        var detected = clients.Where(c => c.Detected).ToList();
+        var missing = clients.Where(c => !c.Detected).ToList();
+        var syncedCount = clients.Count(c => c.Synced);
+
+        var summaryBar = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        summaryBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        summaryBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        summaryBar.Children.Add(NotesLook.Line($"{detected.Count} detected · {syncedCount} synced", "SettingsBodyMedium", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush"));
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        actions.Children.Add(McpLook.ActionPill("flash.mcp.clients.preview", Symbol.Refresh, "Refresh Preview", () =>
         {
             _syncPreviews = _mcp.PreviewClientSync();
             RenderAll();
         }));
-        actions.Children.Add(McpLook.ActionPill("flash.mcp.clients.apply", Symbol.Sync, "Sync Detected Clients", () =>
+        actions.Children.Add(McpLook.ActionPill("flash.mcp.clients.apply", Symbol.Sync, "Sync All Detected", () =>
         {
             _syncOutcomes = _mcp.ApplyClientSync();
             _syncPreviews = _mcp.PreviewClientSync();
             RenderAll();
         }, primary: true));
-        actions.Children.Add(McpLook.ActionPill("flash.mcp.clients.eject", Symbol.DisconnectDrive, "Eject Managed Entries", () =>
+        actions.Children.Add(McpLook.ActionPill("flash.mcp.clients.eject", Symbol.DisconnectDrive, "Eject All", () =>
         {
             _syncOutcomes = _mcp.EjectClients();
             _syncPreviews = _mcp.PreviewClientSync();
             RenderAll();
         }));
-        _body.Children.Add(actions);
+        Grid.SetColumn(actions, 1);
+        summaryBar.Children.Add(actions);
+        _body.Children.Add(summaryBar);
 
-        var clients = _mcp.Current.Clients;
         var previewMap = _syncPreviews.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        foreach (var client in clients)
+        if (detected.Count > 0)
         {
-            var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-            row.Children.Add(NotesLook.Line(client.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush"));
-            row.Children.Add(McpLook.Badge(client.Detected ? "Detected" : "Not Detected", client.Detected ? McpLook.BadgeTone.Accent : McpLook.BadgeTone.Neutral));
-            if (client.Synced)
+            _body.Children.Add(NotesLook.Line("Detected Clients", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"));
+            foreach (var client in detected)
             {
-                row.Children.Add(McpLook.Badge($"Synced ({client.ManagedServers.Count})", McpLook.BadgeTone.Success));
+                _body.Children.Add(BuildClientSyncCard(client, previewMap));
             }
-            if (client.MaxTools is { } cap)
+        }
+        if (missing.Count > 0)
+        {
+            _body.Children.Add(NotesLook.Line("Not Installed", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextSecondaryBrush"));
+            foreach (var client in missing)
             {
-                row.Children.Add(McpLook.Badge($"Cap: {cap} tools", McpLook.BadgeTone.Neutral));
+                _body.Children.Add(BuildClientSyncCard(client, previewMap));
             }
-            stack.Children.Add(row);
-            stack.Children.Add(McpLook.Wrapped(client.ConfigPath, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
-
-            if (previewMap.TryGetValue(client.Id, out var preview))
-            {
-                var diffLine = $"Add: {preview.Add.Count} · Update: {preview.Update.Count} · Remove: {preview.Remove.Count} · Foreign preserved: {preview.ForeignPreserved.Count}";
-                stack.Children.Add(McpLook.Wrapped(diffLine, "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush"));
-                foreach (var warn in preview.Warnings)
-                {
-                    stack.Children.Add(McpLook.Badge(warn, McpLook.BadgeTone.Warning));
-                }
-            }
-
-            var clientButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-            clientButtons.Children.Add(McpLook.ActionPill($"flash.mcp.client.sync.{client.Id}", Symbol.Sync, "Sync Client", () =>
-            {
-                _syncOutcomes = _mcp.ApplyClientSync(new[] { client.Id });
-                _syncPreviews = _mcp.PreviewClientSync();
-                RenderAll();
-            }));
-            if (client.Synced)
-            {
-                clientButtons.Children.Add(McpLook.ActionPill($"flash.mcp.client.eject.{client.Id}", Symbol.DisconnectDrive, "Eject Client", () =>
-                {
-                    _syncOutcomes = _mcp.EjectClients(new[] { client.Id });
-                    _syncPreviews = _mcp.PreviewClientSync();
-                    RenderAll();
-                }));
-            }
-            stack.Children.Add(clientButtons);
-            _body.Children.Add(McpLook.Card(stack));
         }
 
         if (_syncOutcomes.Count > 0)
@@ -380,6 +559,72 @@ internal sealed partial class McpHubWindow
             }
             _body.Children.Add(McpLook.Card(summary));
         }
+    }
+
+    private Border BuildClientSyncCard(McpClientStatus client, Dictionary<string, McpClientSyncPreview> previewMap)
+    {
+        var hasPreview = previewMap.TryGetValue(client.Id, out var preview);
+        var hasPending = hasPreview && (preview!.Add.Count > 0 || preview.Update.Count > 0 || preview.Remove.Count > 0);
+        var dotTone = !client.Detected
+            ? McpLook.BadgeTone.Neutral
+            : client.Synced && !hasPending ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Warning;
+
+        var layout = new Grid { ColumnSpacing = FlashTokens.Space.M };
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var info = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
+        head.Children.Add(McpLook.StatusDot(dotTone));
+        head.Children.Add(NotesLook.Line(client.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Body, client.Detected ? "FlashTextPrimaryBrush" : "FlashTextSecondaryBrush"));
+        if (client.Synced)
+        {
+            head.Children.Add(McpLook.Badge($"Synced ({client.ManagedServers.Count})", McpLook.BadgeTone.Success));
+        }
+        if (client.MaxTools is { } cap)
+        {
+            head.Children.Add(McpLook.Badge($"Cap: {cap}", McpLook.BadgeTone.Neutral));
+        }
+        info.Children.Add(head);
+
+        var pathLine = McpLook.Wrapped(client.ConfigPath, "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
+        pathLine.FontFamily = NotesLook.Mono;
+        info.Children.Add(pathLine);
+
+        if (hasPreview && preview is not null)
+        {
+            var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+            chips.Children.Add(McpLook.Badge($"+{preview.Add.Count} Add", preview.Add.Count > 0 ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral));
+            chips.Children.Add(McpLook.Badge($"~{preview.Update.Count} Update", preview.Update.Count > 0 ? McpLook.BadgeTone.Accent : McpLook.BadgeTone.Neutral));
+            chips.Children.Add(McpLook.Badge($"-{preview.Remove.Count} Remove", preview.Remove.Count > 0 ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Neutral));
+            info.Children.Add(chips);
+            foreach (var warn in preview.Warnings)
+            {
+                info.Children.Add(McpLook.Badge(warn, McpLook.BadgeTone.Warning));
+            }
+        }
+        Grid.SetColumn(info, 0);
+        layout.Children.Add(info);
+
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
+        btns.Children.Add(McpLook.ActionPill($"flash.mcp.client.sync.{client.Id}", Symbol.Sync, "Sync", () =>
+        {
+            _syncOutcomes = _mcp.ApplyClientSync(new[] { client.Id });
+            _syncPreviews = _mcp.PreviewClientSync();
+            RenderAll();
+        }, primary: client.Detected && (!client.Synced || hasPending)));
+        if (client.Synced)
+        {
+            btns.Children.Add(McpLook.ActionPill($"flash.mcp.client.eject.{client.Id}", Symbol.DisconnectDrive, "Eject", () =>
+            {
+                _syncOutcomes = _mcp.EjectClients(new[] { client.Id });
+                _syncPreviews = _mcp.PreviewClientSync();
+                RenderAll();
+            }));
+        }
+        Grid.SetColumn(btns, 1);
+        layout.Children.Add(btns);
+        return McpLook.Card(layout);
     }
 
     // 3. Access Control tab.
@@ -422,7 +667,6 @@ internal sealed partial class McpHubWindow
 
     private void RenderAclTab()
     {
-        // Per-client ACL card.
         var clientIds = _mcp.Current.Clients.Select(c => c.Id).Append("flash-ai").Distinct(StringComparer.Ordinal).ToList();
         var clientCard = new StackPanel { Spacing = FlashTokens.Space.S };
         clientCard.Children.Add(NotesLook.Line("Per-Client Routing & Tool Rules", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"));
@@ -482,7 +726,6 @@ internal sealed partial class McpHubWindow
         }, primary: true));
         _body.Children.Add(McpLook.Card(clientCard));
 
-        // Per-server ACL card.
         var serverCard = new StackPanel { Spacing = FlashTokens.Space.S };
         serverCard.Children.Add(NotesLook.Line("Per-Server Tool Rules", "SettingsHeading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"));
         if (_mcp.Current.Servers.Count == 0)
@@ -540,27 +783,26 @@ internal sealed partial class McpHubWindow
 
     private void RenderLiveWatchTab()
     {
-        var filterRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        var srvFilter = Field(_watchServer, "Server filter", "flash.mcp.watch.server");
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
+        toolbar.Children.Add(McpLook.StatusDot(_mcp.IsWatchActive ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral));
+        toolbar.Children.Add(NotesLook.Line(_mcp.IsWatchActive ? "Live" : "Paused", "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush"));
+        toolbar.Children.Add(McpLook.Badge($"Capture: {_mcp.Current.CaptureMode}", _mcp.Current.CaptureMode == McpValues.CaptureRedacted ? McpLook.BadgeTone.Accent : McpLook.BadgeTone.Warning));
+
+        var srvFilter = Field(_watchServer, "Server", "flash.mcp.watch.server");
         srvFilter.TextChanged += (_, _) => _watchServer = srvFilter.Text;
-        var cliFilter = Field(_watchClient, "Client filter", "flash.mcp.watch.client");
+        var cliFilter = Field(_watchClient, "Client", "flash.mcp.watch.client");
         cliFilter.TextChanged += (_, _) => _watchClient = cliFilter.Text;
-        var kindFilter = Field(_watchKind, "Kind (call, denied…)", "flash.mcp.watch.kind");
+        var kindFilter = Field(_watchKind, "Kind", "flash.mcp.watch.kind");
         kindFilter.TextChanged += (_, _) => _watchKind = kindFilter.Text;
-        filterRow.Children.Add(srvFilter);
-        filterRow.Children.Add(cliFilter);
-        filterRow.Children.Add(kindFilter);
-        filterRow.Children.Add(McpLook.ActionPill("flash.mcp.watch.refresh", Symbol.Refresh, "Refresh Watch", () =>
+        toolbar.Children.Add(srvFilter);
+        toolbar.Children.Add(cliFilter);
+        toolbar.Children.Add(kindFilter);
+        toolbar.Children.Add(McpLook.ActionPill("flash.mcp.watch.refresh", Symbol.Refresh, "Apply", () =>
         {
             _watchEvents = _mcp.RecentWatch(100, _watchServer, _watchClient, _watchKind);
             RenderAll();
         }));
-        _body.Children.Add(filterRow);
-
-        var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        statusRow.Children.Add(McpLook.Badge(_mcp.IsWatchActive ? "Live Tail Active" : "Tail Paused", _mcp.IsWatchActive ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral));
-        statusRow.Children.Add(McpLook.Badge($"Capture: {_mcp.Current.CaptureMode}", _mcp.Current.CaptureMode == McpValues.CaptureRedacted ? McpLook.BadgeTone.Accent : McpLook.BadgeTone.Warning));
-        _body.Children.Add(statusRow);
+        _body.Children.Add(toolbar);
 
         if (_watchEvents.Count == 0)
         {
@@ -572,24 +814,69 @@ internal sealed partial class McpHubWindow
 
         foreach (var ev in _watchEvents)
         {
-            var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
-            var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+            var key = $"{ev.Timestamp}|{ev.Server}|{ev.Tool}|{ev.DurationMs}";
+            var expanded = string.Equals(_expandedWatchKey, key, StringComparison.Ordinal);
             var tone = ev.Kind is "denied" or "throttled" || !ev.Ok
                 ? McpLook.BadgeTone.Danger
                 : ev.Kind == "drift" ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Success;
-            top.Children.Add(McpLook.Badge(ev.Kind, tone));
-            top.Children.Add(NotesLook.Line(ev.Tool is not null ? $"{ev.Server}/{ev.Tool}" : ev.Server, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
+
+            var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
+            var row = new Grid { ColumnSpacing = FlashTokens.Space.S };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var ts = NotesLook.Line(ev.Timestamp, "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
+            ts.FontFamily = NotesLook.Mono;
+            ts.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(ts, 0);
+            row.Children.Add(ts);
+
+            var badge = McpLook.Badge(ev.Ok ? ev.Kind : "error", tone);
+            Grid.SetColumn(badge, 1);
+            row.Children.Add(badge);
+
+            var target = NotesLook.Line(ev.Tool is not null ? $"{ev.Server} · {ev.Tool}" : ev.Server, "SettingsBodyMedium", FlashTokens.Font.Size.Code, "FlashTextPrimaryBrush");
+            target.FontFamily = NotesLook.Mono;
+            target.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(target, 2);
+            row.Children.Add(target);
+
             if (!string.IsNullOrEmpty(ev.Client))
             {
-                top.Children.Add(McpLook.Badge(ev.Client, McpLook.BadgeTone.Neutral));
+                var clientTag = McpLook.Badge(ev.Client, McpLook.BadgeTone.Neutral);
+                Grid.SetColumn(clientTag, 3);
+                row.Children.Add(clientTag);
             }
-            top.Children.Add(NotesLook.Line($"{ev.DurationMs} ms · {ev.Timestamp}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
-            stack.Children.Add(top);
+
+            var latencyTone = ev.DurationMs >= 1000 ? McpLook.BadgeTone.Danger : ev.DurationMs >= 250 ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Success;
+            var latency = McpLook.Badge($"{ev.DurationMs} ms", latencyTone);
+            Grid.SetColumn(latency, 4);
+            row.Children.Add(latency);
+
+            var toggleBtn = new Button
+            {
+                Style = StyleOf("FooterButtonStyle"),
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = row,
+            };
+            toggleBtn.Click += (_, _) =>
+            {
+                _expandedWatchKey = expanded ? "" : key;
+                RenderAll();
+            };
+            stack.Children.Add(toggleBtn);
+
             if (!string.IsNullOrEmpty(ev.Error))
             {
                 stack.Children.Add(McpLook.Wrapped(ev.Error, "SettingsError", FlashTokens.Font.Size.SectionHeader, "FlashBadgeDangerFgBrush"));
             }
-            if (!string.IsNullOrEmpty(ev.Args))
+            if (expanded && !string.IsNullOrEmpty(ev.Args))
             {
                 stack.Children.Add(McpLook.MonoBox(ev.Args));
             }
@@ -601,41 +888,58 @@ internal sealed partial class McpHubWindow
 
     private void RenderDoctorTab()
     {
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        actions.Children.Add(McpLook.ActionPill("flash.mcp.doctor.static", Symbol.Repair, _isRunningDoctor ? "Checking…" : "Run Static Check", () => _ = RunDoctorAsync(probe: false), primary: true));
-        actions.Children.Add(McpLook.ActionPill("flash.mcp.doctor.probe", Symbol.Sync, _isRunningDoctor ? "Probing…" : "Run Live Probe", () => _ = RunDoctorAsync(probe: true)));
-        _body.Children.Add(actions);
+        var bar = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var bannerText = _doctorReport is null
+            ? "Run diagnostics to verify config, binaries, tokens, sync drift, and tool pins."
+            : _doctorReport.Summary.Error == 0 && _doctorReport.Summary.Warn == 0
+                ? $"All systems healthy ({_doctorReport.Summary.Ok} checks passed)"
+                : $"{_doctorReport.Summary.Warn} warnings · {_doctorReport.Summary.Error} errors · {_doctorReport.Summary.Ok} OK";
+        var bannerTone = _doctorReport is null
+            ? McpLook.BadgeTone.Neutral
+            : _doctorReport.Summary.Error > 0
+                ? McpLook.BadgeTone.Danger
+                : _doctorReport.Summary.Warn > 0 ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Success;
+
+        var bannerRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S, VerticalAlignment = VerticalAlignment.Center };
+        bannerRow.Children.Add(McpLook.StatusDot(bannerTone));
+        bannerRow.Children.Add(NotesLook.Line(bannerText, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
+        bar.Children.Add(bannerRow);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        actions.Children.Add(McpLook.ActionPill("flash.mcp.doctor.static", Symbol.Repair, _isRunningDoctor ? "Checking…" : "Static Check", () => _ = RunDoctorAsync(probe: false)));
+        actions.Children.Add(McpLook.ActionPill("flash.mcp.doctor.probe", Symbol.Sync, _isRunningDoctor ? "Probing…" : "Live Probe", () => _ = RunDoctorAsync(probe: true), primary: true));
+        Grid.SetColumn(actions, 1);
+        bar.Children.Add(actions);
+        _body.Children.Add(McpLook.Card(bar));
 
         if (_doctorReport is null)
         {
-            _body.Children.Add(McpLook.Card(McpLook.Wrapped("Run Doctor to check config syntax, stdio binaries, token permissions, client sync drift, and tool pins.", "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush")));
             return;
         }
-
-        var sumRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        sumRow.Children.Add(McpLook.Badge($"{_doctorReport.Summary.Ok} OK", McpLook.BadgeTone.Success));
-        sumRow.Children.Add(McpLook.Badge($"{_doctorReport.Summary.Warn} Warnings", _doctorReport.Summary.Warn > 0 ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Neutral));
-        sumRow.Children.Add(McpLook.Badge($"{_doctorReport.Summary.Error} Errors", _doctorReport.Summary.Error > 0 ? McpLook.BadgeTone.Danger : McpLook.BadgeTone.Neutral));
-        _body.Children.Add(sumRow);
 
         foreach (var check in _doctorReport.Checks)
         {
             var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
             var tone = check.Severity switch
             {
                 McpValues.SeverityError => McpLook.BadgeTone.Danger,
                 McpValues.SeverityWarn => McpLook.BadgeTone.Warning,
                 _ => McpLook.BadgeTone.Success,
             };
-            head.Children.Add(McpLook.Badge(check.Severity.ToUpperInvariant(), tone));
-            head.Children.Add(McpLook.Badge(check.Category, McpLook.BadgeTone.Neutral));
+            head.Children.Add(McpLook.StatusDot(tone));
             head.Children.Add(NotesLook.Line(check.Title, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
+            head.Children.Add(McpLook.Badge(check.Category, McpLook.BadgeTone.Neutral));
             stack.Children.Add(head);
             stack.Children.Add(McpLook.Wrapped(check.Detail, "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush"));
             if (!string.IsNullOrWhiteSpace(check.FixHint))
             {
-                stack.Children.Add(McpLook.Wrapped($"Fix: {check.FixHint}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush"));
+                stack.Children.Add(McpLook.Callout(
+                    McpLook.Wrapped($"Fix: {check.FixHint}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush"),
+                    McpLook.BadgeTone.Accent));
             }
             _body.Children.Add(McpLook.Card(stack));
         }
@@ -660,43 +964,6 @@ internal sealed partial class McpHubWindow
             {
                 RenderAll();
             }
-        }
-    }
-
-    // 6. Local Tools tab.
-
-    private void RenderLocalToolsTab()
-    {
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-        head.Children.Add(McpLook.Badge(_localTools.Enabled ? "Local Server Enabled" : "Local Server Disabled", _localTools.Enabled ? McpLook.BadgeTone.Success : McpLook.BadgeTone.Neutral));
-        head.Children.Add(McpLook.Badge(_localTools.WriteEnabled ? "Write Tools Allowed" : "Read-Only Mode", _localTools.WriteEnabled ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Accent));
-        head.Children.Add(McpLook.ActionPill("flash.mcp.local.refresh", Symbol.Refresh, "Refresh Local Tools", () =>
-        {
-            _localTools = _mcp.ListLocalTools();
-            RenderAll();
-        }));
-        _body.Children.Add(head);
-
-        if (_localTools.Tools.Count == 0)
-        {
-            _body.Children.Add(McpLook.Card(McpLook.Wrapped(
-                "No Flash Local MCP Server tools are currently exposed. Enable the local server in Settings › MCP Hub.",
-                "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush")));
-            return;
-        }
-
-        foreach (var tool in _localTools.Tools)
-        {
-            var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-            row.Children.Add(NotesLook.Line(tool.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush"));
-            row.Children.Add(McpLook.Badge(tool.IsMutating ? "Mutating Write" : "Read-Only", tool.IsMutating ? McpLook.BadgeTone.Warning : McpLook.BadgeTone.Success));
-            stack.Children.Add(row);
-            if (!string.IsNullOrWhiteSpace(tool.Description))
-            {
-                stack.Children.Add(McpLook.Wrapped(tool.Description, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
-            }
-            _body.Children.Add(McpLook.Card(stack));
         }
     }
 }

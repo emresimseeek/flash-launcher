@@ -285,7 +285,7 @@ struct StitchExtensionsTab: View {
 
     private static let builtInOrder: [SettingsPage] = [
         .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement,
-        .timers, .calendar, .focus, .dictation, .ai, .mcpHub, .browserExtension, .themeStudio, .fallbacks,
+        .timers, .calendar, .widgets, .dictation, .ai, .mcpHub, .browserExtension, .themeStudio, .fallbacks,
         .integrations, .appActions,
     ]
 
@@ -417,7 +417,7 @@ struct StitchExtensionsTab: View {
         case .windowManagement: WindowManagementPage(model: model, windows: model.windows)
         case .timers: TimersPage(model: model.timers)
         case .calendar: CalendarPage(model: model.calendar)
-        case .focus: FocusSettingsPage(model: model.focusSettings)
+        case .widgets: WidgetsSettingsPage(model: model.themeStudio)
         case .dictation: DictationSettingsPage(model: model.dictationSettings)
         case .ai: AiSettingsPage(model: model.aiSettings)
         case .mcpHub: McpSettingsPage(model: model.mcpSettings)
@@ -444,12 +444,12 @@ struct StitchExtensionsTab: View {
         case .windowManagement: "Window snapping commands, gaps, and layouts"
         case .timers: "Countdown timers, Pomodoro focus, and keep-awake"
         case .calendar: "Calendar accounts and upcoming meeting reminders"
-        case .focus: "Block distractions, snooze, and reopen apps when you are done"
+        case .widgets: "Opt-in Liquid Glass mini-cards above empty Root Search"
         case .dictation: "Offline dictation into any app, vocabulary, and history"
-        case .ai: "Local models, your own API keys, AI Commands, and memory"
+        case .ai: "Local agent CLIs, local models, API keys, AI Commands, and memory"
         case .mcpHub: "Local MCP gateway, client sync, access control, and Flash AI tools"
-        case .browserExtension: "Native Messaging bridge, active tab context, Focus blocking, and tab matching"
-        case .themeStudio: "Custom .flashtheme editor, live WCAG AA contrast, and opt-in Root Search widgets"
+        case .browserExtension: "Native Messaging bridge, active tab context, and direct Root Search tab switching"
+        case .themeStudio: "Custom .flashtheme editor and live WCAG 2.1 AA contrast"
         case .fallbacks: "Web searches when nothing on your Mac matches"
         case .integrations: "Editor projects, Obsidian vaults, and browsers"
         case .plugins: "Install, configure, and review community extensions"

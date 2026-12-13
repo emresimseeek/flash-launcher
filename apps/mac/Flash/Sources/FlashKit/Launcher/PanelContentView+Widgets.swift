@@ -6,8 +6,8 @@ extension PanelContentView {
         setMounted(widgetStrip, visible: showsWidgetStrip && content == .list, below: footer)
     }
 
-    /// Lays out `widgetStrip` right beneath the search row when visible, returning the vertical space
-    /// to offset the result list by (`0` whenever widgets are off or hidden).
+    /// Lays out `widgetStrip` right beneath the search row when visible, aligned cleanly to
+    /// `WidgetMetrics.stripInset` (`contentInset`) so cards line up with the search mark and divider.
     func layoutWidgetStripIfVisible(width: CGFloat, tableTop: CGFloat, side: CGFloat) -> CGFloat {
         guard showsWidgetStrip, content == .list else {
             if widgetStrip.frame != .zero {
@@ -15,9 +15,13 @@ extension PanelContentView {
             }
             return 0
         }
-        let stripWidth = max(width - 2 * side, 0)
+        let inset = max(WidgetMetrics.stripInset, side)
+        let stripWidth = max(width - 2 * inset, 0)
         widgetStrip.frame = NSRect(
-            x: side, y: tableTop, width: stripWidth, height: WidgetMetrics.stripHeight)
+            x: inset,
+            y: tableTop + WidgetMetrics.stripPadTop,
+            width: stripWidth,
+            height: WidgetMetrics.stripHeight)
         return WidgetMetrics.totalStripHeight
     }
 }

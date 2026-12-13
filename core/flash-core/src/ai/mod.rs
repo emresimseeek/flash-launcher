@@ -17,7 +17,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use flash_ai::{AiMessageInput, AiProviderKind, AiRole, discover_local_models};
+use flash_ai::{
+    AiMessageInput, AiProviderKind, AiRole, detect_cli_provider, detect_cli_providers,
+    discover_local_models,
+};
 use flash_store::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiQuickHistoryRow, MAX_AI_MEMORIES, WriteOp,
 };
@@ -70,6 +73,7 @@ impl AiService {
                 approval_gate: None,
                 mcp: None,
                 key_cache: HashMap::new(),
+                cli_cache: HashMap::new(),
             })),
             next_id: AtomicU64::new(1),
         }
@@ -251,26 +255,38 @@ impl AiService {
     }
 
     fn op_discover_local_models(&self, v: &JsonValue) -> Result<String, Error> {
-        let (targets, version) = {
+        let requested = v
+            .get("provider")
+            .and_then(JsonValue::as_str)
+            .and_then(AiProviderKind::parse);
+        let (http_targets, probe_clis, version) = {
             let g = lock(&self.inner);
-            let requested = v
-                .get("provider")
-                .and_then(JsonValue::as_str)
-                .and_then(AiProviderKind::parse);
-            let list: Vec<(AiProviderKind, String)> = match requested {
-                Some(p) if p.is_local() => vec![(p, g.settings.base_url_for(p))],
-                _ => vec![
-                    (AiProviderKind::Ollama, g.settings.ollama_url.clone()),
-                    (AiProviderKind::LmStudio, g.settings.lmstudio_url.clone()),
-                    (AiProviderKind::Mlx, g.settings.mlx_url.clone()),
-                ],
-            };
-            (list, g.flash_version.clone())
+            match requested {
+                Some(p) if p.is_local() => (
+                    vec![(p, g.settings.base_url_for(p))],
+                    Vec::new(),
+                    g.flash_version.clone(),
+                ),
+                Some(p) if p.is_cli() => (Vec::new(), vec![p], g.flash_version.clone()),
+                _ => (
+                    vec![
+                        (AiProviderKind::Ollama, g.settings.ollama_url.clone()),
+                        (AiProviderKind::LmStudio, g.settings.lmstudio_url.clone()),
+                        (AiProviderKind::Mlx, g.settings.mlx_url.clone()),
+                    ],
+                    vec![
+                        AiProviderKind::ClaudeCli,
+                        AiProviderKind::CodexCli,
+                        AiProviderKind::AgyCli,
+                    ],
+                    g.flash_version.clone(),
+                ),
+            }
         };
 
         let mut discovered = Vec::new();
         let mut reachable = Vec::new();
-        for (provider, url) in targets {
+        for (provider, url) in http_targets {
             if let Ok(found) = discover_local_models(provider, &url, &version) {
                 if !found.is_empty() {
                     reachable.push(provider.id());
@@ -279,13 +295,34 @@ impl AiService {
             }
         }
 
-        let (models, shared) = {
+        let cli_infos = if probe_clis.len() == 3 {
+            detect_cli_providers()
+        } else {
+            probe_clis.into_iter().map(detect_cli_provider).collect()
+        };
+        for info in &cli_infos {
+            if info.installed {
+                reachable.push(info.provider.id());
+            }
+        }
+
+        let (providers, models, shared) = {
             let mut g = lock(&self.inner);
-            g.discovered_models = discovered;
-            (merged_models(&g), g.shared.clone())
+            if requested.is_none_or(AiProviderKind::is_local) {
+                g.discovered_models = discovered;
+            }
+            for info in cli_infos {
+                g.cli_cache.insert(info.provider, info);
+            }
+            let providers = provider_statuses(&mut g);
+            (providers, merged_models(&g), g.shared.clone())
         };
         emit_ai_changed(shared.as_ref());
-        to_json(&json!({ "reachable": reachable, "models": models }))
+        to_json(&json!({
+            "reachable": reachable,
+            "providers": providers,
+            "models": models
+        }))
     }
 
     fn op_set_api_key(&self, v: &JsonValue) -> Result<String, Error> {
@@ -762,44 +799,5 @@ impl AiService {
             .max_by_key(|c| c.updated_at)
             .map(|c| (c.id.clone(), c.title.clone(), c.model.clone()));
         (count, latest)
-    }
-
-    /// Returns a cloned snapshot of custom AI commands (used by encrypted backup and BYO-Folder sync).
-    #[must_use]
-    pub(crate) fn custom_commands_snapshot(&self) -> Vec<AiCommandItem> {
-        lock(&self.inner).custom_commands.clone()
-    }
-
-    /// Replaces custom AI commands from an encrypted backup or BYO-Folder sync merge.
-    pub(crate) fn replace_custom_commands(
-        &self,
-        commands: Vec<AiCommandItem>,
-    ) -> Result<(), Error> {
-        let (writer, shared, ops) = {
-            let mut g = lock(&self.inner);
-            let mut ops = Vec::with_capacity(g.custom_commands.len() + commands.len());
-            for existing in &g.custom_commands {
-                ops.push(WriteOp::AiCommandDelete {
-                    id: existing.id.clone(),
-                });
-            }
-            for cmd in &commands {
-                ops.push(WriteOp::AiCommandPut(AiCommandRow {
-                    id: cmd.id.clone(),
-                    title: cmd.title.clone(),
-                    prompt: cmd.prompt.clone(),
-                    icon: cmd.icon.clone(),
-                    provider: cmd.provider.clone(),
-                    model: cmd.model.clone(),
-                    temperature: cmd.temperature.clone(),
-                    updated_at: cmd.updated_at,
-                }));
-            }
-            g.custom_commands = commands;
-            (g.writer.clone(), g.shared.clone(), ops)
-        };
-        commit_ops(writer, ops)?;
-        emit_ai_changed(shared.as_ref());
-        Ok(())
     }
 }

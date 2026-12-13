@@ -25,7 +25,9 @@
   "permissions": {
     "network": [
       "www.googleapis.com",
-      "suggestqueries.google.com"
+      "suggestqueries.google.com",
+      "i.ytimg.com",
+      "yt3.ggpht.com"
     ]
   },
   "settings": [

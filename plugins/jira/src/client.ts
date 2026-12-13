@@ -83,22 +83,114 @@ function apiUrl(cloudId: string, path: string): string {
   return `${GATEWAY_BASE}/${encodeURIComponent(cloudId)}/rest/api/3${path}`;
 }
 
-export function extractAdfText(node: unknown): string {
+function applyAdfMarks(text: string, marks: unknown): string {
+  if (!Array.isArray(marks) || marks.length === 0) return text;
+  let out = text;
+  for (const mark of marks) {
+    if (typeof mark !== "object" || mark === null) continue;
+    const m = mark as { type?: unknown; attrs?: { href?: unknown } };
+    if (m.type === "code") {
+      out = `\`${out}\``;
+    } else if (m.type === "strong") {
+      out = `**${out}**`;
+    } else if (m.type === "em") {
+      out = `*${out}*`;
+    } else if (m.type === "strike") {
+      out = `~~${out}~~`;
+    } else if (m.type === "link" && typeof m.attrs?.href === "string" && /^https?:\/\//i.test(m.attrs.href)) {
+      out = `[${out}](${m.attrs.href})`;
+    }
+  }
+  return out;
+}
+
+function renderAdfPlain(node: unknown): string {
   if (typeof node === "string") return node;
   if (typeof node !== "object" || node === null) return "";
   const rec = node as { type?: unknown; text?: unknown; content?: unknown };
+  if (rec.type === "text" && typeof rec.text === "string") return rec.text;
+  if (rec.type === "hardBreak") return "\n";
+  if (!Array.isArray(rec.content)) return "";
+  return rec.content.map(renderAdfPlain).join("");
+}
+
+export function extractAdfText(node: unknown): string {
+  if (typeof node === "string") return node;
+  if (typeof node !== "object" || node === null) return "";
+  const rec = node as {
+    type?: unknown;
+    text?: unknown;
+    marks?: unknown;
+    attrs?: Record<string, unknown>;
+    content?: unknown;
+  };
   if (rec.type === "text" && typeof rec.text === "string") {
-    return rec.text;
+    return applyAdfMarks(rec.text, rec.marks);
   }
   if (rec.type === "hardBreak") {
     return "\n";
   }
-  if (!Array.isArray(rec.content)) return "";
-  const parts = rec.content.map((child) => extractAdfText(child)).filter((s) => s.length > 0);
-  if (rec.type === "paragraph" || rec.type === "heading" || rec.type === "listItem") {
-    return parts.join("") + "\n\n";
+  if (rec.type === "rule") {
+    return "---\n\n";
   }
-  return parts.join(rec.type === "doc" ? "" : " ");
+  if (rec.type === "mention") {
+    const raw = typeof rec.attrs?.["text"] === "string" ? rec.attrs["text"].trim() : "";
+    return raw.length > 0 ? (raw.startsWith("@") ? raw : `@${raw}`) : "";
+  }
+  if (rec.type === "inlineCard") {
+    const url = typeof rec.attrs?.["url"] === "string" ? rec.attrs["url"] : "";
+    return url;
+  }
+  if (rec.type === "status") {
+    const label = typeof rec.attrs?.["text"] === "string" ? rec.attrs["text"].trim() : "";
+    return label.length > 0 ? `\`${label}\`` : "";
+  }
+  if (rec.type === "codeBlock") {
+    const lang = typeof rec.attrs?.["language"] === "string" ? rec.attrs["language"].trim() : "";
+    const code = renderAdfPlain(rec).replace(/\n+$/, "");
+    return `\`\`\`${lang}\n${code}\n\`\`\`\n\n`;
+  }
+  if (!Array.isArray(rec.content)) return "";
+
+  if (rec.type === "bulletList") {
+    const items = rec.content
+      .map((item) => extractAdfText(item).trim())
+      .filter((line) => line.length > 0)
+      .map((line) => `- ${line.replace(/\n+/g, "\n  ")}`);
+    return items.length > 0 ? `${items.join("\n")}\n\n` : "";
+  }
+  if (rec.type === "orderedList") {
+    const items = rec.content
+      .map((item) => extractAdfText(item).trim())
+      .filter((line) => line.length > 0)
+      .map((line, idx) => `${idx + 1}. ${line.replace(/\n+/g, "\n   ")}`);
+    return items.length > 0 ? `${items.join("\n")}\n\n` : "";
+  }
+  if (rec.type === "blockquote") {
+    const inner = rec.content
+      .map((child) => extractAdfText(child).trim())
+      .filter((s) => s.length > 0)
+      .join("\n\n");
+    if (inner.length === 0) return "";
+    return `${inner.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
+  }
+
+  const parts = rec.content.map((child) => extractAdfText(child)).filter((s) => s.length > 0);
+  if (rec.type === "heading") {
+    const rawLevel = typeof rec.attrs?.["level"] === "number" ? rec.attrs["level"] : 2;
+    const hashes = "#".repeat(Math.min(6, Math.max(2, rawLevel + 1)));
+    return parts.length > 0 ? `${hashes} ${parts.join("").trim()}\n\n` : "";
+  }
+  if (rec.type === "paragraph") {
+    return parts.length > 0 ? `${parts.join("")}\n\n` : "";
+  }
+  if (rec.type === "listItem") {
+    return parts.join("").trim();
+  }
+  if (rec.type === "doc") {
+    return parts.join("").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  return parts.join(" ");
 }
 
 function escapeJql(text: string): string {

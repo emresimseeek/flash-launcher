@@ -6,8 +6,6 @@ const connDot = document.getElementById("conn-dot");
 const connLabel = document.getElementById("conn-label");
 const connHint = document.getElementById("conn-hint");
 const reconnectBtn = document.getElementById("reconnect-btn");
-const focusBadge = document.getElementById("focus-badge");
-const focusDetail = document.getElementById("focus-detail");
 const permState = document.getElementById("perm-state");
 const permBtn = document.getElementById("perm-btn");
 
@@ -52,20 +50,6 @@ function renderStatus(status) {
     connDot.dataset.state = "disconnected";
     connLabel.textContent = "Disconnected";
     connHint.textContent = "Open Flash and install the native host";
-  }
-
-  const focus = status.focus || { active: false, mode: "block", domainCount: 0, ruleCount: 0 };
-  focusBadge.dataset.active = focus.active ? "true" : "false";
-  if (focus.active) {
-    const modeLabel = focus.mode === "allow" ? "Allowlist" : "Block";
-    focusBadge.textContent = `${modeLabel} Active`;
-    focusDetail.textContent =
-      focus.mode === "allow"
-        ? `${focus.domainCount} allowed ${focus.domainCount === 1 ? "site" : "sites"}`
-        : `${focus.domainCount} blocked ${focus.domainCount === 1 ? "site" : "sites"}`;
-  } else {
-    focusBadge.textContent = "Idle";
-    focusDetail.textContent = "No active Focus rules";
   }
 
   currentPermissionGranted = Boolean(status.hasContentPermission);

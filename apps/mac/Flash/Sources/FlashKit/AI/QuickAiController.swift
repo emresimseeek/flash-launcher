@@ -277,7 +277,10 @@ public final class QuickAiController {
                 title: "Quick AI", identifier: "flash.ai.quick",
                 size: NSSize(width: AiMetrics.quickWidth, height: AiMetrics.quickHeight),
                 autosaveName: "FlashQuickAiWindow",
-                minSize: NSSize(width: AiMetrics.quickMinWidth, height: AiMetrics.quickMinHeight)
+                minSize: NSSize(width: AiMetrics.quickMinWidth, height: AiMetrics.quickMinHeight),
+                unifiedToolbar: true,
+                cornerRadius: SettingsSidebarMetrics.windowCornerRadius,
+                contentIgnoresSafeArea: true
             ),
             activator: activator, scheduler: scheduler, probe: probe, registry: registry)
         hosted.onClose = { [weak self] in self?.model = nil }

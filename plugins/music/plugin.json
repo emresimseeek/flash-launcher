@@ -31,7 +31,9 @@
   "permissions": {
     "network": [
       "itunes.apple.com",
-      "api.spotify.com"
+      "api.spotify.com",
+      "*.mzstatic.com",
+      "i.scdn.co"
     ]
   },
   "settings": [

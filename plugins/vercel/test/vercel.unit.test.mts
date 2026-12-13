@@ -74,8 +74,14 @@ test("projects command lists projects, supports framework filter and deployments
     await plugin.start?.({ token: "vcl_secret", teamId: "team_abc" }, ctx);
     const ans = await plugin.query("", ctx);
     assert.ok(!Array.isArray(ans));
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 2);
     assert.equal(ans.rows[0]?.title, "flash-web");
+    assert.equal(ans.rows[0]?.subtitle, "flashlauncher.app · acme/flash-web");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "nextjs", tone: "accent" },
+      { text: "READY", tone: "success" },
+    ]);
     assert.equal(stub.requests[0]?.headers["authorization"], "Bearer vcl_secret");
 
     const nextCtx = Object.assign(fakeContext(), { filter: "nextjs", cache: ctx.cache });
@@ -91,7 +97,15 @@ test("projects command lists projects, supports framework filter and deployments
     assert.equal(drill?.then?.kind, "push");
     if (drill?.then?.kind === "push" && drill.then.view.kind === "list") {
       assert.equal(drill.then.view.rows.length, 1);
-      assert.equal(drill.then.view.rows[0]?.badges?.[0]?.text, "READY");
+      const depRow = drill.then.view.rows[0];
+      assert.deepEqual(depRow?.badges, [
+        { text: "READY", tone: "success" },
+        { text: "Production", tone: "purple" },
+      ]);
+      assert.equal(depRow?.subtitle, "main · Ship v0.3.0");
+      assert.equal(depRow?.accessory, "2025-12-10");
+      assert.ok(depRow?.detail?.metadata?.some((m) => m.label === "Production URL" && m.url === "https://flash-web-abc.vercel.app"));
+      assert.ok(depRow?.detail?.metadata?.some((m) => m.label === "Inspector" && m.url === "https://vercel.com/acme/flash-web/dpl_101"));
     }
   } finally {
     stub.restore();
@@ -128,6 +142,10 @@ test("deployments command filters by readyState and handles HTTP 401 + retry", a
     assert.ok(!Array.isArray(ans));
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.title, "app-b");
+    assert.deepEqual(ans.rows[0]?.badges, [
+      { text: "ERROR", tone: "danger" },
+      { text: "Preview", tone: "neutral" },
+    ]);
 
     const projCtx = fakeContext();
     const pending = Promise.resolve(plugin.query("broken", projCtx));

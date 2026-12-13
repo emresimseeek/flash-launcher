@@ -18,17 +18,18 @@ test("formatDuration formats milliseconds to mm:ss", () => {
   assert.equal(formatDuration(undefined), "");
 });
 
-test("selecting Spotify tab without spotifyToken shows helpful emptyView", async () => {
+test("selecting Spotify tab without spotifyToken shows helpful emptyView with studio window", async () => {
   const plugin = createMusicPlugin();
   const baseCtx = fakeContext();
   await plugin.start?.({}, baseCtx);
 
   const ans = asAnswer(await plugin.query("daft punk", { ...baseCtx, filter: "spotify" }));
+  assert.equal(ans.window, "studio");
   assert.equal(ans.rows.length, 0);
   assert.equal(ans.emptyView?.title, "Connect Spotify in Settings");
 });
 
-test("keyless default search queries Apple Music iTunes catalog with country setting", async () => {
+test("keyless default search queries Apple Music iTunes catalog with artwork, clean badge, and duration", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const plugin = createMusicPlugin();
   const ctx = fakeContext();
@@ -48,7 +49,9 @@ test("keyless default search queries Apple Music iTunes catalog with country set
             trackName: "Around the World",
             artistName: "Daft Punk",
             collectionName: "Homework",
+            artworkUrl100: "https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg",
             trackViewUrl: "https://music.apple.com/gb/album/around-the-world/101",
+            previewUrl: "https://audio-ssl.itunes.apple.com/preview.m4a",
             trackTimeMillis: 429000,
             primaryGenreName: "Electronic",
             releaseDate: "1997-01-20T08:00:00Z",
@@ -63,18 +66,23 @@ test("keyless default search queries Apple Music iTunes catalog with country set
     await Promise.resolve();
     mock.timers.tick(TYPING_PAUSE_MS);
     const ans = asAnswer(await pending);
+    assert.equal(ans.window, "studio");
     assert.equal(ans.rows.length, 1);
     assert.equal(ans.rows[0]?.title, "Around the World");
+    assert.equal(ans.rows[0]?.subtitle, "Daft Punk · Homework");
     assert.equal(ans.rows[0]?.accessory, "7:09");
     assert.equal(ans.rows[0]?.section, "Tracks");
+    assert.equal(ans.rows[0]?.image, "https://is1-ssl.mzstatic.com/image/thumb/Music/300x300bb.jpg");
+    assert.deepEqual(ans.rows[0]?.badges, [{ text: "Apple Music", tone: "danger" }]);
     assert.ok(ans.rows[0]?.detail?.markdown.includes("Daft Punk"));
+    assert.ok(ans.rows[0]?.actions?.some((a) => a.title === "Open Audio Preview"));
   } finally {
     stub.restore();
     mock.timers.reset();
   }
 });
 
-test("configured spotifyToken queries Spotify Web API and handles HTTP 401 cleanly", async () => {
+test("configured spotifyToken queries Spotify Web API with album art and handles HTTP 401 cleanly", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const plugin = createMusicPlugin();
   const ctx = fakeContext();
@@ -94,7 +102,11 @@ test("configured spotifyToken queries Spotify Web API and handles HTTP 401 clean
               uri: "spotify:track:t1",
               duration_ms: 562000,
               artists: [{ name: "Miles Davis" }],
-              album: { name: "Kind of Blue", release_date: "1959-08-17" },
+              album: {
+                name: "Kind of Blue",
+                release_date: "1959-08-17",
+                images: [{ url: "https://i.scdn.co/image/cover300", width: 300 }],
+              },
               external_urls: { spotify: "https://open.spotify.com/track/t1" },
             },
           ],
@@ -114,15 +126,20 @@ test("configured spotifyToken queries Spotify Web API and handles HTTP 401 clean
     await Promise.resolve();
     mock.timers.tick(TYPING_PAUSE_MS);
     const ans1 = asAnswer(await p1);
+    assert.equal(ans1.window, "studio");
     assert.equal(stub.requests[0]?.headers["authorization"], "Bearer sp-token-123");
     assert.equal(ans1.rows.length, 1);
     assert.equal(ans1.rows[0]?.title, "So What");
+    assert.equal(ans1.rows[0]?.subtitle, "Miles Davis · Kind of Blue");
+    assert.equal(ans1.rows[0]?.image, "https://i.scdn.co/image/cover300");
+    assert.deepEqual(ans1.rows[0]?.badges, [{ text: "Spotify", tone: "success" }]);
     assert.ok(ans1.rows[0]?.actions?.some((a) => a.kind === "copyText" && a.text === "spotify:track:t1"));
 
     const p2 = Promise.resolve(plugin.query("expired", ctx));
     await Promise.resolve();
     mock.timers.tick(TYPING_PAUSE_MS);
     const ans2 = asAnswer(await p2);
+    assert.equal(ans2.window, "studio");
     assert.equal(ans2.rows[0]?.id, "error");
     assert.ok(ans2.rows[0]?.title.includes("Spotify refused the token"));
 
