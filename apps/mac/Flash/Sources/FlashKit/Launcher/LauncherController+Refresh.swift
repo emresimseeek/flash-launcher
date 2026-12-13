@@ -162,6 +162,23 @@ extension LauncherController {
         case .emoji, .flashNotes, .flashTasks, .store, .nowPlaying:
             content.setHeader(listHeader)
             return .list
+        case .storeSource:
+            content.setHeader(listHeader)
+            if session.rowCount > 0 { return .list }
+            if session.showsNoResults {
+                content.message.stringValue = StatusText.noResults
+                return .message
+            }
+            content.message.stringValue = "Loading source\u{2026}"
+            return .message
+        case .storePublish:
+            content.setHeader(listHeader)
+            if session.rowCount > 0 { return .list }
+            if session.showsNoResults {
+                content.message.stringValue = StatusText.noResults
+                return .message
+            }
+            return content.content
         default:
             return resolvedRemainingContent()
         }

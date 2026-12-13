@@ -1,7 +1,8 @@
 import FlashCore
-import FlashKit
 import Foundation
 import Testing
+
+@testable import FlashKit
 
 @Suite("Store Marketplace UI & Notifier")
 @MainActor
@@ -113,5 +114,42 @@ struct StoreMarketplaceTests {
         let text = try String(contentsOf: file, encoding: .utf8)
         #expect(text.contains("notify now kind=store"))
         #expect(text.contains("notify auth kind=store"))
+    }
+
+    @Test("Store Source scope shows loading, renders files and updates pane on move")
+    func storeSourceScopeShowsFilesAndUpdatesPaneOnSelectionMove() {
+        let core = FakeCore()
+        core.itemKeys = ["store:file:0", "store:file:1"]
+        core.storeDetailsByKey = [
+            "store:file:0": [StoreDetailLine(kind: .code, text: "{\"id\": \"flash/demo\"}")],
+            "store:file:1": [StoreDetailLine(kind: .code, text: "export default function main() {}")],
+        ]
+        let log = RecordingLogSink()
+        let scheduler = ManualScheduler()
+        let session = SearchSession(core: core, performer: FakePerformer(), scheduler: scheduler, log: log)
+        let controller = LauncherController(
+            session: session,
+            dependencies: LauncherDependencies(
+                presenter: FakePresenter(), decorations: nil, announcer: RecordingAnnouncer(),
+                probe: TimingProbe(file: nil), log: log, scheduler: scheduler
+            )
+        )
+        controller.core = core
+        controller.show()
+        controller.enter(.storeSource("flash/demo"))
+
+        #expect(controller.content.showsStoreSource)
+        #expect(controller.content.content == .message)
+        #expect(controller.content.message.stringValue == "Loading source\u{2026}")
+
+        let q = session.latestQueryNo
+        session.deliver(FakeBlock(queryNo: q, blockNo: 1, titles: ["plugin.json", "index.ts"]))
+
+        #expect(controller.content.content == .list)
+        #expect(!controller.content.storeSourcePane.isHidden)
+        #expect(controller.content.storeSourcePane.displayedText.contains("\"flash/demo\""))
+
+        _ = session.moveSelection(by: 1)
+        #expect(controller.content.storeSourcePane.displayedText.contains("export default function main"))
     }
 }

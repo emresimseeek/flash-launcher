@@ -61,6 +61,7 @@ final class FakeCore: CoreClient {
         var clearClipModes: [ClipClear] = []
         var setSettings: [(String, String)] = []
         var pluginSettingsById: [String: [PluginSetting]] = [:]
+        var storeDetailsByKey: [String: [StoreDetailLine]] = [:]
         var ratesStatusValue = RatesStatus(flags: [.online, .hostServices], fiatDate: 0)
         var savedRatesKeys: [(key: String?, offMainThread: Bool)] = []
         var ratesStatusCallsOffMain = 0
@@ -1224,6 +1225,20 @@ extension FakeCore {
             return .success($0.migratorReplies[op] ?? "{}")
         }
         return try answer.get()
+    }
+
+    var itemKeys: [String] {
+        get { state.withLock { $0.itemKeys } }
+        set { state.withLock { $0.itemKeys = newValue } }
+    }
+
+    var storeDetailsByKey: [String: [StoreDetailLine]] {
+        get { state.withLock { $0.storeDetailsByKey } }
+        set { state.withLock { $0.storeDetailsByKey = newValue } }
+    }
+
+    func storeDetail(itemKey: String) throws(FlashError) -> [StoreDetailLine] {
+        state.withLock { $0.storeDetailsByKey[itemKey] ?? [] }
     }
 
     /// The M8 Migrator commands sent with `op`, in order.

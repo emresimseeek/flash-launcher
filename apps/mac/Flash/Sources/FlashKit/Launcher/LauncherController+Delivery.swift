@@ -153,6 +153,8 @@ extension LauncherController: SearchSessionDelegate {
             refreshClipboardPreview()
         } else if session.scope == .calculator {
             refreshCalcHero(shown: content.content)
+        } else if case .storeSource = session.scope {
+            refreshStoreSourceSelection()
         }
         syncArgumentStripForSelection()
         syncRichPluginSplitDetail()
