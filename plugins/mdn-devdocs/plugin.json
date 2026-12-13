@@ -1,0 +1,30 @@
+{
+  "id": "flash/mdn-devdocs",
+  "name": "MDN & DevDocs",
+  "version": "1.0.0",
+  "description": "Instantly search MDN Web Docs and DevDocs API references with zero configuration.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "mdn",
+  "instant": true,
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "search",
+      "title": "MDN & DevDocs Search",
+      "subtitle": "Search MDN Web Docs and DevDocs references instantly",
+      "mode": "view",
+      "instant": true,
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "developer.mozilla.org",
+      "documents.devdocs.io"
+    ]
+  }
+}

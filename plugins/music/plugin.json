@@ -1,0 +1,55 @@
+{
+  "id": "flash/music",
+  "name": "Music Search",
+  "version": "1.0.0",
+  "description": "Search tracks, albums, and artists across Apple Music and Spotify with duration, metadata, and quick share links.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "mus",
+  "icon": "icon.png",
+  "window": "studio",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "search",
+      "title": "Music Search",
+      "subtitle": "Search tracks, albums, and artists across Spotify and Apple Music",
+      "mode": "view",
+      "window": "studio",
+      "fallback": true
+    },
+    {
+      "id": "apple",
+      "title": "Apple Music & Spotify Catalog",
+      "subtitle": "Browse Apple Music and Spotify tracks, albums, and artists",
+      "keyword": "sp",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "itunes.apple.com",
+      "api.spotify.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "spotifyToken",
+      "type": "secret",
+      "title": "Spotify Access Token",
+      "required": false,
+      "description": "Optional Spotify Web API OAuth bearer token. Leave blank to search the Apple Music catalog without a key.",
+      "placeholder": "Optional Spotify bearer token"
+    },
+    {
+      "key": "country",
+      "type": "text",
+      "title": "Storefront Country",
+      "required": false,
+      "description": "Two-letter ISO 3166-1 alpha-2 storefront/market code (defaults to US).",
+      "placeholder": "US"
+    }
+  ]
+}

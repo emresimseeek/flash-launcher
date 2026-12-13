@@ -1,0 +1,41 @@
+{
+  "id": "flash/youtube",
+  "name": "YouTube",
+  "version": "1.0.0",
+  "description": "Instant YouTube search with keyless live suggestions and optional YouTube Data API v3 rich video previews.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "yt",
+  "instant": true,
+  "icon": "icon.png",
+  "window": "studio",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "search",
+      "title": "Search YouTube",
+      "subtitle": "Search YouTube videos, channels, and playlists with live suggestions",
+      "mode": "view",
+      "instant": true,
+      "fallback": true,
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "www.googleapis.com",
+      "suggestqueries.google.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "title": "YouTube Data API v3 Key",
+      "required": false,
+      "description": "Optional Google Cloud API key with YouTube Data API v3 enabled. Leave blank for keyless instant suggestions.",
+      "placeholder": "Optional API key"
+    }
+  ]
+}

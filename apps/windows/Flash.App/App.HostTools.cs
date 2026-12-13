@@ -140,6 +140,12 @@ public partial class App
                 or "studio_byo_sync_now" or "studio_e2ee_settings":
                 RunStudioCommand(name);
                 break;
+            case "migrator_open":
+                OpenSettingsWindow(new Flash.Kit.Settings.SettingsTarget(
+                    Flash.Kit.Settings.SettingsTarget.AdvancedPage,
+                    "migrator",
+                    Flash.Kit.Settings.SettingsFocus.Plugin));
+                break;
             default:
                 AppLog.Info("flash command not known");
                 break;

@@ -6,12 +6,15 @@ import SwiftUI
 /// because the model only asks for them.
 struct StitchImportExportTab: View {
     @Bindable var model: ImportExportModel
+    @Bindable var migrator: MigratorModel
     @Bindable var backupSync: BackupSyncSettingsModel
     let isDark: Bool
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: SettingsMetrics.cardGap) {
+                MigratorSectionView(model: migrator, isDark: isDark)
+
                 StitchSettingsSection("Import", isDark: isDark) {
                     StitchSettingRow(
                         "Snippets & Quicklinks File",

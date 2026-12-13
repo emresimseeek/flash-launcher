@@ -12680,6 +12680,19 @@ FlashStatus flash_mcp_command_json(const struct FlashCore *core,
                                    struct FlashError **out_err);
 
 /**
+ * Executes one JSON-encoded 30-Second Full Migrator command (`formats`, `preview`, or `apply`)
+ * and writes the UTF-8 JSON response to `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_migrator_command_json(const struct FlashCore *core,
+                                        struct FlashStr cmd_json,
+                                        struct FlashStr *out_json,
+                                        struct FlashError **out_err);
+
+/**
  * Feeds one raw System Monitor sample into the core.
  *
  * Posts `FLASH_EVENT_KIND_RESULTS_STALE` when accepted. Validation failures leave the kept

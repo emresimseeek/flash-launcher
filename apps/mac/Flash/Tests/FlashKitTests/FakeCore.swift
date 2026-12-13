@@ -201,6 +201,10 @@ final class FakeCore: CoreClient {
         var studioState: String?
         var studioReplies: [String: String] = [:]
         var studioFailures: [String: FlashError] = [:]
+        /// Every M8 Migrator command JSON, in order; replies are scripted per `op`.
+        var migratorCommands: [String] = []
+        var migratorReplies: [String: String] = [:]
+        var migratorFailures: [String: FlashError] = [:]
         /// Scripted `renderQuicklink` results keyed by quicklink id.
         var renderedQuicklinks: [Int64: RenderedQuicklink] = [:]
     }
@@ -1210,5 +1214,20 @@ extension FakeCore {
     /// The M7 Studio commands sent with `op`, in order.
     func studioCommands(op: String) -> [String] {
         state.withLock { $0.studioCommands.filter { Self.op(of: $0) == op } }
+    }
+
+    func migratorCommandJSON(_ commandJSON: String) throws(FlashError) -> String {
+        let op = Self.op(of: commandJSON)
+        let answer: Result<String, FlashError> = state.withLock {
+            $0.migratorCommands.append(commandJSON)
+            if let failure = $0.migratorFailures[op] { return .failure(failure) }
+            return .success($0.migratorReplies[op] ?? "{}")
+        }
+        return try answer.get()
+    }
+
+    /// The M8 Migrator commands sent with `op`, in order.
+    func migratorCommands(op: String) -> [String] {
+        state.withLock { $0.migratorCommands.filter { Self.op(of: $0) == op } }
     }
 }

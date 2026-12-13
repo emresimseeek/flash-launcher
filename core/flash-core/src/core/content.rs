@@ -176,7 +176,7 @@ impl Core {
         self.commit_with_sync_mark(ops, crate::sync_engine::SYNC_FLAG_QUICKLINKS, key)
     }
 
-    fn windows_plugin(&self) -> Result<&WindowsPlugin, Error> {
+    pub(super) fn windows_plugin(&self) -> Result<&WindowsPlugin, Error> {
         self.builtin(self.windows.as_ref(), "windows")
     }
 

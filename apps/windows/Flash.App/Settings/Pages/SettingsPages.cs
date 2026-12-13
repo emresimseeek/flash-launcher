@@ -15,7 +15,8 @@ internal static class SettingsPages
         Func<string, string?> appName,
         Func<Task<string?>> pickFolder,
         Action<Uri>? openUrl = null,
-        Action<string>? copyTransient = null)
+        Action<string>? copyTransient = null,
+        Func<Task<string?>>? pickFile = null)
     {
         var registry = new SettingsPageRegistry();
         registry.Register(new("general", "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home", "emoji", "launcher" },
@@ -50,7 +51,7 @@ internal static class SettingsPages
             (host, model) => new ThemeStudioPage(host, (ThemeStudioPageModel)model)));
         registry.Register(new(SettingsTarget.AdvancedPage, "Advanced", "Repair", core => new AdvancedPageModel(core, services),
             new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes", "backup", "byo_sync", "sync_e2ee" },
-            (host, model) => new AdvancedPage(host, (AdvancedPageModel)model, pickFolder)));
+            (host, model) => new AdvancedPage(host, (AdvancedPageModel)model, pickFolder, pickFile)));
         registry.Check(name => SymbolOf(name) is not null);
         return registry;
     }

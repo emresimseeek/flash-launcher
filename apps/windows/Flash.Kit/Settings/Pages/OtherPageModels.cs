@@ -325,6 +325,9 @@ public sealed partial class AdvancedPageModel(ICoreClient core, SettingsServices
     /// <summary>Scheduled Encrypted Backups, BYO-Folder Sync, and Cloud Sync E2EE shown on this page.</summary>
     public BackupSyncPageModel BackupSync { get; } = new(core, services);
 
+    /// <summary>30-Second Full Migrator (import snippets, quicklinks, aliases, hotkeys, and window layouts).</summary>
+    public MigratorPageModel Migrator { get; } = new(core, services);
+
     /// <summary>The line when the settings file has no handler and the chooser failed too.</summary>
     public const string ConfigOpenFailedText = "Flash could not open the settings file";
 
@@ -346,6 +349,7 @@ public sealed partial class AdvancedPageModel(ICoreClient core, SettingsServices
         KeepWebHistory = Read("web.history") is not { } w || Toml.Bool(w) != false;
         Ergonomics.Reload();
         BackupSync.Reload();
+        Migrator.Reload();
         RaiseChanged();
     }
 
@@ -373,6 +377,7 @@ public sealed partial class AdvancedPageModel(ICoreClient core, SettingsServices
     {
         Ergonomics.Dispose();
         BackupSync.Dispose();
+        Migrator.Dispose();
     }
 
     /// <summary>Opens the data folder that holds config.toml.</summary>

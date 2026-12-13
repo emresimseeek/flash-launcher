@@ -202,6 +202,7 @@ public static class RowGlyphs
         ["studio.backup_now"] = "SaveLocal",
         ["studio.byo_sync_now"] = "SyncFolder",
         ["studio.e2ee_settings"] = "Permissions",
+        ["migrator.open"] = "Import",
     };
 
     /// <summary>A command whose icon key has no symbol here.</summary>

@@ -15,7 +15,7 @@ colour falls under its contrast minimum (`design/README.md`).
 
 | crate | job |
 |---|---|
-| `flash-core` | the core handle, the plugin contract with scopes and two-phase plugins, the built-in plugins (apps, commands, quicklinks, calculator, clipboard history, snippets, files, and the fallback rows that end a root list), the search thread, the indexer thread, the ranking service, the shortcuts service (aliases, hotkeys) and its dangling count, the empty window (pins, hides, suggestions), the row action lists and the command list, the writer thread, settings and the config watcher, error kinds, the result and list block formats; installed local plugins and script folders (`plugins/external`: the `[plugins]` section including `entries` and `scripts`, install and remove, the folder hash and its cache, the plugin loader, script commands 2.0 with positional arguments and inline refresh, the root entry rows and the plugin scope) |
+| `flash-core` | the core handle, the plugin contract with scopes and two-phase plugins, the built-in plugins (apps, commands, quicklinks, calculator, clipboard history, snippets, files, and the fallback rows that end a root list), the search thread, the indexer thread, the ranking service, the shortcuts service (aliases, hotkeys) and its dangling count, the empty window (pins, hides, suggestions), the row action lists and the command list, the writer thread, settings and the config watcher, error kinds, the result and list block formats, the `migrator` engine (dry-run preview and atomic import across snippets, quicklinks, aliases, hotkeys, and window layouts); installed local plugins and script folders (`plugins/external`: the `[plugins]` section including `entries` and `scripts`, install and remove, the folder hash and its cache, the plugin loader, script commands 2.0 with positional arguments and inline refresh, the root entry rows and the plugin scope) |
 | `flash-ai` | pure-Rust local and BYOK streaming AI client (`Ollama`, `LM Studio`, `Apple MLX`, `OpenAI`, `Anthropic`, `Google Gemini`, `OpenRouter`): request/response SSE and NDJSON stream parsing, loopback local-model discovery, model catalog, cancellation tokens, and zero-secret logging; `#![forbid(unsafe_code)]` |
 | `flash-mcp` | pure-Rust `mcpgw`-compatible loopback MCP gateway, comment-preserving config and `0600` state management, one-click client sync, stacked server/client ACLs, per-server rate limiting, BLAKE3 tool pinning, redacted JSONL traffic capture, live watch tailer, and doctor diagnostics; `#![forbid(unsafe_code)]` |
 | `flash-plugin-protocol` | the plugin wire protocol v1 and harness protocol v1: serde types of every message, harness messages, and plugin.json, the limits, NDJSON line framing, decoding a plugin's line by its in-flight id, and the checks that turn rows and actions into checked types (one bad element drops only itself); no I/O, no threads; `schemars` derives only under its `schema` feature, which only xtask turns on |
@@ -242,6 +242,9 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
 - **Studio (`themes`, `widgets`, `encrypted_backup`, `byo_sync`, `sync_e2ee`).** The C bridge exposes
   redacted state and commands via `flash_studio_state_json` and `flash_studio_command_json` and
   pushes updates via `FLASH_EVENT_KIND_STUDIO_CHANGED` (31).
+- **30-Second Full Migrator (`migrator`).** Dry-run preview and atomic apply across snippets,
+  quicklinks, aliases, hotkeys, and saved window layouts via `flash_migrator_command_json` (JSON,
+  ZIP/gzip, CSV, optional encrypted envelopes, and Flash export archives with a 16 MiB input cap).
 - `flash_files_set_blocked` (a `FlashPathList`, 40 bytes: refs into one text area) sets the folders
   the app cannot read without a system prompt: walks list such a folder but never open anything at
   or below it, changes there are skipped before the disk is touched, entries already indexed below it
@@ -263,8 +266,8 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   (Results, Files, fallback rows, and `pinned` for clipboard blocks), and `flash_fallback_list` every eligible
   fallback entry. Short-lived programs (Apple Shortcuts, discovery probes, CLI checks) run through the unified
   `flash_plugin_host::run` runner with process-group/Job-Object containment, in-memory socket/pipe capture, and
-  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 239 exports:
-  220 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
+  zero idle threads (one worker thread per active run in `ProgramRuns`). The library has 240 exports:
+  221 under the bridge v1 freeze (`core/flash-ffi/abi/v1/exports.txt`) and 19 `flash_test_*` hooks.
 
 ### Result block
 

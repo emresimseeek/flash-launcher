@@ -94,6 +94,7 @@ flash_lookup_clear(FlashCore*, FlashError**) -> FlashStatus
 flash_mcp_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
 flash_mcp_state_json(FlashCore*, FlashStr*, FlashError**) -> FlashStatus
 flash_menu_items_set(FlashCore*, byte*, nuint, FlashMenuItemRecord*, nuint, nuint, FlashError**) -> FlashStatus
+flash_migrator_command_json(FlashCore*, FlashStr, FlashStr*, FlashError**) -> FlashStatus
 flash_monitor_clear(FlashCore*, FlashError**) -> FlashStatus
 flash_monitor_sample_set(FlashCore*, FlashMonitorSample*, FlashError**) -> FlashStatus
 flash_notes_delete(FlashCore*, byte*, nuint, FlashError**) -> FlashStatus

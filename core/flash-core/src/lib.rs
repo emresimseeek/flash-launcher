@@ -79,6 +79,7 @@ pub mod lists_plugin;
 #[cfg(test)]
 mod lists_tests;
 mod loader;
+pub mod migrator;
 pub mod net;
 pub mod notes;
 mod notice;

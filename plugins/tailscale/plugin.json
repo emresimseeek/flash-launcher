@@ -1,0 +1,53 @@
+{
+  "id": "flash/tailscale",
+  "name": "Tailscale",
+  "version": "1.0.0",
+  "description": "Inspect Tailscale tailnet devices, MagicDNS names, IP addresses, and exit nodes. Not made by or affiliated with Tailscale Inc.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "ts",
+  "icon": "icon.png",
+  "window": "studio",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "devices",
+      "title": "Tailscale Devices",
+      "subtitle": "Search tailnet machines, copy Tailscale IPs, MagicDNS names, and SSH commands",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "exit-nodes",
+      "title": "Tailscale Exit Nodes",
+      "subtitle": "Browse active and advertised exit nodes across your tailnet",
+      "keyword": "tsnet",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.tailscale.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "title": "Tailscale API Key",
+      "required": false,
+      "description": "Paste a Tailscale API access token (tskey-api-...) or OAuth bearer token.",
+      "placeholder": "tskey-api-..."
+    },
+    {
+      "key": "tailnet",
+      "type": "text",
+      "title": "Tailnet Name",
+      "required": false,
+      "description": "Optional tailnet identifier (e.g. example.com). Leave blank to query your default tailnet (-).",
+      "placeholder": "- (default tailnet)"
+    }
+  ]
+}

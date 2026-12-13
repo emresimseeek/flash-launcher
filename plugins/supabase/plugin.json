@@ -1,0 +1,44 @@
+{
+  "id": "flash/supabase",
+  "name": "Supabase",
+  "version": "1.0.0",
+  "description": "Browse Supabase projects, database regions, and deployed Edge Functions. Not affiliated with Supabase Inc.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "supa",
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "projects",
+      "title": "Supabase Projects",
+      "subtitle": "Browse Supabase projects, regions, and health status",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "functions",
+      "title": "Supabase Edge Functions",
+      "subtitle": "Inspect deployed Edge Functions across your Supabase projects",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.supabase.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "accessToken",
+      "type": "secret",
+      "title": "Personal Access Token",
+      "required": false,
+      "description": "Create a Management API token at supabase.com/dashboard/account/tokens.",
+      "placeholder": "sbp_..."
+    }
+  ]
+}

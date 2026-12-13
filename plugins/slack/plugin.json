@@ -1,0 +1,53 @@
+{
+  "id": "flash/slack",
+  "name": "Slack",
+  "version": "1.0.0",
+  "description": "Browse Slack channels, direct messages, and search workspace messages. Not made by or affiliated with Slack Technologies.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "slk",
+  "icon": "icon.png",
+  "window": "studio",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "channels",
+      "title": "Slack Channels & DMs",
+      "subtitle": "Browse and jump to Slack public channels, private channels, and direct messages",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "search",
+      "title": "Search Slack Messages",
+      "subtitle": "Search messages across Slack channels and direct messages",
+      "keyword": "slkdm",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "slack.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "token",
+      "type": "secret",
+      "title": "Slack API Token",
+      "required": false,
+      "description": "Paste a Slack User (xoxp-) or Bot (xoxb-) OAuth token with channels:read and search:read scopes.",
+      "placeholder": "xoxp-... or xoxb-..."
+    },
+    {
+      "key": "defaultChannel",
+      "type": "text",
+      "title": "Default Channel",
+      "required": false,
+      "description": "Optional channel name or ID pinned to the top and available as a quick search scope.",
+      "placeholder": "general or C01234567"
+    }
+  ]
+}

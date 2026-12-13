@@ -98,7 +98,8 @@ public struct SettingsView: View {
         case .advanced:
             StitchAdvancedTab(model: model, isDark: isDark)
         case .importExport:
-            StitchImportExportTab(model: model.importExport, backupSync: model.backupSync, isDark: isDark)
+            StitchImportExportTab(
+                model: model.importExport, migrator: model.migrator, backupSync: model.backupSync, isDark: isDark)
         case .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement, .timers, .calendar,
             .focus, .dictation, .ai, .mcpHub, .browserExtension, .themeStudio, .fallbacks, .integrations, .plugins,
             .appActions:

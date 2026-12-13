@@ -12,16 +12,23 @@ internal sealed partial class AdvancedPage : UserControl
     private readonly SettingsPageHost _host;
     private readonly AdvancedPageModel _model;
     private readonly Func<Task<string?>>? _pickFolder;
+    private readonly Func<Task<string?>>? _pickFile;
 
-    public AdvancedPage(SettingsPageHost host, AdvancedPageModel model, Func<Task<string?>>? pickFolder = null)
+    public AdvancedPage(
+        SettingsPageHost host,
+        AdvancedPageModel model,
+        Func<Task<string?>>? pickFolder = null,
+        Func<Task<string?>>? pickFile = null)
     {
         _host = host;
         _model = model;
         _pickFolder = pickFolder;
+        _pickFile = pickFile;
         InitializeComponent();
         model.Changed += () => DispatcherQueue.TryEnqueue(Build);
         model.Ergonomics.Changed += () => DispatcherQueue.TryEnqueue(Build);
         model.BackupSync.Changed += () => DispatcherQueue.TryEnqueue(Build);
+        model.Migrator.Changed += () => DispatcherQueue.TryEnqueue(Build);
         Build();
     }
 
@@ -33,6 +40,8 @@ internal sealed partial class AdvancedPage : UserControl
             Row("Learn from what I open", Switch(_model.Learning, "Learn from what I open", _model.SetLearning), Error(_model.ErrorOf("learning"))),
             Row("Calculator decimal separator", Choices("separator", new (string, string)[] { ("auto", "Automatic"), (".", "Dot"), (",", "Comma") }, _model.DecimalSeparator, _model.SetDecimalSeparator), Error(_model.ErrorOf("separator"))),
             Row("Developer mode", Switch(_model.DeveloperMode, "Developer mode", _model.SetDeveloperMode), Error(_model.ErrorOf("developer")))));
+        Body.Children.Add(Heading("Migrate from Another Launcher (30-Second Switch)"));
+        Body.Children.Add(MigratorSection.ImportCard(_model.Migrator, _pickFile));
         Body.Children.Add(Heading("Scheduled Encrypted Backups"));
         Body.Children.Add(BackupSyncSection.EncryptedBackupsCard(_model.BackupSync, _pickFolder));
         Body.Children.Add(Heading("BYO-Folder Sync"));

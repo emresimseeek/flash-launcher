@@ -1,0 +1,39 @@
+{
+  "id": "flash/hacker-news",
+  "name": "Hacker News",
+  "version": "1.0.0",
+  "description": "Browse Top, New, Best, Ask, and Show Hacker News stories and run full-text Algolia searches without an API key.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "hn",
+  "instant": true,
+  "icon": "icon.png",
+  "window": "studio",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "top",
+      "title": "Hacker News Front Page",
+      "subtitle": "Browse Top, Newest, Best, Ask HN, and Show HN stories",
+      "mode": "view",
+      "instant": true,
+      "window": "studio"
+    },
+    {
+      "id": "search",
+      "title": "Search Hacker News",
+      "subtitle": "Search Hacker News stories by relevance or date via Algolia",
+      "keyword": "hnnew",
+      "mode": "view",
+      "instant": true,
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "hacker-news.firebaseio.com",
+      "hn.algolia.com"
+    ]
+  }
+}

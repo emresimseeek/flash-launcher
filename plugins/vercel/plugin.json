@@ -1,0 +1,53 @@
+{
+  "id": "flash/vercel",
+  "name": "Vercel",
+  "version": "1.0.0",
+  "description": "Search Vercel projects, production domains, and recent deployments. Not affiliated with Vercel Inc.",
+  "author": "Flash",
+  "api": "1.0",
+  "keyword": "vcl",
+  "window": "studio",
+  "icon": "icon.png",
+  "runtime": "node",
+  "main": "main.ts",
+  "commands": [
+    {
+      "id": "projects",
+      "title": "Vercel Projects",
+      "subtitle": "Search projects, frameworks, and production URLs",
+      "mode": "view",
+      "window": "studio"
+    },
+    {
+      "id": "deployments",
+      "title": "Vercel Deployments",
+      "subtitle": "Inspect recent deployments and build states",
+      "keyword": "vcldep",
+      "mode": "view",
+      "window": "studio"
+    }
+  ],
+  "permissions": {
+    "network": [
+      "api.vercel.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "token",
+      "type": "secret",
+      "title": "Access Token",
+      "required": false,
+      "description": "Create a Vercel API token in Account Settings → Tokens.",
+      "placeholder": "Paste Vercel access token"
+    },
+    {
+      "key": "teamId",
+      "type": "text",
+      "title": "Team ID",
+      "required": false,
+      "description": "Optional Vercel Team ID (team_...) to scope projects and deployments.",
+      "placeholder": "Optional team_..."
+    }
+  ]
+}

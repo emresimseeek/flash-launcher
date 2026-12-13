@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2026-12-13)
+
+### Highlights
+
+- **30-Second Full Migrator (`Migrate from Another Launcher`):** Dry-run preview and atomic import for snippets, quicklinks, aliases, global hotkeys, and saved window layouts from external launcher JSON archives, ZIP/gzip containers, optional encrypted envelopes, CSV tables, and Flash exports with per-category toggles, `Skip` / `Overwrite` / `Keep Both` conflict resolution, strict 16 MiB input bounds, and automatic pre-migration safety backups.
+- **15 New Flagship First-Party WASM Plugins (22 Total):** Expanded the sandboxed API 1.0 first-party plugin catalog with **GitHub**, **Linear**, **Jira**, **Cloudflare**, **Vercel**, **Supabase**, **MDN & DevDocs**, **npm & Crates**, **Slack**, **Music Controls & Spotify**, **Tailscale**, **Figma**, **YouTube**, **Hacker News**, and **Iconify** — all running inside `flash-box` with strict network allowlists and OS Keychain / Credential Manager secret storage.
+- **Developer Portal Expansion:** Added comprehensive API 1.0 guides covering **AI & MCP Integration**, **Root Search Widgets & Themes**, **Browser Extension & Native Messaging**, and the **WASM Security & Store Checklist**, plus updated plugin examples across all 22 first-party plugins.
+
 ## 0.2.0 (2026-12-13)
 
 ### Highlights

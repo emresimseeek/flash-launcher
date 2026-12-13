@@ -85,9 +85,9 @@ public final class SettingsModel {
     @ObservationIgnored private let store: KeyValueStore
     @ObservationIgnored public let recorder: ShortcutRecorder?
     /// The title of an installed app by its stable id.
-    @ObservationIgnored private let appTitle: @MainActor (String) -> String?
+    @ObservationIgnored let appTitle: @MainActor (String) -> String?
     /// Why command hotkeys failed to register, by item key.
-    @ObservationIgnored private let hotkeyProblems: @MainActor () -> [String: CommandHotKeyProblem]
+    @ObservationIgnored let hotkeyProblems: @MainActor () -> [String: CommandHotKeyProblem]
     /// Enabled select-capable keyboard sources on this Mac.
     @ObservationIgnored let inputSourcesProvider: @MainActor () -> [KeyboardInputSource]
     @ObservationIgnored let deferInputSources: Bool
@@ -120,8 +120,9 @@ public final class SettingsModel {
     @ObservationIgnored public let windows: WindowSettingsModel
     @ObservationIgnored public let search: SearchSettingsModel
     @ObservationIgnored public let importExport: ImportExportModel
+    @ObservationIgnored public let migrator: MigratorModel
     @ObservationIgnored public let account: AccountModel
-    @ObservationIgnored private let proxyReader: SystemProxyReader
+    @ObservationIgnored let proxyReader: SystemProxyReader
     @ObservationIgnored public let plugins: PluginsSettingsModel
     @ObservationIgnored public let rates: RatesSettingsModel
     @ObservationIgnored public let web: WebSettingsModel
@@ -181,7 +182,7 @@ public final class SettingsModel {
     public var commandRows: [CommandsRow] = []
     /// The core's built-in commands in its table order, read once per full reload; empty when the
     /// core could not list them.
-    public private(set) var commands: [CommandEntry] = []
+    public internal(set) var commands: [CommandEntry] = []
     public var danglingText: String?
     public var quicklinks: [Quicklink] = []
     /// Every eligible fallback entry, the shown ones first in shown order, then the hidden ones.
@@ -241,6 +242,7 @@ public final class SettingsModel {
         windows = WindowSettingsModel(core: core, hotkeyProblems: sources.hotkeyProblems)
         search = SearchSettingsModel(core: core)
         importExport = ImportExportModel(core: core)
+        migrator = MigratorModel(core: core)
         rates = RatesSettingsModel(core: core)
         web = WebSettingsModel(core: core)
         ergonomics = ErgonomicsSettingsModel(core: core)
@@ -264,6 +266,15 @@ public final class SettingsModel {
             if let list = try? self?.core.snippetList() {
                 self?.snippetEditor.replace(list)
             }
+        }
+        migrator.onDataChanged = { [weak self] in
+            self?.reloadAll()
+            if let list = try? self?.core.snippetList() {
+                self?.snippetEditor.replace(list)
+            }
+            self?.windows.reload()
+            self?.onHomeChanged?()
+            self?.onHotkeysChanged?()
         }
         if let saved = store.string(forKey: Self.pageStoreKey), let page = SettingsPage(rawValue: saved) {
             self.page = page
@@ -422,167 +433,6 @@ public final class SettingsModel {
         // The core sends no settings change for a quicklink edit, so this page's list is read again
         // after every one the model makes.
         reloadFallbacks()
-    }
-
-    public func reloadFallbacks() {
-        if isBatchReload {
-            batchNeedsFallbacks = true
-            return
-        }
-        fallbackEntries = (try? core.fallbackList()) ?? []
-    }
-
-    public var shownFallbacks: [FallbackEntry] { fallbackEntries.filter { !$0.hidden } }
-    public var hiddenFallbacks: [FallbackEntry] { fallbackEntries.filter(\.hidden) }
-
-    /// The drag in the Shown list: the entry at `source` (the list selects one at a time) to
-    /// `destination`, the drag's insertion index in the list as it was. The core counts a move's
-    /// place without the entry, so a drag downwards lands one lower than its insertion index.
-    public func moveFallbacks(from source: IndexSet, to destination: Int) {
-        guard source.count == 1, let from = source.first, shownFallbacks.indices.contains(from) else { return }
-        let place = destination > from ? destination - 1 : destination
-        editFallbacks(shownFallbacks[from].itemKey, .move(to: UInt32(max(place, 0))))
-    }
-
-    /// The keyboard and context-menu move of `key` (the page's selection, nil when none): one place
-    /// up or down, then the new place is announced once the core took it.
-    public func moveFallback(_ key: String?, up: Bool) {
-        let keys = shownFallbacks.map(\.itemKey)
-        guard let key, let index = keys.firstIndex(of: key) else { return }
-        let target = up ? index - 1 : index + 1
-        guard keys.indices.contains(target) else { return }
-        let title = shownFallbacks[index].title
-        editFallbacks(key, .move(to: UInt32(target)))
-        if errors[.fallbacks] == nil {
-            announcer?.announce("\(title), \(target + 1) of \(keys.count)")
-        }
-    }
-
-    /// Remove: out of the shown entries and into the Removed list.
-    public func removeFallback(_ key: String) {
-        editFallbacks(key, .remove)
-    }
-
-    /// Add: back at its default place, where it can be dragged.
-    public func addFallback(_ key: String) {
-        editFallbacks(key, .add)
-    }
-
-    // The core holds the list rules (the shortest order, the cap, what Remove and Add change), so
-    // both apps write the same lists for the same gesture.
-    private func editFallbacks(_ key: String, _ edit: FallbackEdit) {
-        write(.fallbacks) { () throws(FlashError) in try core.editFallback(key, edit) }
-        reloadFallbacks()
-    }
-
-    public func reloadDangling() {
-        guard let counts = try? core.danglingShortcuts() else { return }
-        updateDangling(counts)
-    }
-
-    public func updateDangling(_ counts: DanglingShortcuts) {
-        let total = Int(counts.aliases + counts.hotkeys)
-        danglingText = total == 0 ? nil : "\(total) shortcuts point at items that are not installed"
-    }
-
-    /// The title of an item key from the command list, the app catalog or the quicklinks.
-    public func title(of key: String) -> String? {
-        if let command = commands.first(where: { $0.itemKey == key }) { return command.title }
-        if let appID = ItemKey.appID(from: key) { return appTitle(appID) }
-        if let id = ItemKey.quicklinkID(from: key) {
-            return quicklinks.first { $0.id == id }?.name
-        }
-        if let pluginRest = key.suffix(afterPrefix: "plugins:") {
-            let pluginId = String(pluginRest)
-            if let match = cachedPluginList().first(where: { $0.id == pluginId }) {
-                return match.name.isEmpty ? match.id : match.name
-            }
-            if let hash = pluginId.firstIndex(of: "#") {
-                let folderId = String(pluginId[..<hash])
-                if let entry = cachedPluginEntriesList(folderId).first(where: { $0.itemKey == key }) {
-                    return entry.title
-                }
-            }
-        }
-        return nil
-    }
-
-    public func aliases(for key: String) -> [String] {
-        ((try? core.aliases()) ?? []).filter { $0.itemKey == key }.map(\.alias)
-    }
-
-    public func hotkey(for key: String) -> String? {
-        ((try? core.hotkeys()) ?? []).first { $0.itemKey == key }?.combo
-    }
-
-    public func pluginsChanged() {
-        invalidatePluginTitleCache()
-        plugins.reload()
-        reloadCommands()
-    }
-
-    private func reloadPins() {
-        if isBatchReload {
-            batchNeedsPins = true
-            return
-        }
-        let keys = (try? core.pins()) ?? []
-        let disabledKeys = Set(((try? core.disabledItems()) ?? []).map(\.itemKey))
-        pins = keys.map { key in
-            let title = self.title(of: key)
-            return PinnedEntry(
-                key: key, title: title ?? "Not installed", isMissing: title == nil,
-                isDisabled: disabledKeys.contains(key))
-        }
-    }
-
-    /// Re-reads the core's enabled command list and rebuilds the Settings > Commands table.
-    public func reloadCommandList() {
-        if isBatchReload {
-            // `reloadAll` already read the command list once; the derived rows are
-            // rebuilt once at the end of the batch.
-            batchNeedsCommands = true
-            return
-        }
-        commands = (try? core.commandList()) ?? commands
-        reloadCommands()
-        appActions?.refreshAll()
-    }
-
-    private func reloadCommands() {
-        if isBatchReload {
-            batchNeedsCommands = true
-            return
-        }
-        let aliases = (try? core.aliases()) ?? []
-        let hotkeys = (try? core.hotkeys()) ?? []
-        let problems = hotkeyProblems()
-        var rows: [CommandsRow] = commands.map {
-            CommandsRow(
-                key: $0.itemKey, title: $0.title, symbol: CommandSymbols.symbol(forIconKey: $0.iconKey), aliases: [],
-                hotkey: nil, problem: nil, isUnknown: false)
-        }
-        rows += quicklinks.map {
-            CommandsRow(
-                key: ItemKey.quicklink($0.id), title: $0.name, symbol: CommandSymbols.quicklinkSymbol, aliases: [],
-                hotkey: nil, problem: nil, isUnknown: false)
-        }
-        var others = Set(aliases.map(\.itemKey)).union(hotkeys.map(\.itemKey))
-        if let transientKey { others.insert(transientKey) }
-        for key in others.sorted() where !rows.contains(where: { $0.key == key }) {
-            let title = self.title(of: key)
-            rows.append(
-                CommandsRow(
-                    key: key, title: title ?? key, symbol: nil, aliases: [], hotkey: nil, problem: nil,
-                    isUnknown: title == nil))
-        }
-        for index in rows.indices {
-            let key = rows[index].key
-            rows[index].aliases = aliases.filter { $0.itemKey == key }.map(\.alias)
-            rows[index].hotkey = hotkeys.first { $0.itemKey == key }?.combo
-            rows[index].problem = problems[key]?.text
-        }
-        commandRows = rows
     }
 
     func defaultString(_ key: String) -> String {
@@ -781,60 +631,6 @@ public final class SettingsModel {
         passwordSymbols = on
     }
 
-    public func setProxyMode(_ mode: String) {
-        proxyMode = mode
-        switch mode {
-        case "system", "off":
-            write(.networkProxy) { () throws(FlashError) in
-                try core.setSetting("network.proxy", Self.tomlString(mode))
-            }
-        case "manual":
-            if !manualProxy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                setManualProxy(manualProxy)
-            } else {
-                errors[.networkProxy] = nil
-            }
-        default:
-            break
-        }
-    }
-
-    public func setManualProxy(_ hostPort: String) {
-        manualProxy = hostPort
-        let trimmed = hostPort.trimmingCharacters(in: .whitespacesAndNewlines)
-        let value = trimmed.contains("://") ? trimmed : "http://\(trimmed)"
-        write(.networkProxy) { () throws(FlashError) in
-            try core.setSetting("network.proxy", Self.tomlString(value))
-        }
-    }
-
-    public func refreshSystemProxySummary() {
-        systemProxySummary = proxyReader.displaySummary()
-    }
-
-    public func accountChanged() {
-        account.reload()
-        if page == .account && !account.isServerConfigured {
-            page = .general
-        }
-    }
-
-    private func reloadNetworkProxy() {
-        let raw = core.stringSetting("network.proxy") ?? defaultString("network.proxy")
-        if raw.isEmpty || raw.caseInsensitiveCompare("system") == .orderedSame {
-            proxyMode = "system"
-        } else if raw.caseInsensitiveCompare("off") == .orderedSame {
-            proxyMode = "off"
-        } else {
-            proxyMode = "manual"
-            if raw.lowercased().hasPrefix("http://") {
-                manualProxy = String(raw.dropFirst("http://".count))
-            } else {
-                manualProxy = raw
-            }
-        }
-    }
-
     public func setLoginItem(_ on: Bool) {
         errors[.loginItem] = loginItem.set(on)
         loginState = loginItem.state
@@ -842,104 +638,6 @@ public final class SettingsModel {
 
     public func openLoginItemSettings() {
         loginItem.openSystemSettings()
-    }
-
-    /// Moves a pin past its nearest neighbour that is still installed; nothing at an edge.
-    public func movePin(_ key: String, up: Bool) {
-        guard let index = pins.firstIndex(where: { $0.key == key }) else { return }
-        let neighbours = up ? Array(pins[..<index].indices.reversed()) : Array(pins.indices.dropFirst(index + 1))
-        guard let neighbour = neighbours.first(where: { !pins[$0].isMissing }) else { return }
-        write(.pins) { () throws(FlashError) in try core.setPin(key, at: UInt32(neighbour)) }
-        reloadPins()
-        onHomeChanged?()
-    }
-
-    public func removePin(_ key: String) {
-        write(.pins) { () throws(FlashError) in try core.removePin(key) }
-        reloadPins()
-        onHomeChanged?()
-    }
-
-    public func resetHidden() {
-        write(.hidden) { () throws(FlashError) in try core.unhideAllSuggestions() }
-        hasHidden = false
-        onHomeChanged?()
-    }
-
-    /// After the question in the window: clearing what Flash learned is not one of the system
-    /// commands that run without asking.
-    public func clearHistory() {
-        write(.history) { () throws(FlashError) in try core.clearLearnedHistory() }
-        isAskingToClear = false
-        onHomeChanged?()
-    }
-
-    public func addAlias(_ alias: String, for key: String) {
-        write(.alias(key)) { () throws(FlashError) in try core.addAlias(alias, for: key) }
-        reloadCommands()
-    }
-
-    public func removeAlias(_ alias: String, for key: String) {
-        write(.alias(key)) { () throws(FlashError) in try core.removeAlias(alias) }
-        reloadCommands()
-    }
-
-    /// Opens on an item: its page, its row selected, a transient row when it has none yet.
-    public func focus(_ target: SettingsTarget) {
-        switch target {
-        case .general:
-            page = .general
-        case .account:
-            page = account.isServerConfigured ? .account : .general
-        case .commands(let key):
-            page = .commands
-            selectedKey = key
-            if let key, !commandRows.contains(where: { $0.key == key }) {
-                transientKey = key
-                reloadCommands()
-            }
-        case .quicklinks(let key):
-            page = .quicklinks
-            selectedKey = key
-        case .files:
-            page = .files
-        case .calendar:
-            page = .calendar
-            calendar.reload()
-        case .integrations:
-            page = .integrations
-        case .appActions:
-            page = .appActions
-        case .advanced:
-            page = .advanced
-        case .focus:
-            page = .focus
-        case .dictation:
-            page = .dictation
-        case .ai:
-            page = .ai
-        case .mcpHub:
-            page = .mcpHub
-        case .browserExtension:
-            page = .browserExtension
-        case .themeStudio:
-            page = .themeStudio
-            themeStudio.reload()
-        case .importExport:
-            page = .importExport
-            backupSync.reload()
-        case .plugins(let id, let field):
-            if id == "native.calendar" {
-                page = .calendar
-                calendar.reload()
-                return
-            }
-            page = .plugins
-            plugins.ensureLoaded()
-            if let id, !id.isEmpty {
-                plugins.select(id, field: field)
-            }
-        }
     }
 
     /// File search's live state changed.
@@ -962,6 +660,7 @@ public final class SettingsModel {
         integrations.detach()
         plugins.detach()
         importExport.detach()
+        migrator.detach()
         rates.detach()
         appActions?.onDisappear()
         ergonomics.detach()
