@@ -593,7 +593,7 @@ mod tests {
                 } else {
                     Some("test-key".into())
                 },
-                flash_version: "0.2.0".into(),
+                flash_version: "0.1.7".into(),
                 proxy_choice: flash_http::ProxyChoice::default(),
             };
             let (http_req, _target) = build_chat_request(&sample_req(provider, model), &cfg)
@@ -629,7 +629,7 @@ mod tests {
         let cfg = AiProviderConfig {
             base_url: format!("http://{addr}"),
             api_key: None,
-            flash_version: "0.2.0".into(),
+            flash_version: "0.1.7".into(),
             proxy_choice: flash_http::ProxyChoice::default(),
         };
         let cancel = AtomicBool::new(false);
@@ -662,7 +662,7 @@ mod tests {
         });
 
         let models =
-            discover_local_models(AiProviderKind::Ollama, &format!("http://{addr}"), "0.2.0")
+            discover_local_models(AiProviderKind::Ollama, &format!("http://{addr}"), "0.1.7")
                 .unwrap_or_else(|e| panic!("{e}"));
         let _ = handle.join();
         assert_eq!(models.len(), 2);

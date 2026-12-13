@@ -603,7 +603,7 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
 name = "flash-ai"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-http",
  "serde",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "flash-box"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-plugin-protocol",
  "flash-testkit",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "flash-cli"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-http",
  "flash-pages",
@@ -645,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "flash-core"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "arc-swap",
  "blake3",
@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "flash-ffi"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-core",
  "flash-index",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "flash-http"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "criterion",
  "flash-plugin-protocol",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "flash-index"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "bytemuck",
  "criterion",
@@ -724,7 +724,7 @@ dependencies = [
 
 [[package]]
 name = "flash-pages"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-plugin-protocol",
  "pulldown-cmark",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "flash-plugin-capabilities"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-plugin-protocol",
  "flash-testkit",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "flash-plugin-check"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-plugin-protocol",
  "flash-testkit",
@@ -753,7 +753,7 @@ dependencies = [
 
 [[package]]
 name = "flash-plugin-host"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "blake3",
  "flash-plugin-check",
@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "flash-plugin-protocol"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "criterion",
  "schemars",
@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "flash-plugin-scaffold"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "flash-plugin-protocol",
  "flash-testkit",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "flash-search"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "criterion",
  "flash-testkit",
@@ -799,7 +799,7 @@ dependencies = [
 
 [[package]]
 name = "flash-store"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "criterion",
  "flash-testkit",
@@ -811,7 +811,7 @@ dependencies = [
 
 [[package]]
 name = "flash-testkit"
-version = "0.2.0"
+version = "0.1.7"
 
 [[package]]
 name = "flash-types"
@@ -2575,7 +2575,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.1.7"
 dependencies = [
  "cbindgen",
  "csbindgen",

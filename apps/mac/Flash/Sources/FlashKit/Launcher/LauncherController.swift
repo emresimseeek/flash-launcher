@@ -109,6 +109,36 @@ public final class LauncherController: NSObject {
     /// The one-time work of a first show was done while the panel was hidden.
     public private(set) var isFirstShowPrepared = false
     public internal(set) var layout = HomeLayout(rowCount: 0, sections: nil)
+    /// Staged update surfaced as a top row on the empty home screen (never a footer pill).
+    public private(set) var readyUpdate: ReadyUpdate?
+    /// True while the user's highlight is on the top `Update Available` home row.
+    public internal(set) var updateRowSelected = false
+    /// Invoked when the user activates the top `Update Available` row.
+    public var onInstallUpdate: (@MainActor () -> Void)?
+
+    var hasUpdateHomeRow: Bool {
+        readyUpdate != nil && session.holdsHome && session.queryIsEmpty
+    }
+
+    /// Surfaces or clears a verified staged update as the top row of the empty home list.
+    public func setUpdateReady(_ update: ReadyUpdate?) {
+        readyUpdate = update
+        if update == nil {
+            updateRowSelected = false
+        } else if session.holdsHome && session.queryIsEmpty {
+            updateRowSelected = true
+        }
+        refreshContent()
+        syncTableSelection()
+        updateFooter()
+    }
+
+    func activateUpdateRowIfSelected() -> Bool {
+        guard updateRowSelected, hasUpdateHomeRow else { return false }
+        hide(.action)
+        onInstallUpdate?()
+        return true
+    }
 
     /// A line shown instead of results while the query is empty, or nil.
     public var statusLine: String? {
@@ -403,6 +433,9 @@ public final class LauncherController: NSObject {
                 return
             }
             self.flushHeldReload()
+            if self.activateUpdateRowIfSelected() {
+                return
+            }
             self.session.activate()
         }
         content.actionsButton.onClick = { [weak self] in self?.run(.actions) }
@@ -497,7 +530,13 @@ public final class LauncherController: NSObject {
         if tableNeedsReload {
             reloadTable()
         }
+        if hasUpdateHomeRow {
+            updateRowSelected = true
+        }
         syncTableSelection()
+        if updateRowSelected {
+            updateFooter()
+        }
         setPanelFrame()
         work.mark()
         inputSourceSwitch?.willShow()
@@ -816,6 +855,14 @@ public final class LauncherController: NSObject {
     func syncTableSelection() {
         isSettingSelection = true
         defer { isSettingSelection = false }
+        if updateRowSelected, hasUpdateHomeRow, layout.lines.indices.contains(0), case .updateReady = layout.lines[0] {
+            if content.table.selectedRowIndexes != IndexSet(integer: 0) {
+                content.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            }
+            content.table.scrollRowToVisible(0)
+            return
+        }
+        updateRowSelected = false
         if session.rowCount > 0, !session.isUnselected, let line = layout.line(ofRow: session.selection) {
             // Selecting the selected row again still walks every row view.
             if content.table.selectedRowIndexes != IndexSet(integer: line) {
@@ -861,7 +908,13 @@ public final class LauncherController: NSObject {
     @objc func doubleClicked(_ sender: Any?) {
         flushHeldReload()
         let line = (sender as? NSTableView ?? content.table).clickedRow
+        if layout.lines.indices.contains(line), case .updateReady = layout.lines[line] {
+            hide(.action)
+            onInstallUpdate?()
+            return
+        }
         guard let row = layout.row(atLine: line) else { return }
+        updateRowSelected = false
         session.select(row: row)
         session.activate()
     }

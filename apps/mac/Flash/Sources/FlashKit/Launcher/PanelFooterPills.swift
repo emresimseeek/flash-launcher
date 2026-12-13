@@ -1,12 +1,11 @@
 import AppKit
 
-/// Compact capsule pill rendered in the bottom-left of the launcher footer for either the
-/// Nightly channel indicator (Option A) or a quiet clickable "Update ready" notification.
+/// Compact capsule pill rendered in the bottom-left of the launcher footer for the
+/// Nightly channel indicator.
 @MainActor
 final class PanelFooterPillView: NSView {
     enum Style {
         case nightly
-        case updateReady
     }
 
     let style: Style
@@ -35,7 +34,7 @@ final class PanelFooterPillView: NSView {
         addSubview(label)
 
         setAccessibilityElement(true)
-        setAccessibilityRole(style == .updateReady ? .button : .staticText)
+        setAccessibilityRole(.staticText)
         setAccessibilityIdentifier(identifier)
         setAccessibilityLabel(title)
         applyColors()
@@ -95,12 +94,6 @@ final class PanelFooterPillView: NSView {
             let accent = FlashColor.nightlyAccent(for: self)
             layer.backgroundColor = FlashColor.nightlyPillBackground(for: self)
             layer.borderColor = FlashColor.nightlyPillBorder(for: self)
-            dot.layer?.backgroundColor = accent.cgColor
-            label.textColor = accent
-        case .updateReady:
-            let accent = FlashColor.updateAccent(for: self)
-            layer.backgroundColor = FlashColor.updatePillBackground(for: self)
-            layer.borderColor = FlashColor.updatePillBorder(for: self)
             dot.layer?.backgroundColor = accent.cgColor
             label.textColor = accent
         }

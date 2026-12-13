@@ -90,6 +90,9 @@ extension LauncherController: NSTextFieldDelegate {
             if pageHost?.handlePdfStudioEnter(hasQuery: !content.field.stringValue.isEmpty) == true {
                 return true
             }
+            if activateUpdateRowIfSelected() {
+                return true
+            }
             if activatePluginCommandWithArgumentsIfNeeded() {
                 return true
             }
@@ -203,6 +206,21 @@ extension LauncherController: NSTextFieldDelegate {
     func moveUpOrRecall() {
         guard !actionsAreOpen else { return }
         guard (content.field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        if hasUpdateHomeRow {
+            if updateRowSelected {
+                if let recalled = session.recallOlder() {
+                    updateRowSelected = false
+                    applyRecalledQuery(recalled)
+                }
+                return
+            }
+            if session.selection == 0 {
+                updateRowSelected = true
+                syncTableSelection()
+                updateFooter()
+                return
+            }
+        }
         if !session.moveSelection(by: -1), let recalled = session.recallOlder() {
             applyRecalledQuery(recalled)
         }
@@ -211,6 +229,15 @@ extension LauncherController: NSTextFieldDelegate {
     func moveDownOrRecall() {
         guard !actionsAreOpen else { return }
         guard (content.field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        if updateRowSelected, hasUpdateHomeRow {
+            updateRowSelected = false
+            if session.rowCount > 0 {
+                session.select(row: 0)
+            }
+            syncTableSelection()
+            updateFooter()
+            return
+        }
         if !session.moveSelection(by: 1), let recalled = session.recallNewer() {
             applyRecalledQuery(recalled)
         }
@@ -255,6 +282,10 @@ extension LauncherController: NSTableViewDataSource, NSTableViewDelegate {
             cell =
                 (tableView.makeView(withIdentifier: HintCellView.identifier, owner: nil) as? HintCellView)
                 ?? HintCellView(frame: .zero)
+        case .updateReady:
+            cell =
+                (tableView.makeView(withIdentifier: ResultCellView.identifier, owner: nil) as? ResultCellView)
+                ?? ResultCellView(frame: .zero)
         case .row(let row):
             // While a files block is held the slot belongs to the fast block, so a row past the copy
             // gets no view for that frame (a reused cell would still show its old row) rather than
@@ -279,7 +310,11 @@ extension LauncherController: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     public func tableView(_ tableView: NSTableView, shouldSelectRow line: Int) -> Bool {
-        layout.row(atLine: line) != nil
+        guard layout.lines.indices.contains(line) else { return false }
+        switch layout.lines[line] {
+        case .row, .updateReady: return true
+        case .header, .hint: return false
+        }
     }
 
     public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
@@ -295,7 +330,15 @@ extension LauncherController: NSTableViewDataSource, NSTableViewDelegate {
 
     public func tableViewSelectionDidChange(_ notification: Notification) {
         // The keyboard path sets the selection itself; only a click is copied back.
-        guard !isSettingSelection, let row = layout.row(atLine: content.table.selectedRow) else { return }
+        guard !isSettingSelection else { return }
+        let selectedLine = content.table.selectedRow
+        if layout.lines.indices.contains(selectedLine), case .updateReady = layout.lines[selectedLine] {
+            updateRowSelected = true
+            updateFooter()
+            return
+        }
+        guard let row = layout.row(atLine: selectedLine) else { return }
+        updateRowSelected = false
         session.select(row: row)
         flushHeldReload()
         if session.scope == .clipboard {

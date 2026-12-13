@@ -174,6 +174,7 @@ public enum FlashIconTone: CaseIterable, Hashable, Sendable {
         if key.hasPrefix("store.") || key.hasPrefix("storeicon:") || key.hasPrefix("plugin") { return .magenta }
         if key == "flash.settings" { return .slate }
         if key == "flash.whats_new" { return .magenta }
+        if key == "flash.update_ready" { return .emerald }
         if key == "flash.reload_apps" { return .sky }
         if key == "flash.quit" { return .rose }
         if key.hasPrefix("capture.") || key.hasPrefix("screenshots.") { return .coral }

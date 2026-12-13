@@ -15,7 +15,8 @@ colour falls under its contrast minimum (`design/README.md`).
 
 | crate | job |
 |---|---|
-| `flash-core` | the core handle, the plugin contract with scopes and two-phase plugins, the built-in plugins (apps, commands, quicklinks, calculator, clipboard history, snippets, files, and the fallback rows that end a root list), the search thread, the indexer thread, the ranking service, the shortcuts service (aliases, hotkeys) and its dangling count, the empty window (pins, hides, suggestions), the row action lists and the command list, the writer thread, settings and the config watcher, error kinds, the result and list block formats; installed local plugins and script folders (`plugins/external`: the `[plugins]` section including `entries` and `scripts`, install and remove, the folder hash and its cache, the plugin loader, script commands, the root entry rows and the plugin scope) |
+| `flash-core` | the core handle, the plugin contract with scopes and two-phase plugins, the built-in plugins (apps, commands, quicklinks, calculator, clipboard history, snippets, files, and the fallback rows that end a root list), the search thread, the indexer thread, the ranking service, the shortcuts service (aliases, hotkeys) and its dangling count, the empty window (pins, hides, suggestions), the row action lists and the command list, the writer thread, settings and the config watcher, error kinds, the result and list block formats; installed local plugins and script folders (`plugins/external`: the `[plugins]` section including `entries` and `scripts`, install and remove, the folder hash and its cache, the plugin loader, script commands 2.0 with positional arguments and inline refresh, the root entry rows and the plugin scope) |
+| `flash-ai` | pure-Rust local and BYOK streaming AI client (`Ollama`, `LM Studio`, `Apple MLX`, `OpenAI`, `Anthropic`, `Google Gemini`, `OpenRouter`): request/response SSE and NDJSON stream parsing, loopback local-model discovery, model catalog, cancellation tokens, and zero-secret logging; `#![forbid(unsafe_code)]` |
 | `flash-plugin-protocol` | the plugin wire protocol v1 and harness protocol v1: serde types of every message, harness messages, and plugin.json, the limits, NDJSON line framing, decoding a plugin's line by its in-flight id, and the checks that turn rows and actions into checked types (one bad element drops only itself); no I/O, no threads; `schemars` derives only under its `schema` feature, which only xtask turns on |
 | `flash-plugin-check` | static validator shared by `flash-core`, `flash-plugin-host` and `flash-cli`: manifest and script-command header rules, JSON line/column diagnostics, portable folder walk (skip rules, symlinks, size and count caps), and TypeScript/SDK checks; no flash-core dependency |
 | `flash-plugin-host` | the plugin process host: the per-plugin threads, the lazy supervisor (every deadline, the crash policy, idle stops, one-shot script runs in `plugins/data/scripts_<slug>`), `run_once` for bounded subprocess execution, `SystemClock`, prep threads (manifest re-read, the folder check flash-core injects, Node discovery, the embedded runner, the spawn), the tree kill and the SIGPIPE guard (its `os` module, the only place with `unsafe`); behind the `ProcessHost` trait flash-core sees; no flash-core and no blake3 dependency |
@@ -609,7 +610,7 @@ when nothing changed), so a changed folder stops until it is installed again.
   protocol` regenerates the schemas and type definitions from `flash-plugin-protocol`, and
   `flash-plugin-scaffold` embeds `sdk/types/` for Create Plugin and `flash sdk`.
 
-## Core subsystems (`cloud`, `sync_engine`, `calendar`, `rates`, `notes`)
+## Core subsystems (`cloud`, `sync_engine`, `calendar`, `rates`, `notes`, `focus`, `dictation`, `ai`)
 
 - **Cloud account (`core/flash-core/src/cloud`).** `CloudService` runs a lazy `flash.cloud`
   background worker thread (exiting when signed out and idle) and publishes account snapshots
@@ -624,22 +625,47 @@ when nothing changed), so a changed folder stops until it is installed again.
   and resolution. Covers settings, snippets, quicklinks, plugins, and notes/tasks without logging
   item keys, record content, or conflict previews.
 - **Calendar (`core/flash-core/src/calendar`).** `CalendarService` coordinates Google Calendar v3
-  (`google`, `google_write`), Microsoft Graph (`graph`, `graph_write`), and iCloud CalDAV
-  (`caldav`, `caldav_write`, `ics`, `ics_write`, `rrule`) on a lazy `flash.calendar` worker that
-  starts only on explicit triggers and exits 30 s after its queue empties (no background polling
-  timers). Maintains a 14-day SQLite cache for Up Next, My Schedule, event create/edit/RSVP forms,
-  and video meeting join-link extraction (`join_link`).
+  (`google`, `google_write`), Microsoft Graph (`graph`, `graph_write`), iCloud CalDAV
+  (`caldav`, `caldav_write`, `ics`, `ics_write`, `rrule`), and macOS Apple Calendar (EventKit feed)
+  on a lazy `flash.calendar` worker that starts only on explicit triggers and exits 30 s after its
+  queue empties (no background polling timers). Maintains a 14-day SQLite cache for Up Next, My
+  Schedule, event create/edit/RSVP forms, and video meeting join-link extraction (`join_link`).
 - **Rates and public IP (`core/flash-core/src/rates`).** `RatesService` runs a lazy `flash.rates`
   worker that fetches fiat/crypto exchange rates from ECB (`ecb`), Frankfurter (`frankfurter`),
   and CoinGecko (`coingecko`) plus public IP answers (`public_ip`: icanhazip, ipify) on demand,
   persisting a disk cache (`cache_file`) and publishing lock-free snapshots (`ArcSwap`) for the
   calculator and developer tools.
 - **Notes and tasks (`core/flash-core/src/notes`).** `NotesService`, `FlashNotesPlugin`, and
-  `FlashTasksPlugin` implement first-party floating Markdown notes and local Flash tasks/todos.
+  `FlashTasksPlugin` implement first-party floating Markdown notes (including Daily Note `YYYY-MM-DD`,
+  pinned Root Search rows, and screen-sharing privacy toggles) and local Flash tasks/todos.
   Zero SQLite reads or RAM allocations happen at startup: the in-RAM mirror loads lazily on first
   access, backed by SQLite FTS5 (`parser::build_notes_fts_query`), quick-add task parsing
   (`parse_quick_task`), Markdown export (`export_note_markdown`), and list-block serializers
   (`notes_block`, `tasks_block`).
+- **Encrypted clipboard & auto-tags (`core/flash-core/src/clip_crypto`, `[clipboard_history]`).**
+  Opt-in ChaCha20-Poly1305 authenticated encryption for clipboard text, images, and rich-content side
+  files using a 256-bit key stored exclusively in OS Keychain / Windows Credential Manager, with
+  atomic in-place migration, FTS wipe/rebuild, `VACUUM` + WAL truncation, configurable retention
+  (`1d`..`365d` or unlimited while preserving pinned clips), per-app auto-tags (`#tag` filter),
+  and automatic `#json` detection with `Copy Formatted JSON`.
+- **Flash Focus (`core/flash-core/src/focus`, `[focus]`).** Native Block and Allow (whitelist)
+  focus session engine with reusable categories (JSON import/export), snooze intervals or strict
+  mode, terminated-app tracking for automatic restore on session completion, live Root Search
+  status rows, and `FLASH_EVENT_KIND_FOCUS_CHANGED` notifications.
+- **Offline Dictation (`core/flash-core/src/dictation`, `[dictation]`).** Pure-Rust technical
+  vocabulary canonicalizer (50+ built-in + custom terms), app-aware styling (`Formal`, `Casual`,
+  `Code`, `Raw`), local SQLite dictation history, and `FLASH_EVENT_KIND_DICTATION_CHANGED`
+  notifications, paired with native on-device speech and local `whisper.cpp` engines in each app.
+- **Flash AI (`core/flash-core/src/ai`, `core/flash-ai`, `[ai]`).** Pure-Rust local (Ollama, LM
+  Studio, Apple MLX) and BYOK cloud (OpenAI, Anthropic, Google Gemini, OpenRouter) streaming AI
+  workspace with API keys stored exclusively in OS Keychain / Credential Manager, persistent SQLite
+  chats, built-in and custom commands (`{selection}`, `{clipboard}`, `{argument}`), local AI
+  profile and opt-in memories, `@context`/`@screen` resolution, and `FLASH_EVENT_KIND_AI_CHANGED`
+  stream events.
+- **Native Hyper Key & Auto-Quit (`[hyperkey]`, `[auto_quit]`).** Core settings and validation for
+  Caps Lock Hyper modifier mapping (quick-tap Escape / Caps Lock / Nothing, optional Shift) and
+  opt-in idle background app closing with per-app timeouts and exclusion lists, executed natively
+  by the macOS and Windows shells.
 
 ## Data
 
@@ -748,17 +774,14 @@ Development signature below).
 - `FlashUITests`: the real-app scenarios. They drive the built `Flash.app` with CGEvent keys and read it through the
   Accessibility API. They run only in `just check`.
 
-**Shell.** A SwiftUI `MenuBarExtra` (menu style) is the only scene. `LSUIElement` keeps Flash out of the Dock.
+**Shell.** A SwiftUI `MenuBarExtra` (`.menuBarExtraStyle(.menu)`) is the menu-bar scene. `LSUIElement` keeps Flash out of the Dock while only the launcher runs, switching activation policy to `.regular` while Settings, Calendar, Notes, or AI windows are open so they appear in the Dock and `⌘Tab`.
 `MenuBarExtra(isInserted:)` keeps Flash running when the item is removed, and opening Flash.app again shows the
-launcher. Transient menu-bar status items (active timers, pomodoro, and keep awake) are AppKit `NSStatusItem`s
+launcher. Transient menu-bar status items (active timers, pomodoro, Focus countdown, and keep awake) are AppKit `NSStatusItem`s
 managed on demand by `StatusItemHost`, created only while an item runs and removed when idle. Persisted timers and
 the pomodoro are stored in SQLite (`timer` table); keep awake lives in RAM only so a crash or reboot never leaves
-the machine awake.
-panel and puts the item back. The launcher is an AppKit `NSPanel` (borderless, non-activating, floating, on every
+the machine awake. The launcher is an AppKit `NSPanel` (borderless, non-activating, floating, on every
 space and over full-screen apps), created once at launch and kept hidden. Its list is a view-based `NSTableView`
-inside an `NSVisualEffectView`. The menu holds "Open Flash" with the registered combo, the
-"Expand Snippets" switch, "Welcome to Flash…", "Settings…", the status, note, permission and file-search lines,
-"Open Log Folder" and "Quit Flash".
+inside a macOS 26 Liquid Glass (`NSGlassEffectView`) surface supporting 5 built-in themes and 9 accents. Staged updates surface as an `Update Available` row at the top of the empty Home list (never interrupting with modal prompts) and as `Install Update & Restart` in the native macOS menu bar menu.
 
 **Design values.** Every colour, font size and weight, size, radius and spacing comes from
 `Design/FlashTokens.swift`, the generated copy of `design/generated/FlashTokens.swift`, through

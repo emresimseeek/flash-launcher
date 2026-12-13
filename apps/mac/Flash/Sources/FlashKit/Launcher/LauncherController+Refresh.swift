@@ -73,8 +73,16 @@ extension LauncherController {
 
     private func nextHomeLayout() -> HomeLayout {
         if session.holdsHome {
-            return HomeLayout(rowCount: session.rowCount, sections: session.homeSections)
+            let updateRow: (title: String, subtitle: String)? = readyUpdate.map { update in
+                let detail =
+                    update.channel == .stable
+                    ? "Flash v\(update.version) — Restart to install"
+                    : "Flash Nightly — Restart to install"
+                return (title: "Update Available", subtitle: detail)
+            }
+            return HomeLayout(rowCount: session.rowCount, sections: session.homeSections, updateReady: updateRow)
         }
+        updateRowSelected = false
         if session.scope == .clipboard {
             return HomeLayout(rowCount: session.rowCount, pinnedClips: session.searchSections?.pinned ?? 0)
         }

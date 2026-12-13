@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (2026-12-12)
+## 0.1.7 (2026-12-13)
 
 ### Highlights
 
@@ -8,6 +8,7 @@
 - **Quick AI & Opt-In `Tab` Trigger:** Ask questions directly from Flash with live streaming Markdown, code-block one-click copy, `↩` paste, `⌘C` copy, `⌘↩` promote to AI Chat, prompt history, and an opt-in Root Search `Tab` trigger (`ai.quick_ai_tab`).
 - **Floating Markdown AI Chat, Profile & Local Memory:** Native floating chat window on macOS and Windows with search, pin/archive, model switcher, per-code-block copy, local AI Profile, opt-in on-device Memories, and `Dictate to AI` voice input.
 - **Built-In & Custom AI Commands + `@context` / `@screen`:** Ships 8 built-in commands (*Improve Writing*, *Fix Spelling & Grammar*, *Explain Simply*, *Professional Tone*, *Friendly Tone*, *Find Bugs*, *Summarize*, *Translate*), in-place `AI Quick Fix`, unlimited custom `{selection}`/`{clipboard}`/`{argument}` commands with JSON import/export, and `@clipboard`, `@selection`, `@notes`, `@calendar`, `@files`, and multimodal `@screen` screenshot context.
+- **Launcher Home Update Row & Standardized Releases:** Ready updates now surface cleanly as a native `Update Available` row at the top of empty Root Search (replacing the old footer pill) with `Install & Restart ↵`, and automated GitHub Releases now pull directly from `CHANGELOG.md`.
 
 ## 0.1.6 (2026-12-12)
 

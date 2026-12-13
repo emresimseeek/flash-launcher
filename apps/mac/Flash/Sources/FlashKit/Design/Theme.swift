@@ -219,25 +219,6 @@ public enum FlashColor {
     /// Fixed warm amber badge dot for the Nightly menu bar icon.
     public static let nightlyMenuBarDot: NSColor = FlashTokens.Color.Status.warning.nsColor(dark: true)
 
-    /// Update-ready footer pill fill, border and ink colours (calm emerald status success).
-    @MainActor
-    public static func updatePillBackground(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.isDarkTheme
-        return FlashTokens.Color.Status.success.cgColor(dark: isDark, alpha: isDark ? 0.16 : 0.12)
-    }
-
-    @MainActor
-    public static func updatePillBorder(for view: NSView) -> CGColor {
-        let isDark = FlashThemeStore.shared.isDarkTheme
-        return FlashTokens.Color.Status.success.cgColor(dark: isDark, alpha: isDark ? 0.36 : 0.34)
-    }
-
-    @MainActor
-    public static func updateAccent(for view: NSView) -> NSColor {
-        let isDark = FlashThemeStore.shared.isDarkTheme
-        return FlashTokens.Color.Status.success.nsColor(dark: isDark)
-    }
-
     /// Opaque white fill for tintable CoreAnimation emitter particles.
     public static let confettiParticleBase: NSColor = FlashTokens.Color.Chrome.highlight.nsColor(dark: true)
     /// Transparent CGColor for borderless hosted windows.

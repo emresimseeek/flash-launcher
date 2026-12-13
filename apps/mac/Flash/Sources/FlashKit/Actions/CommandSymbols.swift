@@ -330,6 +330,7 @@ public enum CommandSymbols {
         "tasks.open": "circle",
         "tasks.done": "checkmark.circle.fill",
         "tasks.window": "macwindow.on.rectangle",
+        "flash.update_ready": "arrow.down.circle.fill",
     ]
 
     /// Drawn when a name is missing from the symbol set of this macOS, or the core sends an icon
@@ -337,6 +338,8 @@ public enum CommandSymbols {
     public static let fallbackSymbol = "command"
     /// The release-notes command's icon key.
     public static let whatsNewIconKey = "flash.whats_new"
+    /// The staged-update home row's icon key.
+    public static let updateReadyIconKey = "flash.update_ready"
     public static let quicklinkSymbol = "link"
     public static let calculatorSymbol = "equal.square"
     public static let pluginSymbol = "puzzlepiece.extension"
