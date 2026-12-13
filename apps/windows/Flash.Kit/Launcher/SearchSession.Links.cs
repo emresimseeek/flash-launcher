@@ -10,15 +10,17 @@ public sealed partial class SearchSession
     /// <summary>
     /// A <c>flash://search</c> link: whatever scope or page was open is left, and <paramref name="text"/> is searched
     /// in <paramref name="scope"/> as typed. The text never matches an instant plugin keyword: the link named its scope.
+    /// No row is armed until the user moves, clicks or types, so a page cannot line up a command for one Enter.
     /// </summary>
     public void OpenSearchLink(SearchScope scope, string text)
     {
         ResetForLink();
         if (scope != SearchScope.Root)
         {
-            EnterScope(scope, text);
+            EnterScope(scope, text, unselected: true);
             return;
         }
+        IsUnselected = true;
         Text = text;
         Run(stale: false);
         Changed?.Invoke();
@@ -56,6 +58,7 @@ public sealed partial class SearchSession
         Text = "";
         _queryText = "";
         Selection = 0;
+        IsUnselected = false;
         DropBlock();
         _latestQueryNo = 0;
         _staleRerun = false;

@@ -107,9 +107,9 @@ internal sealed partial class BrowserExtensionPage : UserControl
                     : browser.Detected ? "Detected" : "Not detected";
                 var browserId = browser.Id;
                 UIElement control = browser.Installed
-                    ? Button("Uninstall", () => _ = _model.UninstallHost([browserId]), automationId: $"flash.settings.browser.uninstall.{browserId}")
+                    ? Button("Uninstall", () => _ = _model.UninstallHost((string[])[browserId]), automationId: $"flash.settings.browser.uninstall.{browserId}")
                     : browser.Detected
-                        ? Button("Install", () => _ = _model.InstallHost([browserId], _extensionIdDraft), automationId: $"flash.settings.browser.install.{browserId}")
+                        ? Button("Install", () => _ = _model.InstallHost((string[])[browserId], _extensionIdDraft), automationId: $"flash.settings.browser.install.{browserId}")
                         : Note(statusLabel);
                 rows.Add(Row(browser.Name, control, Note($"{statusLabel} · {browser.Family}")));
             }

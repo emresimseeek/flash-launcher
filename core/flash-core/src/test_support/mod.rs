@@ -5,6 +5,7 @@ pub(crate) mod block;
 pub(crate) mod events;
 pub(crate) mod fakes;
 pub(crate) mod fallbacks;
+pub(crate) mod http;
 pub(crate) mod load_hold;
 pub(crate) mod query;
 pub(crate) mod records;

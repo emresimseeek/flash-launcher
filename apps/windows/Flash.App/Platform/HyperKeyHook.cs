@@ -15,7 +15,7 @@ namespace Flash.App.Platform;
 /// thread or timer otherwise. Flash's own injected keys (tagged with <see cref="InputTag"/>) pass untouched, so
 /// the chords and taps it sends are never read back as the user's.
 /// </summary>
-internal sealed unsafe class HyperKeyHook : IDisposable
+internal sealed unsafe partial class HyperKeyHook : IDisposable
 {
     // Read and written by the hook thread and the UI thread; every access holds the lock.
     private static readonly object _gate = new();

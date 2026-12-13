@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -12,6 +12,7 @@ use super::context::{AiContextInputs, assemble_context, compose_system_prompt};
 use super::{AiService, AiSettings};
 use crate::clock::CoreClock;
 use crate::cloud::{HostServices, HostStatus, SecretReadResult};
+use crate::test_support::http::read_http_request;
 
 #[derive(Default)]
 struct MemoryHost {
@@ -206,8 +207,7 @@ fn streams_live_quick_ai_from_local_loopback_server_and_records_history() {
     let addr = listener.local_addr().unwrap();
     let server = thread::spawn(move || {
         let (mut sock, _) = listener.accept().unwrap();
-        let mut buf = [0_u8; 4096];
-        let _ = sock.read(&mut buf);
+        let _ = read_http_request(&mut sock);
         let body = concat!(
             "{\"message\":{\"content\":\"Local \"},\"done\":false}\n",
             "{\"message\":{\"content\":\"AI works\"},\"done\":false}\n",

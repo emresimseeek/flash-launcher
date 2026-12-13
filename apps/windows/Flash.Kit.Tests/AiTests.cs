@@ -1,7 +1,7 @@
 using Flash.Core;
+using Flash.Kit.Actions;
 using Flash.Kit.AI;
 using Flash.Kit.App;
-using Flash.Kit.Actions;
 using Flash.Kit.Dictation;
 using Flash.Kit.Icons;
 using Flash.Kit.Launcher;
@@ -478,9 +478,18 @@ public sealed class AiTests
                 : null,
         };
         var (ai, _, lines) = Controller(core);
-        var callers = Environment.CurrentManagedThreadId;
-
-        var found = (await ai.DiscoverLocalModelsAsync())!;
+        // The caller is a dedicated thread, as the app's UI thread is: a pool thread would take back the work
+        // item it queued from its own local queue once it awaits, and the probe would run on the caller's id.
+        var callers = -1;
+        AiDiscovery? discovered = null;
+        var caller = new Thread(() =>
+        {
+            callers = Environment.CurrentManagedThreadId;
+            discovered = ai.DiscoverLocalModelsAsync().GetAwaiter().GetResult();
+        });
+        caller.Start();
+        caller.Join();
+        var found = discovered!;
 
         Assert.Equal(["ollama"], found.Reachable);
         Assert.Equal(1, found.LocalCount);

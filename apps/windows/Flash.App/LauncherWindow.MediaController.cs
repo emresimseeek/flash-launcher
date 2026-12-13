@@ -50,7 +50,11 @@ public sealed partial class LauncherWindow
         {
             return false;
         }
-        session.Select(step.Row);
+        // Reconciling the same row is not a user pick, so it must not arm a search link's rows.
+        if (step.Row != session.Selection)
+        {
+            session.Select(step.Row);
+        }
         return true;
     }
 

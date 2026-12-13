@@ -16,7 +16,7 @@ namespace Flash.App.Platform;
 /// lower-case exe name), for Auto-Quit, per-app paste keys and saved layouts. A close is a WM_CLOSE posted to
 /// each of the app's windows, so an unsaved document still asks; no process is ever killed.
 /// </summary>
-internal sealed unsafe class Win32RunningApps : IRunningAppsSource, IDisposable
+internal sealed unsafe partial class Win32RunningApps : IRunningAppsSource, IDisposable
 {
     private static Action<string?>? _onForeground;
     private static Win32RunningApps? _watching;

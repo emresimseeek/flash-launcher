@@ -176,9 +176,6 @@ fn gateway_meta_has_safe_permissions(path: &std::path::Path) -> bool {
     let Ok(md) = fs::symlink_metadata(path) else {
         return false;
     };
-    if !md.file_type().is_file() {
-        return false;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -186,7 +183,7 @@ fn gateway_meta_has_safe_permissions(path: &std::path::Path) -> bool {
             return false;
         }
     }
-    true
+    md.file_type().is_file()
 }
 
 /// Result of probing `127.0.0.1:<port>/mcp` + `gateway-{port}.json` for an external daemon.

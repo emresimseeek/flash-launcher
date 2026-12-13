@@ -347,6 +347,60 @@ public sealed class LinkRoutingTests
         Assert.Equal("notes", session.Text);
         Assert.Equal(SearchScope.Files, core.Scopes[^1]);
     }
+
+    [Fact]
+    public void ASearchLinkArmsNoRowUntilTheUserMovesOrTypes()
+    {
+        var core = new FakeCore();
+        var performed = new List<PickedAction>();
+        var session = new SearchSession(core, new FakeTimers(), performed.Add);
+
+        session.OpenSearchLink(SearchScope.Root, ">rm -rf ~");
+        session.OnResults(new FakeBlock(core.LastQueryNo, 1, ("Run rm -rf ~", 1), ("Other", 1)));
+        Assert.True(session.IsUnselected);
+        Assert.Null(session.SelectedRef);
+        Assert.Empty(session.SelectedActions());
+        session.Activate();
+        session.Activate(Pick.Alternate);
+        Assert.Empty(core.Activated);
+        Assert.Empty(performed);
+        Assert.False(session.PendingEnter);
+
+        // A later block of the same link stays unarmed.
+        session.OnResults(new FakeBlock(core.LastQueryNo, 2, ("Run rm -rf ~", 1), ("Other", 1)));
+        session.Activate();
+        Assert.Empty(core.Activated);
+
+        // The first move arms the row the block starts on rather than stepping past it.
+        session.MoveDown();
+        Assert.False(session.IsUnselected);
+        Assert.Equal(0, session.Selection);
+        session.Activate();
+        Assert.Equal((core.LastQueryNo, 2UL, 0u), core.Activated[^1]);
+        session.MoveDown();
+        Assert.Equal(1, session.Selection);
+
+        // Editing the text arms the rows as well.
+        session.OpenSearchLink(SearchScope.Root, ">ls");
+        Assert.True(session.IsUnselected);
+        session.TextChanged(">ls -la");
+        Assert.False(session.IsUnselected);
+        session.OnResults(new FakeBlock(core.LastQueryNo, 1, ("Run ls -la", 1)));
+        var activated = core.Activated.Count;
+        session.Activate();
+        Assert.Equal(activated + 1, core.Activated.Count);
+
+        // A scoped link is guarded the same way, and a click on the first row arms it.
+        session.OpenSearchLink(SearchScope.Files, "notes");
+        session.OnResults(new FakeBlock(core.LastQueryNo, 1, ("notes.txt", 1)));
+        Assert.True(session.IsUnselected);
+        session.Activate();
+        Assert.Equal(activated + 1, core.Activated.Count);
+        session.Select(0);
+        Assert.False(session.IsUnselected);
+        session.Activate();
+        Assert.Equal(activated + 2, core.Activated.Count);
+    }
 }
 
 /// <summary>The five curated themes and nine accents, resolved only from the design tokens.</summary>

@@ -625,7 +625,11 @@ public sealed partial class LauncherWindow : Window, IPanelHost
                 e.Handled = true;
                 _timing.Line($"key name={name}");
                 // The first row is the result; a block still on its way is waited for, as in the list.
-                session.Select(0);
+                // A search link's text stays unarmed: Enter selects nothing until the user moves or types.
+                if (!session.IsUnselected)
+                {
+                    session.Select(0);
+                }
                 session.Activate(action == MultilineKeyAction.SubmitAlternate ? Pick.Alternate : Pick.Primary);
                 break;
             case MultilineKeyAction.Escape:
@@ -654,7 +658,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private void OnQueryKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var control = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        if (WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || WidgetKey(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control))
+        if (WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || WidgetKey(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control) || StoreSurfaceKey(e, control))
         {
             return;
         }

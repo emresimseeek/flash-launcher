@@ -141,10 +141,24 @@ internal sealed class FakeSurface : IDictationSurface
 
     public List<string> Inserted { get; } = [];
 
+    public List<string> Copied { get; } = [];
+
+    /// <summary>The paste's line: null pastes, any text refuses.</summary>
+    public string? InsertLine { get; set; }
+
+    /// <summary>The copy's line: null copies, any text fails.</summary>
+    public string? CopyLine { get; set; }
+
     public void Insert(string text, Action<string?> done)
     {
         Inserted.Add(text);
-        done(null);
+        done(InsertLine);
+    }
+
+    public void Copy(string text, Action<string?> done)
+    {
+        Copied.Add(text);
+        done(CopyLine);
     }
 
     public void ShowPill(string style) => Calls.Add($"show {style}");

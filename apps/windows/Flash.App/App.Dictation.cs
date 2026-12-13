@@ -166,6 +166,8 @@ public partial class App
     {
         public void Insert(string text, Action<string?> done) => ((IActionPerformers)app).PasteText(text, done);
 
+        public void Copy(string text, Action<string?> done) => ((IActionPerformers)app).CopyText(text, done);
+
         public void ShowPill(string style)
         {
             if (app._dictationPill is null)

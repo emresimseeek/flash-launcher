@@ -1,3 +1,4 @@
+using Flash.App.Notes;
 using Flash.App.Settings;
 using Flash.Core;
 using Flash.Design;
@@ -149,12 +150,13 @@ internal sealed class StoreSurfaceHost
         }
 
         // Render warning/kill-list rows as full-width cards above the 3-column grid.
+        var selectedKey = model.SelectedItem?.ItemKey;
         var notices = visible.Where(i => i.IsNotice).ToList();
         foreach (var item in notices)
         {
             var inspect = SettingsUi.Button("Details", () => model.OpenDetail(item));
             var under = item.Subtitle.Length > 0 ? SettingsUi.Note(item.Subtitle) : null;
-            _body.Children.Add(SettingsUi.Card(SettingsUi.Row(item.Title, inspect, under)));
+            _body.Children.Add(Selectable(SettingsUi.Card(SettingsUi.Row(item.Title, inspect, under)), item, selectedKey));
         }
 
         var cards = visible.Where(i => !i.IsNotice).ToList();
@@ -182,12 +184,31 @@ internal sealed class StoreSurfaceHost
         for (var i = 0; i < cards.Count; i++)
         {
             var item = cards[i];
-            var card = BuildStoreCard(item, () => model.OpenDetail(item), () => onActivateRow(item.RowIndex, Pick.Primary));
+            var card = Selectable(
+                BuildStoreCard(item, () => model.OpenDetail(item), () => onActivateRow(item.RowIndex, Pick.Primary)),
+                item,
+                selectedKey);
             Grid.SetRow(card, i / columns);
             Grid.SetColumn(card, i % columns);
             grid.Children.Add(card);
         }
         _body.Children.Add(grid);
+    }
+
+    // The keyboard's entry gets the selection fill and a quiet brighter edge (never the accent), and is
+    // scrolled into view once laid out, so PageDown never leaves it below the fold.
+    private static Border Selectable(Border card, StoreCardItem item, string? selectedKey)
+    {
+        AutomationProperties.SetAutomationId(card, $"flash.store.card.{item.RowIndex}");
+        if (!string.Equals(item.ItemKey, selectedKey, StringComparison.Ordinal))
+        {
+            return card;
+        }
+        card.Background = NotesLook.Brush("FlashFillSelectedElevatedBrush");
+        card.BorderBrush = NotesLook.Brush("FlashTextTertiaryBrush");
+        AutomationProperties.SetItemStatus(card, "Selected");
+        card.Loaded += (_, _) => card.StartBringIntoView();
+        return card;
     }
 
     private void RenderDetail(
@@ -254,7 +275,7 @@ internal sealed class StoreSurfaceHost
         return block;
     }
 
-    private static FrameworkElement BuildStoreCard(
+    private static Border BuildStoreCard(
         StoreCardItem item,
         Action onInspect,
         Action onPrimary)

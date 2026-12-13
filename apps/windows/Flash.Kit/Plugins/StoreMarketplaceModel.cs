@@ -31,6 +31,34 @@ public enum StoreLoadState
     Loaded,
 }
 
+/// <summary>The keys the Store takes from the launcher's search field.</summary>
+public enum StoreKey
+{
+    /// <summary>Selects the entry before.</summary>
+    Up,
+    /// <summary>Selects the entry after.</summary>
+    Down,
+    /// <summary>Selects a page of entries before.</summary>
+    PageUp,
+    /// <summary>Selects a page of entries after.</summary>
+    PageDown,
+    /// <summary>Opens the selected entry's detail; in the detail, runs its primary action.</summary>
+    Enter,
+}
+
+/// <summary>What a Store key did: whether it was taken, and the core row to activate, if any.</summary>
+/// <param name="Handled">Whether the Store took the key.</param>
+/// <param name="ActivateRow">The core row to activate, or -1.</param>
+/// <param name="Alternate">Whether the activation is the alternate pick (inspect source).</param>
+public readonly record struct StoreKeyResult(bool Handled, int ActivateRow = -1, bool Alternate = false)
+{
+    /// <summary>The key is not the Store's.</summary>
+    public static StoreKeyResult Ignored => new(false);
+
+    /// <summary>The Store took the key and changed its own view.</summary>
+    public static StoreKeyResult Taken => new(true);
+}
+
 /// <summary>One card entry projected from a Store scope result row.</summary>
 public sealed record StoreCardItem(
     string ItemKey,
@@ -134,6 +162,7 @@ public sealed class StoreMarketplaceModel(ICoreClient core, IUiTimers timers)
     public void Enter()
     {
         _entered = true;
+        _selectedKey = null;
         _limitPassed = false;
         _sawStoreRows = false;
         _changesSinceEnter = 0;
@@ -231,6 +260,103 @@ public sealed class StoreMarketplaceModel(ICoreClient core, IUiTimers timers)
 
     /// <summary>Raised whenever items, category, notice, or detail drawer state changes.</summary>
     public event Action? Changed;
+
+    /// <summary>How far PageUp and PageDown move: three rows of the three-column grid.</summary>
+    public const int PageStep = 9;
+
+    private string? _selectedKey;
+
+    /// <summary>The entries in the order the surface draws them: notices first, then the cards.</summary>
+    public IReadOnlyList<StoreCardItem> NavigableItems
+    {
+        get
+        {
+            var visible = FilteredItems;
+            return [.. visible.Where(i => i.IsNotice), .. visible.Where(i => !i.IsNotice)];
+        }
+    }
+
+    /// <summary>
+    /// The selected entry: the one last chosen while it is still listed, else the first. Kept by item key, so a
+    /// refreshed block or a new filter keeps the same plugin selected.
+    /// </summary>
+    public StoreCardItem? SelectedItem
+    {
+        get
+        {
+            var items = NavigableItems;
+            return items.FirstOrDefault(i => string.Equals(i.ItemKey, _selectedKey, StringComparison.Ordinal))
+                ?? (items.Count > 0 ? items[0] : null);
+        }
+    }
+
+    /// <summary>Selects <paramref name="item"/> (a click), keeping an open detail on it.</summary>
+    public void Select(StoreCardItem item)
+    {
+        _selectedKey = item.ItemKey;
+        if (DetailItem is not null && !string.Equals(DetailItem.ItemKey, item.ItemKey, StringComparison.Ordinal))
+        {
+            DetailItem = item;
+            DetailLines = ReadDetail(item.ItemKey);
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Moves the selection by <paramref name="delta"/> entries, stopping at either end.</summary>
+    public bool Move(int delta)
+    {
+        var items = NavigableItems;
+        if (items.Count == 0)
+        {
+            return false;
+        }
+        var at = SelectedItem is { } current ? Math.Max(0, IndexOf(items, current.ItemKey)) : 0;
+        Select(items[Math.Clamp(at + delta, 0, items.Count - 1)]);
+        return true;
+    }
+
+    /// <summary>
+    /// A key from the search field while the Store is on screen. Arrows and pages move the selection (and
+    /// the open detail with it); Enter opens the selected entry's detail, and in the detail runs its primary
+    /// action (Ctrl+Enter the alternate). An empty Store leaves every key to the launcher.
+    /// </summary>
+    public StoreKeyResult Key(StoreKey key, bool control)
+    {
+        switch (key)
+        {
+            case StoreKey.Up:
+                return Move(-1) ? StoreKeyResult.Taken : StoreKeyResult.Ignored;
+            case StoreKey.Down:
+                return Move(1) ? StoreKeyResult.Taken : StoreKeyResult.Ignored;
+            case StoreKey.PageUp:
+                return Move(-PageStep) ? StoreKeyResult.Taken : StoreKeyResult.Ignored;
+            case StoreKey.PageDown:
+                return Move(PageStep) ? StoreKeyResult.Taken : StoreKeyResult.Ignored;
+            default:
+                if (SelectedItem is not { } item)
+                {
+                    return StoreKeyResult.Ignored;
+                }
+                if (DetailItem is not null || control)
+                {
+                    return new StoreKeyResult(true, item.RowIndex, control);
+                }
+                OpenDetail(item);
+                return StoreKeyResult.Taken;
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<StoreCardItem> items, string key)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (string.Equals(items[i].ItemKey, key, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     /// <summary>True when a detail/source drawer is currently open.</summary>
     public bool IsDetailOpen => DetailItem is not null;
@@ -337,6 +463,7 @@ public sealed class StoreMarketplaceModel(ICoreClient core, IUiTimers timers)
     /// <summary>Opens the detail, permission, and source inspection drawer for <paramref name="item"/>.</summary>
     public void OpenDetail(StoreCardItem item)
     {
+        _selectedKey = item.ItemKey;
         DetailItem = item;
         DetailLines = ReadDetail(item.ItemKey);
         StatusMessage = null;
@@ -394,6 +521,7 @@ public sealed class StoreMarketplaceModel(ICoreClient core, IUiTimers timers)
     /// <summary>Clears transient store view state when leaving the Store scope.</summary>
     public void Reset()
     {
+        _selectedKey = null;
         DetailItem = null;
         DetailLines = [];
         StatusMessage = null;

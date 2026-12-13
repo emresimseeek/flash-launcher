@@ -85,6 +85,9 @@ public interface IDictationSurface
     /// <summary>Inserts text at the cursor of the app in front (per-app paste mode, clipboard given back).</summary>
     void Insert(string text, Action<string?> done);
 
+    /// <summary>Copies text to the clipboard as the user's own item; null on success, else the reason.</summary>
+    void Copy(string text, Action<string?> done);
+
     /// <summary>Shows the pill without taking focus.</summary>
     void ShowPill(string style);
 
@@ -136,6 +139,12 @@ public sealed class DictationController(
     bool localRuntimeAvailable = false,
     Action<string>? aiSink = null)
 {
+    /// <summary>The line when the paste failed and the transcript was left on the clipboard instead.</summary>
+    public const string CopiedFallbackText = "Copied dictation to clipboard \u2014 press Ctrl+V to paste";
+
+    /// <summary>The line after a successful paste.</summary>
+    public const string InsertedText = "Dictation inserted";
+
     private readonly Func<long> _clock = clockMs ?? (() => Environment.TickCount64);
     private AudioSnapshot? _audio;
     private string _targetApp = "";
@@ -320,7 +329,7 @@ public sealed class DictationController(
         }
         else
         {
-            surface.Insert(formatted.Text, line => status(line ?? "Dictation inserted"));
+            InsertOrCopy(formatted.Text);
         }
         try
         {
@@ -331,6 +340,19 @@ public sealed class DictationController(
             AppLog.Warn($"dictation history not saved kind={e.Kind}");
         }
     }
+
+    // The paste goes to whatever app is in front when it runs: nothing here or in the paste brings an older
+    // window back, so a window the user switched to while dictating keeps its focus. A refused or blocked
+    // paste must not lose the words, so they are copied for the user to paste by hand.
+    private void InsertOrCopy(string text) => surface.Insert(text, line =>
+    {
+        if (line is null)
+        {
+            status(InsertedText);
+            return;
+        }
+        surface.Copy(text, copied => status(copied is null ? CopiedFallbackText : line));
+    });
 
     /// <summary>A note's title: its first words, cut at a word boundary.</summary>
     public static string NoteTitle(string text)
