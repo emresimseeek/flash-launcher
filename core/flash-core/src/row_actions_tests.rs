@@ -217,7 +217,10 @@ fn move_entries_only_in_the_pinned_section() {
 fn hide_only_for_suggested_apps_and_commands() {
     for (name, list) in every_list() {
         let hides = list.iter().filter(|e| e.0 == K::HideSuggestion).count();
-        let command = MAC_COMMANDS.iter().any(|c| name.starts_with(c.stable_id));
+        let command = MAC_COMMANDS
+            .iter()
+            .chain(WINDOWS_COMMANDS.iter())
+            .any(|c| name.starts_with(c.stable_id));
         let may = name.contains("Suggested ") && (name.starts_with("apps ") || command);
         assert_eq!(hides, usize::from(may), "{name}: {list:?}");
     }

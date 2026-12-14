@@ -65,7 +65,18 @@ public sealed record QuickCaptureSnapshot(
 }
 
 /// <summary>The editor's on/off states in one value.</summary>
-public readonly record struct QuickCaptureFlags(bool CanUndo, bool CanRedo, bool IsColorPickerShown, bool IsInstantCopy);
+public readonly record struct QuickCaptureFlags(bool CanUndo, bool CanRedo, bool IsColorPickerShown, bool IsInstantCopy, bool IsInstantText = false);
+
+/// <summary>What a capture does once the selection is released.</summary>
+public enum QuickCaptureMode
+{
+    /// <summary>The selection stays for annotating, then copy, save, pin or read the text.</summary>
+    Editor,
+    /// <summary>Releasing the selection copies the image at once.</summary>
+    InstantCopy,
+    /// <summary>Releasing the selection reads its text and copies that (Screen OCR).</summary>
+    InstantText,
+}
 
 /// <summary>
 /// The selection and annotation editor's state, without a window: the selection's geometry, the tool, ink
@@ -86,6 +97,9 @@ public sealed class QuickCaptureModel
 
     /// <summary>Whether releasing a selection copies it at once, with no toolbars.</summary>
     public bool IsInstantCopy { get; private set; }
+
+    /// <summary>Whether that instant copy is the selection's text rather than its image.</summary>
+    public bool IsInstantText { get; private set; }
 
     /// <summary>The canvas width.</summary>
     public double CanvasWidth { get; private set; }
@@ -115,10 +129,15 @@ public sealed class QuickCaptureModel
     public QuickCaptureAnnotation? Active { get; private set; }
 
     /// <summary>Opens a capture on a canvas of the given size; ink and thickness carry over from the last one.</summary>
-    public void Start(double canvasWidth, double canvasHeight, bool isInstantCopy)
+    public void Start(double canvasWidth, double canvasHeight, bool isInstantCopy) =>
+        Start(canvasWidth, canvasHeight, isInstantCopy ? QuickCaptureMode.InstantCopy : QuickCaptureMode.Editor);
+
+    /// <summary>Opens a capture in <paramref name="mode"/>; both instant modes hide the toolbars.</summary>
+    public void Start(double canvasWidth, double canvasHeight, QuickCaptureMode mode)
     {
         IsActive = true;
-        IsInstantCopy = isInstantCopy;
+        IsInstantCopy = mode != QuickCaptureMode.Editor;
+        IsInstantText = mode == QuickCaptureMode.InstantText;
         CanvasWidth = canvasWidth;
         CanvasHeight = canvasHeight;
         Tool = QuickCaptureTool.Select;
@@ -130,6 +149,7 @@ public sealed class QuickCaptureModel
     {
         IsActive = false;
         IsInstantCopy = false;
+        IsInstantText = false;
         ClearWork();
     }
 
@@ -388,7 +408,7 @@ public sealed class QuickCaptureModel
     /// <summary>The state for the overlay.</summary>
     public QuickCaptureSnapshot Snapshot() =>
         new(Selection, Tool, new QuickCaptureStyle(Ink, Thickness),
-            new QuickCaptureFlags(_annotations.Count > 0 || Active is not null, _redo.Count > 0, IsColorPickerShown, IsInstantCopy),
+            new QuickCaptureFlags(_annotations.Count > 0 || Active is not null, _redo.Count > 0, IsColorPickerShown, IsInstantCopy, IsInstantText),
             _annotations.ToArray())
         {
             Active = Active,

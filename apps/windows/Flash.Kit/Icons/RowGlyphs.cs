@@ -165,6 +165,8 @@ public static class RowGlyphs
         ["tool.display_inspector"] = "Preview",
         ["tool.mic_mute"] = "Mute",
         ["tool.color_loupe"] = "Edit",
+        ["tool.screen_ocr"] = "Font",
+        ["tool.game_mode_guard"] = "Keyboard",
         ["dictation.dictate"] = "Microphone",
         ["dictation.to_note"] = "Document",
         ["dictation.history"] = "Memo",

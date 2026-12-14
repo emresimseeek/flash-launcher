@@ -66,6 +66,9 @@ public static class MonitorBrightnessMetrics
     /// <summary>Fine keyboard brightness step (Shift+Left/Right arrows).</summary>
     public const int FineStep = 1;
 
+    /// <summary>The quick percent presets the HUD offers, lowest first.</summary>
+    public static IReadOnlyList<int> QuickPercents { get; } = [25, 50, 75, 100];
+
     /// <summary>Clamps any raw brightness percentage into 25..100.</summary>
     public static int ClampBrightness(int rawPercent) =>
         Math.Clamp(rawPercent, MinBrightnessPercent, MaxBrightnessPercent);
@@ -357,7 +360,7 @@ public sealed class MonitorBrightnessModel
             {
                 continue;
             }
-            if (driver.ApplyBrightness(disp, targetPct))
+            if (TryApply(driver, disp, targetPct))
             {
                 _displays[i] = disp with { BrightnessPercent = targetPct };
                 saved[disp.DisplayKey] = targetPct;
@@ -409,6 +412,43 @@ public sealed class MonitorBrightnessModel
         return ok;
     }
 
+    /// <summary>
+    /// Applies a quick percent preset (clamped 25..100) to the selected display, or to every display when Sync
+    /// All is on. Unlike the named 100% profile it never resets the displays it does not target.
+    /// </summary>
+    public bool ApplyPercent(int percent, IMonitorBrightnessDriver driver, IMonitorBrightnessHost? host = null)
+    {
+        if (_displays.Count == 0)
+        {
+            Refresh(driver, host);
+        }
+        if (_displays.Count == 0)
+        {
+            return false;
+        }
+        var target = MonitorBrightnessMetrics.ClampBrightness(percent);
+        var ok = SetDisplayBrightness(SelectedKey(), target, driver, host);
+        LastAction = string.Format(CultureInfo.InvariantCulture, "percent_{0}", target);
+        return ok;
+    }
+
+    /// <summary>Steps the selected display (or every display when Sync All is on) one
+    /// <see cref="MonitorBrightnessMetrics.DefaultStep"/> up for a positive <paramref name="direction"/>, down for a negative one.</summary>
+    public bool Step(int direction, IMonitorBrightnessDriver driver, IMonitorBrightnessHost? host = null)
+    {
+        if (direction == 0 || _displays.Count == 0)
+        {
+            return false;
+        }
+        if (SelectedIndex < 0 || SelectedIndex >= _displays.Count)
+        {
+            SelectedIndex = 0;
+        }
+        var ok = AdjustSelected(Math.Sign(direction) * MonitorBrightnessMetrics.DefaultStep, driver, host);
+        LastAction = direction > 0 ? "step_up" : "step_down";
+        return ok;
+    }
+
     /// <summary>Resets every display to 100% brightness and immediately closes all dimmer overlays.</summary>
     public bool ResetAll(IMonitorBrightnessDriver driver, IMonitorBrightnessHost? host = null)
     {
@@ -416,7 +456,7 @@ public sealed class MonitorBrightnessModel
         for (var i = 0; i < _displays.Count; i++)
         {
             var disp = _displays[i];
-            _ = driver.ApplyBrightness(disp, MonitorBrightnessMetrics.MaxBrightnessPercent);
+            _ = TryApply(driver, disp, MonitorBrightnessMetrics.MaxBrightnessPercent);
             _displays[i] = disp with { BrightnessPercent = MonitorBrightnessMetrics.MaxBrightnessPercent };
             saved[disp.DisplayKey] = MonitorBrightnessMetrics.MaxBrightnessPercent;
         }
@@ -428,6 +468,24 @@ public sealed class MonitorBrightnessModel
         host?.RenderHud();
         return true;
     }
+
+    // One display that fails (no DDC/CI, unplugged mid-write, a driver error) never stops the others.
+    private static bool TryApply(IMonitorBrightnessDriver driver, MonitorDisplayInfo display, int percent)
+    {
+        try
+        {
+            return driver.ApplyBrightness(display, percent);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Support.AppLog.Warn($"monitor_brightness action=apply_failed type={e.GetType().Name}");
+            return false;
+        }
+    }
+
+    private string SelectedKey() => SelectedIndex >= 0 && SelectedIndex < _displays.Count
+        ? _displays[SelectedIndex].DisplayKey
+        : _displays[0].DisplayKey;
 
     /// <summary>Shuts down the HUD and immediately closes all dimmer overlays.</summary>
     public void Shutdown(IMonitorBrightnessDriver driver)

@@ -68,6 +68,9 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     /// <summary>The auto-updater, when this run has one.</summary>
     public Flash.Kit.Update.UpdateService? Updates => services.Updates;
 
+    /// <summary>The Game Mode Guard, when the app runs one.</summary>
+    public Flash.Kit.GameMode.GameModeGuard? GameMode => services.GameMode;
+
     /// <summary>The login switch, when the app has one.</summary>
     public LoginToggle? Login => services.Login;
 

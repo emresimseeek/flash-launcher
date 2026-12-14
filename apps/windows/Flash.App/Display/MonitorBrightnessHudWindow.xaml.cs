@@ -21,7 +21,8 @@ public sealed partial class MonitorBrightnessHudWindow : Window
 {
     private readonly Action _onToggleSync;
     private readonly Action _onResetAll;
-    private readonly Action<MonitorBrightnessPreset> _onApplyPreset;
+    private readonly Action<int> _onApplyPercent;
+    private readonly Action<int> _onStep;
     private readonly Action<int> _onMoveSelection;
     private readonly Action<int> _onAdjustSelected;
     private readonly Action<string, int> _onSetDisplayBrightness;
@@ -41,7 +42,8 @@ public sealed partial class MonitorBrightnessHudWindow : Window
     public MonitorBrightnessHudWindow(
         Action onToggleSync,
         Action onResetAll,
-        Action<MonitorBrightnessPreset> onApplyPreset,
+        Action<int> onApplyPercent,
+        Action<int> onStep,
         Action<int> onMoveSelection,
         Action<int> onAdjustSelected,
         Action<string, int> onSetDisplayBrightness,
@@ -50,7 +52,8 @@ public sealed partial class MonitorBrightnessHudWindow : Window
     {
         _onToggleSync = onToggleSync;
         _onResetAll = onResetAll;
-        _onApplyPreset = onApplyPreset;
+        _onApplyPercent = onApplyPercent;
+        _onStep = onStep;
         _onMoveSelection = onMoveSelection;
         _onAdjustSelected = onAdjustSelected;
         _onSetDisplayBrightness = onSetDisplayBrightness;
@@ -190,10 +193,13 @@ public sealed partial class MonitorBrightnessHudWindow : Window
         HideButton.Click += (_, _) => _onHide();
         SyncAllButton.Click += (_, _) => _onToggleSync();
         ResetButton.Click += (_, _) => _onResetAll();
-        DayButton.Click += (_, _) => _onApplyPreset(MonitorBrightnessPreset.Day100);
-        StudioButton.Click += (_, _) => _onApplyPreset(MonitorBrightnessPreset.Studio80);
-        EveningButton.Click += (_, _) => _onApplyPreset(MonitorBrightnessPreset.Evening60);
-        NightButton.Click += (_, _) => _onApplyPreset(MonitorBrightnessPreset.Night35);
+        StepDownButton.Click += (_, _) => _onStep(-1);
+        StepUpButton.Click += (_, _) => _onStep(1);
+        var percents = MonitorBrightnessMetrics.QuickPercents;
+        Preset25Button.Click += (_, _) => _onApplyPercent(percents[0]);
+        Preset50Button.Click += (_, _) => _onApplyPercent(percents[1]);
+        Preset75Button.Click += (_, _) => _onApplyPercent(percents[2]);
+        Preset100Button.Click += (_, _) => _onApplyPercent(percents[3]);
         Root.PreviewKeyDown += OnRootPreviewKeyDown;
     }
 

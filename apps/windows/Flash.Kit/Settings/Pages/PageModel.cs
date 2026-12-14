@@ -32,6 +32,9 @@ public sealed class SettingsServices
     /// <summary>The command hotkeys' registrations.</summary>
     public Func<CommandHotKeys?> CommandHotkeys { get; init; } = () => null;
 
+    /// <summary>The Game Mode Guard, when the app runs one.</summary>
+    public Flash.Kit.GameMode.GameModeGuard? GameMode { get; init; }
+
     /// <summary>Rebuilds the home after a change that alters it.</summary>
     public Action Prefetch { get; init; } = () => { };
 

@@ -408,9 +408,10 @@
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver" />
+                                <!-- A neutral ring: the accent focus stroke reads as an error on a plain field. -->
                                 <VisualState x:Name="Focused">
                                     <VisualState.Setters>
-                                        <Setter Target="Frame.BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+                                        <Setter Target="Frame.BorderBrush" Value="{ThemeResource FlashTextTertiaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">

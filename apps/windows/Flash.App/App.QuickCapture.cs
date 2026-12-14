@@ -17,14 +17,20 @@ public partial class App
 
     // An async void edge: an exception out of it would end the app. A failed OS call is expected and only
     // logged; anything else also closes the capture, so no full-screen topmost window is left behind.
-    private async void StartQuickCapture(bool isInstantCopy)
+    private void StartQuickCapture(bool isInstantCopy) =>
+        StartCapture(isInstantCopy ? QuickCaptureMode.InstantCopy : QuickCaptureMode.Editor);
+
+    // Screen OCR: the same frozen-screen overlay, where releasing the selection copies its text.
+    private void StartScreenOcr() => StartCapture(QuickCaptureMode.InstantText);
+
+    private async void StartCapture(QuickCaptureMode mode)
     {
         try
         {
             var session = _quickCapture ??= BuildQuickCapture();
             // The last capture's pill would otherwise be in the next frozen frame.
             _quickCaptureStatus?.Dismiss();
-            await session.StartAsync(isInstantCopy);
+            await session.StartAsync(mode);
         }
         catch (COMException e)
         {
@@ -48,7 +54,7 @@ public partial class App
             PinQuickCapture,
             Path.Combine(_paths.Cache, "quick-capture"),
             ShowQuickCaptureStatus));
-        var session = new QuickCaptureSession(driver);
+        var session = new QuickCaptureSession(driver) { TextEngine = new WinRtScreenTextEngine() };
         driver.Bind(session);
         _quickCaptureDriver = driver;
         return session;

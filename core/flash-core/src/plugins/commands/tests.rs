@@ -158,6 +158,12 @@ fn is_mac_only(stable_id: &str) -> bool {
     )
 }
 
+/// Commands only Windows has: they drive Windows-only APIs (the system text recognizer, the shell's
+/// notification state).
+fn is_windows_only(stable_id: &str) -> bool {
+    matches!(stable_id, "tool.screen_ocr" | "tool.game_mode_guard")
+}
+
 #[test]
 fn windows_titles_cover_every_id() {
     assert_eq!(MAC_COMMANDS.len(), MAC_COUNT);
@@ -169,11 +175,24 @@ fn windows_titles_cover_every_id() {
         .map(|c| c.stable_id)
         .filter(|id| !is_mac_only(id))
         .collect();
-    let mut windows_ids: Vec<&str> = WINDOWS_COMMANDS.iter().map(|c| c.stable_id).collect();
+    let mut windows_ids: Vec<&str> = WINDOWS_COMMANDS
+        .iter()
+        .map(|c| c.stable_id)
+        .filter(|id| !is_windows_only(id))
+        .collect();
     mac_shared.sort_unstable();
     windows_ids.sort_unstable();
     assert_eq!(mac_shared, windows_ids);
     for win in &WINDOWS_COMMANDS {
+        assert_ne!(win.title, "");
+        if is_windows_only(win.stable_id) {
+            assert!(
+                MAC_COMMANDS.iter().all(|c| c.stable_id != win.stable_id),
+                "{} is Windows-only",
+                win.stable_id
+            );
+            continue;
+        }
         let mac = MAC_COMMANDS
             .iter()
             .find(|c| c.stable_id == win.stable_id)
@@ -407,6 +426,25 @@ fn host_tools_commands_require_bit_and_dispatch_flash_command() {
         ("tool.night_dim", "night_dim"),
         ("tool.menubar_organizer", "menubar_organizer"),
         ("tool.color_loupe", "color_loupe"),
+    ] {
+        assert_eq!(
+            with.activate(id, "", Pick::Primary).unwrap(),
+            Action::FlashCommand(cmd.into()),
+            "{id}"
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_only_host_tools_dispatch_flash_command() {
+    let with = CommandsPlugin::with_groups(CommandGroups {
+        host_tools: true,
+        ..CommandGroups::default()
+    });
+    for (id, cmd) in [
+        ("tool.screen_ocr", "screen_ocr"),
+        ("tool.game_mode_guard", "game_mode_guard"),
     ] {
         assert_eq!(
             with.activate(id, "", Pick::Primary).unwrap(),

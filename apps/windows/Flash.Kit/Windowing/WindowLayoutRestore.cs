@@ -32,7 +32,10 @@ public interface ILayoutWindowDriver
 /// <param name="Placed">The entries whose window now stands where the layout puts it.</param>
 /// <param name="Total">The layout's entries.</param>
 /// <param name="Minimized">The other windows minimized on the screens the layout uses.</param>
-public readonly record struct LayoutRestoreResult(int Placed, int Total, int Minimized = 0)
+/// <param name="Launched">The apps started because they were not running.</param>
+/// <param name="NotStarted">The apps that could not be started (not installed, or the launch failed).</param>
+/// <param name="TimedOut">The started apps whose first window did not appear in time.</param>
+public readonly record struct LayoutRestoreResult(int Placed, int Total, int Minimized = 0, int Launched = 0, int NotStarted = 0, int TimedOut = 0)
 {
     /// <summary>The status line, worded as on the Mac.</summary>
     public string Message => WindowLayoutRestore.PlacedMessage(Placed, Total);
@@ -42,7 +45,8 @@ public readonly record struct LayoutRestoreResult(int Placed, int Total, int Min
 /// Applies a saved layout to the windows open now, as the Mac's LayoutApplier does: the n-th entry of an
 /// app takes that app's n-th window (z-order), the core turns the entry's display slot and fractions into
 /// a frame on today's work areas, and a window counts as placed only when it reads back there. Apps that
-/// are not running are skipped (nothing is launched). Pure apart from the driver, so it runs off the UI thread.
+/// are not running are skipped here; <see cref="WindowLayoutLaunch.ApplyAsync"/> starts them first. Pure apart
+/// from the driver, so it runs off the UI thread.
 /// </summary>
 public static class WindowLayoutRestore
 {
