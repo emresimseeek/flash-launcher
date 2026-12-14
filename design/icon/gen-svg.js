@@ -5,22 +5,6 @@ const path = require('path');
 const out = path.join(__dirname, 'svg');
 fs.mkdirSync(out, { recursive: true });
 
-// The mark's geometry, shared by every output below (the SVGs and the XAML path), so they cannot drift
-// apart: three rows (x, y, width) of one height and corner radius, skewed about the canvas centre.
-const ROWS = [[482, 313, 258], [334, 457, 356], [282, 601, 258]];
-const ROW_HEIGHT = 110;
-const ROW_RADIUS = 36;
-const SKEW_DEGREES = 20;
-const CENTRE = 512;
-// The square that crops the canvas to the mark, and the tile's square: the mark's box grown by half
-// around its centre, so the mark keeps two thirds of the tile.
-const CROP = { x: 190, y: 192, size: 640 };
-const cropBox = `${CROP.x} ${CROP.y} ${CROP.size} ${CROP.size}`;
-const tileBox = `${CROP.x - CROP.size / 4} ${CROP.y - CROP.size / 4} ${CROP.size * 1.5} ${CROP.size * 1.5}`;
-const rows = (f) =>
-  `<g transform="translate(${CENTRE} ${CENTRE}) skewX(-${SKEW_DEGREES}) translate(-${CENTRE} -${CENTRE})">` +
-  ROWS.map(([x, y, w], i) => `<rect x="${x}" y="${y}" width="${w}" height="${ROW_HEIGHT}" rx="${ROW_RADIUS}" fill="${f[i]}"/>`).join('') +
-  `</g>`;
 const grad = (id, a, b) =>
   `<linearGradient id="${id}" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
 const svg = (vb, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="1024" height="1024">${body}</svg>\n`;
@@ -71,33 +55,32 @@ for (const [name, v] of Object.entries(V)) {
     prismRows(v.blades, '#FFFFFF', v.bridgeOpacity)));
 }
 
-// Windows: unplated, cropped to the mark; colours hold 3:1 on light and dark taskbars.
-fs.writeFileSync(path.join(out, 'flash-windows.svg'), svg(cropBox, rows(['#F26A2E', '#E8551E', '#C9430F'])));
-// The Windows tile: the same mark with room around it, so Start's medium tile does not crop it.
-fs.writeFileSync(path.join(out, 'flash-windows-tile.svg'), svg(tileBox, rows(['#F26A2E', '#E8551E', '#C9430F'])));
+// Windows: the dark Mac plate itself, cropped to the plate and its rim with an even margin, so the
+// taskbar, Start, Alt+Tab and the Store all show the same squircle the Mac shows.
+const PLATE = { x: 100, size: 824 };
+const WINDOWS_MARGIN = 8;
+const windowsBox = `${PLATE.x - WINDOWS_MARGIN} ${PLATE.x - WINDOWS_MARGIN} ${PLATE.size + 2 * WINDOWS_MARGIN} ${PLATE.size + 2 * WINDOWS_MARGIN}`;
+// The tile keeps the plate at two thirds of the square, so Start's medium tile does not crop it.
+const tileBox = `${PLATE.x - PLATE.size / 4} ${PLATE.x - PLATE.size / 4} ${PLATE.size * 1.5} ${PLATE.size * 1.5}`;
+const korPlate = fs.readFileSync(path.join(out, 'flash-kor.svg'), 'utf8').replace(/^<svg[^>]*>|<\/svg>\n?$/g, '');
+fs.writeFileSync(path.join(out, 'flash-windows.svg'), svg(windowsBox, korPlate));
+fs.writeFileSync(path.join(out, 'flash-windows-tile.svg'), svg(tileBox, korPlate));
 // Tray / menu bar glyph: one colour, the app tints it.
-fs.writeFileSync(path.join(out, 'flash-glyph.svg'), svg('224 224 576 576',
+const GLYPH_BOX = '224 224 576 576';
+fs.writeFileSync(path.join(out, 'flash-glyph.svg'), svg(GLYPH_BOX,
   PRISM_BLADES.map((d) => `<path d="${d}" fill="#000"/>`).join('')));
 // Windows tray glyphs: Windows does not tint a tray icon, so each taskbar theme gets its own colour.
-fs.writeFileSync(path.join(out, 'flash-glyph-light-taskbar.svg'), svg(cropBox, rows(['#000', '#000', '#000'])));
-fs.writeFileSync(path.join(out, 'flash-glyph-dark-taskbar.svg'), svg(cropBox, rows(['#FFF', '#FFF', '#FFF'])));
+// The blades fill a tighter square than the Mac glyph, so they stay legible at 16 px.
+const TRAY_BOX = '252 252 520 520';
+const blades = (fill) => PRISM_BLADES.map((d) => `<path d="${d}" fill="${fill}"/>`).join('');
+fs.writeFileSync(path.join(out, 'flash-glyph-light-taskbar.svg'), svg(TRAY_BOX, blades('#000')));
+fs.writeFileSync(path.join(out, 'flash-glyph-dark-taskbar.svg'), svg(TRAY_BOX, blades('#FFF')));
 console.log(fs.readdirSync(out).join('\n'));
 
-// The mark as XAML path data for the Windows app, which fills it with a token brush. The skew is
-// applied to the points here, because a XAML transform would put numbers outside the path data.
-// Each rounded corner is a cubic Bezier (an affine skew maps it exactly); K places the controls.
-const K = 0.5522847498;
-const skew = Math.tan((SKEW_DEGREES * Math.PI) / 180);
-const pt = (x, y) => `${(x - skew * (y - CENTRE) - CROP.x).toFixed(2)},${(y - CROP.y).toFixed(2)}`;
-const figure = ([x, y, w]) => {
-  const h = ROW_HEIGHT, r = ROW_RADIUS, c = r * (1 - K), X = x + w, Y = y + h;
-  return [
-    `M ${pt(x + r, y)}`, `L ${pt(X - r, y)}`, `C ${pt(X - c, y)} ${pt(X, y + c)} ${pt(X, y + r)}`,
-    `L ${pt(X, Y - r)}`, `C ${pt(X, Y - c)} ${pt(X - c, Y)} ${pt(X - r, Y)}`,
-    `L ${pt(x + r, Y)}`, `C ${pt(x + c, Y)} ${pt(x, Y - c)} ${pt(x, Y - r)}`,
-    `L ${pt(x, y + r)}`, `C ${pt(x, y + c)} ${pt(x + c, y)} ${pt(x + r, y)}`, 'Z',
-  ].join(' ');
-};
+// The mark as XAML path data for the Windows app, which fills it with a token brush: the prism
+// blades, moved to the glyph square's origin. F1 picks the nonzero fill rule SVG uses.
+const [GX, GY] = GLYPH_BOX.split(' ').map(Number);
+const figure = (d) => d.replace(/(\d+) (\d+)/g, (_, x, y) => `${Number(x) - GX},${Number(y) - GY}`);
 const xamlOut = path.join(__dirname, 'out');
 fs.mkdirSync(xamlOut, { recursive: true });
 // A template rather than a shared geometry: XAML gives each use its own Path, and the user of the
@@ -108,7 +91,7 @@ fs.writeFileSync(path.join(xamlOut, 'FlashMark.xaml'),
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ControlTemplate x:Key="FlashMarkTemplate" TargetType="ContentControl">
-        <Path Stretch="Uniform" Fill="{TemplateBinding Foreground}" Data="${ROWS.map(figure).join(' ')}"/>
+        <Path Stretch="Uniform" Fill="{TemplateBinding Foreground}" Data="F1 ${PRISM_BLADES.map(figure).join(' ')}"/>
     </ControlTemplate>
 </ResourceDictionary>
 `);

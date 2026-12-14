@@ -402,7 +402,7 @@ public sealed partial class RealAppScenarios
         return false;
     }
 
-    // The welcome window on a first launch names the registered combo and closes on Done; a launch
+    // The welcome window on a first launch names the registered combo on its first page and closes on Skip; a launch
     // whose data folder holds the done flag shows none.
     private static string WelcomeWindowFirstLaunch(Suite suite)
     {
@@ -426,8 +426,8 @@ public sealed partial class RealAppScenarios
                 Assert.True(WaitFor(() => uia.AllNames(welcome).Any(n => n.Contains(display, StringComparison.Ordinal)) ? "yes" : null) is not null,
                     $"the welcome window does not name {display}");
                 named = display;
-                Assert.True(uia.Invoke(welcome, "flash.welcome.done"), "Done could not be pressed");
-                Assert.True(WaitFor(() => !PInvoke.IsWindow(welcome) || !PInvoke.IsWindowVisible(welcome) ? "yes" : null) is not null, "Done did not close the welcome window");
+                Assert.True(uia.Invoke(welcome, "flash.welcome.skip"), "Skip setup could not be pressed");
+                Assert.True(WaitFor(() => !PInvoke.IsWindow(welcome) || !PInvoke.IsWindowVisible(welcome) ? "yes" : null) is not null, "Skip setup did not close the welcome window");
             }
             // What Done stores on a normal run; a test run's store only reads it.
             File.WriteAllText(Path.Combine(data, "app-state.json"), "{\"welcomeDone\":\"1\"}");

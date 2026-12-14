@@ -5,20 +5,75 @@
     xmlns:launcher="using:Flash.App.Launcher"
     Title="Welcome to Flash">
     <launcher:PartGrid x:Name="Root" AutomationProperties.AutomationId="flash.welcome" Background="{ThemeResource FlashBgWindowBrush}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Grid x:Name="TitleBarArea">
-            <TextBlock
-                x:Name="TitleText"
-                Text="Welcome to Flash"
-                FontFamily="{StaticResource FlashFontFamilyUi}"
-                FontSize="{StaticResource FlashFontSizeBody}"
-                FontWeight="{StaticResource FlashFontWeightRegular}"
-                Foreground="{ThemeResource FlashTextPrimaryBrush}"
-                VerticalAlignment="Center" />
+        <!-- The step's radial aura: drawn from the onboarding aura tokens in code, under everything. -->
+        <Border x:Name="Aura" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Grid x:Name="Layout">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid x:Name="StepHost" />
+            <Grid x:Name="Footer" Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <launcher:PartGrid
+                    x:Name="DotsPart"
+                    AutomationProperties.AutomationId="flash.welcome.steps"
+                    VerticalAlignment="Center">
+                    <StackPanel x:Name="Dots" Orientation="Horizontal" VerticalAlignment="Center" />
+                </launcher:PartGrid>
+                <Button
+                    x:Name="SkipButton"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="flash.welcome.skip"
+                    AutomationProperties.Name="Skip setup"
+                    Style="{StaticResource WelcomeBareButton}"
+                    VerticalAlignment="Center">
+                    <Border x:Name="SkipFace" Style="{StaticResource WelcomeSecondaryFace}">
+                        <TextBlock Text="Skip setup" Style="{StaticResource WelcomeLabel}" />
+                    </Border>
+                </Button>
+                <Border x:Name="Capsule" Grid.Column="3" Style="{StaticResource WelcomeCapsule}" VerticalAlignment="Center">
+                    <StackPanel x:Name="CapsuleRow" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button
+                            x:Name="BackButton"
+                            AutomationProperties.AutomationId="flash.welcome.back"
+                            AutomationProperties.Name="Back"
+                            Style="{StaticResource WelcomeBareButton}">
+                            <Border x:Name="BackFace" Style="{StaticResource WelcomeSecondaryFace}">
+                                <StackPanel x:Name="BackContent" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Back" Style="{StaticResource WelcomeLabel}" />
+                                    <Border x:Name="BackKeycap" Style="{StaticResource WelcomeKeycap}" VerticalAlignment="Center">
+                                        <TextBlock Text="Esc" Style="{StaticResource WelcomeSmallKeycapText}" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Button>
+                        <Border x:Name="CapsuleDivider" Style="{StaticResource WelcomeDivider}" VerticalAlignment="Center" />
+                        <Button
+                            x:Name="PrimaryButton"
+                            AutomationProperties.AutomationId="flash.welcome.next"
+                            Style="{StaticResource WelcomeBareButton}">
+                            <Border x:Name="PrimaryFace" Style="{StaticResource WelcomePrimaryFace}">
+                                <StackPanel x:Name="PrimaryContent" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="PrimaryLabel" Style="{StaticResource WelcomePrimaryText}" />
+                                    <Border x:Name="PrimaryKeycap" Style="{StaticResource WelcomePrimaryKeycap}" VerticalAlignment="Center">
+                                        <TextBlock Text="↵" Style="{StaticResource WelcomePrimaryKeycapText}" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Grid>
-        <StackPanel x:Name="Body" Grid.Row="1" />
+        <!-- The drag strip over the top padding; the system caption buttons sit at its right end. -->
+        <Grid x:Name="TitleBarArea" VerticalAlignment="Top" />
+        <Canvas x:Name="ConfettiLayer" IsHitTestVisible="False" />
+        <Border x:Name="Rim" Style="{StaticResource WelcomeRim}" CornerRadius="{StaticResource FlashRadiusWindow}" />
     </launcher:PartGrid>
 </Window>

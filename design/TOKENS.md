@@ -642,6 +642,8 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `font.size.heading2` | 17 | Level-2 heading in a compiled plugin document. |
 | `font.size.heading3` | 15 | Level-3 heading in a compiled plugin document. |
 | `font.size.keycap` | 11 |  |
+| `font.size.onboardingHero` | 28 | The first welcome step title. |
+| `font.size.onboardingTitle` | 24 | Every other welcome step title. |
 | `font.size.output` | 13 | Shell command output lines in the output scope. |
 | `font.size.search` | 19.5 |  |
 | `font.size.sectionHeader` | 12 |  |
@@ -685,6 +687,8 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `launcher.searchIconSize` | 26 | Same as launcher.rowIconSize, so the search mark and the row icons share one centre line. |
 | `launcher.sectionGap` | 12 |  |
 | `launcher.sectionHeaderHeight` | 20 |  |
+| `launcher.sheenHeight` | 130 | Height of the glass sheen that fades down from the panel top behind the search row. |
+| `launcher.sheenOpacity` | 0.035 | Peak strength of that sheen, drawn in color.chrome.sheen; it fades to clear at the bottom. |
 | `launcher.sourceListWidth` | 220 | Width of the file list in the Store Source scope. |
 | `launcher.storeCardPadding` | 12 | Inner padding of a Store marketplace card. |
 | `launcher.storeCardRadius` | 12 | Corner radius of a Store marketplace card and spotlight banner. |
@@ -760,6 +764,69 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `notes.toolbarHeight` | 44 |  |
 | `notes.windowHeight` | 540 |  |
 | `notes.windowWidth` | 760 |  |
+| `onboarding.auraHeight` | 440 |  |
+| `onboarding.auraMidOpacity` | 0.06 | Strength of the step aura mid stop. |
+| `onboarding.auraPeakOpacity` | 0.12 | Strength of the step aura colour at its centre. |
+| `onboarding.auraWidth` | 620 | The radial aura behind a welcome step. |
+| `onboarding.badgeHeight` | 20 |  |
+| `onboarding.badgePadH` | 8 |  |
+| `onboarding.capsuleButtonGap` | 8 |  |
+| `onboarding.capsuleButtonHeight` | 30 |  |
+| `onboarding.capsuleDividerHeight` | 16 |  |
+| `onboarding.capsuleKeycapHeight` | 18 |  |
+| `onboarding.capsuleKeycapPadH` | 6 |  |
+| `onboarding.capsuleKeycapRadius` | 6 |  |
+| `onboarding.capsulePad` | 4 |  |
+| `onboarding.capsulePrimaryPadH` | 16 |  |
+| `onboarding.capsuleSecondaryPadH` | 12 |  |
+| `onboarding.cardGap` | 16 |  |
+| `onboarding.cardInnerGap` | 14 |  |
+| `onboarding.cardPadding` | 16 |  |
+| `onboarding.cardRadius` | 14 | Corner radius of the welcome hotkey and setup cards. |
+| `onboarding.cardWidth` | 232 | A hotkey choice card; three fit the welcome window side by side. |
+| `onboarding.confettiCount` | 90 | Pieces of confetti the last welcome step throws. |
+| `onboarding.confettiGravity` | 900 | Downward pull on a confetti piece, in epx per second squared. |
+| `onboarding.confettiHeight` | 4 |  |
+| `onboarding.confettiSeconds` | 2.6 | How long the confetti falls. |
+| `onboarding.confettiSpeed` | 520 | Launch speed of a confetti piece, in epx per second. |
+| `onboarding.confettiWidth` | 8 | One confetti piece on the last welcome step. |
+| `onboarding.dotGap` | 8 |  |
+| `onboarding.dotSize` | 6 |  |
+| `onboarding.footerHeight` | 40 | The welcome footer: step dots on the left, the navigation capsule on the right. |
+| `onboarding.headerBottom` | 28 | Gap under a step title block. |
+| `onboarding.heroIconBottom` | 28 |  |
+| `onboarding.heroIconSize` | 104 | The app icon on the first welcome step. |
+| `onboarding.heroTitleBottom` | 12 |  |
+| `onboarding.keyGap` | 10 |  |
+| `onboarding.keyHeight` | 48 | A large onboarding keycap. |
+| `onboarding.keyMinWidth` | 52 |  |
+| `onboarding.keyPadH` | 14 |  |
+| `onboarding.keyRadius` | 12 |  |
+| `onboarding.padH` | 32 | Left and right padding of the first-launch welcome window. |
+| `onboarding.padV` | 28 | Top and bottom padding of the welcome window. |
+| `onboarding.pillGap` | 10 |  |
+| `onboarding.pillHeight` | 28 | A highlight pill under the first step subtitle. |
+| `onboarding.pillPadH` | 12 |  |
+| `onboarding.pillsTop` | 28 | Gap between the first step subtitle and its highlight pills. |
+| `onboarding.readyKeyBottom` | 32 |  |
+| `onboarding.readyKeyHeight` | 56 |  |
+| `onboarding.readyModMinWidth` | 64 |  |
+| `onboarding.readySpaceMinWidth` | 152 |  |
+| `onboarding.readySpacePadH` | 32 |  |
+| `onboarding.readyTitleBottom` | 10 |  |
+| `onboarding.setupCardGap` | 12 |  |
+| `onboarding.setupCardHeight` | 84 | Fits a title over a two-line note. |
+| `onboarding.setupCardPadding` | 14 |  |
+| `onboarding.setupGlyphSize` | 18 |  |
+| `onboarding.setupIconRadius` | 11 |  |
+| `onboarding.setupIconSize` | 38 |  |
+| `onboarding.setupMaxWidth` | 716 | Widest the setup step grid grows. |
+| `onboarding.spaceMinWidth` | 96 | The Space keycap in a hotkey card. |
+| `onboarding.stageHeight` | 84 | Height of that stage, so the three cards line up. |
+| `onboarding.stagePadV` | 18 |  |
+| `onboarding.stageRadius` | 12 | The recessed stage the keycaps sit on inside a hotkey card. |
+| `onboarding.subtitleMaxWidth` | 420 | Widest a centred welcome subtitle wraps at. |
+| `onboarding.titleGap` | 8 | Gap between a step title and its subtitle. |
 | `page.blockGap` | 8 |  |
 | `page.listIndent` | 20 |  |
 | `page.metaLabelWidth` | 120 |  |
@@ -860,8 +927,9 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `font.family.mono` | system-mono | Cascadia Mono, Consolas | mac: Monospaced system font (NSFont.monospacedSystemFont); nothing is bundled. windows: Monospaced font for shell command output lines. |
 | `font.family.ui` | system | Segoe UI Variable, Segoe UI | mac: The system font (NSFont.systemFont); never looked up by name, nothing is bundled. windows: The system font; nothing is bundled. |
 | `icon.rasterSize` | 64 | 48 | mac: Icon cache size in physical pixels (not points), the size the Mac's icon cache keeps. windows: Icon raster request size in physical pixels (not epx): the shell renders app icons at this size or larger. |
+| `launcher.luminosityOpacity` | 0.42 | 0.9 | mac: Not drawn on the Mac; Liquid Glass has no luminosity layer. Defined because the platforms pair. windows: The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out. |
 | `launcher.rowKeycapWidth` | 26 | 20 | mac: A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs. windows: A result row's digit keycap and its column; the bare digit's width until the Windows app shows Ctrl with the digit. |
-| `launcher.tintOpacity` | 0.42 | 0 | mac: The window colour at the top of the panel's Liquid Glass, at this opacity: the search bar lets the desktop glow through, as measured against the reference over a swirled wallpaper; the fill deepens toward the bottom so the rows keep their contrast. windows: 0: the Windows panel draws no tint layer of its own; its acrylic controller tints with color.bg.window at the controller default, which the docs do not state. |
+| `launcher.tintOpacity` | 0.42 | 0.78 | mac: The window colour at the top of the panel's Liquid Glass, at this opacity: the search bar lets the desktop glow through, as measured against the reference over a swirled wallpaper; the fill deepens toward the bottom so the rows keep their contrast. windows: The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey. |
 | `radius.control` | 7 | 4 | windows: ControlCornerRadius. |
 | `radius.keycap` | 5 | 4 |  |
 | `radius.popover` | 12 | 8 | windows: OverlayCornerRadius. |
