@@ -20,8 +20,13 @@ public protocol PreviewPanel: AnyObject {
     var window: NSWindow? { get }
     func show()
     func close()
+    func forceClose()
     func reloadData()
     func updateController()
+}
+
+extension PreviewPanel {
+    public func forceClose() { close() }
 }
 
 /// `QLPreviewPanel.shared()`: one per app, never subclassed.
@@ -44,11 +49,12 @@ public final class SystemPreviewPanel: PreviewPanel {
         if (panel.currentController as AnyObject?) != nil { panel.becomesKeyOnlyIfNeeded = true }
         panel.orderFront(nil)
     }
-    public func close() {
+    public func close() { if exists { QLPreviewPanel.shared().orderOut(nil) } }
+    public func forceClose() {
         guard exists, let preview = QLPreviewPanel.shared() else { return }
         preview.orderOut(nil)
         if preview.isVisible {
-            preview.close()
+            preview.order(.out, relativeTo: 0)
         }
     }
     public func reloadData() { if exists { QLPreviewPanel.shared().reloadData() } }
@@ -111,6 +117,14 @@ public final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPr
         // or a key change), so it drops it first: the launcher refuses control once hidden.
         panel.updateController()
         panel.close()
+    }
+
+    /// Last-resort dismiss after repeated `orderOut` beats left a hidden launcher's preview on
+    /// screen. Kept off the normal `Cmd+Y` / `Esc` close path so reopening stays intact.
+    public func forceClose() {
+        guard panel.isVisible else { return }
+        panel.updateController()
+        panel.forceClose()
     }
 
     // MARK: control, from the responders that answer for the panel

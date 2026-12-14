@@ -124,7 +124,11 @@ extension LauncherController {
         previewCloseWork?.cancel()
         previewCloseWork = nil
         guard !isShown, quickLook.isOpen, tries > 0 else { return }
-        quickLook.close()
+        if tries == 1 {
+            quickLook.forceClose()
+        } else {
+            quickLook.close()
+        }
         // Whether the close took, per beat: the real-app step reads it when a preview outlives
         // the launcher.
         probe.write("ql close tries_left=\(tries) open=\(quickLook.isOpen ? 1 : 0)")
