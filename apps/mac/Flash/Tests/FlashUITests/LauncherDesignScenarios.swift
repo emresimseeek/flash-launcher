@@ -222,14 +222,14 @@ private func checkSearchRow(_ flash: LaunchedFlash, panel: CGRect) throws -> Int
     }
     let search = try Capture.take(panel, name: "search")
     let allPixels = search.colors(in: mark)
-    let coloured = allPixels.filter {
-        $0.saturationComponent > DesignCheckBounds.minIconSaturation
-            && $0.brightnessComponent > DesignCheckBounds.minIconBrightness
+    // The Flash bolt mark is a monochrome light glyph over smoked dark glass (no red fill).
+    let visible = allPixels.filter {
+        $0.brightnessComponent > DesignCheckBounds.minIconBrightness
     }
-    guard coloured.count * DesignCheckBounds.minColouredRatioDivisor >= allPixels.count else {
-        throw UIFailure("the mark looks grey: \(coloured.count) coloured pixels")
+    guard visible.count * DesignCheckBounds.minColouredRatioDivisor >= allPixels.count else {
+        throw UIFailure("the mark looks blank: \(visible.count) bright pixels")
     }
-    return coloured.count
+    return visible.count
 }
 
 private func checkClipboardTab(_ flash: LaunchedFlash, panel: CGRect) throws {
