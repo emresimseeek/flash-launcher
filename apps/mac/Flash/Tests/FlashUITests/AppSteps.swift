@@ -428,11 +428,14 @@ func settingsOpensAndCloses(_ state: RunState) throws -> String {
             throw UIFailure("no settings key line within 2 s")
         }
         routes.append(String(line.split(separator: " ").dropFirst(2).first ?? ""))
-        for tab in ["general", "extensions", "shortcuts", "account", "advanced"] {
+        for tab in ["general", "shortcuts", "account", "advanced", "import-export"] {
             guard
                 AXReader.find("flash.settings.tab.\(tab)", under: window, depth: AXReader.windowSearchDepth)
                     != nil
-            else { throw UIFailure("the settings top bar does not list \(tab)") }
+            else { throw UIFailure("the settings sidebar does not list \(tab)") }
+        }
+        guard AXReader.find("flash.settings.sidebar", under: window, depth: AXReader.windowSearchDepth) != nil else {
+            throw UIFailure("the settings sidebar did not appear")
         }
         try showSettingsPage("quicklinks", in: window)
         try showSettingsPage("advanced", in: window)

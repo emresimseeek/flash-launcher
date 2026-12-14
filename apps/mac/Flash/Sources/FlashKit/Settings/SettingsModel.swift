@@ -146,10 +146,26 @@ public final class SettingsModel {
 
     public var page: SettingsPage = .general {
         didSet {
+            ensurePageLoaded(page)
             onPageChange?(page)
             store.set(page.rawValue, forKey: Self.pageStoreKey)
             recorder?.cancel()
             recordingTarget = nil
+        }
+    }
+
+    private func ensurePageLoaded(_ target: SettingsPage) {
+        switch target {
+        case .ai:
+            aiSettings.ensureLoaded()
+        case .themeStudio, .widgets:
+            themeStudio.ensureLoaded()
+        case .importExport:
+            backupSync.ensureLoaded()
+        case .plugins:
+            plugins.ensureLoaded()
+        default:
+            break
         }
     }
     public var errors: [SettingsControl: String] = [:]
@@ -246,11 +262,11 @@ public final class SettingsModel {
         web = WebSettingsModel(core: core)
         ergonomics = ErgonomicsSettingsModel(core: core)
         dictationSettings = DictationSettingsModel(core: core)
-        aiSettings = AiSettingsModel(core: core)
+        aiSettings = AiSettingsModel(core: core, deferLoad: true)
         mcpSettings = McpSettingsModel(core: core)
         browserExtension = BrowserExtensionSettingsModel(core: core)
-        themeStudio = ThemeStudioModel(core: core)
-        backupSync = BackupSyncSettingsModel(core: core)
+        themeStudio = ThemeStudioModel(core: core, deferLoad: true)
+        backupSync = BackupSyncSettingsModel(core: core, deferLoad: true)
         self.account = account ?? AccountModel(core: core)
         plugins = PluginsSettingsModel(
             core: core,
@@ -281,6 +297,7 @@ public final class SettingsModel {
         if self.page == .account && !self.account.isServerConfigured {
             self.page = .general
         }
+        ensurePageLoaded(self.page)
     }
 
     /// Sidebar pages visible now (Account is listed only when an account server is configured).

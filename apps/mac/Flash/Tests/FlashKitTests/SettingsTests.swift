@@ -953,4 +953,11 @@ final class CloseRecorder: NSObject, NSWindowDelegate {
         #expect(Set(SettingsSidebar.extensionPages) == extensions)
         #expect(SettingsSidebar.extensionPages.count == extensions.count, "no page listed twice")
     }
+
+    @Test func hostedWindowProbeLabelUsesIdentifierWithoutPrefix() {
+        let spec = HostedWindowSpec(
+            title: "Flash Settings", identifier: "flash.settings",
+            size: NSSize(width: 600, height: 400), autosaveName: nil)
+        #expect(HostedWindowController.probeLabel(for: spec) == "settings")
+    }
 }

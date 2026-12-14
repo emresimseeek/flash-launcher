@@ -51,13 +51,22 @@ public final class BackupSyncSettingsModel {
     public var statusMessage: String?
     public var errorMessage: String?
     public var isBusy: Bool = false
+    @ObservationIgnored private var hasLoaded = false
 
     public init(
         core: CoreClient,
-        copyTransient: @escaping AccountModel.TransientCopy = BackupSyncSettingsModel.liveCopyConcealed
+        copyTransient: @escaping AccountModel.TransientCopy = BackupSyncSettingsModel.liveCopyConcealed,
+        deferLoad: Bool = false
     ) {
         self.core = core
         self.copyTransient = copyTransient
+        if !deferLoad {
+            reload()
+        }
+    }
+
+    public func ensureLoaded() {
+        guard !hasLoaded else { return }
         reload()
     }
 
@@ -72,6 +81,7 @@ public final class BackupSyncSettingsModel {
     }
 
     public func reload() {
+        hasLoaded = true
         guard let snap = StudioJSON.state(from: core) else { return }
         backup = snap.backup
         byoSync = snap.byoSync
