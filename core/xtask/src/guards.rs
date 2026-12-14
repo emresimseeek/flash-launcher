@@ -36,6 +36,11 @@ pub const UNSAFE_CRATE_ALLOWLIST: &[(&str, bool, &str)] = &[
         true,
         "POSIX process groups and Win32 Job Object FFI in os/ (denies unsafe_code elsewhere)",
     ),
+    (
+        "flash-shell",
+        true,
+        "Win32 shell FFI in taskbar.rs and watchdog.rs (denies unsafe_code elsewhere)",
+    ),
 ];
 
 const WINDOWS_SOURCE_ROOTS: &[&str] = &[

@@ -39,12 +39,12 @@ bench_targets := "-p flash-core --bench all -p flash-search --bench all -p flash
 # folders they use.
 lint_args := "--locked --workspace --all-targets --all-features"
 test_args := "--locked --workspace --all-features"
-windows_check_args := "--locked --target x86_64-pc-windows-msvc -p flash-search -p flash-index -p flash-types -p flash-plugin-protocol -p flash-plugin-check -p flash-plugin-capabilities -p flash-plugin-scaffold"
+windows_check_args := "--locked --target x86_64-pc-windows-msvc -p flash-search -p flash-index -p flash-types -p flash-plugin-protocol -p flash-plugin-check -p flash-plugin-capabilities -p flash-plugin-scaffold -p flash-shell"
 wasm_check_args := "--locked --target wasm32-unknown-unknown -p flash-types"
 xcframework_ffi_args := "--locked --release -p flash-ffi --target aarch64-apple-darwin"
 mac_helpers_args := "--locked --release --target aarch64-apple-darwin -p flash-cli -p flash-box"
 ffi_release_args := "--locked --release -p flash-ffi --target " + host_target
-win_helpers_args := "--locked --release --target " + host_target + " -p flash-cli -p flash-box"
+win_helpers_args := "--locked --release --target " + host_target + " -p flash-cli -p flash-box -p flash-shell"
 
 # Tests named `heavy_*` wait for `just check`; `cargo xtask affected` picks the crates.
 # The edit loop: format, then lint the changed crates and test them and their dependents; then the
@@ -654,10 +654,18 @@ release-deps-check:
         echo "flash-box's test-hooks feature is on in the release tree of flash-box" >&2
         status=1
     fi
+    # flash-shell is the Windows shell helper: Win32 and serde only; no core, no network, no plugin runtime.
+    shell_tree="$(cargo tree --locked -p flash-shell -e normal,features --prefix none --target all)"
+    for crate in nucleo-matcher toml tracing-subscriber tracing-appender flash-testkit schemars flash-core flash-http ring tokio hyper wasmtime cranelift-codegen wasmtime-wasi flate2; do
+        if grep -q "^$crate " <<<"$shell_tree"; then
+            echo "$crate is in the release dependency tree of flash-shell" >&2
+            status=1
+        fi
+    done
     if [ "$status" -ne 0 ]; then
         exit 1
     fi
-    echo "release dependencies ok: flash-ffi, flash-cli, and flash-box trees clean; toml only under cbindgen and xtask"
+    echo "release dependencies ok: flash-ffi, flash-cli, flash-box, and flash-shell trees clean; toml only under cbindgen and xtask"
 
 # The SQLite crates wait for the Windows PC, where they can be built; the pure-Rust ones are checked here.
 [working-directory: 'core']
@@ -1338,6 +1346,7 @@ win-app: _win-lock-held win-ffi
     [ -f "$layout/Flash.exe" ] || fail "Flash.exe is not in the layout"
     [ -f "$layout/helpers/flash.exe" ] || fail "helpers/flash.exe is not in the layout"
     [ -f "$layout/helpers/flash-box.exe" ] || fail "helpers/flash-box.exe is not in the layout"
+    [ -f "$layout/helpers/flash-shell.exe" ] || fail "helpers/flash-shell.exe is not in the layout"
     [ ! -f "$layout/Flash.dll" ] || fail "Flash.exe is not a native image (Flash.dll is beside it)"
     # The framework is inside the package (self-contained), so no runtime package is required here.
     # Never -ForceApplicationShutdown: it would also stop other apps that use the package's dependencies.

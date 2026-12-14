@@ -125,6 +125,9 @@ public static class CoreStart
     /// <summary>The CLI helper's file name on Windows (used by the Browser Extension Native Messaging host).</summary>
     public const string CliHelperFile = "flash.exe";
 
+    /// <summary>The shell helper's file name on Windows (dock, top surfaces and the native taskbar).</summary>
+    public const string ShellHelperFile = "flash-shell.exe";
+
     /// <summary>
     /// The packaged sandbox helper under <paramref name="appDir"/>, as the absolute path the core requires, or
     /// null when it is not there: a build without it still starts, with sandboxed plugins reporting no box.
@@ -137,6 +140,13 @@ public static class CoreStart
     /// </summary>
     public static string? ResolveCliHelper(string appDir, Func<string, bool>? exists = null) =>
         ResolveHelper(appDir, CliHelperFile, exists);
+
+    /// <summary>
+    /// The packaged shell helper (<c>helpers\flash-shell.exe</c>) under <paramref name="appDir"/>, or null when missing:
+    /// a build without it keeps the in-process dock and top bar.
+    /// </summary>
+    public static string? ResolveShellHelper(string appDir, Func<string, bool>? exists = null) =>
+        ResolveHelper(appDir, ShellHelperFile, exists);
 
     private static string? ResolveHelper(string appDir, string fileName, Func<string, bool>? exists)
     {

@@ -19,6 +19,7 @@ members = [
     "flash-mcp",
     "flash-box",
     "flash-cli",
+    "flash-shell",
     "xtask",
 ]
 
@@ -87,6 +88,10 @@ getrandom = "0.4.3"
 jiff = { version = "=1.1.0", default-features = false, features = ["tzdb-bundle-always"] }
 jiff-tzdb = "=1.0.0"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
+# Windows only (flash-shell). 0.61 uses the windows-link already in the tree, as does `windows`
+# 0.62 when the glass engine adds it; a newer line would add a second windows-link and fail the
+# duplicate-version ban.
+windows-sys = "0.61"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

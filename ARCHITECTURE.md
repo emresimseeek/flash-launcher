@@ -24,6 +24,7 @@ colour falls under its contrast minimum (`design/README.md`).
 | `flash-plugin-capabilities` | per-plugin capability server: policy checks, durable storage, LRU cache, sandboxed files, write-rate budget, image magic sniffing, and injected HTTPS fetch; kept free of `ring` so cross-OS builds cover Windows paths on macOS; `#![forbid(unsafe_code)]` |
 | `flash-plugin-scaffold` | shared plugin scaffolding, template table, slug validation, and embedded SDK file copy (`SDK_FILES`, `sdk/types/*`) shared by `flash-core` (Create Plugin) and `flash-cli` (`flash sdk`) so they never drift; `#![forbid(unsafe_code)]` |
 | `flash-box` | sandboxed WebAssembly plugin helper binary (`flash-box`): compiles and runs Wasmtime `.cwasm` plugin artifacts with memory/fuel limiters, WASI restrictions, and a watchdog; `unsafe` is denied everywhere except `code`, which loads core-verified `.cwasm` artifacts |
+| `flash-shell` | Windows shell helper binary (`helpers\flash-shell.exe`): the versioned stdio NDJSON protocol with Flash.exe, the taskbar recovery journal (the same `taskbar-hidden.json` Flash.exe reads), hide and verified restore of Explorer's taskbar with a hang probe before every `SHAppBarMessage`, the app bar strip, Explorer-restart reconcile and a `--watchdog` mode that gives the taskbar back when the helper dies or hangs; builds on every OS, `unsafe` only in its Windows-only `taskbar` and `watchdog` modules |
 | `flash-http` | pure-Rust HTTPS client for plugins and first-party/cloud calls: declared-host membership, HTTPS-only URLs on port 443, globally-reachable IP checks in the resolver before dial, proxy resolution, owned redirect loop, transfer helpers, and strict size caps; `#![forbid(unsafe_code)]` |
 | `flash-pages` | pure document compiler (Markdown and HTML), form compiler, and form validator; no I/O, threads, or clock (`flash-core` calls it on a prep thread so large or hostile inputs never touch search or UI); `#![forbid(unsafe_code)]` |
 | `flash-cli` | the developer CLI binary `flash` (bundled at `Contents/Helpers/flash` in `Flash.app`): `flash check` (runs `flash-plugin-check` plus strict `tsc --noEmit` via `run_once`), `flash harness` (drives a real `flash-plugin-host` over NDJSON for `#flash/testing`), and `flash browser-host` (Native Messaging 4-byte LE stdio bridge to `flash-core`'s loopback browser bridge); no flash-core and no test-hooks dependency |
@@ -1436,9 +1437,10 @@ clipboard never leaks into the root list.
 
 ## Unsafe code
 
-Only `flash-box`, `flash-ffi`, `flash-index` and `flash-plugin-host` may contain `unsafe`; every other crate has
+Only `flash-box`, `flash-ffi`, `flash-index`, `flash-plugin-host` and `flash-shell` may contain `unsafe`; every other crate has
 `#![forbid(unsafe_code)]`, enforced by `cargo xtask guards`. `flash-box` denies `unsafe_code` everywhere except
-`code` (loading core-verified Wasmtime `.cwasm` artifacts). `flash-plugin-host` holds it only in its `os` module (the SIGPIPE guard, the
+`code` (loading core-verified Wasmtime `.cwasm` artifacts). `flash-shell` denies it everywhere but its Windows-only
+`taskbar` and `watchdog` modules (the Win32 shell calls, the heartbeat event and the process wait). `flash-plugin-host` holds it only in its `os` module (the SIGPIPE guard, the
 process-group kill and the Windows Job Object calls, plus the test-only OS calls behind its `test-hooks`
 feature); the rest of the crate denies it. Every `unsafe` block carries a `// SAFETY:` comment, enforced by clippy's
 `undocumented_unsafe_blocks` lint.

@@ -90,6 +90,11 @@
         {
           "type": "toml",
           "path": "core/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-shell')].version"
+        },
+        {
+          "type": "toml",
+          "path": "core/Cargo.lock",
           "jsonpath": "$.package[?(@.name.value=='flash-store')].version"
         },
         {

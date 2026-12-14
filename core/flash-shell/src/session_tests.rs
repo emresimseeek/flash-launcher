@@ -1,0 +1,237 @@
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use super::*;
+use crate::journal::{self, Journal};
+use crate::recovery::Controller;
+
+#[derive(Default)]
+struct Fake {
+    hidden: bool,
+    state: u32,
+    shows: u32,
+}
+
+impl TaskbarOps for Fake {
+    fn read_state(&mut self) -> Option<u32> {
+        Some(self.state)
+    }
+    fn write_state(&mut self, state: u32) -> bool {
+        self.state = state;
+        true
+    }
+    fn hide_all(&mut self) -> usize {
+        self.hidden = true;
+        1
+    }
+    fn show_all(&mut self) -> usize {
+        self.hidden = false;
+        self.shows += 1;
+        1
+    }
+    fn all_visible(&mut self) -> Option<bool> {
+        Some(!self.hidden)
+    }
+    fn pause(&mut self, _: Duration) {}
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("flash-shell-session-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn journal(&self) -> PathBuf {
+        self.0.join(journal::FILE_NAME)
+    }
+
+    fn config(&self) -> HostMessage {
+        HostMessage::Config {
+            journal: Some(self.journal().to_string_lossy().into_owned()),
+            settings: Value::Null,
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn idle_state() -> HelperMessage {
+    HelperMessage::State {
+        taskbar_hidden: false,
+        appbar_px: 0,
+        surfaces: Vec::new(),
+    }
+}
+
+#[test]
+fn handshake_then_ping_then_quit() {
+    let scratch = Scratch::new("handshake");
+    let mut s = Session::new(7, Fake::default());
+    assert_eq!(s.hello(), HelperMessage::Hello { pid: 7 });
+    assert_eq!(
+        s.on_message(scratch.config()),
+        (
+            vec![HelperMessage::Ready {
+                surfaces: Vec::new()
+            }],
+            Flow::Continue
+        )
+    );
+    assert_eq!(
+        s.on_message(HostMessage::Ping { seq: 4 }),
+        (vec![HelperMessage::Pong { seq: 4 }], Flow::Continue)
+    );
+    assert_eq!(s.on_message(HostMessage::Quit), (Vec::new(), Flow::Quit));
+}
+
+#[test]
+fn a_second_config_answers_with_the_state() {
+    let scratch = Scratch::new("second-config");
+    let mut s = Session::new(7, Fake::default());
+    let _ = s.on_message(scratch.config());
+    assert_eq!(
+        s.on_message(scratch.config()),
+        (vec![idle_state()], Flow::Continue)
+    );
+}
+
+#[test]
+fn activity_and_game_mode_are_taken_silently() {
+    let mut s = Session::new(7, Fake::default());
+    assert_eq!(
+        s.on_message(HostMessage::GameMode { on: true }),
+        (Vec::new(), Flow::Continue)
+    );
+    assert!(s.game_mode());
+    assert_eq!(
+        s.on_message(HostMessage::Activity {
+            activity: Value::Null
+        }),
+        (Vec::new(), Flow::Continue)
+    );
+}
+
+#[test]
+fn bad_lines_answer_with_a_fault_and_go_on() {
+    let mut s = Session::new(7, Fake::default());
+    assert_eq!(
+        s.on_line(Err(ReadError::TooLong)),
+        (
+            vec![HelperMessage::Fault {
+                code: FaultCode::LineTooLong
+            }],
+            Flow::Continue
+        )
+    );
+    assert_eq!(s.on_line(Err(ReadError::UnknownType)).1, Flow::Continue);
+}
+
+#[test]
+fn a_broken_pipe_ends_the_session() {
+    let mut s = Session::new(7, Fake::default());
+    assert_eq!(
+        s.on_line(Err(ReadError::Io(std::io::ErrorKind::BrokenPipe))),
+        (Vec::new(), Flow::Quit)
+    );
+}
+
+#[test]
+fn restore_before_config_is_refused() {
+    let mut s = Session::new(7, Fake::default());
+    assert_eq!(
+        s.on_message(HostMessage::RestoreTaskbar),
+        (
+            vec![HelperMessage::Fault {
+                code: FaultCode::NotConfigured
+            }],
+            Flow::Continue
+        )
+    );
+}
+
+#[test]
+fn restore_taskbar_shows_and_reports() {
+    let scratch = Scratch::new("restore");
+    let mut s = Session::new(7, Fake::default());
+    let _ = s.on_message(scratch.config());
+    assert_eq!(
+        s.on_message(HostMessage::RestoreTaskbar),
+        (vec![idle_state()], Flow::Continue)
+    );
+    assert_eq!(s.controller().map(|c| c.ops().shows), Some(1));
+}
+
+#[test]
+fn quit_gives_back_a_held_hide_and_clears_the_journal() {
+    let scratch = Scratch::new("quit");
+    let mut s = Session::new(7, Fake::default());
+    let _ = s.on_message(scratch.config());
+    assert_eq!(s.controller().map(Controller::hide), Some(Ok(())));
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(7, Some(0)))
+    );
+    assert_eq!(s.on_message(HostMessage::Quit), (Vec::new(), Flow::Quit));
+    assert_eq!(journal::read(&scratch.journal()), None);
+    assert_eq!(s.controller().map(|c| c.ops().hidden), Some(false));
+}
+
+#[test]
+fn the_end_of_the_stream_gives_back_a_held_hide() {
+    let scratch = Scratch::new("eof");
+    let mut s = Session::new(7, Fake::default());
+    let _ = s.on_message(scratch.config());
+    let _ = s.controller().map(Controller::hide);
+    assert_eq!(s.on_end(), Flow::Quit);
+    assert_eq!(journal::read(&scratch.journal()), None);
+}
+
+#[test]
+fn quit_never_touches_another_process_journal() {
+    let scratch = Scratch::new("foreign");
+    // Flash.exe's own dock holds the taskbar: its journal stays for its own restore.
+    journal::write(&scratch.journal(), &Journal::new(1234, Some(0))).unwrap();
+    let mut s = Session::new(7, Fake::default());
+    let _ = s.on_message(scratch.config());
+    assert_eq!(s.on_message(HostMessage::Quit), (Vec::new(), Flow::Quit));
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(1234, Some(0)))
+    );
+    assert_eq!(s.controller().map(|c| c.ops().shows), Some(0));
+}
+
+#[test]
+fn taskbar_created_reapplies_a_held_hide() {
+    let scratch = Scratch::new("explorer-restart");
+    let mut s = Session::new(7, Fake::default());
+    assert_eq!(s.on_shell(ShellEvent::TaskbarCreated), Vec::new());
+    let _ = s.on_message(scratch.config());
+    assert_eq!(s.on_shell(ShellEvent::TaskbarCreated), Vec::new());
+    let _ = s.controller().map(Controller::hide);
+    if let Some(c) = s.controller() {
+        c.ops().hidden = false;
+    }
+    assert_eq!(
+        s.on_shell(ShellEvent::TaskbarCreated),
+        vec![HelperMessage::State {
+            taskbar_hidden: true,
+            appbar_px: 0,
+            surfaces: Vec::new()
+        }]
+    );
+    assert_eq!(s.controller().map(|c| c.ops().hidden), Some(true));
+    let _ = s.on_end();
+}

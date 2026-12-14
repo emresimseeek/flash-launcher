@@ -1,0 +1,127 @@
+//! `flash-shell` entry point: helper mode over stdio, or watchdog mode. Windows only; elsewhere it
+//! builds (the workspace gates build every member) and refuses to run.
+#![deny(unsafe_code)]
+
+use std::process::ExitCode;
+
+#[cfg(windows)]
+fn main() -> ExitCode {
+    use flash_shell::cli::{self, Mode};
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match cli::parse(&args) {
+        Ok(Mode::Helper { heartbeat }) => helper::run(heartbeat.as_deref()),
+        Ok(Mode::Watchdog {
+            helper_pid,
+            journal,
+            heartbeat,
+        }) => {
+            let _ = flash_shell::watchdog::run(helper_pid, &journal, &heartbeat);
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("flash-shell: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn main() -> ExitCode {
+    eprintln!("flash-shell: runs on Windows only");
+    ExitCode::FAILURE
+}
+
+#[cfg(windows)]
+mod helper {
+    use std::io::{self, Write};
+    use std::process::ExitCode;
+    use std::sync::mpsc;
+    use std::thread;
+
+    use flash_shell::ipc::{self, HelperMessage, HostMessage, LineReader, ReadError};
+    use flash_shell::session::{Flow, Session, ShellEvent};
+    use flash_shell::taskbar::{self, Win32Taskbar};
+    use flash_shell::watchdog;
+
+    enum Input {
+        Line(Result<HostMessage, ReadError>),
+        End,
+        Shell(ShellEvent),
+    }
+
+    /// Speaks the protocol until `quit` or the end of stdin, with Explorer's events merged in.
+    pub fn run(heartbeat: Option<&str>) -> ExitCode {
+        let (tx, rx) = mpsc::channel::<Input>();
+        let lines = tx.clone();
+        let reader = thread::Builder::new()
+            .name("flash-shell-stdin".to_owned())
+            .spawn(move || read_stdin(&lines));
+        if reader.is_err() {
+            return ExitCode::FAILURE;
+        }
+
+        let (shell_tx, shell_rx) = mpsc::channel::<ShellEvent>();
+        if taskbar::spawn_shell_watcher(shell_tx) {
+            let shell = tx;
+            let _ = thread::Builder::new()
+                .name("flash-shell-events".to_owned())
+                .spawn(move || {
+                    for event in shell_rx {
+                        if shell.send(Input::Shell(event)).is_err() {
+                            return;
+                        }
+                    }
+                });
+        } else {
+            drop(tx);
+        }
+        // No heartbeat event means the watchdog counts missed beats; the helper never hides the
+        // taskbar without one (the host only asks once the watchdog is up).
+        if let Some(name) = heartbeat {
+            let _ = watchdog::spawn_heartbeat(name);
+        }
+
+        let mut session = Session::new(std::process::id(), Win32Taskbar);
+        let mut out = io::stdout().lock();
+        if send(&mut out, &[session.hello()]).is_err() {
+            let _ = session.on_end();
+            return ExitCode::SUCCESS;
+        }
+        for input in rx {
+            let (replies, flow) = match input {
+                Input::Line(line) => session.on_line(line),
+                Input::End => (Vec::new(), session.on_end()),
+                Input::Shell(event) => (session.on_shell(event), Flow::Continue),
+            };
+            if send(&mut out, &replies).is_err() {
+                // The host is gone: the same as the end of its stream.
+                let _ = session.on_end();
+                break;
+            }
+            if flow == Flow::Quit {
+                break;
+            }
+        }
+        ExitCode::SUCCESS
+    }
+
+    fn read_stdin(tx: &mpsc::Sender<Input>) {
+        let stdin = io::stdin().lock();
+        let mut lines = LineReader::new(stdin);
+        while let Some(line) = lines.next_message::<HostMessage>() {
+            let broken = matches!(line, Err(ReadError::Io(_)));
+            if tx.send(Input::Line(line)).is_err() || broken {
+                return;
+            }
+        }
+        let _ = tx.send(Input::End);
+    }
+
+    fn send<W: Write>(out: &mut W, messages: &[HelperMessage]) -> io::Result<()> {
+        for message in messages {
+            ipc::write_message(out, message)?;
+        }
+        Ok(())
+    }
+}

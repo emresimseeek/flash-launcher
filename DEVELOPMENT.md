@@ -66,7 +66,7 @@ Two tiers, nothing in between:
   and caches unchanged compiled `Assets.car` / `AppIcon.icns` outputs while still running every plist, asset, hardened
   runtime, entitlement, and codesign check; direct `just mac-app`, `just mac-ui-os`, `just mac-ui-test`,
   `FLASH_FULL_GATE=1`, and `just release-check` always compile Swift with `-c release` and run full `actool` checks.
-  `mac-app` and `win-app` build `flash-cli` and `flash-box` in a single Cargo invocation. A table of every gate's wall
+  `mac-app` builds `flash-cli` and `flash-box`, and `win-app` also `flash-shell`, in a single Cargo invocation. A table of every gate's wall
   time and result ends the run.
 - The platform gates, chosen by the OS `just` runs on: on macOS `swift-format-check`, the
   wrapper tests (`swift-test`), the Mac app's headless logic and real-Core UI flow tests (`mac-test`,
@@ -294,7 +294,7 @@ Conventional commits, checked by `.githooks/commit-msg` with this pattern on the
   equivalent rather than a skip. Expected values follow the same rule: a path, root or separator the code spells
   per OS is expected per OS too (`cfg!(windows)` or a helper), never as the Mac spells it.
 - Rust: errors are `thiserror` enums, no `anyhow` in the core. No `unwrap`/`expect` outside tests (clippy denies them). In `flash-core`, plain poison-tolerant mutex locks go through `crate::sync::lock` (custom poison recovery like the snippets key-state mutex stays explicit).
-- `#![forbid(unsafe_code)]` in every crate except `flash-box`, `flash-ffi`, `flash-index` and `flash-plugin-host` (enforced by `cargo xtask guards`). `flash-box` denies `unsafe_code` everywhere except `code` (loading core-verified Wasmtime `.cwasm` artifacts), and `flash-plugin-host` denies it everywhere but its `os` module: the SIGPIPE guard, the process-group kill and the Windows Job Object calls, plus the test-only OS calls behind its `test-hooks` feature. Every `unsafe` block has a `// SAFETY:` comment (clippy enforces it).
+- `#![forbid(unsafe_code)]` in every crate except `flash-box`, `flash-ffi`, `flash-index`, `flash-plugin-host` and `flash-shell` (enforced by `cargo xtask guards`). `flash-box` denies `unsafe_code` everywhere except `code` (loading core-verified Wasmtime `.cwasm` artifacts), `flash-shell` everywhere but its Windows-only `taskbar` and `watchdog` modules, and `flash-plugin-host` denies it everywhere but its `os` module: the SIGPIPE guard, the process-group kill and the Windows Job Object calls, plus the test-only OS calls behind its `test-hooks` feature. Every `unsafe` block has a `// SAFETY:` comment (clippy enforces it).
 - clippy `all` + `pedantic` with `-D warnings`. Exceptions only as `#[expect(lint, reason = "...")]`; `#[allow]` is denied.
 - rustfmt for Rust, `swift format` for Swift (Swift 6 strict concurrency), `dotnet format` for C# (nullable on, warnings as errors, NativeAOT analyzers on).
 - Comments explain why, never what. They never point to notes outside the repo (no section signs, no decision numbers, no "see the spec"): state the reason itself (`cargo xtask docrefs` checks it). Same for test names and log lines.

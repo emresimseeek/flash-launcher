@@ -91,7 +91,7 @@ internal readonly unsafe struct DockPillPieces(IDCompositionSurface* start, IDCo
 }
 
 /// <summary>
-/// Paints the dock's glass once per size and theme: the pill as two caps and a one-pixel centre (OpenTaskbar's
+/// Paints the dock's glass once per size and theme: the pill as two caps and a one-pixel centre (a
 /// three-piece pill, so widening the pill is a transform, never a redraw), each with the wide ambient shadow, a
 /// smoked depth gradient (a lifted top deepening to a darker, denser bottom on a dark pill; frosted cream on a light
 /// one), the top-edge specular highlight and the 1 px glass rim; and the small pieces on it. Pieces are painted in a
