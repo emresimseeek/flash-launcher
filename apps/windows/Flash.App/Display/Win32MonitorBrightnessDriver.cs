@@ -157,60 +157,80 @@ internal sealed unsafe partial class Win32MonitorBrightnessDriver : IMonitorBrig
         }
     }
 
+    // DDC/CI through the physical monitor handles of one display: VCP 0x10 (luminance), scaled against the maximum
+    // each monitor reports. A display without DDC/CI (most laptop panels, some docks) fails the read and falls back
+    // to the dimmer. The handles are always given back with DestroyPhysicalMonitors.
     private static bool TryReadHardwareBrightness(HMONITOR hMonitor, out int percent)
     {
-        percent = MonitorBrightnessMetrics.MaxBrightnessPercent;
-        try
+        var read = MonitorBrightnessMetrics.MaxBrightnessPercent;
+        var ok = WithPhysicalMonitors(hMonitor, monitors =>
         {
-            if (!PInvoke.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+            foreach (var monitor in monitors)
             {
-                return false;
-            }
-
-            var monitors = new PHYSICAL_MONITOR[count];
-            fixed (PHYSICAL_MONITOR* pMon = monitors)
-            {
-                if (!PInvoke.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, pMon))
+                if (ReadVcpBrightness(monitor.hPhysicalMonitor) is { } value)
                 {
-                    return false;
-                }
-                try
-                {
-                    uint min = 0;
-                    uint cur = 0;
-                    uint max = 0;
-                    if (PInvoke.GetMonitorBrightness(monitors[0].hPhysicalMonitor, &min, &cur, &max) == 0 || max <= min)
-                    {
-                        return false;
-                    }
-                    percent = (int)Math.Round((cur - min) * 100.0 / (max - min));
+                    read = value;
                     return true;
                 }
-                finally
-                {
-                    _ = PInvoke.DestroyPhysicalMonitors(count, pMon);
-                }
             }
-        }
-        catch
-        {
             return false;
-        }
+        });
+        percent = read;
+        return ok;
     }
 
+    // Every physical monitor behind the display gets the value (a cloned output drives more than one); the write
+    // counts when one of them took it.
     private static bool TrySetHardwareBrightness(HMONITOR hMonitor, int brightnessPercent)
     {
         if (hMonitor.Value == null)
         {
             return false;
         }
+        return WithPhysicalMonitors(hMonitor, monitors =>
+        {
+            var any = false;
+            foreach (var monitor in monitors)
+            {
+                any |= WriteVcpBrightness(monitor.hPhysicalMonitor, brightnessPercent);
+            }
+            return any;
+        });
+    }
+
+    private static int? ReadVcpBrightness(HANDLE physical)
+    {
+        MC_VCP_CODE_TYPE type;
+        uint current = 0;
+        uint maximum = 0;
+        if (PInvoke.GetVCPFeatureAndVCPFeatureReply(physical, DdcVcp.BrightnessCode, &type, &current, &maximum) == 0)
+        {
+            return null;
+        }
+        return DdcVcp.ToPercent(current, maximum);
+    }
+
+    // The maximum is read first: monitors do not all use 100 as their top value.
+    private static bool WriteVcpBrightness(HANDLE physical, int percent)
+    {
+        MC_VCP_CODE_TYPE type;
+        uint current = 0;
+        uint maximum = 0;
+        if (PInvoke.GetVCPFeatureAndVCPFeatureReply(physical, DdcVcp.BrightnessCode, &type, &current, &maximum) == 0 || maximum == 0)
+        {
+            return false;
+        }
+        return PInvoke.SetVCPFeature(physical, DdcVcp.BrightnessCode, DdcVcp.ToRaw(percent, maximum)) != 0;
+    }
+
+    private static bool WithPhysicalMonitors(HMONITOR hMonitor, Func<PHYSICAL_MONITOR[], bool> use)
+    {
         try
         {
             if (!PInvoke.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
             {
                 return false;
             }
-
             var monitors = new PHYSICAL_MONITOR[count];
             fixed (PHYSICAL_MONITOR* pMon = monitors)
             {
@@ -220,16 +240,7 @@ internal sealed unsafe partial class Win32MonitorBrightnessDriver : IMonitorBrig
                 }
                 try
                 {
-                    uint min = 0;
-                    uint cur = 0;
-                    uint max = 0;
-                    if (PInvoke.GetMonitorBrightness(monitors[0].hPhysicalMonitor, &min, &cur, &max) == 0 || max <= min)
-                    {
-                        return false;
-                    }
-                    var target = min + (uint)Math.Round((max - min) * (brightnessPercent / 100.0));
-                    target = Math.Clamp(target, min, max);
-                    return PInvoke.SetMonitorBrightness(monitors[0].hPhysicalMonitor, target) != 0;
+                    return use(monitors);
                 }
                 finally
                 {
@@ -237,7 +248,7 @@ internal sealed unsafe partial class Win32MonitorBrightnessDriver : IMonitorBrig
                 }
             }
         }
-        catch
+        catch (Exception e) when (e is COMException or InvalidOperationException or ArgumentException)
         {
             return false;
         }

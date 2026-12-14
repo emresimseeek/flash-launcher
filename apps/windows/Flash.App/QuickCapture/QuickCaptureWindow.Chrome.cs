@@ -245,7 +245,7 @@ internal sealed partial class QuickCaptureWindow
         Show(_hint, selection is null);
         if (selection is null)
         {
-            _hintText.Text = QuickCaptureLayout.HintText(flags.IsInstantCopy);
+            _hintText.Text = QuickCaptureLayout.HintText(flags);
             var hint = Measured(_hint);
             var at = QuickCaptureLayout.PlaceHint(canvas, hint);
             Canvas.SetLeft(_hint, at.X);

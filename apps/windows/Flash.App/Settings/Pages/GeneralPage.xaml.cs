@@ -68,6 +68,12 @@ internal sealed partial class GeneralPage : UserControl
         Body.Children.Add(Heading("Launcher"));
         Body.Children.Add(ErgonomicsSections.EscapeCard(_model.Ergonomics));
 
+        if (_model.GameMode is { } guard)
+        {
+            Body.Children.Add(Heading("Games"));
+            Body.Children.Add(GameModeCard(guard));
+        }
+
         // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.
         Body.Children.Add(Heading("Appearance"));
         Body.Children.Add(Card(
@@ -120,6 +126,17 @@ internal sealed partial class GeneralPage : UserControl
             }
         }
         return row;
+    }
+
+    // The list is saved when the field loses focus, as the suggestion count is.
+    private static Border GameModeCard(Flash.Kit.GameMode.GameModeGuard guard)
+    {
+        var excluded = Field(guard.Settings.ExcludedText, "game.exe, other.exe", "flash.settings.game-mode-excluded");
+        excluded.LostFocus += (_, _) => guard.SetExcluded(excluded.Text);
+        return Card(
+            Row("Game Mode Guard", Switch(guard.Settings.Enabled, "Pause Flash hotkeys in fullscreen games", guard.SetEnabled, "flash.settings.game-mode"),
+                Note("While a fullscreen game is in front, the launcher and command shortcuts go to the game.")),
+            Row("Never treat as games", excluded, Note("Program names, separated by commas.")));
     }
 
     private UIElement PinsRow()

@@ -110,11 +110,20 @@ public sealed class QuickCaptureSession(IQuickCaptureDriver driver, TimeSpan cli
     /// <summary>The editor state.</summary>
     public QuickCaptureModel Model => _model;
 
+    /// <summary>The recognizer Screen OCR uses; without one it reads through the driver.</summary>
+    public IScreenTextEngine? TextEngine { get; init; }
+
     /// <summary>
     /// Freezes the screen and opens the overlay; with <paramref name="isInstantCopy"/> releasing the selection
     /// copies it at once. Does nothing while a capture is open.
     /// </summary>
-    public async Task StartAsync(bool isInstantCopy)
+    public Task StartAsync(bool isInstantCopy) => StartAsync(isInstantCopy ? QuickCaptureMode.InstantCopy : QuickCaptureMode.Editor);
+
+    /// <summary>
+    /// Freezes the screen and opens the overlay in <paramref name="mode"/>: with <see cref="QuickCaptureMode.InstantText"/>
+    /// releasing the selection reads its text and copies that (Screen OCR). Does nothing while a capture is open.
+    /// </summary>
+    public async Task StartAsync(QuickCaptureMode mode)
     {
         if (_model.IsActive || _isBusy)
         {
@@ -133,9 +142,9 @@ public sealed class QuickCaptureSession(IQuickCaptureDriver driver, TimeSpan cli
             _frame = frame;
             _committedPreview = frame.Image;
             _composedMarks = [];
-            _model.Start(frame.Screen.CanvasWidth, frame.Screen.CanvasHeight, isInstantCopy);
+            _model.Start(frame.Screen.CanvasWidth, frame.Screen.CanvasHeight, mode);
             driver.Show(frame, _model.Snapshot());
-            AppLog.Info($"quick_capture action=started instant={(isInstantCopy ? 1 : 0)} w={frame.Image.Width} h={frame.Image.Height}");
+            AppLog.Info($"quick_capture action=started instant={(_model.IsInstantCopy ? 1 : 0)} text={(_model.IsInstantText ? 1 : 0)} w={frame.Image.Width} h={frame.Image.Height}");
         }
         finally
         {
@@ -324,7 +333,8 @@ public sealed class QuickCaptureSession(IQuickCaptureDriver driver, TimeSpan cli
         {
             await (action switch
             {
-                QuickCaptureAction.Copy => CopyAsync(),
+                // In Screen OCR "copy" is the text: the release, A and Enter all copy what the selection says.
+                QuickCaptureAction.Copy => _model.IsInstantText ? CopyScreenTextAsync() : CopyAsync(),
                 QuickCaptureAction.Save => SaveAsync(),
                 QuickCaptureAction.Pin => PinAsync(),
                 _ => ReadTextAsync(),
@@ -449,6 +459,48 @@ public sealed class QuickCaptureSession(IQuickCaptureDriver driver, TimeSpan cli
         driver.ShowStatus(
             isCopied ? $"Copied {lines.Count} {noun} of text" : "Couldn't copy text.",
             isCopied ? QuickCaptureStatusKind.Success : QuickCaptureStatusKind.Failure);
+    }
+
+    // Screen OCR: the bare frame's selection is read, the text is copied, and only counts are logged.
+    private async Task CopyScreenTextAsync()
+    {
+        var clean = QuickCaptureRaster.Export(_frame!.Image, _frame.Screen, _model.Selection, null)!;
+        Stop();
+        driver.ShowStatus(ScreenOcr.ReadingText, QuickCaptureStatusKind.Progress);
+        var result = await RecognizeAsync(clean);
+        var text = result.Outcome == ScreenTextOutcome.Text ? ScreenOcr.Join(result.Lines) : "";
+        if (text.Length == 0)
+        {
+            var outcome = result.Outcome == ScreenTextOutcome.Text ? ScreenTextOutcome.NoText : result.Outcome;
+            AppLog.Info($"screen_ocr outcome={outcome} w={clean.Width} h={clean.Height}");
+            driver.ShowStatus(ScreenOcr.LineFor(outcome), QuickCaptureStatusKind.Failure);
+            return;
+        }
+        var chars = ScreenOcr.CountChars(text);
+        var isCopied = await WithinClipboardLimitAsync(driver.CopyTextAsync(text));
+        AppLog.Info($"screen_ocr outcome=text ok={(isCopied ? 1 : 0)} lines={result.Lines.Count} chars={chars} w={clean.Width} h={clean.Height}");
+        driver.ShowStatus(
+            isCopied ? ScreenOcr.CopiedText(chars) : ScreenOcr.CopyFailedText,
+            isCopied ? QuickCaptureStatusKind.Success : QuickCaptureStatusKind.Failure);
+    }
+
+    private async Task<ScreenTextResult> RecognizeAsync(CaptureImage image)
+    {
+        try
+        {
+            if (TextEngine is { } engine)
+            {
+                return await engine.RecognizeAsync(image);
+            }
+            return await driver.ReadTextAsync(image) is { } lines
+                ? new ScreenTextResult(lines.Count > 0 ? ScreenTextOutcome.Text : ScreenTextOutcome.NoText, lines)
+                : ScreenTextResult.Of(ScreenTextOutcome.NoEngine);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException or TimeoutException)
+        {
+            AppLog.Warn($"screen_ocr action=failed type={e.GetType().Name}");
+            return ScreenTextResult.Of(ScreenTextOutcome.Failed);
+        }
     }
 
     private async Task<bool> WithinClipboardLimitAsync(Task<bool> write)

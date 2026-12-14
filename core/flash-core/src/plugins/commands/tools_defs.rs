@@ -339,3 +339,25 @@ pub(super) const TOOL_COLOR_LOUPE: Command = grouped(
     OPEN_TOOL,
     CommandGroup::HostTools,
 );
+
+pub(super) const TOOL_SCREEN_OCR: Command = grouped(
+    "tool.screen_ocr",
+    "Screen OCR",
+    &[
+        "Capture Text from Screen",
+        "Copy Text from Screen",
+        "Recognize Text",
+    ],
+    CommandAction::Flash("screen_ocr"),
+    OPEN_TOOL,
+    CommandGroup::HostTools,
+);
+
+pub(super) const TOOL_GAME_MODE_GUARD: Command = grouped(
+    "tool.game_mode_guard",
+    "Toggle Game Mode Guard",
+    &["Game Mode", "Fullscreen Guard", "Pause Hotkeys in Games"],
+    CommandAction::Flash("game_mode_guard"),
+    TOGGLE_TOOL,
+    CommandGroup::HostTools,
+);

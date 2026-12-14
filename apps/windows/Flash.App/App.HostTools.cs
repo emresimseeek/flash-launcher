@@ -43,6 +43,12 @@ public partial class App
             case "audio_mixer":
                 RunAudioMixerAction(AudioMixerActionKind.ToggleHud);
                 break;
+            case "screen_ocr":
+                StartScreenOcr();
+                break;
+            case "game_mode_guard":
+                ToggleGameModeGuard();
+                break;
             case "monitor_brightness":
                 RunMonitorBrightnessAction(MonitorBrightnessActionKind.ToggleHud);
                 break;

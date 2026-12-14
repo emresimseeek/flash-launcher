@@ -131,6 +131,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartExecutor();
         StartKeys();
         StartErgonomics();
+        StartGameModeGuard();
         StartAi();
         StartMcp();
         StartBrowserExtension();

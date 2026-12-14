@@ -95,7 +95,9 @@ public static class QuickCaptureLayout
         var size = $"{pixels.Width} × {pixels.Height} px";
         if (isSelecting)
         {
-            return snapshot.Flags.IsInstantCopy ? $"{size}  ·  Release to Copy" : size;
+            return snapshot.Flags.IsInstantText ? $"{size}  ·  Release to Copy Text"
+                : snapshot.Flags.IsInstantCopy ? $"{size}  ·  Release to Copy"
+                : size;
         }
         return snapshot.Tool == QuickCaptureTool.Select
             ? $"{size}  ·  Double-click or Enter Copy"
@@ -106,6 +108,11 @@ public static class QuickCaptureLayout
     public static string HintText(bool isInstantCopy) => isInstantCopy
         ? "Drag to select area to copy  ·  A Full Screen  ·  Esc Cancel"
         : "Drag to select area  ·  A Full Screen  ·  Esc Cancel";
+
+    /// <summary>The hint for <paramref name="flags"/>: Screen OCR asks for the text, not the area.</summary>
+    public static string HintText(QuickCaptureFlags flags) => flags.IsInstantText
+        ? "Drag over the text to copy  ·  A Full Screen  ·  Esc Cancel"
+        : HintText(flags.IsInstantCopy);
 
     private static double Fit(double position, double length, double extent) =>
         Math.Max(ScreenMargin, Math.Min(extent - ScreenMargin - length, position));

@@ -74,27 +74,45 @@
             Grid.Row="2"
             Orientation="Horizontal">
             <Button
-                x:Name="DayButton"
-                AutomationProperties.AutomationId="flash.monitor-brightness.day"
-                Content="Day 100%"
+                x:Name="StepDownButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.step-down"
+                AutomationProperties.Name="Brightness down"
+                Content="−"
                 FontFamily="{StaticResource FlashFontFamilyUi}"
                 FontSize="{StaticResource FlashFontSizeBody}" />
             <Button
-                x:Name="StudioButton"
-                AutomationProperties.AutomationId="flash.monitor-brightness.studio"
-                Content="Studio 80%"
+                x:Name="Preset25Button"
+                AutomationProperties.AutomationId="flash.monitor-brightness.preset-25"
+                AutomationProperties.Name="Brightness 25%"
+                Content="25%"
                 FontFamily="{StaticResource FlashFontFamilyUi}"
                 FontSize="{StaticResource FlashFontSizeBody}" />
             <Button
-                x:Name="EveningButton"
-                AutomationProperties.AutomationId="flash.monitor-brightness.evening"
-                Content="Evening 60%"
+                x:Name="Preset50Button"
+                AutomationProperties.AutomationId="flash.monitor-brightness.preset-50"
+                AutomationProperties.Name="Brightness 50%"
+                Content="50%"
                 FontFamily="{StaticResource FlashFontFamilyUi}"
                 FontSize="{StaticResource FlashFontSizeBody}" />
             <Button
-                x:Name="NightButton"
-                AutomationProperties.AutomationId="flash.monitor-brightness.night"
-                Content="Night 35%"
+                x:Name="Preset75Button"
+                AutomationProperties.AutomationId="flash.monitor-brightness.preset-75"
+                AutomationProperties.Name="Brightness 75%"
+                Content="75%"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="Preset100Button"
+                AutomationProperties.AutomationId="flash.monitor-brightness.preset-100"
+                AutomationProperties.Name="Brightness 100%"
+                Content="100%"
+                FontFamily="{StaticResource FlashFontFamilyUi}"
+                FontSize="{StaticResource FlashFontSizeBody}" />
+            <Button
+                x:Name="StepUpButton"
+                AutomationProperties.AutomationId="flash.monitor-brightness.step-up"
+                AutomationProperties.Name="Brightness up"
+                Content="+"
                 FontFamily="{StaticResource FlashFontFamilyUi}"
                 FontSize="{StaticResource FlashFontSizeBody}" />
         </StackPanel>

@@ -364,6 +364,8 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "tool.display_inspector",
     "tool.mic_mute",
     "tool.color_loupe",
+    "tool.screen_ocr",
+    "tool.game_mode_guard",
     "capture.copy",
     "notes.daily",
     "windows.save_layout",

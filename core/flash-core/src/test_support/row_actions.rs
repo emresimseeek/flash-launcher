@@ -432,8 +432,17 @@ pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
         let insert_at = if at < copy_at { copy_at - 1 } else { copy_at };
         verbs.insert(insert_at, area);
     }
+    if !is_mac {
+        verbs.extend(WINDOWS_ONLY_VERBS);
+    }
     verbs
 }
+
+/// Commands only the Windows table has, appended after the shared rows.
+const WINDOWS_ONLY_VERBS: [(&str, &str); 2] = [
+    ("tool.screen_ocr", "Open Tool"),
+    ("tool.game_mode_guard", "Toggle"),
+];
 
 pub(crate) fn every_list() -> Vec<(String, Vec<E>)> {
     every_raw_list()

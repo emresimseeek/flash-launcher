@@ -204,6 +204,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         Login = _login,
         LauncherStatus = () => _hotkey?.StatusText,
         CommandHotkeys = () => _commandHotkeys,
+        GameMode = _gameMode,
         Prefetch = () => _prefetch?.Request(),
         Shell = new ShellOpener(),
         Paths = _paths,
@@ -366,7 +367,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
     // Built once; its handlers live as long as the window, through every hide and show.
     private bool BuildSettingsWindow(SettingsTarget? target)
     {
-        _recorder = new ShortcutRecorder(PauseAllHotkeys, ResumeAllHotkeys, new WindowAnnouncer(this));
+        _recorder = new ShortcutRecorder(() => HotkeyGate.Hold(HotkeyPauseGate.Recorder), () => HotkeyGate.Release(HotkeyPauseGate.Recorder), new WindowAnnouncer(this));
         try
         {
             var services = SettingsServicesNow();

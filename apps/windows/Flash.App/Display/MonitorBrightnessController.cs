@@ -94,6 +94,39 @@ internal sealed partial class MonitorBrightnessController : IMonitorBrightnessHo
         AppLog.Info(_model.FormatLogLine());
     }
 
+    /// <summary>Applies a quick percent preset to the selected display, or to all when Sync All is on.</summary>
+    public void ApplyPercent(int percent)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        if (_model.Displays.Count == 0)
+        {
+            TriggerRefreshAsync(afterRefresh: () => FinishPercent(percent));
+            return;
+        }
+        FinishPercent(percent);
+    }
+
+    /// <summary>Steps the selected display (or all when Sync All is on) one step up or down.</summary>
+    public void Step(int direction)
+    {
+        if (_disposed || _model.Displays.Count == 0)
+        {
+            return;
+        }
+        _ = _model.Step(direction, _asyncDriver, this);
+        AppLog.Info(_model.FormatLogLine());
+    }
+
+    private void FinishPercent(int percent)
+    {
+        _ = _model.ApplyPercent(percent, _asyncDriver, this);
+        _setStatus(_model.FormatSummary());
+        AppLog.Info(_model.FormatLogLine());
+    }
+
     /// <summary>Handles display hotplug (<c>WM_DISPLAYCHANGE</c>) by clearing stale dimmers and re-enumerating monitors.</summary>
     public void OnDisplayChanged()
     {
@@ -223,7 +256,8 @@ internal sealed partial class MonitorBrightnessController : IMonitorBrightnessHo
                 AppLog.Info(_model.FormatLogLine());
             },
             onResetAll: ResetAll,
-            onApplyPreset: ApplyPreset,
+            onApplyPercent: ApplyPercent,
+            onStep: Step,
             onMoveSelection: delta => _model.MoveSelection(delta, this),
             onAdjustSelected: delta =>
             {
