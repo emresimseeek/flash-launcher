@@ -59,8 +59,9 @@
     <Content Include="Assets/**" />
     <!-- The core, beside Flash.exe at the package root. -->
     <Content Include="$(FlashNativeDir)flash_ffi.dll" Link="flash_ffi.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(FlashNativeDir)flash_ffi.dll')" />
-    <!-- Plugin CLI and sandbox helper live in helpers\ so flash.exe never collides with Flash.exe on case-insensitive NTFS. -->
+    <!-- The plugin CLI, the sandbox helper and the shell helper live in helpers\ so flash.exe never collides with Flash.exe on case-insensitive NTFS. -->
     <Content Include="$(FlashNativeDir)flash.exe" Link="helpers\flash.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(FlashNativeDir)flash.exe')" />
     <Content Include="$(FlashNativeDir)flash-box.exe" Link="helpers\flash-box.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(FlashNativeDir)flash-box.exe')" />
+    <Content Include="$(FlashNativeDir)flash-shell.exe" Link="helpers\flash-shell.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(FlashNativeDir)flash-shell.exe')" />
   </ItemGroup>
 </Project>
