@@ -32,11 +32,34 @@ internal sealed class FilePeekController
     /// <summary>True while the Quick Peek window is open.</summary>
     public bool IsOpen => _window is not null;
 
+    /// <summary>Raised when the window closes, by the user or by <see cref="Dismiss"/>.</summary>
+    public event Action? WindowGone;
+
+    /// <summary>Raised when the user presses Up or Down in the focused preview (-1 or 1).</summary>
+    public event Action<int>? Navigate;
+
     /// <summary>
     /// Opens the Quick Peek window for <paramref name="path"/> right away, while the user's key press still
     /// allows it to take the foreground, and fills it once the inspection finishes on a pool thread.
     /// </summary>
-    public void Peek(string path)
+    public void Peek(string path) => Peek(path, activate: true);
+
+    /// <summary>
+    /// Shows <paramref name="path"/> without taking the focus (Space Quick Look): File Explorer keeps the keyboard, so
+    /// its arrow keys move the selection and the preview follows.
+    /// </summary>
+    public void PeekQuietly(string path) => Peek(path, activate: false);
+
+    /// <summary>Closes the window if one is open; the controller stays usable.</summary>
+    public void Dismiss()
+    {
+        var window = _window;
+        _window = null;
+        _loader.Cancel();
+        window?.Close();
+    }
+
+    private void Peek(string path, bool activate)
     {
         if (_closed)
         {
@@ -45,11 +68,26 @@ internal sealed class FilePeekController
         if (_window is null)
         {
             var created = new FilePeekWindow(_appearance(), _openFile, _revealFile, _copyPath);
-            created.Gone += () => _window = null;
+            created.Gone += () =>
+            {
+                if (ReferenceEquals(_window, created))
+                {
+                    _window = null;
+                }
+                WindowGone?.Invoke();
+            };
+            created.Navigate += delta => Navigate?.Invoke(delta);
             _window = created;
         }
         _window.ShowPending(FilePeekModel.PendingName(path));
-        _ = WindowGlue.Activate(_window);
+        if (activate)
+        {
+            _ = WindowGlue.Activate(_window);
+        }
+        else
+        {
+            _window.AppWindow.Show(activateWindow: false);
+        }
         _ = LoadAsync(path);
     }
 

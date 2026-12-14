@@ -137,8 +137,13 @@ public sealed class DictationController(
     Action<string> status,
     Func<long>? clockMs = null,
     bool localRuntimeAvailable = false,
-    Action<string>? aiSink = null)
+    Action<string>? aiSink = null,
+    Func<string?>? engineCheck = null,
+    Func<bool>? gameModeActive = null)
 {
+    /// <summary>The line when a fullscreen game is in front.</summary>
+    public const string GameModeText = "Dictation is paused while a game is in front";
+
     /// <summary>The line when the paste failed and the transcript was left on the clipboard instead.</summary>
     public const string CopiedFallbackText = "Copied dictation to clipboard \u2014 press Ctrl+V to paste";
 
@@ -176,7 +181,12 @@ public sealed class DictationController(
             status("Dictation is turned off in Settings");
             return false;
         }
-        if (DictationValues.EngineRefusal(now, localRuntimeAvailable) is { } refusal)
+        if (gameModeActive?.Invoke() == true)
+        {
+            status(GameModeText);
+            return false;
+        }
+        if ((DictationValues.EngineRefusal(now, localRuntimeAvailable) ?? engineCheck?.Invoke()) is { } refusal)
         {
             status(refusal);
             return false;

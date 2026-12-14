@@ -105,10 +105,15 @@ public partial class App
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _speech = new SystemSpeechDictationEngine(queue);
         _speech.PartialTranscriptChanged += text => _dictationPill?.SetPartialTranscript(text);
+        var local = new LocalWhisperEngine(
+            new Win32WaveInRecorder(queue),
+            new SystemProcessRunner(),
+            LocalWhisperSetup,
+            () => Path.Combine(Path.GetTempPath(), "Flash"));
         IMediaOutput output = Program.Switches.IsTestLaunch ? new SilentOutput() : new Win32MediaOutput();
         var client = new CoreClient(_core!);
         _dictation = new DictationController(
-            _speech,
+            new DictationEngineRouter(_speech, () => local, () => CurrentDictationSettings().Engine),
             new MediaOutputDucker(output),
             new PillSurface(this),
             client.DictationCommandJson,
@@ -116,7 +121,10 @@ public partial class App
             DictationTargetApp,
             CurrentDictationSettings,
             line => ((IActionHost)this).SetActionStatus(line),
-            aiSink: text => _ai?.DictationArrived(text));
+            localRuntimeAvailable: true,
+            aiSink: text => _ai?.DictationArrived(text),
+            engineCheck: LocalWhisperRefusal,
+            gameModeActive: () => IsGameModeActive);
         _dictation.Changed += () =>
         {
             if (_dictation.Phase == DictationPhase.Finishing)
@@ -126,6 +134,11 @@ public partial class App
             else if (_dictation.Phase == DictationPhase.Idle)
             {
                 _dictationKeys?.Reset();
+                // A local run that failed says why (never what was heard).
+                if (local.LastError is { } why)
+                {
+                    ((IActionHost)this).SetActionStatus(why);
+                }
             }
         };
         return _dictation;

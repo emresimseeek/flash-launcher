@@ -158,6 +158,22 @@ internal sealed partial class AudioMixerController : IAudioMixerHost, IDisposabl
             },
             onRefresh: RefreshNow,
             onHide: HideHud);
+        _window.WireQuickBar(
+            onSetDefaultDevice: id =>
+            {
+                if (!_model.SetDefaultDevice(id, _driver, this))
+                {
+                    _setStatus("Audio Mixer: could not switch the device");
+                    RenderHud();
+                }
+                AppLog.Info(_model.FormatLogLine());
+            },
+            onSetMasterVolume: pct => _ = _model.SetMasterVolume(pct, _driver, this),
+            onToggleMasterMute: () =>
+            {
+                _ = _model.ToggleMasterMute(_driver, this);
+                AppLog.Info(_model.FormatLogLine());
+            });
         _window.ApplyAppearance(_appearance());
         return _window;
     }

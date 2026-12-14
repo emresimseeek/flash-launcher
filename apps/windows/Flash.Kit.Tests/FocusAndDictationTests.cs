@@ -539,7 +539,7 @@ public sealed class FocusAndDictationTests
         Assert.False(await controller.StartAsync(DictationTarget.Cursor));
         Assert.Empty(engine.Calls);
         Assert.Empty(output.Writes);
-        Assert.Contains("System Speech", lines[^1], StringComparison.Ordinal);
+        Assert.Contains("Windows Speech", lines[^1], StringComparison.Ordinal);
         Assert.Null(DictationValues.EngineRefusal(new DictationSettings(), localRuntimeAvailable: false));
         Assert.Null(DictationValues.EngineRefusal(settings, localRuntimeAvailable: true));
     }

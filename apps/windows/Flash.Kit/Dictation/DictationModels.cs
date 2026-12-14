@@ -22,9 +22,9 @@ public static class DictationValues
     /// <summary>The engines in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> Engines { get; } =
     [
-        (SystemSpeech, "System Speech"),
+        (SystemSpeech, "Windows Speech"),
         (AppleOnDevice, "On-Device Speech"),
-        (WhisperLocal, "Local whisper.cpp"),
+        (WhisperLocal, "Local Whisper"),
     ];
 
     /// <summary>Common BCP-47 dictation language choices (<c>[dictation_locale].language</c>).</summary>
@@ -57,12 +57,12 @@ public static class DictationValues
     /// <summary>The styles in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> Styles { get; } = [("formal", "Formal"), ("casual", "Casual"), ("code", "Code"), ("raw", "Raw")];
 
-    /// <summary>Why Dictate cannot start with <paramref name="settings"/> in this build, or null. The local whisper.cpp
-    /// runtime is not bundled yet, and falling back to the system recognizer would break the promise that local
-    /// audio stays on this PC, so the local engine refuses instead.</summary>
+    /// <summary>Why Dictate cannot start with <paramref name="settings"/>, or null. Falling back to the system recognizer
+    /// when the local engine is not set up would break the promise that local audio stays on this PC, so the local
+    /// engine refuses instead.</summary>
     public static string? EngineRefusal(DictationSettings settings, bool localRuntimeAvailable) =>
         settings.Engine == WhisperLocal && !localRuntimeAvailable
-            ? "The local whisper.cpp engine is not in this build yet. Pick System Speech in Settings › Dictation."
+            ? "Local Whisper is not set up on this PC. Set it up or pick Windows Speech in Settings › Dictation."
             : null;
 
     /// <summary><paramref name="raw"/> when it is one of <paramref name="choices"/>, else <paramref name="fallback"/>.</summary>

@@ -27,6 +27,9 @@ internal sealed partial class FilePeekWindow : Window
     /// <summary>Raised once when the preview window closes.</summary>
     public event Action? Gone;
 
+    /// <summary>Raised when Up (-1) or Down (1) is pressed while the preview has the focus.</summary>
+    public event Action<int>? Navigate;
+
     public FilePeekWindow(
         string? appearance,
         Action<string> openFile,
@@ -121,21 +124,31 @@ internal sealed partial class FilePeekWindow : Window
                 break;
 
             case FilePeekKind.TextCode:
-                TextPreview.Text = snapshot.TextContent;
+                ShowText(snapshot);
                 TextScroll.Visibility = Visibility.Visible;
                 break;
 
+            case FilePeekKind.Pdf:
+                ShowInfo(snapshot);
+                _ = ShowPdfAsync(snapshot);
+                break;
+
             default:
-                NoticeText.Text = snapshot.NoticeMessage;
-                NoticeText.Visibility = string.IsNullOrEmpty(snapshot.NoticeMessage) ? Visibility.Collapsed : Visibility.Visible;
-                MetadataText.Text = FormatMetadata(snapshot);
-                FolderEntriesText.Text = snapshot.FolderEntries.Count > 0
-                    ? string.Join("\n", snapshot.FolderEntries)
-                    : string.Empty;
-                FolderEntriesText.Visibility = snapshot.FolderEntries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                InfoScroll.Visibility = Visibility.Visible;
+                ShowInfo(snapshot);
                 break;
         }
+    }
+
+    private void ShowInfo(FilePeekSnapshot snapshot)
+    {
+        NoticeText.Text = snapshot.NoticeMessage;
+        NoticeText.Visibility = string.IsNullOrEmpty(snapshot.NoticeMessage) ? Visibility.Collapsed : Visibility.Visible;
+        MetadataText.Text = FormatMetadata(snapshot);
+        FolderEntriesText.Text = snapshot.FolderEntries.Count > 0
+            ? string.Join("\n", snapshot.FolderEntries)
+            : string.Empty;
+        FolderEntriesText.Visibility = snapshot.FolderEntries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        InfoScroll.Visibility = Visibility.Visible;
     }
 
     /// <summary>Applies updated appearance theme.</summary>
@@ -149,6 +162,7 @@ internal sealed partial class FilePeekWindow : Window
 
     private void ClearPanes()
     {
+        _pdfTicket++;
         PreviewImage.Source = null;
         PreviewImage.Visibility = Visibility.Collapsed;
         TextScroll.Visibility = Visibility.Collapsed;
@@ -192,6 +206,19 @@ internal sealed partial class FilePeekWindow : Window
         {
             e.Handled = true;
             Close();
+            return;
+        }
+        if (e.Key == VirtualKey.Enter && !ctrl)
+        {
+            e.Handled = true;
+            RunPathAction(_openFile);
+            Close();
+            return;
+        }
+        if (e.Key is VirtualKey.Up or VirtualKey.Down && !ctrl)
+        {
+            e.Handled = true;
+            Navigate?.Invoke(e.Key == VirtualKey.Up ? -1 : 1);
             return;
         }
         if (ctrl && e.Key == VirtualKey.C)

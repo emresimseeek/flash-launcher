@@ -63,14 +63,23 @@ public sealed class DictationPageModel : PageModel
     /// <summary>The local models, or null when the app has none.</summary>
     public WhisperModelManager? Models => _services.WhisperModels;
 
+    /// <summary>The whisper.cpp program Local Whisper would run, or null.</summary>
+    public string? LocalWhisperBinary => _services.LocalWhisperBinary();
+
     /// <summary>The line about the chosen engine.</summary>
     public string EngineNote => Settings.Engine switch
     {
-        DictationValues.WhisperLocal => Models is { } m && m.IsInstalled(Settings.WhisperModel)
-            ? "The model is installed. The local engine itself is not in this build yet, so Dictate needs System Speech for now."
-            : "Download the selected model. The local engine itself is not in this build yet, so Dictate needs System Speech for now.",
+        DictationValues.WhisperLocal => LocalWhisperNote(LocalWhisperBinary, Models is { } m && m.IsInstalled(Settings.WhisperModel)),
         DictationValues.AppleOnDevice => "Strictly on-device speech recognition: refuses online fallback when an offline language pack is unavailable.",
         _ => "Uses the Windows speech recognizer (allows online fallback if an offline pack is unavailable in Settings › Privacy & security › Speech).",
+    };
+
+    /// <summary>The Local Whisper line: what is missing, or where the program is. Audio stays on this PC either way.</summary>
+    public static string LocalWhisperNote(string? binary, bool modelInstalled) => (binary, modelInstalled) switch
+    {
+        (_, false) => LocalWhisperEngine.MissingModelText,
+        (null, _) => LocalWhisperEngine.MissingBinaryText,
+        _ => $"Ready: runs {Path.GetFileName(binary)} on this PC. Recordings are deleted right after they are transcribed.",
     };
 
     /// <summary>Compact status summary line for the top readiness card.</summary>
@@ -81,7 +90,7 @@ public sealed class DictationPageModel : PageModel
             var engineLabel = DictationValues.Label(Settings.Engine, DictationValues.Engines);
             var langLabel = DictationValues.Label(Settings.Language, DictationValues.Languages);
             var modelNote = Settings.Engine == DictationValues.WhisperLocal
-                ? Models is { } m && m.IsInstalled(Settings.WhisperModel) ? $"Model {Settings.WhisperModel} installed" : $"Model {Settings.WhisperModel} not downloaded"
+                ? LocalWhisperBinary is null ? "whisper-cli.exe not found" : Models is { } m && m.IsInstalled(Settings.WhisperModel) ? $"Model {Settings.WhisperModel} installed" : $"Model {Settings.WhisperModel} not downloaded"
                 : "System speech ready";
             return $"{engineLabel} · {langLabel} · {modelNote}";
         }

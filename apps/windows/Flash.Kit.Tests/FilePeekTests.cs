@@ -37,7 +37,9 @@ public sealed class FilePeekTests : IDisposable
         Assert.Equal(FilePeekKind.TextCode, FilePeekModel.ClassifyPath(@"C:\code\App.xaml", isDirectory: false));
         Assert.Equal(FilePeekKind.TextCode, FilePeekModel.ClassifyPath(@"C:\code\.env.example", isDirectory: false));
         Assert.Equal(FilePeekKind.Folder, FilePeekModel.ClassifyPath(@"C:\code", isDirectory: true));
-        Assert.Equal(FilePeekKind.BinaryInfo, FilePeekModel.ClassifyPath(@"C:\bin\archive.zip", isDirectory: false));
+        Assert.Equal(FilePeekKind.BinaryInfo, FilePeekModel.ClassifyPath(@"C:\bin\setup.exe", isDirectory: false));
+        Assert.Equal(FilePeekKind.Archive, FilePeekModel.ClassifyPath(@"C:\bin\archive.zip", isDirectory: false));
+        Assert.Equal(FilePeekKind.Pdf, FilePeekModel.ClassifyPath(@"C:\docs\Report.PDF", isDirectory: false));
         Assert.Equal(FilePeekKind.SensitiveRedacted, FilePeekModel.ClassifyPath(@"C:\app\.env", isDirectory: false));
         Assert.Equal(FilePeekKind.SensitiveRedacted, FilePeekModel.ClassifyPath(@"C:\app\.env.production", isDirectory: false));
         Assert.Equal(FilePeekKind.SensitiveRedacted, FilePeekModel.ClassifyPath(@"C:\keys\server.pem", isDirectory: false));

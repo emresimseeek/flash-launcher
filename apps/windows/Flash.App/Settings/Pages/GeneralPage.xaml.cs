@@ -74,6 +74,14 @@ internal sealed partial class GeneralPage : UserControl
             Body.Children.Add(GameModeCard(guard));
         }
 
+        if (_model.QuickLook is { } quickLook)
+        {
+            Body.Children.Add(Heading("Files"));
+            Body.Children.Add(Card(
+                Row("Space Quick Look", Switch(quickLook.IsEnabled, "Preview files with Space in File Explorer", quickLook.SetEnabled, "flash.settings.space-quick-look"),
+                    Note("Press Space on a file in File Explorer to preview it. Never while renaming, in a dialog or in a game."))));
+        }
+
         // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.
         Body.Children.Add(Heading("Appearance"));
         Body.Children.Add(Card(
