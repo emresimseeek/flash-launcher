@@ -44,7 +44,13 @@ public final class SystemPreviewPanel: PreviewPanel {
         if (panel.currentController as AnyObject?) != nil { panel.becomesKeyOnlyIfNeeded = true }
         panel.orderFront(nil)
     }
-    public func close() { if exists { QLPreviewPanel.shared().orderOut(nil) } }
+    public func close() {
+        guard exists, let preview = QLPreviewPanel.shared() else { return }
+        preview.orderOut(nil)
+        if preview.isVisible {
+            preview.close()
+        }
+    }
     public func reloadData() { if exists { QLPreviewPanel.shared().reloadData() } }
     // The responder chain changes without notice when the launcher shows over another app.
     public func updateController() { QLPreviewPanel.shared().updateController() }
