@@ -28,7 +28,6 @@ internal sealed partial class SnippetsPage : UserControl
     {
         var keepFocus = _search?.FocusState is not null and not FocusState.Unfocused;
         Body.Children.Clear();
-        Body.Children.Add(Title("Snippets"));
         Body.Children.Add(Card(
             Row("Expand snippets as you type", Switch(_model.ExpandOn, "Expand snippets as you type", _model.SetExpand, "flash.settings.snippets.expand"), Error(_model.ErrorOf("expand")))));
         Body.Children.Add(Note(_model.State));

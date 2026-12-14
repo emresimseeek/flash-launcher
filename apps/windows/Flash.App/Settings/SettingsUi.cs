@@ -35,10 +35,11 @@ internal static class SettingsUi
         return block;
     }
 
-    /// <summary>The page title.</summary>
+    /// <summary>A title inside a surface (the store's detail); a settings page's own title is the window
+    /// header's.</summary>
     public static TextBlock Title(string text)
     {
-        var title = Text(text, "SettingsPageTitle", "flash.settings.title");
+        var title = Text(text, "SettingsPageTitle");
         title.Margin = new Thickness(0, SettingsLayout.TitleTop, 0, SettingsLayout.GroupGap);
         AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         return title;
@@ -280,6 +281,13 @@ internal static class SettingsUi
         var index = radios.FindIndex(r => r.IsChecked == true);
         return index >= 0 && index < options.Count ? options[index].Value : fallback;
     }
+
+    /// <summary>A drop-down in the settings look: the control fill and border, the Flash list and selection.</summary>
+    public static ComboBox Combo() => new()
+    {
+        Style = StyleOf("SettingsComboBox"),
+        BorderThickness = new Thickness(SettingsLayout.Border),
+    };
 
     /// <summary>A text field.</summary>
     public static TextBox Field(string text, string placeholder, string? automationId = null)

@@ -6,7 +6,9 @@
     "popover": { "$value": "8px", "$description": "OverlayCornerRadius." },
     "row": { "$value": "6px", "$description": "Selected and hovered row fill." },
     "control": { "$value": "4px", "$description": "ControlCornerRadius." },
-    "keycap": { "$value": "4px" }
+    "keycap": { "$value": "4px" },
+    "sidebar": { "$value": "12px", "$description": "The floating settings sidebar, concentric with the window corner." },
+    "capsule": { "$value": "16px", "$description": "The settings back and forward capsule: half its height." }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "20px", "$description": "A result row's digit keycap and its column; the bare digit's width until the Windows app shows Ctrl with the digit." },

@@ -31,7 +31,6 @@ internal sealed partial class DictationPage : UserControl
     {
         var s = _model.Settings;
         _body.Children.Clear();
-        _body.Children.Add(Title("Dictation"));
         _body.Children.Add(Card(
             Row("Dictate", Switch(s.Enabled, "Dictate", _model.SetEnabled, "flash.settings.dictation.enabled"),
                 _model.ErrorOf("enabled") is { } e ? Error(e) : Note("Dictate types where the cursor is; Dictate to Note saves a new note. Spoken text is never logged.")),
@@ -89,10 +88,7 @@ internal sealed partial class DictationPage : UserControl
 
     private UIElement LanguagePicker(string current)
     {
-        var combo = new ComboBox
-        {
-            MinWidth = Flash.Design.FlashTokens.Settings.ControlMinWidth,
-        };
+        var combo = SettingsUi.Combo();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(combo, "flash.settings.dictation.language");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(combo, "Dictation language");
         var options = DictationValues.Languages.ToList();

@@ -1106,11 +1106,15 @@ enum FlashTokens {
         static let toolbarScreenMargin: Double = 10
     }
     enum Radius {
+        /// The settings back and forward capsule: half its height.
+        static let capsule: Double = 17
         static let control: Double = 7
         static let keycap: Double = 5
         static let popover: Double = 12
         /// Selected and hovered row fill, continuous.
         static let row: Double = 12
+        /// The floating settings sidebar, concentric with the window corner.
+        static let sidebar: Double = 18
         /// The launcher panel's outer corner: the macOS 26 window radius, drawn continuous on its glass and clip.
         static let window: Double = 26
     }
@@ -1148,8 +1152,18 @@ enum FlashTokens {
         static let toastRadius: Double = 10
     }
     enum Settings {
+        /// The account card's round avatar.
+        static let accountAvatarSize: Double = 32
+        /// The account card at the top of the settings sidebar.
+        static let accountHeight: Double = 48
+        /// The Flash mark beside the settings window's title.
+        static let brandMarkSize: Double = 18
+        /// The widest a settings page's cards run; a wider pane centres them.
+        static let contentMaxWidth: Double = 720
         /// Narrowest shortcut recorder button, so the label does not jump while recording.
         static let controlMinWidth: Double = 110
+        /// The detail pane's header holding the back and forward capsule and the page title.
+        static let detailHeaderHeight: Double = 52
         /// The snippet text editor: about twelve lines of body text.
         static let editorMaxHeight: Double = 220
         /// The snippet text editor: about six lines of body text.
@@ -1157,16 +1171,34 @@ enum FlashTokens {
         static let height: Double = 560
         /// Smallest height of a list inside a settings page.
         static let listMinHeight: Double = 240
+        /// One button of the back and forward capsule.
+        static let navButtonWidth: Double = 32
+        /// The back and forward capsule in the detail header.
+        static let navCapsuleHeight: Double = 32
+        /// The hairline between the back and forward buttons.
+        static let navDividerHeight: Double = 16
+        /// The chevron inside a back or forward button.
+        static let navGlyphSize: Double = 12
         static let onboardingHeight: Double = 250
         /// The permission sheet that asks for typing and pasting.
         static let onboardingWidth: Double = 460
+        /// The settings window's opening height; settings.height stays its smallest.
+        static let openHeight: Double = 640
+        /// The settings window's opening width; settings.width stays its smallest.
+        static let openWidth: Double = 920
         /// Fixed width of the installed plugins list column on the Plugins page.
         static let pluginsListWidth: Double = 232
         static let rowHeight: Double = 47
         /// Add and edit sheets of the settings pages.
         static let sheetWidth: Double = 380
+        /// A group label of the settings sidebar.
+        static let sidebarHeaderHeight: Double = 28
         /// The icon tile of a sidebar entry.
         static let sidebarIconSize: Double = 20
+        /// The floating sidebar's distance from the window's top, left and bottom edges.
+        static let sidebarInset: Double = 8
+        /// One page row of the settings sidebar.
+        static let sidebarRowHeight: Double = 32
         static let sidebarWidth: Double = 230
         /// Diameter of an accent colour swatch circle in Settings.
         static let swatchSize: Double = 22

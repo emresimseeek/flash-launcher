@@ -52,6 +52,10 @@ public sealed record LaunchSwitches
     /// <summary>--welcome show: the welcome window may show in timing mode.</summary>
     public bool WelcomeShow { get; init; }
 
+    /// <summary>--settings show: the settings window opens once the start settled, in timing mode only, so a
+    /// test can drive it through UI Automation without a key.</summary>
+    public bool SettingsShow { get; init; }
+
     /// <summary>--probe-expect-keys: the expected text of the key watcher's match mode.</summary>
     public string? ProbeExpectKeys { get; init; }
 
@@ -176,6 +180,7 @@ public static class LaunchArguments
             ProbeMediaSessions = Has("--probe-media-sessions"),
             WatchersOff = Value("--watchers") == "off",
             WelcomeShow = Value("--welcome") == "show",
+            SettingsShow = Value("--settings") == "show",
             ProbeExpectKeys = Value("--probe-expect-keys"),
             ProbeStallKeys = int.TryParse(Value("--probe-stall-keys"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var stall) ? stall : 0,
             FilesOff = Value("--files") == "off",

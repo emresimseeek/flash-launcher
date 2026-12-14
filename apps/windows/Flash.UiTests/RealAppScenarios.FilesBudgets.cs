@@ -394,12 +394,12 @@ public sealed partial class RealAppScenarios
             return;
         }
         Shot(shots, $"{theme}-settings-files", root);
-        look.Equal("settings width", Px(FlashTokens.Settings.Width), root.right - root.left);
-        look.Equal("settings height", Px(FlashTokens.Settings.Height), root.bottom - root.top);
+        look.Equal("settings width", Px(SettingsLayout.Width), root.right - root.left);
+        look.Equal("settings height", Px(SettingsLayout.Height), root.bottom - root.top);
         var sidebar = Of("flash.settings.sidebar");
         if (sidebar is { } s)
         {
-            look.Equal("settings sidebar width", Px(FlashTokens.Settings.SidebarWidth), s.right - s.left);
+            look.Equal("settings sidebar width", Px(SettingsLayout.SidebarListWidth), s.right - s.left);
         }
         var roots = Of("flash.settings.files.roots");
         var addFolder = Of("flash.settings.files.add-folder");
@@ -409,10 +409,11 @@ public sealed partial class RealAppScenarios
         {
             return;
         }
-        // Page inset, card border, row padding: the same left edge for every control of a card.
+        // The floating pane's padding and border, then page inset, card border, row padding: the same left
+        // edge for every control of a card.
         if (sidebar is { } side)
         {
-            look.Equal("folder list left", Px(SettingsLayout.PageInset + SettingsLayout.Border + SettingsLayout.RowPadding), list.left - side.right);
+            look.Equal("folder list left", Px(SettingsLayout.SidebarPanePadding + SettingsLayout.Border + SettingsLayout.PageInset + SettingsLayout.Border + SettingsLayout.RowPadding), list.left - side.right);
         }
         if (addFolder is { } add)
         {

@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Flash.App.Settings.Pages;
 
-/// <summary>The one place the settings pages are registered, in sidebar order. A later page is one more
+/// <summary>The one place the settings pages are registered, each in its sidebar group, in sidebar order. A later page is one more
 /// registration here; the window and the settings model never name a page.</summary>
 internal static class SettingsPages
 {
@@ -20,38 +20,93 @@ internal static class SettingsPages
     {
         var registry = new SettingsPageRegistry();
         registry.Register(new("general", "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home", "emoji", "launcher" },
-            (host, model) => new GeneralPage(host, (GeneralPageModel)model, recorder())));
+            (host, model) => new GeneralPage(host, (GeneralPageModel)model, recorder()))
+        {
+            Group = SettingsGroups.General,
+            Description = "Hotkey, startup, look and the desktop shell.",
+        });
         registry.Register(new("commands", "Commands", "Keyboard", core => new CommandsPageModel(core, services), new[] { "commands" },
-            (host, model) => new CommandsPage(host, (CommandsPageModel)model, recorder())));
-        registry.Register(new("quicklinks", "Quicklinks", "Link", core => new QuicklinksPageModel(core), new[] { "quicklinks" },
-            (host, model) => new QuicklinksPage(host, (QuicklinksPageModel)model)));
+            (host, model) => new CommandsPage(host, (CommandsPageModel)model, recorder()))
+        {
+            Group = SettingsGroups.General,
+            Description = "Hotkeys and aliases for every command.",
+        });
+        registry.Register(new(SettingsTarget.ThemeStudioPage, "Theme Studio", "Edit", core => new ThemeStudioPageModel(core, services), ThemeStudioPageModel.Sections,
+            (host, model) => new ThemeStudioPage(host, (ThemeStudioPageModel)model))
+        {
+            Group = SettingsGroups.General,
+            Description = "Themes, accent colours and your own palettes.",
+        });
+        registry.Register(new(SettingsTarget.WidgetsPage, "Widgets", "ViewAll", core => new WidgetsPageModel(core, services), WidgetsPageModel.Sections,
+            (host, model) => new WidgetsPage(host, (WidgetsPageModel)model))
+        {
+            Group = SettingsGroups.General,
+            Description = "Desktop widgets and what they show.",
+        });
+        registry.Register(new("ai", "AI", "Comment", core => new AiPageModel(core), AiPageModel.Sections,
+            (host, model) => new AiPage(host, (AiPageModel)model))
+        {
+            Group = SettingsGroups.Intelligence,
+            Description = "Providers, models and chat defaults.",
+        });
+        registry.Register(new("mcp", "MCP Hub", "AllApps", core => new McpPageModel(core, services), McpPageModel.Sections,
+            (host, model) => new McpPage(host, (McpPageModel)model, services.OpenMcpHub))
+        {
+            Group = SettingsGroups.Intelligence,
+            Description = "The MCP servers Flash hosts and connects to.",
+        });
+        registry.Register(new("dictation", "Dictation", "Microphone", core => new DictationPageModel(core, services), DictationPageModel.Sections,
+            (host, model) => new DictationPage(host, (DictationPageModel)model))
+        {
+            Group = SettingsGroups.Intelligence,
+            Description = "Voice typing: its hotkey, engine and language.",
+        });
         registry.Register(new("clipboard", "Clipboard", "Paste", core => new ClipboardPageModel(core, services), ClipboardPageModel.Sections,
-            (host, model) => new ClipboardPage(host, (ClipboardPageModel)model, appName)));
+            (host, model) => new ClipboardPage(host, (ClipboardPageModel)model, appName))
+        {
+            Group = SettingsGroups.Productivity,
+            Description = "History, how long it is kept and what is skipped.",
+        });
         registry.Register(new("snippets", "Snippets", "Font", core => new SnippetsPageModel(core, services), new[] { "snippets" },
-            (host, model) => new SnippetsPage(host, (SnippetsPageModel)model)));
+            (host, model) => new SnippetsPage(host, (SnippetsPageModel)model))
+        {
+            Group = SettingsGroups.Productivity,
+            Description = "Text that expands from a keyword.",
+        });
+        registry.Register(new("quicklinks", "Quicklinks", "Link", core => new QuicklinksPageModel(core), new[] { "quicklinks" },
+            (host, model) => new QuicklinksPage(host, (QuicklinksPageModel)model))
+        {
+            Group = SettingsGroups.Productivity,
+            Description = "Saved links and searches with a placeholder.",
+        });
         registry.Register(new("files", "Files", "Folder", core => new FilesPageModel(core, services), new[] { "files" },
-            (_, model) => new FilesPage((FilesPageModel)model, pickFolder)));
+            (_, model) => new FilesPage((FilesPageModel)model, pickFolder))
+        {
+            Group = SettingsGroups.Productivity,
+            Description = "The folders file search reads, and what it skips.",
+        });
         registry.Register(new("plugins", "Plugins", "AllApps",
             core => new PluginsPageModel(core, openUrl, copyTransient, services.PluginSecrets, services), new[] { "plugins", "commands", "core" },
             (host, model) => new PluginsPage(host, (PluginsPageModel)model, recorder(), pickFolder, services.Media))
         {
             IsSelfScrolling = true,
+            Group = SettingsGroups.Ecosystem,
+            Description = "Installed plugins, their settings and their commands.",
         });
-        registry.Register(new(SettingsTarget.WidgetsPage, "Widgets", "ViewAll", core => new WidgetsPageModel(core, services), WidgetsPageModel.Sections,
-            (host, model) => new WidgetsPage(host, (WidgetsPageModel)model)));
-        registry.Register(new("dictation", "Dictation", "Microphone", core => new DictationPageModel(core, services), DictationPageModel.Sections,
-            (host, model) => new DictationPage(host, (DictationPageModel)model)));
-        registry.Register(new("ai", "AI", "Comment", core => new AiPageModel(core), AiPageModel.Sections,
-            (host, model) => new AiPage(host, (AiPageModel)model)));
-        registry.Register(new("mcp", "MCP Hub", "AllApps", core => new McpPageModel(core, services), McpPageModel.Sections,
-            (host, model) => new McpPage(host, (McpPageModel)model, services.OpenMcpHub)));
         registry.Register(new(SettingsTarget.BrowserExtensionPage, "Browser Extension", "Globe", core => new BrowserExtensionPageModel(core, services), BrowserExtensionPageModel.Sections,
-            (host, model) => new BrowserExtensionPage(host, (BrowserExtensionPageModel)model)));
-        registry.Register(new(SettingsTarget.ThemeStudioPage, "Theme Studio", "Edit", core => new ThemeStudioPageModel(core, services), ThemeStudioPageModel.Sections,
-            (host, model) => new ThemeStudioPage(host, (ThemeStudioPageModel)model)));
+            (host, model) => new BrowserExtensionPage(host, (BrowserExtensionPageModel)model))
+        {
+            Group = SettingsGroups.Ecosystem,
+            Description = "Connect the Flash browser extension.",
+        });
         registry.Register(new(SettingsTarget.AdvancedPage, "Advanced", "Repair", core => new AdvancedPageModel(core, services),
             new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes", "sync_e2ee" },
-            (host, model) => new AdvancedPage(host, (AdvancedPageModel)model, pickFolder, pickFile)));
+            (host, model) => new AdvancedPage(host, (AdvancedPageModel)model, pickFolder, pickFile))
+        {
+            Group = SettingsGroups.System,
+            Description = "Backup, sync, migration and the finer switches.",
+            HoldsAccount = true,
+        });
         registry.Check(name => SymbolOf(name) is not null);
         return registry;
     }

@@ -33,7 +33,6 @@ internal sealed partial class WidgetsPage : UserControl
     {
         var w = _model.Widgets;
         _body.Children.Clear();
-        _body.Children.Add(Title("Widgets"));
 
         _body.Children.Add(PreviewCard(w));
 

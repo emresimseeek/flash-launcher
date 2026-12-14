@@ -38,7 +38,6 @@ internal sealed partial class CommandsPage : UserControl
         Body.Children.Clear();
         _recorders.Clear();
 
-        Body.Children.Add(Title("Commands"));
         Body.Children.Add(Note(_model.DanglingLine));
         if (_model.Rows.Count == 0)
         {

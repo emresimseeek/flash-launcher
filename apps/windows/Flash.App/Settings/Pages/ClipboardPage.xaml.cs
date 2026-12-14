@@ -28,7 +28,6 @@ internal sealed partial class ClipboardPage : UserControl
     private void Build()
     {
         Body.Children.Clear();
-        Body.Children.Add(Title("Clipboard"));
         Body.Children.Add(Card(
             Row(_model.State, null),
             Row("Clipboard history", Button("Clear History…", ConfirmClear, automationId: "flash.settings.clear-clipboard"),

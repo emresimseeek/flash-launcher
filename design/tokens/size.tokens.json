@@ -192,7 +192,21 @@
     "themeChipRadius": { "$value": "8px", "$description": "Corner radius of a curated theme preview card in Settings." },
     "themeChipBarHeight": { "$value": "8px", "$description": "Accent bar height inside a curated theme preview card." },
     "tonePillSize": { "$value": "28px", "$description": "Width and height of an emoji skin tone button in Settings." },
-    "pluginsListWidth": { "$value": "232px", "$description": "Fixed width of the installed plugins list column on the Plugins page." }
+    "pluginsListWidth": { "$value": "232px", "$description": "Fixed width of the installed plugins list column on the Plugins page." },
+    "openWidth": { "$value": "920px", "$description": "The settings window's opening width; settings.width stays its smallest." },
+    "openHeight": { "$value": "640px", "$description": "The settings window's opening height; settings.height stays its smallest." },
+    "sidebarInset": { "$value": "8px", "$description": "The floating sidebar's distance from the window's top, left and bottom edges." },
+    "sidebarRowHeight": { "$value": "32px", "$description": "One page row of the settings sidebar." },
+    "sidebarHeaderHeight": { "$value": "28px", "$description": "A group label of the settings sidebar." },
+    "accountHeight": { "$value": "48px", "$description": "The account card at the top of the settings sidebar." },
+    "accountAvatarSize": { "$value": "32px", "$description": "The account card's round avatar." },
+    "brandMarkSize": { "$value": "18px", "$description": "The Flash mark beside the settings window's title." },
+    "detailHeaderHeight": { "$value": "52px", "$description": "The detail pane's header holding the back and forward capsule and the page title." },
+    "navCapsuleHeight": { "$value": "32px", "$description": "The back and forward capsule in the detail header." },
+    "navButtonWidth": { "$value": "32px", "$description": "One button of the back and forward capsule." },
+    "navDividerHeight": { "$value": "16px", "$description": "The hairline between the back and forward buttons." },
+    "navGlyphSize": { "$value": "12px", "$description": "The chevron inside a back or forward button." },
+    "contentMaxWidth": { "$value": "720px", "$description": "The widest a settings page's cards run; a wider pane centres them." }
   },
   "whatsNew": {
     "$type": "dimension",

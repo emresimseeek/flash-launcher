@@ -1944,6 +1944,9 @@ public static class FlashTokens
     /// <summary>The radius tokens.</summary>
     public static class Radius
     {
+        /// <summary>The settings back and forward capsule: half its height.</summary>
+        public const double Capsule = 16;
+
         /// <summary>ControlCornerRadius.</summary>
         public const double Control = 4;
 
@@ -1955,6 +1958,9 @@ public static class FlashTokens
 
         /// <summary>Selected and hovered row fill.</summary>
         public const double Row = 6;
+
+        /// <summary>The floating settings sidebar, concentric with the window corner.</summary>
+        public const double Sidebar = 12;
 
         /// <summary>Windows 11 rounds top-level windows itself (OverlayCornerRadius).</summary>
         public const double Window = 8;
@@ -2036,8 +2042,23 @@ public static class FlashTokens
     /// <summary>The settings tokens.</summary>
     public static class Settings
     {
+        /// <summary>The account card's round avatar.</summary>
+        public const double AccountAvatarSize = 32;
+
+        /// <summary>The account card at the top of the settings sidebar.</summary>
+        public const double AccountHeight = 48;
+
+        /// <summary>The Flash mark beside the settings window's title.</summary>
+        public const double BrandMarkSize = 18;
+
+        /// <summary>The widest a settings page's cards run; a wider pane centres them.</summary>
+        public const double ContentMaxWidth = 720;
+
         /// <summary>Narrowest shortcut recorder button, so the label does not jump while recording.</summary>
         public const double ControlMinWidth = 110;
+
+        /// <summary>The detail pane's header holding the back and forward capsule and the page title.</summary>
+        public const double DetailHeaderHeight = 52;
 
         /// <summary>The snippet text editor: about twelve lines of body text.</summary>
         public const double EditorMaxHeight = 220;
@@ -2051,11 +2072,29 @@ public static class FlashTokens
         /// <summary>Smallest height of a list inside a settings page.</summary>
         public const double ListMinHeight = 240;
 
+        /// <summary>One button of the back and forward capsule.</summary>
+        public const double NavButtonWidth = 32;
+
+        /// <summary>The back and forward capsule in the detail header.</summary>
+        public const double NavCapsuleHeight = 32;
+
+        /// <summary>The hairline between the back and forward buttons.</summary>
+        public const double NavDividerHeight = 16;
+
+        /// <summary>The chevron inside a back or forward button.</summary>
+        public const double NavGlyphSize = 12;
+
         /// <summary>settings.onboardingHeight</summary>
         public const double OnboardingHeight = 250;
 
         /// <summary>The permission sheet that asks for typing and pasting.</summary>
         public const double OnboardingWidth = 460;
+
+        /// <summary>The settings window's opening height; settings.height stays its smallest.</summary>
+        public const double OpenHeight = 640;
+
+        /// <summary>The settings window's opening width; settings.width stays its smallest.</summary>
+        public const double OpenWidth = 920;
 
         /// <summary>Fixed width of the installed plugins list column on the Plugins page.</summary>
         public const double PluginsListWidth = 232;
@@ -2066,8 +2105,17 @@ public static class FlashTokens
         /// <summary>Add and edit sheets of the settings pages.</summary>
         public const double SheetWidth = 380;
 
+        /// <summary>A group label of the settings sidebar.</summary>
+        public const double SidebarHeaderHeight = 28;
+
         /// <summary>The icon tile of a sidebar entry.</summary>
         public const double SidebarIconSize = 20;
+
+        /// <summary>The floating sidebar's distance from the window's top, left and bottom edges.</summary>
+        public const double SidebarInset = 8;
+
+        /// <summary>One page row of the settings sidebar.</summary>
+        public const double SidebarRowHeight = 32;
 
         /// <summary>settings.sidebarWidth</summary>
         public const double SidebarWidth = 230;

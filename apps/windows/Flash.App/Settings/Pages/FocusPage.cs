@@ -35,7 +35,6 @@ internal sealed partial class FocusPage : UserControl
     private void Build()
     {
         _body.Children.Clear();
-        _body.Children.Add(Title("Focus"));
         _body.Children.Add(Heading("Session"));
         _session.Child = SessionCard();
         _body.Children.Add(_session);

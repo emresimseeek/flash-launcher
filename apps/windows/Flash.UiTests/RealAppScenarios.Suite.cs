@@ -1,5 +1,6 @@
 using System.Globalization;
 using Flash.Design;
+using Flash.Kit.Settings;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
@@ -271,11 +272,11 @@ public sealed partial class RealAppScenarios
                 var px = (double epx) => (int)Math.Round(epx * settingsScale, MidpointRounding.AwayFromZero);
                 var root = uia.Bounds(settings, "flash.settings")!.Value;
                 Shot(shots, $"{theme}-settings-general", root);
-                look.Equal("settings width", px(FlashTokens.Settings.Width), root.right - root.left);
-                look.Equal("settings height", px(FlashTokens.Settings.Height), root.bottom - root.top);
+                look.Equal("settings width", px(SettingsLayout.Width), root.right - root.left);
+                look.Equal("settings height", px(SettingsLayout.Height), root.bottom - root.top);
                 if (uia.Bounds(settings, "flash.settings.sidebar") is { } sidebar)
                 {
-                    look.Equal("settings sidebar width", px(FlashTokens.Settings.SidebarWidth), sidebar.right - sidebar.left);
+                    look.Equal("settings sidebar width", px(SettingsLayout.SidebarListWidth), sidebar.right - sidebar.left);
                     // The content area is opaque bg.window; sampled near its bottom-right corner, away from every control.
                     var shot = Screens.Capture(root);
                     look.Color("settings content", Token(FlashTokens.Color.Bg.Window, dark), shot.Rgb(root.right - px(FlashTokens.Space.Xl), root.bottom - px(FlashTokens.Space.Xl)));

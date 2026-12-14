@@ -128,6 +128,8 @@
 
             <!-- Based on the launcher's row so the settings lists share its selection and pointer states. -->
             <Style x:Key="SettingsSidebarItem" TargetType="ListViewItem" BasedOn="{StaticResource RowStyle}">
+                <Setter Property="Height" Value="{StaticResource FlashSettingsSidebarRowHeight}" />
+                <Setter Property="MinHeight" Value="{StaticResource FlashSettingsSidebarRowHeight}" />
                 <Setter Property="IsTabStop" Value="True" />
                 <Setter Property="AllowFocusOnInteraction" Value="True" />
             </Style>

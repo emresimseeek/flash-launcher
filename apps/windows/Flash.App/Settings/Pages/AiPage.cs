@@ -47,7 +47,6 @@ internal sealed partial class AiPage : UserControl
     {
         var s = _model.State;
         _body.Children.Clear();
-        _body.Children.Add(Title("AI"));
         _body.Children.Add(Card(
             Row("Flash AI", Switch(s.Enabled, "Flash AI", _model.SetEnabled, "flash.settings.ai.enabled"),
                 _model.ErrorOf("enabled") is { } e ? Error(e) : Note("Free and private: use local models on this PC, or bring your own key. Prompts and answers are never logged.")),
@@ -80,7 +79,7 @@ internal sealed partial class AiPage : UserControl
         var s = _model.State;
         var providers = s.Providers.Select(p => (p.Id, p.IsCli ? AiValues.CliDisplayName(p.Id, p.Name) : p.Name)).ToList();
         var models = _model.DefaultProviderModels;
-        var modelBox = new ComboBox { MinWidth = FlashTokens.Settings.ControlMinWidth };
+        var modelBox = SettingsUi.Combo();
         AutomationProperties.SetAutomationId(modelBox, "flash.settings.ai.model");
         AutomationProperties.SetName(modelBox, "Model");
         foreach (var m in models)

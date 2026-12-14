@@ -9,14 +9,17 @@ namespace Flash.Kit.Settings;
 /// </summary>
 public static class SettingsLayout
 {
-    /// <summary>The window width in epx (times the monitor scale when sized).</summary>
-    public const double Width = FlashTokens.Settings.Width;
+    /// <summary>The window's opening width in epx (times the monitor scale when sized).</summary>
+    public const double Width = FlashTokens.Settings.OpenWidth;
 
-    /// <summary>The window height in epx.</summary>
-    public const double Height = FlashTokens.Settings.Height;
+    /// <summary>The window's opening height in epx.</summary>
+    public const double Height = FlashTokens.Settings.OpenHeight;
 
-    /// <summary>The minimum size: the initial size while no minimum token exists.</summary>
+    /// <summary>The minimum size.</summary>
     public const double MinWidth = FlashTokens.Settings.Width;
+
+    /// <summary>The page list's width inside the floating sidebar: the pane less its padding and border.</summary>
+    public const double SidebarListWidth = SidebarWidth - SidebarPanePadding - SidebarPanePadding - Border - Border;
 
     /// <summary>The minimum height.</summary>
     public const double MinHeight = FlashTokens.Settings.Height;
@@ -90,6 +93,28 @@ public static class SettingsLayout
 
     /// <summary>Between the parts of a pane's section.</summary>
     public const double SectionGap = S.S;
+
+    /// <summary>The floating sidebar's distance from the window's top, left and bottom edges.</summary>
+    public const double SidebarInset = FlashTokens.Settings.SidebarInset;
+
+    /// <summary>Inside the sidebar pane: around its brand line, account card and page list.</summary>
+    public const double SidebarPanePadding = S.S;
+
+    /// <summary>The brand line's height: the detail header's, so the mark sits level with the back and
+    /// forward capsule, less the sidebar's inset above it.</summary>
+    public const double BrandHeight = FlashTokens.Settings.DetailHeaderHeight - SidebarInset;
+
+    /// <summary>The mark to title gap in the brand line, and the avatar to name gap in the account card.</summary>
+    public const double BrandGap = S.S;
+
+    /// <summary>Below the account card, before the first group label.</summary>
+    public const double AccountGap = S.S;
+
+    /// <summary>The capsule's distance from the sidebar, and the capsule to title gap.</summary>
+    public const double HeaderGap = S.M;
+
+    /// <summary>The widest a page's cards run; a wider pane centres them.</summary>
+    public const double ContentMaxWidth = FlashTokens.Settings.ContentMaxWidth;
 
     /// <summary>The What's New and welcome windows' size (the welcome has no tokens of its own yet).</summary>
     public const double SmallWidth = FlashTokens.WhatsNew.Width;

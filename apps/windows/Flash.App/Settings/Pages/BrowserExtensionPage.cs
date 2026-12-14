@@ -32,7 +32,6 @@ internal sealed partial class BrowserExtensionPage : UserControl
     {
         var s = _model.State;
         _body.Children.Clear();
-        _body.Children.Add(Title("Browser Extension"));
 
         _body.Children.Add(Card(
             Row("Enable Browser Extension", Switch(s.Enabled, "Enable Browser Extension", _model.SetEnabled, "flash.settings.browser.enabled"),

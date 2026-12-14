@@ -20,6 +20,16 @@ public sealed record SettingsPageEntry(
     /// <summary>Whether the page scrolls its own parts (the Plugins page's two columns); the window then sizes it
     /// to the viewport instead of scrolling it as a whole.</summary>
     public bool IsSelfScrolling { get; init; }
+
+    /// <summary>The sidebar group the page sits in; one of <see cref="SettingsGroups"/> for Flash's own pages.</summary>
+    public string Group { get; init; } = SettingsGroups.General;
+
+    /// <summary>The one line under the page title in the detail header; null shows none.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>Whether the sidebar's account card opens this page (where backup and sync live); the first
+    /// such page wins, and without one the card is hidden.</summary>
+    public bool HoldsAccount { get; init; }
 }
 
 /// <summary>Only one sheet at a time in the whole app: every window shares the UI thread.</summary>

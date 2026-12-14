@@ -43,7 +43,6 @@ internal sealed partial class GeneralPage : UserControl
     private void Build()
     {
         Body.Children.Clear();
-        Body.Children.Add(Title("General"));
 
         _shortcut = new ShortcutRecorderControl(_recorder, _model.LauncherCombo, "flash.settings.launcher-shortcut", "Launcher shortcut")
         {
