@@ -45,6 +45,9 @@ internal sealed partial class DictationHudWindow : Window
     /// <summary>Raised when the user asks to drop the recording.</summary>
     public event Action? CancelRequested;
 
+    /// <summary>How many pixels at the top of a monitor's work area the desktop shell holds (the pill goes below).</summary>
+    public Func<(int X, int Y, int Width, int Height), double, int> TopInset { get; set; } = (_, _) => 0;
+
     public DictationHudWindow(string? appearance)
     {
         Title = "Dictation";
@@ -296,7 +299,7 @@ internal sealed partial class DictationHudWindow : Window
     private void Place()
     {
         var (area, scale) = WindowGlue.CursorMonitor();
-        var (x, y, w, h) = DictationPill.CapsuleBounds((area.X, area.Y, area.Width, area.Height), scale);
+        var (x, y, w, h) = DictationPill.CapsuleBounds((area.X, area.Y, area.Width, area.Height), scale, TopInset((area.X, area.Y, area.Width, area.Height), scale));
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
     }
 

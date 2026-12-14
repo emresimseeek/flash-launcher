@@ -169,6 +169,8 @@ public static class RowGlyphs
         ["tool.screen_ocr"] = "Font",
         ["tool.game_mode_guard"] = "Keyboard",
         ["tool.space_quick_look"] = "Preview",
+        ["tool.flash_island"] = "SlideShow",
+        ["tool.flash_top_bar"] = "ViewAll",
         ["dictation.dictate"] = "Microphone",
         ["dictation.to_note"] = "Document",
         ["dictation.history"] = "Memo",

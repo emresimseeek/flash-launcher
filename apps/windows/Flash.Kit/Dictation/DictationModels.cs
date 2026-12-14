@@ -300,14 +300,17 @@ public static class DictationPill
     }
 
     /// <summary>The capsule pill's rectangle in physical pixels inside <paramref name="area"/> at <paramref name="scale"/>.</summary>
-    public static (int X, int Y, int Width, int Height) CapsuleBounds((int X, int Y, int Width, int Height) area, double scale)
+    /// <param name="area">The work area of the monitor.</param>
+    /// <param name="scale">The monitor's scale.</param>
+    /// <param name="topInset">Pixels at the top of the area that the desktop shell (the top bar or the island) holds.</param>
+    public static (int X, int Y, int Width, int Height) CapsuleBounds((int X, int Y, int Width, int Height) area, double scale, int topInset = 0)
     {
         var s = scale > 0 ? scale : 1.0;
         var width = (int)Math.Round(FlashTokens.Dictation.PillWidth * s);
         var height = (int)Math.Round(FlashTokens.Dictation.PillHeight * s);
         var margin = (int)Math.Round(FlashTokens.Space.L * s);
         var x = area.X + Math.Max(0, (area.Width - width) / 2);
-        var y = area.Y + margin;
+        var y = area.Y + Math.Max(0, topInset) + margin;
         return (x, y, width, height);
     }
 

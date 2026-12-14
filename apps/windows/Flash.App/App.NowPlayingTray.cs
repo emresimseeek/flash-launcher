@@ -36,7 +36,7 @@ public partial class App
         feed.Updated += () => UpdateTrayPlayer(feed);
         MediaSettings.Changed += () =>
         {
-            feed.SetBackground(MediaSettings.IsTrayEnabled);
+            feed.SetBackground(MediaBackgroundWanted());
             UpdateTrayPlayer(feed);
         };
         _flyoutTick = queue.CreateTimer();
@@ -51,7 +51,7 @@ public partial class App
             }
             flyout.Tick(_trayPlayer, DateTimeOffset.UtcNow);
         };
-        feed.SetBackground(MediaSettings.IsTrayEnabled);
+        feed.SetBackground(MediaBackgroundWanted());
     }
 
     private void UpdateTrayPlayer(NowPlayingFeed feed)

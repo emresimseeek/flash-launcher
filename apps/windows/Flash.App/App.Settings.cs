@@ -206,6 +206,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         CommandHotkeys = () => _commandHotkeys,
         GameMode = _gameMode,
         QuickLook = _spaceQuickLook,
+        DesktopShell = _desktopShell,
         Prefetch = () => _prefetch?.Request(),
         Shell = new ShellOpener(),
         Paths = _paths,
