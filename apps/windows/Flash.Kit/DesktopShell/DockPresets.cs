@@ -43,6 +43,26 @@ public static class DockPresets
     public static IReadOnlyList<(DockAutoHideMode Value, string Label)> AutoHideModes { get; } =
         [(DockAutoHideMode.AlwaysVisible, "Always visible"), (DockAutoHideMode.Smart, "Smart"), (DockAutoHideMode.Always, "Always hide")];
 
+    /// <summary>The surface fills.</summary>
+    public static IReadOnlyList<(DockGlassMode Value, string Label)> GlassModes { get; } =
+        [(DockGlassMode.Glass, "Glass"), (DockGlassMode.Solid, "Solid"), (DockGlassMode.TrueBlack, "True black")];
+
+    /// <summary>The glass tints: clear, balanced, frosted.</summary>
+    public static IReadOnlyList<(double Value, string Label)> GlassTints { get; } =
+    [
+        (FlashTokens.Dock.GlassTintClear, "Clear"),
+        (FlashTokens.Dock.GlassTint, "Balanced"),
+        (FlashTokens.Dock.GlassTintFrosted, "Frosted"),
+    ];
+
+    /// <summary>The icon effect sets.</summary>
+    public static IReadOnlyList<(DockIconAnimation Value, string Label)> IconAnimations { get; } =
+        [(DockIconAnimation.Subtle, "Subtle"), (DockIconAnimation.Playful, "Playful"), (DockIconAnimation.Off, "Off")];
+
+    /// <summary>What the Search button can open.</summary>
+    public static IReadOnlyList<(DockSearchTarget Value, string Label)> SearchTargets { get; } =
+        [(DockSearchTarget.Flash, "Flash"), (DockSearchTarget.Windows, "Windows Search")];
+
     /// <summary>The preset nearest to <paramref name="value"/> (so a hand-edited file still shows a choice).</summary>
     public static int Nearest(IReadOnlyList<(double Value, string Label)> presets, double value)
     {

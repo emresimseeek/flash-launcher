@@ -124,3 +124,21 @@ fn metrics_scale_with_dpi_and_keep_the_pill_round() {
     let bad = Metrics::new(44.0, 8.0, f32::NAN);
     assert_eq!(bad, a);
 }
+
+#[test]
+fn weights_open_and_close_a_gap() {
+    let m = Metrics::new(44.0, 8.0, 1.0);
+    let kinds = icons(3);
+    let full = lay_out(&kinds, &m, 0.0, None, 0.0);
+    let same = lay_out_weighted(&kinds, &[1.0, 1.0, 1.0], &m, 0.0, None, 0.0);
+    assert_eq!(full, same);
+    let half = lay_out_weighted(&kinds, &[1.0, 0.5, 1.0], &m, 0.0, None, 0.0);
+    let base = m.icon + m.spacing;
+    assert!((full.rest_length - half.rest_length - base / 2.0).abs() < 1e-3);
+    let gone = lay_out_weighted(&kinds, &[1.0, 0.0, f32::NAN], &m, 0.0, None, 0.0);
+    assert!(gone.slots[1].extent.abs() < 1e-6);
+    assert!(
+        (gone.slots[2].extent - base).abs() < 1e-3,
+        "a bad weight counts as whole"
+    );
+}

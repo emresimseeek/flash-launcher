@@ -33,12 +33,12 @@ pub fn color(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
     gfx::rgba(r, g, b, a)
 }
 
-fn solid(dc: &ID2D1DeviceContext, c: D2D1_COLOR_F) -> Result<ID2D1Brush> {
+pub(crate) fn solid(dc: &ID2D1DeviceContext, c: D2D1_COLOR_F) -> Result<ID2D1Brush> {
     // SAFETY: plain brush creation on a live context.
     unsafe { dc.CreateSolidColorBrush(&raw const c, None)?.cast() }
 }
 
-fn linear(
+pub(crate) fn linear(
     dc: &ID2D1DeviceContext,
     from: (f32, f32),
     to: (f32, f32),

@@ -1181,6 +1181,15 @@ public static class FlashTokens
         /// <summary>Strength of the dark pill's deepened bottom colour.</summary>
         public const double GlassSolidOpacity = 0.93;
 
+        /// <summary>The dock's default glass tint setting.</summary>
+        public const double GlassTint = 0.5;
+
+        /// <summary>The dock's lightest glass tint setting: the most of the desktop shows through.</summary>
+        public const double GlassTintClear = 0.3;
+
+        /// <summary>The dock's densest glass tint setting short of solid.</summary>
+        public const double GlassTintFrosted = 0.75;
+
         /// <summary>Strength of the dark pill's lifted top colour, so a trace of the desktop shows through the smoked glass.</summary>
         public const double GlassTopOpacity = 0.86;
 

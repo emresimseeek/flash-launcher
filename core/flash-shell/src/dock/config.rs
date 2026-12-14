@@ -4,11 +4,14 @@
 //! Shape (`settings` of the `config` message):
 //! `{"dock": {"enabled", "edge", "monitors", "icon_size", "spacing", "magnify", "magnification",
 //! "auto_hide", "reserve", "hide_taskbar", "recycle_bin", "glass", "glass_opacity",
-//! "pins": [{"target", "match", "label", "icon"}], "stacks": [path]},
+//! "pins": [{"target", "match", "label", "icon"}], "stacks": [path], "start_button",
+//! "search_button", "task_view_button", "show_desktop_button", "search_opens", "icon_animation",
+//! "effects": {"mouseover", "launch", "restore", "attention"}, "genie"},
 //! "theme": {"dark", "transparency"}}`.
 
 use serde_json::Value;
 
+use super::effects::{Effect, Preset, Spec, Trigger};
 use crate::glass::math::{DEFAULT_OPACITY, SurfaceMode};
 
 /// The screen edge the dock sits on.
@@ -53,6 +56,43 @@ pub enum AutoHide {
     Smart,
     /// Hidden until the pointer touches the edge.
     Always,
+}
+
+/// Which shell buttons the dock carries; each is its own switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one independent switch per button"
+)]
+pub struct Buttons {
+    /// Start.
+    pub start: bool,
+    /// Search.
+    pub search: bool,
+    /// Task View.
+    pub task_view: bool,
+    /// Show Desktop, at the far end.
+    pub show_desktop: bool,
+}
+
+impl Buttons {
+    /// No buttons.
+    pub const NONE: Self = Self {
+        start: false,
+        search: false,
+        task_view: false,
+        show_desktop: false,
+    };
+}
+
+/// What the Search button opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SearchTarget {
+    /// Flash's launcher.
+    #[default]
+    Flash,
+    /// Windows Search.
+    Windows,
 }
 
 /// A pinned app.
@@ -103,6 +143,29 @@ pub struct DockConfig {
     pub pins: Vec<Pin>,
     /// Folder stacks in order.
     pub stacks: Vec<String>,
+    /// The shell buttons.
+    pub buttons: Buttons,
+    /// What the Search button opens.
+    pub search: SearchTarget,
+    /// The effect set.
+    pub animation: Preset,
+    /// The effect per trigger (the preset with any per-event choice applied), in
+    /// [`Trigger::ALL`] order.
+    pub effects: [Spec; 4],
+    /// Whether minimizing to and restoring from the dock plays the genie effect.
+    pub genie: bool,
+}
+
+impl DockConfig {
+    /// The effect `trigger` plays.
+    #[must_use]
+    pub fn effect(&self, trigger: Trigger) -> Spec {
+        Trigger::ALL
+            .iter()
+            .position(|t| *t == trigger)
+            .and_then(|i| self.effects.get(i).copied())
+            .unwrap_or(Spec::NONE)
+    }
 }
 
 /// Icon size bounds and default (DIPs).
@@ -131,6 +194,11 @@ impl Default for DockConfig {
             glass_opacity: DEFAULT_OPACITY,
             pins: Vec::new(),
             stacks: Vec::new(),
+            buttons: Buttons::NONE,
+            search: SearchTarget::Flash,
+            animation: Preset::Subtle,
+            effects: Trigger::ALL.map(|t| Preset::Subtle.spec(t)),
+            genie: false,
         }
     }
 }
@@ -212,7 +280,49 @@ fn read_dock(v: &Value) -> DockConfig {
         glass_opacity: number(v, "glass_opacity", d.glass_opacity).clamp(0.0, 1.0),
         pins: read_pins(v),
         stacks: read_stacks(v),
+        buttons: Buttons {
+            start: flag(v, "start_button").unwrap_or(d.buttons.start),
+            search: flag(v, "search_button").unwrap_or(d.buttons.search),
+            task_view: flag(v, "task_view_button").unwrap_or(d.buttons.task_view),
+            show_desktop: flag(v, "show_desktop_button").unwrap_or(d.buttons.show_desktop),
+        },
+        search: match text(v, "search_opens") {
+            Some("Windows" | "WindowsSearch") => SearchTarget::Windows,
+            _ => SearchTarget::Flash,
+        },
+        animation: read_preset(v),
+        effects: read_effects(v),
+        genie: flag(v, "genie").unwrap_or(d.genie),
     }
+}
+
+fn read_preset(v: &Value) -> Preset {
+    match text(v, "icon_animation") {
+        Some("Playful") => Preset::Playful,
+        Some("Off") => Preset::Off,
+        _ => Preset::Subtle,
+    }
+}
+
+// A per-event choice keeps the preset's timing, or a plain half second when the preset has none.
+fn read_effects(v: &Value) -> [Spec; 4] {
+    let preset = read_preset(v);
+    let picks = v.get("effects");
+    Trigger::ALL.map(|t| {
+        let base = preset.spec(t);
+        let name = match t {
+            Trigger::Mouseover => "mouseover",
+            Trigger::Launch => "launch",
+            Trigger::Restore => "restore",
+            Trigger::Attention => "attention",
+        };
+        match picks.and_then(|p| text(p, name)).and_then(Effect::parse) {
+            None => base,
+            Some(Effect::None) => Spec::NONE,
+            Some(effect) if base.effect == Effect::None => Spec::new(effect, 0.5, 1.0, 1),
+            Some(effect) => Spec { effect, ..base },
+        }
+    })
 }
 
 fn read_pins(v: &Value) -> Vec<Pin> {

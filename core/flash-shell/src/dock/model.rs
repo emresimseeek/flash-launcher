@@ -4,6 +4,7 @@
 
 use super::config::{AutoHide, Pin, normalize};
 use super::layout::SlotKind;
+use super::shell_buttons::ShellButton;
 
 /// An open top-level window, as the tracker read it. Names and paths never leave the helper.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +52,8 @@ pub enum ItemKind {
     Stack,
     /// The Recycle Bin.
     RecycleBin,
+    /// A shell button (Start, Search, Task View, Show Desktop).
+    Button(ShellButton),
 }
 
 /// Where an item's icon comes from.
@@ -64,6 +67,8 @@ pub enum IconSource {
     Stack,
     /// Flash's drawn Recycle Bin (empty or full).
     RecycleBin(bool),
+    /// Flash's drawn shell button.
+    Button(ShellButton),
     /// Nothing to draw.
     None,
 }
@@ -106,7 +111,9 @@ impl Item {
         }
     }
 
-    fn divider() -> Self {
+    /// The line between sections.
+    #[must_use]
+    pub fn divider() -> Self {
         Self {
             kind: ItemKind::Divider,
             key: "divider".to_owned(),

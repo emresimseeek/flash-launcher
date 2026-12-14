@@ -57,6 +57,8 @@ pub enum Change {
     Foreground,
     /// A top-level window moved (auto-hide overlap, fullscreen).
     Moved,
+    /// A window (this handle) flashed for attention.
+    Attention(isize),
 }
 
 /// The window tracker of the UI thread.
@@ -218,7 +220,7 @@ extern "system" fn on_event(
     ui::push(Event::Shell(change));
 }
 
-fn exe_of(pid: u32) -> Option<String> {
+pub(crate) fn exe_of(pid: u32) -> Option<String> {
     // SAFETY: the process handle is closed below; the buffer outlives the call.
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

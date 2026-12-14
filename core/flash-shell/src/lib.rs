@@ -28,6 +28,12 @@ pub mod glass;
 pub mod icons;
 pub mod ipc;
 pub mod journal;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "COM calls of the shell's documented jump list interfaces"
+)]
+pub mod jumplist;
 pub mod recovery;
 pub mod session;
 #[cfg(windows)]

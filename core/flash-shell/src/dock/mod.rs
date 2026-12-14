@@ -2,10 +2,17 @@
 //! ([`motion`]) and contents ([`model`]) on every OS, and on Windows the windows, rendering and
 //! input that put it on screen.
 
+pub mod animator;
 pub mod config;
+pub mod edit_mode;
+pub mod effects;
+pub mod genie;
+pub mod jump;
 pub mod layout;
 pub mod model;
 pub mod motion;
+pub mod shell_buttons;
+pub mod start_menu;
 
 #[cfg(windows)]
 #[expect(
@@ -13,6 +20,15 @@ pub mod motion;
     reason = "ShellExecuteEx, window activation and the Recycle Bin"
 )]
 pub mod actions;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "window pictures, DWM transitions and the overlay's composition tree"
+)]
+pub mod genie_fx;
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "Direct2D drawing of the shell button glyphs")]
+pub mod glyphs;
 #[cfg(windows)]
 #[expect(unsafe_code, reason = "the glass menu window and its composition tree")]
 pub mod menu;

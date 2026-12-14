@@ -11,6 +11,7 @@ use serde_json::json;
 use windows::Win32::Foundation::{POINT, RECT};
 
 use super::super::actions;
+use super::super::effects::Trigger;
 use super::super::layout;
 use super::super::menu::{Entry, Menu};
 use super::super::model::{self, ItemKind};
@@ -44,11 +45,35 @@ impl Dock {
         (p, l.view.monitor.work, l.view.edge.horizontal())
     }
     pub(super) fn open_menu(&mut self, vi: usize, index: Option<usize>) {
+        let index = index.filter(|&i| self.live_item(i).is_some());
         let item = index.and_then(|i| self.items.get(i));
         let mut entries = Vec::new();
+        self.menu_jumps.clear();
+        self.menu_app = None;
         match item.map(|i| i.kind) {
             Some(ItemKind::App) => {
                 let it = item.cloned().unwrap_or_else(|| self.items[0].clone());
+                // Jump list rows first, from the last read; a fresh read refreshes the open menu.
+                if let Some(i) = index
+                    && let Some(app) = self.jump_app(i)
+                {
+                    self.prefetch_jump(i);
+                    let rows: Vec<(String, String)> = self
+                        .jumps
+                        .get(&app)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|e| (e.label.clone(), e.target.clone()))
+                        .collect();
+                    for (row, (label, target)) in rows.into_iter().enumerate() {
+                        entries.push(Entry::row(&label, 200 + u32::try_from(row).unwrap_or(0)));
+                        self.menu_jumps.push(target);
+                    }
+                    if !entries.is_empty() {
+                        entries.push(Entry::line());
+                    }
+                    self.menu_app = Some(app);
+                }
                 if it.running() {
                     entries.push(Entry::row("New window", 1));
                 } else {
@@ -94,6 +119,14 @@ impl Dock {
         if !entries.is_empty() {
             entries.push(Entry::line());
         }
+        entries.push(Entry::row(
+            if self.anim.edit.is_some() {
+                "Done customizing"
+            } else {
+                "Customize Dock\u{2026}"
+            },
+            31,
+        ));
         entries.push(Entry::row("Dock settings\u{2026}", 30));
         self.show_menu(vi, index, entries);
     }
@@ -173,11 +206,11 @@ impl Dock {
         }
     }
     pub(super) fn run_menu(&mut self, ui: &Ui, _vi: usize, index: Option<usize>, id: u32) {
-        let item = index.and_then(|i| self.items.get(i)).cloned();
+        let item = index.and_then(|i| self.live_item(i)).cloned();
         match (id, item) {
             (1, Some(it)) => {
                 if actions::open(&it.target, None) {
-                    self.hops.insert(it.key.clone(), Instant::now());
+                    self.play(&it.key, Trigger::Launch);
                 }
             }
             (2, Some(it)) => {
@@ -188,7 +221,9 @@ impl Dock {
                 args: json!({ "path": it.target }),
             }),
             (4, Some(it)) if it.pinned => {
-                Self::patch(ui, json!({ "op": "unpin", "match": it.key }));
+                if let Some(i) = index {
+                    self.unpin_at(ui, i);
+                }
             }
             (4, Some(it)) => Self::patch(
                 ui,
@@ -203,6 +238,13 @@ impl Dock {
                 let _ = actions::open(model::RECYCLE_BIN_TARGET, None);
             }
             (21, _) => actions::empty_recycle_bin(ui.courier.clone()),
+            (31, _) => {
+                self.anim.edit = match self.anim.edit {
+                    Some(_) => None,
+                    None => Some(Instant::now()),
+                };
+            }
+            (n, _) if (200..300).contains(&n) => self.open_jump((n - 200) as usize),
             (30, _) => ui.send(HelperMessage::Action {
                 name: "open_settings".to_owned(),
                 args: json!({ "section": "dock" }),
@@ -224,7 +266,11 @@ impl Dock {
             .items
             .iter()
             .enumerate()
-            .filter(|(_, it)| it.pinned && it.kind == ItemKind::App)
+            .filter(|(i, it)| {
+                it.pinned
+                    && it.kind == ItemKind::App
+                    && !self.ghost.get(*i).copied().unwrap_or(false)
+            })
             .map(|(i, _)| i)
             .collect();
         let Some(from) = pins.iter().position(|&i| i == drag.item) else {
@@ -248,6 +294,7 @@ impl Dock {
         reordered.sort_by_key(|p| order.iter().position(|k| *k == p.key).unwrap_or(usize::MAX));
         self.config.dock.pins = reordered;
         self.rescan(ui);
+        self.reshow();
         Self::patch(ui, json!({ "op": "reorder", "order": order }));
     }
     pub(super) fn on_drop(ui: &Ui, paths: Vec<String>) {

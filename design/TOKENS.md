@@ -621,6 +621,9 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `dock.glassFloorShade` | 0.35 | How far the bottom of a dark pill's depth gradient is deepened toward color.chrome.shadow. |
 | `dock.glassOpacityLight` | 0.88 | Strength of color.bg.window over the whole height of a light pill (frosted cream). |
 | `dock.glassSolidOpacity` | 0.93 | Strength of the dark pill's deepened bottom colour. |
+| `dock.glassTint` | 0.5 | The dock's default glass tint setting. |
+| `dock.glassTintClear` | 0.3 | The dock's lightest glass tint setting: the most of the desktop shows through. |
+| `dock.glassTintFrosted` | 0.75 | The dock's densest glass tint setting short of solid. |
 | `dock.glassTopOpacity` | 0.86 | Strength of the dark pill's lifted top colour, so a trace of the desktop shows through the smoked glass. |
 | `dock.haloOpacity` | 0.5 | Strength of the contrast halo behind a single-colour icon that would vanish into the pill. |
 | `dock.haloOpacityDim` | 0.28 | Strength of the softer luminous halo behind a dark coloured icon on a dark pill. |

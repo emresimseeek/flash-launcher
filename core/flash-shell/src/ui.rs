@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Instant;
@@ -31,11 +31,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA,
     GetWindowLongPtrW, HWND_MESSAGE, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSG,
     MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, PostMessageW,
-    QS_ALLINPUT, RegisterClassExW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW,
-    SetWindowLongPtrW, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE, WM_APP,
-    WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DROPFILES, WM_ERASEBKGND, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_NULL, WM_PAINT, WM_QUIT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
+    QS_ALLINPUT, RegisterClassExW, RegisterShellHookWindow, RegisterWindowMessageW,
+    SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, SetWindowLongPtrW, TranslateMessage,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE, WM_APP, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_DROPFILES, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP,
+    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_PAINT, WM_QUIT, WM_RBUTTONUP,
+    WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -49,6 +50,25 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 pub const WM_WAKE: u32 = WM_APP + 1;
 /// The app bar callback message of dock windows.
 pub const WM_APPBAR: u32 = WM_APP + 2;
+
+/// `HSHELL_FLASH` (`HSHELL_REDRAW | HSHELL_HIGHBIT`, winuser.h): a window flashes for attention.
+const HSHELL_FLASH: usize = 0x8006;
+
+/// The registered `SHELLHOOK` message, once a window asked for shell notifications (0: none).
+static SHELL_HOOK: AtomicU32 = AtomicU32::new(0);
+
+/// Asks the shell to tell `hwnd` about windows that flash for attention (`RegisterShellHookWindow`).
+pub fn hear_shell(hwnd: HWND) -> bool {
+    // SAFETY: registering a message name and our own top-level window with the shell.
+    unsafe {
+        let message = RegisterWindowMessageW(w!("SHELLHOOK"));
+        if message == 0 {
+            return false;
+        }
+        SHELL_HOOK.store(message, Ordering::Release);
+        RegisterShellHookWindow(hwnd).as_bool()
+    }
+}
 
 /// What the protocol thread asks of the UI thread.
 #[derive(Debug, Clone)]
@@ -212,6 +232,8 @@ pub enum Delivery {
     Icon(crate::icons::Loaded),
     /// Whether the Recycle Bin holds anything (`None`: unknown).
     Recycle(Option<bool>),
+    /// A jump list read for an app id.
+    Jump(String, Vec<crate::dock::jump::Entry>),
 }
 
 /// A worker's way back to the UI thread.
@@ -515,6 +537,12 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             LRESULT(0)
         }
         WM_WAKE => LRESULT(0),
+        m if m != 0 && m == SHELL_HOOK.load(Ordering::Acquire) => {
+            if wp.0 == HSHELL_FLASH {
+                push(Event::Shell(crate::dock::tracker::Change::Attention(lp.0)));
+            }
+            LRESULT(0)
+        }
         // SAFETY: default handling for this window's own message.
         _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
     }

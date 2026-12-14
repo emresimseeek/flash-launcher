@@ -3,6 +3,7 @@ using Flash.Kit.Actions;
 using Flash.Kit.App;
 using Flash.Kit.Apps;
 using Flash.Kit.DesktopShell;
+using Flash.Kit.Launcher;
 using Flash.Kit.Support;
 using Microsoft.UI.Dispatching;
 
@@ -189,6 +190,10 @@ public partial class App
                 break;
             case ShellHelperMessageKind.Action when message.Code == "open_settings":
                 OpenSettingsWindow();
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "open_launcher":
+                // The dock's Search button: a click like the tray icon's.
+                _controller?.Show(ShowSource.Tray);
                 break;
             case ShellHelperMessageKind.Action when message.Code == "reveal_path" && PayloadText(message.Payload, "path") is { Length: > 0 } path:
                 _launcher?.Reveal(path, _ => { });

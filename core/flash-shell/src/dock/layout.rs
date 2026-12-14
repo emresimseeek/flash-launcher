@@ -137,18 +137,46 @@ pub fn lay_out(
     pointer: Option<f32>,
     hover: f32,
 ) -> Layout {
-    let rest = rest_centers(kinds, m);
-    let rest_length = m.ends * 2.0 + kinds.iter().map(|&k| m.base(k)).sum::<f32>();
+    lay_out_weighted(kinds, &[], m, magnification, pointer, hover)
+}
+
+/// [`lay_out`] where slot `i` takes `weights[i]` (0..1) of its room, so an arriving or leaving icon
+/// opens or closes its gap smoothly; a missing weight is 1.
+#[must_use]
+pub fn lay_out_weighted(
+    kinds: &[SlotKind],
+    weights: &[f32],
+    m: &Metrics,
+    magnification: f32,
+    pointer: Option<f32>,
+    hover: f32,
+) -> Layout {
+    let weight = |i: usize| {
+        weights
+            .get(i)
+            .copied()
+            .filter(|w| w.is_finite())
+            .map_or(1.0, |w| w.clamp(0.0, 1.0))
+    };
+    let mut rest = Vec::with_capacity(kinds.len());
+    let mut at = m.ends;
+    for (i, &k) in kinds.iter().enumerate() {
+        let b = m.base(k) * weight(i);
+        rest.push(at + b / 2.0);
+        at += b;
+    }
+    let rest_length = at + m.ends;
     let strength = magnification.max(0.0) * hover.clamp(0.0, 1.0);
     let reach = m.reach();
     let mut slots = Vec::with_capacity(kinds.len());
     let mut at = m.ends;
-    for (&kind, &c) in kinds.iter().zip(&rest) {
+    for (i, (&kind, &c)) in kinds.iter().zip(&rest).enumerate() {
+        let w = weight(i);
         let grow = match (kind, pointer) {
             (SlotKind::Icon, Some(p)) => strength * falloff(p - c, reach),
             _ => 0.0,
         };
-        let extent = m.base(kind) + grow * m.icon;
+        let extent = (m.base(kind) + grow * m.icon) * w;
         slots.push(Placed {
             center: at + extent / 2.0,
             extent,

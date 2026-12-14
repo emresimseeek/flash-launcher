@@ -713,6 +713,12 @@ enum FlashTokens {
         static let glassOpacityLight: Double = 0.88
         /// Strength of the dark pill's deepened bottom colour.
         static let glassSolidOpacity: Double = 0.93
+        /// The dock's default glass tint setting.
+        static let glassTint: Double = 0.5
+        /// The dock's lightest glass tint setting: the most of the desktop shows through.
+        static let glassTintClear: Double = 0.3
+        /// The dock's densest glass tint setting short of solid.
+        static let glassTintFrosted: Double = 0.75
         /// Strength of the dark pill's lifted top colour, so a trace of the desktop shows through the smoked glass.
         static let glassTopOpacity: Double = 0.86
         /// Strength of the contrast halo behind a single-colour icon that would vanish into the pill.

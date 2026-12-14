@@ -1,6 +1,7 @@
 //! The dock controller on the UI thread: it owns the devices, one [`View`] per monitor, the
-//! window tracker and the icon worker; turns pointer input into magnification, clicks, drags,
-//! menus and previews; runs the springs; and decides when the dock slides away.
+//! window tracker, the icon and jump list workers and the app bars; turns pointer input into
+//! magnification, clicks, drags, menus and previews; runs the springs and icon effects; and
+//! decides when the dock slides away.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -9,34 +10,45 @@ use serde_json::json;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, HWND_TOPMOST, IsIconic, KillTimer, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetTimer, SetWindowPos,
+    DeregisterShellHookWindow, DestroyWindow, GetWindowRect, KillTimer, SetTimer, WS_EX_TOOLWINDOW,
+    WS_POPUP,
 };
 
 use super::actions;
-
-mod popups;
-use super::config::{MonitorMode, ShellConfig};
-use super::layout::{self, Layout, SlotKind};
-use super::menu::{self, Menu};
-use super::model::{self, AppWindow, IconSource, Item, ItemKind, Visibility};
+use super::animator::Animator;
+use super::config::{AutoHide, MonitorMode, ShellConfig};
+use super::effects::Trigger;
+use super::genie_fx::{Picture, Run};
+use super::jump;
+use super::layout::{self, Layout};
+use super::menu::Menu;
+use super::model::{self, AppWindow, IconSource, Item, ItemKind};
 use super::motion::{self, Spring};
-use super::preview::{self, Preview};
+use super::preview::Preview;
+use super::shell_buttons;
 use super::system::{self, Monitor};
 use super::tracker::{Change, Tracker};
-use super::view::{Scene, View};
+use super::view::View;
 use crate::gfx::Gfx;
 use crate::glass::engine::Host;
 use crate::glass::math::{self, Fill, Style};
 use crate::icons::{Icons, Image};
 use crate::ipc::HelperMessage;
-use crate::ui::{Command, Delivery, Event, Mouse, Report, Surfaces, Ui};
-use crate::units::{f, size};
+use crate::jumplist::Jumper;
+use crate::ui::{self, Report, Ui};
+use crate::units::size;
+
+mod extras;
+mod frame;
+mod input;
+mod popups;
+mod reserve;
 
 const TIMER_RESCAN: usize = 1;
 const TIMER_OVERLAP: usize = 2;
 const TIMER_HIDE: usize = 3;
 const TIMER_CURSOR: usize = 4;
+const TIMER_START: usize = 5;
 const DRAG_START: f32 = 6.0;
 
 /// Pointer and motion state of one view.
@@ -69,6 +81,7 @@ struct Drag {
     view: usize,
     item: usize,
     main: f32,
+    cross: f32,
 }
 
 enum Popup {
@@ -85,14 +98,16 @@ pub struct Dock {
     tracker: Option<Tracker>,
     icons: Option<Icons>,
     views: Vec<Live>,
+    base: Vec<Item>,
     items: Vec<Item>,
+    ghost: Vec<bool>,
     windows: Vec<AppWindow>,
     foreground: isize,
     recycle: Option<bool>,
     bitmaps: HashMap<(IconSource, u32), Image>,
     asked: HashSet<(IconSource, u32)>,
     failed: HashSet<IconSource>,
-    hops: HashMap<String, Instant>,
+    anim: Animator,
     press: Option<Press>,
     drag: Option<Drag>,
     popup: Option<Popup>,
@@ -101,6 +116,17 @@ pub struct Dock {
     cursor_monitor: isize,
     stack_cache: Vec<String>,
     render_fault: bool,
+    jumps: jump::Cache,
+    jumper: Option<Jumper>,
+    menu_jumps: Vec<String>,
+    menu_app: Option<String>,
+    bars: reserve::Bars,
+    genie: Option<Run>,
+    pictures: HashMap<isize, Picture>,
+    start_watch: Option<(Instant, usize)>,
+    hook: Option<HWND>,
+    seen: HashMap<isize, u64>,
+    next_seen: u64,
 }
 
 impl Dock {
@@ -115,14 +141,16 @@ impl Dock {
             tracker: None,
             icons: None,
             views: Vec::new(),
+            base: Vec::new(),
             items: Vec::new(),
+            ghost: Vec::new(),
             windows: Vec::new(),
             foreground: 0,
             recycle: None,
             bitmaps: HashMap::new(),
             asked: HashSet::new(),
             failed: HashSet::new(),
-            hops: HashMap::new(),
+            anim: Animator::default(),
             press: None,
             drag: None,
             popup: None,
@@ -131,6 +159,17 @@ impl Dock {
             cursor_monitor: 0,
             stack_cache: Vec::new(),
             render_fault: false,
+            jumps: jump::Cache::default(),
+            jumper: None,
+            menu_jumps: Vec::new(),
+            menu_app: None,
+            bars: reserve::Bars::default(),
+            genie: None,
+            pictures: HashMap::new(),
+            start_watch: None,
+            hook: None,
+            seen: HashMap::new(),
+            next_seen: 0,
         }
     }
 
@@ -178,6 +217,7 @@ impl Dock {
         }
         self.restyle(ui);
         self.rescan(ui);
+        self.sync_reserve(ui);
         actions::query_recycle_bin(ui.courier.clone());
     }
 
@@ -194,19 +234,40 @@ impl Dock {
         self.host = Some(host);
         self.tracker = Some(Tracker::new());
         self.icons = Icons::spawn(ui.courier.clone());
+        self.jumper = Jumper::spawn(ui.courier.clone());
+        // A hidden window of our own hears which windows flash for attention.
+        self.hook = ui::create_window(WS_EX_TOOLWINDOW, WS_POPUP, None, 0);
+        if let Some(h) = self.hook
+            && !ui::hear_shell(h)
+        {
+            ui.send(fault("attention_unavailable"));
+        }
         true
     }
 
     fn tear_down(&mut self, ui: &Ui) {
+        self.bars.release_all(Some(ui));
+        self.finish_genie();
         self.popup = None;
         self.views.clear();
         self.tracker = None;
         self.icons = None;
+        self.jumper = None;
+        if let Some(h) = self.hook.take() {
+            // SAFETY: unregistering and destroying our own hook window once.
+            unsafe {
+                let _ = DeregisterShellHookWindow(h);
+                let _ = DestroyWindow(h);
+            }
+        }
         self.host = None;
         self.gfx = None;
         self.bitmaps.clear();
         self.asked.clear();
         self.failed.clear();
+        self.anim.clear();
+        self.anim.edit = None;
+        self.pictures.clear();
         self.report_shown(ui, false);
     }
 
@@ -218,7 +279,10 @@ impl Dock {
     }
 
     fn wanted_monitors(&mut self) -> Vec<Monitor> {
-        let all = system::monitors();
+        let all: Vec<Monitor> = system::monitors()
+            .into_iter()
+            .map(|m| self.bars.unreserve(m))
+            .collect();
         match self.config.dock.monitors {
             MonitorMode::All => all,
             MonitorMode::Primary => all.into_iter().take(1).collect(),
@@ -236,6 +300,8 @@ impl Dock {
     }
 
     fn rebuild_views(&mut self, ui: &Ui) {
+        // Strips belong to the windows about to go: give them back first.
+        self.bars.release_all(Some(ui));
         self.popup = None;
         self.views.clear();
         let monitors = self.wanted_monitors();
@@ -254,7 +320,7 @@ impl Dock {
                 d.magnification,
             ) {
                 Ok(view) => {
-                    let hide = !d.auto_hide.eq(&super::config::AutoHide::Never);
+                    let hide = d.auto_hide != AutoHide::Never;
                     self.views.push(Live {
                         view,
                         hover: Spring::new(0.0, motion::SNAPPY),
@@ -288,6 +354,7 @@ impl Dock {
         }
         let shown = !self.views.is_empty();
         self.report_shown(ui, shown);
+        self.sync_reserve(ui);
     }
 
     fn restyle(&mut self, ui: &Ui) {
@@ -311,22 +378,46 @@ impl Dock {
         let Some(tracker) = &mut self.tracker else {
             return;
         };
-        let (windows, fg) = tracker.scan();
+        let (mut windows, fg) = tracker.scan();
+        // The scan comes in z-order, which changes on every activation; running apps keep the
+        // order their windows first appeared in, so the dock does not shift under the pointer.
+        for w in &windows {
+            if !self.seen.contains_key(&w.handle) {
+                self.next_seen += 1;
+                self.seen.insert(w.handle, self.next_seen);
+            }
+        }
+        self.seen
+            .retain(|h, _| windows.iter().any(|w| w.handle == *h));
+        windows.sort_by_key(|w| self.seen.get(&w.handle).copied().unwrap_or(u64::MAX));
         self.windows = windows;
         self.foreground = fg;
         let d = &self.config.dock;
         let recycle = d.recycle_bin.then_some(self.recycle.unwrap_or(false));
-        let items = model::build(&d.pins, &self.windows, fg, &d.stacks, recycle);
-        if items != self.items {
-            self.items = items;
-            self.request_icons();
+        let built = model::build(&d.pins, &self.windows, fg, &d.stacks, recycle);
+        let base = shell_buttons::decorate(built, &d.buttons);
+        if base != self.base {
+            self.anim.arrive(&self.base, &base, Instant::now());
+            self.base = base;
+            self.reshow();
             if self.drag.is_some() || self.press.is_some() {
                 self.drag = None;
                 self.press = None;
+                input::release_pointer();
             }
         }
         self.check_overlap();
         let _ = ui;
+    }
+
+    /// Rebuilds the shown list from the model and the leaving ghosts.
+    fn reshow(&mut self) {
+        let shown = self.anim.shown(&self.base);
+        if shown.items != self.items || shown.ghost != self.ghost {
+            self.items = shown.items;
+            self.ghost = shown.ghost;
+            self.request_icons();
+        }
     }
 
     fn icon_sizes(&self) -> Vec<u32> {
@@ -400,184 +491,10 @@ impl Dock {
         })
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one pointer state machine: press, drag, click, menus"
-    )]
-    fn on_mouse(&mut self, ui: &Ui, hwnd: HWND, kind: Mouse, x: i32, y: i32) {
-        if let Some(popup) = &mut self.popup {
-            match popup {
-                Popup::Menu(menu, view, item) if menu.hwnd == hwnd => {
-                    let (view, item) = (*view, *item);
-                    let Some(gfx) = &self.gfx else { return };
-                    if let menu::Outcome::Chose(id) = menu.on_mouse(gfx, kind, y) {
-                        self.popup = None;
-                        self.run_menu(ui, view, item, id);
-                    }
-                    return;
-                }
-                Popup::Preview(p) if p.hwnd == hwnd => {
-                    let Some(gfx) = &self.gfx else { return };
-                    match p.on_mouse(gfx, kind, x, y) {
-                        preview::Outcome::Activate(w) => {
-                            self.popup = None;
-                            actions::activate(w);
-                        }
-                        preview::Outcome::Close(w) => {
-                            actions::close(w);
-                        }
-                        preview::Outcome::Stay => {}
-                    }
-                    return;
-                }
-                _ => {}
-            }
-        }
-        let Some(vi) = self.view_of(hwnd) else {
-            return;
-        };
-        let (main, cross) = self.views[vi].view.axes(f(x), f(y));
-        {
-            let l = &mut self.views[vi];
-            l.pointer = Some((main, cross));
-            let hidden = l.slide.value > 0.5;
-            if hidden {
-                l.at_edge = true;
-            }
-            l.inside = Self::over_dock(l, main, cross);
-        }
-        let o = self.views[vi]
-            .view
-            .origin(self.views[vi].layout.rest_length);
-        let hit = layout::hit(&self.views[vi].layout, main - o).filter(|&i| {
-            self.items
-                .get(i)
-                .is_some_and(|it| it.kind != ItemKind::Divider)
-        });
-        let hit = if self.views[vi].inside { hit } else { None };
-        match kind {
-            Mouse::Move => {
-                if let Some(p) = &self.press
-                    && self.drag.is_none()
-                    && p.view == vi
-                    && ((p.at.0 - main).abs() > DRAG_START || (p.at.1 - cross).abs() > DRAG_START)
-                    && self
-                        .items
-                        .get(p.item)
-                        .is_some_and(|it| it.pinned && it.kind == ItemKind::App)
-                {
-                    self.drag = Some(Drag {
-                        view: vi,
-                        item: p.item,
-                        main,
-                    });
-                }
-                if let Some(d) = &mut self.drag {
-                    d.main = main;
-                }
-            }
-            Mouse::LeftDown => {
-                self.press = hit.map(|item| Press {
-                    view: vi,
-                    item,
-                    at: (main, cross),
-                });
-            }
-            Mouse::LeftUp => {
-                let press = self.press.take();
-                if let Some(drag) = self.drag.take() {
-                    self.finish_drag(ui, &drag);
-                } else if let (Some(p), Some(h)) = (press, hit)
-                    && p.item == h
-                {
-                    self.click(ui, vi, h);
-                }
-            }
-            Mouse::RightUp => {
-                self.press = None;
-                self.open_menu(vi, hit);
-            }
-            Mouse::MiddleUp => {
-                if let Some(item) = hit.and_then(|i| self.items.get(i))
-                    && item.kind == ItemKind::App
-                {
-                    let target = item.target.clone();
-                    let key = item.key.clone();
-                    if actions::open(&target, None) {
-                        self.hops.insert(key, Instant::now());
-                    }
-                }
-            }
-            Mouse::Wheel(_) => {}
-        }
-        self.views[vi].tag_item = if self.drag.is_none() && self.popup.is_none() {
-            hit
-        } else {
-            None
-        };
-        Self::arm_hide(ui);
-    }
-
-    fn on_leave(&mut self, ui: &Ui, hwnd: HWND) {
-        if let Some(vi) = self.view_of(hwnd) {
-            let l = &mut self.views[vi];
-            l.pointer = None;
-            l.inside = false;
-            l.tag_item = None;
-            if self.drag.as_ref().is_some_and(|d| d.view == vi) {
-                // Dropped outside the dock: cancel the move.
-                self.drag = None;
-            }
-            self.press = None;
-            Self::arm_hide(ui);
-        }
-    }
-
-    // Leaving the edge hides only after a short grace, so a pointer that brushes past stays calm.
-    fn arm_hide(ui: &Ui) {
-        // SAFETY: a one-shot timer of our own control window.
-        let _ = unsafe { SetTimer(Some(ui.control), TIMER_HIDE, 450, None) };
-    }
-
-    fn click(&mut self, ui: &Ui, vi: usize, index: usize) {
-        let Some(item) = self.items.get(index).cloned() else {
-            return;
-        };
-        match item.kind {
-            ItemKind::App => {
-                match item.windows.len() {
-                    0 => {
-                        if actions::open(&item.target, None) {
-                            self.hops.insert(item.key.clone(), Instant::now());
-                        } else {
-                            ui.send(fault("launch_failed"));
-                        }
-                    }
-                    1 => {
-                        let w = item.windows[0];
-                        // SAFETY: plain query.
-                        let minimized = unsafe { IsIconic(HWND(w as *mut _)) }.as_bool();
-                        if item.active && !minimized {
-                            actions::minimize(w);
-                        } else {
-                            actions::activate(w);
-                        }
-                    }
-                    _ => self.open_preview(vi, index),
-                }
-            }
-            ItemKind::Stack => self.open_stack(vi, index),
-            ItemKind::RecycleBin => {
-                let _ = actions::open(model::RECYCLE_BIN_TARGET, None);
-            }
-            ItemKind::Divider => {}
-        }
-    }
-
     fn on_timer(&mut self, ui: &Ui, id: usize) {
         // SAFETY: one-shot timers of our own control window are stopped when they fire.
         unsafe {
-            if id != TIMER_CURSOR {
+            if id != TIMER_CURSOR && id != TIMER_START {
                 let _ = KillTimer(Some(ui.control), id);
             }
         }
@@ -599,6 +516,7 @@ impl Dock {
                     self.request_icons();
                 }
             }
+            TIMER_START => self.watch_start(ui),
             _ => {}
         }
     }
@@ -611,13 +529,31 @@ impl Dock {
                 (TIMER_RESCAN, 30)
             }
             Change::Moved => (TIMER_OVERLAP, 120),
+            Change::Attention(window) => {
+                self.attention(window);
+                return;
+            }
         };
         // SAFETY: a one-shot timer of our own control window (re-arming coalesces bursts).
         let _ = unsafe { SetTimer(Some(ui.control), id, ms, None) };
     }
 
     fn holding(&self) -> bool {
-        self.drag.is_some() || self.popup.is_some()
+        self.drag.is_some() || self.popup.is_some() || self.anim.edit.is_some()
+    }
+
+    /// Plays `trigger`'s effect on the item keyed `key`.
+    fn play(&mut self, key: &str, trigger: Trigger) {
+        let spec = self.config.dock.effect(trigger);
+        self.anim.trigger(key, trigger, spec, Instant::now());
+    }
+
+    /// The model item (not a ghost) at shown index `i`.
+    fn live_item(&self, i: usize) -> Option<&Item> {
+        if self.ghost.get(i).copied().unwrap_or(false) {
+            return None;
+        }
+        self.items.get(i).filter(|it| it.kind != ItemKind::Divider)
     }
 }
 
@@ -646,242 +582,4 @@ fn frame_rect(window: isize) -> Option<RECT> {
         }
     }
     Some(r)
-}
-
-impl Surfaces for Dock {
-    fn command(&mut self, ui: &Ui, command: Command) -> bool {
-        match command {
-            Command::Config(next) => self.apply(ui, *next),
-            Command::GameMode(on) => self.game = on,
-            Command::Quit => {
-                self.tear_down(ui);
-                return false;
-            }
-        }
-        true
-    }
-
-    fn event(&mut self, ui: &Ui, event: Event) {
-        match event {
-            Event::Mouse { hwnd, kind, x, y } => self.on_mouse(ui, hwnd, kind, x, y),
-            Event::Leave(hwnd) => self.on_leave(ui, hwnd),
-            Event::Drop(_, paths) => Self::on_drop(ui, paths),
-            Event::Dpi(..) | Event::Display => {
-                if self.views.is_empty() {
-                    return;
-                }
-                // Settings broadcasts are frequent: rebuild only when a monitor, its work area or its
-                // DPI changed; a theme or transparency change only restyles.
-                let wanted = self.wanted_monitors();
-                let same = wanted.len() == self.views.len()
-                    && wanted
-                        .iter()
-                        .zip(&self.views)
-                        .all(|(m, l)| *m == l.view.monitor);
-                if !same {
-                    self.rebuild_views(ui);
-                    self.request_icons();
-                }
-                self.restyle(ui);
-            }
-            Event::Timer(_, id) => self.on_timer(ui, id),
-            Event::Activate(hwnd, false) => {
-                if let Some(p) = &self.popup {
-                    let mine = match p {
-                        Popup::Menu(m, ..) => m.hwnd == hwnd,
-                        Popup::Preview(p) => p.hwnd == hwnd,
-                    };
-                    if mine {
-                        self.popup = None;
-                    }
-                }
-            }
-            Event::Key(hwnd, vk) => {
-                if let (Some(Popup::Menu(menu, vi, item)), Some(gfx)) = (&mut self.popup, &self.gfx)
-                    && menu.hwnd == hwnd
-                {
-                    match menu.on_key(gfx, vk) {
-                        menu::Outcome::Chose(id) => {
-                            let (vi, item) = (*vi, *item);
-                            self.popup = None;
-                            self.run_menu(ui, vi, item, id);
-                        }
-                        menu::Outcome::Dismiss => self.popup = None,
-                        menu::Outcome::Stay => {}
-                    }
-                } else if vk == 0x1B {
-                    self.popup = None;
-                }
-            }
-            Event::Shell(change) => self.on_shell(ui, change),
-            Event::Activate(_, true) | Event::Close(_) | Event::AppBar(..) => {}
-        }
-    }
-
-    fn deliver(&mut self, ui: &Ui, delivery: Delivery) {
-        match delivery {
-            Delivery::Icon(loaded) => match loaded.image {
-                Some(image) => {
-                    self.bitmaps.insert((loaded.source, loaded.px), image);
-                }
-                None => {
-                    self.failed.insert(loaded.source);
-                }
-            },
-            Delivery::Recycle(state) => {
-                if state != self.recycle {
-                    self.recycle = state;
-                    self.rescan(ui);
-                }
-            }
-        }
-    }
-
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one frame: springs, layout and every view"
-    )]
-    fn frame(&mut self, ui: &Ui, now: Instant) -> bool {
-        let dt = now.duration_since(self.last).as_secs_f32().clamp(0.0, 0.05);
-        self.last = now;
-        let (Some(gfx), Some(host)) = (&self.gfx, &self.host) else {
-            return false;
-        };
-        if gfx.lost() {
-            ui.send(fault("gpu_lost"));
-            let config = self.config.clone();
-            self.tear_down(ui);
-            self.apply(ui, config);
-            return true;
-        }
-        let holding = self.holding();
-        let magnification = self.config.dock.magnification;
-        let kinds: Vec<SlotKind> = self.items.iter().map(Item::slot).collect();
-        let mut moving = false;
-        let hops: Vec<(f32, f32)> = self
-            .items
-            .iter()
-            .enumerate()
-            .map(|(i, it)| {
-                let hop = self
-                    .hops
-                    .get(&it.key)
-                    .map_or(0.0, |t| motion::hop(now.duration_since(*t).as_secs_f32()));
-                let pressed =
-                    self.press.as_ref().is_some_and(|p| p.item == i) && self.drag.is_none();
-                (hop, if pressed { 0.9 } else { 1.0 })
-            })
-            .collect();
-        self.hops
-            .retain(|_, t| now.duration_since(*t).as_secs_f32() < motion::HOP_SECONDS);
-        moving |= !self.hops.is_empty();
-        let big_px = self
-            .views
-            .first()
-            .map_or(64, |l| size(l.view.metrics.icon * (1.0 + magnification)));
-        let mut broken = false;
-        for (vi, l) in self.views.iter_mut().enumerate() {
-            let vis = Visibility {
-                mode: self.config.dock.auto_hide,
-                game: self.game,
-                fullscreen: l.fullscreen,
-                overlapped: l.overlapped,
-                pointer_inside: l.inside,
-                pointer_at_edge: l.at_edge,
-                holding,
-            };
-            l.slide.target = if model::shows(vis) { 0.0 } else { 1.0 };
-            l.hover.set_feel(if l.inside {
-                motion::SNAPPY
-            } else {
-                motion::FLUID
-            });
-            l.hover.target = if l.inside || self.drag.as_ref().is_some_and(|d| d.view == vi) {
-                1.0
-            } else {
-                0.0
-            };
-            l.glint.target = if l.inside { 1.0 } else { 0.0 };
-            l.tag.target = if l.tag_item.is_some() && !holding {
-                1.0
-            } else {
-                0.0
-            };
-            for s in [&mut l.slide, &mut l.hover, &mut l.glint, &mut l.tag] {
-                moving |= s.step(dt);
-            }
-            let rest = layout::lay_out(&kinds, &l.view.metrics, 0.0, None, 0.0);
-            let o = l.view.origin(rest.rest_length);
-            let pointer = l
-                .pointer
-                .map(|(main, _)| main - o)
-                .filter(|_| l.hover.value > 0.0);
-            l.layout = layout::lay_out(
-                &kinds,
-                &l.view.metrics,
-                magnification,
-                pointer,
-                l.hover.value,
-            );
-            let synced = l
-                .view
-                .sync(gfx, &self.items, &self.bitmaps, &self.failed, big_px);
-            let light = l.pointer.map(|(main, cross)| {
-                let (x, y) = l.view.local(main, cross);
-                (x, y, l.glint.value)
-            });
-            let dragged = self
-                .drag
-                .as_ref()
-                .filter(|d| d.view == vi)
-                .map(|d| (d.item, d.main));
-            let scene = Scene {
-                items: &self.items,
-                layout: &l.layout,
-                lift: &hops,
-                slide: l.slide.value,
-                tag: l
-                    .tag_item
-                    .or(if l.tag.value > 0.01 { l.tag_item } else { None })
-                    .map(|i| (i, l.tag.value)),
-                light,
-                hovered: l.inside || l.pointer.is_some(),
-                dragged,
-            };
-            if synced
-                .and_then(|()| l.view.render(gfx, host, &scene))
-                .is_err()
-            {
-                broken = true;
-            }
-        }
-        // SAFETY: one commit per frame for every view's foreground.
-        let _ = unsafe { gfx.dcomp.Commit() };
-        if broken && !self.render_fault {
-            self.render_fault = true;
-            ui.send(fault("render_failed"));
-        }
-        moving || self.drag.is_some()
-    }
-}
-
-impl Dock {
-    // Another topmost window (a game overlay, a tool) may have come in front; the dock goes back
-    // on top, without taking focus, whenever the foreground changes.
-    fn keep_on_top(&self) {
-        for l in &self.views {
-            // SAFETY: re-ordering our own window without moving, sizing or activating it.
-            let _ = unsafe {
-                SetWindowPos(
-                    l.view.hwnd,
-                    Some(HWND_TOPMOST),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                )
-            };
-        }
-    }
 }

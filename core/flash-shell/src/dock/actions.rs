@@ -7,13 +7,17 @@ use std::path::Path;
 use std::thread;
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    VIRTUAL_KEY,
+};
 use windows::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHERB_NOSOUND, SHEmptyRecycleBinW,
     SHQUERYRBINFO, SHQueryRecycleBinW, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    IsIconic, PostMessageW, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow,
-    ShowWindow, WM_CLOSE,
+    ASFW_ANY, AllowSetForegroundWindow, IsIconic, PostMessageW, SW_MINIMIZE, SW_RESTORE,
+    SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WM_CLOSE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -37,6 +41,45 @@ pub fn open(target: &str, verb: Option<&str>) -> bool {
     };
     // SAFETY: the strings outlive the call; the structure is complete.
     unsafe { ShellExecuteExW(&raw mut info) }.is_ok()
+}
+
+/// Opens a jump list entry: the app it starts may take the foreground from the dock.
+#[must_use]
+pub fn open_entry(target: &str) -> bool {
+    // SAFETY: plain call; failure only means the new window may open behind.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    open(target, None)
+}
+
+/// Sends a shortcut: `keys` go down in order and come up in reverse (a system shortcut such as
+/// Win+Tab). Returns whether every event was injected.
+#[must_use]
+pub fn send_keys(keys: &[u16]) -> bool {
+    if keys.is_empty() {
+        return false;
+    }
+    let event = |vk: u16, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                wScan: 0,
+                dwFlags: if up {
+                    KEYEVENTF_KEYUP
+                } else {
+                    KEYBD_EVENT_FLAGS(0)
+                },
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let mut inputs: Vec<INPUT> = keys.iter().map(|&k| event(k, false)).collect();
+    inputs.extend(keys.iter().rev().map(|&k| event(k, true)));
+    let size = i32::try_from(size_of::<INPUT>()).unwrap_or(40);
+    // SAFETY: the slice of complete keyboard inputs outlives the call.
+    let sent = unsafe { SendInput(&inputs, size) };
+    usize::try_from(sent).is_ok_and(|n| n == inputs.len())
 }
 
 /// Brings `window` to the front, restoring it when minimized.

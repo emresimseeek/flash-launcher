@@ -76,3 +76,62 @@ fn magnify_off_means_no_magnification() {
     let d = ShellConfig::read(&json!({"dock": {"magnify": false, "magnification": 0.5}})).dock;
     assert!(d.magnification.abs() < 1e-6);
 }
+
+#[test]
+fn shell_buttons_effects_and_genie_read_back() {
+    let c = ShellConfig::read(&json!({
+        "dock": {
+            "start_button": true, "search_button": true, "task_view_button": false,
+            "show_desktop_button": true, "search_opens": "Windows",
+            "icon_animation": "Playful", "genie": true,
+            "effects": {"mouseover": "Spin", "attention": "None", "launch": "Nope"}
+        }
+    }));
+    let d = &c.dock;
+    assert_eq!(
+        d.buttons,
+        Buttons {
+            start: true,
+            search: true,
+            task_view: false,
+            show_desktop: true
+        }
+    );
+    assert_eq!(d.search, SearchTarget::Windows);
+    assert_eq!(d.animation, Preset::Playful);
+    assert!(d.genie);
+    let hover = d.effect(Trigger::Mouseover);
+    assert_eq!(hover.effect, Effect::Spin);
+    assert!((hover.seconds - Preset::Playful.spec(Trigger::Mouseover).seconds).abs() < 1e-6);
+    assert_eq!(d.effect(Trigger::Attention).effect, Effect::None);
+    // An unknown name keeps the preset's choice.
+    assert_eq!(
+        d.effect(Trigger::Launch),
+        Preset::Playful.spec(Trigger::Launch)
+    );
+}
+
+#[test]
+fn new_fields_default_when_missing_or_mistyped() {
+    let c = ShellConfig::read(&json!({
+        "dock": {"start_button": "yes", "search_opens": 3, "icon_animation": "Wild", "genie": 1}
+    }));
+    let d = &c.dock;
+    assert_eq!(d.buttons, Buttons::NONE);
+    assert_eq!(d.search, SearchTarget::Flash);
+    assert_eq!(d.animation, Preset::Subtle);
+    assert!(!d.genie);
+    assert_eq!(d.effect(Trigger::Mouseover).effect, Effect::None);
+    assert_eq!(d.effect(Trigger::Launch).effect, Effect::Bounce);
+}
+
+#[test]
+fn a_per_event_pick_on_a_quiet_preset_gets_a_default_timing() {
+    let c = ShellConfig::read(&json!({
+        "dock": {"icon_animation": "Off", "effects": {"restore": "Pulse"}}
+    }));
+    let r = c.dock.effect(Trigger::Restore);
+    assert_eq!(r.effect, Effect::Pulse);
+    assert!((r.seconds - 0.5).abs() < 1e-6 && r.repeat == 1);
+    assert_eq!(c.dock.effect(Trigger::Launch).effect, Effect::None);
+}
