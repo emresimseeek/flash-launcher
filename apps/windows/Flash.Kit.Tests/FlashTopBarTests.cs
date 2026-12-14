@@ -397,7 +397,7 @@ public sealed class FlashTopBarTests : IDisposable
         Assert.False(LaunchArguments.Parse("").RestoreShell);
     }
 
-    private sealed class FakeAppBarShell : IAppBarShell
+    internal sealed class FakeAppBarShell : IAppBarShell
     {
         private readonly object _gate = new();
 
@@ -413,15 +413,15 @@ public sealed class FlashTopBarTests : IDisposable
             return !Refuse;
         }
 
-        public ShellRect QueryPos(nint window, ShellRect proposal)
+        public ShellRect QueryPos(nint window, ShellRect proposal, AppBarEdge edge)
         {
-            Record($"query {window} {Text(proposal)}");
+            Record(edge == AppBarEdge.Top ? $"query {window} {Text(proposal)}" : $"query {window} {edge} {Text(proposal)}");
             return Adjust(proposal);
         }
 
-        public ShellRect SetPos(nint window, ShellRect rect)
+        public ShellRect SetPos(nint window, ShellRect rect, AppBarEdge edge)
         {
-            Record($"set {window} {Text(rect)}");
+            Record(edge == AppBarEdge.Top ? $"set {window} {Text(rect)}" : $"set {window} {edge} {Text(rect)}");
             return rect;
         }
 

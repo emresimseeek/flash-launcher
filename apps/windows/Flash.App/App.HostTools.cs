@@ -58,6 +58,9 @@ public partial class App
             case "flash_top_bar":
                 ToggleFlashTopBar();
                 break;
+            case "flash_dock":
+                ToggleFlashDock();
+                break;
             case "monitor_brightness":
                 RunMonitorBrightnessAction(MonitorBrightnessActionKind.ToggleHud);
                 break;

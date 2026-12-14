@@ -388,3 +388,12 @@ pub(super) const TOOL_FLASH_TOP_BAR: Command = grouped(
     TOGGLE_TOOL,
     CommandGroup::HostTools,
 );
+
+pub(super) const TOOL_FLASH_DOCK: Command = grouped(
+    "tool.flash_dock",
+    "Toggle Flash Dock",
+    &["Dock", "App Dock", "Taskbar"],
+    CommandAction::Flash("flash_dock"),
+    TOGGLE_TOOL,
+    CommandGroup::HostTools,
+);

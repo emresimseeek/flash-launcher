@@ -666,6 +666,7 @@ public partial class App
 
     void IOwnerEvents.OnTaskbarCreated()
     {
+        OnDockTaskbarCreated();
         RestoreTrayPlayer();
         if (_tray is null)
         {
@@ -740,5 +741,10 @@ public partial class App
     void IOwnerEvents.OnQuitRequested() => Quit();
 
     // Best effort: the session may end before every step has run.
-    void IOwnerEvents.OnSessionEnding() => Quit();
+    void IOwnerEvents.OnSessionEnding()
+    {
+        // Before the quit: the session may end before the quit reaches the shell surfaces.
+        ReleaseShellReservations();
+        Quit();
+    }
 }

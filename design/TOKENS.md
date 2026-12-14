@@ -603,6 +603,23 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `dictation.pillHeight` | 54 |  |
 | `dictation.pillWidth` | 396 |  |
 | `dictation.statusDotSize` | 7 |  |
+| `dock.dividerThickness` | 1 | The line between pinned, running and folder items. |
+| `dock.edgeMargin` | 8 | Gap between the screen edge and the pill. |
+| `dock.iconSize` | 48 | Default icon size. |
+| `dock.iconSizeMax` | 64 | Largest icon size the settings allow. |
+| `dock.iconSizeMin` | 36 | Smallest icon size the settings allow. |
+| `dock.iconSpacing` | 6 | Default gap between two icons. |
+| `dock.iconSpacingMax` | 16 | Largest gap the settings allow. |
+| `dock.indicatorSize` | 5 | The running dot under an open app's icon. |
+| `dock.magnification` | 0.6 | Default extra size of the hovered icon, as a share of the icon size. |
+| `dock.magnificationMax` | 1 | Largest magnification the settings allow. |
+| `dock.magnificationReach` | 2.5 | How many icons away from the pointer magnification fades to nothing. |
+| `dock.padding` | 8 | Inset between the pill's edge and its icons. |
+| `dock.previewMaxWindows` | 6 | Most window cards one preview shows. |
+| `dock.previewThumbHeight` | 124 | Height of the live thumbnail in a window card. |
+| `dock.previewWidth` | 220 | Width of one window card in the hover preview. |
+| `dock.revealStrip` | 2 | The strip left at the screen edge while the dock is hidden; the pointer touching it brings the dock back. |
+| `dock.stackMaxItems` | 20 | Most entries a folder stack lists. |
 | `emoji.cellRadius` | 10 |  |
 | `emoji.cellSize` | 56 |  |
 | `emoji.columns` | 9 |  |

@@ -49,11 +49,16 @@ public static class Program
         StartedAtLogin = launch.Activation?.Kind == ExtendedActivationKind.StartupTask;
         Switches = LaunchArguments.Parse(RawArguments);
         var paths = AppPaths.Resolve(Switches);
-        if (Switches.RestoreShell)
+        if (Switches.RestoresTaskbar)
         {
             // Before the single-instance check: the way out after a crash must work even beside a running Flash.
-            var markers = new FileAppBarMarkers(Path.Combine(paths.Data, App.AppBarMarkersFile));
-            _ = new AppBarRegistry(new Flash.App.DesktopShell.Win32AppBarShell(), markers).CleanupStale();
+            new NativeTaskbarGuard(new Flash.App.DesktopShell.Win32TaskbarVisibility(), new FileTaskbarSentinel(Path.Combine(paths.Data, App.TaskbarSentinelFile)))
+                .ForceRestore();
+            if (Switches.RestoreShell)
+            {
+                var markers = new FileAppBarMarkers(Path.Combine(paths.Data, App.AppBarMarkersFile));
+                _ = new AppBarRegistry(new Flash.App.DesktopShell.Win32AppBarShell(), markers).CleanupStale();
+            }
             return 0;
         }
 

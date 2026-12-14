@@ -1124,6 +1124,61 @@ public static class FlashTokens
         public const double StatusDotSize = 7;
     }
 
+    /// <summary>The dock tokens.</summary>
+    public static class Dock
+    {
+        /// <summary>The line between pinned, running and folder items.</summary>
+        public const double DividerThickness = 1;
+
+        /// <summary>Gap between the screen edge and the pill.</summary>
+        public const double EdgeMargin = 8;
+
+        /// <summary>Default icon size.</summary>
+        public const double IconSize = 48;
+
+        /// <summary>Largest icon size the settings allow.</summary>
+        public const double IconSizeMax = 64;
+
+        /// <summary>Smallest icon size the settings allow.</summary>
+        public const double IconSizeMin = 36;
+
+        /// <summary>Default gap between two icons.</summary>
+        public const double IconSpacing = 6;
+
+        /// <summary>Largest gap the settings allow.</summary>
+        public const double IconSpacingMax = 16;
+
+        /// <summary>The running dot under an open app's icon.</summary>
+        public const double IndicatorSize = 5;
+
+        /// <summary>Default extra size of the hovered icon, as a share of the icon size.</summary>
+        public const double Magnification = 0.6;
+
+        /// <summary>Largest magnification the settings allow.</summary>
+        public const double MagnificationMax = 1;
+
+        /// <summary>How many icons away from the pointer magnification fades to nothing.</summary>
+        public const double MagnificationReach = 2.5;
+
+        /// <summary>Inset between the pill's edge and its icons.</summary>
+        public const double Padding = 8;
+
+        /// <summary>Most window cards one preview shows.</summary>
+        public const double PreviewMaxWindows = 6;
+
+        /// <summary>Height of the live thumbnail in a window card.</summary>
+        public const double PreviewThumbHeight = 124;
+
+        /// <summary>Width of one window card in the hover preview.</summary>
+        public const double PreviewWidth = 220;
+
+        /// <summary>The strip left at the screen edge while the dock is hidden; the pointer touching it brings the dock back.</summary>
+        public const double RevealStrip = 2;
+
+        /// <summary>Most entries a folder stack lists.</summary>
+        public const double StackMaxItems = 20;
+    }
+
     /// <summary>The emoji tokens.</summary>
     public static class Emoji
     {

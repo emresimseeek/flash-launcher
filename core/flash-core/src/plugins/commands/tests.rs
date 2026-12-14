@@ -168,6 +168,7 @@ fn is_windows_only(stable_id: &str) -> bool {
             | "tool.space_quick_look"
             | "tool.flash_island"
             | "tool.flash_top_bar"
+            | "tool.flash_dock"
     )
 }
 
@@ -455,6 +456,7 @@ fn windows_only_host_tools_dispatch_flash_command() {
         ("tool.space_quick_look", "space_quick_look"),
         ("tool.flash_island", "flash_island"),
         ("tool.flash_top_bar", "flash_top_bar"),
+        ("tool.flash_dock", "flash_dock"),
     ] {
         assert_eq!(
             with.activate(id, "", Pick::Primary).unwrap(),
