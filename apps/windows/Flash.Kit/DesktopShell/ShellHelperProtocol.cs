@@ -46,6 +46,9 @@ public sealed record ShellHelperMessage(ShellHelperMessageKind Kind)
 
     /// <summary>The fault code or the action name.</summary>
     public string? Code { get; init; }
+
+    /// <summary>The action's arguments or the settings patch, as JSON text (null when absent or JSON null).</summary>
+    public string? Payload { get; init; }
 }
 
 /// <summary>
@@ -74,13 +77,48 @@ public static class ShellHelperProtocol
     public static string GameMode(bool on) => Write("game_mode", w => w.WriteBoolean("on", on));
 
     /// <summary><c>{"t":"config","v":1,"journal":P}</c>: the recovery journal the helper must use.</summary>
-    public static string Config(string? journalPath) => Write("config", w =>
+    public static string Config(string? journalPath) => Config(journalPath, null, watchdog: false);
+
+    /// <summary><c>{"t":"config","v":1,"journal":P,"settings":{..},"watchdog":true}</c>: the journal, the shell
+    /// settings (<see cref="Settings"/>) and whether the watchdog runs (only then may the helper hide the
+    /// taskbar).</summary>
+    public static string Config(string? journalPath, string? settingsJson, bool watchdog) => Write("config", w =>
     {
         if (journalPath is not null)
         {
             w.WriteString("journal", journalPath);
         }
+        if (settingsJson is not null)
+        {
+            w.WritePropertyName("settings");
+            w.WriteRawValue(settingsJson);
+        }
+        if (watchdog)
+        {
+            w.WriteBoolean("watchdog", true);
+        }
     });
+
+    /// <summary>The <c>settings</c> object of <c>config</c>: the dock (with the icon file of each pin the
+    /// launcher already drew) and the theme; <paramref name="dark"/> null lets the helper follow the system.</summary>
+    public static string Settings(DockSettings dock, bool? dark, IReadOnlyDictionary<string, string>? icons)
+    {
+        ArgumentNullException.ThrowIfNull(dock);
+        var buffer = new ArrayBufferWriter<byte>(512);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            DockSettingsJson.Write(writer, "dock", dock, icons);
+            writer.WriteStartObject("theme");
+            if (dark is { } d)
+            {
+                writer.WriteBoolean("dark", d);
+            }
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
 
     /// <summary>The message in <paramref name="line"/>, or null when it is not one this host can use.</summary>
     public static ShellHelperMessage? Parse(string line)
@@ -105,8 +143,8 @@ public static class ShellHelperProtocol
                 "hello" => new ShellHelperMessage(ShellHelperMessageKind.Hello) { Pid = Int(root, "pid") },
                 "ready" => new ShellHelperMessage(ShellHelperMessageKind.Ready),
                 "pong" => new ShellHelperMessage(ShellHelperMessageKind.Pong) { Seq = ULong(root, "seq") },
-                "action" => new ShellHelperMessage(ShellHelperMessageKind.Action) { Code = Str(root, "name") },
-                "settings_patch" => new ShellHelperMessage(ShellHelperMessageKind.SettingsPatch),
+                "action" => new ShellHelperMessage(ShellHelperMessageKind.Action) { Code = Str(root, "name"), Payload = Raw(root, "args") },
+                "settings_patch" => new ShellHelperMessage(ShellHelperMessageKind.SettingsPatch) { Payload = Raw(root, "patch") },
                 "state" => new ShellHelperMessage(ShellHelperMessageKind.State)
                 {
                     TaskbarHidden = root.TryGetProperty("taskbar_hidden", out var h) && h.ValueKind == JsonValueKind.True,
@@ -141,6 +179,9 @@ public static class ShellHelperProtocol
 
     private static ulong ULong(JsonElement root, string name) =>
         root.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetUInt64(out var n) ? n : 0;
+
+    private static string? Raw(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var e) && e.ValueKind is JsonValueKind.Object or JsonValueKind.Array ? e.GetRawText() : null;
 
     private static string? Str(JsonElement root, string name) =>
         root.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;

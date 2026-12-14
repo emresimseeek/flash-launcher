@@ -1,5 +1,6 @@
 using Flash.App.DesktopShell;
 using Flash.Kit.Actions;
+using Flash.Kit.App;
 using Flash.Kit.Apps;
 using Flash.Kit.DesktopShell;
 using Flash.Kit.Support;
@@ -22,6 +23,9 @@ public partial class App
 
     private DockController? _dock;
     private NativeTaskbarGuard? _taskbar;
+    private FlashShellHost? _shellHost;
+    private DispatcherQueue? _shellQueue;
+    private bool _shellHelperGaveUp;
 
     // Called by StartDesktopShell once the appbar record is cleaned up (never in a test launch).
     private void StartDock()
@@ -42,13 +46,21 @@ public partial class App
         ((IActionHost)this).SetActionStatus(shell.ToggleDock());
     }
 
-    // Part of SyncDesktopShell: the dock follows its switches and Game Mode, the taskbar the hide switch.
+    // Part of SyncDesktopShell: the dock follows its switches and Game Mode, the taskbar the hide switch. The dock
+    // runs in helpers\flash-shell.exe when it is there (it then owns the taskbar too); the in-process dock is the
+    // fallback for a build without the helper or a helper that kept crashing.
     private void SyncDock(DesktopShellSettings settings, bool game)
     {
         if (_appBars is null)
         {
             return;
         }
+        if (settings.Dock.Enabled && !_shellHelperGaveUp && CoreStart.ResolveShellHelper(AppContext.BaseDirectory) is { } helper)
+        {
+            SyncShellHelper(helper, settings.Dock, game);
+            return;
+        }
+        StopShellHelper();
         if (settings.Dock.Enabled && _dock is null)
         {
             _dock = new DockController(DispatcherQueue.GetForCurrentThread(), new DockHost(
@@ -66,6 +78,7 @@ public partial class App
         }
         try
         {
+            // The in-process dock owns the taskbar only while the helper does not run.
             _taskbar?.Apply(NativeTaskbarGuard.Wanted(settings.Dock, Program.Switches.IsTestLaunch));
         }
         catch (Exception e)
@@ -107,9 +120,120 @@ public partial class App
 
     private void DisposeDock()
     {
+        StopShellHelper();
         _dock?.Dispose();
         _dock = null;
         RestoreNativeTaskbar();
+    }
+
+    private void SyncShellHelper(string helper, DockSettings dock, bool game)
+    {
+        // One owner at a time: the in-process dock goes, and a taskbar it hid is given back before the helper decides.
+        if (_dock is { } old)
+        {
+            old.Dispose();
+            _dock = null;
+        }
+        if (_taskbar is { IsHidden: true } own)
+        {
+            own.Restore();
+        }
+        if (_shellHost is null)
+        {
+            _shellQueue = DispatcherQueue.GetForCurrentThread();
+            _shellHost = new FlashShellHost(helper, Path.Combine(_paths.Data, TaskbarSentinelFile));
+            _shellHost.Message += m => _ = _shellQueue?.TryEnqueue(() => OnShellHelperMessage(m));
+            _shellHost.GaveUp += () => _ = _shellQueue?.TryEnqueue(OnShellHelperGaveUp);
+            _shellHost.Configure(ShellHelperSettings(dock));
+            _shellHost.SetGameMode(game);
+            _ = _shellHost.Start();
+            return;
+        }
+        _shellHost.Configure(ShellHelperSettings(dock));
+        _shellHost.SetGameMode(game);
+    }
+
+    private void StopShellHelper()
+    {
+        _shellHost?.Dispose();
+        _shellHost = null;
+    }
+
+    private string ShellHelperSettings(DockSettings dock)
+    {
+        bool? dark = Appearance() switch
+        {
+            "dark" => true,
+            "light" => false,
+            _ => null,
+        };
+        var icons = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pin in dock.Pins)
+        {
+            var id = DockKeys.AppIdOf(pin.Target) ?? CatalogEntryOf(pin.Target)?.Id;
+            if (id is not null && _iconFiles.TryGetValue(id, out var file))
+            {
+                icons[pin.MatchKey] = file;
+            }
+        }
+        return ShellHelperProtocol.Settings(dock, dark, icons);
+    }
+
+    // Helper lines arrive on its reader thread; this runs on the UI thread. Codes only are logged.
+    private void OnShellHelperMessage(ShellHelperMessage message)
+    {
+        switch (message.Kind)
+        {
+            case ShellHelperMessageKind.SettingsPatch:
+                _desktopShell?.UpdateDock(d => ShellDockPatch.Apply(d, message.Payload, DockPinForPath) ?? d);
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "open_settings":
+                OpenSettingsWindow();
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "reveal_path" && PayloadText(message.Payload, "path") is { Length: > 0 } path:
+                _launcher?.Reveal(path, _ => { });
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "dock_fault":
+                AppLog.Warn($"shell dock fault code={PayloadText(message.Payload, "code") ?? "unknown"}");
+                break;
+            case ShellHelperMessageKind.Fault:
+                AppLog.Warn($"shell helper fault code={message.Code ?? "unknown"}");
+                break;
+            case ShellHelperMessageKind.Hello:
+            case ShellHelperMessageKind.Ready:
+            case ShellHelperMessageKind.Pong:
+            case ShellHelperMessageKind.Action:
+            case ShellHelperMessageKind.State:
+            default:
+                break;
+        }
+    }
+
+    private void OnShellHelperGaveUp()
+    {
+        _shellHelperGaveUp = true;
+        StopShellHelper();
+        SyncDesktopShell();
+    }
+
+    private static string? PayloadText(string? payload, string name)
+    {
+        if (payload is null)
+        {
+            return null;
+        }
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(payload);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
+                ? v.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     // The icon the launcher already drew for the app: by the pin's app id, the window's app id, or its program.

@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use crate::dock::config::ShellConfig;
 use crate::ipc::{FaultCode, HelperMessage, HostMessage, ReadError};
 use crate::recovery::{Controller, TaskbarOps};
 
@@ -24,12 +25,20 @@ pub enum ShellEvent {
 }
 
 /// One host connection.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent conditions of the taskbar decision"
+)]
 pub struct Session<T> {
     pid: u32,
     ops: Option<T>,
     controller: Option<Controller<T>>,
     configured: bool,
     game_mode: bool,
+    hide_wanted: bool,
+    watchdog: bool,
+    dock_shown: bool,
+    appbar_px: u32,
 }
 
 impl<T: TaskbarOps> Session<T> {
@@ -41,6 +50,10 @@ impl<T: TaskbarOps> Session<T> {
             controller: None,
             configured: false,
             game_mode: false,
+            hide_wanted: false,
+            watchdog: false,
+            dock_shown: false,
+            appbar_px: 0,
         }
     }
 
@@ -74,26 +87,35 @@ impl<T: TaskbarOps> Session<T> {
     /// Handles one message from the host.
     pub fn on_message(&mut self, message: HostMessage) -> (Vec<HelperMessage>, Flow) {
         match message {
-            HostMessage::Config { journal, .. } => {
+            HostMessage::Config {
+                journal,
+                settings,
+                watchdog,
+            } => {
                 if let Some(path) = journal.filter(|p| !p.is_empty())
                     && let Some(ops) = self.ops.take()
                 {
                     self.controller = Some(Controller::new(ops, PathBuf::from(path), self.pid));
                 }
+                let dock = ShellConfig::read(&settings).dock;
+                self.hide_wanted = dock.enabled && dock.hide_taskbar;
+                self.watchdog = watchdog;
+                let mut out = self.sync_taskbar();
                 let reply = if self.configured {
                     self.state()
                 } else {
                     self.configured = true;
                     HelperMessage::Ready {
-                        surfaces: Vec::new(),
+                        surfaces: self.surfaces(),
                     }
                 };
-                (vec![reply], Flow::Continue)
+                out.insert(0, reply);
+                (out, Flow::Continue)
             }
             HostMessage::Activity { .. } => (Vec::new(), Flow::Continue),
             HostMessage::GameMode { on } => {
                 self.game_mode = on;
-                (Vec::new(), Flow::Continue)
+                (self.sync_taskbar(), Flow::Continue)
             }
             HostMessage::RestoreTaskbar => {
                 let Some(controller) = self.controller.as_mut() else {
@@ -130,13 +152,71 @@ impl<T: TaskbarOps> Session<T> {
         }
     }
 
+    /// The dock came on screen or left it.
+    pub fn on_dock_shown(&mut self, shown: bool) -> Vec<HelperMessage> {
+        if self.dock_shown == shown {
+            return Vec::new();
+        }
+        self.dock_shown = shown;
+        let mut out = self.sync_taskbar();
+        out.push(self.state());
+        out
+    }
+
+    /// The dock's app bar strip changed (pixels, 0 for none).
+    pub fn on_appbar(&mut self, px: u32) -> Vec<HelperMessage> {
+        if self.appbar_px == px {
+            return Vec::new();
+        }
+        self.appbar_px = px;
+        vec![self.state()]
+    }
+
+    /// Whether the native taskbar should be hidden now: the dock asks for it, is on screen, the
+    /// watchdog is up (fail closed) and no game runs.
+    #[must_use]
+    pub fn wants_hidden(&self) -> bool {
+        self.hide_wanted && self.watchdog && self.dock_shown && !self.game_mode
+    }
+
+    // Applies `wants_hidden` to the controller.
+    fn sync_taskbar(&mut self) -> Vec<HelperMessage> {
+        let want = self.wants_hidden();
+        let Some(controller) = self.controller.as_mut() else {
+            return Vec::new();
+        };
+        match (want, controller.is_hidden()) {
+            (true, false) => match controller.hide() {
+                Ok(()) => vec![self.state()],
+                Err(code) => vec![fault(code)],
+            },
+            (false, true) => {
+                let verified = controller.restore().is_some_and(|r| r.verified());
+                let mut out = vec![self.state()];
+                if !verified {
+                    out.push(fault(FaultCode::RestoreIncomplete));
+                }
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn surfaces(&self) -> Vec<String> {
+        if self.dock_shown {
+            vec!["dock".to_owned()]
+        } else {
+            Vec::new()
+        }
+    }
+
     /// What the helper holds now.
     #[must_use]
     pub fn state(&self) -> HelperMessage {
         HelperMessage::State {
             taskbar_hidden: self.controller.as_ref().is_some_and(Controller::is_hidden),
-            appbar_px: 0,
-            surfaces: Vec::new(),
+            appbar_px: self.appbar_px,
+            surfaces: self.surfaces(),
         }
     }
 

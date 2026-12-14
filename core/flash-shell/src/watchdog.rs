@@ -55,10 +55,14 @@ fn heartbeat_event(name: &str) -> Owned {
     Owned(unsafe { CreateEventW(null(), 0, 0, name.as_ptr()) })
 }
 
-/// Pulses the heartbeat event every [`HEARTBEAT_PERIOD`] from its own thread. Returns false when
-/// the event could not be opened (the watchdog then sees missed beats, never a false "alive").
+/// Pulses the heartbeat event every [`HEARTBEAT_PERIOD`] from its own thread while `alive` says
+/// the helper still answers. Returns false when the event could not be opened (the watchdog then
+/// sees missed beats, never a false "alive").
 #[must_use]
-pub fn spawn_heartbeat(name: &str) -> bool {
+pub fn spawn_heartbeat<F>(name: &str, alive: F) -> bool
+where
+    F: Fn() -> bool + Send + 'static,
+{
     let event = heartbeat_event(name);
     if event.0.is_null() {
         return false;
@@ -71,8 +75,10 @@ pub fn spawn_heartbeat(name: &str) -> bool {
         .spawn(move || {
             let event = Owned(raw as HANDLE);
             loop {
-                // SAFETY: the event handle stays open for the life of this thread.
-                let _ = unsafe { SetEvent(event.0) };
+                if alive() {
+                    // SAFETY: the event handle stays open for the life of this thread.
+                    let _ = unsafe { SetEvent(event.0) };
+                }
                 thread::sleep(HEARTBEAT_PERIOD);
             }
         })

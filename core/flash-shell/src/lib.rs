@@ -1,15 +1,31 @@
 //! Flash's Windows shell helper (`flash-shell.exe`), started by Flash.exe from `helpers\`.
 //!
-//! It owns the native taskbar while Flash's dock replaces it: the hide and verified restore, the
-//! app bar strip, the crash-safe recovery journal and a watchdog mode that gives the taskbar back
-//! when the helper dies or hangs. Flash.exe speaks to it over stdio ([`ipc`]).
+//! It runs Flash's dock on live glass ([`glass`], [`dock`]) and owns the native taskbar while the
+//! dock replaces it: the hide and verified restore, the app bar strip, the crash-safe recovery
+//! journal and a watchdog mode that gives the taskbar back when the helper dies or hangs. Flash.exe
+//! speaks to it over stdio ([`ipc`]).
 //!
-//! The protocol, journal, geometry and recovery logic build and are tested on every OS; only
-//! `taskbar` and `watchdog` call Windows, and `unsafe` is denied everywhere else.
+//! The protocol, journal, settings, geometry, motion, glass numbers and recovery logic build and
+//! are tested on every OS; the modules that call Windows are compiled on Windows only, and
+//! `unsafe` is denied everywhere else.
 #![deny(unsafe_code)]
 
 pub mod appbar;
 pub mod cli;
+pub mod dock;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "Direct3D, Direct2D, DirectComposition, DirectWrite and WIC device setup"
+)]
+pub mod gfx;
+pub mod glass;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "WIC decoding, shell images and GDI bitmap reads"
+)]
+pub mod icons;
 pub mod ipc;
 pub mod journal;
 pub mod recovery;
@@ -20,6 +36,13 @@ pub mod session;
     reason = "Win32 calls for the taskbar windows, SHAppBarMessage and the shell watcher window"
 )]
 pub mod taskbar;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "the UI thread's message loop, window class and window procedure"
+)]
+pub mod ui;
+pub mod units;
 #[cfg(windows)]
 #[expect(
     unsafe_code,

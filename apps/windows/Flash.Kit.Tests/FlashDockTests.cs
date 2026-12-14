@@ -70,6 +70,8 @@ public sealed class FlashDockTests : IDisposable
                 ReserveSpace = true,
                 HideNativeTaskbar = true,
                 ShowRecycleBin = false,
+                Glass = DockGlassMode.Solid,
+                GlassOpacity = 0.8,
                 Pins = [_editor, _store],
                 Stacks = [@"C:\Users\me\Downloads"],
             },
@@ -93,6 +95,7 @@ public sealed class FlashDockTests : IDisposable
         Assert.Equal(0, odd.Spacing);
         Assert.Equal(FlashTokens.Dock.MagnificationMax, odd.Magnification);
         Assert.Equal(DockAutoHideMode.AlwaysVisible, odd.AutoHide);
+        Assert.Equal(DockGlassMode.Glass, odd.Glass);
         Assert.Equal("a.exe", Assert.Single(odd.Pins).MatchKey);
         Assert.Single(odd.Stacks);
     }
@@ -470,5 +473,14 @@ public sealed class FlashDockTests : IDisposable
         Assert.Equal(shell, switches.RestoreShell);
         Assert.Equal(taskbar || shell, switches.RestoresTaskbar);
         Assert.False(switches.IsTestLaunch);
+    }
+
+    [Fact]
+    public void GlassModeAndOpacityCountForEquality()
+    {
+        Assert.NotEqual(DockSettings.Default, DockSettings.Default with { Glass = DockGlassMode.TrueBlack });
+        Assert.NotEqual(DockSettings.Default, DockSettings.Default with { GlassOpacity = 0.9 });
+        Assert.Equal(1, (DockSettings.Default with { GlassOpacity = 7 }).Clamped().GlassOpacity);
+        Assert.Equal(0.5, (DockSettings.Default with { GlassOpacity = double.NaN }).Clamped().GlassOpacity);
     }
 }
