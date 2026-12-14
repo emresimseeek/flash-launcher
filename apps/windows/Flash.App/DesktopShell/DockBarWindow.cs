@@ -1,88 +1,90 @@
-using Flash.App.Settings;
+using System.Diagnostics;
 using Flash.Design;
 using Flash.Kit.DesktopShell;
-using Flash.Kit.Settings;
-using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Shapes;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
+using Windows.Win32.Graphics.DirectComposition;
 
 namespace Flash.App.DesktopShell;
 
 /// <summary>
-/// One dock: a pill of app icons on a screen edge, a dot under each running app (the accent one for the app in
-/// front), dividers between the pinned, running and folder sections. Icons grow under the pointer, pinned icons
-/// can be dragged into a new order, and programs, shortcuts and folders dropped on it are pinned or stacked. A tool
-/// window that never activates on show; every look value is a design token.
+/// One dock, drawn on the GPU: a floating glass pill on a screen edge with the app icons over it, a dot under each
+/// running app (an accent pill under the app in front), hairline dividers between the pinned, running and folder
+/// sections, and a name pill over the icon under the pointer. Every piece is painted once onto a composition surface;
+/// hover magnification, the launch bounce, the name pill's fade and the auto-hide slide only move and scale visuals,
+/// stepped by <see cref="DockAnimator"/> on a frame clock that runs only while something moves. The pill widens
+/// along the edge and never grows across it; magnified icons rise above it into the window's headroom. Pinned icons
+/// can be dragged into a new order, files and folders dropped on it are pinned or stacked, and the right button opens
+/// a menu. Every look value is a design token.
 /// </summary>
-internal sealed partial class DockBarWindow : Window
+internal sealed unsafe partial class DockBarWindow : IDockWindowInput
 {
-    private const string DragPrefix = "flash-dock-slot:";
-
-    private readonly Grid _root;
-    private readonly StackPanel _row;
     private readonly DockIcons _icons;
-    private readonly List<(FrameworkElement Slot, FrameworkElement Icon, int Index)> _slots = [];
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _ui;
+    private readonly DockDcompHost? _host;
+    private readonly DockAnimator _animator = new();
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly List<DockSlotVisual> _slots = [];
+    private readonly Dictionary<string, DockSlotVisual> _byKey = [];
     private IReadOnlyList<DockItem> _items = [];
     private DockSettings _settings = DockSettings.Default;
-    private int _iconPx;
+    private DockFrame _frame;
+    private DockScene _scene = new([], 0, 0);
     private double _scale = 1.0;
+    private DockLook? _look;
+    private DockPillPieces _pill;
+    private IDCompositionVisual*[] _pillVisuals = [];
+    private (DockFrame Frame, DockLook Look, bool Backdrop)? _pillFor;
+    private DockBackdrop? _backdrop;
+    private IDCompositionVisual* _tipVisual;
+    private IDCompositionEffectGroup* _tipFade;
+    private IDCompositionSurface* _tipSurface;
+    private (string Text, int Width, int Height) _tip;
+    private int _tipSlot = -1;
+    private bool _backdropReady;
     private bool _hidden;
-    private int _openMenus;
-    private FrameworkElement? _dropTarget;
-    private bool _forceClose;
+    private bool _running;
+    private bool _moving;
     private bool _closed;
 
-    public DockBarWindow(string? appearance, DockIcons icons)
+    public DockBarWindow(DockIcons icons)
     {
-        Title = "Flash Dock";
         _icons = icons;
-        _row = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetAutomationId(_row, "flash.dock.items");
-        _root = new Grid
+        _ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        _host = DockDcompHost.Create(this);
+        if (_host is null)
         {
-            Background = ShellUi.BrushOf("FlashHudBgBrush"),
-            BorderBrush = ShellUi.BrushOf("FlashHudBorderBrush"),
-            BorderThickness = new Thickness(SettingsLayout.Border),
-            AllowDrop = true,
-        };
-        AutomationProperties.SetAutomationId(_root, "flash.dock");
-        AutomationProperties.SetName(_root, "Flash Dock");
-        _root.Children.Add(_row);
-        _root.PointerEntered += (_, _) => PointerInsideChanged?.Invoke(true);
-        _root.PointerExited += (_, _) =>
+            _closed = true;
+            return;
+        }
+        try
         {
-            Magnify(null);
-            PointerInsideChanged?.Invoke(false);
-        };
-        _root.PointerMoved += OnPointerMoved;
-        _root.DragOver += OnDragOver;
-        _root.DragLeave += (_, _) => MarkDropTarget(null);
-        _root.Drop += OnDrop;
-        Content = _root;
-
-        WindowGlue.ApplyAppearance(_root, appearance);
-        ShellUi.MakeShellWindow(this);
-        ShellUi.RoundCorners(this);
-        AppWindow.Closing += OnClosing;
-        Closed += (_, _) => _closed = true;
+            IDCompositionVisual* tip;
+            _host.Gpu.Composition->CreateVisual(&tip).ThrowOnFailure();
+            _tipVisual = tip;
+            IDCompositionEffectGroup* fade;
+            _host.Gpu.Composition->CreateEffectGroup(&fade).ThrowOnFailure();
+            _tipFade = fade;
+            _ = _tipFade->SetOpacity(0f);
+            _ = _tipVisual->SetEffect((IDCompositionEffect*)_tipFade);
+            // With no reference visual, "insert above" false means above every sibling (the AddVisual page).
+            _host.Root->AddVisual(_tipVisual, false, null).ThrowOnFailure();
+            _backdrop = DockBackdrop.Attach(_host.Handle, _ui, OnBackdropReady);
+        }
+        catch (Exception e) when (DockPaint.IsGpuFailure(e))
+        {
+            DockPaint.LogFailure("tree", e);
+        }
     }
 
-    /// <summary>A slot was clicked (left button).</summary>
-    public event Action<int, FrameworkElement>? Clicked;
+    /// <summary>A slot was clicked (left button); the rectangle is the icon on the screen.</summary>
+    public event Action<int, ShellRect>? Clicked;
 
-    /// <summary>The pointer rests on a slot (or left them all: -1).</summary>
-    public event Action<int, FrameworkElement?>? Hovered;
+    /// <summary>The pointer rests on a slot (or left them all: -1 and no rectangle).</summary>
+    public event Action<int, ShellRect?>? Hovered;
 
     /// <summary>A right-click menu entry was picked.</summary>
     public event Action<int, DockMenuCommand>? MenuPicked;
 
-    /// <summary>The pointer entered or left the dock.</summary>
+    /// <summary>The pointer came over the dock's content or left it.</summary>
     public event Action<bool>? PointerInsideChanged;
 
     /// <summary>A menu, a stack list or a drag opened (true) or closed (false).</summary>
@@ -97,357 +99,409 @@ internal sealed partial class DockBarWindow : Window
     /// <summary>A stack entry was picked.</summary>
     public event Action<string>? StackEntryPicked;
 
-    /// <summary>The handle of the dock's window.</summary>
-    public nint Handle => ShellUi.Handle(this);
+    /// <summary>The handle of the dock's window (0 when it could not be created).</summary>
+    public nint Handle => _host?.Handle ?? 0;
 
     /// <summary>Whether the window is closed for good.</summary>
     public bool IsClosed => _closed;
 
+    /// <summary>Whether the window is shown.</summary>
+    public bool IsVisible => _host?.IsVisible == true;
+
     /// <summary>Whether a menu, a stack list or a drag holds the dock open.</summary>
-    public bool Holding => _openMenus > 0;
+    public bool Holding => _holds > 0;
 
     /// <summary>The slots as drawn now.</summary>
     public IReadOnlyList<DockItem> Items => _items;
 
-    /// <summary>Draws <paramref name="items"/>; only a change of the items or their size rebuilds the row.</summary>
-    public void Render(IReadOnlyList<DockItem> items, DockSettings settings, int iconPx, double scale)
+    private double Now => _clock.Elapsed.TotalSeconds;
+
+    private int Gap => ShellLayout.Px(_settings.Spacing, _scale);
+
+    private int DividerPx => Math.Max(1, ShellLayout.Px(FlashTokens.Dock.DividerThickness, _scale));
+
+    /// <summary>Draws <paramref name="items"/> in <paramref name="frame"/>; only what changed is painted again.</summary>
+    public void Render(IReadOnlyList<DockItem> items, DockSettings settings, DockFrame frame, double scale)
+    {
+        if (_closed || _host is null)
+        {
+            return;
+        }
+        var sizeChanged = frame.IconPx != _frame.IconPx || frame.Edge != _frame.Edge || !scale.Equals(_scale)
+            || !settings.Magnification.Equals(_settings.Magnification);
+        _settings = settings;
+        _scale = scale > 0 ? scale : 1.0;
+        _frame = frame;
+        _host.Place(frame.Window);
+        _look ??= DockLook.Current();
+        try
+        {
+            EnsurePill();
+            if (sizeChanged || !SameSlots(items))
+            {
+                BuildSlots(items, sizeChanged);
+            }
+            _items = items;
+            _animator.Resize(IconCount());
+            Retarget();
+            Apply();
+        }
+        catch (Exception e) when (DockPaint.IsGpuFailure(e))
+        {
+            DockPaint.LogFailure("dock", e);
+        }
+    }
+
+    /// <summary>Slides the dock away to its edge (only the reveal strip keeps the pointer) or brings it back.</summary>
+    public void SetHidden(bool hidden)
+    {
+        if (_closed || hidden == _hidden)
+        {
+            return;
+        }
+        _hidden = hidden;
+        if (hidden)
+        {
+            SetInside(false);
+            SetHover(-1);
+        }
+        _animator.HideTarget = hidden ? 1 : 0;
+        Retarget();
+        Kick();
+    }
+
+    /// <summary>Shows the window (never activating it).</summary>
+    public void Show() => _host?.Show();
+
+    /// <summary>Hides the window.</summary>
+    public void Hide()
+    {
+        SetInside(false);
+        SetHover(-1);
+        _host?.Hide();
+        _running = false;
+    }
+
+    /// <summary>Keeps the dock above other windows, or lets a full-screen app cover it.</summary>
+    public void SetTopmost(bool topmost) => _host?.SetTopmost(topmost);
+
+    /// <summary>The icon of slot <paramref name="index"/> on the screen, as drawn now.</summary>
+    public ShellRect? SlotOnScreen(int index)
+    {
+        if (_host is null || index < 0 || index >= _scene.Slots.Count)
+        {
+            return null;
+        }
+        var s = _scene.Slots[index];
+        var r = _frame.ToWindow(s.Center - (s.Size / 2), s.Center + (s.Size / 2), s.Base + s.Lift, s.Base + s.Lift + s.Size);
+        var (x, y) = _host.Origin;
+        return new ShellRect(x + r.X, y + r.Y, r.Width, r.Height);
+    }
+
+    /// <summary>Applies a new appearance (and a high-contrast change): every surface is painted again.</summary>
+    public void ApplyAppearance(string? appearance)
+    {
+        _ = appearance;
+        ThemeChanged();
+    }
+
+    /// <inheritdoc />
+    public void ThemeChanged()
     {
         if (_closed)
         {
             return;
         }
-        var sameLook = iconPx == _iconPx && scale.Equals(_scale) && settings.Edge == _settings.Edge && settings.Spacing.Equals(_settings.Spacing);
-        _settings = settings;
-        if (sameLook && items.SequenceEqual(_items))
+        // WM_SETTINGCHANGE is broadcast for many reasons; only a real change of colours repaints.
+        var look = DockLook.Current();
+        if (look == _look)
         {
             return;
         }
-        _items = items;
-        _iconPx = iconPx;
-        _scale = scale > 0 ? scale : 1.0;
-        var vertical = DockLayout.IsVertical(settings.Edge);
-        _row.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
-        _row.Spacing = settings.Spacing;
-        _row.HorizontalAlignment = settings.Edge switch
-        {
-            DockEdge.Left => HorizontalAlignment.Left,
-            DockEdge.Right => HorizontalAlignment.Right,
-            _ => HorizontalAlignment.Center,
-        };
-        _row.VerticalAlignment = vertical ? VerticalAlignment.Center : VerticalAlignment.Bottom;
-        _row.Padding = new Thickness(FlashTokens.Dock.Padding);
-        _row.Children.Clear();
-        _slots.Clear();
-        for (var i = 0; i < items.Count; i++)
-        {
-            _row.Children.Add(items[i].Kind == DockItemKind.Divider ? Divider(vertical) : Slot(items[i], i));
-        }
-        _row.Visibility = _hidden ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    /// <summary>Slides the icons away (only the reveal strip is left) or brings them back.</summary>
-    public void SetHidden(bool hidden)
-    {
-        _hidden = hidden;
-        if (!_closed)
-        {
-            _row.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
-            if (hidden)
-            {
-                Magnify(null);
-            }
-        }
-    }
-
-    /// <summary>Shows the entries of the stack in slot <paramref name="index"/> as a menu next to it.</summary>
-    public void ShowStack(int index, IReadOnlyList<DockStackEntry> entries, string folder)
-    {
-        if (SlotOf(index) is not { } slot)
-        {
-            return;
-        }
-        var menu = new MenuFlyout();
-        foreach (var entry in entries)
-        {
-            var item = new MenuFlyoutItem { Text = entry.Name, Icon = new SymbolIcon(entry.IsFolder ? Symbol.Folder : Symbol.Document) };
-            var path = entry.Path;
-            item.Click += (_, _) => StackEntryPicked?.Invoke(path);
-            menu.Items.Add(item);
-        }
-        if (entries.Count > 0)
-        {
-            menu.Items.Add(new MenuFlyoutSeparator());
-        }
-        var open = new MenuFlyoutItem { Text = DockActions.Text(DockMenuCommand.OpenFolder), Icon = new SymbolIcon(Symbol.OpenLocal) };
-        open.Click += (_, _) => StackEntryPicked?.Invoke(folder);
-        menu.Items.Add(open);
-        AutomationProperties.SetAutomationId(menu, "flash.dock.stack");
-        Hold(menu);
-        menu.ShowAt(slot);
-    }
-
-    /// <summary>Applies a new appearance.</summary>
-    public void ApplyAppearance(string? appearance)
-    {
-        if (!_closed)
-        {
-            WindowGlue.ApplyAppearance(_root, appearance);
-        }
+        _look = look;
+        _pillFor = null;
+        ReleaseTip();
+        DropSlots();
+        var items = _items;
+        _items = [];
+        Render(items, _settings, _frame, _scale);
     }
 
     /// <summary>Closes the dock for good.</summary>
     public void ForceClose()
     {
-        _forceClose = true;
-        if (!_closed)
+        if (_closed && _host is null)
         {
-            Close();
+            return;
+        }
+        DropSlots();
+        ReleasePill();
+        _closed = true;
+        ReleaseTip();
+        DockGpu.Release(_tipFade);
+        _tipFade = null;
+        DockGpu.Release(_tipVisual);
+        _tipVisual = null;
+        _backdrop?.Dispose();
+        _backdrop = null;
+        _host?.Dispose();
+    }
+
+    /// <inheritdoc />
+    public void Frame()
+    {
+        if (_closed)
+        {
+            return;
+        }
+        var moving = _animator.Step(Now);
+        // One more layout after the last moving frame, so the region shrinks once everything has settled.
+        if (moving || _moving)
+        {
+            _moving = moving;
+            Apply();
+        }
+        if (_inside && !_hidden)
+        {
+            PollPointer();
+        }
+        _running = moving || (_inside && !_hidden);
+        if (!_running)
+        {
+            _host?.StopClock();
+            _animator.Pause();
         }
     }
 
-    private FrameworkElement Slot(DockItem item, int index)
+    // The live backdrop shows now: the glass is painted again with its lighter tint.
+    private void OnBackdropReady()
     {
-        var size = _iconPx / _scale;
-        var image = new Image { Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform };
-        var fallback = new SymbolIcon(item.Kind switch
+        if (_closed || _backdrop is null)
         {
-            DockItemKind.Stack => Symbol.Folder,
-            DockItemKind.RecycleBin => item.Full ? Symbol.Delete : Symbol.Clear,
-            _ => Symbol.AllApps,
-        })
-        { Foreground = ShellUi.BrushOf("FlashHudTextBrush") };
-        var icon = new Grid { Width = size, Height = size };
-        icon.Children.Add(new Viewbox { Child = fallback });
-        if (item.Kind != DockItemKind.RecycleBin)
-        {
-            icon.Children.Add(image);
-            _icons.Apply(image, item, _iconPx);
+            return;
         }
-        var slot = new Grid { Background = ShellUi.BrushOf("FlashHudBgBrush"), CanDrag = item.Pinned };
-        slot.Children.Add(icon);
+        _backdropReady = true;
+        if (_items.Count > 0)
+        {
+            Render(_items, _settings, _frame, _scale);
+        }
+    }
+
+    // Starts the frame clock when something will move.
+    private void Kick()
+    {
+        if (_closed || _host is null || !_host.IsVisible)
+        {
+            _animator.Snap();
+            Apply();
+            return;
+        }
+        _moving = true;
+        if (!_running)
+        {
+            _running = true;
+            _ = _animator.Step(Now);
+            _host.StartClock();
+        }
+    }
+
+    // The tree holds its own reference to every child, so a slot leaves the tree before it is released.
+    private void DropSlots()
+    {
+        foreach (var slot in _slots)
+        {
+            if (_host is not null && !slot.Released)
+            {
+                _ = _host.Root->RemoveVisual(slot.Visual);
+                if (slot.Indicator is not null)
+                {
+                    _ = _host.Root->RemoveVisual(slot.Indicator);
+                }
+            }
+            slot.Release();
+        }
+        _slots.Clear();
+        _byKey.Clear();
+    }
+
+    private int IconCount() => _items.Count(i => i.Kind != DockItemKind.Divider);
+
+    private bool SameSlots(IReadOnlyList<DockItem> items)
+    {
+        if (items.Count != _slots.Count)
+        {
+            return false;
+        }
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (_slots[i].Look != DockSlotVisual.LookOf(items[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The surfaces each slot needs: kept by key while the slot looks the same, painted again otherwise.
+    private void BuildSlots(IReadOnlyList<DockItem> items, bool resized)
+    {
+        var host = _host!;
+        var look = _look!;
+        var keep = new Dictionary<string, DockSlotVisual>(_byKey);
+        if (resized)
+        {
+            // A new size paints every surface again.
+            foreach (var old in keep.Values)
+            {
+                _ = host.Root->RemoveVisual(old.Visual);
+                if (old.Indicator is not null)
+                {
+                    _ = host.Root->RemoveVisual(old.Indicator);
+                }
+                old.Release();
+            }
+            keep.Clear();
+            _slots.Clear();
+        }
+        foreach (var slot in _slots)
+        {
+            _ = host.Root->RemoveVisual(slot.Visual);
+            if (slot.Indicator is not null)
+            {
+                _ = host.Root->RemoveVisual(slot.Indicator);
+            }
+        }
+        var next = new List<DockSlotVisual>(items.Count);
+        var surfacePx = SurfacePx();
+        var margin = ShellLayout.Px(FlashTokens.Dock.HaloSpread, _scale) * 2;
+        foreach (var item in items)
+        {
+            var key = item.Kind == DockItemKind.Divider ? $"divider:{next.Count}" : item.Key;
+            if (keep.Remove(key, out var reused) && reused.Look == DockSlotVisual.LookOf(item))
+            {
+                next.Add(reused);
+                continue;
+            }
+            reused?.Release();
+            next.Add(NewSlot(host, look, item, surfacePx, margin));
+        }
+        foreach (var gone in keep.Values)
+        {
+            gone.Release();
+        }
+        _slots.Clear();
+        _slots.AddRange(next);
+        _byKey.Clear();
+        for (var i = 0; i < _slots.Count; i++)
+        {
+            var key = items[i].Kind == DockItemKind.Divider ? $"divider:{i}" : items[i].Key;
+            _byKey[key] = _slots[i];
+            // Icons over the pill, indicators under the icons, the name pill above everything.
+            host.Root->AddVisual(_slots[i].Visual, false, _tipVisual).ThrowOnFailure();
+            if (_slots[i].Indicator is not null)
+            {
+                host.Root->AddVisual(_slots[i].Indicator, false, _slots[i].Visual).ThrowOnFailure();
+            }
+        }
+    }
+
+    private DockSlotVisual NewSlot(DockDcompHost host, DockLook look, DockItem item, int surfacePx, int margin)
+    {
+        var slot = new DockSlotVisual(host.Gpu, item, surfacePx, margin);
+        if (item.Kind == DockItemKind.Divider)
+        {
+            var length = (int)Math.Round(_frame.IconPx * FlashTokens.Dock.DividerLength);
+            slot.SetContent(DockGlass.Divider(host.Gpu, look, _frame.Edge, DividerPx, length), DividerPx, length);
+            return slot;
+        }
+        slot.SetContent(DockGlass.Icon(host.Gpu, look, item, null, surfacePx, margin, _scale), surfacePx + (2 * margin), surfacePx + (2 * margin));
         if (item.Running)
         {
-            slot.Children.Add(Indicator(item.Active));
+            var (surface, along, across) = DockGlass.Indicator(host.Gpu, look, _frame.Edge, item.Active, _scale);
+            slot.SetIndicator((IDCompositionSurface*)surface, along, across);
         }
-        AutomationProperties.SetName(slot, item.Label);
-        AutomationProperties.SetAutomationId(slot, $"flash.dock.slot.{index}");
-        ToolTipService.SetToolTip(slot, item.Label);
-        slot.Tapped += (_, e) =>
+        // Stacks and the Recycle Bin are drawn glyphs; only apps wait for their own picture.
+        if (item.Kind == DockItemKind.App)
         {
-            e.Handled = true;
-            Clicked?.Invoke(index, slot);
-        };
-        slot.RightTapped += (_, e) =>
-        {
-            e.Handled = true;
-            ShowMenu(index, slot);
-        };
-        slot.PointerEntered += (_, _) => Hovered?.Invoke(index, slot);
-        slot.PointerExited += (_, _) => Hovered?.Invoke(-1, null);
-        slot.DragStarting += (_, e) =>
-        {
-            e.Data.SetText(DragPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            e.Data.RequestedOperation = DataPackageOperation.Move;
-            SetHolding(true);
-        };
-        slot.DropCompleted += (_, _) => SetHolding(false);
-        _slots.Add((slot, icon, index));
+            _icons.Get(item, surfacePx, pixels =>
+            {
+                if (pixels is null || _closed || slot.Released || _host is null)
+                {
+                    return;
+                }
+                try
+                {
+                    slot.SetContent(DockGlass.Icon(_host.Gpu, _look ?? look, item, pixels, surfacePx, margin, _scale), surfacePx + (2 * margin), surfacePx + (2 * margin));
+                    Apply();
+                }
+                catch (Exception e) when (DockPaint.IsGpuFailure(e))
+                {
+                    DockPaint.LogFailure("icon", e);
+                }
+            });
+        }
         return slot;
     }
 
-    private Ellipse Indicator(bool active)
-    {
-        var dot = new Ellipse
-        {
-            Width = FlashTokens.Dock.IndicatorSize,
-            Height = FlashTokens.Dock.IndicatorSize,
-            Fill = ShellUi.BrushOf(active ? "FlashAccentFillBrush" : "FlashHudTextBrush"),
-            IsHitTestVisible = false,
-        };
-        // The dot sits in the padding on the dock's screen-edge side.
-        switch (_settings.Edge)
-        {
-            case DockEdge.Left:
-                dot.HorizontalAlignment = HorizontalAlignment.Left;
-                dot.VerticalAlignment = VerticalAlignment.Center;
-                dot.Margin = new Thickness(-FlashTokens.Dock.IndicatorSize, 0, 0, 0);
-                break;
-            case DockEdge.Right:
-                dot.HorizontalAlignment = HorizontalAlignment.Right;
-                dot.VerticalAlignment = VerticalAlignment.Center;
-                dot.Margin = new Thickness(0, 0, -FlashTokens.Dock.IndicatorSize, 0);
-                break;
-            default:
-                dot.HorizontalAlignment = HorizontalAlignment.Center;
-                dot.VerticalAlignment = VerticalAlignment.Bottom;
-                dot.Margin = new Thickness(0, 0, 0, -FlashTokens.Dock.IndicatorSize);
-                break;
-        }
-        return dot;
-    }
+    // Icons are painted once at the size a fully magnified icon reaches, so magnification never blurs them.
+    private int SurfacePx() => (int)Math.Ceiling(_frame.IconPx * (1 + (_settings.Magnify ? _settings.Magnification : 0)));
 
-    private Border Divider(bool vertical)
+    private void EnsurePill()
     {
-        var length = _iconPx / _scale;
-        return new Border
-        {
-            Background = ShellUi.BrushOf("FlashHudBorderBrush"),
-            Width = vertical ? length : FlashTokens.Dock.DividerThickness,
-            Height = vertical ? FlashTokens.Dock.DividerThickness : length,
-            IsHitTestVisible = false,
-        };
-    }
-
-    private void ShowMenu(int index, FrameworkElement slot)
-    {
-        if (index < 0 || index >= _items.Count)
+        var host = _host!;
+        var key = (_frame with { Window = default, PillCenter = 0, Shown = default }, _look!, _backdropReady);
+        if (_pillFor == key)
         {
             return;
         }
-        var menu = new MenuFlyout();
-        foreach (var command in DockActions.Menu(_items[index]))
+        ReleasePill();
+        _pill = DockGlass.Pill(host.Gpu, _look!, _frame.Edge, _frame.Thickness, _scale, _backdropReady);
+        var surfaces = new[] { _pill.Start, _pill.Center, _pill.End };
+        _pillVisuals = new IDCompositionVisual*[3];
+        for (var i = 0; i < 3; i++)
         {
-            if (command == DockMenuCommand.DockSettings && menu.Items.Count > 0)
+            IDCompositionVisual* visual;
+            host.Gpu.Composition->CreateVisual(&visual).ThrowOnFailure();
+            // The caps carry their own antialiasing; a hard border keeps the joins seamless, and the one-pixel
+            // centre is stretched without filtering so it never smears.
+            _ = visual->SetBorderMode(DCOMPOSITION_BORDER_MODE.DCOMPOSITION_BORDER_MODE_HARD);
+            if (i == 1)
             {
-                menu.Items.Add(new MenuFlyoutSeparator());
+                _ = visual->SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE.DCOMPOSITION_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
             }
-            var entry = new MenuFlyoutItem { Text = DockActions.Text(command) };
-            AutomationProperties.SetAutomationId(entry, $"flash.dock.menu.{command}");
-            entry.Click += (_, _) => MenuPicked?.Invoke(index, command);
-            menu.Items.Add(entry);
+            visual->SetContent((Windows.Win32.System.Com.IUnknown*)surfaces[i]).ThrowOnFailure();
+            // The pill sits at the bottom of the tree, under the icons: with no reference visual, "insert above"
+            // true means below every sibling.
+            host.Root->AddVisual(visual, true, null).ThrowOnFailure();
+            _pillVisuals[i] = visual;
         }
-        Hold(menu);
-        menu.ShowAt(slot);
+        _pillFor = key;
     }
 
-    private void Hold(FlyoutBase menu)
+    private void ReleasePill()
     {
-        menu.Opened += (_, _) => SetHolding(true);
-        menu.Closed += (_, _) => SetHolding(false);
-    }
-
-    private void SetHolding(bool on)
-    {
-        _openMenus = Math.Max(0, _openMenus + (on ? 1 : -1));
-        HoldingChanged?.Invoke(_openMenus > 0);
-    }
-
-    private FrameworkElement? SlotOf(int index) => _slots.Find(s => s.Index == index).Slot;
-
-    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_settings.Magnify || _hidden || _slots.Count == 0)
+        foreach (var visual in _pillVisuals)
         {
-            return;
-        }
-        var point = e.GetCurrentPoint(_root).Position;
-        var vertical = DockLayout.IsVertical(_settings.Edge);
-        var along = vertical ? point.Y : point.X;
-        var extent = vertical ? _root.ActualHeight : _root.ActualWidth;
-        var icon = _iconPx / _scale;
-        var (icons, dividers) = DockModel.Count(_items);
-        var rest = DockLayout.Length(icons, dividers, _iconPx, _settings, _scale) / _scale;
-        var start = ((extent - rest) / 2) + FlashTokens.Dock.Padding;
-        Magnify(DockMagnifier.PointerSlot(along, start, icon + _settings.Spacing));
-    }
-
-    private void Magnify(double? pointer)
-    {
-        var scales = DockMagnifier.Scales(_slots.Count, pointer, _settings.Magnification, _settings.Magnify);
-        var icon = _iconPx / _scale;
-        for (var i = 0; i < _slots.Count; i++)
-        {
-            var size = icon * scales[i];
-            _slots[i].Icon.Width = size;
-            _slots[i].Icon.Height = size;
-        }
-    }
-
-    private void OnDragOver(object sender, DragEventArgs e)
-    {
-        if (e.DataView.Contains(StandardDataFormats.StorageItems))
-        {
-            e.AcceptedOperation = DataPackageOperation.Link;
-        }
-        else if (e.DataView.Contains(StandardDataFormats.Text))
-        {
-            e.AcceptedOperation = DataPackageOperation.Move;
-        }
-        else
-        {
-            e.AcceptedOperation = DataPackageOperation.None;
-            return;
-        }
-        MarkDropTarget(SlotAt(e));
-    }
-
-    private async void OnDrop(object sender, DragEventArgs e)
-    {
-        var target = SlotAt(e);
-        var slot = target is null ? _items.Count : _slots.Find(s => ReferenceEquals(s.Slot, target)).Index;
-        MarkDropTarget(null);
-        var deferral = e.GetDeferral();
-        try
-        {
-            if (e.DataView.Contains(StandardDataFormats.StorageItems))
+            if (_host is not null && !_closed)
             {
-                foreach (var item in await e.DataView.GetStorageItemsAsync())
-                {
-                    Dropped?.Invoke(item.Path, item is IStorageFolder, slot);
-                }
+                _ = _host.Root->RemoveVisual(visual);
             }
-            else if (e.DataView.Contains(StandardDataFormats.Text)
-                && await e.DataView.GetTextAsync() is { } text && text.StartsWith(DragPrefix, StringComparison.Ordinal)
-                && int.TryParse(text.AsSpan(DragPrefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var from))
-            {
-                Reordered?.Invoke(from, slot);
-            }
+            DockGpu.Release(visual);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
-        {
-            Flash.Kit.Support.AppLog.Info($"dock drop not read kind={ex.GetType().Name}");
-        }
-        finally
-        {
-            deferral.Complete();
-        }
+        _pillVisuals = [];
+        _pill.Release();
+        _pill = default;
+        _pillFor = null;
     }
 
-    private FrameworkElement? SlotAt(DragEventArgs e)
+    private void ReleaseTip()
     {
-        foreach (var (slot, _, _) in _slots)
+        if (_tipVisual is not null)
         {
-            var p = e.GetPosition(slot);
-            if (p.X >= 0 && p.Y >= 0 && p.X < slot.ActualWidth && p.Y < slot.ActualHeight)
-            {
-                return slot;
-            }
+            _ = _tipVisual->SetContent(null);
         }
-        return null;
-    }
-
-    private void MarkDropTarget(FrameworkElement? target)
-    {
-        if (ReferenceEquals(target, _dropTarget))
-        {
-            return;
-        }
-        if (_dropTarget is Panel old)
-        {
-            old.Background = ShellUi.BrushOf("FlashHudBgBrush");
-        }
-        _dropTarget = target;
-        if (target is Panel now)
-        {
-            now.Background = ShellUi.BrushOf("FlashFillHoverBrush");
-        }
-    }
-
-    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
-    {
-        if (!_forceClose)
-        {
-            args.Cancel = true;
-        }
+        DockGpu.Release(_tipSurface);
+        _tipSurface = null;
+        _tip = default;
     }
 }

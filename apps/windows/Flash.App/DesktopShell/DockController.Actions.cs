@@ -2,7 +2,6 @@ using Flash.Design;
 using Flash.Kit.DesktopShell;
 using Flash.Kit.Support;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
 
 namespace Flash.App.DesktopShell;
 
@@ -13,7 +12,7 @@ internal sealed partial class DockController
     private readonly DispatcherQueueTimer _previewTimer;
     private DockPreviewWindow? _preview;
     private DockSurface? _previewDock;
-    private (DockSurface Dock, int Index, FrameworkElement Slot)? _hover;
+    private (DockSurface Dock, int Index, ShellRect Slot)? _hover;
     private bool _previewInside;
 
     private void Wire(DockSurface dock)
@@ -49,7 +48,7 @@ internal sealed partial class DockController
         window.StackEntryPicked += path => _ = Win32DockSystem.Open(path);
     }
 
-    private void OnClicked(DockSurface dock, int index, FrameworkElement slot)
+    private void OnClicked(DockSurface dock, int index, ShellRect slot)
     {
         if (index < 0 || index >= _items.Count)
         {
@@ -168,7 +167,7 @@ internal sealed partial class DockController
 
     // ---- the hover preview ----
 
-    private void OnHovered(DockSurface dock, int index, FrameworkElement? slot)
+    private void OnHovered(DockSurface dock, int index, ShellRect? slot)
     {
         if (index < 0 || slot is null || index >= _items.Count || !_items[index].Running)
         {
@@ -177,7 +176,7 @@ internal sealed partial class DockController
             _previewTimer.Start();
             return;
         }
-        _hover = (dock, index, slot);
+        _hover = (dock, index, slot.Value);
         _previewTimer.Stop();
         _previewTimer.Start();
     }
@@ -199,7 +198,7 @@ internal sealed partial class DockController
         }
     }
 
-    private void ShowPreview(DockSurface dock, DockItem item, FrameworkElement slot)
+    private void ShowPreview(DockSurface dock, DockItem item, ShellRect slot)
     {
         if (_preview is null)
         {
@@ -246,23 +245,24 @@ internal sealed partial class DockController
     }
 
     // Beside the hovered icon on the dock's inner side, centred on it and kept on the monitor.
-    private ShellRect PreviewBounds(DockSurface dock, DockItem item, FrameworkElement slot)
+    private ShellRect PreviewBounds(DockSurface dock, DockItem item, ShellRect slot)
     {
         var scale = dock.Monitor.Scale;
         var (wDip, hDip) = DockPreviewWindow.SizeDip(Math.Min(item.Windows.Count, (int)FlashTokens.Dock.PreviewMaxWindows));
         var width = ShellLayout.Px(wDip, scale);
         var height = ShellLayout.Px(hDip, scale);
         var gap = ShellLayout.Px(FlashTokens.Dock.EdgeMargin, scale);
-        var origin = slot.TransformToVisual(null).TransformPoint(default);
-        var position = dock.Window.AppWindow.Position;
-        var centerX = position.X + ShellLayout.Px(origin.X + (slot.ActualWidth / 2), scale);
-        var centerY = position.Y + ShellLayout.Px(origin.Y + (slot.ActualHeight / 2), scale);
-        var shown = dock.Geometry.Shown;
+        var centerX = slot.X + (slot.Width / 2);
+        var centerY = slot.Y + (slot.Height / 2);
+        var shown = dock.Frame.Shown;
+        // Clear of a fully magnified icon, and on a bottom dock of the name pill over it too.
+        var grow = _settings.Magnify ? (int)Math.Ceiling(dock.Frame.IconPx * _settings.Magnification) : 0;
+        var tip = ShellLayout.Px(FlashTokens.Dock.TooltipHeight, scale) + (2 * ShellLayout.Px(FlashTokens.Dock.TooltipGap, scale));
         var (x, y) = _settings.Edge switch
         {
-            DockEdge.Left => (shown.Right + gap, centerY - (height / 2)),
-            DockEdge.Right => (shown.X - gap - width, centerY - (height / 2)),
-            _ => (centerX - (width / 2), shown.Y - gap - height),
+            DockEdge.Left => (shown.Right + grow + gap, centerY - (height / 2)),
+            DockEdge.Right => (shown.X - grow - gap - width, centerY - (height / 2)),
+            _ => (centerX - (width / 2), shown.Y - grow - tip - height),
         };
         var m = dock.Monitor.Bounds;
         x = Math.Clamp(x, m.X, Math.Max(m.X, m.Right - width));

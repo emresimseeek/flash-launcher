@@ -55,7 +55,8 @@ public partial class App
                 _desktopShell!, Appearance, DockIconFile, DockAppName, DockPinForPath,
                 monitor => _topBar?.InsetOn(monitor) ?? 0,
                 path => _launcher?.Reveal(path, _ => { }),
-                () => OpenSettingsWindow()), _appBars);
+                () => OpenSettingsWindow(),
+                KeepNativeTaskbarHidden), _appBars);
         }
         _dock?.Update(settings.Dock, game);
         if (!settings.Dock.Enabled && _dock is { } dock)
@@ -70,6 +71,16 @@ public partial class App
         catch (Exception e)
         {
             AppLog.Warn($"taskbar switch failed type={e.GetType().Name}");
+        }
+    }
+
+    // Explorer shows a hidden taskbar again on its own (the pointer at an auto-hide edge, a shell refresh): while the
+    // dock holds it hidden, it is hidden again.
+    private void KeepNativeTaskbarHidden()
+    {
+        if (_taskbar is { IsHidden: true } guard && Win32TaskbarVisibility.AnyShown())
+        {
+            _ = guard.Hide();
         }
     }
 

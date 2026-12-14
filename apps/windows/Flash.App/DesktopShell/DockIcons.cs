@@ -1,71 +1,119 @@
-using Flash.App.Launcher;
+using System.Collections.Concurrent;
 using Flash.Kit.DesktopShell;
 using Flash.Kit.Support;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
-using Windows.Storage;
-using Windows.Storage.FileProperties;
+using Microsoft.UI.Dispatching;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.Graphics.Imaging;
+using Windows.Win32.System.Com;
+using Windows.Win32.UI.Shell;
 
 namespace Flash.App.DesktopShell;
 
 /// <summary>
-/// The dock's icons: an app the launcher knows uses the icon file the launcher already drew; any other program,
-/// shortcut or folder gets the shell's own thumbnail of its file. Each picture is loaded once per key and size and
-/// kept for the dock's life; a file that has none leaves the slot's symbol showing.
+/// The dock's icons as premultiplied pixels at the size a fully magnified icon is drawn, so it stays sharp: an app
+/// the launcher knows uses the PNG the launcher already drew (decoded and scaled with WIC), any other program,
+/// shortcut or folder gets the shell's own image of its file (IShellItemImageFactory::GetImage, whose page says it
+/// must not run on a UI thread). Loading runs on one short-lived STA worker; results come back on the UI thread and
+/// are kept per key and size for the dock's life. A file that has none leaves the slot's drawn glyph showing.
 /// </summary>
-internal sealed class DockIcons(Func<DockItem, string?> iconFile)
+internal sealed unsafe class DockIcons(Func<DockItem, string?> iconFile, DispatcherQueue queue)
 {
-    private readonly Dictionary<string, ImageSource?> _cache = [];
-    private readonly Dictionary<string, List<Image>> _waiting = [];
+    private readonly Dictionary<string, DockIconPixels?> _cache = [];
+    private readonly Dictionary<string, List<Action<DockIconPixels?>>> _waiting = [];
+    private readonly ConcurrentQueue<(string Key, string? File, string? Shell, bool Folder, int Pixels)> _work = new();
+    private int _workerRunning;
 
-    /// <summary>Sets <paramref name="image"/> to <paramref name="item"/>'s icon now, or once it is loaded.</summary>
-    public void Apply(Image image, DockItem item, int pixels)
+    /// <summary>Calls <paramref name="done"/> with <paramref name="item"/>'s pixels now, or once they are loaded.</summary>
+    public void Get(DockItem item, int pixels, Action<DockIconPixels?> done)
     {
         var key = $"{item.Key}|{pixels}";
-        if (_cache.TryGetValue(key, out var source))
+        if (_cache.TryGetValue(key, out var cached))
         {
-            image.Source = source;
+            done(cached);
             return;
         }
         if (_waiting.TryGetValue(key, out var waiting))
         {
-            waiting.Add(image);
+            waiting.Add(done);
             return;
         }
-        _waiting[key] = [image];
-        _ = LoadAsync(key, item, pixels);
+        _waiting[key] = [done];
+        var file = iconFile(item);
+        _work.Enqueue((key, file is not null && File.Exists(file) ? file : null, PathOf(item), item.Kind == DockItemKind.Stack, pixels));
+        if (Interlocked.Exchange(ref _workerRunning, 1) == 0)
+        {
+            var worker = new Thread(Work) { IsBackground = true, Name = "Flash dock icons" };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+        }
     }
 
-    private async Task LoadAsync(string key, DockItem item, int pixels)
+    private void Work()
     {
-        ImageSource? source = null;
+        IWICImagingFactory* wic = null;
         try
         {
-            if (iconFile(item) is { } file && File.Exists(file))
+            if (PInvoke.CoCreateInstance(PInvoke.CLSID_WICImagingFactory, null, CLSCTX.CLSCTX_INPROC_SERVER, out IWICImagingFactory* created).Failed)
             {
-                source = new BitmapImage(new Uri(file)) { DecodePixelWidth = pixels };
+                AppLog.Warn("dock icon worker has no imaging factory");
             }
-            else if (PathOf(item) is { } path)
+            else
             {
-                source = await ThumbnailAsync(path, item.Kind == DockItemKind.Stack, pixels);
+                wic = created;
+            }
+            while (true)
+            {
+                while (_work.TryDequeue(out var job))
+                {
+                    DockIconPixels? pixels = null;
+                    if (wic is not null)
+                    {
+                        try
+                        {
+                            // The launcher's picture when it is big enough; else the shell's at full size; else the
+                            // launcher's scaled up rather than nothing.
+                            pixels = (job.File is { } file ? FromFile(wic, file, job.Pixels, exact: true) : null)
+                                ?? (job.Shell is { } shell ? FromShell(wic, shell, job.Pixels, iconOnly: !job.Folder) : null)
+                                ?? (job.File is { } small ? FromFile(wic, small, job.Pixels, exact: false) : null);
+                        }
+                        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException or ArgumentException)
+                        {
+                            AppLog.Info($"dock icon not loaded kind={e.GetType().Name}");
+                        }
+                    }
+                    var key = job.Key;
+                    _ = queue.TryEnqueue(() => Deliver(key, pixels));
+                }
+                _ = Interlocked.Exchange(ref _workerRunning, 0);
+                // A job queued between the last dequeue and the flag going down is picked up here.
+                if (_work.IsEmpty || Interlocked.Exchange(ref _workerRunning, 1) == 1)
+                {
+                    return;
+                }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
+        finally
         {
-            AppLog.Info($"dock icon not loaded kind={e.GetType().Name}");
+            DockGpu.Release(wic);
         }
-        _cache[key] = source;
-        if (_waiting.Remove(key, out var images))
+    }
+
+    private void Deliver(string key, DockIconPixels? pixels)
+    {
+        _cache[key] = pixels;
+        if (_waiting.Remove(key, out var callbacks))
         {
-            foreach (var image in images)
+            foreach (var done in callbacks)
             {
-                image.Source = source;
+                done(pixels);
             }
         }
     }
 
-    // The file the shell can draw: the slot's own target, or the program behind a running app's first window.
+    // What the shell can draw: the slot's own target (a program, or an app in the Apps folder by its parsing name),
+    // or the app or program behind a running app's first window.
     private static string? PathOf(DockItem item)
     {
         if (item.Kind == DockItemKind.Stack)
@@ -76,19 +124,132 @@ internal sealed class DockIcons(Func<DockItem, string?> iconFile)
         {
             return null;
         }
-        if (DockKeys.AppIdOf(item.Target) is null && Path.IsPathFullyQualified(item.Target))
+        if (DockKeys.AppIdOf(item.Target) is not null || Path.IsPathFullyQualified(item.Target))
         {
             return item.Target;
         }
-        return item.Windows.Count > 0 ? item.Windows[0].ExePath : null;
+        if (item.Windows.Count == 0)
+        {
+            return null;
+        }
+        return item.Windows[0].AppId is { Length: > 0 } id ? AppsFolder + id : item.Windows[0].ExePath;
     }
 
-    private static async Task<ImageSource?> ThumbnailAsync(string path, bool folder, int pixels)
+    private const string AppsFolder = @"shell:AppsFolder\";
+
+    // WIC: decode the first frame, convert to premultiplied BGRA, scale to the square. With exact, a picture smaller
+    // than asked is refused, so a sharper source can be tried first.
+    private static DockIconPixels? FromFile(IWICImagingFactory* wic, string path, int pixels, bool exact)
     {
-        IStorageItemProperties storage = folder
-            ? await StorageFolder.GetFolderFromPathAsync(path)
-            : await StorageFile.GetFileFromPathAsync(path);
-        using var thumbnail = await storage.GetThumbnailAsync(ThumbnailMode.SingleItem, (uint)Math.Max(1, pixels), ThumbnailOptions.UseCurrentScale);
-        return thumbnail is null ? null : await MediaArt.SourceAsync(thumbnail, pixels);
+        IWICBitmapDecoder* decoder = null;
+        IWICBitmapFrameDecode* frame = null;
+        try
+        {
+            fixed (char* name = path)
+            {
+                if (wic->CreateDecoderFromFilename(name, null, GENERIC_ACCESS_RIGHTS.GENERIC_READ, WICDecodeOptions.WICDecodeMetadataCacheOnDemand, &decoder).Failed)
+                {
+                    return null;
+                }
+            }
+            if (decoder->GetFrame(0, &frame).Failed)
+            {
+                return null;
+            }
+            uint w, h;
+            if (exact && (frame->GetSize(&w, &h).Failed || w < pixels || h < pixels))
+            {
+                return null;
+            }
+            return Scaled(wic, (IWICBitmapSource*)frame, pixels);
+        }
+        finally
+        {
+            DockGpu.Release(frame);
+            DockGpu.Release(decoder);
+        }
+    }
+
+    // The shell's image of a file or folder, as large as asked or larger; its alpha form is not documented, so the
+    // pixels are inspected and premultiplied when they turn out straight.
+    private static DockIconPixels? FromShell(IWICImagingFactory* wic, string path, int pixels, bool iconOnly)
+    {
+        IShellItemImageFactory* factory = null;
+        HBITMAP bitmap = default;
+        IWICBitmap* raw = null;
+        IWICBitmap* premultiplied = null;
+        try
+        {
+            var iid = IShellItemImageFactory.IID_Guid;
+            fixed (char* name = path)
+            {
+                if (PInvoke.SHCreateItemFromParsingName(name, null, &iid, (void**)&factory).Failed)
+                {
+                    return null;
+                }
+            }
+            if (factory->GetImage(new SIZE { cx = pixels, cy = pixels }, SIIGBF.SIIGBF_BIGGERSIZEOK | (iconOnly ? SIIGBF.SIIGBF_ICONONLY : 0), &bitmap).Failed)
+            {
+                return null;
+            }
+            if (wic->CreateBitmapFromHBITMAP(bitmap, HPALETTE.Null, WICBitmapAlphaChannelOption.WICBitmapUseAlpha, &raw).Failed)
+            {
+                return null;
+            }
+            uint w, h;
+            raw->GetSize(&w, &h).ThrowOnFailure();
+            var bytes = new byte[w * h * 4];
+            fixed (byte* p = bytes)
+            {
+                raw->CopyPixels(null, w * 4, (uint)bytes.Length, p).ThrowOnFailure();
+            }
+            _ = DockIconTone.Premultiply(bytes);
+            if (w == pixels && h == pixels)
+            {
+                return new DockIconPixels(bytes, (int)w, (int)h);
+            }
+            var format = PInvoke.GUID_WICPixelFormat32bppPBGRA;
+            fixed (byte* p = bytes)
+            {
+                wic->CreateBitmapFromMemory(w, h, &format, w * 4, (uint)bytes.Length, p, &premultiplied).ThrowOnFailure();
+            }
+            return Scaled(wic, (IWICBitmapSource*)premultiplied, pixels);
+        }
+        finally
+        {
+            DockGpu.Release(premultiplied);
+            DockGpu.Release(raw);
+            if (!bitmap.IsNull)
+            {
+                _ = PInvoke.DeleteObject(bitmap);
+            }
+            DockGpu.Release(factory);
+        }
+    }
+
+    private static DockIconPixels? Scaled(IWICImagingFactory* wic, IWICBitmapSource* source, int pixels)
+    {
+        IWICFormatConverter* converter = null;
+        IWICBitmapScaler* scaler = null;
+        try
+        {
+            wic->CreateFormatConverter(&converter).ThrowOnFailure();
+            var format = PInvoke.GUID_WICPixelFormat32bppPBGRA;
+            converter->Initialize(source, &format, WICBitmapDitherType.WICBitmapDitherTypeNone, null, 0, WICBitmapPaletteType.WICBitmapPaletteTypeCustom).ThrowOnFailure();
+            wic->CreateBitmapScaler(&scaler).ThrowOnFailure();
+            var size = (uint)Math.Max(1, pixels);
+            scaler->Initialize((IWICBitmapSource*)converter, size, size, WICBitmapInterpolationMode.WICBitmapInterpolationModeHighQualityCubic).ThrowOnFailure();
+            var bytes = new byte[size * size * 4];
+            fixed (byte* p = bytes)
+            {
+                scaler->CopyPixels(null, size * 4, (uint)bytes.Length, p).ThrowOnFailure();
+            }
+            return new DockIconPixels(bytes, (int)size, (int)size);
+        }
+        finally
+        {
+            DockGpu.Release(scaler);
+            DockGpu.Release(converter);
+        }
     }
 }

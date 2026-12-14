@@ -125,6 +125,37 @@ internal static partial class ShellUi
         _ = PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &round, sizeof(DWM_WINDOW_CORNER_PREFERENCE));
     }
 
+    /// <summary>Turns off the system's 1 px window border (DWMWA_BORDER_COLOR set to DWMWA_COLOR_NONE), so a window
+    /// that draws its own rim shows only that.</summary>
+    public static unsafe void HideSystemBorder(Window window)
+    {
+        var hwnd = new HWND(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        uint none = PInvoke.DWMWA_COLOR_NONE;
+        _ = PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR, &none, sizeof(uint));
+    }
+
+    /// <summary>Removes the frame the presenter keeps: without border and title bar it still leaves WS_DLGFRAME on
+    /// the window, a 3 px frame DWM draws light grey around the content (the launcher's frame fix, LauncherWindow.Frame).
+    /// A subclass answers WM_NCCALCSIZE with the whole window as the client.</summary>
+    public static unsafe void RemoveFrame(Window window)
+    {
+        var hwnd = new HWND(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        if (!PInvoke.SetWindowSubclass(hwnd, &WholeWindowIsClient, FrameSubclassId, 0))
+        {
+            Flash.Kit.Support.AppLog.Warn("shell window frame subclass not installed");
+            return;
+        }
+        _ = PInvoke.SetWindowPos(hwnd, HWND.Null, 0, 0, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_FRAMECHANGED);
+    }
+
+    private const nuint FrameSubclassId = 0x464C;
+
+    // Returning 0 for a sizing pass leaves the proposed window rectangle as the client rectangle.
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static LRESULT WholeWindowIsClient(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam, nuint id, nuint data) =>
+        msg == PInvoke.WM_NCCALCSIZE && wParam.Value != 0 ? new LRESULT(0) : PInvoke.DefSubclassProc(hwnd, msg, wParam, lParam);
+
     /// <summary>Moves and sizes the window to a physical-pixel rectangle.</summary>
     public static void Place(Window window, ShellRect bounds) =>
         window.AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));

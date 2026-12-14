@@ -1,3 +1,4 @@
+using Flash.App.Look;
 using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.DesktopShell;
@@ -36,6 +37,9 @@ internal sealed partial class FlashIslandWindow : Window
     private readonly StackPanel _mediaControls;
     private readonly Button _pauseResume;
     private readonly Button _playPause;
+    private readonly LinearGradientBrush _sheen = new() { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1) };
+    private readonly LinearGradientBrush _rim = new() { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1) };
+    private readonly Border _sheenLayer;
     private bool _forceClose;
     private bool _closed;
     private bool _equalizerRunning;
@@ -132,14 +136,22 @@ internal sealed partial class FlashIslandWindow : Window
         body.Children.Add(_compact);
         body.Children.Add(_expanded);
 
+        // The obsidian glass the dock's pill shares: a specular sheen fading down from the top edge under the
+        // content, and a rim that catches the light at the top.
+        _sheenLayer = new Border { CornerRadius = new CornerRadius(FlashTokens.Radius.Window), Background = _sheen, IsHitTestVisible = false };
+        var layers = new Grid();
+        layers.Children.Add(_sheenLayer);
+        layers.Children.Add(new Border
+        {
+            Padding = new Thickness(FlashTokens.Space.M, FlashTokens.Space.Xs, FlashTokens.Space.M, FlashTokens.Space.Xs),
+            Child = body,
+        });
         _card = new Border
         {
             CornerRadius = new CornerRadius(FlashTokens.Radius.Window),
             Background = ShellUi.BrushOf("FlashHudBgBrush"),
-            BorderBrush = ShellUi.BrushOf("FlashHudBorderBrush"),
             BorderThickness = new Thickness(SettingsLayout.Border),
-            Padding = new Thickness(FlashTokens.Space.M, FlashTokens.Space.Xs, FlashTokens.Space.M, FlashTokens.Space.Xs),
-            Child = body,
+            Child = layers,
         };
         AutomationProperties.SetAutomationId(_card, "flash.island");
         Content = _card;
@@ -154,8 +166,12 @@ internal sealed partial class FlashIslandWindow : Window
         };
 
         WindowGlue.ApplyAppearance(_card, appearance);
+        PaintGlass();
         ShellUi.MakeShellWindow(this);
         ShellUi.RoundCorners(this);
+        // The island's own rim catches the light at the top; the system's border would draw a second, flat one.
+        ShellUi.HideSystemBorder(this);
+        ShellUi.RemoveFrame(this);
         AppWindow.Closing += OnClosing;
         Closed += (_, _) => _closed = true;
     }
@@ -211,6 +227,7 @@ internal sealed partial class FlashIslandWindow : Window
         if (!_closed)
         {
             WindowGlue.ApplyAppearance(_card, appearance);
+            PaintGlass();
         }
     }
 
@@ -315,6 +332,50 @@ internal sealed partial class FlashIslandWindow : Window
         {
             _equalizerMotion.Stop();
         }
+    }
+
+    // The sheen is the highlight colour at the dock's specular strength fading to clear as on the pill; the rim runs
+    // from the border colour lifted toward the highlight at the top to the plain border. High contrast draws neither,
+    // so the system colours alone frame the island.
+    private void PaintGlass()
+    {
+        var contrast = DockPaint.HighContrast();
+        _sheenLayer.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
+        if (contrast)
+        {
+            _card.BorderBrush = ShellUi.BrushOf("FlashHudBorderBrush");
+            return;
+        }
+        var dark = Flash.Kit.Look.ActiveTheme.Current.IsDark;
+        var highlight = TokenColor.For(FlashTokens.Color.Chrome.Highlight, dark);
+        var peak = highlight;
+        peak.A = (byte)Math.Round(byte.MaxValue * FlashTokens.Dock.SpecularOpacity);
+        var clear = peak;
+        clear.A = 0;
+        SetStops(_sheen, peak, clear);
+        var border = TokenColor.For(FlashTokens.Color.Hud.Border, dark);
+        SetStops(_rim, Lift(border, highlight, FlashTokens.Dock.SpecularOpacity), border);
+        _card.BorderBrush = _rim;
+    }
+
+    private static void SetStops(LinearGradientBrush brush, Windows.UI.Color top, Windows.UI.Color bottom)
+    {
+        if (brush.GradientStops.Count == 0)
+        {
+            brush.GradientStops.Add(new GradientStop { Offset = 0 });
+            brush.GradientStops.Add(new GradientStop { Offset = FlashTokens.Dock.SpecularReach });
+        }
+        brush.GradientStops[0].Color = top;
+        brush.GradientStops[1].Color = bottom;
+    }
+
+    private static Windows.UI.Color Lift(Windows.UI.Color from, Windows.UI.Color to, double share)
+    {
+        var lifted = from;
+        lifted.R = (byte)Math.Round(from.R + ((to.R - from.R) * share));
+        lifted.G = (byte)Math.Round(from.G + ((to.G - from.G) * share));
+        lifted.B = (byte)Math.Round(from.B + ((to.B - from.B) * share));
+        return lifted;
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)

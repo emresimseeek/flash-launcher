@@ -199,21 +199,71 @@ internal static unsafe class Win32DockSystem
 
 /// <summary>
 /// The Windows taskbar windows: <c>Shell_TrayWnd</c> on the primary monitor and a <c>Shell_SecondaryTrayWnd</c> per
-/// other monitor, hidden and shown with <c>ShowWindow</c>. Only <see cref="NativeTaskbarGuard"/> calls this, and the
-/// app never builds it in a test launch.
+/// other monitor, hidden and shown with <c>ShowWindow</c>, and Explorer's taskbar state read and set with
+/// <c>ABM_GETSTATE</c> / <c>ABM_SETSTATE</c> (the second wants <c>cbSize</c> and <c>hWnd</c>, the state in
+/// <c>lParam</c>; since Windows 7 the state never reports <c>ABS_ALWAYSONTOP</c>, so only the auto-hide bit is
+/// compared). Only <see cref="NativeTaskbarGuard"/> calls this, and the app never builds it in a test launch.
 /// </summary>
 internal sealed unsafe class Win32TaskbarVisibility : INativeTaskbarVisibility
 {
-    /// <inheritdoc />
-    public int Hide() => Each(SHOW_WINDOW_CMD.SW_HIDE);
+    private const string Primary = "Shell_TrayWnd";
+
+    /// <summary>Whether any taskbar window shows now.</summary>
+    public static bool AnyShown()
+    {
+        foreach (var name in (string[])[Primary, "Shell_SecondaryTrayWnd"])
+        {
+            var after = HWND.Null;
+            while (!(after = PInvoke.FindWindowEx(HWND.Null, after, name, null)).IsNull)
+            {
+                if (PInvoke.IsWindowVisible(after))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     /// <inheritdoc />
-    public int Show() => Each(SHOW_WINDOW_CMD.SW_SHOWNA);
+    public int Hide() => Each(SHOW_WINDOW_CMD.SW_HIDE).Found;
 
-    private static int Each(SHOW_WINDOW_CMD command)
+    /// <inheritdoc />
+    public bool Show()
+    {
+        var (found, visible) = Each(SHOW_WINDOW_CMD.SW_SHOWNA);
+        return !PInvoke.FindWindowEx(HWND.Null, HWND.Null, Primary, null).IsNull && found > 0 && visible == found;
+    }
+
+    /// <inheritdoc />
+    public uint? ReadState()
+    {
+        if (PInvoke.FindWindowEx(HWND.Null, HWND.Null, Primary, null).IsNull)
+        {
+            return null;
+        }
+        var data = new APPBARDATA { cbSize = (uint)sizeof(APPBARDATA) };
+        return (uint)PInvoke.SHAppBarMessage(PInvoke.ABM_GETSTATE, &data);
+    }
+
+    /// <inheritdoc />
+    public bool WriteState(uint state)
+    {
+        var tray = PInvoke.FindWindowEx(HWND.Null, HWND.Null, Primary, null);
+        if (tray.IsNull)
+        {
+            return false;
+        }
+        var data = new APPBARDATA { cbSize = (uint)sizeof(APPBARDATA), hWnd = tray, lParam = (LPARAM)(nint)state };
+        _ = PInvoke.SHAppBarMessage(PInvoke.ABM_SETSTATE, &data);
+        return ReadState() is { } now && (now & TaskbarState.AutoHide) == (state & TaskbarState.AutoHide);
+    }
+
+    private static (int Found, int Visible) Each(SHOW_WINDOW_CMD command)
     {
         var count = 0;
-        foreach (var name in (string[])["Shell_TrayWnd", "Shell_SecondaryTrayWnd"])
+        var visible = 0;
+        foreach (var name in (string[])[Primary, "Shell_SecondaryTrayWnd"])
         {
             var after = HWND.Null;
             while (true)
@@ -229,9 +279,10 @@ internal sealed unsafe class Win32TaskbarVisibility : INativeTaskbarVisibility
                     _ = PInvoke.ShowWindow(window, command);
                 }
                 count++;
+                visible += PInvoke.IsWindowVisible(window) ? 1 : 0;
                 after = window;
             }
         }
-        return count;
+        return (count, visible);
     }
 }

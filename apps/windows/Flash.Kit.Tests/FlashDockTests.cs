@@ -452,109 +452,7 @@ public sealed class FlashDockTests : IDisposable
         Assert.Equal(new ShellRect(1800, 400, 120, 200), DockLayout.EdgeBand(area, DockEdge.Right, new ShellRect(1800, 400, 64, 200)));
     }
 
-    // ---- the native taskbar ----
-
-    [Fact]
-    public void TheMarkIsWrittenBeforeTheHideAndRemovedAfterTheShow()
-    {
-        var sentinel = new InMemoryTaskbarSentinel();
-        var taskbar = new FakeTaskbar(sentinel);
-        var guard = new NativeTaskbarGuard(taskbar, sentinel);
-        Assert.True(guard.Hide());
-        Assert.True(guard.IsHidden && sentinel.IsSet);
-        Assert.Equal(["hide marked=True"], taskbar.Calls);
-        guard.Restore();
-        Assert.False(guard.IsHidden || sentinel.IsSet);
-        Assert.Equal(["hide marked=True", "show marked=True"], taskbar.Calls);
-        guard.Restore();
-        Assert.Equal(2, taskbar.Calls.Count);
-    }
-
-    [Fact]
-    public void NoMarkMeansNoHide()
-    {
-        var sentinel = new InMemoryTaskbarSentinel { FailWrites = true };
-        var taskbar = new FakeTaskbar(sentinel);
-        var guard = new NativeTaskbarGuard(taskbar, sentinel);
-        Assert.False(guard.Hide());
-        Assert.False(guard.IsHidden);
-        Assert.Empty(taskbar.Calls);
-    }
-
-    [Fact]
-    public void ApplyFollowsTheSwitchAndHidesAgainWhenTheShellBroughtItBack()
-    {
-        var sentinel = new InMemoryTaskbarSentinel();
-        var taskbar = new FakeTaskbar(sentinel);
-        var guard = new NativeTaskbarGuard(taskbar, sentinel);
-        guard.Apply(true);
-        guard.Apply(true);
-        Assert.Equal(["hide marked=True", "hide marked=True"], taskbar.Calls);
-        guard.Apply(false);
-        Assert.False(sentinel.IsSet);
-        Assert.Equal("show marked=True", taskbar.Calls[^1]);
-    }
-
-    [Fact]
-    public void AnUncleanExitIsPutRightAtTheNextStart()
-    {
-        var path = Path.Combine(_dir, "taskbar-hidden.json");
-        var crashed = new NativeTaskbarGuard(new FakeTaskbar(null), new FileTaskbarSentinel(path));
-        Assert.True(crashed.Hide());
-        Assert.True(File.Exists(path));
-        // The process dies here: nothing restores the taskbar.
-        var taskbar = new FakeTaskbar(null);
-        var next = new NativeTaskbarGuard(taskbar, new FileTaskbarSentinel(path));
-        Assert.True(next.RecoverStale());
-        Assert.Equal(["show marked=False"], taskbar.Calls);
-        Assert.False(File.Exists(path));
-        Assert.False(next.RecoverStale());
-        Assert.Single(taskbar.Calls);
-    }
-
-    [Fact]
-    public void RecoveryLeavesATaskbarThisRunHidesAlone()
-    {
-        var sentinel = new InMemoryTaskbarSentinel();
-        var taskbar = new FakeTaskbar(sentinel);
-        var guard = new NativeTaskbarGuard(taskbar, sentinel);
-        _ = guard.Hide();
-        Assert.False(guard.RecoverStale());
-        Assert.True(guard.IsHidden);
-    }
-
-    [Fact]
-    public void TheWayOutShowsTheTaskbarEvenWithoutAMark()
-    {
-        var path = Path.Combine(_dir, "taskbar-hidden.json");
-        var taskbar = new FakeTaskbar(null);
-        var guard = new NativeTaskbarGuard(taskbar, new FileTaskbarSentinel(path));
-        guard.ForceRestore();
-        Assert.Equal(["show marked=False"], taskbar.Calls);
-        Assert.False(File.Exists(path));
-    }
-
-    [Fact]
-    public void TheTaskbarIsNeverWantedHiddenInATestLaunchOrWithTheDockOff()
-    {
-        var on = DockSettings.Default with { Enabled = true, HideNativeTaskbar = true };
-        Assert.True(NativeTaskbarGuard.Wanted(on, testLaunch: false));
-        Assert.False(NativeTaskbarGuard.Wanted(on, testLaunch: true));
-        Assert.False(NativeTaskbarGuard.Wanted(on with { Enabled = false }, false));
-        Assert.False(NativeTaskbarGuard.Wanted(on with { HideNativeTaskbar = false }, false));
-    }
-
-    [Fact]
-    public void RestoreRunsSafelyFromManyThreads()
-    {
-        var sentinel = new InMemoryTaskbarSentinel();
-        var taskbar = new FakeTaskbar(sentinel);
-        var guard = new NativeTaskbarGuard(taskbar, sentinel);
-        _ = guard.Hide();
-        Parallel.For(0, 16, _ => guard.Restore());
-        Assert.Equal(1, taskbar.Calls.Count(c => c.StartsWith("show", StringComparison.Ordinal)));
-        Assert.False(guard.IsHidden);
-    }
+    // ---- the restore switches (the guard itself: NativeTaskbarGuardTests) ----
 
     [Theory]
     [InlineData("--restore-taskbar", true, false)]
@@ -570,25 +468,5 @@ public sealed class FlashDockTests : IDisposable
         Assert.Equal(shell, switches.RestoreShell);
         Assert.Equal(taskbar || shell, switches.RestoresTaskbar);
         Assert.False(switches.IsTestLaunch);
-    }
-
-    private sealed class FakeTaskbar(InMemoryTaskbarSentinel? sentinel) : INativeTaskbarVisibility
-    {
-        private readonly object _gate = new();
-
-        public List<string> Calls { get; } = [];
-
-        public int Hide() => Record("hide");
-
-        public int Show() => Record("show");
-
-        private int Record(string verb)
-        {
-            lock (_gate)
-            {
-                Calls.Add($"{verb} marked={sentinel?.IsSet == true}");
-            }
-            return 2;
-        }
     }
 }

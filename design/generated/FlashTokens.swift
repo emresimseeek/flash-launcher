@@ -677,10 +677,48 @@ enum FlashTokens {
         static let statusDotSize: Double = 7
     }
     enum Dock {
+        /// Strength of the Recycle Bin glyph's glass body on a dark pill.
+        static let binGlassOpacity: Double = 0.14
+        /// Strength of the Recycle Bin glyph's glass body on a light pill.
+        static let binGlassOpacityLight: Double = 0.55
+        /// Arcs in one launch bounce, each lower than the last.
+        static let bounceCount: Double = 3
+        /// Seconds the launch bounce lasts.
+        static let bounceDuration: Double = 1.1
+        /// Height of the launch bounce of an app that is starting.
+        static let bounceHeight: Double = 22
+        /// How high each arc of the launch bounce goes compared with the one before.
+        static let bounceRestitution: Double = 0.42
+        /// Length of a section divider as a share of the icon size.
+        static let dividerLength: Double = 0.62
+        /// Strength of the section dividers in color.stroke.overlay.
+        static let dividerOpacity: Double = 0.7
         /// The line between pinned, running and folder items.
         static let dividerThickness: Double = 1
         /// Gap between the screen edge and the pill.
         static let edgeMargin: Double = 8
+        /// Seconds for the name pill to fade half the way in or out.
+        static let fadeHalfLife: Double = 0.045
+        /// Strength of the lit top edge of the stack glyph's front flap.
+        static let flapEdgeOpacity: Double = 0.45
+        /// How far the back folder of a stack glyph is shaded toward color.chrome.shadow.
+        static let folderBackShade: Double = 0.22
+        /// How far the top of a stack glyph's front flap is lifted toward color.chrome.highlight.
+        static let folderFrontLift: Double = 0.28
+        /// How far the top of the pill's depth gradient is lifted toward color.chrome.highlight.
+        static let glassDepth: Double = 0.07
+        /// Strength of color.bg.window when no live backdrop is available, so the pill still reads as smoked glass.
+        static let glassSolidOpacity: Double = 0.92
+        /// Strength of color.bg.window over the live blurred desktop inside the pill.
+        static let glassTintOpacity: Double = 0.58
+        /// Strength of the contrast halo behind a single-colour icon that would vanish into the pill.
+        static let haloOpacity: Double = 0.5
+        /// How far the contrast halo reaches past the icon's own shape.
+        static let haloSpread: Double = 3
+        /// Seconds the hop lasts.
+        static let hopDuration: Double = 0.32
+        /// Height of the small hop of a running app that was clicked.
+        static let hopHeight: Double = 7
         /// Default icon size.
         static let iconSize: Double = 48
         /// Largest icon size the settings allow.
@@ -691,6 +729,10 @@ enum FlashTokens {
         static let iconSpacing: Double = 6
         /// Largest gap the settings allow.
         static let iconSpacingMax: Double = 16
+        /// Length of the accent pill under the app in front.
+        static let indicatorActiveWidth: Double = 12
+        /// Strength of the soft glow around the active indicator.
+        static let indicatorGlowOpacity: Double = 0.45
         /// The running dot under an open app's icon.
         static let indicatorSize: Double = 5
         /// Default extra size of the hovered icon, as a share of the icon size.
@@ -699,8 +741,18 @@ enum FlashTokens {
         static let magnificationMax: Double = 1
         /// How many icons away from the pointer magnification fades to nothing.
         static let magnificationReach: Double = 2.5
+        /// Seconds for magnification and the pill's length to close half the way to their target.
+        static let motionHalfLife: Double = 0.05
         /// Inset between the pill's edge and its icons.
         static let padding: Double = 8
+        /// Strength of the text lines on the stack glyph's paper.
+        static let paperLineOpacity: Double = 0.35
+        /// How far the second crumpled sheet in a full Recycle Bin is shaded toward its line colour.
+        static let paperShade: Double = 0.12
+        /// Corner radius of the glass pill, capped at half its thickness.
+        static let pillRadius: Double = 18
+        /// Strength of the tile shown while an app's own icon is loading.
+        static let placeholderOpacity: Double = 0.3
         /// Most window cards one preview shows.
         static let previewMaxWindows: Double = 6
         /// Height of the live thumbnail in a window card.
@@ -709,8 +761,36 @@ enum FlashTokens {
         static let previewWidth: Double = 220
         /// The strip left at the screen edge while the dock is hidden; the pointer touching it brings the dock back.
         static let revealStrip: Double = 2
+        /// Strength of the 1 px outer rim in color.stroke.overlay.
+        static let rimOpacity: Double = 0.55
+        /// Blur radius of the ambient shadow under the pill.
+        static let shadowBlur: Double = 12
+        /// How far the shadow falls toward the screen edge.
+        static let shadowOffset: Double = 3
+        /// Strength of the ambient shadow in color.chrome.shadow.
+        static let shadowOpacity: Double = 0.34
+        /// Seconds for auto-hide to slide the dock half the way in or out.
+        static let slideHalfLife: Double = 0.06
+        /// Share of its peak the specular edge keeps halfway down its fade.
+        static let specularMidShare: Double = 0.3
+        /// Peak of the top-edge specular highlight on a dark pill, in color.chrome.highlight.
+        static let specularOpacity: Double = 0.16
+        /// Peak of the top-edge specular highlight on a light pill.
+        static let specularOpacityLight: Double = 0.7
+        /// Share of the pill's thickness (and of the island's height) over which the specular edge fades out.
+        static let specularReach: Double = 0.6
         /// Most entries a folder stack lists.
         static let stackMaxItems: Double = 20
+        /// Gap between a hovered icon and its name pill.
+        static let tooltipGap: Double = 8
+        /// Height of the name pill over a hovered icon.
+        static let tooltipHeight: Double = 26
+        /// Widest name pill; longer names end in an ellipsis.
+        static let tooltipMaxWidth: Double = 260
+        /// Strength of color.hud.bg in the name pill.
+        static let tooltipOpacity: Double = 0.9
+        /// Space between the name pill's ends and its text.
+        static let tooltipPadding: Double = 12
     }
     enum Emoji {
         static let cellRadius: Double = 10
