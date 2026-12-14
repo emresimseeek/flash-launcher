@@ -83,7 +83,12 @@ internal sealed partial class FlashIslandWindow : Window
         _primary = ShellUi.Label("flash.island.primary", FlashTokens.Font.Size.Body);
         _primary.FontWeight = new Windows.UI.Text.FontWeight(FlashTokens.Font.Weight.Medium);
         _secondary = ShellUi.Label("flash.island.secondary", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush");
-        var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        // One row: the compact pill is a single text line tall, so the second line sits beside the first.
+        _primary.MaxWidth = FlashTokens.Media.ArtworkSize;
+        var lines = new Grid { ColumnSpacing = FlashTokens.Space.S, VerticalAlignment = VerticalAlignment.Center };
+        lines.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(_secondary, 1);
         lines.Children.Add(_primary);
         lines.Children.Add(_secondary);
 
