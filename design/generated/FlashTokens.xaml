@@ -1565,6 +1565,9 @@
     <x:Double x:Key="FlashDockGlassFloorShade">0.35</x:Double>
     <x:Double x:Key="FlashDockGlassOpacityLight">0.88</x:Double>
     <x:Double x:Key="FlashDockGlassSolidOpacity">0.93</x:Double>
+    <x:Double x:Key="FlashDockGlassTint">0.5</x:Double>
+    <x:Double x:Key="FlashDockGlassTintClear">0.3</x:Double>
+    <x:Double x:Key="FlashDockGlassTintFrosted">0.75</x:Double>
     <x:Double x:Key="FlashDockGlassTopOpacity">0.86</x:Double>
     <x:Double x:Key="FlashDockHaloOpacity">0.5</x:Double>
     <x:Double x:Key="FlashDockHaloOpacityDim">0.28</x:Double>

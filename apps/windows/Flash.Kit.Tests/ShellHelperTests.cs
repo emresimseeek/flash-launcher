@@ -48,7 +48,10 @@ public sealed class ShellHelperTests
             ShellHelperProtocol.Parse("""{"appbar_px":48,"surfaces":["dock"],"t":"state","taskbar_hidden":true,"v":1}"""));
         Assert.Equal(new ShellHelperMessage(ShellHelperMessageKind.Fault) { Code = "explorer_hung" }, ShellHelperProtocol.Parse("""{"code":"explorer_hung","t":"fault","v":1}"""));
         Assert.Equal(new ShellHelperMessage(ShellHelperMessageKind.Action) { Code = "open_launcher" }, ShellHelperProtocol.Parse("""{"args":null,"name":"open_launcher","t":"action","v":1}"""));
-        Assert.Equal(new ShellHelperMessage(ShellHelperMessageKind.SettingsPatch), ShellHelperProtocol.Parse("""{"patch":{"pins":[]},"t":"settings_patch","v":1}"""));
+        Assert.Equal(new ShellHelperMessage(ShellHelperMessageKind.SettingsPatch) { Payload = """{"pins":[]}""" }, ShellHelperProtocol.Parse("""{"patch":{"pins":[]},"t":"settings_patch","v":1}"""));
+        Assert.Equal(
+            new ShellHelperMessage(ShellHelperMessageKind.Action) { Code = "reveal_path", Payload = """{"path":"C:\\a.exe"}""" },
+            ShellHelperProtocol.Parse("""{"args":{"path":"C:\\a.exe"},"name":"reveal_path","t":"action","v":1}"""));
     }
 
     [Theory]
@@ -207,4 +210,106 @@ public sealed class ShellHelperTests
         Assert.Equal("""{"pid":1,"t":"hello","v":1}""", ShellHelperSupervisor.ReadLine(reader));
         Assert.Null(ShellHelperSupervisor.ReadLine(reader));
     }
+
+    // The same text the helper's config_tests read back (flash-shell/src/dock/config_tests.rs).
+    [Fact]
+    public void TheSettingsCarryTheDockTheThemeAndPinIcons()
+    {
+        var dock = DockSettings.Default with
+        {
+            Enabled = true,
+            Edge = DockEdge.Left,
+            Glass = DockGlassMode.TrueBlack,
+            GlassOpacity = 0.7,
+            Pins = [new DockPin(@"C:\Apps\a.exe", @"c:\apps\a.exe", "A")],
+            Stacks = [@"C:\Users\x\Downloads"],
+        };
+        var icons = new Dictionary<string, string> { [@"c:\apps\a.exe"] = @"C:\i\a.png" };
+
+        var json = ShellHelperProtocol.Settings(dock, dark: false, icons);
+
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var d = doc.RootElement.GetProperty("dock");
+        Assert.True(d.GetProperty("enabled").GetBoolean());
+        Assert.Equal("Left", d.GetProperty("edge").GetString());
+        Assert.Equal("TrueBlack", d.GetProperty("glass").GetString());
+        Assert.Equal(0.7, d.GetProperty("glass_opacity").GetDouble());
+        Assert.Equal(@"C:\i\a.png", d.GetProperty("icons").GetProperty(@"c:\apps\a.exe").GetString());
+        Assert.False(doc.RootElement.GetProperty("theme").GetProperty("dark").GetBoolean());
+        // A system-following theme leaves "dark" out, so the helper reads the system's own.
+        using var system = System.Text.Json.JsonDocument.Parse(ShellHelperProtocol.Settings(dock, dark: null, null));
+        Assert.False(system.RootElement.GetProperty("theme").TryGetProperty("dark", out _));
+        Assert.False(system.RootElement.GetProperty("dock").TryGetProperty("icons", out _));
+    }
+
+    [Fact]
+    public void ConfigCarriesTheSettingsAndTheWatchdogFlag()
+    {
+        Assert.Equal("""{"t":"config","v":1,"journal":"j","settings":{"dock":{}},"watchdog":true}""", ShellHelperProtocol.Config("j", """{"dock":{}}""", watchdog: true));
+        Assert.Equal("""{"t":"config","v":1,"settings":{}}""", ShellHelperProtocol.Config(null, "{}", watchdog: false));
+    }
+
+    [Fact]
+    public void TheHandshakeAnswersWithTheLatestConfig()
+    {
+        var s = new ShellHelperSupervisor("j");
+        Assert.True(s.Start());
+        // Before hello nothing is sent; the handshake carries it.
+        Assert.Null(s.Configure("first"));
+        Assert.Null(s.WhenRunning(ShellHelperProtocol.GameMode(true)));
+        var (_, replies) = s.OnLine("""{"pid":4,"t":"hello","v":1}""");
+        Assert.Equal(["first"], replies);
+        Assert.Equal("second", s.Configure("second"));
+        Assert.Equal(ShellHelperProtocol.GameMode(true), s.WhenRunning(ShellHelperProtocol.GameMode(true)));
+        _ = s.Quit();
+        Assert.Null(s.Configure("third"));
+    }
+
+    private static DockPin? PinFor(string path) => new(path, DockKeys.Normalize(path), Path.GetFileNameWithoutExtension(path));
+
+    [Fact]
+    public void DockPatchesPinUnpinAndReorder()
+    {
+        var a = new DockPin("a.exe", "a.exe", "A");
+        var b = new DockPin("b.exe", "b.exe", "B");
+        var c = new DockPin("c.exe", "c.exe", "C");
+        var dock = DockSettings.Default with { Pins = [a, b, c] };
+
+        var reordered = ShellDockPatch.Apply(dock, """{"op":"reorder","order":["c.exe","a.exe"]}""", PinFor);
+        Assert.Equal([c, a, b], reordered!.Pins);
+        var unpinned = ShellDockPatch.Apply(dock, """{"op":"unpin","match":"B.EXE"}""", PinFor);
+        Assert.Equal([a, c], unpinned!.Pins);
+        var pinned = ShellDockPatch.Apply(dock, """{"op":"pin","target":"shell:AppsFolder\\T!App","match":"T!App","label":"Terminal"}""", PinFor);
+        Assert.Equal(new DockPin(@"shell:AppsFolder\T!App", "t!app", "Terminal"), pinned!.Pins[^1]);
+        var dropped = ShellDockPatch.Apply(dock, """{"op":"pin_path","path":"D:\\Tools\\x.exe"}""", PinFor);
+        Assert.Equal(@"d:\tools\x.exe", dropped!.Pins[^1].MatchKey);
+        // Pinning an app that is already pinned never shows it twice.
+        var again = ShellDockPatch.Apply(dock, """{"op":"pin","target":"a.exe","match":"a.exe","label":"A"}""", PinFor);
+        Assert.Equal(3, again!.Pins.Count);
+    }
+
+    [Fact]
+    public void DockPatchesAddAndRemoveStacksOnce()
+    {
+        var dock = DockSettings.Default;
+        var added = ShellDockPatch.Apply(dock, """{"op":"add_stack","path":"C:\\Down"}""", PinFor)!;
+        Assert.Equal([@"C:\Down"], added.Stacks);
+        Assert.Same(added, ShellDockPatch.Apply(added, """{"op":"add_stack","path":"c:\\down"}""", PinFor));
+        Assert.Empty(ShellDockPatch.Apply(added, """{"op":"remove_stack","path":"C:\\DOWN"}""", PinFor)!.Stacks);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{"op":"explode"}""")]
+    [InlineData("""{"op":"pin"}""")]
+    [InlineData("""{"op":"reorder","order":5}""")]
+    public void UnusableDockPatchesChangeNothing(string? patch) =>
+        Assert.Null(ShellDockPatch.Apply(DockSettings.Default, patch, PinFor));
+
+    [Fact]
+    public void ADroppedFileThatCannotBePinnedChangesNothing() =>
+        Assert.Null(ShellDockPatch.Apply(DockSettings.Default, """{"op":"pin_path","path":"x"}""", _ => null));
 }

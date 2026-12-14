@@ -75,6 +75,7 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
     private readonly ShellHelperRestartPolicy _policy = policy ?? new ShellHelperRestartPolicy();
     private ulong _lastSeq;
     private ulong? _awaitingPong;
+    private string? _config;
 
     /// <summary>Where the helper is.</summary>
     public ShellHelperPhase Phase { get; private set; } = ShellHelperPhase.Stopped;
@@ -114,7 +115,7 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
         {
             case ShellHelperMessageKind.Hello when Phase == ShellHelperPhase.Starting:
                 HelperPid = message.Pid;
-                return (message, [ShellHelperProtocol.Config(journalPath)]);
+                return (message, [_config ?? ShellHelperProtocol.Config(journalPath)]);
             case ShellHelperMessageKind.Ready when Phase == ShellHelperPhase.Starting:
                 Phase = ShellHelperPhase.Ready;
                 break;
@@ -129,6 +130,19 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
         }
         return (message, []);
     }
+
+    /// <summary>Keeps <paramref name="configLine"/> as the <c>config</c> every handshake answers with, and returns it
+    /// when the running helper should hear it now (after its <c>hello</c>), else null.</summary>
+    public string? Configure(string configLine)
+    {
+        _config = configLine;
+        return HelperPid != 0 && Phase is ShellHelperPhase.Starting or ShellHelperPhase.Ready ? configLine : null;
+    }
+
+    /// <summary>The line to send when the helper is up (after its <c>hello</c>), else null: the helper hears
+    /// state such as Game Mode only while it runs, and the next <c>config</c> carries the rest.</summary>
+    public string? WhenRunning(string line) =>
+        HelperPid != 0 && Phase is ShellHelperPhase.Starting or ShellHelperPhase.Ready ? line : null;
 
     /// <summary>A ping to send, or null when the helper is not ready or the last ping is still out.</summary>
     public string? Ping()

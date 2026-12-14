@@ -43,6 +43,42 @@ public enum DockAutoHideMode
     Always,
 }
 
+/// <summary>How the dock's surface is filled.</summary>
+public enum DockGlassMode
+{
+    /// <summary>Live frosted glass over whatever is behind the dock.</summary>
+    Glass,
+
+    /// <summary>An opaque theme colour.</summary>
+    Solid,
+
+    /// <summary>Pure black, for OLED screens.</summary>
+    TrueBlack,
+}
+
+/// <summary>What the dock's Search button opens.</summary>
+public enum DockSearchTarget
+{
+    /// <summary>Flash's launcher.</summary>
+    Flash,
+
+    /// <summary>Windows Search.</summary>
+    Windows,
+}
+
+/// <summary>The set of icon effects the dock plays (hover, launch, restore, attention).</summary>
+public enum DockIconAnimation
+{
+    /// <summary>Short, low hops; nothing on hover.</summary>
+    Subtle,
+
+    /// <summary>Livelier motion on every event.</summary>
+    Playful,
+
+    /// <summary>No effects.</summary>
+    Off,
+}
+
 /// <summary>A pinned app: what to open, the key its windows are matched by, and its name.</summary>
 /// <param name="Target">A program, a shortcut, or <c>shell:AppsFolder\&lt;app id&gt;</c>.</param>
 /// <param name="MatchKey">The app id or program path its windows carry, in lower case.</param>
@@ -92,11 +128,38 @@ public sealed record DockSettings
     /// <summary>Whether the Recycle Bin sits at the end of the dock.</summary>
     public bool ShowRecycleBin { get; init; } = true;
 
+    /// <summary>How the dock's surface is filled.</summary>
+    public DockGlassMode Glass { get; init; } = DockGlassMode.Glass;
+
+    /// <summary>How much tint covers the glass, 0..1.</summary>
+    public double GlassOpacity { get; init; } = FlashTokens.Dock.GlassTint;
+
     /// <summary>The pinned apps in dock order.</summary>
     public IReadOnlyList<DockPin> Pins { get; init; } = [];
 
     /// <summary>The folder stacks in dock order.</summary>
     public IReadOnlyList<string> Stacks { get; init; } = [];
+
+    /// <summary>Whether a Start button leads the dock.</summary>
+    public bool ShowStartButton { get; init; }
+
+    /// <summary>Whether a Search button leads the dock.</summary>
+    public bool ShowSearchButton { get; init; }
+
+    /// <summary>Whether a Task View button leads the dock.</summary>
+    public bool ShowTaskViewButton { get; init; }
+
+    /// <summary>Whether a Show Desktop button ends the dock.</summary>
+    public bool ShowDesktopButton { get; init; }
+
+    /// <summary>What the Search button opens.</summary>
+    public DockSearchTarget SearchOpens { get; init; } = DockSearchTarget.Flash;
+
+    /// <summary>The icon effects.</summary>
+    public DockIconAnimation IconAnimation { get; init; } = DockIconAnimation.Subtle;
+
+    /// <summary>Whether minimizing to and restoring from the dock plays the genie effect.</summary>
+    public bool GenieMinimize { get; init; }
 
     /// <summary>The same switches with every number inside its allowed range.</summary>
     public DockSettings Clamped() => this with
@@ -104,11 +167,12 @@ public sealed record DockSettings
         IconSize = Math.Clamp(Finite(IconSize, FlashTokens.Dock.IconSize), FlashTokens.Dock.IconSizeMin, FlashTokens.Dock.IconSizeMax),
         Spacing = Math.Clamp(Finite(Spacing, FlashTokens.Dock.IconSpacing), 0, FlashTokens.Dock.IconSpacingMax),
         Magnification = Math.Clamp(Finite(Magnification, FlashTokens.Dock.Magnification), 0, FlashTokens.Dock.MagnificationMax),
+        GlassOpacity = Math.Clamp(Finite(GlassOpacity, FlashTokens.Dock.GlassTint), 0, 1),
     };
 
     /// <summary>The state only, for the log (counts, never a path or a name).</summary>
     public string LogFields() => string.Create(CultureInfo.InvariantCulture,
-        $"dock={Enabled} edge={Edge} monitors={Monitors} auto_hide={AutoHide} reserve={ReserveSpace} hide_taskbar={HideNativeTaskbar} pins={Pins.Count} stacks={Stacks.Count}");
+        $"dock={Enabled} edge={Edge} monitors={Monitors} auto_hide={AutoHide} reserve={ReserveSpace} hide_taskbar={HideNativeTaskbar} glass={Glass} buttons={ShowStartButton}/{ShowSearchButton}/{ShowTaskViewButton}/{ShowDesktopButton} search={SearchOpens} animation={IconAnimation} genie={GenieMinimize} pins={Pins.Count} stacks={Stacks.Count}");
 
     /// <inheritdoc />
     public bool Equals(DockSettings? other) =>
@@ -124,6 +188,15 @@ public sealed record DockSettings
         && ReserveSpace == other.ReserveSpace
         && HideNativeTaskbar == other.HideNativeTaskbar
         && ShowRecycleBin == other.ShowRecycleBin
+        && Glass == other.Glass
+        && GlassOpacity.Equals(other.GlassOpacity)
+        && ShowStartButton == other.ShowStartButton
+        && ShowSearchButton == other.ShowSearchButton
+        && ShowTaskViewButton == other.ShowTaskViewButton
+        && ShowDesktopButton == other.ShowDesktopButton
+        && SearchOpens == other.SearchOpens
+        && IconAnimation == other.IconAnimation
+        && GenieMinimize == other.GenieMinimize
         && Pins.SequenceEqual(other.Pins)
         && Stacks.SequenceEqual(other.Stacks, StringComparer.Ordinal);
 
@@ -142,6 +215,15 @@ public sealed record DockSettings
         hash.Add(ReserveSpace);
         hash.Add(HideNativeTaskbar);
         hash.Add(ShowRecycleBin);
+        hash.Add(Glass);
+        hash.Add(GlassOpacity);
+        hash.Add(ShowStartButton);
+        hash.Add(ShowSearchButton);
+        hash.Add(ShowTaskViewButton);
+        hash.Add(ShowDesktopButton);
+        hash.Add(SearchOpens);
+        hash.Add(IconAnimation);
+        hash.Add(GenieMinimize);
         hash.Add(Pins.Count);
         hash.Add(Stacks.Count);
         return hash.ToHashCode();
@@ -174,13 +256,26 @@ public static class DockSettingsJson
             ReserveSpace = Flag(dock, "reserve", d.ReserveSpace),
             HideNativeTaskbar = Flag(dock, "hide_taskbar", d.HideNativeTaskbar),
             ShowRecycleBin = Flag(dock, "recycle_bin", d.ShowRecycleBin),
+            Glass = Choice(dock, "glass", d.Glass),
+            GlassOpacity = Number(dock, "glass_opacity", d.GlassOpacity),
             Pins = ReadPins(dock),
             Stacks = ReadStacks(dock),
+            ShowStartButton = Flag(dock, "start_button", d.ShowStartButton),
+            ShowSearchButton = Flag(dock, "search_button", d.ShowSearchButton),
+            ShowTaskViewButton = Flag(dock, "task_view_button", d.ShowTaskViewButton),
+            ShowDesktopButton = Flag(dock, "show_desktop_button", d.ShowDesktopButton),
+            SearchOpens = Choice(dock, "search_opens", d.SearchOpens),
+            IconAnimation = Choice(dock, "icon_animation", d.IconAnimation),
+            GenieMinimize = Flag(dock, "genie", d.GenieMinimize),
         }.Clamped();
     }
 
     /// <summary>Writes <paramref name="settings"/> as the object named <paramref name="name"/>.</summary>
-    public static void Write(Utf8JsonWriter writer, string name, DockSettings settings)
+    public static void Write(Utf8JsonWriter writer, string name, DockSettings settings) => Write(writer, name, settings, null);
+
+    /// <summary>Writes <paramref name="settings"/> as the object named <paramref name="name"/>, with the icon file of
+    /// each pin (by its match key) when <paramref name="icons"/> knows it.</summary>
+    public static void Write(Utf8JsonWriter writer, string name, DockSettings settings, IReadOnlyDictionary<string, string>? icons)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(settings);
@@ -196,6 +291,15 @@ public static class DockSettingsJson
         writer.WriteBoolean("reserve", settings.ReserveSpace);
         writer.WriteBoolean("hide_taskbar", settings.HideNativeTaskbar);
         writer.WriteBoolean("recycle_bin", settings.ShowRecycleBin);
+        writer.WriteString("glass", settings.Glass.ToString());
+        writer.WriteNumber("glass_opacity", settings.GlassOpacity);
+        writer.WriteBoolean("start_button", settings.ShowStartButton);
+        writer.WriteBoolean("search_button", settings.ShowSearchButton);
+        writer.WriteBoolean("task_view_button", settings.ShowTaskViewButton);
+        writer.WriteBoolean("show_desktop_button", settings.ShowDesktopButton);
+        writer.WriteString("search_opens", settings.SearchOpens.ToString());
+        writer.WriteString("icon_animation", settings.IconAnimation.ToString());
+        writer.WriteBoolean("genie", settings.GenieMinimize);
         writer.WriteStartArray("pins");
         foreach (var pin in settings.Pins)
         {
@@ -212,6 +316,15 @@ public static class DockSettingsJson
             writer.WriteStringValue(stack);
         }
         writer.WriteEndArray();
+        if (icons is { Count: > 0 })
+        {
+            writer.WriteStartObject("icons");
+            foreach (var (key, file) in icons)
+            {
+                writer.WriteString(key, file);
+            }
+            writer.WriteEndObject();
+        }
         writer.WriteEndObject();
     }
 

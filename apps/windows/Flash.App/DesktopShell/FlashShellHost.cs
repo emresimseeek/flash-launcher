@@ -15,17 +15,22 @@ namespace Flash.App.DesktopShell;
 /// handshake, pings it, quits it cleanly and restarts it after a crash as <see cref="ShellHelperSupervisor"/>
 /// decides. Lines from the helper are handed to <see cref="Message"/> on a background thread.
 /// </summary>
-/// <remarks>Wave 0 builds and tests this; nothing starts it yet, so the in-process dock and top bar keep the
-/// taskbar until the helper takes it over.</remarks>
+/// <remarks>Each start also starts the helper's watchdog (the same program in <c>--watchdog</c> mode, outside the job,
+/// so it outlives a helper that dies and gives the taskbar back from the journal). Only a run whose watchdog started
+/// tells the helper so in <c>config</c>; without it the helper never hides the taskbar.</remarks>
 internal sealed partial class FlashShellHost : IDisposable
 {
     private static readonly UTF8Encoding _utf8 = new(encoderShouldEmitUTF8Identifier: false);
     private readonly string _helperPath;
+    private readonly string _journalPath;
     private readonly ShellHelperSupervisor _supervisor;
     private readonly object _gate = new();
     private HANDLE _job;
     private Process? _process;
+    private Process? _watchdog;
     private Timer? _restart;
+    private string? _settings;
+    private bool _game;
     private bool _disposed;
 
     /// <summary>A host for the helper at <paramref name="helperPath"/> that hands it the journal at
@@ -33,8 +38,43 @@ internal sealed partial class FlashShellHost : IDisposable
     public FlashShellHost(string helperPath, string journalPath)
     {
         _helperPath = helperPath;
+        _journalPath = journalPath;
         _supervisor = new ShellHelperSupervisor(journalPath);
     }
+
+    /// <summary>Sends the shell settings (<see cref="ShellHelperProtocol.Settings"/>) now, and with every later
+    /// handshake.</summary>
+    public void Configure(string settingsJson)
+    {
+        lock (_gate)
+        {
+            _settings = settingsJson;
+            if (_supervisor.Configure(ConfigLine()) is { } line)
+            {
+                _ = Send(line);
+            }
+        }
+    }
+
+    /// <summary>Tells the helper about Game Mode (again after every restart).</summary>
+    public void SetGameMode(bool on)
+    {
+        lock (_gate)
+        {
+            if (_game == on)
+            {
+                return;
+            }
+            _game = on;
+            if (_supervisor.WhenRunning(ShellHelperProtocol.GameMode(on)) is { } line)
+            {
+                _ = Send(line);
+            }
+        }
+    }
+
+    private string ConfigLine() =>
+        ShellHelperProtocol.Config(_journalPath, _settings, watchdog: _watchdog is { HasExited: false });
 
     /// <summary>Every usable line from the helper, on a background thread.</summary>
     public event Action<ShellHelperMessage>? Message;
@@ -107,13 +147,17 @@ internal sealed partial class FlashShellHost : IDisposable
             CloseJob();
             _process?.Dispose();
             _process = null;
+            StopWatchdog();
         }
     }
 
     private bool Launch()
     {
+        // Per run and per session: the watchdog and the helper meet on this event and nothing else can guess it.
+        var heartbeat = string.Create(CultureInfo.InvariantCulture, $@"Local\Flash.Shell.Heartbeat.{Environment.ProcessId}.{Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))}");
         var info = new ProcessStartInfo(_helperPath)
         {
+            ArgumentList = { "--heartbeat", heartbeat },
             UseShellExecute = false,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -144,10 +188,42 @@ internal sealed partial class FlashShellHost : IDisposable
         }
         process.Exited += (_, _) => OnExited(process);
         _process = process;
+        StartWatchdog(process.Id, heartbeat);
+        // The first config (on hello) says whether the watchdog runs; the Game Mode line follows it.
+        _ = _supervisor.Configure(ConfigLine());
         var reader = new Thread(() => ReadLines(process)) { IsBackground = true, Name = "flash-shell-stdout" };
         reader.Start();
         AppLog.Info(string.Create(CultureInfo.InvariantCulture, $"shell helper started pid={process.Id}"));
         return true;
+    }
+
+    // Outside the job on purpose: it must outlive a helper that crashes or is killed with it.
+    private void StartWatchdog(int helperPid, string heartbeat)
+    {
+        StopWatchdog();
+        var info = new ProcessStartInfo(_helperPath)
+        {
+            ArgumentList = { "--watchdog", helperPid.ToString(CultureInfo.InvariantCulture), _journalPath, heartbeat },
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetDirectoryName(_helperPath) ?? "",
+        };
+        try
+        {
+            _watchdog = Process.Start(info);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            _watchdog = null;
+            AppLog.Warn($"shell watchdog not started type={e.GetType().Name}; the taskbar stays shown");
+        }
+    }
+
+    // The watchdog ends by itself once the helper is gone; this only drops our handle to it.
+    private void StopWatchdog()
+    {
+        _watchdog?.Dispose();
+        _watchdog = null;
     }
 
     private bool Failed(string why)
@@ -179,6 +255,13 @@ internal sealed partial class FlashShellHost : IDisposable
                 }
                 if (message is not null)
                 {
+                    if (message.Kind == ShellHelperMessageKind.Ready && _game)
+                    {
+                        lock (_gate)
+                        {
+                            _ = Send(ShellHelperProtocol.GameMode(true));
+                        }
+                    }
                     Message?.Invoke(message);
                 }
             }

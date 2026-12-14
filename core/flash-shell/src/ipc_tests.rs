@@ -23,6 +23,7 @@ fn every_host_message_round_trips() {
         HostMessage::Config {
             journal: Some(r"C:\Data\taskbar-hidden.json".to_owned()),
             settings: json!({"dock": {"edge": "bottom"}}),
+            watchdog: true,
         },
         HostMessage::Activity {
             activity: json!({"timer": {"running": true}}),
@@ -125,11 +126,13 @@ fn the_lines_the_csharp_host_writes_decode() {
         vec![
             Ok(HostMessage::Config {
                 journal: None,
-                settings: Value::Null
+                settings: Value::Null,
+                watchdog: false,
             }),
             Ok(HostMessage::Config {
                 journal: Some(r"C:\Data\taskbar-hidden.json".to_owned()),
-                settings: Value::Null
+                settings: Value::Null,
+                watchdog: false,
             }),
             Ok(HostMessage::GameMode { on: true }),
         ]

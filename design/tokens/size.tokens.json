@@ -534,7 +534,10 @@
     "paperShade": { "$type": "number", "$value": 0.12, "$description": "How far the second crumpled sheet in a full Recycle Bin is shaded toward its line colour." },
     "binGlassOpacity": { "$type": "number", "$value": 0.14, "$description": "Strength of the Recycle Bin glyph's glass body on a dark pill." },
     "binGlassOpacityLight": { "$type": "number", "$value": 0.55, "$description": "Strength of the Recycle Bin glyph's glass body on a light pill." },
-    "placeholderOpacity": { "$type": "number", "$value": 0.3, "$description": "Strength of the tile shown while an app's own icon is loading." }
+    "placeholderOpacity": { "$type": "number", "$value": 0.3, "$description": "Strength of the tile shown while an app's own icon is loading." },
+    "glassTintClear": { "$type": "number", "$value": 0.3, "$description": "The dock's lightest glass tint setting: the most of the desktop shows through." },
+    "glassTint": { "$type": "number", "$value": 0.5, "$description": "The dock's default glass tint setting." },
+    "glassTintFrosted": { "$type": "number", "$value": 0.75, "$description": "The dock's densest glass tint setting short of solid." }
   },
   "icon": {
     "semantic": {

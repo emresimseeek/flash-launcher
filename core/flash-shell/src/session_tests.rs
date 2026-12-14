@@ -57,6 +57,7 @@ impl Scratch {
         HostMessage::Config {
             journal: Some(self.journal().to_string_lossy().into_owned()),
             settings: Value::Null,
+            watchdog: false,
         }
     }
 }
@@ -234,4 +235,76 @@ fn taskbar_created_reapplies_a_held_hide() {
     );
     assert_eq!(s.controller().map(|c| c.ops().hidden), Some(true));
     let _ = s.on_end();
+}
+
+fn dock_config(scratch: &Scratch, enabled: bool, hide: bool, watchdog: bool) -> HostMessage {
+    HostMessage::Config {
+        journal: Some(scratch.journal().to_string_lossy().into_owned()),
+        settings: serde_json::json!({"dock": {"enabled": enabled, "hide_taskbar": hide}}),
+        watchdog,
+    }
+}
+
+fn hidden(session: &mut Session<Fake>) -> bool {
+    session.controller().is_some_and(|c| c.ops().hidden)
+}
+
+#[test]
+fn the_taskbar_hides_only_with_the_dock_shown_and_the_watchdog_up() {
+    let scratch = Scratch::new("hide-policy");
+    let mut session = Session::new(7, Fake::default());
+    let _ = session.on_message(dock_config(&scratch, true, true, false));
+    let _ = session.on_dock_shown(true);
+    assert!(!hidden(&mut session), "no watchdog: fail closed");
+    let _ = session.on_message(dock_config(&scratch, true, true, true));
+    assert!(hidden(&mut session));
+    assert!(journal::read(&scratch.journal()).is_some());
+    // Game mode gives the taskbar back and takes it again afterwards.
+    let _ = session.on_message(HostMessage::GameMode { on: true });
+    assert!(!hidden(&mut session));
+    let _ = session.on_message(HostMessage::GameMode { on: false });
+    assert!(hidden(&mut session));
+    // The dock leaving the screen restores it, verified, and the journal goes.
+    let out = session.on_dock_shown(false);
+    assert!(!hidden(&mut session));
+    assert!(!out.iter().any(|m| matches!(m, HelperMessage::Fault { .. })));
+    assert_eq!(journal::read(&scratch.journal()), None);
+}
+
+#[test]
+fn turning_the_switch_off_restores_the_taskbar() {
+    let scratch = Scratch::new("hide-off");
+    let mut session = Session::new(7, Fake::default());
+    let _ = session.on_dock_shown(true);
+    let _ = session.on_message(dock_config(&scratch, true, true, true));
+    assert!(hidden(&mut session));
+    let _ = session.on_message(dock_config(&scratch, true, false, true));
+    assert!(!hidden(&mut session));
+    let _ = session.on_message(dock_config(&scratch, true, true, true));
+    assert!(hidden(&mut session));
+    let _ = session.on_message(dock_config(&scratch, false, true, true));
+    assert!(!hidden(&mut session));
+}
+
+#[test]
+fn state_reports_the_dock_and_its_strip() {
+    let scratch = Scratch::new("state-dock");
+    let mut session = Session::new(7, Fake::default());
+    let _ = session.on_message(dock_config(&scratch, true, false, true));
+    let shown = session.on_dock_shown(true);
+    assert!(shown.contains(&HelperMessage::State {
+        taskbar_hidden: false,
+        appbar_px: 0,
+        surfaces: vec!["dock".to_owned()],
+    }));
+    assert_eq!(session.on_dock_shown(true), Vec::new());
+    assert_eq!(
+        session.on_appbar(84),
+        vec![HelperMessage::State {
+            taskbar_hidden: false,
+            appbar_px: 84,
+            surfaces: vec!["dock".to_owned()],
+        }]
+    );
+    assert_eq!(session.on_appbar(84), Vec::new());
 }
