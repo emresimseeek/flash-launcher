@@ -1,4 +1,3 @@
-using Flash.Design;
 using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
 using Microsoft.UI.Xaml;
@@ -139,7 +138,7 @@ internal sealed partial class PluginsPage
         var sheet = new StackPanel { Spacing = SettingsLayout.SheetSpacing };
         sheet.Children.Add(SettingsUi.Text("Create Plugin", "SettingsHeading"));
         sheet.Children.Add(SettingsUi.Note("A starter scaffold for a new local developer plugin."));
-        var picker = new ComboBox { MinWidth = FlashTokens.Settings.ControlMinWidth };
+        var picker = SettingsUi.Combo();
         foreach (var template in _templates)
         {
             picker.Items.Add(template);

@@ -4,45 +4,112 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:launcher="using:Flash.App.Launcher"
     Title="Flash Settings">
-    <launcher:PartGrid x:Name="Root" AutomationProperties.AutomationId="flash.settings">
+    <!-- One flat canvas, as the Mac draws it: the sidebar floats on it as its own rounded pane and the detail
+         pane sits on it directly. Opaque, because the tokens' contrast was computed on the window colour. -->
+    <launcher:PartGrid x:Name="Root" AutomationProperties.AutomationId="flash.settings" Background="{ThemeResource FlashBgWindowBrush}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <!-- The sidebar has no fill, so the window's Mica shows behind it; in high contrast it takes the
-             sidebar brush instead. -->
-        <Border x:Name="SidebarSurface" Background="{ThemeResource FlashBgSidebarBrush}" Visibility="Collapsed" />
-        <Grid x:Name="Sidebar" Width="{StaticResource FlashSettingsSidebarWidth}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <Grid x:Name="TitleBarArea">
-                <TextBlock
-                    x:Name="TitleText"
-                    Text="Flash Settings"
-                    FontFamily="{StaticResource FlashFontFamilyUi}"
-                    FontSize="{StaticResource FlashFontSizeBody}"
-                    FontWeight="{StaticResource FlashFontWeightRegular}"
-                    Foreground="{ThemeResource FlashTextPrimaryBrush}"
-                    VerticalAlignment="Center" />
+        <Border x:Name="Sidebar" Style="{StaticResource SettingsSidebarPane}">
+            <Grid x:Name="SidebarBody">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel x:Name="Brand" Orientation="Horizontal">
+                    <ContentControl
+                        x:Name="BrandMark"
+                        Width="{StaticResource FlashSettingsBrandMarkSize}"
+                        Height="{StaticResource FlashSettingsBrandMarkSize}"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                        IsTabStop="False"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Template="{StaticResource FlashMarkTemplate}" />
+                    <TextBlock x:Name="TitleText" Text="Flash Settings" Style="{StaticResource SettingsBrandTitle}" />
+                </StackPanel>
+                <Button
+                    x:Name="AccountCard"
+                    Grid.Row="1"
+                    Style="{StaticResource SettingsAccountCard}"
+                    AutomationProperties.AutomationId="flash.settings.account"
+                    AutomationProperties.Name="Flash Account, Backup and Sync">
+                    <Grid x:Name="AccountContent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Style="{StaticResource SettingsAvatar}" VerticalAlignment="Center">
+                            <Ellipse x:Name="AvatarDisc" Style="{StaticResource SettingsAvatarDisc}" />
+                            <Viewbox Style="{StaticResource SettingsNavGlyphBox}">
+                                <SymbolIcon Symbol="Contact" Style="{StaticResource SettingsAvatarGlyph}" />
+                            </Viewbox>
+                        </Grid>
+                        <StackPanel x:Name="AccountText" Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Flash Account" Style="{StaticResource SettingsAccountName}" />
+                            <TextBlock x:Name="AccountCaption" Text="Backup &amp; Sync" Style="{StaticResource SettingsAccountCaption}" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <ListView
+                    x:Name="Pages"
+                    Grid.Row="2"
+                    AutomationProperties.AutomationId="flash.settings.sidebar"
+                    AutomationProperties.Name="Settings pages"
+                    SelectionMode="Single" />
             </Grid>
-            <ListView
-                x:Name="Pages"
-                Grid.Row="1"
-                AutomationProperties.AutomationId="flash.settings.sidebar"
-                AutomationProperties.Name="Settings pages"
-                ItemContainerStyle="{StaticResource SettingsSidebarItem}"
-                SelectionMode="Single" />
-        </Grid>
-        <!-- The content area is opaque: the tokens' contrast was computed on the window colour. -->
-        <Grid x:Name="ContentArea" Grid.Column="1" Background="{ThemeResource FlashBgWindowBrush}">
+        </Border>
+        <Grid x:Name="ContentArea" Grid.Column="1">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <TextBlock x:Name="CoreLine" Style="{StaticResource SettingsError}" Visibility="Collapsed" />
-            <ScrollViewer x:Name="PageHost" Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" />
+            <Grid x:Name="DetailHeader" Height="{StaticResource FlashSettingsDetailHeaderHeight}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="CaptionColumn" Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="NavCapsule" Style="{StaticResource SettingsNavCapsule}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button
+                            x:Name="BackButton"
+                            Style="{StaticResource SettingsNavButton}"
+                            IsEnabled="False"
+                            AutomationProperties.AutomationId="flash.settings.back"
+                            AutomationProperties.Name="Back"
+                            ToolTipService.ToolTip="Back (Alt+Left)">
+                            <Viewbox Style="{StaticResource SettingsNavGlyphBox}">
+                                <SymbolIcon Symbol="Back" />
+                            </Viewbox>
+                        </Button>
+                        <Border Style="{StaticResource SettingsNavDivider}" />
+                        <Button
+                            x:Name="ForwardButton"
+                            Style="{StaticResource SettingsNavButton}"
+                            IsEnabled="False"
+                            AutomationProperties.AutomationId="flash.settings.forward"
+                            AutomationProperties.Name="Forward"
+                            ToolTipService.ToolTip="Forward (Alt+Right)">
+                            <Viewbox Style="{StaticResource SettingsNavGlyphBox}">
+                                <SymbolIcon Symbol="Forward" />
+                            </Viewbox>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <!-- The drag region: the title column between the capsule and the caption buttons. -->
+                <Grid x:Name="TitleBarArea" Grid.Column="1">
+                    <StackPanel x:Name="HeaderText" VerticalAlignment="Center">
+                        <TextBlock x:Name="PageTitle" Style="{StaticResource SettingsHeaderTitle}" AutomationProperties.AutomationId="flash.settings.title" AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock x:Name="PageNote" Style="{StaticResource SettingsHeaderNote}" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+            <TextBlock x:Name="CoreLine" Grid.Row="1" Style="{StaticResource SettingsError}" Visibility="Collapsed" />
+            <ScrollViewer x:Name="PageHost" Grid.Row="2" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" />
         </Grid>
         <!-- A sheet sits over the page; while it is open the page is disabled. -->
         <Grid x:Name="SheetLayer" Grid.ColumnSpan="2" Visibility="Collapsed">

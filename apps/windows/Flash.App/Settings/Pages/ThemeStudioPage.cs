@@ -36,7 +36,6 @@ internal sealed partial class ThemeStudioPage : UserControl
     private void Build()
     {
         _body.Children.Clear();
-        _body.Children.Add(Title("Theme Studio"));
 
         _body.Children.Add(SavedThemesCard());
 

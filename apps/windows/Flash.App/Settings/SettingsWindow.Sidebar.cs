@@ -1,0 +1,152 @@
+using Flash.Kit.Settings;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Flash.App.Settings;
+
+/// <summary>The floating sidebar's lines and the detail header's back and forward capsule.</summary>
+internal sealed partial class SettingsWindow
+{
+    // Offsets a Thickness carries, which XAML cannot take from a token.
+    private void LayOutChrome()
+    {
+        var border = new Thickness(SettingsLayout.Border);
+        Sidebar.Margin = new Thickness(SettingsLayout.SidebarInset, SettingsLayout.SidebarInset, 0, SettingsLayout.SidebarInset);
+        Sidebar.BorderThickness = border;
+        SidebarBody.Padding = new Thickness(SettingsLayout.SidebarPanePadding, 0, SettingsLayout.SidebarPanePadding, SettingsLayout.SidebarPanePadding);
+        Brand.Height = SettingsLayout.BrandHeight;
+        Brand.Spacing = SettingsLayout.BrandGap;
+        Brand.Padding = new Thickness(SettingsLayout.SidebarPadding, 0, 0, 0);
+        AccountCard.BorderThickness = border;
+        AccountCard.Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0);
+        AccountCard.Margin = new Thickness(0, 0, 0, SettingsLayout.AccountGap);
+        AccountText.Margin = new Thickness(SettingsLayout.BrandGap, 0, 0, 0);
+        AvatarDisc.StrokeThickness = SettingsLayout.Border;
+        NavCapsule.BorderThickness = border;
+        NavCapsule.Margin = new Thickness(SettingsLayout.HeaderGap, 0, SettingsLayout.HeaderGap, 0);
+        BackButton.BorderThickness = border;
+        ForwardButton.BorderThickness = border;
+        HeaderText.Margin = new Thickness(SettingsLayout.ControlGap, 0, SettingsLayout.ControlGap, 0);
+    }
+
+    private void BuildSidebar(Func<string, Symbol?> symbolOf)
+    {
+        _building = true;
+        foreach (var slot in SettingsSidebarLayout.Build(_model.Entries))
+        {
+            if (slot.Entry is { } entry)
+            {
+                var item = PageItem(entry, symbolOf);
+                Pages.Items.Add(item);
+                _items.Add((entry, item));
+            }
+            else
+            {
+                Pages.Items.Add(GroupItem(slot.Group));
+            }
+        }
+        _building = false;
+    }
+
+    // A page's row: its tile and title, selected as a pill with an inner rim (the launcher row's states).
+    private static ListViewItem PageItem(SettingsPageEntry entry, Func<string, Symbol?> symbolOf)
+    {
+        var glyph = new SymbolIcon { Symbol = symbolOf(entry.SymbolName) ?? Symbol.Setting, Style = SettingsUi.StyleOf("SettingsTileGlyph") };
+        var tile = new Border
+        {
+            Style = SettingsUi.StyleOf("SettingsTile"),
+            Child = new Viewbox { Width = Flash.Design.FlashTokens.Font.Size.Keycap, Height = Flash.Design.FlashTokens.Font.Size.Keycap, Child = glyph },
+        };
+        AutomationProperties.SetAccessibilityView(tile, AccessibilityView.Raw);
+        var title = new TextBlock
+        {
+            Text = entry.Title,
+            Style = SettingsUi.StyleOf("SettingsRowText"),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = SettingsLayout.SidebarPadding,
+            Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0),
+        };
+        content.Children.Add(tile);
+        content.Children.Add(title);
+        var item = new ListViewItem
+        {
+            Style = SettingsUi.StyleOf("SettingsSidebarItem"),
+            Content = content,
+            // The selected pill's inner rim.
+            BorderThickness = new Thickness(SettingsLayout.Border),
+        };
+        AutomationProperties.SetAutomationId(item, "flash.settings.sidebar." + entry.Id);
+        AutomationProperties.SetName(item, entry.Title);
+        return item;
+    }
+
+    // A group's label: disabled, so it is never selected or focused, and raw to UI Automation, so the list's
+    // items stay the pages alone.
+    private static ListViewItem GroupItem(string group)
+    {
+        var label = new TextBlock
+        {
+            Text = group.ToUpperInvariant(),
+            Style = SettingsUi.StyleOf("SettingsSidebarGroup"),
+            Margin = new Thickness(SettingsLayout.SidebarPadding, 0, 0, SettingsLayout.KeycapGap),
+        };
+        var item = new ListViewItem { Style = SettingsUi.StyleOf("SettingsSidebarHeaderItem"), Content = label, IsEnabled = false };
+        AutomationProperties.SetAccessibilityView(item, AccessibilityView.Raw);
+        return item;
+    }
+
+    // The card opens the page that holds backup and sync; Windows keeps no signed-in account, so the card
+    // reads the same for everyone and nothing is read to draw it.
+    private void WireAccountCard()
+    {
+        if (_model.Entries.FirstOrDefault(e => e.HoldsAccount) is { } page)
+        {
+            AccountCard.Click += (_, _) => ShowPage(page.Id);
+        }
+        else
+        {
+            AccountCard.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private SettingsPageEntry? EntryOf(object? item)
+    {
+        foreach (var (entry, row) in _items)
+        {
+            if (ReferenceEquals(row, item))
+            {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    private void GoBack()
+    {
+        if (SheetLayer.Visibility != Visibility.Visible && _history.Back() is { } id)
+        {
+            ShowPage(id);
+        }
+    }
+
+    private void GoForward()
+    {
+        if (SheetLayer.Visibility != Visibility.Visible && _history.Forward() is { } id)
+        {
+            ShowPage(id);
+        }
+    }
+
+    private void UpdateNavigation()
+    {
+        BackButton.IsEnabled = _history.CanGoBack;
+        ForwardButton.IsEnabled = _history.CanGoForward;
+    }
+}

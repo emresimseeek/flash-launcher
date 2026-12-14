@@ -27,7 +27,6 @@ internal sealed partial class QuicklinksPage : UserControl
     private void Build()
     {
         Body.Children.Clear();
-        Body.Children.Add(Title("Quicklinks"));
         var links = _model.Links;
         var list = List(links.Count, i => (links[i].Name, links[i].UrlTemplate, false), "flash.settings.quicklinks");
         var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };

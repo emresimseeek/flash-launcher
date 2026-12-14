@@ -65,7 +65,7 @@ internal static class MigratorSection
         var formats = model.Formats;
         if (formats.Count > 0)
         {
-            var formatBox = new ComboBox { MinWidth = FlashTokens.Settings.ControlMinWidth };
+            var formatBox = SettingsUi.Combo();
             AutomationProperties.SetAutomationId(formatBox, "flash.settings.migrator.format");
             AutomationProperties.SetName(formatBox, "Archive format");
             foreach (var fmt in formats)

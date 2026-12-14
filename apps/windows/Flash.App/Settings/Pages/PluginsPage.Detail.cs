@@ -264,7 +264,7 @@ internal sealed partial class PluginsPage
                 var currentChoice = PluginsPageModel.DecodeTomlFragment(
                     setting.Kind,
                     setting.Value.Length > 0 ? setting.Value : setting.DefaultValue);
-                var combo = new ComboBox { MinWidth = FlashTokens.Settings.ControlMinWidth };
+                var combo = SettingsUi.Combo();
                 foreach (var choice in setting.Choices)
                 {
                     combo.Items.Add(choice);

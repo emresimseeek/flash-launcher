@@ -10,9 +10,10 @@ namespace Flash.App.Settings;
 /// <summary>
 /// The settings window, created on first open and kept until Flash quits: closing it hides it and drops
 /// its page and every page model, and the next open shows the same window again, because WinUI keeps
-/// part of every destroyed window's memory. Its sidebar is built from the page registry, one item per
-/// entry, so the window never names a page; each page's view and model come from its entry. A sheet
-/// opens over the page, one at a time in the whole app.
+/// part of every destroyed window's memory. Its floating sidebar is built from the page registry, one
+/// item per entry under its group's label, so the window never names a page; each page's view and model
+/// come from its entry. The detail header steps back and forward through the pages shown, as the Mac's
+/// does. A sheet opens over the page, one at a time in the whole app.
 /// </summary>
 internal sealed partial class SettingsWindow : Window
 {
@@ -20,6 +21,7 @@ internal sealed partial class SettingsWindow : Window
     private readonly SheetGate _sheets;
     private readonly SettingsPageHost _host;
     private readonly List<(SettingsPageEntry Entry, ListViewItem Item)> _items = [];
+    private readonly SettingsHistory _history = new();
     private bool _building;
     private bool _quitting;
 
@@ -39,24 +41,28 @@ internal sealed partial class SettingsWindow : Window
         InitializeComponent();
         _host = new SettingsPageHost(sheets, coreMissing, OpenSheet, CloseSheet, announcer.Announce);
         _ = WindowGlue.Apply(this, TitleBarArea, SettingsLayout.Width, SettingsLayout.Height, resizable: true);
-        TitleText.Margin = new Thickness(Flash.Design.FlashTokens.Space.L, 0, 0, 0);
-        Pages.Padding = new Thickness(SettingsLayout.SidebarPadding);
+        LayOutChrome();
         Sheet.Padding = new Thickness(SettingsLayout.SheetPadding);
         Sheet.BorderThickness = new Thickness(SettingsLayout.Border);
         CoreLine.Text = SettingErrors.NoCoreText;
         CoreLine.Visibility = coreMissing ? Visibility.Visible : Visibility.Collapsed;
-        CoreLine.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.PageInset, 0);
+        CoreLine.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.PageInset, SettingsLayout.HeadingGap);
         // Without the core every control of every page is disabled; the line above them says why.
         PageHost.IsEnabled = !coreMissing;
         Root.Loaded += (_, _) => FitTitleBar();
+        DetailHeader.SizeChanged += (_, _) => FitTitleBar();
         BuildSidebar(symbolOf);
         Pages.SelectionChanged += (_, _) =>
         {
-            if (!_building && Pages.SelectedIndex >= 0 && Pages.SelectedIndex < _items.Count)
+            if (!_building && EntryOf(Pages.SelectedItem) is { } entry)
             {
-                Show(_items[Pages.SelectedIndex].Entry);
+                Show(entry);
             }
         };
+        _history.Changed += UpdateNavigation;
+        BackButton.Click += (_, _) => GoBack();
+        ForwardButton.Click += (_, _) => GoForward();
+        WireAccountCard();
         Root.KeyDown += OnKeyDown;
         Activated += (_, e) =>
         {
@@ -104,6 +110,8 @@ internal sealed partial class SettingsWindow : Window
         CloseSheet();
         _model.Close();
         PageHost.Content = null;
+        // A reopen starts where the last page was, with no steps behind or ahead of it.
+        _history.Reset();
         AppWindow.Hide();
         // Dropped XAML page RCWs are small on the managed heap (~30 KB) so the GC does not notice the
         // native WinUI visual-tree memory they pin; trigger a non-blocking collection after hiding.
@@ -126,9 +134,9 @@ internal sealed partial class SettingsWindow : Window
         }
         // The element that had the keyboard focus went with the dropped page, and Ctrl+W is read from the
         // window's root: the selected sidebar item takes it. A target's page places its own focus.
-        if (target is null && Pages.SelectedIndex >= 0 && Pages.SelectedIndex < _items.Count)
+        if (target is null && Pages.SelectedItem is ListViewItem selected)
         {
-            _ = _items[Pages.SelectedIndex].Item.Focus(FocusState.Programmatic);
+            _ = selected.Focus(FocusState.Programmatic);
         }
     }
 
@@ -158,6 +166,7 @@ internal sealed partial class SettingsWindow : Window
         {
             return false;
         }
+        var item = _items[index].Item;
         // An open sheet may hold edits not saved yet; the window comes forward and keeps them.
         if (SheetLayer.Visibility == Visibility.Visible)
         {
@@ -167,70 +176,39 @@ internal sealed partial class SettingsWindow : Window
         {
             page.Focus(target);
         }
-        if (Pages.SelectedIndex == index)
+        if (ReferenceEquals(Pages.SelectedItem, item))
         {
             Show(_items[index].Entry);
         }
         else
         {
-            Pages.SelectedIndex = index;
+            Pages.SelectedItem = item;
         }
         return true;
     }
 
-    // A page whose index is already selected raises no SelectionChanged, which a reopen meets: its
-    // selection outlived the page it showed.
+    // A page whose item is already selected raises no SelectionChanged, which a reopen meets: its
+    // selection outlived the page it showed. An unknown id shows the first page.
     private void ShowPage(string id)
     {
         var index = Math.Max(0, _items.FindIndex(i => i.Entry.Id == id));
-        if (Pages.SelectedIndex == index)
+        var item = _items[index].Item;
+        if (ReferenceEquals(Pages.SelectedItem, item))
         {
             Show(_items[index].Entry);
         }
         else
         {
-            Pages.SelectedIndex = index;
+            Pages.SelectedItem = item;
         }
     }
 
-    // The caption buttons are drawn over the content's top edge: the page starts below them.
+    // The caption buttons are drawn over the header's right end: its last column keeps their width free,
+    // so the title never runs under them.
     private void FitTitleBar()
     {
         var scale = Root.XamlRoot?.RasterizationScale ?? 1;
-        var height = AppWindow.TitleBar.Height / scale;
-        TitleBarArea.Height = height;
-        ContentArea.Padding = new Thickness(0, height, 0, 0);
-    }
-
-    private void BuildSidebar(Func<string, Symbol?> symbolOf)
-    {
-        _building = true;
-        foreach (var entry in _model.Entries)
-        {
-            var glyph = new SymbolIcon { Symbol = symbolOf(entry.SymbolName) ?? Symbol.Setting, Style = Flash.App.Settings.SettingsUi.StyleOf("SettingsTileGlyph") };
-            var tile = new Border
-            {
-                Style = Flash.App.Settings.SettingsUi.StyleOf("SettingsTile"),
-                Child = new Viewbox { Width = Flash.Design.FlashTokens.Font.Size.Keycap, Height = Flash.Design.FlashTokens.Font.Size.Keycap, Child = glyph },
-            };
-            AutomationProperties.SetAccessibilityView(tile, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-            var title = new TextBlock
-            {
-                Text = entry.Title,
-                Style = Flash.App.Settings.SettingsUi.StyleOf("SettingsRowText"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(SettingsLayout.SidebarPadding, 0, 0, 0),
-            };
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0) };
-            content.Children.Add(tile);
-            content.Children.Add(title);
-            var item = new ListViewItem { Content = content };
-            AutomationProperties.SetAutomationId(item, "flash.settings.sidebar." + entry.Id);
-            AutomationProperties.SetName(item, entry.Title);
-            Pages.Items.Add(item);
-            _items.Add((entry, item));
-        }
-        _building = false;
+        CaptionColumn.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
     }
 
     private void Show(SettingsPageEntry entry)
@@ -239,12 +217,20 @@ internal sealed partial class SettingsWindow : Window
         CloseSheet();
         var model = _model.Select(entry.Id);
         model.Reload();
+        _history.Visit(entry.Id);
+        PageTitle.Text = entry.Title;
+        PageNote.Text = entry.Description ?? "";
+        PageNote.Visibility = entry.Description is null ? Visibility.Collapsed : Visibility.Visible;
         if (entry.CreateView(_host, model) is FrameworkElement view)
         {
             AutomationProperties.SetAutomationId(view, "flash.settings.page." + entry.Id);
-            view.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.PageInset, SettingsLayout.PageInset);
+            view.Margin = new Thickness(SettingsLayout.PageInset, SettingsLayout.HeadingGap, SettingsLayout.PageInset, SettingsLayout.PageInset);
             // Disabled sets the content's height to the viewport's; every other page keeps scrolling as a whole.
             var isSelfScrolling = entry.IsSelfScrolling;
+            // The cards keep a readable width and centre in a wide pane, as the Mac's grouped forms do; the
+            // Plugins page's two columns take the whole pane.
+            view.MaxWidth = isSelfScrolling ? double.PositiveInfinity : SettingsLayout.ContentMaxWidth;
+            view.HorizontalAlignment = isSelfScrolling ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
             PageHost.VerticalScrollBarVisibility = isSelfScrolling ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             PageHost.VerticalScrollMode = isSelfScrolling ? ScrollMode.Disabled : ScrollMode.Enabled;
             PageHost.Content = view;
@@ -262,6 +248,8 @@ internal sealed partial class SettingsWindow : Window
         // Disabled, not only unhittable, so the keyboard cannot reach the page behind the sheet either.
         PageHost.IsEnabled = false;
         Pages.IsEnabled = false;
+        AccountCard.IsEnabled = false;
+        NavCapsule.IsHitTestVisible = false;
         return true;
     }
 
@@ -275,6 +263,8 @@ internal sealed partial class SettingsWindow : Window
         SheetLayer.Visibility = Visibility.Collapsed;
         PageHost.IsEnabled = !_host.CoreMissing;
         Pages.IsEnabled = true;
+        AccountCard.IsEnabled = true;
+        NavCapsule.IsHitTestVisible = true;
         _sheets.Close();
     }
 
@@ -290,6 +280,20 @@ internal sealed partial class SettingsWindow : Window
         {
             e.Handled = true;
             CloseSheet();
+        }
+        else if (e.Key is VirtualKey.Left or VirtualKey.Right && SheetLayer.Visibility != Visibility.Visible
+            && Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+        {
+            // Alt+Left and Alt+Right step through the pages shown, as a browser's history does.
+            e.Handled = true;
+            if (e.Key == VirtualKey.Left)
+            {
+                GoBack();
+            }
+            else
+            {
+                GoForward();
+            }
         }
     }
 }

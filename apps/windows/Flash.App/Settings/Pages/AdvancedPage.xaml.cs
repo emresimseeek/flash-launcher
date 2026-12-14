@@ -34,7 +34,6 @@ internal sealed partial class AdvancedPage : UserControl
     private void Build()
     {
         Body.Children.Clear();
-        Body.Children.Add(Title("Advanced"));
         Body.Children.Add(Card(
             Row("Learn from what I open", Switch(_model.Learning, "Learn from what I open", _model.SetLearning), Error(_model.ErrorOf("learning"))),
             Row("Calculator decimal separator", Choices("separator", new (string, string)[] { ("auto", "Automatic"), (".", "Dot"), (",", "Comma") }, _model.DecimalSeparator, _model.SetDecimalSeparator), Error(_model.ErrorOf("separator"))),

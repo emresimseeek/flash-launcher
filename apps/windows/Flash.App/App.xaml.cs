@@ -709,6 +709,10 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         {
             _timing.Line("settled");
             MaybeShowWelcome();
+            if (Program.Switches.SettingsShow)
+            {
+                OpenSettingsWindow();
+            }
             StartSavedOverlays();
         }
     }

@@ -36,7 +36,6 @@ internal sealed partial class McpPage : UserControl
     {
         var s = _model.State;
         _body.Children.Clear();
-        _body.Children.Add(Title("MCP Hub"));
 
         _body.Children.Add(Card(
             Row("Enable MCP Hub", Switch(s.Enabled, "Enable MCP Hub", _model.SetEnabled, "flash.settings.mcp.enabled"),

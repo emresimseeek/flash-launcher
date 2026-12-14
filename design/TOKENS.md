@@ -867,17 +867,31 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `richUi.toastHeight` | 36 |  |
 | `richUi.toastPaddingH` | 12 |  |
 | `richUi.toastRadius` | 10 |  |
+| `settings.accountAvatarSize` | 32 | The account card's round avatar. |
+| `settings.accountHeight` | 48 | The account card at the top of the settings sidebar. |
+| `settings.brandMarkSize` | 18 | The Flash mark beside the settings window's title. |
+| `settings.contentMaxWidth` | 720 | The widest a settings page's cards run; a wider pane centres them. |
 | `settings.controlMinWidth` | 110 | Narrowest shortcut recorder button, so the label does not jump while recording. |
+| `settings.detailHeaderHeight` | 52 | The detail pane's header holding the back and forward capsule and the page title. |
 | `settings.editorMaxHeight` | 220 | The snippet text editor: about twelve lines of body text. |
 | `settings.editorMinHeight` | 110 | The snippet text editor: about six lines of body text. |
 | `settings.height` | 560 |  |
 | `settings.listMinHeight` | 240 | Smallest height of a list inside a settings page. |
+| `settings.navButtonWidth` | 32 | One button of the back and forward capsule. |
+| `settings.navCapsuleHeight` | 32 | The back and forward capsule in the detail header. |
+| `settings.navDividerHeight` | 16 | The hairline between the back and forward buttons. |
+| `settings.navGlyphSize` | 12 | The chevron inside a back or forward button. |
 | `settings.onboardingHeight` | 250 |  |
 | `settings.onboardingWidth` | 460 | The permission sheet that asks for typing and pasting. |
+| `settings.openHeight` | 640 | The settings window's opening height; settings.height stays its smallest. |
+| `settings.openWidth` | 920 | The settings window's opening width; settings.width stays its smallest. |
 | `settings.pluginsListWidth` | 232 | Fixed width of the installed plugins list column on the Plugins page. |
 | `settings.rowHeight` | 47 |  |
 | `settings.sheetWidth` | 380 | Add and edit sheets of the settings pages. |
+| `settings.sidebarHeaderHeight` | 28 | A group label of the settings sidebar. |
 | `settings.sidebarIconSize` | 20 | The icon tile of a sidebar entry. |
+| `settings.sidebarInset` | 8 | The floating sidebar's distance from the window's top, left and bottom edges. |
+| `settings.sidebarRowHeight` | 32 | One page row of the settings sidebar. |
 | `settings.sidebarWidth` | 230 |  |
 | `settings.swatchSize` | 22 | Diameter of an accent colour swatch circle in Settings. |
 | `settings.swatchStrokeWidth` | 2 | Selection ring width around the chosen accent swatch or theme chip. |
@@ -930,8 +944,10 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `launcher.luminosityOpacity` | 0.42 | 0.9 | mac: Not drawn on the Mac; Liquid Glass has no luminosity layer. Defined because the platforms pair. windows: The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out. |
 | `launcher.rowKeycapWidth` | 26 | 20 | mac: A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs. windows: A result row's digit keycap and its column; the bare digit's width until the Windows app shows Ctrl with the digit. |
 | `launcher.tintOpacity` | 0.42 | 0.78 | mac: The window colour at the top of the panel's Liquid Glass, at this opacity: the search bar lets the desktop glow through, as measured against the reference over a swirled wallpaper; the fill deepens toward the bottom so the rows keep their contrast. windows: The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey. |
+| `radius.capsule` | 17 | 16 | mac: The settings back and forward capsule: half its height. windows: The settings back and forward capsule: half its height. |
 | `radius.control` | 7 | 4 | windows: ControlCornerRadius. |
 | `radius.keycap` | 5 | 4 |  |
 | `radius.popover` | 12 | 8 | windows: OverlayCornerRadius. |
 | `radius.row` | 12 | 6 | mac: Selected and hovered row fill, continuous. windows: Selected and hovered row fill. |
+| `radius.sidebar` | 18 | 12 | mac: The floating settings sidebar, concentric with the window corner. windows: The floating settings sidebar, concentric with the window corner. |
 | `radius.window` | 26 | 8 | mac: The launcher panel's outer corner: the macOS 26 window radius, drawn continuous on its glass and clip. windows: Windows 11 rounds top-level windows itself (OverlayCornerRadius). |

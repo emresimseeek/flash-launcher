@@ -25,7 +25,6 @@ internal sealed partial class FilesPage : UserControl
     private void Build()
     {
         Body.Children.Clear();
-        Body.Children.Add(Title("Files"));
         Body.Children.Add(Card(
             Row(_model.IndexLine, Button("Refresh Files", () => _model.Rebuild(), automationId: "flash.settings.files.rebuild"), Error(_model.ErrorOf("rebuild"))),
             Row(_model.WatchLine ?? _model.HelperLine, null, _model.WatchLine is null ? null : Note(_model.HelperLine))));

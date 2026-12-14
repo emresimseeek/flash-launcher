@@ -9,6 +9,304 @@
          one that knows only Flash keys, so no WinUI state can bring a WinUI colour, padding or pill back.
          Paddings and margins that need a Thickness are set in code from SettingsLayout. -->
 
+    <!-- WinUI's ComboBox reads these keys in its template and its drop-down; pointing them at the Flash brushes
+         keeps the system accent pill and the light acrylic list out of the settings pages. High contrast
+         keeps WinUI's own system-colour choices. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="FlashFillControlBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="FlashFillControlPressedBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="FlashFillControlPressedBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="FlashFillControlBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxForeground" ResourceKey="FlashTextOnControlBrush" />
+            <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="FlashTextOnControlSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="FlashBgElevatedBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="FlashStrokeOverlayBrush" />
+            <StaticResource x:Key="ComboBoxItemForeground" ResourceKey="FlashTextPrimaryBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="FlashFillHoverBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundPressed" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemForegroundSelected" ResourceKey="FlashTextOnSelectionBrush" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="FlashAccentFillBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="FlashFillControlBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="FlashFillControlPressedBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="FlashFillControlPressedBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="FlashFillControlBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxForeground" ResourceKey="FlashTextOnControlBrush" />
+            <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="FlashTextOnControlSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="FlashBgElevatedBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="FlashStrokeOverlayBrush" />
+            <StaticResource x:Key="ComboBoxItemForeground" ResourceKey="FlashTextPrimaryBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="FlashFillHoverBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundPressed" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused" ResourceKey="FlashFillSelectedElevatedBrush" />
+            <StaticResource x:Key="ComboBoxItemForegroundSelected" ResourceKey="FlashTextOnSelectionBrush" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="FlashAccentFillBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="SystemControlBackgroundAltMediumLowBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="SystemControlPageBackgroundAltMediumBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="SystemControlBackgroundListMediumBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="SystemControlHighlightListAccentLowBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="SystemControlForegroundBaseMediumBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="SystemControlHighlightBaseMediumHighBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="SystemControlHighlightBaseMediumBrush" />
+            <StaticResource x:Key="ComboBoxForeground" ResourceKey="SystemControlForegroundBaseHighBrush" />
+            <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="SystemControlForegroundBaseMediumHighBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="SystemControlBackgroundChromeMediumLowBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="SystemControlForegroundChromeHighBrush" />
+            <StaticResource x:Key="ComboBoxItemForeground" ResourceKey="SystemControlForegroundBaseHighBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="SystemControlHighlightListLowBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundPressed" ResourceKey="SystemControlHighlightListMediumBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="SystemControlHighlightListAccentLowBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="SystemControlHighlightListAccentMediumBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="SystemControlHighlightListAccentHighBrush" />
+            <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused" ResourceKey="SystemControlHighlightListAccentLowBrush" />
+            <StaticResource x:Key="ComboBoxItemForegroundSelected" ResourceKey="SystemControlHighlightAltBaseHighBrush" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="SystemControlHighlightListAccentLowBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- The settings window's chrome: the floating sidebar pane over the window canvas, its brand line and
+         account card, its group labels, and the detail header's back and forward capsule. -->
+    <Style x:Key="SettingsSidebarPane" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashBgSidebarBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusSidebar}" />
+        <Setter Property="Width" Value="{StaticResource FlashSettingsSidebarWidth}" />
+    </Style>
+    <Style x:Key="SettingsBrandTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="SettingsSidebarGroup" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+    </Style>
+    <!-- A group label in the page list: no states, no hit target, never selected. -->
+    <Style x:Key="SettingsSidebarHeaderItem" TargetType="ListViewItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsSidebarHeaderHeight}" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListViewItem">
+                    <ContentPresenter Content="{TemplateBinding Content}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- The account card: a lifted card that reads as a row of its own, hovered and pressed as a row. -->
+    <Style x:Key="SettingsAccountCard" TargetType="Button">
+        <Setter Property="Height" Value="{StaticResource FlashSettingsAccountHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled" />
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="Face"
+                            Background="{ThemeResource FlashBgCardBrush}"
+                            BorderBrush="{ThemeResource FlashStrokeDividerBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusRow}">
+                            <ContentPresenter
+                                Content="{TemplateBinding Content}"
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SettingsAvatar" TargetType="Grid">
+        <Setter Property="Width" Value="{StaticResource FlashSettingsAccountAvatarSize}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsAccountAvatarSize}" />
+    </Style>
+    <Style x:Key="SettingsAvatarDisc" TargetType="Ellipse">
+        <Setter Property="Fill" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="Stroke" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="SettingsAvatarGlyph" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnControlSecondaryBrush}" />
+    </Style>
+    <Style x:Key="SettingsAccountName" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="SettingsAccountCaption" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- The detail header: the back and forward capsule, the page title and its one line. -->
+    <Style x:Key="SettingsNavCapsule" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCapsule}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsNavCapsuleHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="SettingsNavDivider" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="Width" Value="{StaticResource FlashLauncherDividerWidth}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsNavDividerHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="SettingsNavGlyphBox" TargetType="Viewbox">
+        <Setter Property="Width" Value="{StaticResource FlashSettingsNavGlyphSize}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsNavGlyphSize}" />
+    </Style>
+    <Style x:Key="SettingsNavButton" TargetType="Button">
+        <Setter Property="Width" Value="{StaticResource FlashSettingsNavButtonWidth}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsNavCapsuleHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Fill.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Fill.Visibility" Value="Visible" />
+                                        <Setter Target="Fill.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextDisabledBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Ring.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <!-- Hidden but hit-testable, so the whole button takes the pointer, not only its glyph. -->
+                        <Border Background="{ThemeResource FlashFillHoverBrush}" Opacity="0" />
+                        <Border x:Name="Fill" Background="{ThemeResource FlashFillHoverBrush}" CornerRadius="{StaticResource FlashRadiusCapsule}" Visibility="Collapsed" />
+                        <Border
+                            x:Name="Ring"
+                            BorderBrush="{ThemeResource FlashStrokeFocusBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusCapsule}"
+                            Visibility="Collapsed" />
+                        <ContentPresenter
+                            x:Name="Label"
+                            Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                            Content="{TemplateBinding Content}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SettingsHeaderTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSettingsTitle}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="SettingsHeaderNote" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- A settings drop-down; the WinUI keys above give its states and list the Flash brushes. -->
+    <Style x:Key="SettingsComboBox" TargetType="ComboBox">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
+        <Setter Property="MinWidth" Value="{StaticResource FlashSettingsControlMinWidth}" />
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnControlBrush}" />
+    </Style>
+
     <Style x:Key="SettingsPageTitle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSettingsTitle}" />

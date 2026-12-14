@@ -48,15 +48,17 @@ public sealed class SupportTests
         Assert.Equal("n", with.ReleaseNotes);
         Assert.Equal("t", with.TimingFile);
 
-        var watchers = "--watchers off --welcome show --probe-expect-keys k --probe-stall-keys 50";
+        var watchers = "--watchers off --welcome show --settings show --probe-expect-keys k --probe-stall-keys 50";
         var plain = LaunchArguments.Parse(watchers);
         Assert.False(plain.WatchersOff);
         Assert.False(plain.WelcomeShow);
+        Assert.False(plain.SettingsShow);
         Assert.Null(plain.ProbeExpectKeys);
         Assert.Equal(0, plain.ProbeStallKeys);
         var timed = LaunchArguments.Parse("--timing-file t " + watchers);
         Assert.True(timed.WatchersOff);
         Assert.True(timed.WelcomeShow);
+        Assert.True(timed.SettingsShow);
         Assert.Equal("k", timed.ProbeExpectKeys);
         Assert.Equal(50, timed.ProbeStallKeys);
     }

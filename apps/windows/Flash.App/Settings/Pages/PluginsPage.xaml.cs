@@ -96,7 +96,6 @@ internal sealed partial class PluginsPage : UserControl
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Body.Children.Add(SettingsUi.Title("Plugins"));
         _banner.Margin = new Thickness(0, 0, 0, SettingsLayout.HeadingGap);
         Grid.SetRow(_banner, 1);
         Body.Children.Add(_banner);

@@ -6,7 +6,9 @@
     "popover": { "$value": "12px" },
     "row": { "$value": "12px", "$description": "Selected and hovered row fill, continuous." },
     "control": { "$value": "7px" },
-    "keycap": { "$value": "5px" }
+    "keycap": { "$value": "5px" },
+    "sidebar": { "$value": "18px", "$description": "The floating settings sidebar, concentric with the window corner." },
+    "capsule": { "$value": "17px", "$description": "The settings back and forward capsule: half its height." }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "26px", "$description": "A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs." },
