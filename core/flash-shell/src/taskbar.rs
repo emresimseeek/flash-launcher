@@ -282,6 +282,17 @@ impl AppBar {
         Some(from_win(data.rc))
     }
 
+    /// Where the shell would put the strip now (`ABM_QUERYPOS`, settled), without committing it;
+    /// `None` when Explorer is missing or hangs.
+    #[must_use]
+    pub fn query(&self, edge: Edge, monitor: Rect, thickness: i32) -> Option<Rect> {
+        let mut data = appbar_data(self.hwnd);
+        data.uEdge = edge.abe();
+        data.rc = to_win(appbar::propose(edge, monitor, thickness));
+        appbar_message(ABM_QUERYPOS, &mut data)?;
+        Some(appbar::settle(edge, monitor, from_win(data.rc), thickness))
+    }
+
     /// Gives the strip back: a zero-thickness strip first, so the work area grows back at once,
     /// then the registration is removed.
     pub fn release(&mut self, edge: Edge, monitor: Rect) {

@@ -12,7 +12,6 @@ pub mod layout;
 pub mod model;
 pub mod motion;
 pub mod shell_buttons;
-pub mod start_menu;
 
 #[cfg(windows)]
 #[expect(

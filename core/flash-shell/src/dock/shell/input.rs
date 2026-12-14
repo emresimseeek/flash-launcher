@@ -189,6 +189,24 @@ impl Dock {
         }
     }
 
+    /// Something else took the pointer mid-press: the drag ends without a drop.
+    pub(super) fn on_capture_lost(&mut self, ui: &Ui, hwnd: HWND) {
+        let Some(vi) = self.view_of(hwnd) else {
+            return;
+        };
+        if self.drag.as_ref().is_some_and(|d| d.view == vi)
+            || self.press.as_ref().is_some_and(|p| p.view == vi)
+        {
+            self.drag = None;
+            self.press = None;
+            let l = &mut self.views[vi];
+            l.pointer = None;
+            l.inside = false;
+            l.tag_item = None;
+            Self::arm_hide(ui);
+        }
+    }
+
     // Leaving the edge hides only after a short grace, so a pointer that brushes past stays calm.
     pub(super) fn arm_hide(ui: &Ui) {
         // SAFETY: a one-shot timer of our own control window.
@@ -268,7 +286,7 @@ impl Dock {
             ItemKind::RecycleBin => {
                 let _ = actions::open(model::RECYCLE_BIN_TARGET, None);
             }
-            ItemKind::Button(b) => self.press_button(ui, vi, b),
+            ItemKind::Button(b) => self.press_button(ui, b),
             ItemKind::Divider => {}
         }
     }

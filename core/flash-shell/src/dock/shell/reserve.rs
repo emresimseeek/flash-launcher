@@ -4,8 +4,6 @@
 //! whenever the setting, auto-hide or Game Mode says so, and on exit. The dock windows are always
 //! placed as if the strip were not reserved, so reserving never moves the dock or rebuilds it.
 
-use std::time::{Duration, Instant};
-
 use windows::Win32::Foundation::HWND;
 
 use super::super::config::{AutoHide, Edge};
@@ -16,10 +14,10 @@ use crate::taskbar::AppBar;
 use crate::ui::{Report, Ui, WM_APPBAR};
 use crate::units::px;
 
+/// `ABN_STATECHANGE`: the taskbar's auto-hide or always-on-top state changed.
+const ABN_STATECHANGE: u32 = 0;
 /// `ABN_POSCHANGED`: another bar or the taskbar moved; ours must query and set again.
 const ABN_POSCHANGED: u32 = 1;
-/// Notifications this soon after our own placement are its echo.
-const ECHO: Duration = Duration::from_millis(500);
 
 struct Held {
     hwnd: HWND,
@@ -36,7 +34,6 @@ struct Held {
 pub(super) struct Bars {
     held: Vec<Held>,
     reported: u32,
-    placed: Option<Instant>,
 }
 
 fn rect(r: windows::Win32::Foundation::RECT) -> Rect {
@@ -107,7 +104,6 @@ impl Bars {
             }
             return;
         }
-        let mut changed = false;
         for l in views {
             let v = &l.view;
             let thickness = px(v.metrics.margin + v.metrics.thickness);
@@ -115,7 +111,6 @@ impl Bars {
                 if h.thickness != thickness {
                     h.thickness = thickness;
                     Self::place(h);
-                    changed = true;
                 }
                 continue;
             }
@@ -133,22 +128,21 @@ impl Bars {
             };
             Self::place(&mut h);
             self.held.push(h);
-            changed = true;
-        }
-        if changed {
-            self.placed = Some(Instant::now());
         }
         self.report(ui);
     }
 
-    /// The shell says bars moved: query and set again (our own placement's echo is ignored).
+    /// The shell says bars or the taskbar changed: ask where the strip belongs now and commit it
+    /// only when that moved, so our own commit's notification settles instead of looping.
     pub(super) fn notified(&mut self, ui: &Ui, hwnd: HWND, code: u32) {
-        if code != ABN_POSCHANGED || self.placed.is_some_and(|at| at.elapsed() < ECHO) {
+        if code != ABN_POSCHANGED && code != ABN_STATECHANGE {
             return;
         }
         if let Some(h) = self.held.iter_mut().find(|h| h.hwnd == hwnd) {
-            Self::place(h);
-            self.placed = Some(Instant::now());
+            let wanted = h.bar.query(h.edge, h.bounds, h.thickness);
+            if wanted.is_some() && wanted != h.strip {
+                Self::place(h);
+            }
         }
         self.report(ui);
     }

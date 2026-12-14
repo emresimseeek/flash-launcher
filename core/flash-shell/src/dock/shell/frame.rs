@@ -38,6 +38,7 @@ impl Surfaces for Dock {
         match event {
             Event::Mouse { hwnd, kind, x, y } => self.on_mouse(ui, hwnd, kind, x, y),
             Event::Leave(hwnd) => self.on_leave(ui, hwnd),
+            Event::CaptureLost(hwnd) => self.on_capture_lost(ui, hwnd),
             Event::Drop(_, paths) => Self::on_drop(ui, paths),
             Event::Dpi(..) | Event::Display => {
                 if self.views.is_empty() {

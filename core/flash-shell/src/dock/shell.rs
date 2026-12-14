@@ -48,7 +48,6 @@ const TIMER_RESCAN: usize = 1;
 const TIMER_OVERLAP: usize = 2;
 const TIMER_HIDE: usize = 3;
 const TIMER_CURSOR: usize = 4;
-const TIMER_START: usize = 5;
 const DRAG_START: f32 = 6.0;
 
 /// Pointer and motion state of one view.
@@ -123,7 +122,6 @@ pub struct Dock {
     bars: reserve::Bars,
     genie: Option<Run>,
     pictures: HashMap<isize, Picture>,
-    start_watch: Option<(Instant, usize)>,
     hook: Option<HWND>,
     seen: HashMap<isize, u64>,
     next_seen: u64,
@@ -166,7 +164,6 @@ impl Dock {
             bars: reserve::Bars::default(),
             genie: None,
             pictures: HashMap::new(),
-            start_watch: None,
             hook: None,
             seen: HashMap::new(),
             next_seen: 0,
@@ -300,11 +297,14 @@ impl Dock {
     }
 
     fn rebuild_views(&mut self, ui: &Ui) {
+        // Read the monitors as if nothing were reserved before giving the strips back: the shell
+        // updates the work area after a release on its own time, so a read after it can still
+        // see our strip.
+        let monitors = self.wanted_monitors();
         // Strips belong to the windows about to go: give them back first.
         self.bars.release_all(Some(ui));
         self.popup = None;
         self.views.clear();
-        let monitors = self.wanted_monitors();
         let (Some(gfx), Some(host)) = (&self.gfx, &self.host) else {
             return;
         };
@@ -494,7 +494,7 @@ impl Dock {
     fn on_timer(&mut self, ui: &Ui, id: usize) {
         // SAFETY: one-shot timers of our own control window are stopped when they fire.
         unsafe {
-            if id != TIMER_CURSOR && id != TIMER_START {
+            if id != TIMER_CURSOR {
                 let _ = KillTimer(Some(ui.control), id);
             }
         }
@@ -516,7 +516,6 @@ impl Dock {
                     self.request_icons();
                 }
             }
-            TIMER_START => self.watch_start(ui),
             _ => {}
         }
     }

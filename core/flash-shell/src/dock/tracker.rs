@@ -220,7 +220,7 @@ extern "system" fn on_event(
     ui::push(Event::Shell(change));
 }
 
-pub(crate) fn exe_of(pid: u32) -> Option<String> {
+fn exe_of(pid: u32) -> Option<String> {
     // SAFETY: the process handle is closed below; the buffer outlives the call.
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

@@ -1,14 +1,11 @@
-//! The dock's Wave-2 behaviours that reach outside it: shell buttons and where Start opens,
-//! attention effects, jump lists and the genie minimize and restore.
+//! The dock's behaviours that reach outside it: shell buttons, attention effects, jump lists and
+//! the genie minimize and restore. Start opens where Windows puts it: above the work area, which
+//! with Reserve Space on already leaves the dock clear; the dock never moves another process's
+//! window.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::json;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, KillTimer, SWP_ASYNCWINDOWPOS,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetTimer, SetWindowPos,
-};
 
 use super::super::actions;
 use super::super::effects::Trigger;
@@ -16,21 +13,17 @@ use super::super::genie::Rect;
 use super::super::genie_fx::{self, Run};
 use super::super::jump;
 use super::super::shell_buttons::ShellButton;
-use super::super::start_menu;
-use super::super::tracker;
-use super::{Dock, Popup, TIMER_START, frame_rect};
+use super::{Dock, Popup};
 use crate::ipc::HelperMessage;
 use crate::ui::Ui;
-use crate::units::{f, px};
+use crate::units::f;
 
-/// How long after the Start button the dock looks for Start to open.
-const START_WATCH: Duration = Duration::from_millis(900);
 /// The most window pictures kept for a later genie restore.
 const PICTURES: usize = 6;
 
 impl Dock {
     /// Runs a shell button.
-    pub(super) fn press_button(&mut self, ui: &Ui, vi: usize, button: ShellButton) {
+    pub(super) fn press_button(&mut self, ui: &Ui, button: ShellButton) {
         self.play(button.key(), Trigger::Restore);
         match button.keys(self.config.dock.search) {
             Some(keys) => {
@@ -43,73 +36,6 @@ impl Dock {
                 args: json!({}),
             }),
         }
-        // Start opens over the taskbar's strip; with the taskbar hidden that strip is empty, so
-        // Start moves next to the dock once it shows.
-        if button == ShellButton::Start && self.config.dock.hide_taskbar {
-            self.start_watch = Some((Instant::now(), vi));
-            // SAFETY: a repeating timer of our own control window, killed by `watch_start`.
-            let _ = unsafe { SetTimer(Some(ui.control), TIMER_START, 16, None) };
-        }
-    }
-
-    /// Looks for Start in front and moves it beside the dock (once); gives up after a moment.
-    pub(super) fn watch_start(&mut self, ui: &Ui) {
-        let Some((since, vi)) = self.start_watch else {
-            return self.stop_start_watch(ui);
-        };
-        if since.elapsed() > START_WATCH || vi >= self.views.len() {
-            return self.stop_start_watch(ui);
-        }
-        // SAFETY: plain queries of the foreground window.
-        let fg = unsafe { GetForegroundWindow() };
-        if fg.is_invalid() || !is_start(fg) {
-            return;
-        }
-        let Some(r) = frame_rect(fg.0 as isize) else {
-            return self.stop_start_watch(ui);
-        };
-        let l = &self.views[vi];
-        let pill = l
-            .view
-            .pill_screen_rect(l.layout.rest_length.max(l.view.metrics.thickness));
-        let b = l.view.monitor.bounds;
-        let gap = px(12.0 * l.view.scale);
-        let at = start_menu::place(
-            (r.left, r.top, r.right, r.bottom),
-            (pill.left, pill.top, pill.right, pill.bottom),
-            l.view.edge,
-            (b.left, b.top, b.right, b.bottom),
-            gap,
-        );
-        if let Some((x, y)) = at {
-            // The window frame sits inside invisible borders: move by the visible offset.
-            let mut outer = windows::Win32::Foundation::RECT::default();
-            // SAFETY: reading the rectangle of a live window, then asking its own thread to move
-            // it (asynchronously, so a busy Start never blocks the dock).
-            unsafe {
-                if windows::Win32::UI::WindowsAndMessaging::GetWindowRect(fg, &raw mut outer)
-                    .is_ok()
-                {
-                    let (dx, dy) = (x - r.left, y - r.top);
-                    let _ = SetWindowPos(
-                        fg,
-                        None,
-                        outer.left + dx,
-                        outer.top + dy,
-                        0,
-                        0,
-                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
-                    );
-                }
-            }
-        }
-        self.stop_start_watch(ui);
-    }
-
-    fn stop_start_watch(&mut self, ui: &Ui) {
-        self.start_watch = None;
-        // SAFETY: stopping our own timer.
-        let _ = unsafe { KillTimer(Some(ui.control), TIMER_START) };
     }
 
     /// A window flashed: its dock icon asks for attention.
@@ -246,23 +172,4 @@ impl Dock {
             genie_fx::system_transitions_off(run.window, false);
         }
     }
-}
-
-/// Whether `hwnd` is the Start surface: the shell's core window owned by the Start host.
-fn is_start(hwnd: HWND) -> bool {
-    let mut class = [0u16; 64];
-    // SAFETY: the buffer outlives the call and its length is passed.
-    let n = unsafe { GetClassNameW(hwnd, &mut class) };
-    let len = usize::try_from(n).unwrap_or(0).min(class.len());
-    if String::from_utf16_lossy(&class[..len]) != "Windows.UI.Core.CoreWindow" {
-        return false;
-    }
-    let mut pid = 0u32;
-    // SAFETY: reading the owner process id of a window into a local.
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
-    tracker::exe_of(pid).is_some_and(|exe| {
-        exe.rsplit(['\\', '/'])
-            .next()
-            .is_some_and(|n| n.eq_ignore_ascii_case("StartMenuExperienceHost.exe"))
-    })
 }
