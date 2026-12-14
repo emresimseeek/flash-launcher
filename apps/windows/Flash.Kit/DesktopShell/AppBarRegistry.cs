@@ -4,17 +4,33 @@ using Flash.Kit.Support;
 
 namespace Flash.Kit.DesktopShell;
 
+/// <summary>The screen edge an appbar docks to.</summary>
+public enum AppBarEdge
+{
+    /// <summary>The top edge (the top bar).</summary>
+    Top,
+
+    /// <summary>The bottom edge.</summary>
+    Bottom,
+
+    /// <summary>The left edge.</summary>
+    Left,
+
+    /// <summary>The right edge.</summary>
+    Right,
+}
+
 /// <summary>The shell's appbar messages (<c>SHAppBarMessage</c>); the app sends them, the tests record.</summary>
 public interface IAppBarShell
 {
     /// <summary><c>ABM_NEW</c>: registers <paramref name="window"/> as an appbar; false when the shell refused.</summary>
     bool New(nint window, uint callbackMessage);
 
-    /// <summary><c>ABM_QUERYPOS</c> on the top edge: the shell's adjusted rectangle for <paramref name="proposal"/>.</summary>
-    ShellRect QueryPos(nint window, ShellRect proposal);
+    /// <summary><c>ABM_QUERYPOS</c> on <paramref name="edge"/>: the shell's adjusted rectangle for <paramref name="proposal"/>.</summary>
+    ShellRect QueryPos(nint window, ShellRect proposal, AppBarEdge edge);
 
-    /// <summary><c>ABM_SETPOS</c> on the top edge: reserves the rectangle and returns what the shell settled on.</summary>
-    ShellRect SetPos(nint window, ShellRect rect);
+    /// <summary><c>ABM_SETPOS</c> on <paramref name="edge"/>: reserves the rectangle and returns what the shell settled on.</summary>
+    ShellRect SetPos(nint window, ShellRect rect, AppBarEdge edge);
 
     /// <summary><c>ABM_REMOVE</c>: unregisters the appbar and gives its strip back (always succeeds).</summary>
     void Remove(nint window);
@@ -130,7 +146,7 @@ public sealed class FileAppBarMarkers(string path) : IAppBarMarkers
 public sealed class AppBarRegistry(IAppBarShell shell, IAppBarMarkers markers) : IDisposable
 {
     private readonly object _gate = new();
-    private readonly Dictionary<nint, (ShellRect Monitor, int Height)> _bars = [];
+    private readonly Dictionary<nint, (ShellRect Monitor, int Height, AppBarEdge Edge)> _bars = [];
 
     // What an earlier run recorded, kept in every save until it is cleaned up, so a reservation made before the
     // cleanup cannot overwrite the record of one that run left behind.
@@ -157,9 +173,9 @@ public sealed class AppBarRegistry(IAppBarShell shell, IAppBarMarkers markers) :
         }
     }
 
-    /// <summary>Reserves a strip <paramref name="height"/> pixels tall across the top of <paramref name="monitor"/>
-    /// for <paramref name="window"/>; returns where the window must go, or null when the shell refused.</summary>
-    public ShellRect? Reserve(nint window, ShellRect monitor, int height, uint callbackMessage)
+    /// <summary>Reserves a strip <paramref name="height"/> pixels thick along <paramref name="edge"/> of <paramref name="monitor"/>
+    /// (the top by default) for <paramref name="window"/>; returns the strip the shell settled on, or null when it refused.</summary>
+    public ShellRect? Reserve(nint window, ShellRect monitor, int height, uint callbackMessage, AppBarEdge edge = AppBarEdge.Top)
     {
         if (window == 0 || height <= 0)
         {
@@ -174,12 +190,12 @@ public sealed class AppBarRegistry(IAppBarShell shell, IAppBarMarkers markers) :
                     AppLog.Warn("appbar not registered");
                     return null;
                 }
-                _bars[window] = (monitor, height);
+                _bars[window] = (monitor, height, edge);
                 // Recorded before the strip is taken: a crash from here on leaves a handle the next start removes.
                 SaveLocked();
             }
-            _bars[window] = (monitor, height);
-            return PlaceLocked(window, monitor, height);
+            _bars[window] = (monitor, height, edge);
+            return PlaceLocked(window, monitor, height, edge);
         }
     }
 
@@ -189,7 +205,7 @@ public sealed class AppBarRegistry(IAppBarShell shell, IAppBarMarkers markers) :
     {
         lock (_gate)
         {
-            return _bars.TryGetValue(window, out var bar) ? PlaceLocked(window, bar.Monitor, bar.Height) : null;
+            return _bars.TryGetValue(window, out var bar) ? PlaceLocked(window, bar.Monitor, bar.Height, bar.Edge) : null;
         }
     }
 
@@ -252,13 +268,31 @@ public sealed class AppBarRegistry(IAppBarShell shell, IAppBarMarkers markers) :
 
     /// <summary>The strip the shell approves for a top bar: proposed across the monitor's top, the shell's answer
     /// kept for the edges it moved, the height always the bar's own.</summary>
-    public static ShellRect Settle(ShellRect answer, int height) => new(answer.X, answer.Y, answer.Width, height);
+    public static ShellRect Settle(ShellRect answer, int height) => Settle(answer, height, AppBarEdge.Top);
 
-    private ShellRect PlaceLocked(nint window, ShellRect monitor, int height)
+    /// <summary>The strip the shell approves on <paramref name="edge"/>: the shell's answer kept for the edges it moved,
+    /// the thickness always the bar's own, measured from the edge side of the answer.</summary>
+    public static ShellRect Settle(ShellRect answer, int thickness, AppBarEdge edge) => edge switch
     {
-        var proposal = new ShellRect(monitor.X, monitor.Y, monitor.Width, height);
-        var queried = Settle(shell.QueryPos(window, proposal), height);
-        return Settle(shell.SetPos(window, queried), height);
+        AppBarEdge.Bottom => new(answer.X, answer.Bottom - thickness, answer.Width, thickness),
+        AppBarEdge.Left => new(answer.X, answer.Y, thickness, answer.Height),
+        AppBarEdge.Right => new(answer.Right - thickness, answer.Y, thickness, answer.Height),
+        _ => new(answer.X, answer.Y, answer.Width, thickness),
+    };
+
+    /// <summary>The first proposal for a strip <paramref name="thickness"/> pixels thick along <paramref name="edge"/>.</summary>
+    public static ShellRect Proposal(ShellRect monitor, int thickness, AppBarEdge edge) => edge switch
+    {
+        AppBarEdge.Bottom => new(monitor.X, monitor.Bottom - thickness, monitor.Width, thickness),
+        AppBarEdge.Left => new(monitor.X, monitor.Y, thickness, monitor.Height),
+        AppBarEdge.Right => new(monitor.Right - thickness, monitor.Y, thickness, monitor.Height),
+        _ => new(monitor.X, monitor.Y, monitor.Width, thickness),
+    };
+
+    private ShellRect PlaceLocked(nint window, ShellRect monitor, int height, AppBarEdge edge)
+    {
+        var queried = Settle(shell.QueryPos(window, Proposal(monitor, height, edge), edge), height, edge);
+        return Settle(shell.SetPos(window, queried, edge), height, edge);
     }
 
     private void SaveLocked() => markers.Save([.. _stale.Concat(_bars.Keys.Select(h => (long)h)).Distinct()]);

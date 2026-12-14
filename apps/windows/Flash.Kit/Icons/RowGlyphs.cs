@@ -171,6 +171,7 @@ public static class RowGlyphs
         ["tool.space_quick_look"] = "Preview",
         ["tool.flash_island"] = "SlideShow",
         ["tool.flash_top_bar"] = "ViewAll",
+        ["tool.flash_dock"] = "AllApps",
         ["dictation.dictate"] = "Microphone",
         ["dictation.to_note"] = "Document",
         ["dictation.history"] = "Memo",

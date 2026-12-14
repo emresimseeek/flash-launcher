@@ -12,7 +12,7 @@ namespace Flash.App;
 
 /// <summary>
 /// The desktop shell: Flash Island (a floating pill at the top center that shows dictation, a running timer or the
-/// playing track) and Flash Top Bar (a thin status bar across the top). Both are off until the user turns them on,
+/// playing track), Flash Top Bar (a thin status bar across the top) and Flash Dock (App.Dock.cs). All are off until the user turns them on,
 /// both hide while a fullscreen game is in front, and the bar's optional screen reservation is given back on every
 /// way out: the switch, Game Mode, quit, process exit and an unhandled exception, with a record the next start (or
 /// <c>--restore-shell</c>) cleans up after a crash. A test launch never shows either surface or reserves the screen.
@@ -53,6 +53,7 @@ public partial class App
         }
         _appBars = new AppBarRegistry(new Win32AppBarShell(), new FileAppBarMarkers(Path.Combine(_paths.Data, AppBarMarkersFile)));
         _ = _appBars.CleanupStale();
+        StartDock();
         // The last ways out: whatever ends the process gives the screen strip back first.
         AppDomain.CurrentDomain.ProcessExit += (_, _) => ReleaseShellReservations();
         AppDomain.CurrentDomain.UnhandledException += (_, _) => ReleaseShellReservations();
@@ -78,6 +79,7 @@ public partial class App
         {
             AppLog.Warn($"appbar release failed type={e.GetType().Name}");
         }
+        RestoreNativeTaskbar();
     }
 
     private void ToggleFlashIsland()
@@ -123,7 +125,11 @@ public partial class App
         {
             _topBar = new TopBarController(DispatcherQueue.GetForCurrentThread(), Appearance, _appBars, ShellAppName, new Win32MediaOutput());
             _topBar.Requested += OnTopBarRequest;
-            _topBar.PlacementChanged += () => _island?.Relayout();
+            _topBar.PlacementChanged += () =>
+            {
+                _island?.Relayout();
+                _dock?.Relayout();
+            };
         }
         if (settings.IslandEnabled && _island is null)
         {
@@ -135,6 +141,7 @@ public partial class App
             _island.PlacementChanged += () => _topBar?.UpdateActivities(_shellTimer, _shellMedia, _island?.View ?? IslandView.Hidden);
         }
         _topBar?.Update(settings, game);
+        SyncDock(settings, game);
         _island?.Update(new ShellInputs(settings.IslandEnabled, settings.IslandAutoHide, game, _shellDictation, _shellTimer, _shellMedia));
         _topBar?.UpdateActivities(_shellTimer, _shellMedia, _island?.View ?? IslandView.Hidden);
         if (!settings.IslandEnabled && _island is { } island)
@@ -324,12 +331,14 @@ public partial class App
     {
         _topBar?.DisplayChanged();
         _island?.Relayout();
+        _dock?.DisplayChanged();
     }
 
     private void ApplyDesktopShellAppearance(string? appearance)
     {
         _island?.ApplyAppearance(appearance);
         _topBar?.ApplyAppearance(appearance);
+        _dock?.ApplyAppearance(appearance);
     }
 
     private void DisposeDesktopShell()
@@ -338,6 +347,7 @@ public partial class App
         _island = null;
         _topBar?.Dispose();
         _topBar = null;
+        DisposeDock();
         ReleaseShellReservations();
     }
 }

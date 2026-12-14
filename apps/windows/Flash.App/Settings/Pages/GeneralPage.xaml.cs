@@ -86,6 +86,8 @@ internal sealed partial class GeneralPage : UserControl
         {
             Body.Children.Add(Heading("Desktop Shell"));
             Body.Children.Add(DesktopShellCard(shell));
+            Body.Children.Add(Heading("Flash Dock"));
+            Body.Children.Add(DockCard(shell));
         }
 
         // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.

@@ -13,7 +13,8 @@ namespace Flash.App.DesktopShell;
 /// <param name="Bounds">The whole monitor in physical pixels.</param>
 /// <param name="Scale">Its effective scale (1 at 96 DPI).</param>
 /// <param name="IsPrimary">Whether it is the primary monitor.</param>
-internal readonly record struct ShellMonitor(ShellRect Bounds, double Scale, bool IsPrimary);
+/// <param name="Work">Its work area (the monitor less the taskbar and any reserved strips).</param>
+internal readonly record struct ShellMonitor(ShellRect Bounds, double Scale, bool IsPrimary, ShellRect Work = default);
 
 /// <summary>The attached monitors, read with the Win32 enumeration (the projected DisplayArea list does not cast
 /// under NativeAOT, as the launcher found).</summary>
@@ -50,7 +51,9 @@ internal static unsafe class Win32Monitors
                     ? dpi / (double)PInvoke.USER_DEFAULT_SCREEN_DPI
                     : 1.0;
                 var r = info.rcMonitor;
-                list.Add(new ShellMonitor(ShellRect.FromEdges(r.left, r.top, r.right, r.bottom), scale, (info.dwFlags & PInvoke.MONITORINFOF_PRIMARY) != 0));
+                var w = info.rcWork;
+                list.Add(new ShellMonitor(ShellRect.FromEdges(r.left, r.top, r.right, r.bottom), scale, (info.dwFlags & PInvoke.MONITORINFOF_PRIMARY) != 0,
+                    ShellRect.FromEdges(w.left, w.top, w.right, w.bottom)));
             }
         }
         catch (Exception)

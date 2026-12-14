@@ -369,6 +369,7 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "tool.space_quick_look",
     "tool.flash_island",
     "tool.flash_top_bar",
+    "tool.flash_dock",
     "capture.copy",
     "notes.daily",
     "windows.save_layout",

@@ -44,9 +44,12 @@ public sealed record DesktopShellSettings
     /// <summary>Whether the bar shows the clock and date.</summary>
     public bool ShowClockChip { get; init; } = true;
 
+    /// <summary>The dock's switches, pinned apps and folder stacks.</summary>
+    public DockSettings Dock { get; init; } = DockSettings.Default;
+
     /// <summary>The state only, for the log.</summary>
     public string LogFields() => string.Create(CultureInfo.InvariantCulture,
-        $"island={IslandEnabled} auto_hide={IslandAutoHide} top_bar={TopBarEnabled} reserve={TopBarReserveSpace} all_monitors={TopBarAllMonitors}");
+        $"island={IslandEnabled} auto_hide={IslandAutoHide} top_bar={TopBarEnabled} reserve={TopBarReserveSpace} all_monitors={TopBarAllMonitors} {Dock.LogFields()}");
 }
 
 /// <summary>Where the desktop shell switches are saved.</summary>
@@ -119,6 +122,7 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
                 ShowTimerChip = Flag(root, "chip_timer", d.ShowTimerChip),
                 ShowStatsChip = Flag(root, "chip_stats", d.ShowStatsChip),
                 ShowClockChip = Flag(root, "chip_clock", d.ShowClockChip),
+                Dock = root.TryGetProperty("dock", out var dock) ? DockSettingsJson.Read(dock) : d.Dock,
             };
         }
         catch (JsonException)
@@ -145,6 +149,7 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
             writer.WriteBoolean("chip_timer", settings.ShowTimerChip);
             writer.WriteBoolean("chip_stats", settings.ShowStatsChip);
             writer.WriteBoolean("chip_clock", settings.ShowClockChip);
+            DockSettingsJson.Write(writer, "dock", settings.Dock);
             writer.WriteEndObject();
         }
         return stream.ToArray();
@@ -179,7 +184,7 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
 /// The desktop shell switches as the app and the settings page share them: every change is saved and raises
 /// <see cref="Changed"/> once. Nothing but switch states is ever logged.
 /// </summary>
-public sealed class DesktopShellSession(IDesktopShellStore store)
+public sealed partial class DesktopShellSession(IDesktopShellStore store)
 {
     /// <summary>The switches now.</summary>
     public DesktopShellSettings Settings { get; private set; } = store.Load();

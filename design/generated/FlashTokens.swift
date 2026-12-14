@@ -676,6 +676,42 @@ enum FlashTokens {
         static let pillWidth: Double = 396
         static let statusDotSize: Double = 7
     }
+    enum Dock {
+        /// The line between pinned, running and folder items.
+        static let dividerThickness: Double = 1
+        /// Gap between the screen edge and the pill.
+        static let edgeMargin: Double = 8
+        /// Default icon size.
+        static let iconSize: Double = 48
+        /// Largest icon size the settings allow.
+        static let iconSizeMax: Double = 64
+        /// Smallest icon size the settings allow.
+        static let iconSizeMin: Double = 36
+        /// Default gap between two icons.
+        static let iconSpacing: Double = 6
+        /// Largest gap the settings allow.
+        static let iconSpacingMax: Double = 16
+        /// The running dot under an open app's icon.
+        static let indicatorSize: Double = 5
+        /// Default extra size of the hovered icon, as a share of the icon size.
+        static let magnification: Double = 0.6
+        /// Largest magnification the settings allow.
+        static let magnificationMax: Double = 1
+        /// How many icons away from the pointer magnification fades to nothing.
+        static let magnificationReach: Double = 2.5
+        /// Inset between the pill's edge and its icons.
+        static let padding: Double = 8
+        /// Most window cards one preview shows.
+        static let previewMaxWindows: Double = 6
+        /// Height of the live thumbnail in a window card.
+        static let previewThumbHeight: Double = 124
+        /// Width of one window card in the hover preview.
+        static let previewWidth: Double = 220
+        /// The strip left at the screen edge while the dock is hidden; the pointer touching it brings the dock back.
+        static let revealStrip: Double = 2
+        /// Most entries a folder stack lists.
+        static let stackMaxItems: Double = 20
+    }
     enum Emoji {
         static let cellRadius: Double = 10
         static let cellSize: Double = 56

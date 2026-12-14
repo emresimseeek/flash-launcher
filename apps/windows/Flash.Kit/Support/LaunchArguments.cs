@@ -81,6 +81,13 @@ public sealed record LaunchSwitches
     /// Read in every launch, not only test ones: it is the way out after a crash.</summary>
     public bool RestoreShell { get; init; }
 
+    /// <summary>Shows a Windows taskbar the dock of an earlier run left hidden, then exits (<c>--restore-taskbar</c>).
+    /// Read in every launch, like <see cref="RestoreShell"/>, which restores the taskbar too.</summary>
+    public bool RestoreTaskbar { get; init; }
+
+    /// <summary>Whether this launch only restores the taskbar (either way-out switch).</summary>
+    public bool RestoresTaskbar => RestoreTaskbar || RestoreShell;
+
     /// <summary>The login item is the fake, never the package's StartupTask.</summary>
     public bool FakeLoginItem => IsTestLaunch && NoLoginItem;
 
@@ -151,7 +158,7 @@ public static class LaunchArguments
         bool Has(string flag) => args.Contains(flag);
 
         var timing = Value("--timing-file");
-        var switches = new LaunchSwitches { DataDir = Value("--data-dir"), CacheDir = Value("--cache-dir"), TimingFile = timing, RestoreShell = Has("--restore-shell") };
+        var switches = new LaunchSwitches { DataDir = Value("--data-dir"), CacheDir = Value("--cache-dir"), TimingFile = timing, RestoreShell = Has("--restore-shell"), RestoreTaskbar = Has("--restore-taskbar") };
         if (timing is null)
         {
             return switches;

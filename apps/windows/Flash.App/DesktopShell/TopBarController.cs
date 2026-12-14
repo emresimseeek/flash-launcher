@@ -80,11 +80,24 @@ internal sealed partial class TopBarController : IDisposable
     /// <summary>Whether a bar shows on the primary monitor now.</summary>
     public bool ShownOnPrimary => _bars.Count > 0 && TopBarModel.IsVisible(_settings, _gameMode) && _bars.Exists(b => b.Monitor.IsPrimary);
 
+    /// <summary>How far below the top of <paramref name="monitor"/> a side dock must start to clear a bar that shows
+    /// there without reserving its strip; 0 when none does (a reserving bar is already outside the work area).</summary>
+    public int InsetOn(ShellMonitor monitor)
+    {
+        if (_settings.TopBarReserveSpace || !TopBarModel.IsVisible(_settings, _gameMode)
+            || !_bars.Exists(b => b.Monitor.Bounds == monitor.Bounds))
+        {
+            return 0;
+        }
+        return ShellLayout.BarBounds(monitor.Bounds, monitor.Scale).Height;
+    }
+
     /// <summary>Applies the switches and Game Mode; shows, moves or hides the bars.</summary>
     public void Update(DesktopShellSettings settings, bool gameMode)
     {
         // Only a change of the switches or of Game Mode moves the bars: the reservation is not renegotiated on every
         // tick of a source.
+        settings = settings with { Dock = DockSettings.Default };
         if (_disposed || (_synced && settings == _settings && gameMode == _gameMode))
         {
             return;
@@ -141,8 +154,8 @@ internal sealed partial class TopBarController : IDisposable
         }
         _disposed = true;
         StopWatches();
+        // Only the bars' own strips: the registry is shared with the dock, whose strip stays reserved.
         CloseBars();
-        _registry.ReleaseAll();
     }
 
     private void Sync()
@@ -181,7 +194,7 @@ internal sealed partial class TopBarController : IDisposable
     {
         var monitors = Win32Monitors.All();
         var wanted = _settings.TopBarAllMonitors ? monitors : monitors.Where(m => m.IsPrimary).Take(1).ToList();
-        if (_bars.Count == wanted.Count && _bars.Select(b => b.Monitor).SequenceEqual(wanted))
+        if (_bars.Count == wanted.Count && _bars.Select(b => b.Monitor with { Work = default }).SequenceEqual(wanted.Select(m => m with { Work = default })))
         {
             return;
         }

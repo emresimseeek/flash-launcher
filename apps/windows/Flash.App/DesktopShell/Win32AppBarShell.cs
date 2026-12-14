@@ -9,7 +9,7 @@ using Windows.Win32.UI.Shell;
 namespace Flash.App.DesktopShell;
 
 /// <summary>
-/// The shell's appbar messages for a top-edge bar, as the "Using Application Desktop Toolbars" guide and the
+/// The shell's appbar messages for a bar on any edge (the top bar and the dock), as the "Using Application Desktop Toolbars" guide and the
 /// SHAppBarMessage / APPBARDATA pages describe them: every message fills <c>cbSize</c> and <c>hWnd</c>;
 /// <c>ABM_QUERYPOS</c> and <c>ABM_SETPOS</c> carry the edge and the rectangle and answer with the adjusted one.
 /// </summary>
@@ -24,10 +24,10 @@ internal sealed unsafe class Win32AppBarShell : IAppBarShell
     }
 
     /// <inheritdoc />
-    public ShellRect QueryPos(nint window, ShellRect proposal) => Exchange(PInvoke.ABM_QUERYPOS, window, proposal);
+    public ShellRect QueryPos(nint window, ShellRect proposal, AppBarEdge edge) => Exchange(PInvoke.ABM_QUERYPOS, window, proposal, edge);
 
     /// <inheritdoc />
-    public ShellRect SetPos(nint window, ShellRect rect) => Exchange(PInvoke.ABM_SETPOS, window, rect);
+    public ShellRect SetPos(nint window, ShellRect rect, AppBarEdge edge) => Exchange(PInvoke.ABM_SETPOS, window, rect, edge);
 
     /// <inheritdoc />
     public void Remove(nint window)
@@ -50,10 +50,16 @@ internal sealed unsafe class Win32AppBarShell : IAppBarShell
         _ = PInvoke.SHAppBarMessage(PInvoke.ABM_WINDOWPOSCHANGED, &data);
     }
 
-    private static ShellRect Exchange(uint message, nint window, ShellRect rect)
+    private static ShellRect Exchange(uint message, nint window, ShellRect rect, AppBarEdge edge)
     {
         var data = Data(window);
-        data.uEdge = PInvoke.ABE_TOP;
+        data.uEdge = edge switch
+        {
+            AppBarEdge.Bottom => PInvoke.ABE_BOTTOM,
+            AppBarEdge.Left => PInvoke.ABE_LEFT,
+            AppBarEdge.Right => PInvoke.ABE_RIGHT,
+            _ => PInvoke.ABE_TOP,
+        };
         data.rc = new RECT { left = rect.X, top = rect.Y, right = rect.Right, bottom = rect.Bottom };
         _ = PInvoke.SHAppBarMessage(message, &data);
         return ShellRect.FromEdges(data.rc.left, data.rc.top, data.rc.right, data.rc.bottom);
