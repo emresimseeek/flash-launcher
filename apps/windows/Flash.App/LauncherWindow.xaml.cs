@@ -238,6 +238,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         _highContrast = new HighContrastSource(ThemeSettings.CreateForWindowId(AppWindow.Id), DispatcherQueue);
         _surface = new RootSurface(_highContrast, show => WindowSurface.Visibility = show ? Visibility.Visible : Visibility.Collapsed);
         _gridHost.AttachContrast(_highContrast);
+        InitChrome();
         PluginHeroSlot.Padding = new Thickness(FlashTokens.Launcher.ContentInset, 0, FlashTokens.Launcher.ContentInset, 0);
         _backdrop.ActiveChanged += (_, _) => _surface.SetBackdropActive(_backdrop.IsActive);
 

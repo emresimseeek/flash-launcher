@@ -7,14 +7,23 @@
         <!-- Shown only in high contrast or when the acrylic is not drawn: an opaque brush would hide the
              material. -->
         <Border x:Name="WindowSurface" Background="{ThemeResource FlashBgWindowBrush}" Visibility="Collapsed" />
+        <!-- The smoked glass's top sheen: a token colour fading to clear behind the search row, painted in
+             code because a gradient stop's colour cannot be a theme brush. Not drawn in high contrast. -->
+        <Border
+            x:Name="ChromeSheen"
+            Height="{StaticResource FlashLauncherSheenHeight}"
+            VerticalAlignment="Top"
+            IsHitTestVisible="False" />
         <Grid>
+            <!-- The list row takes the panel's spare height, so the footer stays on the bottom edge when a
+                 short list leaves room, as on the Mac; the list and the surfaces sit at its top. -->
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <launcher:PartGrid
                 x:Name="SearchRow"
@@ -40,7 +49,7 @@
                     <Border />
                     <ContentControl
                         IsTabStop="False"
-                        Foreground="{ThemeResource FlashTextTertiaryBrush}"
+                        Foreground="{ThemeResource FlashTextPrimaryBrush}"
                         Template="{StaticResource FlashMarkTemplate}" />
                 </launcher:PartGrid>
                 <Border x:Name="MarkToField" Grid.Column="2" />
@@ -143,7 +152,7 @@
                 Background="{ThemeResource FlashStrokeDividerBrush}"
                 Visibility="Collapsed" />
 
-            <StackPanel x:Name="ListArea" Grid.Row="2" Visibility="Collapsed">
+            <StackPanel x:Name="ListArea" Grid.Row="2" VerticalAlignment="Top" Visibility="Collapsed">
                 <Border Height="{StaticResource FlashLauncherListTopPadding}" />
                 <!-- Opt-in Root Search Widgets strip; collapsed (0 px) when [widgets] enabled = false. -->
                 <Border x:Name="WidgetStripSlot" Visibility="Collapsed" />
@@ -243,7 +252,7 @@
                 <Border x:Name="ListBottom" />
             </StackPanel>
 
-            <Border x:Name="PluginSurface" Grid.Row="2" Visibility="Collapsed" />
+            <Border x:Name="PluginSurface" Grid.Row="2" VerticalAlignment="Top" Visibility="Collapsed" />
             <Border x:Name="PluginToastSlot" Grid.Row="2" VerticalAlignment="Bottom" />
 
             <launcher:PartGrid
@@ -285,7 +294,7 @@
                     <Border />
                     <ContentControl
                         IsTabStop="False"
-                        Foreground="{ThemeResource FlashAccentFillBrush}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}"
                         Template="{StaticResource FlashMarkTemplate}" />
                 </launcher:PartGrid>
                 <Button
@@ -405,6 +414,12 @@
                 <Border Grid.Column="10" Width="{StaticResource FlashLauncherContentInset}" />
             </launcher:PartGrid>
         </Grid>
+        <!-- The glass rim: a crisp hairline on the window's rounded edge, over the content and never hit. -->
+        <Border
+            x:Name="ChromeRim"
+            BorderBrush="{ThemeResource FlashStrokeOverlayBrush}"
+            CornerRadius="{StaticResource FlashRadiusWindow}"
+            IsHitTestVisible="False" />
         <!-- The actions panel's host: placed at the root's top left, so its offsets are from the window's. -->
         <Popup x:Name="ActionsPopup" HorizontalAlignment="Left" VerticalAlignment="Top" />
     </launcher:PanelRoot>

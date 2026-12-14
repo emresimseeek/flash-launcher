@@ -606,6 +606,7 @@ public sealed partial class LauncherWindow
         }
         var record = block.Record(index);
         container.Margin = new Thickness(FlashTokens.Launcher.RowInset, 0, FlashTokens.Launcher.RowInset, 0);
+        container.BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth);
         container.Height = FlashTokens.Launcher.RowHeight;
         container.MinHeight = FlashTokens.Launcher.RowHeight;
         container.IsHitTestVisible = true;

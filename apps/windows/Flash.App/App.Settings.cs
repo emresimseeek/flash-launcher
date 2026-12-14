@@ -545,10 +545,31 @@ public partial class App : IAnnouncerHost, IRowActionHost
             return;
         }
         var registered = _hotkey?.Registered;
-        _welcomeWindow = new WelcomeWindow(new WelcomeModel(_appState), _login, WelcomeModel.ShortcutLine(registered, _hotkey?.StatusText), registered is not null, () => OpenSettingsWindow());
+        // The hotkey cards write through the General page's model, so the welcome window applies the same
+        // refusals, trial registration and overlap warning the Settings recorder does.
+        var general = _core is not null ? new GeneralPageModel(new CoreClient(_core), SettingsServicesNow()) : null;
+        general?.Reload();
+        var services = new WelcomeServices
+        {
+            Model = new WelcomeModel(_appState),
+            Registered = registered,
+            ShortcutLine = WelcomeModel.ShortcutLine(registered, _hotkey?.StatusText),
+            Login = _login,
+            Recorder = general is not null ? new ShortcutRecorder(() => HotkeyGate.Hold(HotkeyPauseGate.Recorder), () => HotkeyGate.Release(HotkeyPauseGate.Recorder), new WindowAnnouncer(this)) : null,
+            SetHotkey = general is not null ? combo => (general.SetLauncherCombo(combo), general.WarningOf(GeneralPageModel.ShortcutControl)) : null,
+            QuickLook = _spaceQuickLook,
+            GameMode = _gameMode,
+            Shell = _desktopShell,
+            OpenLauncher = () => _controller?.Show(ShowSource.Tray),
+        };
+        _welcomeWindow = new WelcomeWindow(services);
         WindowGlue.ApplyAppearance(_welcomeWindow.RootElement, Appearance());
         TrackActivation(_welcomeWindow);
-        _welcomeWindow.Gone += () => _welcomeWindow = null;
+        _welcomeWindow.Gone += () =>
+        {
+            _welcomeWindow = null;
+            general?.Dispose();
+        };
         _ = WindowGlue.Activate(_welcomeWindow);
         _timing.Line("welcome shown=1");
     }

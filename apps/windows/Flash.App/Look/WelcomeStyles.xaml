@@ -1,0 +1,183 @@
+<!-- The welcome window's look: brushes and type only. Sizes, paddings, border widths and corner radii are
+     onboarding tokens the code sets, because the token set has no Thickness and its CornerRadius values are
+     the platform's, not the welcome window's. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Style x:Key="WelcomeHeroTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeOnboardingHero}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="WelcomeTitle" TargetType="TextBlock" BasedOn="{StaticResource WelcomeHeroTitle}">
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeOnboardingTitle}" />
+    </Style>
+    <Style x:Key="WelcomeBody" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="WelcomeCardTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="WelcomeCardNote" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="WelcomeFeedback" TargetType="TextBlock" BasedOn="{StaticResource WelcomeCardNote}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashStatusDangerBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="WelcomeFeedbackWarning" TargetType="TextBlock" BasedOn="{StaticResource WelcomeFeedback}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashStatusWarningBrush}" />
+    </Style>
+    <Style x:Key="WelcomeLabel" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="WelcomePrimaryText" TargetType="TextBlock" BasedOn="{StaticResource WelcomeLabel}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBgWindowBrush}" />
+    </Style>
+    <Style x:Key="WelcomeSmallKeycapText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeKeycap}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnControlSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="WelcomePrimaryKeycapText" TargetType="TextBlock" BasedOn="{StaticResource WelcomeSmallKeycapText}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashBgWindowBrush}" />
+    </Style>
+    <Style x:Key="WelcomeKeycapText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading3}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextOnControlBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="WelcomeReadyKeycapText" TargetType="TextBlock" BasedOn="{StaticResource WelcomeKeycapText}">
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSettingsTitle}" />
+    </Style>
+    <Style x:Key="WelcomeBadgeText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeKeycap}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashBadgeAccentFgBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Surfaces. -->
+    <Style x:Key="WelcomeRim" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style x:Key="WelcomePill" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="WelcomeCard" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+    </Style>
+    <Style x:Key="WelcomeCardHover" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="WelcomeCardSelected" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+    </Style>
+    <Style x:Key="WelcomeStage" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashBgWindowBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+    </Style>
+    <Style x:Key="WelcomeKeycap" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillKeycapBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="WelcomeBadge" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashBadgeAccentBgBrush}" />
+    </Style>
+    <Style x:Key="WelcomeIconBox" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="WelcomeIconGlyph" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="WelcomePillGlyph" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="WelcomeCapsule" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+    </Style>
+    <Style x:Key="WelcomePrimaryFace" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="WelcomePrimaryFaceHover" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashTextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="WelcomePrimaryKeycap" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashBgWindowBrush}" />
+    </Style>
+    <Style x:Key="WelcomeSecondaryFace" TargetType="Border">
+        <Setter Property="Background" Value="{x:Null}" />
+    </Style>
+    <Style x:Key="WelcomeSecondaryFaceHover" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillHoverBrush}" />
+    </Style>
+    <Style x:Key="WelcomeDivider" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashStrokeDividerBrush}" />
+    </Style>
+    <Style x:Key="WelcomeDot" TargetType="Ellipse">
+        <Setter Property="Fill" Value="{ThemeResource FlashTextTertiaryBrush}" />
+    </Style>
+    <Style x:Key="WelcomeDotActive" TargetType="Ellipse">
+        <Setter Property="Fill" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
+
+    <!-- A button with no chrome of its own: the face inside it draws the look, so the face's corner radius
+         can be an onboarding token. Keyboard focus keeps the system focus visual. -->
+    <Style x:Key="WelcomeBareButton" TargetType="Button">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <ContentPresenter
+                        Content="{TemplateBinding Content}"
+                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

@@ -14,6 +14,7 @@
                 <ResourceDictionary Source="ms-appx:///Look/PluginMetricStyles.xaml" />
                 <ResourceDictionary Source="ms-appx:///Look/MultilineSurfaceStyles.xaml" />
                 <ResourceDictionary Source="ms-appx:///Look/LauncherSurfaceStyles.xaml" />
+                <ResourceDictionary Source="ms-appx:///Look/WelcomeStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Secondary row texts take an explicit brush in Light and Dark; in high contrast they set none,
@@ -47,6 +48,9 @@
                  recolour it without an explicit Foreground. -->
             <Style x:Key="RowStyle" TargetType="ListViewItem">
                 <Setter Property="Padding" Value="0" />
+                <!-- The selection rim's width: none here, so the settings lists built on this style draw none;
+                     the launcher gives its rows the divider width when it fills them. -->
+                <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="MinHeight" Value="{StaticResource FlashLauncherRowHeight}" />
                 <Setter Property="Height" Value="{StaticResource FlashLauncherRowHeight}" />
                 <Setter Property="MinWidth" Value="0" />
@@ -77,18 +81,21 @@
                                         </VisualState>
                                         <VisualState x:Name="Selected">
                                             <VisualState.Setters>
+                                                <Setter Target="Rim.Visibility" Value="Visible" />
                                                 <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
                                                 <Setter Target="Content.Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="PointerOverSelected">
                                             <VisualState.Setters>
+                                                <Setter Target="Rim.Visibility" Value="Visible" />
                                                 <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
                                                 <Setter Target="Content.Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="PressedSelected">
                                             <VisualState.Setters>
+                                                <Setter Target="Rim.Visibility" Value="Visible" />
                                                 <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
                                                 <Setter Target="Content.Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
                                             </VisualState.Setters>
@@ -98,6 +105,14 @@
                                 <!-- Invisible, but it makes the whole row a hit target: a panel with no fill is
                                      hit only where it draws, so hover and click missed the row's empty parts. -->
                                 <Border Background="{ThemeResource FlashFillHoverBrush}" Opacity="0" />
+                                <!-- The selected pill's crisp inner rim, so it reads as glass over glass. -->
+                                <Border
+                                    x:Name="Rim"
+                                    BorderBrush="{ThemeResource FlashStrokeOverlayBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{StaticResource FlashRadiusRow}"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed" />
                                 <ContentPresenter
                                     x:Name="Content"
                                     Foreground="{ThemeResource FlashTextPrimaryBrush}"

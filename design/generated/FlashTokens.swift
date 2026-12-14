@@ -753,6 +753,10 @@ enum FlashTokens {
             /// Level-3 heading in a compiled plugin document.
             static let heading3: Double = 15
             static let keycap: Double = 11
+            /// The first welcome step title.
+            static let onboardingHero: Double = 28
+            /// Every other welcome step title.
+            static let onboardingTitle: Double = 24
             /// Shell command output lines in the output scope.
             static let output: Double = 13
             static let search: Double = 19.5
@@ -814,6 +818,8 @@ enum FlashTokens {
         static let keycapHeight: Double = 20
         static let keycapMinWidth: Double = 20
         static let listTopPadding: Double = 4
+        /// Not drawn on the Mac; Liquid Glass has no luminosity layer. Defined because the platforms pair.
+        static let luminosityOpacity: Double = 0.42
         /// Full rows one screen of the list shows; equals floor((height - searchHeight - dividerWidth - listTopPadding - sectionHeaderHeight - the list's bottom padding - footerHeight) / rowHeight); a Mac logic test holds it to launcher.height.
         static let maxVisibleRows: Double = 7
         static let rowHeight: Double = 44
@@ -830,6 +836,10 @@ enum FlashTokens {
         static let searchIconSize: Double = 26
         static let sectionGap: Double = 12
         static let sectionHeaderHeight: Double = 20
+        /// Height of the glass sheen that fades down from the panel top behind the search row.
+        static let sheenHeight: Double = 130
+        /// Peak strength of that sheen, drawn in color.chrome.sheen; it fades to clear at the bottom.
+        static let sheenOpacity: Double = 0.035
         /// Width of the file list in the Store Source scope.
         static let sourceListWidth: Double = 220
         /// Inner padding of a Store marketplace card.
@@ -968,6 +978,96 @@ enum FlashTokens {
         static let toolbarHeight: Double = 44
         static let windowHeight: Double = 540
         static let windowWidth: Double = 760
+    }
+    enum Onboarding {
+        static let auraHeight: Double = 440
+        /// Strength of the step aura mid stop.
+        static let auraMidOpacity: Double = 0.06
+        /// Strength of the step aura colour at its centre.
+        static let auraPeakOpacity: Double = 0.12
+        /// The radial aura behind a welcome step.
+        static let auraWidth: Double = 620
+        static let badgeHeight: Double = 20
+        static let badgePadH: Double = 8
+        static let capsuleButtonGap: Double = 8
+        static let capsuleButtonHeight: Double = 30
+        static let capsuleDividerHeight: Double = 16
+        static let capsuleKeycapHeight: Double = 18
+        static let capsuleKeycapPadH: Double = 6
+        static let capsuleKeycapRadius: Double = 6
+        static let capsulePad: Double = 4
+        static let capsulePrimaryPadH: Double = 16
+        static let capsuleSecondaryPadH: Double = 12
+        static let cardGap: Double = 16
+        static let cardInnerGap: Double = 14
+        static let cardPadding: Double = 16
+        /// Corner radius of the welcome hotkey and setup cards.
+        static let cardRadius: Double = 14
+        /// A hotkey choice card; three fit the welcome window side by side.
+        static let cardWidth: Double = 232
+        /// Pieces of confetti the last welcome step throws.
+        static let confettiCount: Double = 90
+        /// Downward pull on a confetti piece, in epx per second squared.
+        static let confettiGravity: Double = 900
+        static let confettiHeight: Double = 4
+        /// How long the confetti falls.
+        static let confettiSeconds: Double = 2.6
+        /// Launch speed of a confetti piece, in epx per second.
+        static let confettiSpeed: Double = 520
+        /// One confetti piece on the last welcome step.
+        static let confettiWidth: Double = 8
+        static let dotGap: Double = 8
+        static let dotSize: Double = 6
+        /// The welcome footer: step dots on the left, the navigation capsule on the right.
+        static let footerHeight: Double = 40
+        /// Gap under a step title block.
+        static let headerBottom: Double = 28
+        static let heroIconBottom: Double = 28
+        /// The app icon on the first welcome step.
+        static let heroIconSize: Double = 104
+        static let heroTitleBottom: Double = 12
+        static let keyGap: Double = 10
+        /// A large onboarding keycap.
+        static let keyHeight: Double = 48
+        static let keyMinWidth: Double = 52
+        static let keyPadH: Double = 14
+        static let keyRadius: Double = 12
+        /// Left and right padding of the first-launch welcome window.
+        static let padH: Double = 32
+        /// Top and bottom padding of the welcome window.
+        static let padV: Double = 28
+        static let pillGap: Double = 10
+        /// A highlight pill under the first step subtitle.
+        static let pillHeight: Double = 28
+        static let pillPadH: Double = 12
+        /// Gap between the first step subtitle and its highlight pills.
+        static let pillsTop: Double = 28
+        static let readyKeyBottom: Double = 32
+        static let readyKeyHeight: Double = 56
+        static let readyModMinWidth: Double = 64
+        static let readySpaceMinWidth: Double = 152
+        static let readySpacePadH: Double = 32
+        static let readyTitleBottom: Double = 10
+        static let setupCardGap: Double = 12
+        /// Fits a title over a two-line note.
+        static let setupCardHeight: Double = 84
+        static let setupCardPadding: Double = 14
+        static let setupGlyphSize: Double = 18
+        static let setupIconRadius: Double = 11
+        static let setupIconSize: Double = 38
+        /// Widest the setup step grid grows.
+        static let setupMaxWidth: Double = 716
+        /// The Space keycap in a hotkey card.
+        static let spaceMinWidth: Double = 96
+        /// Height of that stage, so the three cards line up.
+        static let stageHeight: Double = 84
+        static let stagePadV: Double = 18
+        /// The recessed stage the keycaps sit on inside a hotkey card.
+        static let stageRadius: Double = 12
+        /// Widest a centred welcome subtitle wraps at.
+        static let subtitleMaxWidth: Double = 420
+        /// Gap between a step title and its subtitle.
+        static let titleGap: Double = 8
     }
     enum Page {
         static let blockGap: Double = 8

@@ -1265,6 +1265,12 @@ public static class FlashTokens
             /// <summary>font.size.keycap</summary>
             public const double Keycap = 11;
 
+            /// <summary>The first welcome step title.</summary>
+            public const double OnboardingHero = 28;
+
+            /// <summary>Every other welcome step title.</summary>
+            public const double OnboardingTitle = 24;
+
             /// <summary>Shell command output lines in the output scope.</summary>
             public const double Output = 13;
 
@@ -1392,6 +1398,9 @@ public static class FlashTokens
         /// <summary>launcher.listTopPadding</summary>
         public const double ListTopPadding = 4;
 
+        /// <summary>The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out.</summary>
+        public const double LuminosityOpacity = 0.9;
+
         /// <summary>Full rows one screen of the list shows; equals floor((height - searchHeight - dividerWidth - listTopPadding - sectionHeaderHeight - the list's bottom padding - footerHeight) / rowHeight); a Mac logic test holds it to launcher.height.</summary>
         public const double MaxVisibleRows = 7;
 
@@ -1424,6 +1433,12 @@ public static class FlashTokens
 
         /// <summary>launcher.sectionHeaderHeight</summary>
         public const double SectionHeaderHeight = 20;
+
+        /// <summary>Height of the glass sheen that fades down from the panel top behind the search row.</summary>
+        public const double SheenHeight = 130;
+
+        /// <summary>Peak strength of that sheen, drawn in color.chrome.sheen; it fades to clear at the bottom.</summary>
+        public const double SheenOpacity = 0.035;
 
         /// <summary>Width of the file list in the Store Source scope.</summary>
         public const double SourceListWidth = 220;
@@ -1464,8 +1479,8 @@ public static class FlashTokens
         /// <summary>launcher.subtitleGap</summary>
         public const double SubtitleGap = 11;
 
-        /// <summary>0: the Windows panel draws no tint layer of its own; its acrylic controller tints with color.bg.window at the controller default, which the docs do not state.</summary>
-        public const double TintOpacity = 0;
+        /// <summary>The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey.</summary>
+        public const double TintOpacity = 0.78;
 
         /// <summary>Left edge of row titles and of the search text.</summary>
         public const double TitleInset = 54;
@@ -1668,6 +1683,199 @@ public static class FlashTokens
 
         /// <summary>notes.windowWidth</summary>
         public const double WindowWidth = 760;
+    }
+
+    /// <summary>The onboarding tokens.</summary>
+    public static class Onboarding
+    {
+        /// <summary>onboarding.auraHeight</summary>
+        public const double AuraHeight = 440;
+
+        /// <summary>Strength of the step aura mid stop.</summary>
+        public const double AuraMidOpacity = 0.06;
+
+        /// <summary>Strength of the step aura colour at its centre.</summary>
+        public const double AuraPeakOpacity = 0.12;
+
+        /// <summary>The radial aura behind a welcome step.</summary>
+        public const double AuraWidth = 620;
+
+        /// <summary>onboarding.badgeHeight</summary>
+        public const double BadgeHeight = 20;
+
+        /// <summary>onboarding.badgePadH</summary>
+        public const double BadgePadH = 8;
+
+        /// <summary>onboarding.capsuleButtonGap</summary>
+        public const double CapsuleButtonGap = 8;
+
+        /// <summary>onboarding.capsuleButtonHeight</summary>
+        public const double CapsuleButtonHeight = 30;
+
+        /// <summary>onboarding.capsuleDividerHeight</summary>
+        public const double CapsuleDividerHeight = 16;
+
+        /// <summary>onboarding.capsuleKeycapHeight</summary>
+        public const double CapsuleKeycapHeight = 18;
+
+        /// <summary>onboarding.capsuleKeycapPadH</summary>
+        public const double CapsuleKeycapPadH = 6;
+
+        /// <summary>onboarding.capsuleKeycapRadius</summary>
+        public const double CapsuleKeycapRadius = 6;
+
+        /// <summary>onboarding.capsulePad</summary>
+        public const double CapsulePad = 4;
+
+        /// <summary>onboarding.capsulePrimaryPadH</summary>
+        public const double CapsulePrimaryPadH = 16;
+
+        /// <summary>onboarding.capsuleSecondaryPadH</summary>
+        public const double CapsuleSecondaryPadH = 12;
+
+        /// <summary>onboarding.cardGap</summary>
+        public const double CardGap = 16;
+
+        /// <summary>onboarding.cardInnerGap</summary>
+        public const double CardInnerGap = 14;
+
+        /// <summary>onboarding.cardPadding</summary>
+        public const double CardPadding = 16;
+
+        /// <summary>Corner radius of the welcome hotkey and setup cards.</summary>
+        public const double CardRadius = 14;
+
+        /// <summary>A hotkey choice card; three fit the welcome window side by side.</summary>
+        public const double CardWidth = 232;
+
+        /// <summary>Pieces of confetti the last welcome step throws.</summary>
+        public const double ConfettiCount = 90;
+
+        /// <summary>Downward pull on a confetti piece, in epx per second squared.</summary>
+        public const double ConfettiGravity = 900;
+
+        /// <summary>onboarding.confettiHeight</summary>
+        public const double ConfettiHeight = 4;
+
+        /// <summary>How long the confetti falls.</summary>
+        public const double ConfettiSeconds = 2.6;
+
+        /// <summary>Launch speed of a confetti piece, in epx per second.</summary>
+        public const double ConfettiSpeed = 520;
+
+        /// <summary>One confetti piece on the last welcome step.</summary>
+        public const double ConfettiWidth = 8;
+
+        /// <summary>onboarding.dotGap</summary>
+        public const double DotGap = 8;
+
+        /// <summary>onboarding.dotSize</summary>
+        public const double DotSize = 6;
+
+        /// <summary>The welcome footer: step dots on the left, the navigation capsule on the right.</summary>
+        public const double FooterHeight = 40;
+
+        /// <summary>Gap under a step title block.</summary>
+        public const double HeaderBottom = 28;
+
+        /// <summary>onboarding.heroIconBottom</summary>
+        public const double HeroIconBottom = 28;
+
+        /// <summary>The app icon on the first welcome step.</summary>
+        public const double HeroIconSize = 104;
+
+        /// <summary>onboarding.heroTitleBottom</summary>
+        public const double HeroTitleBottom = 12;
+
+        /// <summary>onboarding.keyGap</summary>
+        public const double KeyGap = 10;
+
+        /// <summary>A large onboarding keycap.</summary>
+        public const double KeyHeight = 48;
+
+        /// <summary>onboarding.keyMinWidth</summary>
+        public const double KeyMinWidth = 52;
+
+        /// <summary>onboarding.keyPadH</summary>
+        public const double KeyPadH = 14;
+
+        /// <summary>onboarding.keyRadius</summary>
+        public const double KeyRadius = 12;
+
+        /// <summary>Left and right padding of the first-launch welcome window.</summary>
+        public const double PadH = 32;
+
+        /// <summary>Top and bottom padding of the welcome window.</summary>
+        public const double PadV = 28;
+
+        /// <summary>onboarding.pillGap</summary>
+        public const double PillGap = 10;
+
+        /// <summary>A highlight pill under the first step subtitle.</summary>
+        public const double PillHeight = 28;
+
+        /// <summary>onboarding.pillPadH</summary>
+        public const double PillPadH = 12;
+
+        /// <summary>Gap between the first step subtitle and its highlight pills.</summary>
+        public const double PillsTop = 28;
+
+        /// <summary>onboarding.readyKeyBottom</summary>
+        public const double ReadyKeyBottom = 32;
+
+        /// <summary>onboarding.readyKeyHeight</summary>
+        public const double ReadyKeyHeight = 56;
+
+        /// <summary>onboarding.readyModMinWidth</summary>
+        public const double ReadyModMinWidth = 64;
+
+        /// <summary>onboarding.readySpaceMinWidth</summary>
+        public const double ReadySpaceMinWidth = 152;
+
+        /// <summary>onboarding.readySpacePadH</summary>
+        public const double ReadySpacePadH = 32;
+
+        /// <summary>onboarding.readyTitleBottom</summary>
+        public const double ReadyTitleBottom = 10;
+
+        /// <summary>onboarding.setupCardGap</summary>
+        public const double SetupCardGap = 12;
+
+        /// <summary>Fits a title over a two-line note.</summary>
+        public const double SetupCardHeight = 84;
+
+        /// <summary>onboarding.setupCardPadding</summary>
+        public const double SetupCardPadding = 14;
+
+        /// <summary>onboarding.setupGlyphSize</summary>
+        public const double SetupGlyphSize = 18;
+
+        /// <summary>onboarding.setupIconRadius</summary>
+        public const double SetupIconRadius = 11;
+
+        /// <summary>onboarding.setupIconSize</summary>
+        public const double SetupIconSize = 38;
+
+        /// <summary>Widest the setup step grid grows.</summary>
+        public const double SetupMaxWidth = 716;
+
+        /// <summary>The Space keycap in a hotkey card.</summary>
+        public const double SpaceMinWidth = 96;
+
+        /// <summary>Height of that stage, so the three cards line up.</summary>
+        public const double StageHeight = 84;
+
+        /// <summary>onboarding.stagePadV</summary>
+        public const double StagePadV = 18;
+
+        /// <summary>The recessed stage the keycaps sit on inside a hotkey card.</summary>
+        public const double StageRadius = 12;
+
+        /// <summary>Widest a centred welcome subtitle wraps at.</summary>
+        public const double SubtitleMaxWidth = 420;
+
+        /// <summary>Gap between a step title and its subtitle.</summary>
+        public const double TitleGap = 8;
     }
 
     /// <summary>The page tokens.</summary>

@@ -10,7 +10,8 @@
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "20px", "$description": "A result row's digit keycap and its column; the bare digit's width until the Windows app shows Ctrl with the digit." },
-    "tintOpacity": { "$type": "number", "$value": 0, "$description": "0: the Windows panel draws no tint layer of its own; its acrylic controller tints with color.bg.window at the controller default, which the docs do not state." }
+    "tintOpacity": { "$type": "number", "$value": 0.78, "$description": "The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey." },
+    "luminosityOpacity": { "$type": "number", "$value": 0.9, "$description": "The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out." }
   },
   "icon": {
     "rasterSize": { "$type": "number", "$value": 48, "$description": "Icon raster request size in physical pixels (not epx): the shell renders app icons at this size or larger." }
