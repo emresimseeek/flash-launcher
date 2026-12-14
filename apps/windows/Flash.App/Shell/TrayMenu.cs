@@ -12,8 +12,9 @@ internal static unsafe class TrayMenu
 {
     private static bool _themed;
 
-    /// <summary>Shows the menu at the anchor and returns the chosen item, or null on cancel.</summary>
-    public static TrayMenuItem? Show(HWND owner, IReadOnlyList<TrayMenuItem> items, int x, int y)
+    /// <summary>Shows the menu at the anchor and returns the chosen item, or null on cancel; <paramref name="align"/>
+    /// adds TrackPopupMenuEx alignment flags (which corner of the menu sits on the anchor).</summary>
+    public static TrayMenuItem? Show(HWND owner, IReadOnlyList<TrayMenuItem> items, int x, int y, TRACK_POPUP_MENU_FLAGS align = 0)
     {
         if (!_themed)
         {
@@ -45,7 +46,7 @@ internal static unsafe class TrayMenu
             // The menu closes on an outside click only when its owner is the foreground window.
             _ = PInvoke.SetForegroundWindow(owner);
             var chosen = PInvoke.TrackPopupMenuEx(menu,
-                (uint)(TRACK_POPUP_MENU_FLAGS.TPM_RETURNCMD | TRACK_POPUP_MENU_FLAGS.TPM_RIGHTBUTTON), x, y, owner, null);
+                (uint)(TRACK_POPUP_MENU_FLAGS.TPM_RETURNCMD | TRACK_POPUP_MENU_FLAGS.TPM_RIGHTBUTTON | align), x, y, owner, null);
             // A benign message so the next show of the menu does not vanish at once.
             _ = PInvoke.PostMessage(owner, PInvoke.WM_NULL, default, default);
             var index = (int)chosen.Value - 1;

@@ -1,7 +1,6 @@
 using Flash.Kit.DesktopShell;
 using Flash.Kit.Support;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Windowing;
 using Windows.Win32;
 
 namespace Flash.App.DesktopShell;
@@ -15,7 +14,8 @@ internal sealed record DockHost(
     Func<string, DockPin?> PinForPath,
     Func<ShellMonitor, int> TopInset,
     Action<string> Reveal,
-    Action OpenSettings);
+    Action OpenSettings,
+    Action TaskbarCheck);
 
 /// <summary>
 /// Owns the dock windows (one on the chosen monitor, or one per monitor), the window watch that keeps their items
@@ -49,7 +49,7 @@ internal sealed partial class DockController : IDisposable
         _queue = queue;
         _host = host;
         _registry = registry;
-        _icons = new DockIcons(host.IconFile);
+        _icons = new DockIcons(host.IconFile, queue);
         _watch = new Win32DockWatch(OnWatch);
         _refreshTimer = queue.CreateTimer();
         _refreshTimer.IsRepeating = false;
@@ -144,7 +144,7 @@ internal sealed partial class DockController : IDisposable
                 {
                     Release(dock);
                     dock.Presence = DockPresence.Off;
-                    dock.Window.AppWindow.Hide();
+                    dock.Window.Hide();
                 }
             }
             return;
@@ -182,6 +182,8 @@ internal sealed partial class DockController : IDisposable
         {
             return;
         }
+        // A window showed, hid or moved: Explorer may have brought back a taskbar the dock keeps hidden.
+        _host.TaskbarCheck();
         _raw = Win32DockSystem.Windows();
         _windows = Win32DockSystem.Resolve(_raw, _host.AppName);
         if (_settings.ShowRecycleBin && !_recycleRead)
@@ -212,7 +214,7 @@ internal sealed partial class DockController : IDisposable
         CloseDocks();
         foreach (var monitor in wanted)
         {
-            var window = new DockBarWindow(_host.Appearance(), _icons);
+            var window = new DockBarWindow(_icons);
             var dock = new DockSurface(window, monitor);
             Wire(dock);
             _docks.Add(dock);
@@ -257,13 +259,13 @@ internal sealed partial class DockController : IDisposable
             }
             var inset = DockLayout.IsVertical(_settings.Edge) ? Math.Max(0, _host.TopInset(monitor) - (area.Y - monitor.Bounds.Y)) : 0;
             dock.Area = area;
-            dock.Geometry = DockLayout.Place(area, monitor.Scale, _settings, icons, dividers, inset);
-            var band = DockLayout.EdgeBand(area, _settings.Edge, dock.Geometry.Shown);
+            dock.Frame = DockFrames.Place(area, monitor.Scale, _settings, icons, dividers, inset);
+            var band = DockLayout.EdgeBand(area, _settings.Edge, dock.Frame.Shown);
             var overlapped = DockVisibility.WatchesOverlap(_settings, _gameMode)
                 && DockVisibility.Overlaps(_raw.Where(w => !w.Minimized).Select(w => w.Bounds), band);
             var presence = DockVisibility.Decide(new DockVisibilityInputs(_settings.Enabled, _gameMode, _settings.AutoHide, overlapped,
                 dock.PointerInside || _leaveTimer.IsRunning, dock.Window.Holding || (_preview?.ShownKey is not null && ReferenceEquals(_previewDock, dock))));
-            dock.Window.Render(_items, _settings, dock.Geometry.IconPx, monitor.Scale);
+            dock.Window.Render(_items, _settings, dock.Frame, monitor.Scale);
             Show(dock, presence);
         }
     }
@@ -273,22 +275,12 @@ internal sealed partial class DockController : IDisposable
         dock.Presence = presence;
         if (presence == DockPresence.Off)
         {
-            dock.Placed = default;
-            dock.Window.AppWindow.Hide();
+            dock.Window.Hide();
             return;
         }
+        // The window keeps its frame; hiding slides the pill to the edge and leaves only the reveal strip live.
         dock.Window.SetHidden(presence == DockPresence.Hidden);
-        var bounds = presence == DockPresence.Hidden ? dock.Geometry.Reveal
-            : dock.PointerInside ? dock.Geometry.Expanded : dock.Geometry.Shown;
-        if (bounds != dock.Placed)
-        {
-            dock.Placed = bounds;
-            ShellUi.Place(dock.Window, bounds);
-        }
-        if (!dock.Window.AppWindow.IsVisible)
-        {
-            dock.Window.AppWindow.Show(activateWindow: false);
-        }
+        dock.Window.Show();
     }
 
     private void OnAppBarNotice(DockSurface surface, nuint code, nint lParam)
@@ -306,11 +298,8 @@ internal sealed partial class DockController : IDisposable
         {
             foreach (var dock in _docks)
             {
-                if (dock.Window.AppWindow.Presenter is OverlappedPresenter presenter)
-                {
-                    // The guide: a full-screen app opening sends the appbar to the bottom of the z-order until it closes.
-                    presenter.IsAlwaysOnTop = lParam == 0;
-                }
+                // The guide: a full-screen app opening sends the appbar to the bottom of the z-order until it closes.
+                dock.Window.SetTopmost(lParam == 0);
             }
         }
     }
@@ -343,7 +332,7 @@ internal sealed partial class DockController : IDisposable
 
         public ShellRect Area { get; set; }
 
-        public DockGeometry Geometry { get; set; }
+        public DockFrame Frame { get; set; }
 
         public DockPresence Presence { get; set; } = DockPresence.Off;
 
@@ -353,6 +342,5 @@ internal sealed partial class DockController : IDisposable
 
         public ShellRect Strip { get; set; }
 
-        public ShellRect Placed { get; set; }
     }
 }
