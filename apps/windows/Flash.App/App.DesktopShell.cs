@@ -339,6 +339,10 @@ public partial class App
         _island?.ApplyAppearance(appearance);
         _topBar?.ApplyAppearance(appearance);
         _dock?.ApplyAppearance(appearance);
+        if (_shellHost is { } host && _desktopShell is { } shell)
+        {
+            host.Configure(ShellHelperSettings(shell.Settings.Dock));
+        }
     }
 
     private void DisposeDesktopShell()

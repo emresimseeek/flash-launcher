@@ -39,15 +39,19 @@ mod helper {
     use std::sync::mpsc;
     use std::thread;
 
+    use flash_shell::dock::config::ShellConfig;
+    use flash_shell::dock::shell::Dock;
     use flash_shell::ipc::{self, HelperMessage, HostMessage, LineReader, ReadError};
     use flash_shell::session::{Flow, Session, ShellEvent};
     use flash_shell::taskbar::{self, Win32Taskbar};
+    use flash_shell::ui::{self, Command, Report, UiHandle};
     use flash_shell::watchdog;
 
     enum Input {
         Line(Result<HostMessage, ReadError>),
         End,
         Shell(ShellEvent),
+        Ui(Report),
     }
 
     /// Speaks the protocol until `quit` or the end of stdin, with Explorer's events merged in.
@@ -60,6 +64,19 @@ mod helper {
         if reader.is_err() {
             return ExitCode::FAILURE;
         }
+
+        let (report_tx, report_rx) = mpsc::channel::<Report>();
+        let dock = ui::spawn(report_tx, Dock::new);
+        let reports = tx.clone();
+        let _ = thread::Builder::new()
+            .name("flash-shell-reports".to_owned())
+            .spawn(move || {
+                for report in report_rx {
+                    if reports.send(Input::Ui(report)).is_err() {
+                        return;
+                    }
+                }
+            });
 
         let (shell_tx, shell_rx) = mpsc::channel::<ShellEvent>();
         if taskbar::spawn_shell_watcher(shell_tx) {
@@ -79,7 +96,11 @@ mod helper {
         // No heartbeat event means the watchdog counts missed beats; the helper never hides the
         // taskbar without one (the host only asks once the watchdog is up).
         if let Some(name) = heartbeat {
-            let _ = watchdog::spawn_heartbeat(name);
+            let probe = dock.clone();
+            // A hung UI thread stops the beat, so the watchdog gives the taskbar back.
+            let _ = watchdog::spawn_heartbeat(name, move || {
+                probe.as_ref().is_none_or(UiHandle::responsive)
+            });
         }
 
         let mut session = Session::new(std::process::id(), Win32Taskbar);
@@ -90,9 +111,17 @@ mod helper {
         }
         for input in rx {
             let (replies, flow) = match input {
-                Input::Line(line) => session.on_line(line),
+                Input::Line(line) => {
+                    forward(dock.as_ref(), &line);
+                    session.on_line(line)
+                }
                 Input::End => (Vec::new(), session.on_end()),
                 Input::Shell(event) => (session.on_shell(event), Flow::Continue),
+                Input::Ui(Report::Send(message)) => (vec![message], Flow::Continue),
+                Input::Ui(Report::DockShown(shown)) => {
+                    (session.on_dock_shown(shown), Flow::Continue)
+                }
+                Input::Ui(Report::AppBar(px)) => (session.on_appbar(px), Flow::Continue),
             };
             if send(&mut out, &replies).is_err() {
                 // The host is gone: the same as the end of its stream.
@@ -103,7 +132,25 @@ mod helper {
                 break;
             }
         }
+        if let Some(dock) = &dock {
+            dock.send(Command::Quit);
+        }
         ExitCode::SUCCESS
+    }
+
+    // The dock hears every settings snapshot and game-mode change; the session keeps the taskbar.
+    fn forward(dock: Option<&UiHandle>, line: &Result<HostMessage, ReadError>) {
+        let Some(dock) = dock else {
+            return;
+        };
+        match line {
+            Ok(HostMessage::Config { settings, .. }) => {
+                dock.send(Command::Config(Box::new(ShellConfig::read(settings))));
+            }
+            Ok(HostMessage::GameMode { on }) => dock.send(Command::GameMode(*on)),
+            Ok(HostMessage::Quit) | Err(ReadError::Io(_)) => dock.send(Command::Quit),
+            _ => {}
+        }
     }
 
     fn read_stdin(tx: &mpsc::Sender<Input>) {

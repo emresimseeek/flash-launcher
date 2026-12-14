@@ -31,9 +31,12 @@ pub enum HostMessage {
         /// The recovery journal's absolute path (`<Data>\taskbar-hidden.json`).
         #[serde(default)]
         journal: Option<String>,
-        /// The shell settings, opaque to the protocol layer.
+        /// The shell settings (see `dock::config` for the shape the dock reads).
         #[serde(default)]
         settings: Value,
+        /// The host started the watchdog; only then may the helper hide the native taskbar.
+        #[serde(default)]
+        watchdog: bool,
     },
     /// Island activity (dictation phase, timer, media, device levels), opaque to the protocol layer.
     Activity {
