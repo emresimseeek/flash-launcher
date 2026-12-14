@@ -90,7 +90,7 @@ public sealed class DockSceneTests
     {
         var frame = Frame();
         var dividers = new[] { false, false, false, true, false, false };
-        var scene = DockFrames.Layout(frame, dividers, Ones(5), Zeros(5), 6, 1);
+        var scene = DockFrames.Layout(frame, dividers, Ones(5), Zeros(5), (int)_on.Spacing, 1);
         Assert.Equal(DockLayout.Length(5, 1, frame.IconPx, _on, 1.0), scene.PillLength, 6);
         Assert.Equal(frame.PillCenter, scene.PillStart + (scene.PillLength / 2), 6);
         Assert.Equal(6, scene.Slots.Count);
@@ -348,6 +348,124 @@ public sealed class DockSceneTests
         animator.Pause();
         _ = animator.Step(100);
         Assert.InRange(animator.Hide, 0.01, 0.999);
+    }
+
+    // ---- proportions, rules and the craft pass ----
+
+    [Fact]
+    public void ThePillPaddingIsSymmetricAlongTheDock()
+    {
+        var frame = Frame();
+        var dividers = new[] { false, false, false, true, false, false };
+        var scene = DockFrames.Layout(frame, dividers, Ones(5), Zeros(5), (int)_on.Spacing, 1);
+        var first = scene.Slots[0];
+        var last = scene.Slots[^1];
+        var leading = first.Center - (first.Size / 2) - scene.PillStart;
+        var trailing = scene.PillEnd - (last.Center + (last.Size / 2));
+        Assert.Equal(leading, trailing, 6);
+        Assert.Equal(FlashTokens.Dock.PaddingEnds, leading, 6);
+    }
+
+    [Fact]
+    public void IconsSitAboveAMarkBandAndTheMarkSitsInIt()
+    {
+        var frame = Frame();
+        var near = frame.IconBase - frame.Margin;
+        var far = frame.Margin + frame.Thickness - (frame.IconBase + frame.IconPx);
+        Assert.Equal(FlashTokens.Dock.Padding + FlashTokens.Dock.IconRaise, near);
+        Assert.Equal(FlashTokens.Dock.Padding - FlashTokens.Dock.IconRaise, far);
+        Assert.True(near > far);
+        Assert.InRange(frame.MarkCenter, frame.Margin, frame.IconBase);
+    }
+
+    [Fact]
+    public void DefaultMagnificationIsCalmAndLiftsIconsOnlyALittleAboveThePill()
+    {
+        Assert.InRange(FlashTokens.Dock.Magnification, 0.25, 0.4);
+        Assert.True(FlashTokens.Dock.MagnificationMax <= 0.65);
+        var frame = Frame();
+        var peak = DockMagnifier.Scale(0, _on.Magnification, FlashTokens.Dock.MagnificationReach);
+        Assert.InRange(peak, 1.25, 1.4);
+        var overhang = frame.IconBase + (frame.IconPx * peak) - (frame.Margin + frame.Thickness);
+        Assert.InRange(overhang, 2, 10);
+    }
+
+    [Fact]
+    public void TheIconSurfaceIgnoresRunningAndFocusState()
+    {
+        DockWindow window = new(1, 2, null, "app.exe", "App", "Title", false);
+        var idle = new DockItem(DockItemKind.App, "app", "app.exe", "App", true, [], false);
+        var running = idle with { Windows = [window] };
+        var front = running with { Active = true };
+        Assert.Equal(DockSlotRules.IconLook(idle), DockSlotRules.IconLook(running));
+        Assert.Equal(DockSlotRules.IconLook(running), DockSlotRules.IconLook(front));
+        Assert.Equal(DockMark.None, DockSlotRules.Mark(idle));
+        Assert.Equal(DockMark.Running, DockSlotRules.Mark(running));
+        Assert.Equal(DockMark.Active, DockSlotRules.Mark(front));
+        var bin = new DockItem(DockItemKind.RecycleBin, DockKeys.RecycleBin, "bin", "Bin", false, [], false);
+        Assert.NotEqual(DockSlotRules.IconLook(bin), DockSlotRules.IconLook(bin with { Full = true }));
+    }
+
+    [Theory]
+    [InlineData(2, false, false, 0, false, true)]
+    [InlineData(-1, false, false, 0, false, false)]
+    [InlineData(2, true, false, 0, false, false)]
+    [InlineData(2, false, true, 0, false, false)]
+    [InlineData(2, false, false, 1, false, false)]
+    [InlineData(2, false, false, 0, true, false)]
+    public void TheNamePillStepsAsideWhileHeldDraggedHiddenOrPreviewing(int hover, bool hidden, bool dragging, int holds, bool preview, bool shown) =>
+        Assert.Equal(shown, DockSlotRules.TooltipVisible(hover, hidden, dragging, holds, preview));
+
+    [Fact]
+    public void TheRegionHasThreeStatesAndAHoverStaysActive()
+    {
+        Assert.Equal(DockRegion.Active, DockSlotRules.Region(engaged: true, moving: false, hidden: false));
+        Assert.Equal(DockRegion.Active, DockSlotRules.Region(engaged: false, moving: true, hidden: true));
+        Assert.Equal(DockRegion.Rest, DockSlotRules.Region(engaged: false, moving: false, hidden: false));
+        Assert.Equal(DockRegion.Hidden, DockSlotRules.Region(engaged: false, moving: false, hidden: true));
+        var frame = Frame();
+        Assert.Equal(DockFrames.InputBand(frame, 10, 300, true, false, 1.0), DockFrames.InputBand(frame, 400, 900, DockRegion.Active, 1.0));
+        Assert.True(DockSlotRules.NeedsPointerWatch(inside: true, hidden: false, pressed: false, holds: 0));
+        Assert.False(DockSlotRules.NeedsPointerWatch(inside: false, hidden: false, pressed: false, holds: 0));
+        Assert.False(DockSlotRules.NeedsPointerWatch(inside: true, hidden: false, pressed: false, holds: 1));
+    }
+
+    [Fact]
+    public void AnOpenPreviewStaysOnlyOverItsIconOrItself()
+    {
+        Assert.True(DockSlotRules.KeepPreview("a", "a", insidePreview: false));
+        Assert.True(DockSlotRules.KeepPreview("a", null, insidePreview: true));
+        Assert.False(DockSlotRules.KeepPreview("a", "b", insidePreview: false));
+        Assert.False(DockSlotRules.KeepPreview("a", null, insidePreview: false));
+        Assert.False(DockSlotRules.KeepPreview(null, null, insidePreview: true));
+    }
+
+    [Fact]
+    public void APreviewIsKeptWhollyInsideTheWorkArea()
+    {
+        var work = new ShellRect(0, 0, 1920, 1040);
+        Assert.Equal(new ShellRect(0, 0, 400, 200), DockSlotRules.ClampInto(new ShellRect(-50, -80, 400, 200), work));
+        Assert.Equal(new ShellRect(1520, 840, 400, 200), DockSlotRules.ClampInto(new ShellRect(1700, 990, 400, 200), work));
+        Assert.Equal(new ShellRect(0, 10, 1920, 200), DockSlotRules.ClampInto(new ShellRect(-300, 10, 2600, 200), work));
+    }
+
+    [Fact]
+    public void TheNamePillCacheKeepsTheNewestAndReleasesTheRest()
+    {
+        var released = new List<int>();
+        var cache = new DockLru<int>(2, released.Add);
+        cache.Add("a", 1);
+        cache.Add("b", 2);
+        Assert.True(cache.TryGet("a", out _));
+        cache.Add("c", 3);
+        Assert.Equal([2], released);
+        Assert.False(cache.TryGet("b", out _));
+        cache.Add("d", 4, inUse: "a");
+        Assert.Equal([2, 3], released);
+        Assert.True(cache.TryGet("a", out var a) && a == 1);
+        cache.Clear();
+        Assert.Equal(0, cache.Count);
+        Assert.Equal(4, released.Count);
     }
 
     private static double[] Ones(int n) => Enumerable.Repeat(1.0, n).ToArray();

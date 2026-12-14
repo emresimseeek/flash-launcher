@@ -18,7 +18,7 @@ internal sealed unsafe partial class DockBarWindow
             ? DockFrames.PointerSlot(_frame, _pointerAlong, icons, dividers, Gap, DividerPx)
             : null;
         _animator.SetScaleTargets(DockMagnifier.Scales(icons, pointer, _settings.Magnification, _settings.Magnify));
-        _animator.TooltipTarget = _hover >= 0 && !_hidden && !_dragging && _holds == 0 ? 1 : 0;
+        _animator.TooltipTarget = DockSlotRules.TooltipVisible(_hover, _hidden, _dragging, _holds, _previewOpen) ? 1 : 0;
         Kick();
     }
 
@@ -49,7 +49,7 @@ internal sealed unsafe partial class DockBarWindow
             scene = scene with { Slots = slots };
         }
         _scene = scene;
-        // The three pieces and the backdrop share one whole-pixel span, so the joins never fall between pixels.
+        // The three pieces share one whole-pixel span, so the joins never fall between pixels.
         var pillStart = Math.Round(scene.PillStart);
         var pillEnd = Math.Max(pillStart + (2 * _pill.Cap), Math.Round(scene.PillEnd));
         PlacePill(pillStart, pillEnd);
@@ -63,15 +63,11 @@ internal sealed unsafe partial class DockBarWindow
         _ = root->SetOffsetX(_frame.Edge switch { DockEdge.Left => -slide, DockEdge.Right => slide, _ => 0f });
         _ = root->SetOffsetY(_frame.Edge == DockEdge.Bottom ? slide : 0f);
         // A region clips drawing too: it stays whole while anything still moves, and shrinks to the hidden strip only
-        // once the slide is done.
-        var active = _inside || _holds > 0 || _press is not null || _moving;
-        _host.SetRegion(DockFrames.InputBand(_frame, pillStart, pillEnd, active, _hidden && !_moving, _scale));
-        var pill = _frame.ToWindow(pillStart, pillEnd, _frame.Margin, _frame.Margin + _frame.Thickness);
-        _backdrop?.Update(pill, PillRadius(), _frame.Edge, slide, _animator.Hide < 1);
+        // once the slide is done. It has three states only, so a hover never touches it frame by frame.
+        var region = DockSlotRules.Region(_inside || _holds > 0 || _press is not null, _moving, _hidden);
+        _host.SetRegion(DockFrames.InputBand(_frame, pillStart, pillEnd, region, _scale));
         _host.Commit();
     }
-
-    private int PillRadius() => Math.Min(ShellLayout.Px(FlashTokens.Dock.PillRadius, _scale), _frame.Thickness / 2);
 
     private void PlacePill(double pillStart, double pillEnd)
     {
@@ -117,7 +113,7 @@ internal sealed unsafe partial class DockBarWindow
         _ = slot.Visual->SetTransform(&m);
         if (slot.Indicator is not null)
         {
-            var across = _frame.Margin + (_frame.Padding / 2.0);
+            var across = _frame.MarkCenter;
             var r = _frame.ToWindow(place.Center - (slot.IndicatorAlong / 2.0), place.Center + (slot.IndicatorAlong / 2.0),
                 across - (slot.IndicatorAcross / 2.0), across + (slot.IndicatorAcross / 2.0));
             Offset(slot.Indicator, r.X, r.Y);
@@ -136,11 +132,14 @@ internal sealed unsafe partial class DockBarWindow
             var label = _items[_hover].Label;
             if (label != _tip.Text && _host is not null && _look is not null)
             {
-                ReleaseTip();
-                var (surface, width, height) = DockGlyphs.Tooltip(_host.Gpu, _look, label, _scale);
-                _tipSurface = (IDCompositionSurface*)surface;
-                _tip = (label, width, height);
-                _ = _tipVisual->SetContent((IUnknown*)_tipSurface);
+                if (!_tips.TryGet(label, out var tip))
+                {
+                    var (surface, width, height) = DockGlyphs.Tooltip(_host.Gpu, _look, label, _scale);
+                    tip = (surface, width, height);
+                    _tips.Add(label, tip, _tip.Text);
+                }
+                _tip = (label, tip.Width, tip.Height);
+                _ = _tipVisual->SetContent((IUnknown*)tip.Surface);
             }
         }
         if (_tipSlot >= 0 && _tipSlot < scene.Slots.Count && _tip.Width > 0)
@@ -160,17 +159,33 @@ internal sealed unsafe partial class DockBarWindow
     }
 }
 
+/// <summary>The two mark surfaces every slot of one dock shares (a dot, and the bar under the app in front), for
+/// one edge, scale and theme; each mark visual holds its own reference to the surface it shows.</summary>
+internal readonly unsafe struct DockMarks((DockEdge, double, DockLook) key, (nint Surface, int Along, int Across) dot, (nint Surface, int Along, int Across) active)
+{
+    public (DockEdge Edge, double Scale, DockLook Look)? Key { get; } = key;
+
+    public (nint Surface, int Along, int Across) Dot { get; } = dot;
+
+    public (nint Surface, int Along, int Across) Active { get; } = active;
+
+    public void Release()
+    {
+        DockGpu.Release((IDCompositionSurface*)Dot.Surface);
+        DockGpu.Release((IDCompositionSurface*)Active.Surface);
+    }
+}
+
 /// <summary>One slot's visuals: its icon (or divider) and, for a running app, its mark.</summary>
 internal sealed unsafe class DockSlotVisual
 {
     private readonly DockGpu _gpu;
     private IDCompositionSurface* _surface;
-    private IDCompositionSurface* _indicatorSurface;
 
     public DockSlotVisual(DockGpu gpu, DockItem item, int surfacePx, int margin)
     {
         _gpu = gpu;
-        Look = LookOf(item);
+        Look = DockSlotRules.IconLook(item);
         Margin = item.Kind == DockItemKind.Divider ? 0 : margin;
         IDCompositionVisual* visual;
         gpu.Composition->CreateVisual(&visual).ThrowOnFailure();
@@ -178,8 +193,12 @@ internal sealed unsafe class DockSlotVisual
         _ = surfacePx;
     }
 
-    /// <summary>What the slot's surfaces depend on; a slot is painted again only when this changes.</summary>
-    public (DockItemKind Kind, string Key, bool Running, bool Active, bool Full) Look { get; }
+    /// <summary>What the icon surface depends on; it is painted again only when this changes, never for a focus
+    /// change.</summary>
+    public DockIconLook Look { get; }
+
+    /// <summary>The mark the slot shows now.</summary>
+    public DockMark Mark { get; private set; }
 
     /// <summary>The icon or divider visual.</summary>
     public IDCompositionVisual* Visual { get; private set; }
@@ -205,9 +224,6 @@ internal sealed unsafe class DockSlotVisual
     /// <summary>Whether the slot is gone.</summary>
     public bool Released { get; private set; }
 
-    /// <summary>The look key of an item.</summary>
-    public static (DockItemKind, string, bool, bool, bool) LookOf(DockItem item) => (item.Kind, item.Key, item.Running, item.Active, item.Full);
-
     /// <summary>Swaps the slot's content for a new surface (the old one is released).</summary>
     public void SetContent(IDCompositionSurface* surface, int along, int across)
     {
@@ -223,14 +239,31 @@ internal sealed unsafe class DockSlotVisual
         Across = across;
     }
 
-    /// <summary>Gives the slot a running mark.</summary>
-    public void SetIndicator(IDCompositionSurface* surface, int along, int across)
+    /// <summary>Swaps the slot's mark for one showing the shared <paramref name="surface"/> (none: null); the
+    /// parent has already taken the old mark out of the tree.</summary>
+    public void SetIndicator(DockMark mark, IDCompositionSurface* surface, int along, int across)
     {
+        if (Released)
+        {
+            return;
+        }
+        DockGpu.Release(Indicator);
+        Indicator = null;
+        Mark = DockMark.None;
+        if (mark == DockMark.None || surface is null)
+        {
+            return;
+        }
         IDCompositionVisual* visual;
         _gpu.Composition->CreateVisual(&visual).ThrowOnFailure();
-        visual->SetContent((IUnknown*)surface).ThrowOnFailure();
+        var hr = visual->SetContent((IUnknown*)surface);
+        if (hr.Failed)
+        {
+            DockGpu.Release(visual);
+            hr.ThrowOnFailure();
+        }
         Indicator = visual;
-        _indicatorSurface = surface;
+        Mark = mark;
         IndicatorAlong = along;
         IndicatorAcross = across;
     }
@@ -249,7 +282,5 @@ internal sealed unsafe class DockSlotVisual
         _surface = null;
         DockGpu.Release(Indicator);
         Indicator = null;
-        DockGpu.Release(_indicatorSurface);
-        _indicatorSurface = null;
     }
 }

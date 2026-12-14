@@ -11,12 +11,13 @@ namespace Flash.Kit.DesktopShell;
 /// <param name="Window">The window on the screen.</param>
 /// <param name="Edge">The screen edge the dock sits on.</param>
 /// <param name="IconPx">The icon size at rest.</param>
-/// <param name="Padding">The inset between the pill's edge and its icons.</param>
+/// <param name="Padding">The inset along the dock between each of the pill's ends and its first or last icon.</param>
 /// <param name="Thickness">The pill's thickness across the edge; it never changes on hover.</param>
 /// <param name="Margin">The gap between the screen edge and the pill.</param>
 /// <param name="PillCenter">The pill's centre along the dock, window-local.</param>
 /// <param name="Shown">The pill at rest on the screen (the reservation, the edge band and the preview anchor).</param>
-public readonly record struct DockFrame(ShellRect Window, DockEdge Edge, int IconPx, int Padding, int Thickness, int Margin, double PillCenter, ShellRect Shown)
+/// <param name="Raise">How far icons sit inward of the pill's centre line, leaving the running marks a band.</param>
+public readonly record struct DockFrame(ShellRect Window, DockEdge Edge, int IconPx, int Padding, int Thickness, int Margin, double PillCenter, ShellRect Shown, int Raise = 0)
 {
     /// <summary>Whether the dock runs down a column.</summary>
     public bool Vertical => DockLayout.IsVertical(Edge);
@@ -27,8 +28,13 @@ public readonly record struct DockFrame(ShellRect Window, DockEdge Edge, int Ico
     /// <summary>The window's depth inward from the edge.</summary>
     public int AcrossLength => Vertical ? Window.Width : Window.Height;
 
-    /// <summary>The across offset of an icon's near side at rest: the margin and the pill's padding.</summary>
-    public int IconBase => Margin + Padding;
+    /// <summary>The across offset of an icon's near side at rest: the margin, half the pill's spare thickness and
+    /// the raise.</summary>
+    public int IconBase => Margin + ((Thickness - IconPx) / 2) + Raise;
+
+    /// <summary>The across centre of the running marks: the middle of the band between the screen-side rim and
+    /// the icons.</summary>
+    public double MarkCenter => Margin + ((IconBase - Margin) / 2.0);
 
     /// <summary>A window-local rectangle from an edge-local span.</summary>
     public ShellRect ToWindow(double along0, double along1, double across0, double across1)
@@ -85,7 +91,8 @@ public static class DockFrames
         var geometry = DockLayout.Place(area, scale, settings, icons, dividers, topInset);
         var vertical = DockLayout.IsVertical(settings.Edge);
         var icon = geometry.IconPx;
-        var pad = ShellLayout.Px(FlashTokens.Dock.Padding, scale);
+        var pad = ShellLayout.Px(FlashTokens.Dock.PaddingEnds, scale);
+        var raise = ShellLayout.Px(FlashTokens.Dock.IconRaise, scale);
         var margin = ShellLayout.Px(FlashTokens.Dock.EdgeMargin, scale);
         var thickness = DockLayout.Thickness(icon, scale);
         var rest = DockLayout.Length(icons, dividers, icon, settings, scale);
@@ -109,7 +116,7 @@ public static class DockFrames
             DockEdge.Right => new ShellRect(area.Right - across, start, across, length),
             _ => new ShellRect(start, area.Bottom - across, length, across),
         };
-        return new DockFrame(window, settings.Edge, icon, pad, thickness, margin, center - start, shown);
+        return new DockFrame(window, settings.Edge, icon, pad, thickness, margin, center - start, shown, raise);
     }
 
     /// <summary>The room inward of the pill: icon growth, the launch bounce and the name pill with its gaps (its
@@ -194,13 +201,17 @@ public static class DockFrames
     /// <paramref name="pillEnd"/> with the reach of its shadow, and once fully hidden only the reveal strip along
     /// the pill. Everywhere else the apps beneath get the pointer, which a hit-test answer alone cannot give them
     /// across processes.</summary>
-    public static ShellRect InputBand(DockFrame frame, double pillStart, double pillEnd, bool active, bool hidden, double scale)
+    public static ShellRect InputBand(DockFrame frame, double pillStart, double pillEnd, bool active, bool hidden, double scale) =>
+        InputBand(frame, pillStart, pillEnd, active ? DockRegion.Active : hidden ? DockRegion.Hidden : DockRegion.Rest, scale);
+
+    /// <summary>The window-local rectangle of a <see cref="DockRegion"/> (see the overload above).</summary>
+    public static ShellRect InputBand(DockFrame frame, double pillStart, double pillEnd, DockRegion region, double scale)
     {
-        if (active)
+        if (region == DockRegion.Active)
         {
             return new ShellRect(0, 0, frame.Window.Width, frame.Window.Height);
         }
-        if (hidden)
+        if (region == DockRegion.Hidden)
         {
             var reveal = Math.Max(1, ShellLayout.Px(FlashTokens.Dock.RevealStrip, scale));
             return frame.ToWindow(Math.Max(0, pillStart), Math.Min(frame.AlongLength, pillEnd), 0, reveal);

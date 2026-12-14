@@ -39,7 +39,9 @@ internal static unsafe class DockMenuThread
         {
             if (_thread is null)
             {
-                using var ready = new ManualResetEventSlim(false);
+                // Not disposed here: after a timed-out wait the thread still sets it, and a disposed event would throw
+                // on that thread and end the app.
+                var ready = new ManualResetEventSlim(false);
                 _thread = new Thread(() => Run(ready)) { IsBackground = true, Name = "Flash dock menus" };
                 _thread.SetApartmentState(ApartmentState.STA);
                 _thread.Start();
@@ -52,7 +54,7 @@ internal static unsafe class DockMenuThread
             AppLog.Warn("dock menu thread not ready");
             while (_requests.TryDequeue(out var lost))
             {
-                _ = lost.Ui.TryEnqueue(() => lost.Done(null));
+                Answer(lost, null);
             }
         }
     }
@@ -87,8 +89,17 @@ internal static unsafe class DockMenuThread
             {
                 while (_requests.TryDequeue(out var request))
                 {
-                    var chosen = TrayMenu.Show(hwnd, request.Rows, request.X, request.Y, request.Align);
-                    _ = request.Ui.TryEnqueue(() => request.Done(chosen));
+                    // Every request is answered, even when its menu fails, or the dock would stay held open.
+                    TrayMenuItem? chosen = null;
+                    try
+                    {
+                        chosen = TrayMenu.Show(hwnd, request.Rows, request.X, request.Y, request.Align);
+                    }
+                    catch (Exception e)
+                    {
+                        AppLog.Warn($"dock menu not shown type={e.GetType().Name}");
+                    }
+                    Answer(request, chosen);
                 }
                 return new LRESULT(0);
             }
@@ -104,6 +115,22 @@ internal static unsafe class DockMenuThread
             AppLog.Warn($"dock menu failed type={e.GetType().Name}");
         }
         return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
+    }
+
+    // The answer runs on the UI queue, where an escaping exception would end the app.
+    private static void Answer(Request request, TrayMenuItem? chosen)
+    {
+        _ = request.Ui.TryEnqueue(() =>
+        {
+            try
+            {
+                request.Done(chosen);
+            }
+            catch (Exception e)
+            {
+                AppLog.Warn($"dock menu answer failed type={e.GetType().Name}");
+            }
+        });
     }
 
     private sealed record Request(IReadOnlyList<TrayMenuItem> Rows, int X, int Y, TRACK_POPUP_MENU_FLAGS Align, DispatcherQueue Ui, Action<TrayMenuItem?> Done);

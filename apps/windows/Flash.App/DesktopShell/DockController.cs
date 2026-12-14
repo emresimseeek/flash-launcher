@@ -19,9 +19,10 @@ internal sealed record DockHost(
 
 /// <summary>
 /// Owns the dock windows (one on the chosen monitor, or one per monitor), the window watch that keeps their items
-/// current, smart auto-hide, the hover preview and the optional screen reservation. Every watch runs only while a
-/// dock shows: the WinEvent hooks (no polling), a short one-shot timer that gathers a burst of events into one
-/// refresh, and the leave and hover timers. Game Mode and the switch going off take every dock away and give the
+/// current, smart auto-hide, the window preview a click opens and the optional screen reservation. Every watch runs
+/// only while a dock shows: the WinEvent hooks (no polling), a short one-shot timer that gathers a burst of events
+/// into one refresh, and the leave and preview timers. The Recycle Bin's state is read off the UI thread, at most once
+/// per cooldown. Game Mode and the switch going off take every dock away and give the
 /// reserved strips back at once. Titles, paths and names are shown, never logged.
 /// </summary>
 internal sealed partial class DockController : IDisposable
@@ -54,15 +55,15 @@ internal sealed partial class DockController : IDisposable
         _refreshTimer = queue.CreateTimer();
         _refreshTimer.IsRepeating = false;
         _refreshTimer.Interval = DockVisibility.SettleDelay;
-        _refreshTimer.Tick += (_, _) => Refresh();
+        _refreshTimer.Tick += (_, _) => Guard("refresh", Refresh);
         _leaveTimer = queue.CreateTimer();
         _leaveTimer.IsRepeating = false;
         _leaveTimer.Interval = DockVisibility.LeaveGrace;
-        _leaveTimer.Tick += (_, _) => Arrange();
+        _leaveTimer.Tick += (_, _) => Guard("leave", Arrange);
         _previewTimer = queue.CreateTimer();
         _previewTimer.IsRepeating = false;
         _previewTimer.Interval = DockVisibility.LeaveGrace;
-        _previewTimer.Tick += (_, _) => OnPreviewTimer();
+        _previewTimer.Tick += (_, _) => Guard("preview", OnPreviewTimer);
     }
 
     /// <summary>Applies the dock switches and Game Mode; shows, moves or takes the docks away.</summary>
@@ -186,10 +187,9 @@ internal sealed partial class DockController : IDisposable
         _host.TaskbarCheck();
         _raw = Win32DockSystem.Windows();
         _windows = Win32DockSystem.Resolve(_raw, _host.AppName);
-        if (_settings.ShowRecycleBin && !_recycleRead)
+        if (_settings.ShowRecycleBin && !_recycleRead && !_recycleQuerying)
         {
-            _recycleRead = true;
-            _recycleFull = Win32DockSystem.RecycleBinFull();
+            QueryRecycleBin(force: true);
         }
         _items = DockModel.Build(_settings, _windows, Win32DockSystem.Foreground(), _recycleFull);
         EnsureDocks();
@@ -231,6 +231,11 @@ internal sealed partial class DockController : IDisposable
         var (icons, dividers) = DockModel.Count(_items);
         foreach (var dock in _docks)
         {
+            if (dock.Window.IsClosed || dock.Window.Handle == 0)
+            {
+                // A dock whose window could not be created has nothing to reserve, draw or show.
+                continue;
+            }
             var monitor = dock.Monitor;
             var area = _settings.HideNativeTaskbar ? monitor.Bounds : monitor.Work;
             if (DockVisibility.Reserves(_settings, _gameMode))
@@ -322,6 +327,86 @@ internal sealed partial class DockController : IDisposable
         }
         _docks.Clear();
     }
+
+    // Timer ticks run straight off the UI queue, where an escaping exception ends the whole app.
+    private static void Guard(string what, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            AppLog.Warn($"dock {what} failed type={e.GetType().Name} hr=0x{e.HResult:X8}");
+        }
+    }
+
+    // SHQueryRecycleBin walks every drive, so it runs on the pool; the answer comes back on the UI queue and redraws
+    // only when it changed. Hovering asks at most once per cooldown; a first read or an emptying always asks.
+    private void QueryRecycleBin(bool force)
+    {
+        if (_disposed || !_settings.ShowRecycleBin)
+        {
+            return;
+        }
+        if (_recycleQuerying)
+        {
+            _recycleAgain |= force;
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (!force && _recycleRead && now - _recycleAskedAt < RecycleCooldownMs)
+        {
+            return;
+        }
+        _recycleQuerying = true;
+        _recycleAskedAt = now;
+        _ = Task.Run(() =>
+        {
+            bool? full = null;
+            try
+            {
+                full = Win32DockSystem.RecycleBinFull();
+            }
+            catch (Exception e)
+            {
+                AppLog.Info($"dock recycle bin not read type={e.GetType().Name}");
+            }
+            if (!_queue.TryEnqueue(() => Guard("recycle bin", () => OnRecycleBin(full))))
+            {
+                _recycleQuerying = false;
+            }
+        });
+    }
+
+    private void OnRecycleBin(bool? full)
+    {
+        _recycleQuerying = false;
+        if (_disposed)
+        {
+            return;
+        }
+        if (full is { } value)
+        {
+            _recycleRead = true;
+            if (value != _recycleFull)
+            {
+                _recycleFull = value;
+                _items = DockModel.Build(_settings, _windows, Win32DockSystem.Foreground(), _recycleFull);
+                Arrange();
+            }
+        }
+        if (_recycleAgain)
+        {
+            _recycleAgain = false;
+            QueryRecycleBin(force: true);
+        }
+    }
+
+    private const long RecycleCooldownMs = 30_000;
+    private bool _recycleQuerying;
+    private bool _recycleAgain;
+    private long _recycleAskedAt;
 
     /// <summary>One dock window and what it knows about its monitor and the pointer.</summary>
     private sealed class DockSurface(DockBarWindow window, ShellMonitor monitor)

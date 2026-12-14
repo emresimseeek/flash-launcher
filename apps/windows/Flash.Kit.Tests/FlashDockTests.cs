@@ -334,12 +334,14 @@ public sealed class FlashDockTests : IDisposable
         var area = new ShellRect(0, 0, 1920, 1040);
         var s = DockSettings.Default with { Magnify = true, Magnification = 0.5 };
         var g = DockLayout.Place(area, 1.0, s, icons: 4, dividers: 1, topInset: 0);
+        var icon = (int)FlashTokens.Dock.IconSize;
         var pad = (int)FlashTokens.Dock.Padding;
-        var length = (4 * 48) + (int)FlashTokens.Dock.DividerThickness + (4 * (int)FlashTokens.Dock.IconSpacing) + (2 * pad);
-        Assert.Equal(new ShellRect((1920 - length) / 2, 1040 - (int)FlashTokens.Dock.EdgeMargin - (48 + (2 * pad)), length, 48 + (2 * pad)), g.Shown);
-        Assert.Equal(48, g.IconPx);
+        var ends = (int)FlashTokens.Dock.PaddingEnds;
+        var length = (4 * icon) + (int)FlashTokens.Dock.DividerThickness + (4 * (int)FlashTokens.Dock.IconSpacing) + (2 * ends);
+        Assert.Equal(new ShellRect((1920 - length) / 2, 1040 - (int)FlashTokens.Dock.EdgeMargin - (icon + (2 * pad)), length, icon + (2 * pad)), g.Shown);
+        Assert.Equal(icon, g.IconPx);
         Assert.Equal(g.Shown.Bottom, g.Expanded.Bottom);
-        Assert.Equal(g.Shown.Height + 24, g.Expanded.Height);
+        Assert.Equal(g.Shown.Height + (int)Math.Ceiling(icon * 0.5), g.Expanded.Height);
         Assert.True(g.Expanded.Width > g.Shown.Width);
         Assert.Equal(1040, g.Reveal.Bottom);
         Assert.Equal((int)FlashTokens.Dock.RevealStrip, g.Reveal.Height);

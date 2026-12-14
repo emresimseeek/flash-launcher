@@ -14,7 +14,9 @@ namespace Flash.App.DesktopShell;
 /// <summary>
 /// The window preview over a dock icon: one card per open window of the app, each with its title, a live thumbnail
 /// (DWM draws it into the card; the app's symbol stays beneath when a window cannot be thumbnailed) and a close
-/// button. Clicking a card brings that window forward. Thumbnails are released the moment the preview hides.
+/// button. Clicking a card brings that window forward. Thumbnails are released the moment the preview hides. Every
+/// XAML handler is guarded: an exception escaping a WinUI callback ends the app, so a card that went away, a window
+/// that closed or a XamlRoot that is gone is logged and skipped.
 /// </summary>
 internal sealed partial class DockPreviewWindow : Window
 {
@@ -43,8 +45,8 @@ internal sealed partial class DockPreviewWindow : Window
         AutomationProperties.SetAutomationId(_root, "flash.dock.preview");
         AutomationProperties.SetName(_root, "Window preview");
         _root.Children.Add(_cards);
-        _root.PointerEntered += (_, _) => PointerInsideChanged?.Invoke(true);
-        _root.PointerExited += (_, _) => PointerInsideChanged?.Invoke(false);
+        _root.PointerEntered += (_, _) => Guard("pointer", () => PointerInsideChanged?.Invoke(true));
+        _root.PointerExited += (_, _) => Guard("pointer", () => PointerInsideChanged?.Invoke(false));
         Content = _root;
         WindowGlue.ApplyAppearance(_root, appearance);
         ShellUi.MakeShellWindow(this);
@@ -78,35 +80,41 @@ internal sealed partial class DockPreviewWindow : Window
     /// <summary>Shows the windows of <paramref name="item"/> at <paramref name="bounds"/> (physical pixels).</summary>
     public void Show(DockItem item, ShellRect bounds)
     {
-        if (_closed)
+        if (_closed || item.Windows.Count == 0 || bounds.Width <= 0 || bounds.Height <= 0)
         {
             return;
         }
-        ShownKey = item.Key;
-        _thumbnails.ClearThumbnails();
-        _thumbs.Clear();
-        _cards.Children.Clear();
-        foreach (var window in item.Windows.Take((int)FlashTokens.Dock.PreviewMaxWindows))
+        Guard("show", () =>
         {
-            _cards.Children.Add(Card(window));
-        }
-        ShellUi.Place(this, bounds);
-        AppWindow.Show(activateWindow: false);
-        _root.UpdateLayout();
-        SyncThumbnails();
+            ShownKey = item.Key;
+            _thumbnails.ClearThumbnails();
+            _thumbs.Clear();
+            _cards.Children.Clear();
+            foreach (var window in item.Windows.Take((int)FlashTokens.Dock.PreviewMaxWindows))
+            {
+                _cards.Children.Add(Card(window));
+            }
+            ShellUi.Place(this, bounds);
+            AppWindow.Show(activateWindow: false);
+            _root.UpdateLayout();
+            SyncThumbnails();
+        });
     }
 
     /// <summary>Hides the preview and releases every thumbnail.</summary>
     public void HidePreview()
     {
         ShownKey = null;
-        _thumbnails.ClearThumbnails();
-        _thumbs.Clear();
-        if (!_closed)
+        Guard("hide", () =>
         {
-            _cards.Children.Clear();
-            AppWindow.Hide();
-        }
+            _thumbnails.ClearThumbnails();
+            _thumbs.Clear();
+            if (!_closed)
+            {
+                _cards.Children.Clear();
+                AppWindow.Hide();
+            }
+        });
     }
 
     /// <summary>Applies a new appearance.</summary>
@@ -114,7 +122,7 @@ internal sealed partial class DockPreviewWindow : Window
     {
         if (!_closed)
         {
-            WindowGlue.ApplyAppearance(_root, appearance);
+            Guard("appearance", () => WindowGlue.ApplyAppearance(_root, appearance));
         }
     }
 
@@ -122,18 +130,24 @@ internal sealed partial class DockPreviewWindow : Window
     public void ForceClose()
     {
         _forceClose = true;
-        _thumbnails.Dispose();
-        if (!_closed)
+        ShownKey = null;
+        _thumbs.Clear();
+        Guard("close", () =>
         {
-            Close();
-        }
+            _thumbnails.Dispose();
+            if (!_closed)
+            {
+                _closed = true;
+                Close();
+            }
+        });
     }
 
     private Grid Card(DockWindow window)
     {
         var title = ShellUi.Label("flash.dock.preview.title", FlashTokens.Font.Size.Footer);
         title.Text = window.Title;
-        var close = ShellUi.IconButton(Symbol.Cancel, "Close window", "flash.dock.preview.close", () => CloseRequested?.Invoke(window.Handle));
+        var close = ShellUi.IconButton(Symbol.Cancel, "Close window", "flash.dock.preview.close", () => Guard("close window", () => CloseRequested?.Invoke(window.Handle)));
         var header = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -153,7 +167,7 @@ internal sealed partial class DockPreviewWindow : Window
             Background = ShellUi.BrushOf("FlashFillControlBrush"),
             Child = fallback,
         };
-        thumb.SizeChanged += (_, _) => SyncThumbnails();
+        thumb.SizeChanged += (_, _) => Guard("thumbnails", SyncThumbnails);
         _thumbs.Add((thumb, window.Handle));
 
         var card = new Grid { Width = FlashTokens.Dock.PreviewWidth, RowSpacing = FlashTokens.Space.Xs, Background = ShellUi.BrushOf("FlashHudBgBrush") };
@@ -164,17 +178,22 @@ internal sealed partial class DockPreviewWindow : Window
         card.Children.Add(thumb);
         AutomationProperties.SetName(card, window.Title);
         AutomationProperties.SetAutomationId(card, "flash.dock.preview.card");
-        card.Tapped += (_, e) =>
+        card.Tapped += (_, e) => Guard("focus", () =>
         {
             e.Handled = true;
             FocusRequested?.Invoke(window.Handle);
-        };
+        });
         return card;
     }
 
     private void SyncThumbnails()
     {
-        if (_closed || ShownKey is null || _root.XamlRoot is not { } root)
+        if (_closed || ShownKey is null || _thumbs.Count == 0 || _root.XamlRoot is not { } root)
+        {
+            return;
+        }
+        var owner = ShellUi.Handle(this);
+        if (owner == 0 || !Windows.Win32.PInvoke.IsWindow(new Windows.Win32.Foundation.HWND(owner)))
         {
             return;
         }
@@ -182,7 +201,9 @@ internal sealed partial class DockPreviewWindow : Window
         var placements = new List<ThumbnailPlacement>(_thumbs.Count);
         foreach (var (thumb, window) in _thumbs)
         {
-            if (thumb.ActualWidth <= 0 || thumb.ActualHeight <= 0)
+            // A card cleared from the row (a new show, a hide) may still report a size change.
+            if (thumb.XamlRoot is null || thumb.ActualWidth <= 0 || thumb.ActualHeight <= 0
+                || !Windows.Win32.PInvoke.IsWindow(new Windows.Win32.Foundation.HWND(window)))
             {
                 continue;
             }
@@ -191,7 +212,19 @@ internal sealed partial class DockPreviewWindow : Window
                 (int)Math.Round(at.X * scale), (int)Math.Round(at.Y * scale),
                 (int)Math.Round((at.X + thumb.ActualWidth) * scale), (int)Math.Round((at.Y + thumb.ActualHeight) * scale)));
         }
-        _thumbnails.SyncThumbnails(ShellUi.Handle(this), placements);
+        _thumbnails.SyncThumbnails(owner, placements);
+    }
+
+    private static void Guard(string what, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            Flash.Kit.Support.AppLog.Warn($"dock preview {what} failed type={e.GetType().Name} hr=0x{e.HResult:X8}");
+        }
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)

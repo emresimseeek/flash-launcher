@@ -7,10 +7,13 @@ namespace Flash.App.DesktopShell;
 
 /// <summary>
 /// One dock, drawn on the GPU: a floating glass pill on a screen edge with the app icons over it, a dot under each
-/// running app (an accent pill under the app in front), hairline dividers between the pinned, running and folder
+/// running app (a short bright bar under the app in front), hairline dividers between the pinned, running and folder
 /// sections, and a name pill over the icon under the pointer. Every piece is painted once onto a composition surface;
 /// hover magnification, the launch bounce, the name pill's fade and the auto-hide slide only move and scale visuals,
-/// stepped by <see cref="DockAnimator"/> on a frame clock that runs only while something moves. The pill widens
+/// stepped by <see cref="DockAnimator"/> on a frame clock that runs only while something moves; a pointer resting on
+/// the dock costs a 200 ms check and nothing more. A focus change only swaps the small mark under an icon, never the
+/// icon's own surface, and name pills are painted once per label. Everything is one DirectComposition tree on the
+/// UI thread: no second compositor, so nothing can tear against the pill. The pill widens
 /// along the edge and never grows across it; magnified icons rise above it into the window's headroom. Pinned icons
 /// can be dragged into a new order, files and folders dropped on it are pinned or stacked, and the right button opens
 /// a menu. Every look value is a design token.
@@ -24,6 +27,8 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<DockSlotVisual> _slots = [];
     private readonly Dictionary<string, DockSlotVisual> _byKey = [];
+    private readonly DockLru<(nint Surface, int Width, int Height)> _tips = new(TipCacheSize, t => DockGpu.Release((IDCompositionSurface*)t.Surface));
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer? _pointerWatch;
     private IReadOnlyList<DockItem> _items = [];
     private DockSettings _settings = DockSettings.Default;
     private DockFrame _frame;
@@ -32,14 +37,13 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
     private DockLook? _look;
     private DockPillPieces _pill;
     private IDCompositionVisual*[] _pillVisuals = [];
-    private (DockFrame Frame, DockLook Look, bool Backdrop)? _pillFor;
-    private DockBackdrop? _backdrop;
+    private (DockFrame Frame, DockLook Look)? _pillFor;
+    private DockMarks _marks;
     private IDCompositionVisual* _tipVisual;
     private IDCompositionEffectGroup* _tipFade;
-    private IDCompositionSurface* _tipSurface;
     private (string Text, int Width, int Height) _tip;
     private int _tipSlot = -1;
-    private bool _backdropReady;
+    private bool _previewOpen;
     private bool _hidden;
     private bool _running;
     private bool _moving;
@@ -49,6 +53,13 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
     {
         _icons = icons;
         _ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        _pointerWatch = _ui.CreateTimer();
+        if (_pointerWatch is not null)
+        {
+            _pointerWatch.Interval = _pointerWatchInterval;
+            _pointerWatch.IsRepeating = true;
+            _pointerWatch.Tick += (_, _) => Guard("pointer watch", WatchPointer);
+        }
         _host = DockDcompHost.Create(this);
         if (_host is null)
         {
@@ -67,7 +78,6 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
             _ = _tipVisual->SetEffect((IDCompositionEffect*)_tipFade);
             // With no reference visual, "insert above" false means above every sibling (the AddVisual page).
             _host.Root->AddVisual(_tipVisual, false, null).ThrowOnFailure();
-            _backdrop = DockBackdrop.Attach(_host.Handle, _ui, OnBackdropReady);
         }
         catch (Exception e) when (DockPaint.IsGpuFailure(e))
         {
@@ -136,12 +146,21 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         _look ??= DockLook.Current();
         try
         {
+            if (sizeChanged)
+            {
+                ReleaseTip();
+            }
             EnsurePill();
+            // Slots are rebuilt only when their icons change; running and focus state only swap the marks below.
             if (sizeChanged || !SameSlots(items))
             {
                 BuildSlots(items, sizeChanged);
             }
+            // After the rebuild: a new size has already let go of every old mark, so the shared surfaces they showed
+            // are replaced only once nothing shows them.
+            EnsureMarks();
             _items = items;
+            SyncMarks();
             _animator.Resize(IconCount());
             Retarget();
             Apply();
@@ -170,6 +189,17 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         Kick();
     }
 
+    /// <summary>The window preview opened over this dock (true) or closed: the name pill steps aside while it shows.</summary>
+    public void SetPreviewOpen(bool open)
+    {
+        if (_closed || open == _previewOpen)
+        {
+            return;
+        }
+        _previewOpen = open;
+        Retarget();
+    }
+
     /// <summary>Shows the window (never activating it).</summary>
     public void Show() => _host?.Show();
 
@@ -180,6 +210,7 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         SetHover(-1);
         _host?.Hide();
         _running = false;
+        _pointerWatch?.Stop();
     }
 
     /// <summary>Keeps the dock above other windows, or lets a full-screen app cover it.</summary>
@@ -222,6 +253,8 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         _pillFor = null;
         ReleaseTip();
         DropSlots();
+        _marks.Release();
+        _marks = default;
         var items = _items;
         _items = [];
         Render(items, _settings, _frame, _scale);
@@ -230,20 +263,24 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
     /// <summary>Closes the dock for good.</summary>
     public void ForceClose()
     {
-        if (_closed && _host is null)
+        if (_disposed)
         {
             return;
         }
+        _disposed = true;
+        _pointerWatch?.Stop();
+        // The clock thread stops first, so no frame message can arrive into a half-released tree.
+        _host?.StopClock();
         DropSlots();
         ReleasePill();
+        _marks.Release();
+        _marks = default;
         _closed = true;
         ReleaseTip();
         DockGpu.Release(_tipFade);
         _tipFade = null;
         DockGpu.Release(_tipVisual);
         _tipVisual = null;
-        _backdrop?.Dispose();
-        _backdrop = null;
         _host?.Dispose();
     }
 
@@ -261,29 +298,40 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
             _moving = moving;
             Apply();
         }
-        if (_inside && !_hidden)
+        // The clock runs only while something moves; a pointer resting on the dock is watched by the slow timer.
+        if (!moving)
         {
-            PollPointer();
-        }
-        _running = moving || (_inside && !_hidden);
-        if (!_running)
-        {
+            _running = false;
             _host?.StopClock();
             _animator.Pause();
         }
     }
 
-    // The live backdrop shows now: the glass is painted again with its lighter tint.
-    private void OnBackdropReady()
+    // A pointer that slipped off through the transparent headroom sends no message; this slow check finds it.
+    private void WatchPointer()
     {
-        if (_closed || _backdrop is null)
+        if (_closed || !_inside)
         {
+            _pointerWatch?.Stop();
             return;
         }
-        _backdropReady = true;
-        if (_items.Count > 0)
+        if (DockSlotRules.NeedsPointerWatch(_inside, _hidden, _press is not null, _holds))
         {
-            Render(_items, _settings, _frame, _scale);
+            PollPointer();
+        }
+    }
+
+    // Timer ticks and loader callbacks run straight off the UI queue, where an escaping exception is fatal to the
+    // whole app: a failure is logged by type and the dock carries on.
+    private static void Guard(string what, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            Flash.Kit.Support.AppLog.Warn($"dock {what} failed type={e.GetType().Name} hr=0x{e.HResult:X8}");
         }
     }
 
@@ -310,7 +358,7 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
     {
         foreach (var slot in _slots)
         {
-            if (_host is not null && !slot.Released)
+            if (_host is not null && _host.Root is not null && !slot.Released)
             {
                 _ = _host.Root->RemoveVisual(slot.Visual);
                 if (slot.Indicator is not null)
@@ -334,7 +382,7 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         }
         for (var i = 0; i < items.Count; i++)
         {
-            if (_slots[i].Look != DockSlotVisual.LookOf(items[i]))
+            if (_slots[i].Look != DockSlotRules.IconLook(items[i]))
             {
                 return false;
             }
@@ -377,7 +425,7 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         foreach (var item in items)
         {
             var key = item.Kind == DockItemKind.Divider ? $"divider:{next.Count}" : item.Key;
-            if (keep.Remove(key, out var reused) && reused.Look == DockSlotVisual.LookOf(item))
+            if (keep.Remove(key, out var reused) && reused.Look == DockSlotRules.IconLook(item))
             {
                 next.Add(reused);
                 continue;
@@ -387,6 +435,7 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         }
         foreach (var gone in keep.Values)
         {
+            // Every kept slot was taken out of the tree above; its mark too.
             gone.Release();
         }
         _slots.Clear();
@@ -414,31 +463,35 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
             slot.SetContent(DockGlass.Divider(host.Gpu, look, _frame.Edge, DividerPx, length), DividerPx, length);
             return slot;
         }
-        slot.SetContent(DockGlass.Icon(host.Gpu, look, item, null, surfacePx, margin, _scale), surfacePx + (2 * margin), surfacePx + (2 * margin));
-        if (item.Running)
+        var total = surfacePx + (2 * margin);
+        // A picture loaded before is painted at once, with no layout pass: this runs mid-rebuild, while the slot
+        // list, the items and the animator do not agree yet.
+        if (item.Kind == DockItemKind.App && _icons.TryGetCached(item, surfacePx, out var cached) && cached is not null)
         {
-            var (surface, along, across) = DockGlass.Indicator(host.Gpu, look, _frame.Edge, item.Active, _scale);
-            slot.SetIndicator((IDCompositionSurface*)surface, along, across);
+            slot.SetContent(DockGlass.Icon(host.Gpu, look, item, cached, surfacePx, margin, _scale), total, total);
+            return slot;
         }
-        // Stacks and the Recycle Bin are drawn glyphs; only apps wait for their own picture.
+        slot.SetContent(DockGlass.Icon(host.Gpu, look, item, null, surfacePx, margin, _scale), total, total);
+        // Stacks and the Recycle Bin are drawn glyphs; only apps wait for their own picture, which always arrives
+        // later from the loader, once the rebuild is done.
         if (item.Kind == DockItemKind.App)
         {
-            _icons.Get(item, surfacePx, pixels =>
+            _icons.Get(item, surfacePx, pixels => Guard("icon", () =>
             {
-                if (pixels is null || _closed || slot.Released || _host is null)
+                if (pixels is null || _closed || slot.Released || _host is null || _host.Root is null)
                 {
                     return;
                 }
                 try
                 {
-                    slot.SetContent(DockGlass.Icon(_host.Gpu, _look ?? look, item, pixels, surfacePx, margin, _scale), surfacePx + (2 * margin), surfacePx + (2 * margin));
+                    slot.SetContent(DockGlass.Icon(_host.Gpu, _look ?? look, item, pixels, surfacePx, margin, _scale), total, total);
                     Apply();
                 }
                 catch (Exception e) when (DockPaint.IsGpuFailure(e))
                 {
                     DockPaint.LogFailure("icon", e);
                 }
-            });
+            }));
         }
         return slot;
     }
@@ -449,13 +502,13 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
     private void EnsurePill()
     {
         var host = _host!;
-        var key = (_frame with { Window = default, PillCenter = 0, Shown = default }, _look!, _backdropReady);
+        var key = (_frame with { Window = default, PillCenter = 0, Shown = default }, _look!);
         if (_pillFor == key)
         {
             return;
         }
         ReleasePill();
-        _pill = DockGlass.Pill(host.Gpu, _look!, _frame.Edge, _frame.Thickness, _scale, _backdropReady);
+        _pill = DockGlass.Pill(host.Gpu, _look!, _frame.Edge, _frame.Thickness, _scale);
         var surfaces = new[] { _pill.Start, _pill.Center, _pill.End };
         _pillVisuals = new IDCompositionVisual*[3];
         for (var i = 0; i < 3; i++)
@@ -482,7 +535,7 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
     {
         foreach (var visual in _pillVisuals)
         {
-            if (_host is not null && !_closed)
+            if (_host is not null && _host.Root is not null && !_closed)
             {
                 _ = _host.Root->RemoveVisual(visual);
             }
@@ -494,14 +547,75 @@ internal sealed unsafe partial class DockBarWindow : IDockWindowInput
         _pillFor = null;
     }
 
+    // The cache owns the painted name pills; the visual holds its own reference to the one it shows.
     private void ReleaseTip()
     {
         if (_tipVisual is not null)
         {
             _ = _tipVisual->SetContent(null);
         }
-        DockGpu.Release(_tipSurface);
-        _tipSurface = null;
+        _tips.Clear();
         _tip = default;
     }
+
+    // The two shared mark surfaces for this size, edge and theme.
+    private void EnsureMarks()
+    {
+        var key = (_frame.Edge, _scale, _look!);
+        if (_marks.Key == key && _marks.Dot.Surface != 0)
+        {
+            return;
+        }
+        _marks.Release();
+        _marks = default;
+        var gpu = _host!.Gpu;
+        var dot = DockGlass.Indicator(gpu, _look!, _frame.Edge, false, _scale);
+        try
+        {
+            var active = DockGlass.Indicator(gpu, _look!, _frame.Edge, true, _scale);
+            _marks = new DockMarks(key, dot, active);
+        }
+        catch
+        {
+            DockGpu.Release((IDCompositionSurface*)dot.Surface);
+            throw;
+        }
+    }
+
+    // Gives every slot the mark its item asks for now; an icon never repaints for it.
+    private void SyncMarks()
+    {
+        var host = _host!;
+        for (var i = 0; i < _slots.Count && i < _items.Count; i++)
+        {
+            var slot = _slots[i];
+            var mark = _items[i].Kind == DockItemKind.Divider ? DockMark.None : DockSlotRules.Mark(_items[i]);
+            if (slot.Released || slot.Mark == mark)
+            {
+                continue;
+            }
+            if (slot.Indicator is not null)
+            {
+                _ = host.Root->RemoveVisual(slot.Indicator);
+            }
+            var shape = mark switch
+            {
+                DockMark.Active => _marks.Active,
+                DockMark.Running => _marks.Dot,
+                _ => default,
+            };
+            slot.SetIndicator(mark, (IDCompositionSurface*)shape.Surface, shape.Along, shape.Across);
+            if (slot.Indicator is not null)
+            {
+                // Under its icon: with a reference visual, "insert above" false means just below it.
+                host.Root->AddVisual(slot.Indicator, false, slot.Visual).ThrowOnFailure();
+            }
+        }
+    }
+
+    private const int TipCacheSize = 32;
+
+    private static readonly TimeSpan _pointerWatchInterval = TimeSpan.FromMilliseconds(200);
+
+    private bool _disposed;
 }

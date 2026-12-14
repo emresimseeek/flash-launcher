@@ -25,6 +25,9 @@ internal sealed unsafe class DockIcons(Func<DockItem, string?> iconFile, Dispatc
     private readonly ConcurrentQueue<(string Key, string? File, string? Shell, bool Folder, int Pixels)> _work = new();
     private int _workerRunning;
 
+    /// <summary>The pixels of <paramref name="item"/> at <paramref name="pixels"/> when they were loaded before.</summary>
+    public bool TryGetCached(DockItem item, int pixels, out DockIconPixels? cached) => _cache.TryGetValue($"{item.Key}|{pixels}", out cached);
+
     /// <summary>Calls <paramref name="done"/> with <paramref name="item"/>'s pixels now, or once they are loaded.</summary>
     public void Get(DockItem item, int pixels, Action<DockIconPixels?> done)
     {
@@ -107,7 +110,15 @@ internal sealed unsafe class DockIcons(Func<DockItem, string?> iconFile, Dispatc
         {
             foreach (var done in callbacks)
             {
-                done(pixels);
+                // This runs straight off the UI queue, where an escaping exception ends the app.
+                try
+                {
+                    done(pixels);
+                }
+                catch (Exception e)
+                {
+                    AppLog.Warn($"dock icon delivery failed type={e.GetType().Name}");
+                }
             }
         }
     }
