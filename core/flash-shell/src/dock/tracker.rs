@@ -120,6 +120,12 @@ impl Tracker {
         (out, fg.0 as isize)
     }
 
+    /// The app window `handle` belongs to, if it is one the dock would show (never Flash's own
+    /// helper windows).
+    pub fn window(&mut self, handle: isize) -> Option<AppWindow> {
+        self.read(HWND(handle as *mut _))
+    }
+
     fn read(&mut self, hwnd: HWND) -> Option<AppWindow> {
         let mut pid = 0u32;
         // SAFETY: plain queries on a window handle that may be stale (they then fail).

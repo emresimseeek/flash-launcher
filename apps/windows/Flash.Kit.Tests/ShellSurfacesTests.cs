@@ -1,0 +1,125 @@
+using System.Text.Json;
+using Flash.Kit.DesktopShell;
+
+namespace Flash.Kit.Tests;
+
+/// <summary>The helper's island and top bar as Flash.exe drives them: their settings in <c>config</c>, the
+/// <c>activity</c> lines, the bar's reach in <c>state</c>, and the new switches in the saved file.</summary>
+public sealed class ShellSurfacesTests
+{
+    [Fact]
+    public void ConfigCarriesTheIslandAndTheBarWithEveryChip()
+    {
+        var shell = DesktopShellSettings.Default with
+        {
+            IslandEnabled = true,
+            TopBarEnabled = true,
+            TopBarReserveSpace = true,
+            ShowWeatherChip = true,
+            ShowNetworkChip = false,
+        };
+
+        using var doc = JsonDocument.Parse(ShellHelperProtocol.Settings(shell, dark: true, icons: null));
+        var root = doc.RootElement;
+
+        Assert.True(root.GetProperty("theme").GetProperty("dark").GetBoolean());
+        Assert.True(root.GetProperty("dock").ValueKind == JsonValueKind.Object);
+        var island = root.GetProperty("island");
+        Assert.True(island.GetProperty("enabled").GetBoolean());
+        Assert.True(island.GetProperty("hide_idle").GetBoolean());
+        Assert.True(island.GetProperty("hover_expand").GetBoolean());
+        Assert.True(island.GetProperty("ambient").GetBoolean());
+        var bar = root.GetProperty("top_bar");
+        Assert.True(bar.GetProperty("enabled").GetBoolean());
+        Assert.True(bar.GetProperty("reserve").GetBoolean());
+        var chips = bar.GetProperty("chips");
+        string[] keys = ["clock", "calendar", "audio", "brightness", "battery", "network", "telemetry", "weather", "notifications"];
+        Assert.Equal(keys, chips.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.True(chips.GetProperty("weather").GetBoolean());
+        Assert.False(chips.GetProperty("network").GetBoolean());
+    }
+
+    // Byte for byte the payload the helper's own Rust tests read (island/activity_tests.rs).
+    [Fact]
+    public void TheActivityLineIsTheOneTheHelperReads()
+    {
+        var media = new ShellMedia(true, true, "Song", "Band", "Player", "tok", "key");
+        var timer = new ShellTimer(true, true, 61_000, ShellTimerMode.Focus);
+        var next = new ShellCalendarEvent("Standup", 1_000, 2_000);
+
+        var json = ShellActivityJson.Full(ShellDictationPhase.Listening, 0.25, timer, media, @"C:\a.img", next);
+
+        Assert.Equal(
+            """{"dictation":{"phase":"listening","level":0.25},"timer":{"running":true,"shown_ms":61000,"mode":"focus"},"media":{"title":"Song","artist":"Band","app":"Player","playing":true,"art":"C:\\a.img"},"calendar":{"title":"Standup","starts_ms":1000,"ends_ms":2000}}""",
+            json);
+        Assert.Equal("""{"t":"activity","v":1,"activity":{"x":1}}""", ShellHelperProtocol.Activity("""{"x":1}"""));
+    }
+
+    [Fact]
+    public void EndedPartsAreWrittenAsNullSoTheHelperClearsThem()
+    {
+        var json = ShellActivityJson.Full(ShellDictationPhase.Idle, 0, ShellTimer.None, ShellMedia.None, null, null);
+
+        Assert.Equal("""{"dictation":null,"timer":null,"media":null,"calendar":null}""", json);
+    }
+
+    [Fact]
+    public void ALevelUpdateCarriesDictationAlone()
+    {
+        Assert.Equal("""{"dictation":{"phase":"transcribing","level":1}}""", ShellActivityJson.Level(ShellDictationPhase.Transcribing, 7));
+        Assert.Equal("""{"dictation":{"phase":"listening","level":0}}""", ShellActivityJson.Level(ShellDictationPhase.Listening, double.NaN));
+    }
+
+    [Fact]
+    public void StateReportsHowFarTheTopSurfacesReach()
+    {
+        var m = ShellHelperProtocol.Parse("""{"appbar_px":0,"surfaces":["island","top_bar"],"t":"state","taskbar_hidden":false,"top_px":60,"v":1}""");
+
+        Assert.Equal(new ShellHelperMessage(ShellHelperMessageKind.State) { TopPx = 60 }, m);
+    }
+
+    [Fact]
+    public void TheNewSwitchesRoundTripAndOldFilesKeepTheirDefaults()
+    {
+        var changed = DesktopShellSettings.Default with
+        {
+            IslandHoverExpand = false,
+            IslandAmbient = false,
+            TopBarAppName = false,
+            ShowCalendarChip = false,
+            ShowBrightnessChip = true,
+            ShowBatteryChip = false,
+            ShowNetworkChip = false,
+            ShowWeatherChip = true,
+            ShowNotificationsChip = true,
+        };
+
+        Assert.Equal(changed, FileDesktopShellStore.Parse(FileDesktopShellStore.Serialize(changed)));
+        var old = FileDesktopShellStore.Parse("""{"island":true,"top_bar":true,"chip_stats":true}"""u8);
+        Assert.True(old.IslandHoverExpand && old.IslandAmbient && old.TopBarAppName);
+        Assert.True(old.ShowCalendarChip && old.ShowBatteryChip && old.ShowNetworkChip);
+        Assert.False(old.ShowBrightnessChip || old.ShowWeatherChip || old.ShowNotificationsChip);
+    }
+
+    [Fact]
+    public void EveryNewSwitchHasASetterThatSaves()
+    {
+        var store = new InMemoryDesktopShellStore();
+        var session = new DesktopShellSession(store);
+
+        session.SetIslandHoverExpand(false);
+        session.SetIslandAmbient(false);
+        session.SetTopBarAppName(false);
+        session.SetCalendarChip(false);
+        session.SetBrightnessChip(true);
+        session.SetBatteryChip(false);
+        session.SetNetworkChip(false);
+        session.SetWeatherChip(true);
+        session.SetNotificationsChip(true);
+
+        Assert.Equal(9, store.Saves);
+        var s = store.Settings;
+        Assert.False(s.IslandHoverExpand || s.IslandAmbient || s.TopBarAppName || s.ShowCalendarChip || s.ShowBatteryChip || s.ShowNetworkChip);
+        Assert.True(s.ShowBrightnessChip && s.ShowWeatherChip && s.ShowNotificationsChip);
+    }
+}

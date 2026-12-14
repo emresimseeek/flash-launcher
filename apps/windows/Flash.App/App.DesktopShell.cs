@@ -121,7 +121,17 @@ public partial class App
         var settings = shell.Settings;
         var game = IsGameModeActive;
         _nowPlaying?.SetBackground(MediaBackgroundWanted());
-        if (settings.TopBarEnabled && _topBar is null)
+        // helpers\flash-shell.exe draws every shell surface when it is there; the in-process island and bar are the
+        // fallback for a build without it or a helper that kept crashing.
+        var helper = ShellHelperFor(settings);
+        if (helper is not null)
+        {
+            _island?.Dispose();
+            _island = null;
+            _topBar?.Dispose();
+            _topBar = null;
+        }
+        if (helper is null && settings.TopBarEnabled && _topBar is null)
         {
             _topBar = new TopBarController(DispatcherQueue.GetForCurrentThread(), Appearance, _appBars, ShellAppName, new Win32MediaOutput());
             _topBar.Requested += OnTopBarRequest;
@@ -131,7 +141,7 @@ public partial class App
                 _dock?.Relayout();
             };
         }
-        if (settings.IslandEnabled && _island is null)
+        if (helper is null && settings.IslandEnabled && _island is null)
         {
             _island = new FlashIslandController(DispatcherQueue.GetForCurrentThread(), Appearance) { BarShown = () => _topBar?.ShownOnPrimary == true };
             _island.IdleClicked += () => _controller?.Show(ShowSource.Tray);
@@ -141,7 +151,7 @@ public partial class App
             _island.PlacementChanged += () => _topBar?.UpdateActivities(_shellTimer, _shellMedia, _island?.View ?? IslandView.Hidden);
         }
         _topBar?.Update(settings, game);
-        SyncDock(settings, game);
+        SyncDock(settings, game, helper);
         _island?.Update(new ShellInputs(settings.IslandEnabled, settings.IslandAutoHide, game, _shellDictation, _shellTimer, _shellMedia));
         _topBar?.UpdateActivities(_shellTimer, _shellMedia, _island?.View ?? IslandView.Hidden);
         if (!settings.IslandEnabled && _island is { } island)
@@ -154,7 +164,11 @@ public partial class App
             bar.Dispose();
             _topBar = null;
         }
-        if (_island is null && _topBar is null)
+        if (helper is not null)
+        {
+            SendShellActivity();
+        }
+        else if (_island is null && _topBar is null)
         {
             _shellArtKey = null;
         }
@@ -198,7 +212,11 @@ public partial class App
     }
 
     /// <summary>The live dictation level for the island's bars.</summary>
-    private void OnShellDictationLevel(double level) => _island?.SetLevel(level, breathing: false);
+    private void OnShellDictationLevel(double level)
+    {
+        _island?.SetLevel(level, breathing: false);
+        SendShellLevel(level);
+    }
 
     /// <summary>The floating timer changed; only a change the shell would show is passed on.</summary>
     private void OnShellTimerChanged()
@@ -324,7 +342,14 @@ public partial class App
         // A reserving bar is already outside the work area; one that does not reserve covers its top.
         var bar = _topBar?.ShownOnPrimary == true && _desktopShell?.Settings.TopBarReserveSpace != true
             && Win32Monitors.Primary() is { } primary && primary.Bounds.Y == rect.Y;
-        return ShellLayout.TopInset(rect, scale, bar, island);
+        var inset = ShellLayout.TopInset(rect, scale, bar, island);
+        // The helper's bar and island report how far down they reach on the primary monitor.
+        if (_shellHost is not null && _shellTopPx > 0 && Win32Monitors.Primary() is { } p && p.Bounds.Y <= rect.Y)
+        {
+            var below = _shellTopPx - (rect.Y - p.Bounds.Y);
+            inset = Math.Max(inset, below + ShellLayout.Px(8, scale));
+        }
+        return inset;
     }
 
     private void OnDesktopShellDisplayChanged()
@@ -341,7 +366,7 @@ public partial class App
         _dock?.ApplyAppearance(appearance);
         if (_shellHost is { } host && _desktopShell is { } shell)
         {
-            host.Configure(ShellHelperSettings(shell.Settings.Dock));
+            host.Configure(ShellHelperSettings(shell.Settings));
         }
     }
 

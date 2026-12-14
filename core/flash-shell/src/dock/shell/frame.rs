@@ -26,6 +26,7 @@ impl Surfaces for Dock {
                 self.game = on;
                 self.sync_reserve(ui);
             }
+            Command::Activity(_) => {}
             Command::Quit => {
                 self.tear_down(ui);
                 return false;
@@ -112,6 +113,7 @@ impl Surfaces for Dock {
                 }
             }
             Delivery::Jump(app, entries) => self.jump_read(&app, entries),
+            Delivery::Chips(_) => {}
         }
     }
 

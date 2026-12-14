@@ -135,3 +135,22 @@ fn a_per_event_pick_on_a_quiet_preset_gets_a_default_timing() {
     assert!((r.seconds - 0.5).abs() < 1e-6 && r.repeat == 1);
     assert_eq!(c.dock.effect(Trigger::Launch).effect, Effect::None);
 }
+
+#[test]
+fn island_and_top_bar_read_with_defaults_for_what_is_missing() {
+    let c = ShellConfig::read(&serde_json::json!({
+        "island": {"enabled": true, "hide_idle": false},
+        "top_bar": {"enabled": true, "reserve": true, "chips": {"clock": false, "weather": true}}
+    }));
+    assert!(c.island.enabled && !c.island.hide_idle && c.island.hover_expand && c.island.ambient);
+    assert!(c.top_bar.enabled && c.top_bar.reserve && c.top_bar.app_name);
+    assert!(!c.top_bar.shows(crate::chips::model::Chip::Clock));
+    assert!(c.top_bar.shows(crate::chips::model::Chip::Weather));
+    assert!(
+        c.top_bar.shows(crate::chips::model::Chip::Audio),
+        "a chip not mentioned keeps its default"
+    );
+    assert!(!c.top_bar.shows(crate::chips::model::Chip::Telemetry));
+    let none = ShellConfig::read(&serde_json::json!({}));
+    assert!(!none.island.enabled && !none.top_bar.enabled);
+}

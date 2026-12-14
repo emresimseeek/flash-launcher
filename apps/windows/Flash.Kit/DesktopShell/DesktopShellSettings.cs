@@ -44,6 +44,33 @@ public sealed record DesktopShellSettings
     /// <summary>Whether the bar shows the clock and date.</summary>
     public bool ShowClockChip { get; init; } = true;
 
+    /// <summary>Whether resting the pointer on the island opens its detail card (the helper's island).</summary>
+    public bool IslandHoverExpand { get; init; } = true;
+
+    /// <summary>Whether a soft glow in the activity's colour sits behind the island (the helper's island).</summary>
+    public bool IslandAmbient { get; init; } = true;
+
+    /// <summary>Whether the bar shows the name of the app in front.</summary>
+    public bool TopBarAppName { get; init; } = true;
+
+    /// <summary>Whether the bar shows the next calendar event.</summary>
+    public bool ShowCalendarChip { get; init; } = true;
+
+    /// <summary>Whether the bar shows the monitor brightness (monitors that answer DDC/CI).</summary>
+    public bool ShowBrightnessChip { get; init; }
+
+    /// <summary>Whether the bar shows the battery (hidden on machines without one).</summary>
+    public bool ShowBatteryChip { get; init; } = true;
+
+    /// <summary>Whether the bar shows the network and its live throughput.</summary>
+    public bool ShowNetworkChip { get; init; } = true;
+
+    /// <summary>Whether the bar shows the weather when one is provided.</summary>
+    public bool ShowWeatherChip { get; init; }
+
+    /// <summary>Whether the bar shows the unread notification count (when notification access is allowed).</summary>
+    public bool ShowNotificationsChip { get; init; }
+
     /// <summary>The dock's switches, pinned apps and folder stacks.</summary>
     public DockSettings Dock { get; init; } = DockSettings.Default;
 
@@ -122,6 +149,15 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
                 ShowTimerChip = Flag(root, "chip_timer", d.ShowTimerChip),
                 ShowStatsChip = Flag(root, "chip_stats", d.ShowStatsChip),
                 ShowClockChip = Flag(root, "chip_clock", d.ShowClockChip),
+                IslandHoverExpand = Flag(root, "island_hover_expand", d.IslandHoverExpand),
+                IslandAmbient = Flag(root, "island_ambient", d.IslandAmbient),
+                TopBarAppName = Flag(root, "top_bar_app_name", d.TopBarAppName),
+                ShowCalendarChip = Flag(root, "chip_calendar", d.ShowCalendarChip),
+                ShowBrightnessChip = Flag(root, "chip_brightness", d.ShowBrightnessChip),
+                ShowBatteryChip = Flag(root, "chip_battery", d.ShowBatteryChip),
+                ShowNetworkChip = Flag(root, "chip_network", d.ShowNetworkChip),
+                ShowWeatherChip = Flag(root, "chip_weather", d.ShowWeatherChip),
+                ShowNotificationsChip = Flag(root, "chip_notifications", d.ShowNotificationsChip),
                 Dock = root.TryGetProperty("dock", out var dock) ? DockSettingsJson.Read(dock) : d.Dock,
             };
         }
@@ -149,6 +185,15 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
             writer.WriteBoolean("chip_timer", settings.ShowTimerChip);
             writer.WriteBoolean("chip_stats", settings.ShowStatsChip);
             writer.WriteBoolean("chip_clock", settings.ShowClockChip);
+            writer.WriteBoolean("island_hover_expand", settings.IslandHoverExpand);
+            writer.WriteBoolean("island_ambient", settings.IslandAmbient);
+            writer.WriteBoolean("top_bar_app_name", settings.TopBarAppName);
+            writer.WriteBoolean("chip_calendar", settings.ShowCalendarChip);
+            writer.WriteBoolean("chip_brightness", settings.ShowBrightnessChip);
+            writer.WriteBoolean("chip_battery", settings.ShowBatteryChip);
+            writer.WriteBoolean("chip_network", settings.ShowNetworkChip);
+            writer.WriteBoolean("chip_weather", settings.ShowWeatherChip);
+            writer.WriteBoolean("chip_notifications", settings.ShowNotificationsChip);
             DockSettingsJson.Write(writer, "dock", settings.Dock);
             writer.WriteEndObject();
         }
@@ -252,6 +297,33 @@ public sealed partial class DesktopShellSession(IDesktopShellStore store)
 
     /// <summary>Shows or hides the stats chip.</summary>
     public void SetStatsChip(bool on) => Update(s => s with { ShowStatsChip = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.IslandHoverExpand"/>.</summary>
+    public void SetIslandHoverExpand(bool on) => Update(s => s with { IslandHoverExpand = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.IslandAmbient"/>.</summary>
+    public void SetIslandAmbient(bool on) => Update(s => s with { IslandAmbient = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.TopBarAppName"/>.</summary>
+    public void SetTopBarAppName(bool on) => Update(s => s with { TopBarAppName = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.ShowCalendarChip"/>.</summary>
+    public void SetCalendarChip(bool on) => Update(s => s with { ShowCalendarChip = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.ShowBrightnessChip"/>.</summary>
+    public void SetBrightnessChip(bool on) => Update(s => s with { ShowBrightnessChip = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.ShowBatteryChip"/>.</summary>
+    public void SetBatteryChip(bool on) => Update(s => s with { ShowBatteryChip = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.ShowNetworkChip"/>.</summary>
+    public void SetNetworkChip(bool on) => Update(s => s with { ShowNetworkChip = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.ShowWeatherChip"/>.</summary>
+    public void SetWeatherChip(bool on) => Update(s => s with { ShowWeatherChip = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.ShowNotificationsChip"/>.</summary>
+    public void SetNotificationsChip(bool on) => Update(s => s with { ShowNotificationsChip = on });
 
     /// <summary>Shows or hides the clock chip.</summary>
     public void SetClockChip(bool on) => Update(s => s with { ShowClockChip = on });

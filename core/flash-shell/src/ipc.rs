@@ -100,6 +100,10 @@ pub enum HelperMessage {
         appbar_px: u32,
         /// The surfaces the helper runs.
         surfaces: Vec<String>,
+        /// How far below the top of the primary monitor the top bar and the resting island reach,
+        /// in physical pixels (0: neither shows), so Flash.exe can place its own pills below them.
+        #[serde(default)]
+        top_px: u32,
     },
     /// Something went wrong; a code only, never a title, path or name.
     Fault {

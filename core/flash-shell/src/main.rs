@@ -40,8 +40,8 @@ mod helper {
     use std::thread;
 
     use flash_shell::dock::config::ShellConfig;
-    use flash_shell::dock::shell::Dock;
     use flash_shell::ipc::{self, HelperMessage, HostMessage, LineReader, ReadError};
+    use flash_shell::root::Root;
     use flash_shell::session::{Flow, Session, ShellEvent};
     use flash_shell::taskbar::{self, Win32Taskbar};
     use flash_shell::ui::{self, Command, Report, UiHandle};
@@ -66,7 +66,7 @@ mod helper {
         }
 
         let (report_tx, report_rx) = mpsc::channel::<Report>();
-        let dock = ui::spawn(report_tx, Dock::new);
+        let dock = ui::spawn(report_tx, Root::new);
         let reports = tx.clone();
         let _ = thread::Builder::new()
             .name("flash-shell-reports".to_owned())
@@ -122,6 +122,9 @@ mod helper {
                     (session.on_dock_shown(shown), Flow::Continue)
                 }
                 Input::Ui(Report::AppBar(px)) => (session.on_appbar(px), Flow::Continue),
+                Input::Ui(Report::Top(surfaces, px)) => {
+                    (session.on_top(surfaces, px), Flow::Continue)
+                }
             };
             if send(&mut out, &replies).is_err() {
                 // The host is gone: the same as the end of its stream.
@@ -138,7 +141,8 @@ mod helper {
         ExitCode::SUCCESS
     }
 
-    // The dock hears every settings snapshot and game-mode change; the session keeps the taskbar.
+    // The surfaces hear every settings snapshot, activity and game-mode change; the session keeps
+    // the taskbar.
     fn forward(dock: Option<&UiHandle>, line: &Result<HostMessage, ReadError>) {
         let Some(dock) = dock else {
             return;
@@ -148,6 +152,9 @@ mod helper {
                 dock.send(Command::Config(Box::new(ShellConfig::read(settings))));
             }
             Ok(HostMessage::GameMode { on }) => dock.send(Command::GameMode(*on)),
+            Ok(HostMessage::Activity { activity }) => {
+                dock.send(Command::Activity(activity.clone()));
+            }
             Ok(HostMessage::Quit) | Err(ReadError::Io(_)) => dock.send(Command::Quit),
             _ => {}
         }

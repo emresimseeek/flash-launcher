@@ -178,9 +178,58 @@ pub struct Layer {
 }
 
 impl Layer {
+    /// A soft glow under every pane of the layer (the island's ambient light).
+    pub fn glow(&self, host: &Host) -> Result<Glow> {
+        let c = &host.compositor;
+        let sprite = c.CreateSpriteVisual()?;
+        let brush = c.CreateRadialGradientBrush()?;
+        let stops = brush.ColorStops()?;
+        let mut held = Vec::new();
+        for offset in [0.0_f32, 0.55, 1.0] {
+            let stop = c.CreateColorGradientStopWithOffsetAndColor(offset, Color::default())?;
+            stops.Append(&stop)?;
+            held.push(stop);
+        }
+        sprite.SetBrush(&brush)?;
+        sprite.SetOpacity(0.0)?;
+        self.root.Children()?.InsertAtBottom(&sprite)?;
+        Ok(Glow {
+            sprite,
+            stops: held,
+        })
+    }
+
     /// Moves every pane of the layer by `(x, y)` pixels (the dock sliding away).
     pub fn set_offset(&self, x: f32, y: f32) -> Result<()> {
         self.root.SetOffset(Vector3::new(x, y, 0.0))
+    }
+}
+
+/// A radial glow in one colour that fades to nothing at its edge.
+pub struct Glow {
+    sprite: SpriteVisual,
+    stops: Vec<windows::UI::Composition::CompositionColorGradientStop>,
+}
+
+impl Glow {
+    /// Places the glow over the window-pixel rectangle `(x, y, w, h)` in `rgb` at `strength` 0..1.
+    pub fn set(
+        &self,
+        (x, y, w, h): (f32, f32, f32, f32),
+        rgb: [u8; 3],
+        strength: f32,
+    ) -> Result<()> {
+        self.sprite.SetOffset(Vector3::new(x, y, 0.0))?;
+        self.sprite.SetSize(Vector2::new(w.max(0.0), h.max(0.0)))?;
+        for (stop, alpha) in self.stops.iter().zip([0.62_f32, 0.30, 0.0]) {
+            stop.SetColor(Color {
+                A: crate::units::byte(alpha),
+                R: rgb[0],
+                G: rgb[1],
+                B: rgb[2],
+            })?;
+        }
+        self.sprite.SetOpacity(strength.clamp(0.0, 1.0))
     }
 }
 
@@ -293,6 +342,15 @@ impl Pane {
         let (w, h) = self.size;
         self.size = (-1.0, -1.0);
         self.resize(w, h)
+    }
+
+    /// Changes only the corner radius of the body and rim (the shadows keep theirs), cheap enough
+    /// for every frame of a morph.
+    pub fn set_corner(&self, radius: f32) -> Result<()> {
+        let r = radius.max(0.0);
+        self.clip.SetCornerRadius(Vector2::new(r, r))?;
+        let inner = (r - self.rim_width / 2.0).max(0.0);
+        self.rim.SetCornerRadius(Vector2::new(inner, inner))
     }
 
     /// Places the pane at `(x, y)` with size `w` x `h`, in window pixels.

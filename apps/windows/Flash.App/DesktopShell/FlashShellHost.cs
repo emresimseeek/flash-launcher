@@ -30,6 +30,7 @@ internal sealed partial class FlashShellHost : IDisposable
     private Process? _watchdog;
     private Timer? _restart;
     private string? _settings;
+    private string? _activity;
     private bool _game;
     private bool _disposed;
 
@@ -42,7 +43,7 @@ internal sealed partial class FlashShellHost : IDisposable
         _supervisor = new ShellHelperSupervisor(journalPath);
     }
 
-    /// <summary>Sends the shell settings (<see cref="ShellHelperProtocol.Settings"/>) now, and with every later
+    /// <summary>Sends the shell settings (<see cref="ShellHelperProtocol.Settings(DesktopShellSettings, bool?, IReadOnlyDictionary{string, string}?)"/>) now, and with every later
     /// handshake.</summary>
     public void Configure(string settingsJson)
     {
@@ -67,6 +68,27 @@ internal sealed partial class FlashShellHost : IDisposable
             }
             _game = on;
             if (_supervisor.WhenRunning(ShellHelperProtocol.GameMode(on)) is { } line)
+            {
+                _ = Send(line);
+            }
+        }
+    }
+
+    /// <summary>Sends an <c>activity</c> object (<see cref="ShellActivityJson"/>); a full snapshot is kept and sent
+    /// again after every restart, a level-only update is not.</summary>
+    public void SendActivity(string activityJson, bool full)
+    {
+        lock (_gate)
+        {
+            if (full)
+            {
+                if (activityJson == _activity)
+                {
+                    return;
+                }
+                _activity = activityJson;
+            }
+            if (_supervisor.WhenRunning(ShellHelperProtocol.Activity(activityJson)) is { } line)
             {
                 _ = Send(line);
             }
@@ -255,11 +277,18 @@ internal sealed partial class FlashShellHost : IDisposable
                 }
                 if (message is not null)
                 {
-                    if (message.Kind == ShellHelperMessageKind.Ready && _game)
+                    if (message.Kind == ShellHelperMessageKind.Ready)
                     {
                         lock (_gate)
                         {
-                            _ = Send(ShellHelperProtocol.GameMode(true));
+                            if (_game)
+                            {
+                                _ = Send(ShellHelperProtocol.GameMode(true));
+                            }
+                            if (_activity is { } activity)
+                            {
+                                _ = Send(ShellHelperProtocol.Activity(activity));
+                            }
                         }
                     }
                     Message?.Invoke(message);
