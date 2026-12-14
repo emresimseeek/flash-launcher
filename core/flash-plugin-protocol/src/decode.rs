@@ -124,15 +124,31 @@ fn broken(why: impl Into<String>) -> Broken {
 
 /// Reads one line (its LF and any CR before it already removed).
 pub fn decode_line(line: &str) -> Result<Line<'_>, Broken> {
-    // Syntax first, so a line that is not JSON is told apart from JSON that breaks the envelope.
-    let Ok(whole) = serde_json::from_str::<&RawValue>(line) else {
-        return Ok(Line::NotJson);
+    // Parse the envelope directly for JSON objects so large replies are scanned once instead of
+    // twice; fall back to raw JSON validation on failure or non-object inputs so non-JSON lines
+    // stay distinct from broken envelopes.
+    let envelope: Envelope<'_> = if line.trim_start().starts_with('{') {
+        match serde_json::from_str(line) {
+            Ok(env) => env,
+            Err(err) => {
+                let Ok(whole) = serde_json::from_str::<&RawValue>(line) else {
+                    return Ok(Line::NotJson);
+                };
+                if !is_object(whole) {
+                    return Err(broken("not an object"));
+                }
+                return Err(broken(err.to_string()));
+            }
+        }
+    } else {
+        let Ok(whole) = serde_json::from_str::<&RawValue>(line) else {
+            return Ok(Line::NotJson);
+        };
+        if !is_object(whole) {
+            return Err(broken("not an object"));
+        }
+        serde_json::from_str(whole.get()).map_err(|e| broken(e.to_string()))?
     };
-    if !is_object(whole) {
-        return Err(broken("not an object"));
-    }
-    let envelope: Envelope<'_> =
-        serde_json::from_str(whole.get()).map_err(|e| broken(e.to_string()))?;
     if envelope.jsonrpc.as_deref() != Some("2.0") {
         return Err(broken("jsonrpc is not \"2.0\""));
     }
