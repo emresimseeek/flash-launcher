@@ -1,4 +1,5 @@
 using Flash.Kit.App;
+using Flash.Kit.DesktopShell;
 using Flash.Kit.Launcher;
 using Flash.Kit.Support;
 using Microsoft.UI.Dispatching;
@@ -48,6 +49,13 @@ public static class Program
         StartedAtLogin = launch.Activation?.Kind == ExtendedActivationKind.StartupTask;
         Switches = LaunchArguments.Parse(RawArguments);
         var paths = AppPaths.Resolve(Switches);
+        if (Switches.RestoreShell)
+        {
+            // Before the single-instance check: the way out after a crash must work even beside a running Flash.
+            var markers = new FileAppBarMarkers(Path.Combine(paths.Data, App.AppBarMarkersFile));
+            _ = new AppBarRegistry(new Flash.App.DesktopShell.Win32AppBarShell(), markers).CleanupStale();
+            return 0;
+        }
 
         var key = AppInstance.FindOrRegisterForKey(paths.InstanceKey);
         if (!key.IsCurrent)

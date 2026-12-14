@@ -367,6 +367,8 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "tool.screen_ocr",
     "tool.game_mode_guard",
     "tool.space_quick_look",
+    "tool.flash_island",
+    "tool.flash_top_bar",
     "capture.copy",
     "notes.daily",
     "windows.save_layout",

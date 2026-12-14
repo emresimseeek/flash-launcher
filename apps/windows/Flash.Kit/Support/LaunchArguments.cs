@@ -77,6 +77,10 @@ public sealed record LaunchSwitches
     /// <summary>The settings and app-state stores live in memory only.</summary>
     public bool MemoryStores => IsTestLaunch && SettingsInMemory;
 
+    /// <summary>Removes any screen strip a top bar of an earlier run still reserves, then exits (<c>--restore-shell</c>).
+    /// Read in every launch, not only test ones: it is the way out after a crash.</summary>
+    public bool RestoreShell { get; init; }
+
     /// <summary>The login item is the fake, never the package's StartupTask.</summary>
     public bool FakeLoginItem => IsTestLaunch && NoLoginItem;
 
@@ -147,7 +151,7 @@ public static class LaunchArguments
         bool Has(string flag) => args.Contains(flag);
 
         var timing = Value("--timing-file");
-        var switches = new LaunchSwitches { DataDir = Value("--data-dir"), CacheDir = Value("--cache-dir"), TimingFile = timing };
+        var switches = new LaunchSwitches { DataDir = Value("--data-dir"), CacheDir = Value("--cache-dir"), TimingFile = timing, RestoreShell = Has("--restore-shell") };
         if (timing is null)
         {
             return switches;

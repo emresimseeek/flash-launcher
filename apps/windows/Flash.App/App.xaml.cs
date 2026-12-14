@@ -81,6 +81,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             // Kind and number only: a message can carry a path.
             _timing.Line($"crash type={e.Exception.GetType().Name} hr=0x{e.Exception.HResult:X8} at={Frames(e.Exception)}");
             AppLog.Error($"unhandled {e.Exception.GetType().Name} hr=0x{e.Exception.HResult:X8}");
+            ReleaseShellReservations();
         };
         InitializeComponent();
     }
@@ -180,6 +181,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             _window.UpdateWidgets(_studio.Current.Widgets);
         }
         StartNowPlaying();
+        StartDesktopShell();
         StartPluginConnect(client);
         StartActionsPanel();
         StartWhatsNew();

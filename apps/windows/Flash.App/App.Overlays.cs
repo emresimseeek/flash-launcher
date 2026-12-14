@@ -24,10 +24,12 @@ public partial class App
     private void OnOverlayDisplayChanged()
     {
         OnMonitorBrightnessDisplayChanged();
+        OnDesktopShellDisplayChanged();
     }
 
     private void ApplyOverlayAppearances(string? appearance)
     {
+        ApplyDesktopShellAppearance(appearance);
         ApplyScreenRulerAppearance(appearance);
         ApplyFilePeekAppearance(appearance);
         ApplySnapZonesAppearance(appearance);
@@ -97,6 +99,7 @@ public partial class App
         DisposeAudioMixer();
         DisposeMonitorBrightness();
         DisposeSpaceQuickLook();
+        DisposeDesktopShell();
         DisposeGameModeGuard();
         EndMenuItems();
         CancelWindowLayoutRestore();

@@ -48,9 +48,13 @@ public partial class App
 
     private void RunFloatingTimerAction(FloatingTimerActionKind kind)
     {
-        _floatingTimer ??= new FloatingTimerController(
-            Appearance,
-            line => ((IActionHost)this).SetActionStatus(line));
+        if (_floatingTimer is null)
+        {
+            _floatingTimer = new FloatingTimerController(
+                Appearance,
+                line => ((IActionHost)this).SetActionStatus(line));
+            _floatingTimer.Changed += OnShellTimerChanged;
+        }
         switch (kind)
         {
             case FloatingTimerActionKind.ToggleHud:

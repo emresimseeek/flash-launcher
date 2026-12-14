@@ -38,6 +38,9 @@ public sealed class SettingsServices
     /// <summary>Space Quick Look, when the app runs it.</summary>
     public Flash.Kit.QuickLook.SpaceQuickLookSession? QuickLook { get; init; }
 
+    /// <summary>The desktop shell switches (Flash Island and Flash Top Bar), when the app runs them.</summary>
+    public Flash.Kit.DesktopShell.DesktopShellSession? DesktopShell { get; init; }
+
     /// <summary>Rebuilds the home after a change that alters it.</summary>
     public Action Prefetch { get; init; } = () => { };
 

@@ -52,6 +52,12 @@ public partial class App
             case "space_quick_look":
                 ToggleSpaceQuickLook();
                 break;
+            case "flash_island":
+                ToggleFlashIsland();
+                break;
+            case "flash_top_bar":
+                ToggleFlashTopBar();
+                break;
             case "monitor_brightness":
                 RunMonitorBrightnessAction(MonitorBrightnessActionKind.ToggleHud);
                 break;

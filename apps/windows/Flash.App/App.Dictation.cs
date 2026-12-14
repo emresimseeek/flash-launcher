@@ -127,6 +127,7 @@ public partial class App
             gameModeActive: () => IsGameModeActive);
         _dictation.Changed += () =>
         {
+            OnShellDictation(_dictation.Phase);
             if (_dictation.Phase == DictationPhase.Finishing)
             {
                 _dictationPill?.SetFinishing();
@@ -188,11 +189,16 @@ public partial class App
                 app._dictationPill = new DictationHudWindow(app.Appearance());
                 app._dictationPill.StopRequested += () => _ = app._dictation?.StopAsync();
                 app._dictationPill.CancelRequested += () => _ = app._dictation?.CancelAsync();
+                app._dictationPill.TopInset = app.ShellTopInset;
             }
             app._dictationPill.ShowFor(style, app.CurrentDictationSettings().Language);
         }
 
-        public void PillLevel(double level) => app._dictationPill?.SetLevel(level);
+        public void PillLevel(double level)
+        {
+            app._dictationPill?.SetLevel(level);
+            app.OnShellDictationLevel(level);
+        }
 
         public void HidePill() => app._dictationPill?.HidePill();
     }

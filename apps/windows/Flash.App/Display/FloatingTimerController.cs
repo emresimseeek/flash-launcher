@@ -35,6 +35,23 @@ internal sealed partial class FloatingTimerController : IFloatingTimerDriver, ID
     /// <summary>Whether the timer counts now.</summary>
     public bool IsRunning => _model.State == FloatingTimerState.Running;
 
+    /// <summary>The timer as the desktop shell shows it.</summary>
+    public Flash.Kit.DesktopShell.ShellTimer Snapshot => Flash.Kit.DesktopShell.ShellTimer.From(_model);
+
+    /// <summary>Raised after the timer's state or readout may have changed (the shell compares what it shows).</summary>
+    public event Action? Changed;
+
+    /// <summary>Pauses a running timer or resumes a paused one.</summary>
+    public void TogglePlayPause()
+    {
+        if (_disposed || _model.State is not (FloatingTimerState.Running or FloatingTimerState.Paused))
+        {
+            return;
+        }
+        _model.TogglePlayPause(NowMs(), this);
+        Changed?.Invoke();
+    }
+
     /// <summary>Stops the timer and hides the pill (a Focus session that started it ended).</summary>
     public void Stop()
     {
@@ -44,6 +61,7 @@ internal sealed partial class FloatingTimerController : IFloatingTimerDriver, ID
         }
         _model.Reset(this);
         HideHud();
+        Changed?.Invoke();
     }
 
     /// <summary>Toggles pill visibility, starting the default timer if idle and hidden.</summary>
@@ -116,6 +134,7 @@ internal sealed partial class FloatingTimerController : IFloatingTimerDriver, ID
         {
             _window?.Render(_model);
         }
+        Changed?.Invoke();
     }
 
     /// <inheritdoc />
@@ -123,6 +142,7 @@ internal sealed partial class FloatingTimerController : IFloatingTimerDriver, ID
     {
         _isVisible = false;
         _window?.AppWindow.Hide();
+        Changed?.Invoke();
     }
 
     /// <inheritdoc />
@@ -132,6 +152,7 @@ internal sealed partial class FloatingTimerController : IFloatingTimerDriver, ID
         {
             return;
         }
+        Changed?.Invoke();
         if (active)
         {
             if (!_timer.IsRunning)

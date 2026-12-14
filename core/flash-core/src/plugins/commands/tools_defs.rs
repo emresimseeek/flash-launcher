@@ -370,3 +370,21 @@ pub(super) const TOOL_SPACE_QUICK_LOOK: Command = grouped(
     TOGGLE_TOOL,
     CommandGroup::HostTools,
 );
+
+pub(super) const TOOL_FLASH_ISLAND: Command = grouped(
+    "tool.flash_island",
+    "Toggle Flash Island",
+    &["Island", "Floating Pill", "Live Activities"],
+    CommandAction::Flash("flash_island"),
+    TOGGLE_TOOL,
+    CommandGroup::HostTools,
+);
+
+pub(super) const TOOL_FLASH_TOP_BAR: Command = grouped(
+    "tool.flash_top_bar",
+    "Toggle Flash Top Bar",
+    &["Top Bar", "Status Bar", "Menu Bar"],
+    CommandAction::Flash("flash_top_bar"),
+    TOGGLE_TOOL,
+    CommandGroup::HostTools,
+);

@@ -82,6 +82,12 @@ internal sealed partial class GeneralPage : UserControl
                     Note("Press Space on a file in File Explorer to preview it. Never while renaming, in a dialog or in a game."))));
         }
 
+        if (_model.DesktopShell is { } shell)
+        {
+            Body.Children.Add(Heading("Desktop Shell"));
+            Body.Children.Add(DesktopShellCard(shell));
+        }
+
         // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.
         Body.Children.Add(Heading("Appearance"));
         Body.Children.Add(Card(

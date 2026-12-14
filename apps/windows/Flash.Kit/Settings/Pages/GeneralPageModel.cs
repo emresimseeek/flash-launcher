@@ -74,6 +74,9 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     /// <summary>Space Quick Look, when the app runs it.</summary>
     public Flash.Kit.QuickLook.SpaceQuickLookSession? QuickLook => services.QuickLook;
 
+    /// <summary>The desktop shell switches (Flash Island and Flash Top Bar), when the app runs them.</summary>
+    public Flash.Kit.DesktopShell.DesktopShellSession? DesktopShell => services.DesktopShell;
+
     /// <summary>The login switch, when the app has one.</summary>
     public LoginToggle? Login => services.Login;
 

@@ -159,11 +159,15 @@ fn is_mac_only(stable_id: &str) -> bool {
 }
 
 /// Commands only Windows has: they drive Windows-only APIs (the system text recognizer, the shell's
-/// notification state, the file manager's selection).
+/// notification state, the file manager's selection, the desktop shell windows).
 fn is_windows_only(stable_id: &str) -> bool {
     matches!(
         stable_id,
-        "tool.screen_ocr" | "tool.game_mode_guard" | "tool.space_quick_look"
+        "tool.screen_ocr"
+            | "tool.game_mode_guard"
+            | "tool.space_quick_look"
+            | "tool.flash_island"
+            | "tool.flash_top_bar"
     )
 }
 
@@ -449,6 +453,8 @@ fn windows_only_host_tools_dispatch_flash_command() {
         ("tool.screen_ocr", "screen_ocr"),
         ("tool.game_mode_guard", "game_mode_guard"),
         ("tool.space_quick_look", "space_quick_look"),
+        ("tool.flash_island", "flash_island"),
+        ("tool.flash_top_bar", "flash_top_bar"),
     ] {
         assert_eq!(
             with.activate(id, "", Pick::Primary).unwrap(),
