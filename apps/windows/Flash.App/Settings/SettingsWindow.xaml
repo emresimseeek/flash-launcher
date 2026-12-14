@@ -35,7 +35,7 @@
                     Grid.Row="1"
                     Style="{StaticResource SettingsAccountCard}"
                     AutomationProperties.AutomationId="flash.settings.account"
-                    AutomationProperties.Name="Flash Account, Backup and Sync">
+                    AutomationProperties.Name="Flash Account">
                     <Grid x:Name="AccountContent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -43,13 +43,19 @@
                         </Grid.ColumnDefinitions>
                         <Grid Style="{StaticResource SettingsAvatar}" VerticalAlignment="Center">
                             <Ellipse x:Name="AvatarDisc" Style="{StaticResource SettingsAvatarDisc}" />
-                            <Viewbox Style="{StaticResource SettingsNavGlyphBox}">
+                            <Viewbox x:Name="AvatarGlyph" Style="{StaticResource SettingsNavGlyphBox}">
                                 <SymbolIcon Symbol="Contact" Style="{StaticResource SettingsAvatarGlyph}" />
                             </Viewbox>
+                            <TextBlock
+                                x:Name="AvatarInitial"
+                                Style="{StaticResource SettingsAccountName}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed" />
                         </Grid>
                         <StackPanel x:Name="AccountText" Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Flash Account" Style="{StaticResource SettingsAccountName}" />
-                            <TextBlock x:Name="AccountCaption" Text="Backup &amp; Sync" Style="{StaticResource SettingsAccountCaption}" />
+                            <TextBlock x:Name="AccountName" Text="Flash Account" Style="{StaticResource SettingsAccountName}" />
+                            <TextBlock x:Name="AccountCaption" Text="Local only" Style="{StaticResource SettingsAccountCaption}" />
                         </StackPanel>
                     </Grid>
                 </Button>

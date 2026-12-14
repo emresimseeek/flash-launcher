@@ -298,6 +298,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0" />
                     <Image
@@ -329,7 +330,7 @@
                         FontSize="{StaticResource FlashFontSizeBody}"
                         FontWeight="{StaticResource FlashFontWeightRegular}"
                         VerticalAlignment="Center" />
-                    <Border Grid.Column="8" />
+                    <Border Grid.Column="9" />
                     <!-- The home's section header and cold-start hint reuse the row container; a row
                          shows one of the two or neither. -->
                     <TextBlock
@@ -369,6 +370,24 @@
                         Spacing="{StaticResource FlashRichUiBadgeGap}"
                         Visibility="Collapsed"
                         VerticalAlignment="Center" />
+                    <!-- The Ctrl+1 to Ctrl+9 keycap: read as part of the row's name, never as an element of its own. -->
+                    <Border
+                        Grid.Column="8"
+                        AutomationProperties.AccessibilityView="Raw"
+                        AutomationProperties.AutomationId="flash.row.keycap"
+                        Height="{StaticResource FlashLauncherKeycapHeight}"
+                        Background="{ThemeResource FlashFillKeycapBrush}"
+                        BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                        CornerRadius="{StaticResource FlashRadiusKeycap}"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Center">
+                        <TextBlock
+                            FontSize="{StaticResource FlashFontSizeKeycap}"
+                            FontWeight="{StaticResource FlashFontWeightMedium}"
+                            Foreground="{ThemeResource FlashTextOnControlSecondaryBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
                 </Grid>
             </DataTemplate>
 

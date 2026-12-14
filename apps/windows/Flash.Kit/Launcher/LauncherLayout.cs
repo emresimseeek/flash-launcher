@@ -22,6 +22,12 @@ public static class LauncherLayout
     /// <summary>The kind label's right gap inside the row frame.</summary>
     public const double RowKindRight = L.ContentInset - L.RowInset;
 
+    /// <summary>From the kind label to the Ctrl+digit keycap column, as the Mac's number gap.</summary>
+    public const double RowNumberGap = FlashTokens.Space.S;
+
+    /// <summary>The kind label's right gap inside the row frame while the row keeps a Ctrl+digit column.</summary>
+    public const double RowKindRightWithDigits = RowKindRight + RowNumberGap + FlashTokens.Launcher.RowKeycapWidth;
+
     /// <summary>The search text's left edge from the window edge.</summary>
     public const double SearchFieldLeft = L.TitleInset;
 

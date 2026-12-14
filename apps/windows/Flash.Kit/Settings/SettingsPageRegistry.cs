@@ -17,7 +17,8 @@ public interface ISettingsPageModel : IDisposable
 /// <param name="OpenSheet">Shows a sheet (a view) over the page; false when another sheet is open.</param>
 /// <param name="CloseSheet">Closes the open sheet.</param>
 /// <param name="Announce">Speaks a status to a screen reader.</param>
-public sealed record SettingsPageHost(SheetGate Sheets, bool CoreMissing, Func<object, bool> OpenSheet, Action CloseSheet, Action<string> Announce);
+/// <param name="ShowPage">Shows another page by its id (the account page's way to backup and sync).</param>
+public sealed record SettingsPageHost(SheetGate Sheets, bool CoreMissing, Func<object, bool> OpenSheet, Action CloseSheet, Action<string> Announce, Action<string>? ShowPage = null);
 
 /// <summary>
 /// The one list of settings pages. The window builds its sidebar from it and never names a page, so a

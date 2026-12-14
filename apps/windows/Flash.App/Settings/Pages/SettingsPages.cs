@@ -105,7 +105,15 @@ internal static class SettingsPages
         {
             Group = SettingsGroups.System,
             Description = "Backup, sync, migration and the finer switches.",
+        });
+        // Last, so an unknown stored page still falls back to General; the account card opens it, not a sidebar line.
+        registry.Register(new(AccountPage.Id, "Flash Account", "Contact", core => new AccountPageModel(core, openUrl, copyTransient), AccountPageModel.Sections,
+            (host, model) => new AccountPage(host, (AccountPageModel)model))
+        {
+            Group = SettingsGroups.System,
+            Description = "Your account, its sign-in and what syncs.",
             HoldsAccount = true,
+            InSidebar = false,
         });
         registry.Check(name => SymbolOf(name) is not null);
         return registry;

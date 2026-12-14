@@ -467,6 +467,10 @@ public partial class App
                     _session?.ResultsStale(visible: true);
                 }
                 break;
+            case AccountChangedEvent:
+                // Only the snapshot is read again, by the page and the card on screen; no refresh is asked from here.
+                _settings?.OnAccountChanged();
+                break;
             case SettingsChangedEvent { Section: "home" }:
                 HomeMayHaveChanged();
                 _settings?.OnSettingsChanged("home");

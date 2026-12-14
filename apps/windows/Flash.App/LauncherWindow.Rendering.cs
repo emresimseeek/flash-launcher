@@ -555,6 +555,7 @@ public sealed partial class LauncherWindow
         row.Children[6].Visibility = Visibility.Collapsed;
         row.Children[10].Visibility = Visibility.Collapsed;
         row.Children[11].Visibility = Visibility.Collapsed;
+        HideDigit(row);
         if (row.Children[8] is TextBlock title)
         {
             title.Text = header ? text : "";
@@ -686,6 +687,7 @@ public sealed partial class LauncherWindow
             {
                 ShowChips(panel, chips);
             }
+            ShowDigit(row, index);
         }
         args.Handled = true;
     }

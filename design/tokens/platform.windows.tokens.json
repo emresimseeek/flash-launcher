@@ -11,7 +11,7 @@
     "capsule": { "$value": "16px", "$description": "The settings back and forward capsule: half its height." }
   },
   "launcher": {
-    "rowKeycapWidth": { "$type": "dimension", "$value": "20px", "$description": "A result row's digit keycap and its column; the bare digit's width until the Windows app shows Ctrl with the digit." },
+    "rowKeycapWidth": { "$type": "dimension", "$value": "40px", "$description": "A result row's Ctrl+digit keycap (Ctrl+1-Ctrl+9) and the column it keeps on every row, so the kind labels line up: the widest of the nine (Ctrl+9, 31 px in Segoe UI Variable Medium at font.size.keycap) plus space.xs on each side." },
     "tintOpacity": { "$type": "number", "$value": 0.78, "$description": "The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey." },
     "luminosityOpacity": { "$type": "number", "$value": 0.9, "$description": "The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out." }
   },

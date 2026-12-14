@@ -283,7 +283,8 @@ public sealed partial class RealAppScenarios
                 look.Failures.Add("row 0 (Paint) has no icon");
             }
             look.Equal($"row {i} title left", look.Px(L.TitleInset), Left(title));
-            look.Equal($"row {i} kind label right gap", look.Px(L.ContentInset), RightGap(kind));
+            // The Ctrl+digit column is kept on every row, so the kind label ends a number gap before it.
+            look.Equal($"row {i} kind label right gap", look.Px(L.ContentInset + FlashTokens.Space.S + L.RowKeycapWidth), RightGap(kind));
         }
         if (rows.Count > 0 && bottom is { } b2)
         {

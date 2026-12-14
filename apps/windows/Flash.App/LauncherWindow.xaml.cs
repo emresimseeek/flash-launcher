@@ -70,7 +70,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     private ShowStamp? _stamp;
 
     // The row template's parts, by position: the fill code finds each one by its index.
-    private const int RowParts = 12;
+    private const int RowParts = 13;
 
     // Decoded row icons kept in memory: a few screens of rows.
     private const int IconMemoryCapacity = 256;
@@ -551,6 +551,10 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         var press = PressOf(e, control, alt, shift, field, multiline);
         // AltGr arrives with Ctrl held: the character it types is the user's, not the actions panel's or the settings'.
         control = control && !FieldShortcuts.IsAltGr(press);
+        if (RowDigitKey(e, control, alt, shift, multiline))
+        {
+            return true;
+        }
         if (control && e.Key == VirtualKey.K)
         {
             e.Handled = true;

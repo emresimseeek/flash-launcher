@@ -41,6 +41,7 @@ public static class SettingsSidebarLayout
     /// <summary>The sidebar's lines for <paramref name="entries"/>.</summary>
     public static IReadOnlyList<SettingsSidebarSlot> Build(IReadOnlyList<SettingsPageEntry> entries)
     {
+        entries = entries.Where(e => e.InSidebar).ToList();
         var groups = new List<string>();
         foreach (var entry in entries)
         {

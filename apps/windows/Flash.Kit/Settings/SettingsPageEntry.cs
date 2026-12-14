@@ -30,6 +30,10 @@ public sealed record SettingsPageEntry(
     /// <summary>Whether the sidebar's account card opens this page (where backup and sync live); the first
     /// such page wins, and without one the card is hidden.</summary>
     public bool HoldsAccount { get; init; }
+
+    /// <summary>Whether the page has a line in the sidebar's list; the account page has none, since the sidebar's
+    /// account card above the list opens it, as the Mac's account row does.</summary>
+    public bool InSidebar { get; init; } = true;
 }
 
 /// <summary>Only one sheet at a time in the whole app: every window shares the UI thread.</summary>

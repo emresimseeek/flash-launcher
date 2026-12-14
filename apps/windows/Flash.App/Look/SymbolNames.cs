@@ -23,6 +23,7 @@ internal static class SymbolNames
         "Calculator" => Symbol.Calculator,
         "Permissions" => Symbol.Permissions,
         "Clock" => Symbol.Clock,
+        "Contact" => Symbol.Contact,
         "Delete" => Symbol.Delete,
         "Refresh" => Symbol.Refresh,
         "Stop" => Symbol.Stop,
