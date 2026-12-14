@@ -39,7 +39,7 @@ internal sealed partial class SettingsWindow : Window
         _model = model;
         _sheets = sheets;
         InitializeComponent();
-        _host = new SettingsPageHost(sheets, coreMissing, OpenSheet, CloseSheet, announcer.Announce);
+        _host = new SettingsPageHost(sheets, coreMissing, OpenSheet, CloseSheet, announcer.Announce, id => ShowPage(id));
         _ = WindowGlue.Apply(this, TitleBarArea, SettingsLayout.Width, SettingsLayout.Height, resizable: true);
         LayOutChrome();
         Sheet.Padding = new Thickness(SettingsLayout.SheetPadding);
@@ -156,6 +156,16 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>A core settings section changed.</summary>
     public void OnSettingsChanged(string section) => _model.OnSettingsChanged(section);
 
+    /// <summary>The Flash account changed: the account page reads it again, and the card follows while shown.</summary>
+    public void OnAccountChanged()
+    {
+        _model.OnSettingsChanged(Flash.Kit.Settings.Pages.AccountPageModel.Section);
+        if (AppWindow.IsVisible)
+        {
+            RefreshAccountCard();
+        }
+    }
+
     /// <summary>Shows a page at an item, for a row action that edits the item here. The page's model is
     /// told first, so the page opens the item's editor when it is built. False for a page the registry
     /// does not hold.</summary>
@@ -191,7 +201,18 @@ internal sealed partial class SettingsWindow : Window
     // selection outlived the page it showed. An unknown id shows the first page.
     private void ShowPage(string id)
     {
-        var index = Math.Max(0, _items.FindIndex(i => i.Entry.Id == id));
+        var index = _items.FindIndex(i => i.Entry.Id == id);
+        if (index < 0 && _model.Entries.FirstOrDefault(e => e.Id == id && !e.InSidebar) is { } offList)
+        {
+            // A page without a sidebar line (the account page): the list holds no selection while it shows, so
+            // picking the page that was selected before raises a change again.
+            _building = true;
+            Pages.SelectedItem = null;
+            _building = false;
+            Show(offList);
+            return;
+        }
+        index = Math.Max(0, index);
         var item = _items[index].Item;
         if (ReferenceEquals(Pages.SelectedItem, item))
         {
@@ -219,6 +240,7 @@ internal sealed partial class SettingsWindow : Window
         model.Reload();
         _history.Visit(entry.Id);
         PageTitle.Text = entry.Title;
+        RefreshAccountCard();
         PageNote.Text = entry.Description ?? "";
         PageNote.Visibility = entry.Description is null ? Visibility.Collapsed : Visibility.Visible;
         if (entry.CreateView(_host, model) is FrameworkElement view)

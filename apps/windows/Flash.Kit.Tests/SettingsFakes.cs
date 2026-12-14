@@ -31,6 +31,24 @@ internal sealed class SettingsCore : ICoreClient
 
     public List<string> Writes { get; } = [];
 
+    /// <summary>The account snapshot <see cref="Account"/> returns; null throws as an app without host services.</summary>
+    public AccountRecord? AccountNow { get; set; }
+
+    /// <summary>Every account call, in order: read, sign-in, sign-out, refresh.</summary>
+    public List<string> AccountCalls { get; } = [];
+
+    public AccountRecord Account()
+    {
+        AccountCalls.Add("read");
+        return AccountNow ?? throw new FlashException(FlashErrorKind.NotFound, "this app has no host services", "");
+    }
+
+    public void SignIn() => AccountCalls.Add("sign-in");
+
+    public void SignOut() => AccountCalls.Add("sign-out");
+
+    public void RefreshAccount() => AccountCalls.Add("refresh");
+
     public List<string> PinList { get; } = [];
 
     public List<(string Alias, string ItemKey)> AliasList { get; } = [];

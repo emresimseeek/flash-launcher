@@ -37,6 +37,20 @@ public sealed class SettingsModel(SettingsPageRegistry registry, ICoreClient cor
         return model;
     }
 
+    /// <summary>The sidebar account card's lines: the core's in-memory account snapshot, which reads neither the
+    /// network nor the secret store; without an account service the card reads as local only.</summary>
+    public Pages.AccountSummary AccountSummary()
+    {
+        try
+        {
+            return Pages.AccountSummary.Of(core.Account());
+        }
+        catch (Flash.Core.FlashException)
+        {
+            return Pages.AccountSummary.Of(null);
+        }
+    }
+
     /// <summary>The created model of a page, or null.</summary>
     public ISettingsPageModel? ModelOf(string id) => _models.GetValueOrDefault(id);
 

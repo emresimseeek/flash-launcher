@@ -102,8 +102,8 @@ internal sealed partial class SettingsWindow
         return item;
     }
 
-    // The card opens the page that holds backup and sync; Windows keeps no signed-in account, so the card
-    // reads the same for everyone and nothing is read to draw it.
+    // The card opens the account page. Drawing it reads the core's in-memory account snapshot only: no network
+    // and no secret-store read, signed in or not.
     private void WireAccountCard()
     {
         if (_model.Entries.FirstOrDefault(e => e.HoldsAccount) is { } page)
@@ -114,6 +114,21 @@ internal sealed partial class SettingsWindow
         {
             AccountCard.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private void RefreshAccountCard()
+    {
+        if (AccountCard.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+        var summary = _model.AccountSummary();
+        AccountName.Text = summary.Title;
+        AccountCaption.Text = summary.Caption;
+        AvatarInitial.Text = summary.Initial ?? "";
+        AvatarInitial.Visibility = summary.Initial is null ? Visibility.Collapsed : Visibility.Visible;
+        AvatarGlyph.Visibility = summary.Initial is null ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(AccountCard, $"{summary.Title}, {summary.Caption}");
     }
 
     private SettingsPageEntry? EntryOf(object? item)

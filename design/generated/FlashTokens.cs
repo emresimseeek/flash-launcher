@@ -1536,8 +1536,8 @@ public static class FlashTokens
         /// <summary>Gap between the window edge and a row's selection fill.</summary>
         public const double RowInset = 8;
 
-        /// <summary>A result row's digit keycap and its column; the bare digit's width until the Windows app shows Ctrl with the digit.</summary>
-        public const double RowKeycapWidth = 20;
+        /// <summary>A result row's Ctrl+digit keycap (Ctrl+1-Ctrl+9) and the column it keeps on every row, so the kind labels line up: the widest of the nine (Ctrl+9, 31 px in Segoe UI Variable Medium at font.size.keycap) plus space.xs on each side.</summary>
+        public const double RowKeycapWidth = 40;
 
         /// <summary>launcher.searchFieldHeight</summary>
         public const double SearchFieldHeight = 32;

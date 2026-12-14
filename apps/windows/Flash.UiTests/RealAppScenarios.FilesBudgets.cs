@@ -342,7 +342,8 @@ public sealed partial class RealAppScenarios
             }
             if (i < kinds.Count && kinds[i] is { } kind)
             {
-                look.Equal($"row {i} kind label right gap", look.Px(L.ContentInset), p.right - kind.right);
+                // The Ctrl+digit column is kept on every row, so the kind label ends a number gap before it.
+                look.Equal($"row {i} kind label right gap", look.Px(L.ContentInset + FlashTokens.Space.S + L.RowKeycapWidth), p.right - kind.right);
             }
             else
             {
