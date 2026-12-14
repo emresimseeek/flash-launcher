@@ -361,3 +361,12 @@ pub(super) const TOOL_GAME_MODE_GUARD: Command = grouped(
     TOGGLE_TOOL,
     CommandGroup::HostTools,
 );
+
+pub(super) const TOOL_SPACE_QUICK_LOOK: Command = grouped(
+    "tool.space_quick_look",
+    "Toggle Space Quick Look",
+    &["Quick Look", "Space Preview", "Preview Files with Space"],
+    CommandAction::Flash("space_quick_look"),
+    TOGGLE_TOOL,
+    CommandGroup::HostTools,
+);

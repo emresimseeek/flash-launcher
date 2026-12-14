@@ -43,7 +43,7 @@ public static class AudioMixerMetrics
     public const int WindowWidth = 480;
 
     /// <summary>Default HUD window height in DIPs.</summary>
-    public const int WindowHeight = 520;
+    public const int WindowHeight = 640;
 
     /// <summary>Standard keyboard volume adjustment step (Left/Right arrows).</summary>
     public const int DefaultVolumeStep = 5;
@@ -62,7 +62,62 @@ public sealed record AudioAppSessionInfo(
     string DisplayName,
     int VolumePercent,
     bool IsMuted,
-    bool IsSystemSounds = false);
+    bool IsSystemSounds = false)
+{
+    /// <summary>The one-letter badge drawn in place of an app icon (the name's first letter or digit).</summary>
+    public string Badge => AudioMixerBadge.For(DisplayName);
+}
+
+/// <summary>Builds the letter badge a session row shows.</summary>
+public static class AudioMixerBadge
+{
+    /// <summary>The first letter or digit of <paramref name="name"/>, upper-cased; a dot when it has none.</summary>
+    public static string For(string? name)
+    {
+        if (!string.IsNullOrEmpty(name))
+        {
+            foreach (var c in name)
+            {
+                if (char.IsLetterOrDigit(c))
+                {
+                    return char.ToUpperInvariant(c).ToString();
+                }
+            }
+        }
+        return "•";
+    }
+}
+
+/// <summary>
+/// Reads sessions one by one so a session that fails (it ended, or its process denied a query) is skipped and
+/// counted while every other session is still listed.
+/// </summary>
+public static class AudioSessionCollector
+{
+    /// <summary>Reads sessions 0 to <paramref name="count"/> - 1; null from <paramref name="read"/> means "not an
+    /// app session" (expired), an exception means a failed read.</summary>
+    public static (List<AudioAppSessionInfo> Sessions, int Skipped) Collect(int count, Func<int, AudioAppSessionInfo?> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var sessions = new List<AudioAppSessionInfo>(Math.Max(0, count));
+        var skipped = 0;
+        for (var i = 0; i < count; i++)
+        {
+            try
+            {
+                if (read(i) is { } session)
+                {
+                    sessions.Add(session);
+                }
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                skipped++;
+            }
+        }
+        return (sessions, skipped);
+    }
+}
 
 /// <summary>Immutable snapshot of an active audio output or input endpoint.</summary>
 public sealed record AudioDeviceEndpointInfo(
@@ -83,7 +138,8 @@ public sealed record AudioDeviceEndpointInfo(
 public sealed record AudioMixerSnapshot(
     IReadOnlyList<AudioAppSessionInfo> Apps,
     IReadOnlyList<AudioDeviceEndpointInfo> Devices,
-    bool IsAvailable = true);
+    bool IsAvailable = true,
+    int SkippedSessions = 0);
 
 /// <summary>Native Core Audio driver for per-app session and per-device endpoint volume/mute control.</summary>
 public interface IAudioMixerDriver
@@ -102,6 +158,9 @@ public interface IAudioMixerDriver
 
     /// <summary>Sets master mute state for the specified audio device endpoint.</summary>
     bool SetDeviceMute(string deviceId, bool muted);
+
+    /// <summary>Makes <paramref name="deviceId"/> the default device of its direction for every role.</summary>
+    bool SetDefaultDevice(string deviceId, AudioDeviceFlow flow);
 }
 
 /// <summary>Host callback for rendering updates to the Audio Mixer HUD window.</summary>
@@ -196,6 +255,21 @@ public sealed class AudioMixerModel
     /// <summary>Sorted output and input audio endpoints.</summary>
     public IReadOnlyList<AudioDeviceEndpointInfo> Devices => _devices;
 
+    /// <summary>Sessions the last refresh could not read; every other session is still listed.</summary>
+    public int SkippedSessions { get; private set; }
+
+    /// <summary>The active output devices, default first.</summary>
+    public IReadOnlyList<AudioDeviceEndpointInfo> Outputs => _devices.Where(d => d.Flow == AudioDeviceFlow.Output).ToList();
+
+    /// <summary>The active input devices, default first.</summary>
+    public IReadOnlyList<AudioDeviceEndpointInfo> Inputs => _devices.Where(d => d.Flow == AudioDeviceFlow.Input).ToList();
+
+    /// <summary>The default output device, whose volume and mute the master row drives; null when there is none.</summary>
+    public AudioDeviceEndpointInfo? DefaultOutput => _devices.FirstOrDefault(d => d.Flow == AudioDeviceFlow.Output && d.IsDefault);
+
+    /// <summary>The default input device; null when there is none.</summary>
+    public AudioDeviceEndpointInfo? DefaultInput => _devices.FirstOrDefault(d => d.Flow == AudioDeviceFlow.Input && d.IsDefault);
+
     /// <summary>Number of rows in the currently active tab.</summary>
     public int ActiveCount => ActiveTab == AudioMixerTab.Apps ? _apps.Count : _devices.Count;
 
@@ -225,6 +299,7 @@ public sealed class AudioMixerModel
         {
             var snap = driver.ReadSnapshot();
             IsAvailable = snap.IsAvailable;
+            SkippedSessions = Math.Max(0, snap.SkippedSessions);
             _apps = snap.Apps
                 .Select(a => a with { VolumePercent = ClampVolume(a.VolumePercent) })
                 .OrderBy(a => a.IsSystemSounds)
@@ -242,6 +317,7 @@ public sealed class AudioMixerModel
         catch
         {
             IsAvailable = false;
+            SkippedSessions = 0;
             _apps = [];
             _devices = [];
             LastAction = "error";
@@ -319,7 +395,7 @@ public sealed class AudioMixerModel
             return false;
         }
         var clamped = ClampVolume(volumePercent);
-        if (!driver.SetAppVolume(sessionId, clamped))
+        if (!Safe(() => driver.SetAppVolume(sessionId, clamped)))
         {
             return false;
         }
@@ -337,7 +413,7 @@ public sealed class AudioMixerModel
         {
             return false;
         }
-        if (!driver.SetAppMute(sessionId, muted))
+        if (!Safe(() => driver.SetAppMute(sessionId, muted)))
         {
             return false;
         }
@@ -356,7 +432,7 @@ public sealed class AudioMixerModel
             return false;
         }
         var clamped = ClampVolume(volumePercent);
-        if (!driver.SetDeviceVolume(deviceId, clamped))
+        if (!Safe(() => driver.SetDeviceVolume(deviceId, clamped)))
         {
             return false;
         }
@@ -374,7 +450,7 @@ public sealed class AudioMixerModel
         {
             return false;
         }
-        if (!driver.SetDeviceMute(deviceId, muted))
+        if (!Safe(() => driver.SetDeviceMute(deviceId, muted)))
         {
             return false;
         }
@@ -383,6 +459,44 @@ public sealed class AudioMixerModel
         host?.RenderHud();
         return true;
     }
+
+    /// <summary>Makes <paramref name="deviceId"/> the default device of its direction. Picking the device that is
+    /// already the default changes nothing and reports success.</summary>
+    public bool SetDefaultDevice(string deviceId, IAudioMixerDriver driver, IAudioMixerHost? host = null)
+    {
+        var idx = _devices.FindIndex(d => string.Equals(d.DeviceId, deviceId, StringComparison.Ordinal));
+        if (idx < 0)
+        {
+            return false;
+        }
+        var target = _devices[idx];
+        if (target.IsDefault)
+        {
+            return true;
+        }
+        if (!Safe(() => driver.SetDefaultDevice(deviceId, target.Flow)))
+        {
+            return false;
+        }
+        _devices = _devices
+            .Select(d => d.Flow != target.Flow ? d : d with { IsDefault = string.Equals(d.DeviceId, deviceId, StringComparison.Ordinal) })
+            .OrderBy(d => d.Flow)
+            .ThenByDescending(d => d.IsDefault)
+            .ThenBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        LastAction = target.Flow == AudioDeviceFlow.Output ? "default_out" : "default_in";
+        ClampSelection();
+        host?.RenderHud();
+        return true;
+    }
+
+    /// <summary>Sets the default output device's volume (the master slider); false when there is no default output.</summary>
+    public bool SetMasterVolume(int volumePercent, IAudioMixerDriver driver, IAudioMixerHost? host = null) =>
+        DefaultOutput is { } output && SetDeviceVolume(output.DeviceId, volumePercent, driver, host);
+
+    /// <summary>Toggles the default output device's mute (the master mute button).</summary>
+    public bool ToggleMasterMute(IAudioMixerDriver driver, IAudioMixerHost? host = null) =>
+        DefaultOutput is { } output && SetDeviceMute(output.DeviceId, !output.IsMuted, driver, host);
 
     /// <summary>Clears state cleanly on shutdown.</summary>
     public void Shutdown()
@@ -406,12 +520,27 @@ public sealed class AudioMixerModel
     /// <summary>Formats a strictly privacy-safe log line (counts and action only; never app/device names or session IDs).</summary>
     public string FormatLogLine() => string.Format(
         CultureInfo.InvariantCulture,
-        "audio_mixer shown={0} tab={1} apps={2} devices={3} action={4}",
+        "audio_mixer shown={0} tab={1} apps={2} devices={3} skipped={4} action={5}",
         IsVisible,
         ActiveTab,
         _apps.Count,
         _devices.Count,
+        SkippedSessions,
         LastAction);
+
+    // A driver call that throws counts as a refused change: the rows keep their last known values and the
+    // other sessions and devices are untouched.
+    private static bool Safe(Func<bool> call)
+    {
+        try
+        {
+            return call();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
 
     private void ClampSelection()
     {

@@ -15,7 +15,7 @@ namespace Flash.App.Display;
 /// volume and mute control. Zero hand-written <c>[LibraryImport]</c>/<c>[DllImport]</c>, zero reflection,
 /// and guaranteed COM <c>Release()</c> in <c>finally</c> blocks (zero COM objects held when HUD is hidden).
 /// </summary>
-internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
+internal sealed unsafe partial class Win32AudioMixerDriver : IAudioMixerDriver
 {
     /// <inheritdoc />
     public AudioMixerSnapshot ReadSnapshot()
@@ -28,11 +28,11 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
                 return new AudioMixerSnapshot([], [], IsAvailable: false);
             }
 
-            var apps = ReadAppSessions(enumerator);
+            var (apps, skipped) = ReadAppSessions(enumerator);
             var devices = new List<AudioDeviceEndpointInfo>();
             ReadDeviceEndpoints(enumerator, EDataFlow.eRender, AudioDeviceFlow.Output, devices);
             ReadDeviceEndpoints(enumerator, EDataFlow.eCapture, AudioDeviceFlow.Input, devices);
-            return new AudioMixerSnapshot(apps, devices, IsAvailable: true);
+            return new AudioMixerSnapshot(apps, devices, IsAvailable: true, SkippedSessions: skipped);
         }
         catch
         {
@@ -100,9 +100,8 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
         return true;
     }
 
-    private static List<AudioAppSessionInfo> ReadAppSessions(IMMDeviceEnumerator* enumerator)
+    private static (List<AudioAppSessionInfo> Sessions, int Skipped) ReadAppSessions(IMMDeviceEnumerator* enumerator)
     {
-        var results = new List<AudioAppSessionInfo>();
         IMMDevice* device = null;
         IAudioSessionManager2* manager = null;
         IAudioSessionEnumerator* sessionEnum = null;
@@ -112,7 +111,7 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
             enumerator->GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, &device);
             if (device == null)
             {
-                return results;
+                return ([], 0);
             }
 
             var mgrIid = typeof(IAudioSessionManager2).GUID;
@@ -120,102 +119,24 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
             device->Activate(&mgrIid, CLSCTX.CLSCTX_ALL, null, &mgrRaw);
             if (mgrRaw == null)
             {
-                return results;
+                return ([], 0);
             }
             manager = (IAudioSessionManager2*)mgrRaw;
 
             manager->GetSessionEnumerator(&sessionEnum);
             if (sessionEnum == null)
             {
-                return results;
+                return ([], 0);
             }
 
             int count = 0;
             sessionEnum->GetCount(&count);
-            for (var i = 0; i < count; i++)
-            {
-                IAudioSessionControl* ctrl = null;
-                IAudioSessionControl2* ctrl2 = null;
-                ISimpleAudioVolume* vol = null;
-                try
-                {
-                    sessionEnum->GetSession(i, &ctrl);
-                    if (ctrl == null)
-                    {
-                        continue;
-                    }
-
-                    AudioSessionState state;
-                    ctrl->GetState(&state);
-                    if (state == AudioSessionState.AudioSessionStateExpired)
-                    {
-                        continue;
-                    }
-
-                    var iidCtrl2 = typeof(IAudioSessionControl2).GUID;
-                    void* ctrl2Raw = null;
-                    if (ctrl->QueryInterface(&iidCtrl2, &ctrl2Raw).Failed || ctrl2Raw == null)
-                    {
-                        continue;
-                    }
-                    ctrl2 = (IAudioSessionControl2*)ctrl2Raw;
-
-                    var iidVol = typeof(ISimpleAudioVolume).GUID;
-                    void* volRaw = null;
-                    if (ctrl->QueryInterface(&iidVol, &volRaw).Failed || volRaw == null)
-                    {
-                        continue;
-                    }
-                    vol = (ISimpleAudioVolume*)volRaw;
-
-                    var sessionId = ReadSessionInstanceId(ctrl2);
-                    if (string.IsNullOrWhiteSpace(sessionId))
-                    {
-                        continue;
-                    }
-
-                    uint pid = 0;
-                    ctrl2->GetProcessId(&pid);
-                    var isSystem = ctrl2->IsSystemSoundsSession().Value == 0;
-                    var displayName = ResolveSessionDisplayName(ctrl, (int)pid, isSystem);
-
-                    float level = 1.0f;
-                    vol->GetMasterVolume(&level);
-                    BOOL muted = default;
-                    vol->GetMute(&muted);
-
-                    results.Add(new AudioAppSessionInfo(
-                        SessionId: sessionId,
-                        Pid: (int)pid,
-                        DisplayName: displayName,
-                        VolumePercent: Math.Clamp((int)Math.Round(level * 100.0f), 0, 100),
-                        IsMuted: muted,
-                        IsSystemSounds: isSystem));
-                }
-                catch
-                {
-                    // Skip transient or disappearing sessions.
-                }
-                finally
-                {
-                    if (vol != null)
-                    {
-                        vol->Release();
-                    }
-                    if (ctrl2 != null)
-                    {
-                        ctrl2->Release();
-                    }
-                    if (ctrl != null)
-                    {
-                        ctrl->Release();
-                    }
-                }
-            }
+            var raw = (nint)sessionEnum;
+            return AudioSessionCollector.Collect(count, i => ReadSession((IAudioSessionEnumerator*)raw, i));
         }
         catch
         {
-            // Return whatever was collected.
+            return ([], 0);
         }
         finally
         {
@@ -232,8 +153,79 @@ internal sealed unsafe class Win32AudioMixerDriver : IAudioMixerDriver
                 device->Release();
             }
         }
+    }
 
-        return results;
+    // Null for a session that is no app's (expired); a throw for one that could not be read, which the
+    // collector skips and counts.
+    private static AudioAppSessionInfo? ReadSession(IAudioSessionEnumerator* sessionEnum, int index)
+    {
+        IAudioSessionControl* ctrl = null;
+        IAudioSessionControl2* ctrl2 = null;
+        ISimpleAudioVolume* vol = null;
+        try
+        {
+            sessionEnum->GetSession(index, &ctrl).ThrowOnFailure();
+            if (ctrl == null)
+            {
+                throw new InvalidOperationException("no session control");
+            }
+
+            AudioSessionState state;
+            ctrl->GetState(&state).ThrowOnFailure();
+            if (state == AudioSessionState.AudioSessionStateExpired)
+            {
+                return null;
+            }
+
+            var iidCtrl2 = typeof(IAudioSessionControl2).GUID;
+            void* ctrl2Raw = null;
+            ctrl->QueryInterface(&iidCtrl2, &ctrl2Raw).ThrowOnFailure();
+            ctrl2 = (IAudioSessionControl2*)ctrl2Raw;
+
+            var iidVol = typeof(ISimpleAudioVolume).GUID;
+            void* volRaw = null;
+            ctrl->QueryInterface(&iidVol, &volRaw).ThrowOnFailure();
+            vol = (ISimpleAudioVolume*)volRaw;
+
+            var sessionId = ReadSessionInstanceId(ctrl2);
+            if (string.IsNullOrWhiteSpace(sessionId))
+            {
+                throw new InvalidOperationException("no session id");
+            }
+
+            uint pid = 0;
+            ctrl2->GetProcessId(&pid);
+            var isSystem = ctrl2->IsSystemSoundsSession().Value == 0;
+            var displayName = ResolveSessionDisplayName(ctrl, (int)pid, isSystem);
+
+            float level = 1.0f;
+            vol->GetMasterVolume(&level).ThrowOnFailure();
+            BOOL muted = default;
+            vol->GetMute(&muted).ThrowOnFailure();
+
+            return new AudioAppSessionInfo(
+                SessionId: sessionId,
+                Pid: (int)pid,
+                DisplayName: displayName,
+                VolumePercent: Math.Clamp((int)Math.Round(level * 100.0f), 0, 100),
+                IsMuted: muted,
+                IsSystemSounds: isSystem);
+        }
+        finally
+        {
+            if (vol != null)
+            {
+                vol->Release();
+            }
+            if (ctrl2 != null)
+            {
+                ctrl2->Release();
+            }
+            if (ctrl != null)
+            {
+                ctrl->Release();
+            }
+        }
     }
 
     private static void ReadDeviceEndpoints(

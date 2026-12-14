@@ -94,6 +94,7 @@ public sealed partial class AudioMixerHudWindow : Window
         {
             HeaderStatusText.Text = model.FormatSummary();
             UpdateTabVisuals(model.ActiveTab);
+            RenderQuickBar(model);
 
             if (!model.IsAvailable)
             {
@@ -359,8 +360,10 @@ public sealed partial class AudioMixerHudWindow : Window
         };
 
         var header = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(Badge(app));
 
         var label = app.Pid > 0
             ? string.Format(CultureInfo.InvariantCulture, "{0} (PID {1})", app.DisplayName, app.Pid)
@@ -371,7 +374,7 @@ public sealed partial class AudioMixerHudWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = ResolveBrush("FlashTextPrimaryBrush"),
         };
-        Grid.SetColumn(titleBlock, 0);
+        Grid.SetColumn(titleBlock, 1);
         header.Children.Add(titleBlock);
 
         var pctBlock = new TextBlock
@@ -379,7 +382,7 @@ public sealed partial class AudioMixerHudWindow : Window
             Text = app.IsMuted ? "Muted" : string.Format(CultureInfo.InvariantCulture, "{0}%", app.VolumePercent),
             Foreground = app.IsMuted ? ResolveBrush("FlashAccentTextBrush") : ResolveBrush("FlashTextSecondaryBrush"),
         };
-        Grid.SetColumn(pctBlock, 1);
+        Grid.SetColumn(pctBlock, 2);
         header.Children.Add(pctBlock);
         stack.Children.Add(header);
 

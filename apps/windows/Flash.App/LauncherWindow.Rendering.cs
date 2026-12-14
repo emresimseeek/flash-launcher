@@ -447,6 +447,7 @@ public sealed partial class LauncherWindow
     }
 
     private uint _frontProcess;
+    private nint _frontWindow;
     private bool _frontNameRead;
     private string? _frontName;
 
@@ -471,6 +472,7 @@ public sealed partial class LauncherWindow
         _frontNameRead = false;
         _frontName = null;
         _frontProcess = 0;
+        _frontWindow = 0;
         var front = PInvoke.GetForegroundWindow();
         if (front.IsNull)
         {
@@ -479,6 +481,7 @@ public sealed partial class LauncherWindow
         uint process = 0;
         _ = PInvoke.GetWindowThreadProcessId(front, &process);
         _frontProcess = process == (uint)Environment.ProcessId ? 0 : process;
+        _frontWindow = _frontProcess == 0 ? 0 : (nint)front.Value;
     }
 
     private static int ItemFor(HomeItem item) => item.Line switch

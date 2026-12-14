@@ -49,6 +49,9 @@ public partial class App
             case "game_mode_guard":
                 ToggleGameModeGuard();
                 break;
+            case "space_quick_look":
+                ToggleSpaceQuickLook();
+                break;
             case "monitor_brightness":
                 RunMonitorBrightnessAction(MonitorBrightnessActionKind.ToggleHud);
                 break;

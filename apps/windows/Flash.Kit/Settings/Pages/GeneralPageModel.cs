@@ -71,6 +71,9 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     /// <summary>The Game Mode Guard, when the app runs one.</summary>
     public Flash.Kit.GameMode.GameModeGuard? GameMode => services.GameMode;
 
+    /// <summary>Space Quick Look, when the app runs it.</summary>
+    public Flash.Kit.QuickLook.SpaceQuickLookSession? QuickLook => services.QuickLook;
+
     /// <summary>The login switch, when the app has one.</summary>
     public LoginToggle? Login => services.Login;
 

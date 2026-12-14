@@ -59,6 +59,12 @@ public enum FilePeekKind
 
     /// <summary>Cloud or offline placeholder shown from metadata only, so peeking never downloads it.</summary>
     OnlineOnly,
+
+    /// <summary>PDF document: page count and the first page, rendered by the app.</summary>
+    Pdf,
+
+    /// <summary>ZIP archive: a read-only listing of its entries.</summary>
+    Archive,
 }
 
 /// <summary>Shared identity for the Windows-side Quick Peek row action.</summary>
@@ -106,7 +112,9 @@ public sealed record FilePeekSnapshot(
     bool FolderCountTruncated,
     IReadOnlyList<string> FolderEntries,
     string SummaryBadge,
-    string NoticeMessage);
+    string NoticeMessage,
+    IReadOnlyList<FilePeekArchiveEntry>? ArchiveEntries = null,
+    string Language = "");
 
 /// <summary>Pure C# file classifier and bounded read-only inspector for Quick Peek.</summary>
 public static class FilePeekModel
@@ -216,6 +224,14 @@ public static class FilePeekModel
         {
             return FilePeekKind.TextCode;
         }
+        if (string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return FilePeekKind.Pdf;
+        }
+        if (string.Equals(ext, ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return FilePeekKind.Archive;
+        }
         return FilePeekKind.BinaryInfo;
     }
 
@@ -318,7 +334,36 @@ public static class FilePeekModel
 
         if (kind == FilePeekKind.TextCode)
         {
-            return InspectTextFile(normalized, name, ext, byteSize, formattedSize, modifiedUtc, isReadOnly);
+            var text = InspectTextFile(normalized, name, ext, byteSize, formattedSize, modifiedUtc, isReadOnly);
+            return text.Kind == FilePeekKind.TextCode ? text with { Language = FilePeekLanguage.For(ext) } : text;
+        }
+
+        if (kind == FilePeekKind.Archive)
+        {
+            return FilePeekArchive.Inspect(normalized, name, ext, byteSize, formattedSize, modifiedUtc, isReadOnly);
+        }
+
+        if (kind == FilePeekKind.Pdf)
+        {
+            // Only metadata here: the app opens the document with the system PDF reader to count and draw pages.
+            return new FilePeekSnapshot(
+                Kind: FilePeekKind.Pdf,
+                FullPath: normalized,
+                FileName: name,
+                Extension: ext,
+                ByteSize: byteSize,
+                FormattedSize: formattedSize,
+                ModifiedUtc: modifiedUtc,
+                IsReadOnly: isReadOnly,
+                TextContent: string.Empty,
+                LineCount: 0,
+                WordCount: 0,
+                Truncated: false,
+                FolderChildCount: 0,
+                FolderCountTruncated: false,
+                FolderEntries: Array.Empty<string>(),
+                SummaryBadge: $"PDF \u00B7 {formattedSize}",
+                NoticeMessage: string.Empty);
         }
 
         var binLabel = string.IsNullOrEmpty(ext) ? "Binary" : ext.TrimStart('.').ToUpperInvariant();

@@ -12,6 +12,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -69,9 +70,15 @@
                 FontSize="{StaticResource FlashFontSizeBody}" />
         </StackPanel>
 
+        <StackPanel
+            x:Name="QuickPanel"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="flash.audio-mixer.quick"
+            Orientation="Vertical" />
+
         <TextBlock
             x:Name="BannerText"
-            Grid.Row="2"
+            Grid.Row="3"
             AutomationProperties.AutomationId="flash.audio-mixer.banner"
             Text=""
             Visibility="Collapsed"
@@ -82,7 +89,7 @@
 
         <ScrollViewer
             x:Name="RowsScroll"
-            Grid.Row="3"
+            Grid.Row="4"
             VerticalScrollBarVisibility="Auto">
             <StackPanel
                 x:Name="RowsPanel"

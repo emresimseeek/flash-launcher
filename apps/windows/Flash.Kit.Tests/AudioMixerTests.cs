@@ -26,6 +26,7 @@ public sealed class AudioMixerTests
 
         public bool SetAppVolume(string sessionId, int volumePercent)
         {
+            ThrowFor(sessionId);
             AppVolumeCalls.Add((sessionId, volumePercent));
             return true;
         }
@@ -46,6 +47,24 @@ public sealed class AudioMixerTests
         {
             DeviceMuteCalls.Add((deviceId, muted));
             return true;
+        }
+
+        public HashSet<string> ThrowingIds { get; } = new(StringComparer.Ordinal);
+        public bool RefuseDefault { get; set; }
+        public List<(string Id, AudioDeviceFlow Flow)> DefaultCalls { get; } = [];
+
+        public bool SetDefaultDevice(string deviceId, AudioDeviceFlow flow)
+        {
+            DefaultCalls.Add((deviceId, flow));
+            return !RefuseDefault;
+        }
+
+        public void ThrowFor(string id)
+        {
+            if (ThrowingIds.Contains(id))
+            {
+                throw new InvalidOperationException("session went away");
+            }
         }
     }
 
@@ -226,4 +245,125 @@ public sealed class AudioMixerTests
         };
         Assert.DoesNotContain(toggleShortcut, otherShortcuts);
     }
+
+    private static FakeAudioMixerDriver TwoOutputsOneInput() => new()
+    {
+        Snapshot = new AudioMixerSnapshot(
+            Apps:
+            [
+                new AudioAppSessionInfo("s-a", 10, "alpha player", 40, false),
+                new AudioAppSessionInfo("s-b", 11, "Beta Chat", 70, false),
+            ],
+            Devices:
+            [
+                new AudioDeviceEndpointInfo("out-1", "Speakers", AudioDeviceFlow.Output, IsDefault: true, 30, false),
+                new AudioDeviceEndpointInfo("out-2", "Headset", AudioDeviceFlow.Output, IsDefault: false, 60, false),
+                new AudioDeviceEndpointInfo("in-1", "Mic", AudioDeviceFlow.Input, IsDefault: true, 80, false),
+            ]),
+    };
+
+    [Fact]
+    public void Switching_the_default_device_moves_only_that_direction_and_resorts()
+    {
+        var host = new FakeAudioMixerHost();
+        var driver = TwoOutputsOneInput();
+        var model = new AudioMixerModel();
+        model.Open(driver, host);
+        Assert.Equal("out-1", model.DefaultOutput?.DeviceId);
+
+        Assert.True(model.SetDefaultDevice("out-2", driver, host));
+        Assert.Equal(("out-2", AudioDeviceFlow.Output), driver.DefaultCalls.Single());
+        Assert.Equal("out-2", model.DefaultOutput?.DeviceId);
+        Assert.Equal(["out-2", "out-1"], model.Outputs.Select(d => d.DeviceId).ToArray());
+        Assert.Equal("in-1", model.DefaultInput?.DeviceId);
+        Assert.Single(model.Outputs, d => d.IsDefault);
+        Assert.Contains("action=default_out", model.FormatLogLine(), StringComparison.Ordinal);
+
+        // Already the default: no driver call, still success.
+        Assert.True(model.SetDefaultDevice("out-2", driver, host));
+        Assert.Single(driver.DefaultCalls);
+        Assert.False(model.SetDefaultDevice("missing", driver, host));
+    }
+
+    [Fact]
+    public void A_refused_default_switch_keeps_the_old_default()
+    {
+        var host = new FakeAudioMixerHost();
+        var driver = TwoOutputsOneInput();
+        driver.RefuseDefault = true;
+        var model = new AudioMixerModel();
+        model.Open(driver, host);
+
+        Assert.False(model.SetDefaultDevice("out-2", driver, host));
+        Assert.Equal("out-1", model.DefaultOutput?.DeviceId);
+    }
+
+    [Fact]
+    public void Master_row_drives_the_default_output_with_clamping_and_mute_toggle()
+    {
+        var host = new FakeAudioMixerHost();
+        var driver = TwoOutputsOneInput();
+        var model = new AudioMixerModel();
+        model.Open(driver, host);
+
+        Assert.True(model.SetMasterVolume(140, driver, host));
+        Assert.Equal(("out-1", 100), driver.DeviceVolumeCalls.Last());
+        Assert.True(model.SetMasterVolume(-3, driver, host));
+        Assert.Equal(0, model.DefaultOutput?.VolumePercent);
+
+        Assert.True(model.ToggleMasterMute(driver, host));
+        Assert.True(model.DefaultOutput?.IsMuted);
+        Assert.True(model.ToggleMasterMute(driver, host));
+        Assert.False(model.DefaultOutput?.IsMuted);
+        Assert.Equal([("out-1", true), ("out-1", false)], driver.DeviceMuteCalls);
+
+        // No output at all: the master row refuses instead of guessing a device.
+        driver.Snapshot = new AudioMixerSnapshot([], []);
+        model.Refresh(driver, host);
+        Assert.Null(model.DefaultOutput);
+        Assert.False(model.SetMasterVolume(50, driver, host));
+        Assert.False(model.ToggleMasterMute(driver, host));
+    }
+
+    [Fact]
+    public void A_session_that_throws_fails_alone()
+    {
+        var host = new FakeAudioMixerHost();
+        var driver = TwoOutputsOneInput();
+        driver.ThrowingIds.Add("s-a");
+        var model = new AudioMixerModel();
+        model.Open(driver, host);
+
+        Assert.False(model.SetAppVolume("s-a", 90, driver, host));
+        Assert.Equal(40, model.Apps.Single(a => a.SessionId == "s-a").VolumePercent);
+        Assert.True(model.SetAppVolume("s-b", 20, driver, host));
+        Assert.Equal(20, model.Apps.Single(a => a.SessionId == "s-b").VolumePercent);
+    }
+
+    [Fact]
+    public void The_collector_skips_and_counts_unreadable_sessions()
+    {
+        var (sessions, skipped) = AudioSessionCollector.Collect(4, i => i switch
+        {
+            0 => new AudioAppSessionInfo("ok-0", 1, "Zero", 10, false),
+            1 => throw new InvalidOperationException("access denied"),
+            2 => null,
+            _ => new AudioAppSessionInfo("ok-3", 3, "Three", 30, true),
+        });
+        Assert.Equal(["ok-0", "ok-3"], sessions.Select(s => s.SessionId).ToArray());
+        Assert.Equal(1, skipped);
+
+        var model = new AudioMixerModel();
+        model.Refresh(new FakeAudioMixerDriver { Snapshot = new AudioMixerSnapshot(sessions, [], SkippedSessions: skipped) });
+        Assert.Equal(1, model.SkippedSessions);
+        Assert.Contains("skipped=1", model.FormatLogLine(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("alpha player", "A")]
+    [InlineData("  7zip", "7")]
+    [InlineData("", "•")]
+    [InlineData("--", "•")]
+    public void Badges_use_the_first_letter_or_digit(string name, string badge) =>
+        Assert.Equal(badge, new AudioAppSessionInfo("s", 1, name, 0, false).Badge);
 }

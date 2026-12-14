@@ -439,9 +439,10 @@ pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
 }
 
 /// Commands only the Windows table has, appended after the shared rows.
-const WINDOWS_ONLY_VERBS: [(&str, &str); 2] = [
+const WINDOWS_ONLY_VERBS: [(&str, &str); 3] = [
     ("tool.screen_ocr", "Open Tool"),
     ("tool.game_mode_guard", "Toggle"),
+    ("tool.space_quick_look", "Toggle"),
 ];
 
 pub(crate) fn every_list() -> Vec<(String, Vec<E>)> {

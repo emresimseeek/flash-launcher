@@ -96,7 +96,9 @@ public partial class App
         DisposeFileLocksmith();
         DisposeAudioMixer();
         DisposeMonitorBrightness();
+        DisposeSpaceQuickLook();
         DisposeGameModeGuard();
+        EndMenuItems();
         CancelWindowLayoutRestore();
         DisposeTrayOrganizer();
         DisposeScrollStitcher();

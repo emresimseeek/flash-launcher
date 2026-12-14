@@ -35,6 +35,9 @@ public sealed class SettingsServices
     /// <summary>The Game Mode Guard, when the app runs one.</summary>
     public Flash.Kit.GameMode.GameModeGuard? GameMode { get; init; }
 
+    /// <summary>Space Quick Look, when the app runs it.</summary>
+    public Flash.Kit.QuickLook.SpaceQuickLookSession? QuickLook { get; init; }
+
     /// <summary>Rebuilds the home after a change that alters it.</summary>
     public Action Prefetch { get; init; } = () => { };
 
@@ -94,6 +97,9 @@ public sealed class SettingsServices
 
     /// <summary>The local speech models; null hides their rows.</summary>
     public Flash.Kit.Dictation.WhisperModelManager? WhisperModels { get; init; }
+
+    /// <summary>The whisper.cpp program Local Whisper would run, or null when none is installed.</summary>
+    public Func<string?> LocalWhisperBinary { get; init; } = () => null;
 
     /// <summary>Copies text to the clipboard (a dictation from the history).</summary>
     public Action<string> CopyText { get; init; } = _ => { };

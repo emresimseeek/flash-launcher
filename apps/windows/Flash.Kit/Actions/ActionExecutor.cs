@@ -187,6 +187,9 @@ public interface IActionPerformers
     /// <summary>Brings an open window to the front by its opaque token.</summary>
     string? FocusWindow(string token) => null;
 
+    /// <summary>Runs a menu item of the app that was in front, by the token the menu items feed gave it.</summary>
+    void PressMenuItem(string token, Action<string?> done) => done("Menu items are not available");
+
     /// <summary>Connects or disconnects a paired Bluetooth device.</summary>
     string? SetBluetoothConnection(bool connect, string address) => null;
 
@@ -515,6 +518,9 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
             case FlashActionKind.FocusWindow:
                 done(performers.FocusWindow(arg));
                 return;
+            case FlashActionKind.PressMenuItem:
+                performers.PressMenuItem(arg, done);
+                return;
             case FlashActionKind.BrowserTab:
                 done(performers.FocusBrowserTab(arg));
                 return;
@@ -600,6 +606,7 @@ public sealed class ActionExecutor(IActionHost host, IActionPerformers performer
         "timers" => SearchScope.Timers,
         "text" => SearchScope.Text,
         "open_windows" => SearchScope.OpenWindows,
+        "menu_items" => SearchScope.MenuItems,
         "monitor" => SearchScope.Monitor,
         "ip_addresses" => SearchScope.IpAddresses,
         "bluetooth" => SearchScope.Bluetooth,

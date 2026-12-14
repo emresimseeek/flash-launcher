@@ -55,6 +55,7 @@ public static class CoreStart
         | CoreFeatures.Windows
         | CoreFeatures.WindowLayouts
         | CoreFeatures.OpenWindows
+        | CoreFeatures.MenuItems
         | CoreFeatures.Processes
         | CoreFeatures.AudioDevices
         | CoreFeatures.Timers

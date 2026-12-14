@@ -132,6 +132,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartKeys();
         StartErgonomics();
         StartGameModeGuard();
+        StartSpaceQuickLook();
         StartAi();
         StartMcp();
         StartBrowserExtension();
@@ -142,6 +143,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             Mode = WindowModes.Parse(ReadSetting("ui.window_mode")),
         };
         _session.CheckNow = CheckClipboardNow;
+        _session.Changed += SyncMenuItemsScope;
         _session.RevealApp = record => _executor?.RevealApp(_catalog?.Find(record.IconKey)?.TargetPath);
         _pluginPage = new PluginPageModel(client);
         _pageNavigator = new PluginPageNavigator(_session, _pluginPage);
@@ -403,6 +405,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             _controller.Show(ShowSource.Hotkey);
         }
         _session.EnterScope(scope, initialText);
+        OnScopeShown(scope);
     }
 
     void IActionHost.SetQuery(string query) => _session?.SetQuery(query);
