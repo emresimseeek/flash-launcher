@@ -83,7 +83,7 @@ public static class DockLayout
         return (icons * iconPx)
             + (dividers * ShellLayout.Px(FlashTokens.Dock.DividerThickness, scale))
             + (Math.Max(0, slots - 1) * gap)
-            + (2 * ShellLayout.Px(FlashTokens.Dock.Padding, scale));
+            + (2 * ShellLayout.Px(FlashTokens.Dock.PaddingEnds, scale));
     }
 
     /// <summary>The strip an always-visible dock reserves: the pill's thickness and its margin.</summary>

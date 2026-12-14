@@ -1155,7 +1155,7 @@ public static class FlashTokens
         public const double DividerThickness = 1;
 
         /// <summary>Gap between the screen edge and the pill.</summary>
-        public const double EdgeMargin = 8;
+        public const double EdgeMargin = 12;
 
         /// <summary>Seconds for the name pill to fade half the way in or out.</summary>
         public const double FadeHalfLife = 0.045;
@@ -1170,16 +1170,25 @@ public static class FlashTokens
         public const double FolderFrontLift = 0.28;
 
         /// <summary>How far the top of the pill's depth gradient is lifted toward color.chrome.highlight.</summary>
-        public const double GlassDepth = 0.07;
+        public const double GlassDepth = 0.04;
 
-        /// <summary>Strength of color.bg.window when no live backdrop is available, so the pill still reads as smoked glass.</summary>
-        public const double GlassSolidOpacity = 0.92;
+        /// <summary>How far the bottom of a dark pill's depth gradient is deepened toward color.chrome.shadow.</summary>
+        public const double GlassFloorShade = 0.35;
 
-        /// <summary>Strength of color.bg.window over the live blurred desktop inside the pill.</summary>
-        public const double GlassTintOpacity = 0.58;
+        /// <summary>Strength of color.bg.window over the whole height of a light pill (frosted cream).</summary>
+        public const double GlassOpacityLight = 0.88;
+
+        /// <summary>Strength of the dark pill's deepened bottom colour.</summary>
+        public const double GlassSolidOpacity = 0.93;
+
+        /// <summary>Strength of the dark pill's lifted top colour, so a trace of the desktop shows through the smoked glass.</summary>
+        public const double GlassTopOpacity = 0.86;
 
         /// <summary>Strength of the contrast halo behind a single-colour icon that would vanish into the pill.</summary>
         public const double HaloOpacity = 0.5;
+
+        /// <summary>Strength of the softer luminous halo behind a dark coloured icon on a dark pill.</summary>
+        public const double HaloOpacityDim = 0.28;
 
         /// <summary>How far the contrast halo reaches past the icon's own shape.</summary>
         public const double HaloSpread = 3;
@@ -1190,8 +1199,14 @@ public static class FlashTokens
         /// <summary>Height of the small hop of a running app that was clicked.</summary>
         public const double HopHeight = 7;
 
+        /// <summary>Inset of an app's own picture inside its icon square, so full-bleed square pictures match the optical size of rounded ones.</summary>
+        public const double IconInset = 2;
+
+        /// <summary>How far icons sit inward of the pill's centre line, leaving a band on the screen-edge side for the running marks.</summary>
+        public const double IconRaise = 2;
+
         /// <summary>Default icon size.</summary>
-        public const double IconSize = 48;
+        public const double IconSize = 44;
 
         /// <summary>Largest icon size the settings allow.</summary>
         public const double IconSizeMax = 64;
@@ -1200,34 +1215,43 @@ public static class FlashTokens
         public const double IconSizeMin = 36;
 
         /// <summary>Default gap between two icons.</summary>
-        public const double IconSpacing = 6;
+        public const double IconSpacing = 8;
 
         /// <summary>Largest gap the settings allow.</summary>
         public const double IconSpacingMax = 16;
 
-        /// <summary>Length of the accent pill under the app in front.</summary>
-        public const double IndicatorActiveWidth = 12;
+        /// <summary>Thickness of the bright mark under the app in front.</summary>
+        public const double IndicatorActiveHeight = 3.5;
 
-        /// <summary>Strength of the soft glow around the active indicator.</summary>
-        public const double IndicatorGlowOpacity = 0.45;
+        /// <summary>Length of the bright mark under the app in front.</summary>
+        public const double IndicatorActiveWidth = 8;
+
+        /// <summary>Strength of the soft glow around the mark under the app in front.</summary>
+        public const double IndicatorGlowOpacity = 0.3;
+
+        /// <summary>Strength of color.text.primary in the running dot of an app in the background.</summary>
+        public const double IndicatorOpacity = 0.5;
 
         /// <summary>The running dot under an open app's icon.</summary>
-        public const double IndicatorSize = 5;
+        public const double IndicatorSize = 4;
 
         /// <summary>Default extra size of the hovered icon, as a share of the icon size.</summary>
-        public const double Magnification = 0.6;
+        public const double Magnification = 0.32;
 
         /// <summary>Largest magnification the settings allow.</summary>
-        public const double MagnificationMax = 1;
+        public const double MagnificationMax = 0.65;
 
         /// <summary>How many icons away from the pointer magnification fades to nothing.</summary>
-        public const double MagnificationReach = 2.5;
+        public const double MagnificationReach = 2;
 
         /// <summary>Seconds for magnification and the pill's length to close half the way to their target.</summary>
         public const double MotionHalfLife = 0.05;
 
-        /// <summary>Inset between the pill's edge and its icons.</summary>
-        public const double Padding = 8;
+        /// <summary>Mean inset across the pill between its long edges and its icons; the pill is an icon and twice this thick.</summary>
+        public const double Padding = 10;
+
+        /// <summary>Inset along the pill between each of its rounded ends and the first or last icon, the same at both ends.</summary>
+        public const double PaddingEnds = 12;
 
         /// <summary>Strength of the text lines on the stack glyph's paper.</summary>
         public const double PaperLineOpacity = 0.35;
@@ -1253,17 +1277,20 @@ public static class FlashTokens
         /// <summary>The strip left at the screen edge while the dock is hidden; the pointer touching it brings the dock back.</summary>
         public const double RevealStrip = 2;
 
-        /// <summary>Strength of the 1 px outer rim in color.stroke.overlay.</summary>
-        public const double RimOpacity = 0.55;
+        /// <summary>Strength of the 1 px outer glass rim of a dark pill, in color.chrome.highlight.</summary>
+        public const double RimOpacity = 0.14;
+
+        /// <summary>Strength of the 1 px outer rim of a light pill, in color.chrome.shadow.</summary>
+        public const double RimOpacityLight = 0.12;
 
         /// <summary>Blur radius of the ambient shadow under the pill.</summary>
-        public const double ShadowBlur = 12;
+        public const double ShadowBlur = 16;
 
         /// <summary>How far the shadow falls toward the screen edge.</summary>
-        public const double ShadowOffset = 3;
+        public const double ShadowOffset = 4;
 
         /// <summary>Strength of the ambient shadow in color.chrome.shadow.</summary>
-        public const double ShadowOpacity = 0.34;
+        public const double ShadowOpacity = 0.45;
 
         /// <summary>Seconds for auto-hide to slide the dock half the way in or out.</summary>
         public const double SlideHalfLife = 0.06;
@@ -1272,10 +1299,10 @@ public static class FlashTokens
         public const double SpecularMidShare = 0.3;
 
         /// <summary>Peak of the top-edge specular highlight on a dark pill, in color.chrome.highlight.</summary>
-        public const double SpecularOpacity = 0.16;
+        public const double SpecularOpacity = 0.22;
 
         /// <summary>Peak of the top-edge specular highlight on a light pill.</summary>
-        public const double SpecularOpacityLight = 0.7;
+        public const double SpecularOpacityLight = 0.72;
 
         /// <summary>Share of the pill's thickness (and of the island's height) over which the specular edge fades out.</summary>
         public const double SpecularReach = 0.6;

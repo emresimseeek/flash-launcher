@@ -5,8 +5,8 @@ using Microsoft.UI.Dispatching;
 
 namespace Flash.App.DesktopShell;
 
-/// <summary>What the dock does when it is used: clicks, right-click menus, drops, reordering, the hover preview and
-/// the folder stacks.</summary>
+/// <summary>What the dock does when it is used: clicks, right-click menus, drops, reordering, the window preview (a
+/// click on an app with several windows opens it; hovering only shows the name pill) and the folder stacks.</summary>
 internal sealed partial class DockController
 {
     private readonly DispatcherQueueTimer _previewTimer;
@@ -26,11 +26,7 @@ internal sealed partial class DockController
             if (inside)
             {
                 _leaveTimer.Stop();
-                if (_settings.ShowRecycleBin && Win32DockSystem.RecycleBinFull() != _recycleFull)
-                {
-                    _recycleFull = !_recycleFull;
-                    _items = DockModel.Build(_settings, _windows, Win32DockSystem.Foreground(), _recycleFull);
-                }
+                QueryRecycleBin(force: false);
                 Arrange();
             }
             else
@@ -130,9 +126,7 @@ internal sealed partial class DockController
                 break;
             case DockMenuCommand.EmptyRecycleBin:
                 Win32DockSystem.EmptyRecycleBin(dock.Window.Handle);
-                _recycleFull = Win32DockSystem.RecycleBinFull();
-                _items = DockModel.Build(_settings, _windows, Win32DockSystem.Foreground(), _recycleFull);
-                Arrange();
+                QueryRecycleBin(force: true);
                 break;
             case DockMenuCommand.DockSettings:
                 _host.OpenSettings();
@@ -165,37 +159,31 @@ internal sealed partial class DockController
         }
     }
 
-    // ---- the hover preview ----
+    // ---- the window preview ----
 
+    // Hovering never opens the preview (the name pill names the app); it only lets an open preview go once the
+    // pointer has been off both its icon and the preview for the grace period.
     private void OnHovered(DockSurface dock, int index, ShellRect? slot)
     {
-        if (index < 0 || slot is null || index >= _items.Count || !_items[index].Running)
+        _hover = index < 0 || slot is null || index >= _items.Count ? null : (dock, index, slot.Value);
+        if (_preview?.ShownKey is null)
         {
-            _hover = null;
-            _previewTimer.Stop();
-            _previewTimer.Start();
             return;
         }
-        _hover = (dock, index, slot.Value);
         _previewTimer.Stop();
         _previewTimer.Start();
     }
 
     private void OnPreviewTimer()
     {
-        if (_hover is { } hover && hover.Index < _items.Count && _items[hover.Index].Running)
+        var hovered = _hover is { } hover && hover.Index < _items.Count ? _items[hover.Index].Key : null;
+        if (_preview?.ShownKey is not { } shown || DockSlotRules.KeepPreview(shown, hovered, _previewInside))
         {
-            if (_preview?.ShownKey != _items[hover.Index].Key)
-            {
-                ShowPreview(hover.Dock, _items[hover.Index], hover.Slot);
-            }
+            return;
         }
-        else if (!_previewInside)
-        {
-            HidePreview();
-            // The preview held an auto-hiding dock out; without it the dock may slide away again.
-            Arrange();
-        }
+        HidePreview();
+        // The preview held an auto-hiding dock out; without it the dock may slide away again.
+        Arrange();
     }
 
     private void ShowPreview(DockSurface dock, DockItem item, ShellRect slot)
@@ -203,13 +191,13 @@ internal sealed partial class DockController
         if (_preview is null)
         {
             _preview = new DockPreviewWindow(_host.Appearance());
-            _preview.FocusRequested += window =>
+            _preview.FocusRequested += window => Guard("preview focus", () =>
             {
                 HidePreview();
                 Win32DockSystem.Focus(window);
-            };
-            _preview.CloseRequested += Win32DockSystem.Close;
-            _preview.PointerInsideChanged += inside =>
+            });
+            _preview.CloseRequested += window => Guard("preview close", () => Win32DockSystem.Close(window));
+            _preview.PointerInsideChanged += inside => Guard("preview pointer", () =>
             {
                 _previewInside = inside;
                 if (!inside)
@@ -217,10 +205,16 @@ internal sealed partial class DockController
                     _previewTimer.Stop();
                     _previewTimer.Start();
                 }
-            };
+            });
+        }
+        if (!ReferenceEquals(_previewDock, dock))
+        {
+            _previewDock?.Window.SetPreviewOpen(false);
         }
         _previewDock = dock;
         _preview.Show(item, PreviewBounds(dock, item, slot));
+        // Only a preview that really shows takes the name pills away.
+        dock.Window.SetPreviewOpen(_preview.ShownKey is not null);
     }
 
     private void RefreshPreview()
@@ -240,6 +234,7 @@ internal sealed partial class DockController
     {
         _previewTimer.Stop();
         _previewInside = false;
+        _previewDock?.Window.SetPreviewOpen(false);
         _previewDock = null;
         _preview?.HidePreview();
     }
@@ -264,10 +259,9 @@ internal sealed partial class DockController
             DockEdge.Right => (shown.X - grow - gap - width, centerY - (height / 2)),
             _ => (centerX - (width / 2), shown.Y - grow - tip - height),
         };
-        var m = dock.Monitor.Bounds;
-        x = Math.Clamp(x, m.X, Math.Max(m.X, m.Right - width));
-        y = Math.Clamp(y, m.Y, Math.Max(m.Y, m.Bottom - height));
-        return new ShellRect(x, y, width, height);
+        // Wholly inside the work area (the monitor when the taskbar is hidden), shrunk if it is wider than that.
+        var area = dock.Monitor.Work is { Width: > 0, Height: > 0 } work && !_settings.HideNativeTaskbar ? work : dock.Monitor.Bounds;
+        return DockSlotRules.ClampInto(new ShellRect(x, y, width, height), area);
     }
 
     // ---- folder stacks ----

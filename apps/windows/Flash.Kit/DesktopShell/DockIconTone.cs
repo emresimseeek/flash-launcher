@@ -14,6 +14,19 @@ public enum DockIconToneKind
     Light,
 }
 
+/// <summary>The halo behind an icon on the pill.</summary>
+public enum DockIconHalo
+{
+    /// <summary>None: the icon reads on the pill as it is.</summary>
+    None,
+
+    /// <summary>The full halo behind a single-colour glyph of the pill's own tone.</summary>
+    Strong,
+
+    /// <summary>A softer luminous lift behind a dark coloured icon on a dark pill.</summary>
+    Soft,
+}
+
 /// <summary>Sorts an icon's pixels into <see cref="DockIconToneKind"/> and says when it needs a halo.</summary>
 public static class DockIconTone
 {
@@ -23,6 +36,8 @@ public static class DockIconTone
     private const double GreyShare = 0.9;
     private const double DarkLuma = 0.3;
     private const double LightLuma = 0.75;
+    // A coloured icon this dark on average (a terminal, a dark brand tile) still melts into a dark pill.
+    private const double DimLuma = 0.22;
 
     /// <summary>The tone of premultiplied BGRA pixels.</summary>
     public static DockIconToneKind Of(ReadOnlySpan<byte> bgra)
@@ -63,10 +78,62 @@ public static class DockIconTone
     public static bool NeedsHalo(DockIconToneKind tone, bool darkPill) =>
         (tone == DockIconToneKind.Dark && darkPill) || (tone == DockIconToneKind.Light && !darkPill);
 
+    /// <summary>The mean straight luminance (0 to 1) of the pixels that are at least half covered, or null when none are.</summary>
+    public static double? MeanLuma(ReadOnlySpan<byte> bgra)
+    {
+        var covered = 0;
+        var luma = 0.0;
+        for (var i = 0; i + 3 < bgra.Length; i += 4)
+        {
+            var a = bgra[i + 3];
+            if (a < CoveredAlpha)
+            {
+                continue;
+            }
+            covered++;
+            luma += ((0.2126 * bgra[i + 2]) + (0.7152 * bgra[i + 1]) + (0.0722 * bgra[i])) / a;
+        }
+        return covered == 0 ? null : luma / covered;
+    }
+
+    /// <summary>The halo premultiplied BGRA pixels need on a pill that is <paramref name="darkPill"/>.</summary>
+    public static DockIconHalo Halo(ReadOnlySpan<byte> bgra, bool darkPill)
+    {
+        var tone = Of(bgra);
+        if (NeedsHalo(tone, darkPill))
+        {
+            return DockIconHalo.Strong;
+        }
+        return darkPill && tone == DockIconToneKind.Color && MeanLuma(bgra) is { } mean && mean <= DimLuma
+            ? DockIconHalo.Soft
+            : DockIconHalo.None;
+    }
+
     /// <summary>Premultiplies straight-alpha BGRA in place; leaves pixels that are already premultiplied (no channel
-    /// above its alpha anywhere) as they are. Returns whether it changed them.</summary>
+    /// above its alpha anywhere) as they are. A bitmap whose alpha is zero everywhere while it has colour is a GDI
+    /// bitmap with no alpha channel at all: it is made opaque instead of being erased to nothing. Returns whether it
+    /// changed them.</summary>
     public static bool Premultiply(Span<byte> bgra)
     {
+        var anyAlpha = false;
+        var anyColor = false;
+        for (var i = 0; i + 3 < bgra.Length && !anyAlpha; i += 4)
+        {
+            anyAlpha = bgra[i + 3] != 0;
+            anyColor |= bgra[i] != 0 || bgra[i + 1] != 0 || bgra[i + 2] != 0;
+        }
+        if (!anyAlpha)
+        {
+            if (!anyColor)
+            {
+                return false;
+            }
+            for (var i = 3; i < bgra.Length; i += 4)
+            {
+                bgra[i] = byte.MaxValue;
+            }
+            return true;
+        }
         var straight = false;
         for (var i = 0; i + 3 < bgra.Length && !straight; i += 4)
         {

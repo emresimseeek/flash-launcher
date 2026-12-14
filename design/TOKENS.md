@@ -612,31 +612,39 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `dock.dividerLength` | 0.62 | Length of a section divider as a share of the icon size. |
 | `dock.dividerOpacity` | 0.7 | Strength of the section dividers in color.stroke.overlay. |
 | `dock.dividerThickness` | 1 | The line between pinned, running and folder items. |
-| `dock.edgeMargin` | 8 | Gap between the screen edge and the pill. |
+| `dock.edgeMargin` | 12 | Gap between the screen edge and the pill. |
 | `dock.fadeHalfLife` | 0.045 | Seconds for the name pill to fade half the way in or out. |
 | `dock.flapEdgeOpacity` | 0.45 | Strength of the lit top edge of the stack glyph's front flap. |
 | `dock.folderBackShade` | 0.22 | How far the back folder of a stack glyph is shaded toward color.chrome.shadow. |
 | `dock.folderFrontLift` | 0.28 | How far the top of a stack glyph's front flap is lifted toward color.chrome.highlight. |
-| `dock.glassDepth` | 0.07 | How far the top of the pill's depth gradient is lifted toward color.chrome.highlight. |
-| `dock.glassSolidOpacity` | 0.92 | Strength of color.bg.window when no live backdrop is available, so the pill still reads as smoked glass. |
-| `dock.glassTintOpacity` | 0.58 | Strength of color.bg.window over the live blurred desktop inside the pill. |
+| `dock.glassDepth` | 0.04 | How far the top of the pill's depth gradient is lifted toward color.chrome.highlight. |
+| `dock.glassFloorShade` | 0.35 | How far the bottom of a dark pill's depth gradient is deepened toward color.chrome.shadow. |
+| `dock.glassOpacityLight` | 0.88 | Strength of color.bg.window over the whole height of a light pill (frosted cream). |
+| `dock.glassSolidOpacity` | 0.93 | Strength of the dark pill's deepened bottom colour. |
+| `dock.glassTopOpacity` | 0.86 | Strength of the dark pill's lifted top colour, so a trace of the desktop shows through the smoked glass. |
 | `dock.haloOpacity` | 0.5 | Strength of the contrast halo behind a single-colour icon that would vanish into the pill. |
+| `dock.haloOpacityDim` | 0.28 | Strength of the softer luminous halo behind a dark coloured icon on a dark pill. |
 | `dock.haloSpread` | 3 | How far the contrast halo reaches past the icon's own shape. |
 | `dock.hopDuration` | 0.32 | Seconds the hop lasts. |
 | `dock.hopHeight` | 7 | Height of the small hop of a running app that was clicked. |
-| `dock.iconSize` | 48 | Default icon size. |
+| `dock.iconInset` | 2 | Inset of an app's own picture inside its icon square, so full-bleed square pictures match the optical size of rounded ones. |
+| `dock.iconRaise` | 2 | How far icons sit inward of the pill's centre line, leaving a band on the screen-edge side for the running marks. |
+| `dock.iconSize` | 44 | Default icon size. |
 | `dock.iconSizeMax` | 64 | Largest icon size the settings allow. |
 | `dock.iconSizeMin` | 36 | Smallest icon size the settings allow. |
-| `dock.iconSpacing` | 6 | Default gap between two icons. |
+| `dock.iconSpacing` | 8 | Default gap between two icons. |
 | `dock.iconSpacingMax` | 16 | Largest gap the settings allow. |
-| `dock.indicatorActiveWidth` | 12 | Length of the accent pill under the app in front. |
-| `dock.indicatorGlowOpacity` | 0.45 | Strength of the soft glow around the active indicator. |
-| `dock.indicatorSize` | 5 | The running dot under an open app's icon. |
-| `dock.magnification` | 0.6 | Default extra size of the hovered icon, as a share of the icon size. |
-| `dock.magnificationMax` | 1 | Largest magnification the settings allow. |
-| `dock.magnificationReach` | 2.5 | How many icons away from the pointer magnification fades to nothing. |
+| `dock.indicatorActiveHeight` | 3.5 | Thickness of the bright mark under the app in front. |
+| `dock.indicatorActiveWidth` | 8 | Length of the bright mark under the app in front. |
+| `dock.indicatorGlowOpacity` | 0.3 | Strength of the soft glow around the mark under the app in front. |
+| `dock.indicatorOpacity` | 0.5 | Strength of color.text.primary in the running dot of an app in the background. |
+| `dock.indicatorSize` | 4 | The running dot under an open app's icon. |
+| `dock.magnification` | 0.32 | Default extra size of the hovered icon, as a share of the icon size. |
+| `dock.magnificationMax` | 0.65 | Largest magnification the settings allow. |
+| `dock.magnificationReach` | 2 | How many icons away from the pointer magnification fades to nothing. |
 | `dock.motionHalfLife` | 0.05 | Seconds for magnification and the pill's length to close half the way to their target. |
-| `dock.padding` | 8 | Inset between the pill's edge and its icons. |
+| `dock.padding` | 10 | Mean inset across the pill between its long edges and its icons; the pill is an icon and twice this thick. |
+| `dock.paddingEnds` | 12 | Inset along the pill between each of its rounded ends and the first or last icon, the same at both ends. |
 | `dock.paperLineOpacity` | 0.35 | Strength of the text lines on the stack glyph's paper. |
 | `dock.paperShade` | 0.12 | How far the second crumpled sheet in a full Recycle Bin is shaded toward its line colour. |
 | `dock.pillRadius` | 18 | Corner radius of the glass pill, capped at half its thickness. |
@@ -645,14 +653,15 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `dock.previewThumbHeight` | 124 | Height of the live thumbnail in a window card. |
 | `dock.previewWidth` | 220 | Width of one window card in the hover preview. |
 | `dock.revealStrip` | 2 | The strip left at the screen edge while the dock is hidden; the pointer touching it brings the dock back. |
-| `dock.rimOpacity` | 0.55 | Strength of the 1 px outer rim in color.stroke.overlay. |
-| `dock.shadowBlur` | 12 | Blur radius of the ambient shadow under the pill. |
-| `dock.shadowOffset` | 3 | How far the shadow falls toward the screen edge. |
-| `dock.shadowOpacity` | 0.34 | Strength of the ambient shadow in color.chrome.shadow. |
+| `dock.rimOpacity` | 0.14 | Strength of the 1 px outer glass rim of a dark pill, in color.chrome.highlight. |
+| `dock.rimOpacityLight` | 0.12 | Strength of the 1 px outer rim of a light pill, in color.chrome.shadow. |
+| `dock.shadowBlur` | 16 | Blur radius of the ambient shadow under the pill. |
+| `dock.shadowOffset` | 4 | How far the shadow falls toward the screen edge. |
+| `dock.shadowOpacity` | 0.45 | Strength of the ambient shadow in color.chrome.shadow. |
 | `dock.slideHalfLife` | 0.06 | Seconds for auto-hide to slide the dock half the way in or out. |
 | `dock.specularMidShare` | 0.3 | Share of its peak the specular edge keeps halfway down its fade. |
-| `dock.specularOpacity` | 0.16 | Peak of the top-edge specular highlight on a dark pill, in color.chrome.highlight. |
-| `dock.specularOpacityLight` | 0.7 | Peak of the top-edge specular highlight on a light pill. |
+| `dock.specularOpacity` | 0.22 | Peak of the top-edge specular highlight on a dark pill, in color.chrome.highlight. |
+| `dock.specularOpacityLight` | 0.72 | Peak of the top-edge specular highlight on a light pill. |
 | `dock.specularReach` | 0.6 | Share of the pill's thickness (and of the island's height) over which the specular edge fades out. |
 | `dock.stackMaxItems` | 20 | Most entries a folder stack lists. |
 | `dock.tooltipGap` | 8 | Gap between a hovered icon and its name pill. |

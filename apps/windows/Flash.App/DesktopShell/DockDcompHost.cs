@@ -48,7 +48,8 @@ internal interface IDockWindowInput
 /// beneath by the window region (<c>SetWindowRgn</c>), since <c>HTTRANSPARENT</c> only passes a click to windows of
 /// the same thread; the hit test still answers it inside the region where nothing is drawn. A frame clock on its own
 /// thread waits for each composition pass (<c>DwmFlush</c>) and posts one frame message at a time, and only while
-/// something moves. Pages: Extended Window Styles, WM_NCHITTEST, WM_MOUSEACTIVATE, SetWindowRgn, TrackMouseEvent,
+/// something moves. The region is set without a redraw request: nothing is drawn through GDI, and DirectComposition
+/// presents the tree on its own. Pages: Extended Window Styles, WM_NCHITTEST, WM_MOUSEACTIVATE, SetWindowRgn, TrackMouseEvent,
 /// DragAcceptFiles, WM_DROPFILES, IDCompositionDevice::CreateTargetForHwnd, IDCompositionDevice::Commit.
 /// </summary>
 internal sealed unsafe partial class DockDcompHost : IDisposable
@@ -185,7 +186,7 @@ internal sealed unsafe partial class DockDcompHost : IDisposable
             return;
         }
         // On success the system owns the region; on failure it is still ours.
-        if (PInvoke.SetWindowRgn(_hwnd, region, true) == 0)
+        if (PInvoke.SetWindowRgn(_hwnd, region, false) == 0)
         {
             _ = PInvoke.DeleteObject(region);
             AppLog.Warn("dock input region not applied");
@@ -241,7 +242,7 @@ internal sealed unsafe partial class DockDcompHost : IDisposable
     /// <summary>Runs the frame clock until <see cref="StopClock"/>.</summary>
     public void StartClock()
     {
-        if (_stopping || _hwnd.IsNull)
+        if (_stopping || _disposed || _hwnd.IsNull)
         {
             return;
         }
@@ -254,26 +255,41 @@ internal sealed unsafe partial class DockDcompHost : IDisposable
     }
 
     /// <summary>Stops the frame clock; the thread waits without work until the next start.</summary>
-    public void StopClock() => _run.Reset();
+    public void StopClock()
+    {
+        if (!_disposed)
+        {
+            _run.Reset();
+        }
+    }
 
     private void ClockLoop()
     {
-        while (!_stopping)
+        // The handle is read once: Dispose clears the field, and a post to a destroyed handle just fails.
+        var hwnd = _hwnd;
+        try
         {
-            _run.Wait();
-            if (_stopping)
+            while (!_stopping)
             {
-                break;
+                _run.Wait();
+                if (_stopping)
+                {
+                    break;
+                }
+                if (PInvoke.DwmFlush().Failed)
+                {
+                    Thread.Sleep(FallbackFrameMs);
+                }
+                // One frame message in flight at a time: a busy UI thread skips frames instead of queueing them.
+                if (!_stopping && Interlocked.Exchange(ref _posted, 1) == 0 && !PInvoke.PostMessage(hwnd, WmFrame, default, default))
+                {
+                    _posted = 0;
+                }
             }
-            if (PInvoke.DwmFlush().Failed)
-            {
-                Thread.Sleep(FallbackFrameMs);
-            }
-            // One frame message in flight at a time: a busy UI thread skips frames instead of queueing them.
-            if (Interlocked.Exchange(ref _posted, 1) == 0 && !PInvoke.PostMessage(_hwnd, WmFrame, default, default))
-            {
-                _posted = 0;
-            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Dispose gave up waiting for this thread and released the event; the loop is over either way.
         }
     }
 
@@ -296,12 +312,37 @@ internal sealed unsafe partial class DockDcompHost : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
         _stopping = true;
         _run.Set();
-        _ = _clock?.Join(TimeSpan.FromMilliseconds(FallbackFrameMs * 4));
+        // A DwmFlush returns within a composition pass; the wait is long enough for any real one and never unbounded.
+        var exited = _clock is null || _clock.Join(_clockExitWait);
+        if (!exited)
+        {
+            AppLog.Warn("dock frame clock did not stop in time");
+        }
+        _clock = null;
+        if (!_hwnd.IsNull)
+        {
+            // The window leaves the message map first, so nothing reaches the tree while it is taken apart.
+            _ = _live.Remove(_hwnd);
+            if (PInvoke.GetCapture() == _hwnd)
+            {
+                _ = PInvoke.ReleaseCapture();
+            }
+        }
         if (_target is not null)
         {
             _ = _target->SetRoot(null);
+        }
+        if (Gpu.Composition is not null)
+        {
+            // The detached root is handed to the compositor before the objects go, so it never shows a freed tree.
+            _ = Gpu.Composition->Commit();
         }
         DockGpu.Release(_root);
         _root = null;
@@ -309,13 +350,19 @@ internal sealed unsafe partial class DockDcompHost : IDisposable
         _target = null;
         if (!_hwnd.IsNull)
         {
-            _ = _live.Remove(_hwnd);
             _ = PInvoke.DestroyWindow(_hwnd);
             _hwnd = HWND.Null;
         }
         Gpu.Dispose();
-        _run.Dispose();
+        // A clock thread still inside DwmFlush would wait on a disposed event: it is left to the finalizer then.
+        if (exited)
+        {
+            _run.Dispose();
+        }
     }
+
+    private static readonly TimeSpan _clockExitWait = TimeSpan.FromSeconds(1);
+    private bool _disposed;
 
     private const int ClassExists = 1410;
 
@@ -382,7 +429,10 @@ internal sealed unsafe partial class DockDcompHost : IDisposable
                 return new LRESULT(0);
             case WmFrame:
                 _posted = 0;
-                _input.Frame();
+                if (!_disposed)
+                {
+                    _input.Frame();
+                }
                 return new LRESULT(0);
             case PInvoke.WM_SETTINGCHANGE:
             case PInvoke.WM_THEMECHANGED:

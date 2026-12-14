@@ -696,7 +696,7 @@ enum FlashTokens {
         /// The line between pinned, running and folder items.
         static let dividerThickness: Double = 1
         /// Gap between the screen edge and the pill.
-        static let edgeMargin: Double = 8
+        static let edgeMargin: Double = 12
         /// Seconds for the name pill to fade half the way in or out.
         static let fadeHalfLife: Double = 0.045
         /// Strength of the lit top edge of the stack glyph's front flap.
@@ -706,45 +706,61 @@ enum FlashTokens {
         /// How far the top of a stack glyph's front flap is lifted toward color.chrome.highlight.
         static let folderFrontLift: Double = 0.28
         /// How far the top of the pill's depth gradient is lifted toward color.chrome.highlight.
-        static let glassDepth: Double = 0.07
-        /// Strength of color.bg.window when no live backdrop is available, so the pill still reads as smoked glass.
-        static let glassSolidOpacity: Double = 0.92
-        /// Strength of color.bg.window over the live blurred desktop inside the pill.
-        static let glassTintOpacity: Double = 0.58
+        static let glassDepth: Double = 0.04
+        /// How far the bottom of a dark pill's depth gradient is deepened toward color.chrome.shadow.
+        static let glassFloorShade: Double = 0.35
+        /// Strength of color.bg.window over the whole height of a light pill (frosted cream).
+        static let glassOpacityLight: Double = 0.88
+        /// Strength of the dark pill's deepened bottom colour.
+        static let glassSolidOpacity: Double = 0.93
+        /// Strength of the dark pill's lifted top colour, so a trace of the desktop shows through the smoked glass.
+        static let glassTopOpacity: Double = 0.86
         /// Strength of the contrast halo behind a single-colour icon that would vanish into the pill.
         static let haloOpacity: Double = 0.5
+        /// Strength of the softer luminous halo behind a dark coloured icon on a dark pill.
+        static let haloOpacityDim: Double = 0.28
         /// How far the contrast halo reaches past the icon's own shape.
         static let haloSpread: Double = 3
         /// Seconds the hop lasts.
         static let hopDuration: Double = 0.32
         /// Height of the small hop of a running app that was clicked.
         static let hopHeight: Double = 7
+        /// Inset of an app's own picture inside its icon square, so full-bleed square pictures match the optical size of rounded ones.
+        static let iconInset: Double = 2
+        /// How far icons sit inward of the pill's centre line, leaving a band on the screen-edge side for the running marks.
+        static let iconRaise: Double = 2
         /// Default icon size.
-        static let iconSize: Double = 48
+        static let iconSize: Double = 44
         /// Largest icon size the settings allow.
         static let iconSizeMax: Double = 64
         /// Smallest icon size the settings allow.
         static let iconSizeMin: Double = 36
         /// Default gap between two icons.
-        static let iconSpacing: Double = 6
+        static let iconSpacing: Double = 8
         /// Largest gap the settings allow.
         static let iconSpacingMax: Double = 16
-        /// Length of the accent pill under the app in front.
-        static let indicatorActiveWidth: Double = 12
-        /// Strength of the soft glow around the active indicator.
-        static let indicatorGlowOpacity: Double = 0.45
+        /// Thickness of the bright mark under the app in front.
+        static let indicatorActiveHeight: Double = 3.5
+        /// Length of the bright mark under the app in front.
+        static let indicatorActiveWidth: Double = 8
+        /// Strength of the soft glow around the mark under the app in front.
+        static let indicatorGlowOpacity: Double = 0.3
+        /// Strength of color.text.primary in the running dot of an app in the background.
+        static let indicatorOpacity: Double = 0.5
         /// The running dot under an open app's icon.
-        static let indicatorSize: Double = 5
+        static let indicatorSize: Double = 4
         /// Default extra size of the hovered icon, as a share of the icon size.
-        static let magnification: Double = 0.6
+        static let magnification: Double = 0.32
         /// Largest magnification the settings allow.
-        static let magnificationMax: Double = 1
+        static let magnificationMax: Double = 0.65
         /// How many icons away from the pointer magnification fades to nothing.
-        static let magnificationReach: Double = 2.5
+        static let magnificationReach: Double = 2
         /// Seconds for magnification and the pill's length to close half the way to their target.
         static let motionHalfLife: Double = 0.05
-        /// Inset between the pill's edge and its icons.
-        static let padding: Double = 8
+        /// Mean inset across the pill between its long edges and its icons; the pill is an icon and twice this thick.
+        static let padding: Double = 10
+        /// Inset along the pill between each of its rounded ends and the first or last icon, the same at both ends.
+        static let paddingEnds: Double = 12
         /// Strength of the text lines on the stack glyph's paper.
         static let paperLineOpacity: Double = 0.35
         /// How far the second crumpled sheet in a full Recycle Bin is shaded toward its line colour.
@@ -761,22 +777,24 @@ enum FlashTokens {
         static let previewWidth: Double = 220
         /// The strip left at the screen edge while the dock is hidden; the pointer touching it brings the dock back.
         static let revealStrip: Double = 2
-        /// Strength of the 1 px outer rim in color.stroke.overlay.
-        static let rimOpacity: Double = 0.55
+        /// Strength of the 1 px outer glass rim of a dark pill, in color.chrome.highlight.
+        static let rimOpacity: Double = 0.14
+        /// Strength of the 1 px outer rim of a light pill, in color.chrome.shadow.
+        static let rimOpacityLight: Double = 0.12
         /// Blur radius of the ambient shadow under the pill.
-        static let shadowBlur: Double = 12
+        static let shadowBlur: Double = 16
         /// How far the shadow falls toward the screen edge.
-        static let shadowOffset: Double = 3
+        static let shadowOffset: Double = 4
         /// Strength of the ambient shadow in color.chrome.shadow.
-        static let shadowOpacity: Double = 0.34
+        static let shadowOpacity: Double = 0.45
         /// Seconds for auto-hide to slide the dock half the way in or out.
         static let slideHalfLife: Double = 0.06
         /// Share of its peak the specular edge keeps halfway down its fade.
         static let specularMidShare: Double = 0.3
         /// Peak of the top-edge specular highlight on a dark pill, in color.chrome.highlight.
-        static let specularOpacity: Double = 0.16
+        static let specularOpacity: Double = 0.22
         /// Peak of the top-edge specular highlight on a light pill.
-        static let specularOpacityLight: Double = 0.7
+        static let specularOpacityLight: Double = 0.72
         /// Share of the pill's thickness (and of the island's height) over which the specular edge fades out.
         static let specularReach: Double = 0.6
         /// Most entries a folder stack lists.

@@ -240,7 +240,7 @@ internal sealed unsafe partial class DockBarWindow
         Retarget();
         // The menu's owner comes to the front so an outside click closes it; the app that was in front gets it back.
         var before = PInvoke.GetForegroundWindow();
-        DockMenuThread.Show(rows, x, y, align, _ui, chosen =>
+        DockMenuThread.Show(rows, x, y, align, _ui, chosen => Guard("menu", () =>
         {
             var owner = DockMenuThread.Owner;
             if (!before.IsNull && before != owner && PInvoke.GetForegroundWindow() == owner && PInvoke.IsWindow(before))
@@ -262,11 +262,11 @@ internal sealed unsafe partial class DockBarWindow
                 }
             }
             picked(chosen);
-        });
+        }));
     }
 
     // A point in the empty headroom gets no mouse message (the hit test lets it through), so while the pointer is
-    // in, every frame looks where it really is.
+    // in, the slow pointer watch looks where it really is.
     private void PollPointer()
     {
         if (_host is null || _press is not null || _holds > 0 || !PInvoke.GetCursorPos(out var cursor))
@@ -287,6 +287,14 @@ internal sealed unsafe partial class DockBarWindow
             return;
         }
         _inside = inside;
+        if (inside)
+        {
+            _pointerWatch?.Start();
+        }
+        else
+        {
+            _pointerWatch?.Stop();
+        }
         PointerInsideChanged?.Invoke(inside);
     }
 

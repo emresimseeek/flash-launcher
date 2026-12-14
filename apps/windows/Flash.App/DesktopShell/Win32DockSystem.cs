@@ -128,11 +128,12 @@ internal static unsafe class Win32DockSystem
         }
     }
 
-    /// <summary>Whether the Recycle Bin on any drive holds something; false when it cannot be read.</summary>
-    public static bool RecycleBinFull()
+    /// <summary>Whether the Recycle Bin on any drive holds something; null when it cannot be read.</summary>
+    public static bool? RecycleBinFull()
     {
         var info = new SHQUERYRBINFO { cbSize = (uint)sizeof(SHQUERYRBINFO) };
-        return PInvoke.SHQueryRecycleBin(null, ref info).Succeeded && info.i64NumItems > 0;
+        // A failed query says nothing about the bin; the caller keeps what it knew.
+        return PInvoke.SHQueryRecycleBin(null, ref info).Succeeded ? info.i64NumItems > 0 : null;
     }
 
     /// <summary>Empties the Recycle Bin on every drive; the shell asks the user first and shows its progress.</summary>

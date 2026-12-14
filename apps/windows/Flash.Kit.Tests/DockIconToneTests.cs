@@ -83,4 +83,43 @@ public sealed class DockIconToneTests
         Assert.False(DockIconTone.Premultiply(already));
         Assert.Equal(new byte[] { 100, 50, 25, 128, 255, 255, 255, 255 }, already);
     }
+
+    [Fact]
+    public void AGdiBitmapWithNoAlphaChannelBecomesOpaqueInsteadOfErased()
+    {
+        // A classic DIB: colour everywhere, alpha zero everywhere (a terminal's dark tile with a light prompt).
+        var dib = new byte[] { 12, 12, 12, 0, 240, 240, 240, 0, 0, 0, 0, 0 };
+        Assert.True(DockIconTone.Premultiply(dib));
+        Assert.Equal(new byte[] { 12, 12, 12, 255, 240, 240, 240, 255, 0, 0, 0, 255 }, dib);
+    }
+
+    [Fact]
+    public void AFullyTransparentBitmapStaysTransparent()
+    {
+        var empty = new byte[16];
+        Assert.False(DockIconTone.Premultiply(empty));
+        Assert.All(empty, b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public void StraightAlphaWithSomeTransparentColourPixelsStillPremultiplies()
+    {
+        // Real alpha exists, so a coloured pixel at alpha 0 is a straight-alpha leftover and is cleared.
+        var straight = new byte[] { 200, 100, 50, 255, 90, 90, 90, 0 };
+        Assert.True(DockIconTone.Premultiply(straight));
+        Assert.Equal(new byte[] { 200, 100, 50, 255, 0, 0, 0, 0 }, straight);
+    }
+
+    [Fact]
+    public void ADarkColouredIconGetsASoftLiftOnADarkPillOnly()
+    {
+        // Dark blue-grey, clearly coloured, very low luminance: a terminal or dark brand tile.
+        var dim = Fill(16, 70, 30, 10, 255);
+        Assert.Equal(DockIconToneKind.Color, DockIconTone.Of(dim));
+        Assert.Equal(DockIconHalo.Soft, DockIconTone.Halo(dim, darkPill: true));
+        Assert.Equal(DockIconHalo.None, DockIconTone.Halo(dim, darkPill: false));
+        Assert.Equal(DockIconHalo.Strong, DockIconTone.Halo(Fill(16, 20, 20, 24, 255), darkPill: true));
+        Assert.Equal(DockIconHalo.None, DockIconTone.Halo(Fill(16, 55, 68, 219, 255), darkPill: true));
+        Assert.Null(DockIconTone.MeanLuma(Fill(4, 0, 0, 0, 0)));
+    }
 }

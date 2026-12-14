@@ -92,8 +92,9 @@ internal readonly unsafe struct DockPillPieces(IDCompositionSurface* start, IDCo
 
 /// <summary>
 /// Paints the dock's glass once per size and theme: the pill as two caps and a one-pixel centre (OpenTaskbar's
-/// three-piece pill, so widening the pill is a transform, never a redraw), each with the ambient shadow, a depth
-/// gradient, the top-edge specular highlight and the 1 px rim; and the small pieces on it. Pieces are painted in a
+/// three-piece pill, so widening the pill is a transform, never a redraw), each with the wide ambient shadow, a
+/// smoked depth gradient (a lifted top deepening to a darker, denser bottom on a dark pill; frosted cream on a light
+/// one), the top-edge specular highlight and the 1 px glass rim; and the small pieces on it. Pieces are painted in a
 /// canonical bottom-dock frame (along = x, the screen edge below) and turned for side docks.
 /// </summary>
 internal static unsafe class DockGlass
@@ -114,7 +115,7 @@ internal static unsafe class DockGlass
         DockLayout.IsVertical(edge) ? (across, along) : (along, across);
 
     /// <summary>Paints the three pill pieces for a pill <paramref name="thickness"/> thick.</summary>
-    public static DockPillPieces Pill(DockGpu gpu, DockLook look, DockEdge edge, int thickness, double scale, bool backdrop)
+    public static DockPillPieces Pill(DockGpu gpu, DockLook look, DockEdge edge, int thickness, double scale)
     {
         var radius = Math.Min(ShellLayout.Px(FlashTokens.Dock.PillRadius, scale), thickness / 2);
         var cap = Math.Max(2, radius + 1);
@@ -126,11 +127,11 @@ internal static unsafe class DockGlass
         try
         {
             var (sw, sh) = Size(edge, extent + cap, across);
-            start = DockPaint.Surface(gpu, sw, sh, c => PaintPill(gpu, c, look, edge, across, extent, extent, virtualLength, thickness, radius, scale, backdrop));
+            start = DockPaint.Surface(gpu, sw, sh, c => PaintPill(c, look, edge, across, extent, extent, virtualLength, thickness, radius, scale));
             var (cw, ch) = Size(edge, 1, across);
-            center = DockPaint.Surface(gpu, cw, ch, c => PaintPill(gpu, c, look, edge, across, -virtualLength / 2f, extent, virtualLength, thickness, radius, scale, backdrop));
+            center = DockPaint.Surface(gpu, cw, ch, c => PaintPill(c, look, edge, across, -virtualLength / 2f, extent, virtualLength, thickness, radius, scale));
             var (ew, eh) = Size(edge, extent + cap, across);
-            end = DockPaint.Surface(gpu, ew, eh, c => PaintPill(gpu, c, look, edge, across, cap - virtualLength, extent, virtualLength, thickness, radius, scale, backdrop));
+            end = DockPaint.Surface(gpu, ew, eh, c => PaintPill(c, look, edge, across, cap - virtualLength, extent, virtualLength, thickness, radius, scale));
             return new DockPillPieces(start, center, end, cap, extent);
         }
         catch
@@ -143,14 +144,13 @@ internal static unsafe class DockGlass
     }
 
     // One pill drawn from canonical x = left; the surface shows whichever part of it falls inside.
-    private static void PaintPill(DockGpu gpu, DockCanvas canvas, DockLook look, DockEdge edge, int across, float left, int top, int length, int thickness, int radius, double scale, bool backdrop)
+    private static void PaintPill(DockCanvas canvas, DockLook look, DockEdge edge, int across, float left, int top, int length, int thickness, int radius, double scale)
     {
         canvas.Transform(Orient(edge, across));
         var dc = canvas.Dc;
         var right = left + length;
         var bottom = top + thickness;
         var pill = DockPaint.Round(left, top, right, bottom, radius);
-        var tint = look.Contrast ? 1.0 : backdrop ? FlashTokens.Dock.GlassTintOpacity : FlashTokens.Dock.GlassSolidOpacity;
         if (!look.Contrast)
         {
             var shapeRect = pill;
@@ -178,12 +178,7 @@ internal static unsafe class DockGlass
             dc->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND.D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
             DockGpu.Release(eraser);
         }
-        // Depth: a touch brighter at the top, the window colour at the bottom.
-        ReadOnlySpan<D2D1_GRADIENT_STOP> depth =
-        [
-            DockPaint.Stop(0, DockPaint.Mix(look.Base, look.Highlight, look.Contrast ? 0 : FlashTokens.Dock.GlassDepth, tint)),
-            DockPaint.Stop(1, DockPaint.Color(look.Base, tint)),
-        ];
+        ReadOnlySpan<D2D1_GRADIENT_STOP> depth = Depth(look);
         var fill = DockPaint.Linear(dc, DockPaint.Point(0, top), DockPaint.Point(0, bottom), depth);
         dc->FillRoundedRectangle(&pill, (ID2D1Brush*)fill);
         DockGpu.Release(fill);
@@ -204,11 +199,36 @@ internal static unsafe class DockGlass
             DockGpu.Release(specular);
         }
         var rimWidth = Math.Max(1f, (float)scale);
-        var rim = DockPaint.Solid(dc, DockPaint.Color(look.Rim, look.Contrast ? 1 : FlashTokens.Dock.RimOpacity));
+        var rimColor = look.Contrast ? DockPaint.Color(look.Rim, 1)
+            : look.Dark ? DockPaint.Color(look.Highlight, FlashTokens.Dock.RimOpacity)
+            : DockPaint.Color(look.Shadow, FlashTokens.Dock.RimOpacityLight);
+        var rim = DockPaint.Solid(dc, rimColor);
         var outline = DockPaint.Round(left + (rimWidth / 2), top + (rimWidth / 2), right - (rimWidth / 2), bottom - (rimWidth / 2), radius - (rimWidth / 2));
         dc->DrawRoundedRectangle(&outline, (ID2D1Brush*)rim, rimWidth, null);
         DockGpu.Release(rim);
-        _ = gpu;
+    }
+
+    // The smoked depth: on a dark pill a slightly lifted, more see-through top deepening to a denser bottom; on a
+    // light pill frosted cream at one strength; in high contrast the window colour, solid.
+    private static D2D1_GRADIENT_STOP[] Depth(DockLook look)
+    {
+        if (look.Contrast)
+        {
+            return [DockPaint.Stop(0, DockPaint.Color(look.Base, 1)), DockPaint.Stop(1, DockPaint.Color(look.Base, 1))];
+        }
+        if (!look.Dark)
+        {
+            return
+            [
+                DockPaint.Stop(0, DockPaint.Mix(look.Base, look.Highlight, FlashTokens.Dock.GlassDepth, FlashTokens.Dock.GlassOpacityLight)),
+                DockPaint.Stop(1, DockPaint.Color(look.Base, FlashTokens.Dock.GlassOpacityLight)),
+            ];
+        }
+        return
+        [
+            DockPaint.Stop(0, DockPaint.Mix(look.Base, look.Highlight, FlashTokens.Dock.GlassDepth, FlashTokens.Dock.GlassTopOpacity)),
+            DockPaint.Stop(1, DockPaint.Mix(look.Base, look.Shadow, FlashTokens.Dock.GlassFloorShade, FlashTokens.Dock.GlassSolidOpacity)),
+        ];
     }
 
     /// <summary>A divider: a short rounded hairline across the pill, <paramref name="length"/> long.</summary>
@@ -225,20 +245,22 @@ internal static unsafe class DockGlass
         });
     }
 
-    /// <summary>The running mark: a dot, or for the app in front a short accent pill with a soft glow. Returns the
-    /// surface and its canonical size (along, across) with the glow margin.</summary>
+    /// <summary>The running mark: a small dim dot, or for the app in front a short bright bar in the primary ink
+    /// with a soft glow. Returns the surface and its canonical size (along, across) with the glow margin.</summary>
     public static (nint Surface, int Along, int Across) Indicator(DockGpu gpu, DockLook look, DockEdge edge, bool active, double scale)
     {
         var dot = Math.Max(2, ShellLayout.Px(FlashTokens.Dock.IndicatorSize, scale));
-        var glow = active && !look.Contrast ? dot : 0;
-        var along = (active ? ShellLayout.Px(FlashTokens.Dock.IndicatorActiveWidth, scale) : dot) + (2 * glow);
-        var across = dot + (2 * glow);
+        var thick = active ? Math.Max(2, ShellLayout.Px(FlashTokens.Dock.IndicatorActiveHeight, scale)) : dot;
+        var length = active ? Math.Max(thick, ShellLayout.Px(FlashTokens.Dock.IndicatorActiveWidth, scale)) : dot;
+        var glow = active && !look.Contrast ? thick : 0;
+        var along = length + (2 * glow);
+        var across = thick + (2 * glow);
         var (w, h) = Size(edge, along, across);
         var surface = DockPaint.Surface(gpu, w, h, c =>
         {
             c.Transform(Orient(edge, across));
-            var color = active ? DockPaint.Color(look.Accent, 1) : DockPaint.Color(look.Dot, look.Contrast ? 1 : FlashTokens.Dock.RimOpacity + ((1 - FlashTokens.Dock.RimOpacity) / 2));
-            var mark = DockPaint.Round(glow, glow, along - glow, across - glow, dot / 2f);
+            var color = DockPaint.Color(look.Dot, active || look.Contrast ? 1 : FlashTokens.Dock.IndicatorOpacity);
+            var mark = DockPaint.Round(glow, glow, along - glow, across - glow, thick / 2f);
             if (glow > 0)
             {
                 var markRect = mark;
@@ -249,8 +271,14 @@ internal static unsafe class DockGlass
                     c.Dc->FillRoundedRectangle(&r, (ID2D1Brush*)b);
                     DockGpu.Release(b);
                 });
-                DockPaint.Shadow(c, (ID2D1Image*)shape, glow, DockPaint.WithAlpha(color, FlashTokens.Dock.IndicatorGlowOpacity), 0, 0);
-                DockGpu.Release(shape);
+                try
+                {
+                    DockPaint.Shadow(c, (ID2D1Image*)shape, glow, DockPaint.WithAlpha(color, FlashTokens.Dock.IndicatorGlowOpacity), 0, 0);
+                }
+                finally
+                {
+                    DockGpu.Release(shape);
+                }
             }
             var brush = DockPaint.Solid(c.Dc, color);
             c.Dc->FillRoundedRectangle(&mark, (ID2D1Brush*)brush);
@@ -260,7 +288,8 @@ internal static unsafe class DockGlass
     }
 
     /// <summary>An icon surface <paramref name="size"/> square plus <paramref name="margin"/> on every side for the
-    /// halo: the app's pixels, or the drawn folder-stack or Recycle Bin glyph.</summary>
+    /// halo: the app's pixels (inset a little, so full-bleed square pictures match rounded ones), or the drawn
+    /// folder-stack or Recycle Bin glyph.</summary>
     public static IDCompositionSurface* Icon(DockGpu gpu, DockLook look, DockItem item, DockIconPixels? pixels, int size, int margin, double scale)
     {
         var total = size + (2 * margin);
@@ -283,17 +312,28 @@ internal static unsafe class DockGlass
                 }
                 return;
             }
-            if (!look.Contrast && DockIconTone.NeedsHalo(DockIconTone.Of(pixels.Bgra), look.Dark))
+            var inset = Math.Min(size / 4, ShellLayout.Px(FlashTokens.Dock.IconInset, scale));
+            var drawn = size - (2 * inset);
+            var at = margin + inset;
+            var halo = look.Contrast ? DockIconHalo.None : DockIconTone.Halo(pixels.Bgra, look.Dark);
+            if (halo != DockIconHalo.None)
             {
                 var bitmap = DockPaint.Bitmap(c.Dc, pixels);
-                // The halo is the icon's own silhouette, blurred in the colour that stands out from the pill.
-                c.Transform(DockPaint.Matrix(size / (float)pixels.Width, 0, 0, size / (float)pixels.Height, margin, margin));
-                DockPaint.Shadow(c, (ID2D1Image*)bitmap, ShellLayout.Px(FlashTokens.Dock.HaloSpread, scale) * pixels.Width / (float)size,
-                    DockPaint.Color(look.Dark ? look.Highlight : look.Shadow, FlashTokens.Dock.HaloOpacity), 0, 0);
-                c.Reset();
-                DockGpu.Release(bitmap);
+                try
+                {
+                    // The halo is the icon's own silhouette, blurred in the colour that stands out from the pill.
+                    c.Transform(DockPaint.Matrix(drawn / (float)pixels.Width, 0, 0, drawn / (float)pixels.Height, at, at));
+                    var strength = halo == DockIconHalo.Strong ? FlashTokens.Dock.HaloOpacity : FlashTokens.Dock.HaloOpacityDim;
+                    DockPaint.Shadow(c, (ID2D1Image*)bitmap, ShellLayout.Px(FlashTokens.Dock.HaloSpread, scale) * pixels.Width / (float)Math.Max(1, drawn),
+                        DockPaint.Color(look.Dark ? look.Highlight : look.Shadow, strength), 0, 0);
+                    c.Reset();
+                }
+                finally
+                {
+                    DockGpu.Release(bitmap);
+                }
             }
-            DockPaint.DrawPixels(c, pixels, margin, margin, size);
+            DockPaint.DrawPixels(c, pixels, at, at, drawn);
         });
     }
 }
