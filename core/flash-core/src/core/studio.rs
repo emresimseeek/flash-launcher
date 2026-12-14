@@ -372,15 +372,24 @@ impl Core {
 
     fn build_e2ee_status_json(&self, cfg: &SyncE2eeSettings) -> JsonValue {
         let origin = self.cloud_origin_canonical();
-        let has_local_key = self
-            .host_services
-            .as_ref()
-            .and_then(|h| load_master_key(h, origin.as_deref()).ok().flatten())
-            .is_some();
         let (sync_enabled, key_missing_error) = self.sync.as_ref().map_or((false, false), |s| {
             let snap = s.snapshot();
             (s.is_enabled(), snap.reason == SyncReason::E2eeKeyMissing)
         });
+        // Never touch the OS keychain while E2EE and cloud sync are both unconfigured/off
+        // (e.g. startup theme/widget snapshots in signed-out local-only mode).
+        let has_local_key = if cfg.enabled
+            || !cfg.key_fingerprint.is_empty()
+            || sync_enabled
+            || key_missing_error
+        {
+            self.host_services
+                .as_ref()
+                .and_then(|h| load_master_key(h, origin.as_deref()).ok().flatten())
+                .is_some()
+        } else {
+            false
+        };
         json!({
             "enabled": cfg.enabled,
             "has_local_key": has_local_key,

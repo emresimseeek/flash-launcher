@@ -71,11 +71,19 @@ public final class AiSettingsModel {
     public var discoveryText: String?
     public var errorText: String?
     public var noticeText: String?
+    @ObservationIgnored private var hasLoaded = false
 
-    public init(core: CoreClient) {
+    public init(core: CoreClient, deferLoad: Bool = false) {
         self.core = core
         exportHandler = Self.saveWithPanel
         importHandler = Self.openWithPanel
+        if !deferLoad {
+            reload()
+        }
+    }
+
+    public func ensureLoaded() {
+        guard !hasLoaded else { return }
         reload()
     }
 
@@ -85,6 +93,7 @@ public final class AiSettingsModel {
     }
 
     public func reload() {
+        hasLoaded = true
         isEnabled = core.boolSetting("ai.enabled") ?? true
         quickAiTab = core.boolSetting("ai.quick_ai_tab") ?? false
         defaultProvider = AiProviderID.normalized(core.stringSetting("ai.default_provider") ?? AiProviderID.ollama)

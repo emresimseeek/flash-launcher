@@ -301,8 +301,18 @@ public final class HostedWindowController: NSObject, NSWindowDelegate {
         guard !hasBecomeKey else { return }
         hasBecomeKey = true
         self.route = route
-        let label = spec.title.isEmpty ? "window" : spec.title.lowercased()
+        let label = Self.probeLabel(for: spec)
         probe?.write("\(label) key via=\(route.rawValue) \(uptimeNanoseconds() - openedAtNs)")
+    }
+
+    static func probeLabel(for spec: HostedWindowSpec) -> String {
+        if spec.identifier.hasPrefix("flash."), spec.identifier.count > 6 {
+            return String(spec.identifier.dropFirst(6))
+        }
+        if !spec.identifier.isEmpty {
+            return spec.identifier
+        }
+        return spec.title.isEmpty ? "window" : spec.title.lowercased()
     }
 
     public func close() {

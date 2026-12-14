@@ -85,9 +85,17 @@ public final class ThemeStudioModel {
     public private(set) var widgetsShowShortcuts: Bool = true
     public private(set) var widgetOrder: [String] = ThemeStudioModel.allWidgetDescriptors.map(\.id)
     public private(set) var widgetCards: [WidgetCardDTO] = []
+    @ObservationIgnored private var hasLoaded = false
 
-    public init(core: CoreClient) {
+    public init(core: CoreClient, deferLoad: Bool = false) {
         self.core = core
+        if !deferLoad {
+            reload()
+        }
+    }
+
+    public func ensureLoaded() {
+        guard !hasLoaded else { return }
         reload()
     }
 
@@ -98,6 +106,7 @@ public final class ThemeStudioModel {
 
     /// Reads the latest M7 Studio state snapshot (`themes` + `widgets`) from Rust core.
     public func reload() {
+        hasLoaded = true
         guard let snap = StudioJSON.state(from: core) else { return }
         themes = snap.themes.themes
         activeThemeId = snap.themes.activeThemeId
