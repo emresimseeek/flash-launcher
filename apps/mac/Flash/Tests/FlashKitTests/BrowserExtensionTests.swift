@@ -326,22 +326,23 @@ private let sampleBrowserStateJSON = """
         app.handle(.browserBridgeChanged)
         #expect(app.settingsModel?.browserExtension.connectedCount == 1)
 
-        // `browser_ask_ai` opens Quick AI prefilled with `@browser `
+        // `browser_ask_ai` opens Quick AI prefilled with `@window `
         app.runFlashCommand("browser_ask_ai")
-        #expect(app.aiQuick?.model?.prompt == "@browser ")
+        #expect(app.aiQuick?.model?.prompt == "@window ")
     }
 
-    // MARK: Flash AI @browser Context Chip
+    // MARK: Flash AI @window Context Chip
 
-    @Test func aiContextTagSupportsBrowserChip() {
-        #expect(AiContextTag.allCases.contains(.browser))
-        #expect(AiContextTag.browser.rawValue == "@browser")
-        #expect(NSImage(systemSymbolName: AiContextTag.browser.symbol, accessibilityDescription: nil) != nil)
-        #expect(AiContextTag.mentioned(in: "Summarize @browser please") == [.browser])
-        #expect(AiContextTag.mentioned(in: "Compare @BROWSER and @clipboard") == [.clipboard, .browser])
-        #expect(AiContextTag.mentioned(in: "email@browser.com").isEmpty)
-        #expect(AiContextChips.toggled(.browser, in: "Summarize") == "Summarize @browser ")
-        #expect(AiContextChips.toggled(.browser, in: "Summarize @browser") == "Summarize")
+    @Test func aiContextTagSupportsWindowChipAndDropsBrowser() {
+        #expect(!AiContextTag.allCases.map(\.rawValue).contains("@browser"))
+        #expect(AiContextTag.allCases.contains(.window))
+        #expect(AiContextTag.window.rawValue == "@window")
+        #expect(NSImage(systemSymbolName: AiContextTag.window.symbol, accessibilityDescription: nil) != nil)
+        #expect(AiContextTag.mentioned(in: "Summarize @window please") == [.window])
+        #expect(AiContextTag.mentioned(in: "Compare @APP and @clipboard") == [.clipboard, .window])
+        #expect(AiContextTag.mentioned(in: "email@window.com").isEmpty)
+        #expect(AiContextChips.toggled(.window, in: "Summarize") == "Summarize @window ")
+        #expect(AiContextChips.toggled(.window, in: "Summarize @window") == "Summarize")
     }
 
     @Test func settingsOpensOnBrowserExtensionPage() {

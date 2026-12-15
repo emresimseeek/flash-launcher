@@ -436,6 +436,17 @@
       "border": { "$value": "#2B2B32", "$description": "In-launcher live toast border." },
       "title": { "$value": "#FFFFFF", "$description": "In-launcher live toast heading." },
       "message": { "$value": "#B4B4BE", "$description": "In-launcher live toast detail text." }
+    },
+    "code": {
+      "keyword": { "$value": "#F071A8", "$description": "Syntax highlighting keyword colour on code surfaces." },
+      "typeName": { "$value": "#67D4F5", "$description": "Syntax highlighting type identifier colour on code surfaces." },
+      "stringLiteral": { "$value": "#7CE38B", "$description": "Syntax highlighting string literal colour on code surfaces." },
+      "number": { "$value": "#F5B971", "$description": "Syntax highlighting numeric literal colour on code surfaces." },
+      "attribute": { "$value": "#C49BFF", "$description": "Syntax highlighting attribute and decorator colour on code surfaces." },
+      "comment": { "$value": "{color.text.tertiary}", "$description": "Syntax highlighting comment colour on code surfaces." }
+    },
+    "ai": {
+      "heroGlow": { "$value": "{color.iconTone.magentaTop}", "$description": "Ambient magenta studio glow behind Flash AI hero icons." }
     }
   }
 }

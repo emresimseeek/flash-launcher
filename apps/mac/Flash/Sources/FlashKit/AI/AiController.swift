@@ -13,10 +13,17 @@ public struct AiAskRequest: Equatable, Sendable {
     public var model: String
     public var contextTags: [String]
     public var image: AiImageAttachment?
+    public var attachments: [AiAttachment]
+    public var frontApp: String
+    public var windowTitle: String
+    public var useMcp: Bool?
+    public var mcpServers: [String]
 
     public init(
         prompt: String = "", commandID: String = "", selection: String = "", argument: String = "",
-        provider: String = "", model: String = "", contextTags: [String] = [], image: AiImageAttachment? = nil
+        provider: String = "", model: String = "", contextTags: [String] = [], image: AiImageAttachment? = nil,
+        attachments: [AiAttachment] = [], frontApp: String = "", windowTitle: String = "",
+        useMcp: Bool? = nil, mcpServers: [String] = []
     ) {
         self.prompt = prompt
         self.commandID = commandID
@@ -26,18 +33,28 @@ public struct AiAskRequest: Equatable, Sendable {
         self.model = model
         self.contextTags = contextTags
         self.image = image
+        self.attachments = attachments
+        self.frontApp = frontApp
+        self.windowTitle = windowTitle
+        self.useMcp = useMcp
+        self.mcpServers = mcpServers
     }
 
     var fields: [String: Any] {
         var out = AiJSON.nonEmpty([
             ("prompt", prompt), ("command_id", commandID), ("selection", selection), ("argument", argument),
-            ("provider", provider), ("model", model),
+            ("provider", provider), ("model", model), ("front_app", frontApp), ("window_title", windowTitle),
         ])
         if !contextTags.isEmpty { out["context_tags"] = contextTags }
         if let image {
             out["image_base64"] = image.base64
             out["image_mime"] = image.mime
         }
+        if !attachments.isEmpty {
+            out["attachments"] = attachments.map(\.dictionary)
+        }
+        if let useMcp { out["use_mcp"] = useMcp }
+        if !mcpServers.isEmpty { out["mcp_servers"] = mcpServers }
         return out
     }
 }
@@ -93,6 +110,7 @@ public final class AiController {
 
     public var isEnabled: Bool { state?.enabled ?? (core.boolSetting("ai.enabled") ?? true) }
     public var quickAiTab: Bool { core.boolSetting("ai.quick_ai_tab") ?? false }
+    public var routing: AiRoutingSettings { state?.routing ?? .defaults }
 
     /// Whether Tab on `query` in Root Search opens Quick AI: only when the user turned it on and
     /// typed something, so Tab keeps opening Clipboard History by default.
@@ -100,16 +118,32 @@ public final class AiController {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         return quickAiTab && (core.boolSetting("ai.enabled") ?? true)
     }
+
     public var models: [AiModelInfo] { state?.models ?? [] }
     public var providers: [AiProviderStatus] { state?.providers ?? [] }
     public var defaultProvider: String { AiProviderID.normalized(state?.defaultProvider ?? AiProviderID.ollama) }
     public var defaultModel: String { state?.defaultModel ?? "" }
+    public var effectiveDefaultProvider: String {
+        AiProviderID.normalized(state?.effectiveDefaultProvider ?? defaultProvider)
+    }
+    public var effectiveDefaultModel: String { state?.effectiveDefaultModel ?? defaultModel }
 
-    /// The models a picker offers: those of providers that can answer (local, CLI agent, or with a key).
+    /// The models a picker offers: ONLY models from ready, installed, or API-keyed providers.
     public var usableModels: [AiModelInfo] {
-        let ready = Set(
-            providers.filter { $0.isLocal || $0.isCli || $0.hasKey }.map { AiProviderID.normalized($0.id) })
-        return models.filter { ready.contains($0.providerID) }
+        let readyProviders = providers.filter(\.isReady)
+        let readyIDs = Set(readyProviders.map { AiProviderID.normalized($0.id) })
+        let localWithDiscovered = Set(
+            readyProviders.filter(\.isLocal).map { AiProviderID.normalized($0.id) }.filter { pid in
+                models.contains { $0.providerID == pid && $0.localDiscovered }
+            }
+        )
+        return models.filter { model in
+            guard readyIDs.contains(model.providerID) else { return false }
+            if localWithDiscovered.contains(model.providerID) {
+                return model.localDiscovered
+            }
+            return true
+        }
     }
 
     public func refresh() {
@@ -140,6 +174,31 @@ public final class AiController {
         return !tick
     }
 
+    // MARK: Providers & Discovery
+
+    /// Probes one provider's reachability/auth status synchronously via the core.
+    public func testProvider(_ provider: String, baseURL: String? = nil) -> ProviderTestResult? {
+        let fields = AiJSON.nonEmpty([("provider", AiProviderID.normalized(provider)), ("base_url", baseURL)])
+        guard let reply = run(AiJSON.command("test_provider", fields)),
+            let parsed = AiJSON.decode(AiProviderTestReply.self, reply)
+        else { return nil }
+        refresh()
+        return parsed.result
+    }
+
+    /// Live-fetches models for one provider (or all configured/local providers when `provider == nil`).
+    public func fetchModels(provider: String? = nil, baseURL: String? = nil) -> AiFetchModelsResult? {
+        let fields = AiJSON.nonEmpty([
+            ("provider", provider.map(AiProviderID.normalized)),
+            ("base_url", baseURL),
+        ])
+        guard let reply = run(AiJSON.command("fetch_models", fields)),
+            let parsed = AiJSON.decode(AiFetchModelsResult.self, reply)
+        else { return nil }
+        refresh()
+        return parsed
+    }
+
     // MARK: Asking
 
     /// Starts a Quick AI prompt or AI Command; the stream then arrives through `.aiChanged`.
@@ -153,8 +212,10 @@ public final class AiController {
         return snapshot
     }
 
-    public func cancel() {
-        guard let reply = run(AiJSON.command("cancel")),
+    public func cancel(streamID: UInt64? = nil) {
+        var fields: [String: Any] = [:]
+        if let streamID { fields["stream_id"] = streamID }
+        guard let reply = run(AiJSON.command("cancel", fields)),
             let snapshot = AiJSON.decode(AiStreamState.self, reply)
         else { return }
         stream = snapshot
@@ -164,17 +225,26 @@ public final class AiController {
         }
     }
 
-    /// Resolves one paused MCP tool call with explicit Allow Once or Deny approval.
+    /// Resolves one paused MCP tool call with Allow Once, Allow Read-Only for Chat, or Deny.
     @discardableResult
-    public func approveToolCall(streamId: UInt64, callId: String, allow: Bool) -> Bool {
-        let decision = allow ? "allow" : "deny"
+    public func approveToolCall(
+        streamId: UInt64, callId: String, allow: Bool, allowReadOnlySession: Bool = false
+    ) -> Bool {
+        let decision: String =
+            if !allow {
+                "deny"
+            } else if allowReadOnlySession {
+                "allow_readonly_session"
+            } else {
+                "allow"
+            }
         guard
             run(
                 AiJSON.command(
                     "tool_approve",
                     ["stream_id": streamId, "call_id": callId, "decision": decision])) != nil
         else { return false }
-        if let json = try? core.aiCommandJSON(AiJSON.command("stream_snapshot")),
+        if let json = try? core.aiCommandJSON(AiJSON.command("stream_snapshot", ["stream_id": streamId])),
             let next = AiJSON.decode(AiStreamState.self, json)
         {
             stream = next
@@ -183,11 +253,14 @@ public final class AiController {
     }
 
     /// The last Quick AI exchange becomes a saved chat.
-    public func promoteQuickToChat() -> AiChat? {
-        run(AiJSON.command("promote_quick_to_chat")).flatMap { AiJSON.decode(AiChatReply.self, $0)?.chat }
+    public func promoteQuickToChat(streamID: UInt64? = nil) -> AiChat? {
+        var fields: [String: Any] = [:]
+        if let streamID { fields["stream_id"] = streamID }
+        return run(AiJSON.command("promote_quick_to_chat", fields))
+            .flatMap { AiJSON.decode(AiChatReply.self, $0)?.chat }
     }
 
-    // MARK: Quick Fix
+    // MARK: Quick Fix & Attachments
 
     /// Fixes `selection` with the built-in spelling command, then hands the result back to paste
     /// over the selection in `bundleID`.
@@ -212,7 +285,7 @@ public final class AiController {
     private func settleQuickFix() {
         guard let pending = pendingFix, stream.streamId == pending.streamID, stream.isFinished else { return }
         pendingFix = nil
-        let text = Self.cleanReplacement(stream.text)
+        let text = cleanReplacement(stream.text)
         if stream.isDone, !text.isEmpty {
             onReplaceSelection?(text, pending.bundleID)
         } else if stream.isFailed {
@@ -220,6 +293,22 @@ public final class AiController {
         } else if stream.isDone {
             onStatus?("The model returned nothing")
         }
+    }
+
+    /// Cleans a replacement reply via the Rust core (falling back to local fence stripping if detached).
+    public func cleanReplacement(_ raw: String) -> String {
+        if let reply = try? core.aiCommandJSON(AiJSON.command("clean_replacement", ["text": raw])),
+            let parsed = AiJSON.decode(AiCleanReplacementReply.self, reply)
+        {
+            return parsed.text
+        }
+        return Self.cleanReplacement(raw)
+    }
+
+    /// Reads one user-chosen file path via core's bounded attachment reader (text <= 32 KB or image <= 8 MB).
+    public func readAttachmentFile(path: String) -> AiReadAttachmentResult? {
+        guard let reply = run(AiJSON.command("read_attachment_file", ["path": path])) else { return nil }
+        return AiJSON.decode(AiReadAttachmentResult.self, reply)
     }
 
     /// The reply without the whitespace or the one code fence a model may wrap a rewrite in.
@@ -271,6 +360,51 @@ public final class AiController {
         else { return nil }
         stream = snapshot
         return snapshot
+    }
+
+    /// Drops trailing assistant turn(s) on `chatID` and re-streams from the last user turn.
+    @discardableResult
+    public func regenerate(chatID: String, provider: String = "", model: String = "") -> AiStreamState? {
+        var fields = AiJSON.nonEmpty([("provider", provider), ("model", model)])
+        fields["chat_id"] = chatID
+        guard let reply = run(AiJSON.command("chat_regenerate", fields)),
+            let snapshot = AiJSON.decode(AiStreamState.self, reply)
+        else { return nil }
+        stream = snapshot
+        return snapshot
+    }
+
+    /// Edits a user message, truncates subsequent turns, and re-streams.
+    @discardableResult
+    public func editMessage(
+        chatID: String, messageID: String, content: String, provider: String = "", model: String = ""
+    ) -> AiStreamState? {
+        var fields = AiJSON.nonEmpty([("provider", provider), ("model", model)])
+        fields["chat_id"] = chatID
+        fields["message_id"] = messageID
+        fields["content"] = content
+        guard let reply = run(AiJSON.command("chat_edit_message", fields)),
+            let snapshot = AiJSON.decode(AiStreamState.self, reply)
+        else { return nil }
+        stream = snapshot
+        return snapshot
+    }
+
+    @discardableResult
+    public func deleteMessage(chatID: String, messageID: String) -> Bool {
+        run(AiJSON.command("chat_delete_message", ["chat_id": chatID, "message_id": messageID])) != nil
+    }
+
+    /// Exports one chat thread as a clean Markdown string.
+    public func exportChat(chatID: String) -> String? {
+        run(AiJSON.command("chat_export", ["chat_id": chatID]))
+            .flatMap { AiJSON.decode(AiChatExportReply.self, $0)?.markdown }
+    }
+
+    /// Grants or revokes session-only read-only MCP tool auto-approval for one chat thread.
+    @discardableResult
+    public func allowReadOnlyTools(chatID: String, allow: Bool) -> Bool {
+        run(AiJSON.command("chat_allow_readonly_tools", ["chat_id": chatID, "allow": allow])) != nil
     }
 
     @discardableResult

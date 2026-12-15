@@ -19,7 +19,7 @@ extension AppDelegate {
         case "browser_copy_markdown":
             copyActiveBrowserTab(includeMarkdown: true)
         case "browser_ask_ai":
-            openQuickAi(prompt: "\(AiContextTag.browser.rawValue) ", run: false)
+            openQuickAi(prompt: "\(AiContextTag.window.rawValue) ", run: false)
         case "browser_install_host":
             installBrowserNativeHostFromCommand()
         default:

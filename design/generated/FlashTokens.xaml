@@ -92,6 +92,8 @@
             <SolidColorBrush x:Key="FlashAccentPaletteYellowOnFillBrush" Color="{StaticResource FlashAccentPaletteYellowOnFillColor}" />
             <Color x:Key="FlashAccentPaletteYellowTextColor">#FF7A5200</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteYellowTextBrush" Color="{StaticResource FlashAccentPaletteYellowTextColor}" />
+            <Color x:Key="FlashAiHeroGlowColor">#FFE16BA6</Color>
+            <SolidColorBrush x:Key="FlashAiHeroGlowBrush" Color="{StaticResource FlashAiHeroGlowColor}" />
             <Color x:Key="FlashBadgeAccentBgColor">#FFF7EFE0</Color>
             <SolidColorBrush x:Key="FlashBadgeAccentBgBrush" Color="{StaticResource FlashBadgeAccentBgColor}" />
             <Color x:Key="FlashBadgeAccentFgColor">#FF6B4308</Color>
@@ -146,6 +148,18 @@
             <SolidColorBrush x:Key="FlashChromeShadowBrush" Color="{StaticResource FlashChromeShadowColor}" />
             <Color x:Key="FlashChromeSheenColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashChromeSheenBrush" Color="{StaticResource FlashChromeSheenColor}" />
+            <Color x:Key="FlashCodeAttributeColor">#FF6B47DC</Color>
+            <SolidColorBrush x:Key="FlashCodeAttributeBrush" Color="{StaticResource FlashCodeAttributeColor}" />
+            <Color x:Key="FlashCodeCommentColor">#FF635E56</Color>
+            <SolidColorBrush x:Key="FlashCodeCommentBrush" Color="{StaticResource FlashCodeCommentColor}" />
+            <Color x:Key="FlashCodeKeywordColor">#FF9B2393</Color>
+            <SolidColorBrush x:Key="FlashCodeKeywordBrush" Color="{StaticResource FlashCodeKeywordColor}" />
+            <Color x:Key="FlashCodeNumberColor">#FF9C4B0E</Color>
+            <SolidColorBrush x:Key="FlashCodeNumberBrush" Color="{StaticResource FlashCodeNumberColor}" />
+            <Color x:Key="FlashCodeStringLiteralColor">#FF176B41</Color>
+            <SolidColorBrush x:Key="FlashCodeStringLiteralBrush" Color="{StaticResource FlashCodeStringLiteralColor}" />
+            <Color x:Key="FlashCodeTypeNameColor">#FF1C464A</Color>
+            <SolidColorBrush x:Key="FlashCodeTypeNameBrush" Color="{StaticResource FlashCodeTypeNameColor}" />
             <Color x:Key="FlashConfettiCoralColor">#FFFB7185</Color>
             <SolidColorBrush x:Key="FlashConfettiCoralBrush" Color="{StaticResource FlashConfettiCoralColor}" />
             <Color x:Key="FlashConfettiEmeraldColor">#FF34C77B</Color>
@@ -820,6 +834,8 @@
             <SolidColorBrush x:Key="FlashAccentPaletteYellowOnFillBrush" Color="{StaticResource FlashAccentPaletteYellowOnFillColor}" />
             <Color x:Key="FlashAccentPaletteYellowTextColor">#FFF5D042</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteYellowTextBrush" Color="{StaticResource FlashAccentPaletteYellowTextColor}" />
+            <Color x:Key="FlashAiHeroGlowColor">#FFE16BA6</Color>
+            <SolidColorBrush x:Key="FlashAiHeroGlowBrush" Color="{StaticResource FlashAiHeroGlowColor}" />
             <Color x:Key="FlashBadgeAccentBgColor">#FF2E1618</Color>
             <SolidColorBrush x:Key="FlashBadgeAccentBgBrush" Color="{StaticResource FlashBadgeAccentBgColor}" />
             <Color x:Key="FlashBadgeAccentFgColor">#FFFFA8A8</Color>
@@ -874,6 +890,18 @@
             <SolidColorBrush x:Key="FlashChromeShadowBrush" Color="{StaticResource FlashChromeShadowColor}" />
             <Color x:Key="FlashChromeSheenColor">#FFEBE1CD</Color>
             <SolidColorBrush x:Key="FlashChromeSheenBrush" Color="{StaticResource FlashChromeSheenColor}" />
+            <Color x:Key="FlashCodeAttributeColor">#FFC49BFF</Color>
+            <SolidColorBrush x:Key="FlashCodeAttributeBrush" Color="{StaticResource FlashCodeAttributeColor}" />
+            <Color x:Key="FlashCodeCommentColor">#FF8A8A8A</Color>
+            <SolidColorBrush x:Key="FlashCodeCommentBrush" Color="{StaticResource FlashCodeCommentColor}" />
+            <Color x:Key="FlashCodeKeywordColor">#FFF071A8</Color>
+            <SolidColorBrush x:Key="FlashCodeKeywordBrush" Color="{StaticResource FlashCodeKeywordColor}" />
+            <Color x:Key="FlashCodeNumberColor">#FFF5B971</Color>
+            <SolidColorBrush x:Key="FlashCodeNumberBrush" Color="{StaticResource FlashCodeNumberColor}" />
+            <Color x:Key="FlashCodeStringLiteralColor">#FF7CE38B</Color>
+            <SolidColorBrush x:Key="FlashCodeStringLiteralBrush" Color="{StaticResource FlashCodeStringLiteralColor}" />
+            <Color x:Key="FlashCodeTypeNameColor">#FF67D4F5</Color>
+            <SolidColorBrush x:Key="FlashCodeTypeNameBrush" Color="{StaticResource FlashCodeTypeNameColor}" />
             <Color x:Key="FlashConfettiCoralColor">#FFFB7185</Color>
             <SolidColorBrush x:Key="FlashConfettiCoralBrush" Color="{StaticResource FlashConfettiCoralColor}" />
             <Color x:Key="FlashConfettiEmeraldColor">#FF59D499</Color>
@@ -1548,6 +1576,8 @@
             <SolidColorBrush x:Key="FlashAccentPaletteYellowOnFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <StaticResource x:Key="FlashAccentPaletteYellowTextColor" ResourceKey="SystemColorHotlightColor" />
             <SolidColorBrush x:Key="FlashAccentPaletteYellowTextBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <StaticResource x:Key="FlashAiHeroGlowColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashAiHeroGlowBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashBadgeAccentBgColor" ResourceKey="SystemColorButtonFaceColor" />
             <SolidColorBrush x:Key="FlashBadgeAccentBgBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <StaticResource x:Key="FlashBadgeAccentFgColor" ResourceKey="SystemColorButtonTextColor" />
@@ -1602,6 +1632,18 @@
             <SolidColorBrush x:Key="FlashChromeShadowBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashChromeSheenColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="FlashChromeSheenBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashCodeAttributeColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashCodeAttributeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashCodeCommentColor" ResourceKey="SystemColorGrayTextColor" />
+            <SolidColorBrush x:Key="FlashCodeCommentBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <StaticResource x:Key="FlashCodeKeywordColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashCodeKeywordBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashCodeNumberColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashCodeNumberBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashCodeStringLiteralColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashCodeStringLiteralBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashCodeTypeNameColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashCodeTypeNameBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashConfettiCoralColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="FlashConfettiCoralBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashConfettiEmeraldColor" ResourceKey="SystemColorHighlightColor" />
@@ -2195,6 +2237,7 @@
     <x:Double x:Key="FlashActionsWidth">350</x:Double>
     <x:Double x:Key="FlashAgendaTimeWidth">120</x:Double>
     <x:Double x:Key="FlashAiActionCircleSize">30</x:Double>
+    <x:Double x:Key="FlashAiAttachmentThumbSize">48</x:Double>
     <x:Double x:Key="FlashAiAvatarSize">22</x:Double>
     <x:Double x:Key="FlashAiBubbleMaxWidth">560</x:Double>
     <x:Double x:Key="FlashAiBubbleRadius">16</x:Double>
@@ -2202,9 +2245,19 @@
     <x:Double x:Key="FlashAiCodeHeaderHeight">30</x:Double>
     <x:Double x:Key="FlashAiComposerRadius">16</x:Double>
     <x:Double x:Key="FlashAiContentMaxWidth">760</x:Double>
+    <x:Double x:Key="FlashAiInlineMaxHeight">360</x:Double>
+    <x:Double x:Key="FlashAiPresetSheetWidth">480</x:Double>
+    <x:Double x:Key="FlashAiProviderCardPad">12</x:Double>
+    <x:Double x:Key="FlashAiProviderCardRadius">12</x:Double>
+    <x:Double x:Key="FlashAiProviderIconSize">32</x:Double>
     <x:Double x:Key="FlashAiPulseDotSize">6</x:Double>
+    <x:Double x:Key="FlashAiSelectionPaletteMaxHeight">360</x:Double>
+    <x:Double x:Key="FlashAiSelectionPaletteWidth">460</x:Double>
     <x:Double x:Key="FlashAiSidebarWidth">236</x:Double>
     <x:Double x:Key="FlashAiStarterCardRadius">12</x:Double>
+    <x:Double x:Key="FlashAiTableCellPadH">10</x:Double>
+    <x:Double x:Key="FlashAiTableCellPadV">6</x:Double>
+    <x:Double x:Key="FlashAiToolPillRadius">8</x:Double>
     <x:Double x:Key="FlashCalcArrowRadius">14</x:Double>
     <x:Double x:Key="FlashCalcArrowSize">28</x:Double>
     <x:Double x:Key="FlashCalcDotSize">6</x:Double>

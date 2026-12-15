@@ -69,7 +69,7 @@ struct QuickAiView: View {
             .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
 
             TextField(
-                "Ask anything\u{2026} use @clipboard, @selection, @notes, @browser, @screen, @mcp", text: $model.prompt,
+                "Ask anything\u{2026} use @clipboard, @selection, @window, @notes, @screen, @mcp", text: $model.prompt,
                 axis: .vertical
             )
             .lineLimit(AiMetrics.promptMinLines...AiMetrics.promptMaxLines)

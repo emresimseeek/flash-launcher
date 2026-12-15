@@ -436,6 +436,17 @@
       "border": { "$value": "#D4D4DA" },
       "title": { "$value": "#141417" },
       "message": { "$value": "#4A4A52" }
+    },
+    "code": {
+      "keyword": { "$value": "#9B2393" },
+      "typeName": { "$value": "#1C464A" },
+      "stringLiteral": { "$value": "#176B41" },
+      "number": { "$value": "#9C4B0E" },
+      "attribute": { "$value": "#6B47DC" },
+      "comment": { "$value": "{color.text.secondary}" }
+    },
+    "ai": {
+      "heroGlow": { "$value": "{color.iconTone.magentaTop}" }
     }
   }
 }

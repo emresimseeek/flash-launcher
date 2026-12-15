@@ -52,6 +52,7 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.accentPalette.yellow.fillPressed` | `#7C5200` | `#CA8A04` | Yellow accent pressed fill. |
 | `color.accentPalette.yellow.onFill` | `#FFFFFF` | `#1C1A19` | Text on yellow accent fill. |
 | `color.accentPalette.yellow.text` | `#7A5200` | `#F5D042` | Yellow accent text. |
+| `color.ai.heroGlow` | `#E16BA6` (color.iconTone.magentaTop) | `#E16BA6` (color.iconTone.magentaTop) | Ambient magenta studio glow behind Flash AI hero icons. |
 | `color.badge.accentBg` | `#F7EFE0` | `#2E1618` | Accent plugin row badge fill. |
 | `color.badge.accentFg` | `#6B4308` | `#FFA8A8` | Accent plugin row badge label. |
 | `color.badge.dangerBg` | `#FCE5E7` | `#2E1216` | Danger plugin row badge fill. |
@@ -79,6 +80,12 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.chrome.invertedKeycap` | `#808080` | `#808080` | Neutral mid-tone base for translucent inverted keycap pills. |
 | `color.chrome.shadow` | `#1C1917` (brand.ink) | `#000000` | Ambient drop-shadow base colour. |
 | `color.chrome.sheen` | `#264B8C` (brand.inkBlue) | `#EBE1CD` (brand.champagneSheen) | Warm champagne top glass sheen on the launcher and onboarding. |
+| `color.code.attribute` | `#6B47DC` | `#C49BFF` | Syntax highlighting attribute and decorator colour on code surfaces. |
+| `color.code.comment` | `#635E56` (color.text.secondary) | `#8A8A8A` (color.text.tertiary) | Syntax highlighting comment colour on code surfaces. |
+| `color.code.keyword` | `#9B2393` | `#F071A8` | Syntax highlighting keyword colour on code surfaces. |
+| `color.code.number` | `#9C4B0E` | `#F5B971` | Syntax highlighting numeric literal colour on code surfaces. |
+| `color.code.stringLiteral` | `#176B41` | `#7CE38B` | Syntax highlighting string literal colour on code surfaces. |
+| `color.code.typeName` | `#1C464A` | `#67D4F5` | Syntax highlighting type identifier colour on code surfaces. |
 | `color.confetti.coral` | `#FB7185` | `#FB7185` | Onboarding confetti coral particle colour. |
 | `color.confetti.emerald` | `#34C77B` | `#59D499` (color.status.success) | Onboarding confetti emerald particle colour. |
 | `color.confetti.gold` | `#FBBF24` | `#FBBF24` | Onboarding confetti gold particle colour. |
@@ -447,6 +454,12 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.fill.selected` | `color.bg.window` | 1.15 | 1.20 | 1.17 |
 | `color.fill.keycap` | `color.fill.selected` | 1.2 | 1.22 | 1.22 |
 | `color.qr.module` | `color.qr.background` | 7 | 21.00 | 21.00 |
+| `color.code.keyword` | `color.fill.code` | 4.5 | 6.05 | 7.02 |
+| `color.code.typeName` | `color.fill.code` | 4.5 | 9.13 | 11.32 |
+| `color.code.stringLiteral` | `color.fill.code` | 4.5 | 5.75 | 12.15 |
+| `color.code.number` | `color.fill.code` | 4.5 | 5.40 | 11.09 |
+| `color.code.attribute` | `color.fill.code` | 4.5 | 5.19 | 8.71 |
+| `color.code.comment` | `color.fill.code` | 4.5 | 5.66 | 5.59 |
 | `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgWindow` | 4.5 | 17.85 | 17.85 |
 | `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgCard` | 4.5 | 16.33 | 16.33 |
 | `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgSidebar` | 4.5 | 18.21 | 18.21 |
@@ -799,6 +812,7 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `actions.width` | 350 |  |
 | `agenda.timeWidth` | 120 |  |
 | `ai.actionCircleSize` | 30 |  |
+| `ai.attachmentThumbSize` | 48 | Square thumbnail size for attached images in the AI composer. |
 | `ai.avatarSize` | 22 |  |
 | `ai.bubbleMaxWidth` | 560 |  |
 | `ai.bubbleRadius` | 16 |  |
@@ -806,9 +820,19 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `ai.codeHeaderHeight` | 30 |  |
 | `ai.composerRadius` | 16 |  |
 | `ai.contentMaxWidth` | 760 |  |
+| `ai.inlineMaxHeight` | 360 | Maximum height of the inline Quick AI surface inside the Launcher panel. |
+| `ai.presetSheetWidth` | 480 | Width of the AI Preset modal editor sheet in Settings. |
+| `ai.providerCardPad` | 12 | Inner padding of an AI provider configuration card. |
+| `ai.providerCardRadius` | 12 | Corner radius of AI provider configuration cards in Settings. |
+| `ai.providerIconSize` | 32 | Square icon container size inside an AI provider card. |
 | `ai.pulseDotSize` | 6 |  |
+| `ai.selectionPaletteMaxHeight` | 360 | Maximum height of the compact floating Selection AI palette. |
+| `ai.selectionPaletteWidth` | 460 | Width of the compact floating Selection AI palette. |
 | `ai.sidebarWidth` | 236 |  |
 | `ai.starterCardRadius` | 12 |  |
+| `ai.tableCellPadH` | 10 | Horizontal padding of Markdown table cells in AI replies. |
+| `ai.tableCellPadV` | 6 | Vertical padding of Markdown table cells in AI replies. |
+| `ai.toolPillRadius` | 8 | Corner radius of MCP tool status pills in AI replies. |
 | `calc.arrowRadius` | 14 | Corner radius of the arrow circle. |
 | `calc.arrowSize` | 28 | The circle holding the arrow between the expression and the answer. |
 | `calc.dotSize` | 6 | The live dot beside the answer's label. |

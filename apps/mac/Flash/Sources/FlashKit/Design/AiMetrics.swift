@@ -26,6 +26,28 @@ public enum AiMetrics {
     public static let actionCircleSize = CGFloat(FlashTokens.Ai.actionCircleSize)
     public static let pulseDotSize = CGFloat(FlashTokens.Ai.pulseDotSize)
     public static let starterCardRadius = CGFloat(FlashTokens.Ai.starterCardRadius)
+    public static let inlineMaxHeight = CGFloat(FlashTokens.Ai.inlineMaxHeight)
+    public static let attachmentThumbSize = CGFloat(FlashTokens.Ai.attachmentThumbSize)
+    public static let providerCardRadius = CGFloat(FlashTokens.Ai.providerCardRadius)
+    public static let providerIconSize = CGFloat(FlashTokens.Ai.providerIconSize)
+    public static let providerCardPad = CGFloat(FlashTokens.Ai.providerCardPad)
+    public static let selectionPaletteWidth = CGFloat(FlashTokens.Ai.selectionPaletteWidth)
+    public static let selectionPaletteMaxHeight = CGFloat(FlashTokens.Ai.selectionPaletteMaxHeight)
+    public static let toolPillRadius = CGFloat(FlashTokens.Ai.toolPillRadius)
+    public static let tableCellPadH = CGFloat(FlashTokens.Ai.tableCellPadH)
+    public static let tableCellPadV = CGFloat(FlashTokens.Ai.tableCellPadV)
+    public static let presetSheetWidth = CGFloat(FlashTokens.Ai.presetSheetWidth)
+    public static let providerIconRadius: CGFloat = 8
+    public static let settingsDisabledOpacity: Double = 0.55
+    public static let presetLines = 2
+    public static let presetPromptMinLines = 4
+    public static let presetPromptMaxLines = 10
+    public static let personalizationMinLines = 3
+    public static let personalizationMaxLines = 7
+    public static let presetSlugWidth: CGFloat = 140
+    public static let presetTempWidth: CGFloat = 110
+    public static let customModelFieldWidth: CGFloat = 220
+    public static let debounceNanoseconds: UInt64 = 550_000_000
 
     public static let toolbarHeight = NotesMetrics.toolbarHeight
     public static let footerHeight: CGFloat = 42
@@ -197,7 +219,7 @@ public enum AiMetrics {
 
     @MainActor
     public static func heroGlowColor(dark: Bool) -> Color {
-        FlashThemedColor(light: 0xE16BA6, dark: 0xE16BA6).swiftUIColor(dark: dark, opacity: dark ? 0.24 : 0.16)
+        FlashTokens.Color.Ai.heroGlow.swiftUIColor(dark: dark, opacity: dark ? 0.24 : 0.16)
     }
 
     @MainActor
@@ -284,26 +306,50 @@ public enum AiMetrics {
     // MARK: Code Syntax Highlighting Palette (Dark & Light)
 
     public static func syntaxKeyword(dark: Bool) -> Color {
-        FlashThemedColor(light: 0x9B2393, dark: 0xF071A8).swiftUIColor(dark: dark)
+        FlashTokens.Color.Code.keyword.swiftUIColor(dark: dark)
     }
 
     public static func syntaxType(dark: Bool) -> Color {
-        FlashThemedColor(light: 0x1C464A, dark: 0x67D4F5).swiftUIColor(dark: dark)
+        FlashTokens.Color.Code.typeName.swiftUIColor(dark: dark)
     }
 
     public static func syntaxString(dark: Bool) -> Color {
-        FlashThemedColor(light: 0x1E7E4E, dark: 0x7CE38B).swiftUIColor(dark: dark)
+        FlashTokens.Color.Code.stringLiteral.swiftUIColor(dark: dark)
     }
 
     public static func syntaxNumber(dark: Bool) -> Color {
-        FlashThemedColor(light: 0xB85D19, dark: 0xF5B971).swiftUIColor(dark: dark)
+        FlashTokens.Color.Code.number.swiftUIColor(dark: dark)
     }
 
     public static func syntaxAttribute(dark: Bool) -> Color {
-        FlashThemedColor(light: 0x6B47DC, dark: 0xC49BFF).swiftUIColor(dark: dark)
+        FlashTokens.Color.Code.attribute.swiftUIColor(dark: dark)
     }
 
     public static func syntaxComment(dark: Bool) -> Color {
-        FlashTokens.Color.Text.tertiary.swiftUIColor(dark: dark)
+        FlashTokens.Color.Code.comment.swiftUIColor(dark: dark)
+    }
+
+    @MainActor
+    public static func providerCardFill(expanded: Bool, dark: Bool) -> Color {
+        if expanded {
+            return dark
+                ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.055)
+                : FlashTokens.Color.Bg.card.swiftUIColor(dark: false, opacity: 0.96)
+        }
+        return dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.03)
+            : FlashTokens.Color.Bg.card.swiftUIColor(dark: false, opacity: 0.72)
+    }
+
+    @MainActor
+    public static func providerCardBorder(expanded: Bool, dark: Bool) -> Color {
+        if expanded {
+            return dark
+                ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.16)
+                : FlashTokens.Color.Stroke.control.swiftUIColor(dark: false, opacity: 0.90)
+        }
+        return dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.08)
+            : FlashTokens.Color.Stroke.divider.swiftUIColor(dark: false, opacity: 0.85)
     }
 }
