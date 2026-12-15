@@ -45,12 +45,41 @@ impl Quantity {
         })
     }
 
-    pub(super) fn resolved_unit(self) -> Option<ResolvedUnit> {
+    /// Resolves the final `(value, unit)` when no further conversion target or unit operand
+    /// constrains the quantity: an attached shorthand suffix (`4k`, `1.5m`, `2.5b`, `2t`) settles
+    /// to its scaled unitless value.
+    pub(super) fn resolve_final(self) -> Option<(f64, ResolvedUnit)> {
         match self.unit {
-            None => Some(ResolvedUnit::Unitless),
-            Some(UnitMatch::One(id)) => Some(ResolvedUnit::Unit(id)),
-            Some(UnitMatch::Currency(id)) => Some(ResolvedUnit::Currency(id)),
+            None => self
+                .v
+                .is_finite()
+                .then_some((self.v, ResolvedUnit::Unitless)),
+            Some(UnitMatch::One(id)) => self
+                .v
+                .is_finite()
+                .then_some((self.v, ResolvedUnit::Unit(id))),
+            Some(UnitMatch::Currency(id)) => self
+                .v
+                .is_finite()
+                .then_some((self.v, ResolvedUnit::Currency(id))),
+            Some(UnitMatch::UnitOrScale(scale)) => {
+                let v = self.v * scale.factor();
+                v.is_finite().then_some((v, ResolvedUnit::Unitless))
+            }
             Some(UnitMatch::Ambiguous(_, _) | UnitMatch::UnitOrCurrency(_, _)) => None,
+        }
+    }
+
+    /// Returns the unitless scalar value if this quantity is plain or an attached shorthand
+    /// multiplier (`4k`), returning `None` for dimensioned quantities.
+    pub(super) fn as_scalar(self) -> Option<f64> {
+        match self.unit {
+            None => self.v.is_finite().then_some(self.v),
+            Some(UnitMatch::UnitOrScale(scale)) => {
+                let v = self.v * scale.factor();
+                v.is_finite().then_some(v)
+            }
+            Some(_) => None,
         }
     }
 }
@@ -70,11 +99,24 @@ pub(super) fn resolve_pair(a: UnitMatch, b: UnitMatch) -> Option<ResolvedPair> {
         | (UnitMatch::UnitOrCurrency(u1, _), UnitMatch::One(u2)) => {
             (u1.dimension() == u2.dimension()).then_some(ResolvedPair::Units(u1, u2))
         }
+        (UnitMatch::UnitOrScale(s1), UnitMatch::One(u2) | UnitMatch::UnitOrCurrency(u2, _)) => {
+            let u1 = s1.unit();
+            (u1.dimension() == u2.dimension()).then_some(ResolvedPair::Units(u1, u2))
+        }
+        (UnitMatch::One(u1) | UnitMatch::UnitOrCurrency(u1, _), UnitMatch::UnitOrScale(s2)) => {
+            let u2 = s2.unit();
+            (u1.dimension() == u2.dimension()).then_some(ResolvedPair::Units(u1, u2))
+        }
         (UnitMatch::Currency(c1), UnitMatch::Currency(c2) | UnitMatch::UnitOrCurrency(_, c2))
         | (UnitMatch::UnitOrCurrency(_, c1), UnitMatch::Currency(c2)) => {
             Some(ResolvedPair::Currencies(c1, c2))
         }
-        (UnitMatch::Ambiguous(a1, a2), UnitMatch::One(u2) | UnitMatch::UnitOrCurrency(u2, _)) => {
+        (UnitMatch::Ambiguous(a1, a2), b_match) => {
+            let u2 = match b_match {
+                UnitMatch::One(u) | UnitMatch::UnitOrCurrency(u, _) => u,
+                UnitMatch::UnitOrScale(s) => s.unit(),
+                _ => return None,
+            };
             if a1.dimension() == u2.dimension() {
                 Some(ResolvedPair::Units(a1, u2))
             } else if a2.dimension() == u2.dimension() {
@@ -83,7 +125,12 @@ pub(super) fn resolve_pair(a: UnitMatch, b: UnitMatch) -> Option<ResolvedPair> {
                 None
             }
         }
-        (UnitMatch::One(u1) | UnitMatch::UnitOrCurrency(u1, _), UnitMatch::Ambiguous(b1, b2)) => {
+        (a_match, UnitMatch::Ambiguous(b1, b2)) => {
+            let u1 = match a_match {
+                UnitMatch::One(u) | UnitMatch::UnitOrCurrency(u, _) => u,
+                UnitMatch::UnitOrScale(s) => s.unit(),
+                _ => return None,
+            };
             if u1.dimension() == b1.dimension() {
                 Some(ResolvedPair::Units(u1, b1))
             } else if u1.dimension() == b2.dimension() {
@@ -131,6 +178,35 @@ pub(super) fn add_sub(
             };
             Quantity::plain(v)
         }
+        (Some(UnitMatch::UnitOrScale(s)), None) => {
+            if rhs.is_bare_percent {
+                if s.unit().dimension() == Dimension::Temperature {
+                    let base = lhs.v * s.factor();
+                    let v = if subtract {
+                        base * (1.0 - rhs.v)
+                    } else {
+                        base * (1.0 + rhs.v)
+                    };
+                    Quantity::plain(v)
+                } else {
+                    let v = if subtract {
+                        lhs.v * (1.0 - rhs.v)
+                    } else {
+                        lhs.v * (1.0 + rhs.v)
+                    };
+                    Quantity::with_unit(v, UnitMatch::UnitOrScale(s))
+                }
+            } else {
+                let l = lhs.v * s.factor();
+                let v = if subtract { l - rhs.v } else { l + rhs.v };
+                Quantity::plain(v)
+            }
+        }
+        (None, Some(UnitMatch::UnitOrScale(s))) => {
+            let r = rhs.v * s.factor();
+            let v = if subtract { lhs.v - r } else { lhs.v + r };
+            Quantity::plain(v)
+        }
         (Some(u), None) if rhs.is_bare_percent => {
             let v = if subtract {
                 lhs.v * (1.0 - rhs.v)
@@ -138,6 +214,21 @@ pub(super) fn add_sub(
                 lhs.v * (1.0 + rhs.v)
             };
             Quantity::with_unit(v, u)
+        }
+        (Some(UnitMatch::UnitOrScale(s1)), Some(UnitMatch::UnitOrScale(s2))) => {
+            if s1 == s2 && s1.unit().dimension() != Dimension::Temperature {
+                let v = if subtract {
+                    lhs.v - rhs.v
+                } else {
+                    lhs.v + rhs.v
+                };
+                Quantity::with_unit(v, UnitMatch::UnitOrScale(s1))
+            } else {
+                let l = lhs.v * s1.factor();
+                let r = rhs.v * s2.factor();
+                let v = if subtract { l - r } else { l + r };
+                Quantity::plain(v)
+            }
         }
         (Some(u1), Some(u2)) => {
             if let Some(pair) = resolve_pair(u1, u2) {
@@ -189,6 +280,39 @@ pub(super) fn mul_div(lhs: Quantity, rhs: Quantity, divide: bool) -> Option<Quan
     match (lhs.unit, rhs.unit, divide) {
         (None, None, false) => Quantity::plain(lhs.v * rhs.v),
         (None, None, true) => Quantity::plain(lhs.v / rhs.v),
+        (Some(UnitMatch::UnitOrScale(s)), None, false)
+        | (None, Some(UnitMatch::UnitOrScale(s)), false) => {
+            if s.unit().dimension() == Dimension::Temperature {
+                Quantity::plain(lhs.v * rhs.v * s.factor())
+            } else {
+                Quantity::with_unit(lhs.v * rhs.v, UnitMatch::UnitOrScale(s))
+            }
+        }
+        (Some(UnitMatch::UnitOrScale(s)), None, true) => {
+            if s.unit().dimension() == Dimension::Temperature {
+                Quantity::plain((lhs.v * s.factor()) / rhs.v)
+            } else {
+                Quantity::with_unit(lhs.v / rhs.v, UnitMatch::UnitOrScale(s))
+            }
+        }
+        (None, Some(UnitMatch::UnitOrScale(s)), true) => {
+            Quantity::plain(lhs.v / (rhs.v * s.factor()))
+        }
+        (Some(UnitMatch::UnitOrScale(s1)), Some(UnitMatch::UnitOrScale(s2)), false) => {
+            Quantity::plain((lhs.v * s1.factor()) * (rhs.v * s2.factor()))
+        }
+        (Some(UnitMatch::UnitOrScale(s1)), Some(UnitMatch::UnitOrScale(s2)), true) => {
+            Quantity::plain((lhs.v * s1.factor()) / (rhs.v * s2.factor()))
+        }
+        (Some(u), Some(UnitMatch::UnitOrScale(s)), false) => {
+            Quantity::with_unit(lhs.v * (rhs.v * s.factor()), u)
+        }
+        (Some(UnitMatch::UnitOrScale(s)), Some(u), false) => {
+            Quantity::with_unit((lhs.v * s.factor()) * rhs.v, u)
+        }
+        (Some(u), Some(UnitMatch::UnitOrScale(s)), true) => {
+            Quantity::with_unit(lhs.v / (rhs.v * s.factor()), u)
+        }
         (Some(u), None, false) | (None, Some(u), false) => Quantity::with_unit(lhs.v * rhs.v, u),
         (Some(u), None, true) => Quantity::with_unit(lhs.v / rhs.v, u),
         _ => None,
@@ -204,12 +328,11 @@ pub(super) fn unary_sign(inner: Quantity, negative: bool) -> Option<Quantity> {
     }
 }
 
-/// Exponentiation: only plain unitless numbers are allowed.
+/// Exponentiation: only plain unitless numbers (including shorthand multipliers) are allowed.
 pub(super) fn power(base: Quantity, exponent: Quantity) -> Option<Quantity> {
-    if base.unit.is_some() || exponent.unit.is_some() {
-        return None;
-    }
-    Quantity::plain(base.v.powf(exponent.v))
+    let b = base.as_scalar()?;
+    let e = exponent.as_scalar()?;
+    Quantity::plain(b.powf(e))
 }
 
 /// Result of converting a dimensioned quantity to a unit or currency target.

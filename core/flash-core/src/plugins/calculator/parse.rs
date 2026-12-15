@@ -26,7 +26,10 @@ use super::percent::{apply_percent_op, as_percent_of, lookup_percent_op};
 use super::quantity::{
     ConvertedTarget, Quantity, ResolvedUnit, add_sub, convert_to_target, mul_div, power, unary_sign,
 };
-use super::units::{UnitId, UnitMatch, lookup_two_word_unit, lookup_unit_or_currency};
+use super::units::{
+    ShorthandScale, UnitId, UnitMatch, lookup_currency_symbol, lookup_two_word_unit,
+    lookup_unit_or_currency,
+};
 use crate::rates::{CurrencyId, RateLookup, RateSource, RatesNeed, RatesSnapshot, lookup_rate};
 
 /// Most nested parentheses, unary signs and `^` links together. A stack overflow is not caught by
@@ -86,7 +89,9 @@ pub(super) enum CalcEvalOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tok<'a> {
     Num(&'a str),
+    ScaledNum(&'a str, ShorthandScale),
     BaseLit(u64),
+    CurrencySym(CurrencyId),
     Word(&'a str),
     Plus,
     Minus,
@@ -262,14 +267,15 @@ impl<'a> Parser<'a> {
                     }
                     return None;
                 }
-                match lhs.resolved_unit()? {
-                    ResolvedUnit::Unit(unit) => Some(CalcValue::Quantity(lhs.v, unit)),
+                let (v, unit) = lhs.resolve_final()?;
+                match unit {
+                    ResolvedUnit::Unit(unit) => Some(CalcValue::Quantity(v, unit)),
                     ResolvedUnit::Currency(currency) => Some(CalcValue::Currency {
-                        value: lhs.v,
+                        value: v,
                         currency,
                         source: self.rate_source.unwrap_or(RateSource::Identity),
                     }),
-                    ResolvedUnit::Unitless => Some(CalcValue::Number(lhs.v)),
+                    ResolvedUnit::Unitless => Some(CalcValue::Number(v)),
                 }
             }
             Tok::Word(w) if w.eq_ignore_ascii_case("as") && self.peek2() == Some(Tok::Percent) => {
@@ -327,20 +333,27 @@ impl<'a> Parser<'a> {
         if !is_conversion_word(conv) {
             return None;
         }
-        let Tok::Word(first) = self.next()? else {
-            return None;
+        let target = match self.next()? {
+            Tok::Word(first) => {
+                if let BaseTarget::Base(base) = self.try_base_target(first)? {
+                    let val = lhs.as_scalar()?;
+                    if self.next()? != Tok::End {
+                        return None;
+                    }
+                    if base == Base::Decimal {
+                        return val.is_finite().then_some(CalcValue::Number(val));
+                    }
+                    exact_integer_magnitude(val)?;
+                    return Some(CalcValue::Base(val, base));
+                }
+                self.resolve_unit_target(first)?
+            }
+            Tok::CurrencySym(currency) => {
+                self.rates?;
+                UnitMatch::Currency(currency)
+            }
+            _ => return None,
         };
-        if let BaseTarget::Base(base) = self.try_base_target(first)? {
-            if lhs.unit.is_some() || self.next()? != Tok::End {
-                return None;
-            }
-            if base == Base::Decimal {
-                return lhs.v.is_finite().then_some(CalcValue::Number(lhs.v));
-            }
-            exact_integer_magnitude(lhs.v)?;
-            return Some(CalcValue::Base(lhs.v, base));
-        }
-        let target = self.resolve_unit_target(first)?;
         if self.next()? != Tok::End {
             return None;
         }
@@ -430,7 +443,13 @@ impl<'a> Parser<'a> {
                 self.pos += 2;
                 return Some(tok);
             }
-            _ => return self.lex_word(),
+            _ => {
+                if let Some((sym_len, currency)) = lookup_currency_symbol(&bytes[self.pos..]) {
+                    self.pos += sym_len;
+                    return Some(Tok::CurrencySym(currency));
+                }
+                return self.lex_word();
+            }
         };
         self.pos += 1;
         Some(tok)
@@ -487,8 +506,16 @@ impl<'a> Parser<'a> {
             }
             end += 1 + fraction;
         }
+        let num_text = self.text.get(start..end)?;
+        if let Some(&suffix) = bytes.get(end)
+            && let Some(scale) = ShorthandScale::from_byte(suffix)
+            && !continues_word(bytes, end + 1)
+        {
+            self.pos = end + 1;
+            return Some(Tok::ScaledNum(num_text, scale));
+        }
         self.pos = end;
-        self.text.get(start..end).map(Tok::Num)
+        Some(Tok::Num(num_text))
     }
 
     fn lex_word(&mut self) -> Option<Tok<'a>> {
@@ -609,12 +636,10 @@ impl<'a> Parser<'a> {
         loop {
             match self.peek()? {
                 Tok::Percent => {
-                    if val.unit.is_some() {
-                        return None;
-                    }
+                    let base = val.as_scalar()?;
                     self.next()?;
                     self.has_trigger = true;
-                    let v = val.v / 100.0;
+                    let v = base / 100.0;
                     if !v.is_finite() {
                         return None;
                     }
@@ -625,12 +650,10 @@ impl<'a> Parser<'a> {
                     };
                 }
                 Tok::Bang => {
-                    if val.unit.is_some() {
-                        return None;
-                    }
+                    let base = val.as_scalar()?;
                     self.next()?;
                     self.has_trigger = true;
-                    let f = factorial(val.v)?;
+                    let f = factorial(base)?;
                     val = Quantity::plain(f)?;
                 }
                 _ => return Some(val),
@@ -642,11 +665,19 @@ impl<'a> Parser<'a> {
         match self.next()? {
             Tok::Num(text) => {
                 let v = parse_number(text, self.sep)?;
-                match self.try_trailing_unit()? {
+                match self.try_trailing_unit(false)? {
                     TrailingUnit::Unit(unit) => Quantity::with_unit(v, unit),
                     TrailingUnit::None => Quantity::plain(v),
                 }
             }
+            Tok::ScaledNum(text, scale) => {
+                let v = parse_number(text, self.sep)?;
+                match self.try_trailing_unit(true)? {
+                    TrailingUnit::Unit(unit) => Quantity::with_unit(v * scale.factor(), unit),
+                    TrailingUnit::None => Quantity::with_unit(v, UnitMatch::UnitOrScale(scale)),
+                }
+            }
+            Tok::CurrencySym(currency) => self.parse_currency_prefix(currency),
             Tok::Word(word) => {
                 if self.peek() == Some(Tok::Open)
                     && let Some(func) = lookup_math_fn(word)
@@ -661,10 +692,7 @@ impl<'a> Parser<'a> {
                                 return None;
                             }
                             let arg = self.sum()?;
-                            if arg.unit.is_some() {
-                                return None;
-                            }
-                            args[count] = arg.v;
+                            args[count] = arg.as_scalar()?;
                             count += 1;
                             match self.peek()? {
                                 Tok::ArgSep => {
@@ -694,6 +722,21 @@ impl<'a> Parser<'a> {
                 )]
                 Quantity::plain(val as f64)
             }
+            Tok::Open => self.parse_parenthesized(),
+            _ => None,
+        }
+    }
+
+    fn parse_currency_prefix(&mut self, currency: CurrencyId) -> Option<Quantity> {
+        match self.next()? {
+            Tok::Num(text) => {
+                let v = parse_number(text, self.sep)?;
+                Quantity::with_unit(v, UnitMatch::Currency(currency))
+            }
+            Tok::ScaledNum(text, scale) => {
+                let v = parse_number(text, self.sep)? * scale.factor();
+                Quantity::with_unit(v, UnitMatch::Currency(currency))
+            }
             Tok::Open => {
                 self.enter()?;
                 let inner = self.sum()?;
@@ -701,19 +744,37 @@ impl<'a> Parser<'a> {
                     return None;
                 }
                 self.leave();
-                match inner.unit {
-                    Some(u) => Quantity::with_unit(inner.v, u),
-                    None => Quantity::plain(inner.v),
-                }
+                let v = inner.as_scalar()?;
+                Quantity::with_unit(v, UnitMatch::Currency(currency))
             }
             _ => None,
         }
     }
 
-    /// Reads an optional unit immediately after a bare number. Returns `Some(TrailingUnit::None)`
-    /// when the next token is not a unit (an operator, end of input, or a conversion/helper
-    /// keyword), or `None` (parse failure) when an unknown word follows the number.
-    fn try_trailing_unit(&mut self) -> Option<TrailingUnit> {
+    fn parse_parenthesized(&mut self) -> Option<Quantity> {
+        self.enter()?;
+        let inner = self.sum()?;
+        if self.next()? != Tok::Close {
+            return None;
+        }
+        self.leave();
+        match inner.unit {
+            None => match self.try_trailing_unit(false)? {
+                TrailingUnit::Unit(unit) => Quantity::with_unit(inner.v, unit),
+                TrailingUnit::None => Quantity::plain(inner.v),
+            },
+            Some(UnitMatch::UnitOrScale(scale)) => match self.try_trailing_unit(true)? {
+                TrailingUnit::Unit(unit) => Quantity::with_unit(inner.v * scale.factor(), unit),
+                TrailingUnit::None => Quantity::with_unit(inner.v, UnitMatch::UnitOrScale(scale)),
+            },
+            Some(u) => Quantity::with_unit(inner.v, u),
+        }
+    }
+
+    /// Reads an optional unit immediately after a number or parenthesized value. Returns
+    /// `Some(TrailingUnit::None)` when the next token is not a unit (an operator, end of input,
+    /// or a conversion/helper keyword), or `None` (parse failure) when an unknown word follows.
+    fn try_trailing_unit(&mut self, after_scale: bool) -> Option<TrailingUnit> {
         let Tok::Word(first) = self.peek()? else {
             return Some(TrailingUnit::None);
         };
@@ -721,11 +782,25 @@ impl<'a> Parser<'a> {
             return Some(TrailingUnit::None);
         }
         if first.eq_ignore_ascii_case("in") {
-            // Right after a bare number, `in` is the conversion word only when a base target
-            // follows (`255 in hex`, `255 in base 7`); otherwise it is the inch unit.
-            if let Some(Tok::Word(next_word)) = self.peek2()
+            if after_scale {
+                // After an attached suffix (`5m in ft`, `300K in f`, `4k in hex`), `in` is the
+                // conversion keyword unless followed by an operator or keyword (`4k in to cm`,
+                // `4k in + 2 ft`).
+                let is_inch = match self.peek2() {
+                    Some(
+                        Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Close | Tok::ArgSep,
+                    ) => true,
+                    Some(Tok::Word(next_word)) => is_keyword_not_unit(next_word),
+                    _ => false,
+                };
+                if !is_inch {
+                    return Some(TrailingUnit::None);
+                }
+            } else if let Some(Tok::Word(next_word)) = self.peek2()
                 && is_base_target_start(next_word)
             {
+                // Right after a bare number, `in` is the conversion word only when a base target
+                // follows (`255 in hex`, `255 in base 7`); otherwise it is the inch unit.
                 return Some(TrailingUnit::None);
             }
             self.next()?;
@@ -760,6 +835,15 @@ fn is_radix_digit(byte: u8, radix: u32) -> bool {
         2 => matches!(byte, b'0' | b'1'),
         8 => matches!(byte, b'0'..=b'7'),
         16 => byte.is_ascii_hexdigit(),
+        _ => false,
+    }
+}
+
+fn continues_word(bytes: &[u8], pos: usize) -> bool {
+    match bytes.get(pos) {
+        Some(&b) if b.is_ascii_alphanumeric() => true,
+        Some(b'/') => bytes.get(pos + 1).is_some_and(u8::is_ascii_alphabetic),
+        Some(0xC2) => matches!(bytes.get(pos + 1), Some(0xB2 | 0xB3)),
         _ => false,
     }
 }

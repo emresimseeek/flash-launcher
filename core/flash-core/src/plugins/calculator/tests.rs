@@ -701,3 +701,230 @@ fn precheck_accepts_parenthesized_bases_and_tight_conversions() {
         check(DOT, input, copy, shown);
     }
 }
+
+fn test_rates_snapshot(now_s: i64) -> crate::rates::RatesSnapshot {
+    use crate::clock::CivilDate;
+    use crate::rates::{
+        CryptoQuote, CurrencyId, EcbEntry, EcbTable, RatesSnapshot, lookup_coin, lookup_fiat,
+    };
+
+    let usd = lookup_fiat("USD").unwrap();
+    let gbp = lookup_fiat("GBP").unwrap();
+    let jpy = lookup_fiat("JPY").unwrap();
+    let try_fiat = lookup_fiat("TRY").unwrap();
+    let btc = lookup_coin("btc").unwrap();
+
+    // Exact binary-friendly rates relative to 1 EUR:
+    // 1 EUR = 2 USD, 0.8 GBP, 200 JPY, 80 TRY -> 1 USD = 40 TRY, 1 GBP = 2.5 USD, 1 JPY = 0.4 TRY.
+    let mut rates = vec![
+        EcbEntry {
+            fiat: usd,
+            rate: 2.0,
+        },
+        EcbEntry {
+            fiat: gbp,
+            rate: 0.8,
+        },
+        EcbEntry {
+            fiat: jpy,
+            rate: 200.0,
+        },
+        EcbEntry {
+            fiat: try_fiat,
+            rate: 80.0,
+        },
+    ];
+    rates.sort_by_key(|e| e.fiat);
+
+    RatesSnapshot {
+        is_loaded: true,
+        ecb: Some(EcbTable {
+            date: CivilDate {
+                year: 2026,
+                month: 11,
+                day: 27,
+            },
+            fetched_at: now_s,
+            checked_at: now_s,
+            unchanged: false,
+            next_due: now_s + 86_400,
+            rates,
+        }),
+        crypto: vec![CryptoQuote {
+            coin: btc,
+            target: CurrencyId::Fiat(usd),
+            price: 100_000.0,
+            last_updated_at: now_s,
+            fetched_at: now_s,
+        }],
+        ..RatesSnapshot::default()
+    }
+}
+
+fn eval_with_test_rates(
+    input: &str,
+    sep: DecimalSeparator,
+    local: Option<&str>,
+) -> Option<(String, String)> {
+    use super::eval::{EvalInput, write_any_result};
+    use super::locale::ResolvedLocale;
+    use super::parse::RatesEvalCtx;
+    use crate::rates::{CurrencyId, lookup_fiat};
+
+    let now_s = 1_795_824_000;
+    let snap = test_rates_snapshot(now_s);
+    let local_currency = local.map(|code| CurrencyId::Fiat(lookup_fiat(code).unwrap()));
+    let locale = ResolvedLocale::default();
+    let eval_input = EvalInput {
+        sep,
+        rem_px: super::DEFAULT_REM_PX,
+        now_ms: now_s * 1000,
+        locale: &locale,
+        rates: Some(RatesEvalCtx {
+            snap: &snap,
+            now_s,
+            local_currency,
+        }),
+    };
+    let mut copy = String::new();
+    let mut shown = String::new();
+    write_any_result(input, &eval_input, &mut copy, &mut shown)?;
+    Some((copy, shown))
+}
+
+#[test]
+fn shorthand_multipliers_arithmetic_percentages_and_units() {
+    for (input, copy, shown) in [
+        ("4k + 500", "4500", "4,500"),
+        ("4k + 0", "4000", "4,000"),
+        ("1.5m - 200k", "1300000", "1,300,000"),
+        ("4k * 2", "8000", "8,000"),
+        ("2.5b / 5", "500000000", "500,000,000"),
+        ("2t / 4", "500000000000", "500,000,000,000"),
+        ("4k * 2k", "8000000", "8,000,000"),
+        ("1.5m / 3k", "500", "500"),
+        ("15% of 4k", "600", "600"),
+        ("20% off 1.5m", "1200000", "1,200,000"),
+        ("500 as % of 4k", "12.5%", "12.5%"),
+        ("4k in hex", "0xFA0", "0xFA0"),
+        ("sqrt(1m)", "1000", "1,000"),
+        ("4k km to mi", "2485.48476895 mi", "2,485.48476895 mi"),
+        ("2k px to rem", "125 rem", "125 rem"),
+        ("5k g to kg", "5 kg", "5 kg"),
+        ("4k m to km", "4 km", "4 km"),
+        ("4k in to cm", "10160 cm", "10,160 cm"),
+    ] {
+        assert!(precheck(input, DOT), "precheck should accept {input:?}");
+        check(DOT, input, copy, shown);
+    }
+    // Comma decimal separator works with attached shorthand multipliers too.
+    assert!(precheck("1,5m - 200k", COMMA));
+    check(COMMA, "1,5m - 200k", "1300000", "1.300.000");
+}
+
+#[test]
+fn shorthand_multipliers_and_currency_prefixes_convert_currencies() {
+    for (input, copy, shown) in [
+        ("4k usd to try", "160000.00 TRY", "160,000.00 TRY"),
+        ("4k usd to tl", "160000.00 TRY", "160,000.00 TRY"),
+        ("4k usd", "160000.00 TRY", "160,000.00 TRY"),
+        ("1.5m try to usd", "37500.00 USD", "37,500.00 USD"),
+        ("1.5m eur to usd", "3000000.00 USD", "3,000,000.00 USD"),
+        ("2b usd to eur", "1000000000.00 EUR", "1,000,000,000.00 EUR"),
+        ("2b eur in usd", "4000000000.00 USD", "4,000,000,000.00 USD"),
+        ("0.5k btc to usd", "50000000.00 USD", "50,000,000.00 USD"),
+        ("(4k + 1k) usd to try", "200000.00 TRY", "200,000.00 TRY"),
+        (
+            "(1m + 2m) usd to try",
+            "120000000.00 TRY",
+            "120,000,000.00 TRY",
+        ),
+        ("$4k to try", "160000.00 TRY", "160,000.00 TRY"),
+        ("$4000 to tl", "160000.00 TRY", "160,000.00 TRY"),
+        ("$100", "4000.00 TRY", "4,000.00 TRY"),
+        ("$4k", "160000.00 TRY", "160,000.00 TRY"),
+        ("$100 + $50", "150.00 USD", "150.00 USD"),
+        ("$4k * 2 to try", "320000.00 TRY", "320,000.00 TRY"),
+        ("€50 to try", "4000.00 TRY", "4,000.00 TRY"),
+        ("£200 in usd", "500.00 USD", "500.00 USD"),
+        ("£200 to usd", "500.00 USD", "500.00 USD"),
+        ("₺10k to usd", "250.00 USD", "250.00 USD"),
+        ("¥5000 to try", "2000.00 TRY", "2,000.00 TRY"),
+        ("-$50 + $120", "70.00 USD", "70.00 USD"),
+        ("$(4k + 1k) to try", "200000.00 TRY", "200,000.00 TRY"),
+        ("4k try to $", "100.00 USD", "100.00 USD"),
+    ] {
+        assert!(precheck(input, DOT), "precheck should accept {input:?}");
+        let got = eval_with_test_rates(input, DOT, Some("TRY"))
+            .unwrap_or_else(|| panic!("{input:?} gave no result"));
+        assert_eq!((got.0.as_str(), got.1.as_str()), (copy, shown), "{input:?}");
+    }
+    // Same-currency prefix arithmetic also works without online rates.
+    check(DOT, "$100 + $50", "150.00 USD", "150.00 USD");
+    check(DOT, "-$50 + $120", "70.00 USD", "70.00 USD");
+    // Comma decimal separator with currency symbols and shorthand multipliers.
+    assert!(precheck("€50,5 to try", COMMA));
+    let got = eval_with_test_rates("€50,5 to try", COMMA, Some("TRY")).unwrap();
+    assert_eq!(
+        (got.0.as_str(), got.1.as_str()),
+        ("4040,00 TRY", "4.040,00 TRY")
+    );
+}
+
+#[test]
+fn shorthand_multipliers_preserve_physical_units_and_reject_non_calc_inputs() {
+    for (input, copy, shown) in [
+        ("300k to c", "26.85 °C", "26.85 °C"),
+        ("300K in f", "80.33 °F", "80.33 °F"),
+        ("4m to cm", "400 cm", "400 cm"),
+        ("5m in ft", "16.4041994751 ft", "16.4041994751 ft"),
+        ("1m + 50cm", "1.5 m", "1.5 m"),
+        ("50cm + 1m", "150 cm", "150 cm"),
+        ("(1m + 2m) to cm", "300 cm", "300 cm"),
+        ("1m + 2m + 50cm", "3.5 m", "3.5 m"),
+        ("10B to bit", "80 bit", "80 bit"),
+        ("1024b to kb", "1.024 kB", "1.024 kB"),
+        ("1024B to kb", "1.024 kB", "1.024 kB"),
+        ("2t to kg", "2000 kg", "2,000 kg"),
+        ("5t in lb", "11023.1131092 lb", "11,023.1131092 lb"),
+        ("2t + 500kg", "2.5 t", "2.5 t"),
+    ] {
+        assert!(precheck(input, DOT), "precheck should accept {input:?}");
+        check(DOT, input, copy, shown);
+    }
+
+    // Bare shorthand multipliers and non-calc currency-symbol text must fail precheck and return None.
+    for rejected in [
+        "4k",
+        "1.5m",
+        "2b",
+        "2t",
+        "1080p",
+        "4k wallpaper",
+        "4k video downloader",
+        "$HOME",
+        "$PATH",
+        "€abc",
+        "£foo",
+        "¥bar",
+        "₺baz",
+        "$",
+        "€",
+        "$(echo hi)",
+    ] {
+        assert!(
+            !precheck(rejected, DOT),
+            "precheck should reject {rejected:?}"
+        );
+        none(DOT, rejected);
+        assert!(
+            eval_with_test_rates(rejected, DOT, Some("TRY")).is_none(),
+            "{rejected:?} should give no result with rates"
+        );
+    }
+
+    // Space-separated physical units must not silently become shorthand multipliers.
+    for rejected in ["4 m + 500", "4 m in hex", "-4k", "$100"] {
+        none(DOT, rejected);
+    }
+}

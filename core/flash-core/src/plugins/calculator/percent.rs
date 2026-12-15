@@ -1,7 +1,7 @@
 //! Percent helper expressions: `P% of X`, `P% off X`, `P% on X`, and `X as % of Y`.
 
 use super::quantity::{Quantity, ResolvedPair, ResolvedUnit, convert_value, resolve_pair};
-use super::units::Dimension;
+use super::units::{Dimension, UnitMatch};
 use crate::rates::CurrencyId;
 
 /// The keyword following `P%` in `P% of|off|on X`.
@@ -36,7 +36,7 @@ pub(super) fn apply_percent_op(
     ratio: f64,
     rhs: Quantity,
 ) -> Option<(f64, ResolvedUnit)> {
-    let unit = rhs.resolved_unit()?;
+    let (base, unit) = rhs.resolve_final()?;
     if matches!(unit, ResolvedUnit::Unit(id) if id.dimension() == Dimension::Temperature) {
         return None;
     }
@@ -45,7 +45,7 @@ pub(super) fn apply_percent_op(
         PercentOp::Off => 1.0 - ratio,
         PercentOp::On => 1.0 + ratio,
     };
-    let value = rhs.v * scale;
+    let value = base * scale;
     value.is_finite().then_some((value, unit))
 }
 
@@ -58,7 +58,11 @@ pub(super) fn as_percent_of(
     mut convert_ccy: impl FnMut(f64, CurrencyId, CurrencyId) -> Option<f64>,
 ) -> Option<f64> {
     let pct = match (lhs.unit, rhs.unit) {
-        (None, None) => (lhs.v / rhs.v) * 100.0,
+        (None | Some(UnitMatch::UnitOrScale(_)), None | Some(UnitMatch::UnitOrScale(_))) => {
+            let l = lhs.as_scalar()?;
+            let r = rhs.as_scalar()?;
+            (l / r) * 100.0
+        }
         (Some(u1), Some(u2)) => match resolve_pair(u1, u2)? {
             ResolvedPair::Units(id1, id2) => {
                 if id1.dimension() == Dimension::Temperature {
