@@ -57,7 +57,12 @@ public enum StitchStoreMetrics {
     public static let listHeaderHeight: CGFloat = 30
     public static let listHeaderPadH: CGFloat = 16
     public static let listHeaderTop: CGFloat = 4
-    public static let listBottomClearance: CGFloat = 52
+    /// Bottom scroll content margin so the last Store row clears both the floating footer capsule
+    /// and the bottom fade scrim (`bottomScrimHeight` + `spaceS`).
+    public static let listBottomClearance = PanelChromeMetrics.bottomScrimHeight + PanelMetrics.spaceS
+    /// Bottom clearance inside the Store detail drawer so both the compact list and action bar
+    /// sit cleanly above the floating footer capsule and bottom fade scrim.
+    public static let drawerBottomClearance = PanelChromeMetrics.bottomScrimHeight + PanelMetrics.spaceS
     public static let listMenuGap: CGFloat = 6
 }
 

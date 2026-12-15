@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use flash_http::ProxyChoice;
 use flash_types::signed_index::verify;
-use flash_types::store::Listing;
+use flash_types::store::{BlobRef, Listing};
 use tracing::{info, warn};
 
 use crate::abi::{StoreNoticeEvent, StoreNoticeKind};
@@ -38,6 +38,12 @@ use crate::sync::lock;
 const WORKER_STOP_WAIT: Duration = Duration::from_secs(2);
 /// Maximum listing blob fetches per Store scope visit.
 pub const STORE_LISTING_FETCHES: usize = 50;
+/// Maximum store icon blob downloads per index apply / scope open pass.
+pub const STORE_ICON_FETCHES: usize = 64;
+/// Number of newly cached icons that trigger an immediate UI refresh batch.
+pub const STORE_ICON_EMIT_BATCH: usize = 6;
+/// Minimum interval between debounced `Notice::StoreChanged` emissions while fetching icons.
+pub const STORE_ICON_EMIT_DEBOUNCE: Duration = Duration::from_millis(150);
 
 /// Commands queued onto the `flash.store` worker.
 #[derive(Debug, Clone)]
@@ -58,6 +64,8 @@ pub enum StoreCommand {
     FetchSource { id: String },
     /// Fetch a plugin version's listing blob (changelog) for the detail view.
     FetchListing { id: String },
+    /// Fetch uncached verified PNG icon blobs referenced by the signed index.
+    FetchIcons { requests: Vec<(String, BlobRef)> },
     /// Upload the prepared publish draft using an in-memory bearer token.
     UploadDraft { bearer_token: String },
     /// Refresh persisted submissions from the server using `bearer_token`.
@@ -102,7 +110,10 @@ pub struct StoreRuntime {
     pub status_line: Mutex<String>,
     pub downloading: Mutex<BTreeSet<String>>,
     pub listing_fetches_this_visit: Mutex<usize>,
-    pub icon_hashes: Mutex<BTreeMap<String, String>>,
+    /// Verified on-disk PNG icon paths keyed by store plugin id (`author/name`).
+    pub icon_paths: Mutex<BTreeMap<String, PathBuf>>,
+    /// Icon blob SHA-256 digests already attempted during the current Store scope visit.
+    pub icon_fetch_attempted: Mutex<BTreeSet<String>>,
     /// Offered `(version, build)` per plugin id whose automatic update was not installed because
     /// its package asks for more than the installed version; kept in RAM until the user installs.
     pub held_updates: Mutex<BTreeMap<String, (String, u32)>>,
@@ -154,7 +165,8 @@ impl StoreRuntime {
             status_line: Mutex::new(String::new()),
             downloading: Mutex::new(BTreeSet::new()),
             listing_fetches_this_visit: Mutex::new(0),
-            icon_hashes: Mutex::new(BTreeMap::new()),
+            icon_paths: Mutex::new(BTreeMap::new()),
+            icon_fetch_attempted: Mutex::new(BTreeSet::new()),
             held_updates: Mutex::new(BTreeMap::new()),
             queue: Mutex::new(WorkerQueue::default()),
             wake: Condvar::new(),
@@ -227,6 +239,7 @@ impl StoreRuntime {
             return;
         }
         self.ensure_state_loaded();
+        let _ = self.hydrate_icons(None);
         sweep_staging(&self.data_dir);
         self.deliver_pending_revoked_notifications();
         self.enqueue(StoreCommand::Wake);
@@ -274,6 +287,7 @@ impl StoreRuntime {
         *lock(&self.catalog) = None;
         *lock(&self.source_files) = None;
         *lock(&self.listing_fetches_this_visit) = 0;
+        lock(&self.icon_fetch_attempted).clear();
     }
 
     /// Stops the `flash.store` thread with a bounded wait.
@@ -351,7 +365,7 @@ impl StoreRuntime {
         }
     }
 
-    fn handle_command(&self, cmd: StoreCommand) {
+    fn handle_command(self: &Arc<Self>, cmd: StoreCommand) {
         match cmd {
             StoreCommand::Check { forced } => self.run_check(forced),
             StoreCommand::OpenScope => self.run_open_scope(),
@@ -361,6 +375,7 @@ impl StoreRuntime {
             StoreCommand::DismissNotice { notice_id } => self.run_dismiss_notice(notice_id),
             StoreCommand::FetchSource { id } => self.run_fetch_source(&id),
             StoreCommand::FetchListing { id } => self.run_fetch_listing(&id),
+            StoreCommand::FetchIcons { requests } => self.run_fetch_icons(requests),
             StoreCommand::UploadDraft { bearer_token } => self.upload_draft_now(&bearer_token),
             StoreCommand::RefreshSubmissions { bearer_token } => {
                 self.refresh_submissions_now(&bearer_token);
@@ -369,9 +384,19 @@ impl StoreRuntime {
         }
     }
 
-    fn run_open_scope(&self) {
+    fn run_open_scope(self: &Arc<Self>) {
         self.ensure_state_loaded();
-        self.rebuild_catalog_from_disk();
+        let hydrated = self.rebuild_catalog_from_disk();
+        let hydrated_installed = if lock(&self.catalog).is_none() {
+            self.hydrate_icons(None).changed
+        } else {
+            false
+        };
+        if !hydrated.missing.is_empty() {
+            self.enqueue(StoreCommand::FetchIcons {
+                requests: hydrated.missing,
+            });
+        }
         let now_s = self.clock.now_ms() / 1000;
         let should_refresh = {
             let st = lock(&self.state);
@@ -379,10 +404,12 @@ impl StoreRuntime {
         };
         if should_refresh {
             self.run_check(false);
+        } else if hydrated.changed || hydrated_installed {
+            self.emit_changed();
         }
     }
 
-    fn run_check(&self, forced: bool) {
+    fn run_check(self: &Arc<Self>, forced: bool) {
         self.ensure_state_loaded();
         let started = Instant::now();
         let now_s = self.clock.now_ms() / 1000;
@@ -452,7 +479,7 @@ impl StoreRuntime {
         reason = "internal helper applying verified index bytes and updating state"
     )]
     fn verify_and_apply_index(
-        &self,
+        self: &Arc<Self>,
         raw_envelope: &[u8],
         new_etag: Option<String>,
         roots: &[[u8; 32]],
@@ -529,6 +556,12 @@ impl StoreRuntime {
         }
         let entries = catalog.plugins.len();
         *lock(&self.catalog) = Some(Arc::clone(&catalog));
+        let hydrated = self.hydrate_icons(Some(&catalog));
+        if !hydrated.missing.is_empty() {
+            self.enqueue(StoreCommand::FetchIcons {
+                requests: hydrated.missing,
+            });
+        }
         *lock(&self.status_line) = String::new();
 
         let ms = started.elapsed().as_millis();

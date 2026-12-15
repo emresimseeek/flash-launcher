@@ -202,6 +202,9 @@ pub struct IndexVersion {
     pub package: BlobRef,
     pub source: BlobRef,
     pub listing: BlobRef,
+    /// Optional content-addressed PNG icon blob for displaying the plugin before installation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<BlobRef>,
     #[serde(default)]
     pub network: Vec<String>,
     /// Absent in indexes signed before the field existed; the client then checks `network` only.
@@ -248,11 +251,18 @@ impl IndexVersion {
             package,
             source,
             listing,
+            icon: None,
             network,
             permissions,
             rollout_percent,
             listed_at,
         }
+    }
+
+    #[must_use]
+    pub fn with_icon(mut self, icon: Option<BlobRef>) -> Self {
+        self.icon = icon;
+        self
     }
 }
 

@@ -16,7 +16,9 @@ extension PanelContentView {
         }
         if showsStoreMarketplace, content == .list {
             scroll.frame = .zero
-            storeMarketplace.frame = NSRect(x: 0, y: tableTop, width: width, height: max(footerTop - tableTop, 0))
+            // Run to the panel's bottom edge under the floating capsule and its fade, matching `scroll`;
+            // `StoreMarketplaceView` applies tokenized bottom content margins so the last item clears the HUD.
+            storeMarketplace.frame = NSRect(x: 0, y: tableTop, width: width, height: max(height - tableTop, 0))
         } else if showsEmojiGrid, content == .list {
             scroll.frame = .zero
             emojiGrid.frame = NSRect(x: 0, y: tableTop, width: width, height: max(footerTop - tableTop, 0))

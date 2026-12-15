@@ -76,7 +76,15 @@ public final class StoreMarketplaceModel {
     public var onActivateRow: ((Int, Pick) -> Void)?
     public var onRequestDetail: ((StoreCardItem) -> [StoreDetailLine])?
 
-    public init() {}
+    @ObservationIgnored private let iconCache = NSCache<NSString, NSImage>()
+    @ObservationIgnored private var missingIconKeys: Set<String> = []
+    @ObservationIgnored private let nativeAppIconLoader: @MainActor (String) -> NSImage?
+
+    public init(
+        nativeAppIconLoader: (@MainActor (String) -> NSImage?)? = nil
+    ) {
+        self.nativeAppIconLoader = nativeAppIconLoader ?? Self.resolveNativeAppIcon(for:)
+    }
 
     /// Items visible under the active category pill.
     public var filteredItems: [StoreCardItem] {
@@ -241,7 +249,104 @@ public final class StoreMarketplaceModel {
         } else {
             return nil
         }
-        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else { return nil }
         return NSImage(contentsOfFile: path)
+    }
+
+    /// Extracts `<slug>` from an official `store:flash/<slug>` or `flash/<slug>` store item ID.
+    public static func officialPluginSlug(for itemID: String) -> String? {
+        let trimmed = itemID.hasPrefix("store:") ? String(itemID.dropFirst("store:".count)) : itemID
+        guard trimmed.hasPrefix("flash/") else { return nil }
+        let slug = String(trimmed.dropFirst("flash/".count))
+        guard !slug.isEmpty, !slug.contains("/"), !slug.contains("..") else { return nil }
+        return slug
+    }
+
+    /// Loads the bundled 128px official brand PNG for `flash/<slug>` from `Bundle.module` (or `Bundle.main`).
+    public static func bundledOfficialIconImage(for itemID: String) -> NSImage? {
+        guard let slug = officialPluginSlug(for: itemID) else { return nil }
+        let url =
+            Bundle.module.url(forResource: slug, withExtension: "png", subdirectory: "StoreIcons")
+            ?? Bundle.module.url(forResource: slug, withExtension: "png")
+            ?? Bundle.main.url(forResource: slug, withExtension: "png", subdirectory: "StoreIcons")
+        guard let url else { return nil }
+        return NSImage(contentsOf: url)
+    }
+
+    /// macOS application bundle identifiers corresponding to native Store integrations.
+    public static func nativeAppBundleIdentifiers(for iconKey: String) -> [String] {
+        switch iconKey {
+        case "storeicon:native.obsidian":
+            return ["md.obsidian"]
+        case "storeicon:native.onepassword":
+            return ["com.1password.1password", "com.agilebits.onepassword7"]
+        case "storeicon:native.bitwarden":
+            return ["com.bitwarden.desktop"]
+        case "storeicon:native.apple_notes":
+            return ["com.apple.Notes"]
+        case "storeicon:native.calendar":
+            return ["com.apple.iCal"]
+        case "storeicon:native.reminders":
+            return ["com.apple.reminders"]
+        case "storeicon:native.contacts":
+            return ["com.apple.AddressBook"]
+        default:
+            return []
+        }
+    }
+
+    /// Resolves a native macOS app icon for built-in integrations via `NSWorkspace`.
+    public static func resolveNativeAppIcon(for iconKey: String) -> NSImage? {
+        let workspace = NSWorkspace.shared
+        if iconKey == "storeicon:native.browsers" {
+            guard let probe = URL(string: "https://example.com"),
+                let appURL = workspace.urlForApplication(toOpen: probe)
+            else {
+                return nil
+            }
+            return workspace.icon(forFile: appURL.path)
+        }
+        for bundleID in nativeAppBundleIdentifiers(for: iconKey) {
+            if let appURL = workspace.urlForApplication(withBundleIdentifier: bundleID) {
+                return workspace.icon(forFile: appURL.path)
+            }
+        }
+        return nil
+    }
+
+    /// Resolves and caches the display icon for `item` without re-reading disk on every SwiftUI layout pass.
+    ///
+    /// Resolution order:
+    /// 1. Verified disk PNG (`storeicon:path:<abs_path>`) from `flash-core`.
+    /// 2. Official bundled icon (`StoreIcons/<slug>.png`) for `flash/<slug>` plugins.
+    /// 3. Native macOS app icon via `NSWorkspace` for built-in integrations.
+    /// 4. Returns `nil` so the view renders the `FlashSquircleIcon` fallback.
+    public func iconImage(for item: StoreCardItem) -> NSImage? {
+        let cacheKeyString = "\(item.iconKey)|\(item.id)"
+        let cacheKey = cacheKeyString as NSString
+        if let cached = iconCache.object(forKey: cacheKey) {
+            return cached
+        }
+        if missingIconKeys.contains(cacheKeyString) {
+            return nil
+        }
+
+        let resolved =
+            Self.cachedIconImage(for: item.iconKey)
+            ?? Self.bundledOfficialIconImage(for: item.id)
+            ?? nativeAppIconLoader(item.iconKey)
+
+        if let resolved {
+            iconCache.setObject(resolved, forKey: cacheKey)
+        } else {
+            missingIconKeys.insert(cacheKeyString)
+        }
+        return resolved
+    }
+
+    /// Clears the in-memory decoded icon cache.
+    public func clearIconCache() {
+        iconCache.removeAllObjects()
+        missingIconKeys.removeAll()
     }
 }

@@ -869,6 +869,11 @@ mac-app: xcframework
     for variant in light.png light@2x.png dark.png dark@2x.png; do
         cp "$pkg/Bundle/SearchMark/${search_prefix}${variant}" "$app/Contents/Resources/SearchMark-${variant}"
     done
+    # Bundled Store icons (SwiftPM resource bundle + direct folder for Bundle.main fallback).
+    if [ -d "$bin/Flash_FlashKit.bundle" ]; then
+        cp -R "$bin/Flash_FlashKit.bundle" "$app/Contents/Resources/Flash_FlashKit.bundle"
+    fi
+    cp -R "$pkg/Sources/FlashKit/Resources/StoreIcons" "$app/Contents/Resources/StoreIcons"
     plist="$app/Contents/Info.plist"
     plutil -lint "$plist"
     status=0
