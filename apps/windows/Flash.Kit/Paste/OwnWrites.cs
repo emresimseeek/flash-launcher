@@ -16,7 +16,11 @@ public sealed class OwnWrites
     public uint ConcealedSeq { get; internal set; }
 
     /// <summary>Whether <paramref name="sequence"/> is one of Flash's own.</summary>
-    public bool IsOwn(uint sequence) => sequence != 0 && (sequence == WriteSeq || sequence == RestoreSeq || sequence == ConcealedSeq);
+    public bool IsOwn(uint sequence) => sequence != 0 && (Guarding || sequence == WriteSeq || sequence == RestoreSeq || sequence == ConcealedSeq);
+
+    /// <summary>Whether a selection copy is in flight: its Ctrl+C lands in the clipboard for a moment and is given
+    /// back, so nothing copied meanwhile is the user's to keep.</summary>
+    public bool Guarding { get; internal set; }
 }
 
 /// <summary>Builds the bytes of the formats Flash writes.</summary>

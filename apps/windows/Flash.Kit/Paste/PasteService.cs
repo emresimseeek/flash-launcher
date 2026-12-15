@@ -11,7 +11,7 @@ namespace Flash.Kit.Paste;
 /// nothing was copied meanwhile. A clip paste and every ordinary copy are the user's own items and stay; a
 /// concealed copy is marked like a temporary write and cleared later while the clipboard still holds it.
 /// </summary>
-public sealed class PasteService(IClipboardIo io, IInputInjector input, IForegroundProbe front, IUiTimers timers, Func<TimeSpan> clock, Action checkNow, Action<string> timingLine)
+public sealed partial class PasteService(IClipboardIo io, IInputInjector input, IForegroundProbe front, IUiTimers timers, Func<TimeSpan> clock, Action checkNow, Action<string> timingLine)
 {
     /// <summary>"Flash could not paste: the clipboard is busy".</summary>
     public const string BusyText = "Flash could not paste: the clipboard is busy";

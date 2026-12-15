@@ -14,46 +14,44 @@ using Windows.UI.Core;
 namespace Flash.App.AI;
 
 /// <summary>
-/// AI Chat window: clean left rail with Pinned/Recent section headers and hover quick actions, click-to-rename
-/// header title, right-aligned user bubbles + cardless full-width assistant Markdown replies with language-tagged
-/// code cards, empty-state starter cards, and a floating bottom composer card with CLI/model selector.
-/// Every metric and brush comes strictly from <see cref="FlashTokens"/> and app theme resources.
+/// AI Chat window: a date-grouped, collapsible left rail (Pinned, Today, Yesterday, Previous 7 Days, Older) with
+/// hover quick actions, a click-to-rename title, an opt-in Always on Top pin, right-aligned user bubbles and
+/// cardless assistant replies whose Markdown grows in place while it streams (only the live reply changes on a
+/// tick), hover actions on every message, collapsible tool-call pills, and the floating composer with
+/// attachments, slash presets, <c>@</c> context, MCP tools and the model pill. The window keeps the id of the
+/// stream it started, so an inline Quick AI answering at the same time never shows here. Every metric and brush
+/// comes strictly from <see cref="FlashTokens"/> and app theme resources.
 /// </summary>
 internal sealed partial class AiChatWindow : Window
 {
     private readonly AiController _ai;
     private readonly Grid _root = new();
     private readonly Border _drag = new();
-    private readonly TextBox _search;
-    private readonly Button _archived;
-    private bool _showArchived;
-    private readonly StackPanel _railRows = new() { Spacing = FlashTokens.Space.Xs };
-    private readonly Button _titleButton;
     private readonly TextBlock _titleLabel;
+    private readonly Button _titleButton;
     private readonly TextBox _titleEditor;
-    private bool _editingTitle;
-    private readonly ContentControl _picker = new() { IsTabStop = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _chatActions = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-    private readonly StackPanel _messages = new() { Spacing = FlashTokens.Space.L, MaxWidth = FlashTokens.Ai.ContentMaxWidth };
-    private readonly ScrollViewer _messagesScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    private readonly ContentControl _chips = new() { IsTabStop = false, Visibility = Visibility.Collapsed };
-    private readonly TextBox _prompt;
-    private readonly Button _sendButton;
-    private readonly TextBlock _status = NotesLook.Line("", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
-    private readonly HashSet<string> _tags = new(StringComparer.Ordinal);
+    private readonly Button _pinButton;
+    private readonly OverlappedPresenter? _presenter;
+    private bool _editingTitle;
     private IReadOnlyList<AiChat> _chats = [];
     private AiChatDetail? _detail;
     private string _chatId = "";
     private string _provider = "";
     private string _model = "";
+    private ulong _streamId;
+    private readonly Dictionary<string, ulong> _chatStreams = new(StringComparer.Ordinal);
     private bool _isClosing;
-    private bool _isComposing;
+    private bool _pinned;
 
     /// <summary>Raised when the Dictate button is pressed: the app starts Dictate to AI for this window.</summary>
     public event Action? DictateRequested;
 
     /// <summary>Raised to attach a screenshot before sending.</summary>
     public event Action<Action?>? CaptureRequested;
+
+    /// <summary>The connected MCP servers the Tools pill offers; the app fills it from the MCP Hub.</summary>
+    public Func<IReadOnlyList<string>> McpServers { get; set; } = () => [];
 
     public AiChatWindow(AiController ai, string? appearance)
     {
@@ -94,7 +92,7 @@ internal sealed partial class AiChatWindow : Window
         };
         _titleEditor.LostFocus += (_, _) => CommitTitleEdit();
 
-        _prompt = NotesLook.Field("flash.ai.chat.prompt", "Ask Flash AI anything…", FlashTokens.Notes.QuickAddHeight);
+        _prompt = NotesLook.Field("flash.ai.chat.prompt", "Ask Flash AI anything… / for presets, @ for context", FlashTokens.Notes.QuickAddHeight);
         _prompt.AcceptsReturn = true;
         _prompt.TabIndex = 0;
         _prompt.TextWrapping = TextWrapping.Wrap;
@@ -111,11 +109,16 @@ internal sealed partial class AiChatWindow : Window
             ReloadChats();
         });
         PaintArchived();
+        _pinButton = IconPill("flash.ai.chat.always-on-top", Symbol.Pin, "Keep on Top", () => SetPinned(!_pinned));
+        _toolsButton = Pill("flash.ai.chat.tools", Symbol.Repair, "Tools", () => { });
+        _toolsButton.Flyout = ToolsMenu();
 
         Content = BuildRoot();
         WindowGlue.ApplyAppearance(_root, appearance);
         _ = WindowGlue.Apply(this, _drag, new WindowGlue.WindowSizing(
             FlashTokens.Settings.Width, FlashTokens.Settings.Height, IsResizable: true, FlashTokens.Settings.Width, FlashTokens.Settings.Height));
+        _presenter = AppWindow.Presenter as OverlappedPresenter;
+        SetPinned(_ai.Current.Routing.ChatPinned);
         _root.PreviewKeyDown += OnWindowKey;
         _ai.StreamChanged += OnStreamChanged;
         _ai.Changed += OnStateChanged;
@@ -142,6 +145,14 @@ internal sealed partial class AiChatWindow : Window
     {
         _prompt.Text = text;
         Send();
+    }
+
+    /// <summary>Starts a new chat with <paramref name="text"/> in the composer (Selection AI's Chat action).</summary>
+    public void StartWith(string text)
+    {
+        ShowChat("");
+        _prompt.Text = text;
+        _prompt.SelectionStart = text.Length;
     }
 
     /// <summary>Hides the window for a screenshot.</summary>
@@ -188,49 +199,6 @@ internal sealed partial class AiChatWindow : Window
         return _root;
     }
 
-    private Grid BuildSidebar()
-    {
-        var side = new Grid
-        {
-            Background = NotesLook.Brush("FlashBgSidebarBrush"),
-            Padding = new Thickness(FlashTokens.Space.S),
-            RowSpacing = FlashTokens.Space.S,
-        };
-        foreach (var height in new[] { new GridLength(FlashTokens.Notes.ToolbarHeight), GridLength.Auto, new GridLength(1, GridUnitType.Star) })
-        {
-            side.RowDefinitions.Add(new RowDefinition { Height = height });
-        }
-
-        var newChat = Pill("flash.ai.chat.new", Symbol.Add, "New Thread", StartNewChat);
-        var top = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _drag.Background = NotesLook.Brush("FlashBgSidebarBrush");
-        Grid.SetColumn(newChat, 0);
-        Grid.SetColumn(_drag, 1);
-        Grid.SetColumn(_archived, 2);
-        top.Children.Add(newChat);
-        top.Children.Add(_drag);
-        top.Children.Add(_archived);
-
-        var railScroll = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = _railRows,
-        };
-        AutomationProperties.SetAutomationId(_railRows, "flash.ai.chat.list");
-
-        UIElement[] rows = [top, _search, railScroll];
-        for (var i = 0; i < rows.Length; i++)
-        {
-            Grid.SetRow((FrameworkElement)rows[i], i);
-            side.Children.Add(rows[i]);
-        }
-        return side;
-    }
-
     private Grid BuildMain()
     {
         var main = new Grid();
@@ -240,7 +208,10 @@ internal sealed partial class AiChatWindow : Window
         }
         _messagesScroll.Padding = new Thickness(FlashTokens.Space.L);
         _messagesScroll.Content = _messages;
+        _messagesScroll.ViewChanged += (_, _) => _followTail =
+            _messagesScroll.VerticalOffset >= _messagesScroll.ScrollableHeight - FlashTokens.Space.Xl;
         AutomationProperties.SetAutomationId(_messagesScroll, "flash.ai.chat.messages");
+        AllowDropOn(main);
 
         FrameworkElement[] rows = [BuildToolbar(), NotesLook.Hairline(isVertical: false), _messagesScroll, BuildComposerCard()];
         for (var i = 0; i < rows.Length; i++)
@@ -280,11 +251,28 @@ internal sealed partial class AiChatWindow : Window
         return bar;
     }
 
+    // Opt-in only (Settings › AI or this pin): a chat kept above every window would cover the app being discussed.
+    private void SetPinned(bool pinned)
+    {
+        _pinned = pinned;
+        if (_presenter is not null)
+        {
+            _presenter.IsAlwaysOnTop = pinned;
+        }
+        NotesLook.Paint(_pinButton, pinned, "FlashBgElevatedBrush");
+        _pinButton.Content = NotesLook.Face(pinned ? Symbol.UnPin : Symbol.Pin, null, pinned ? "FlashAccentTextBrush" : "FlashTextSecondaryBrush");
+        var tip = pinned ? "Stop Keeping on Top" : "Keep on Top";
+        AutomationProperties.SetName(_pinButton, tip);
+        ToolTipService.SetToolTip(_pinButton, tip);
+    }
+
     private void StartNewChat()
     {
         _chatId = "";
         _detail = null;
+        _streamId = 0;
         CancelTitleEdit();
+        CancelEdit();
         ReloadChats();
         LoadChat();
         _ = _prompt.Focus(FocusState.Programmatic);
@@ -306,187 +294,6 @@ internal sealed partial class AiChatWindow : Window
         return button;
     }
 
-    private void ReloadChats()
-    {
-        if (_isClosing)
-        {
-            return;
-        }
-        _chats = _ai.Chats(_showArchived, _search.Text);
-        _railRows.Children.Clear();
-        var pinned = _chats.Where(c => c.Pinned).ToList();
-        var recent = _chats.Where(c => !c.Pinned).ToList();
-        if (pinned.Count > 0)
-        {
-            _railRows.Children.Add(SectionHeader("Pinned"));
-            foreach (var chat in pinned)
-            {
-                _railRows.Children.Add(BuildChatRow(chat));
-            }
-        }
-        if (recent.Count > 0)
-        {
-            _railRows.Children.Add(SectionHeader(_showArchived ? "All Chats" : "Recent"));
-            foreach (var chat in recent)
-            {
-                _railRows.Children.Add(BuildChatRow(chat));
-            }
-        }
-        if (_chats.Count == 0)
-        {
-            _railRows.Children.Add(NotesLook.Line("No chats yet.", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
-        }
-    }
-
-    private static TextBlock SectionHeader(string label)
-    {
-        var header = NotesLook.Line(label.ToUpperInvariant(), "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
-        header.Margin = new Thickness(FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.Xs);
-        return header;
-    }
-
-    private Border BuildChatRow(AiChat chat)
-    {
-        var selected = string.Equals(chat.Id, _chatId, StringComparison.Ordinal);
-        var restingBg = NotesLook.Brush(selected ? "FlashFillSelectedBrush" : "FlashBgSidebarBrush");
-        var hoverBg = NotesLook.Brush("FlashFillHoverBrush");
-
-        var grid = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var textStack = new StackPanel { Spacing = 0 };
-        // A grid, not a horizontal stack: a stack measures its children at infinite width, so a long title would
-        // clip mid-glyph instead of ending in an ellipsis.
-        var titleRow = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
-        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (chat.Pinned)
-        {
-            titleRow.Children.Add(new Viewbox
-            {
-                Width = FlashTokens.Icon.Semantic.TelemetrySize,
-                Height = FlashTokens.Icon.Semantic.TelemetrySize,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new SymbolIcon { Symbol = Symbol.Pin, Foreground = NotesLook.Brush("FlashAccentTextBrush") },
-            });
-        }
-        var titleLine = NotesLook.Line(
-            chat.Title,
-            selected ? "SettingsBodyMedium" : "SettingsBody",
-            FlashTokens.Font.Size.Footer,
-            chat.Archived ? "FlashTextTertiaryBrush" : "FlashTextPrimaryBrush");
-        titleLine.TextTrimming = TextTrimming.CharacterEllipsis;
-        titleLine.MaxLines = 1;
-        Grid.SetColumn(titleLine, 1);
-        titleRow.Children.Add(titleLine);
-        textStack.Children.Add(titleRow);
-        textStack.Children.Add(NotesLook.Line(Caption(chat), "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush"));
-
-        var selectBtn = new Button
-        {
-            Style = SettingsUi.StyleOf("FooterButtonStyle"),
-            Padding = new Thickness(0),
-            BorderThickness = new Thickness(0),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = textStack,
-            // The style fixes a footer button's height; a row is as tall as its title and caption.
-            Height = double.NaN,
-        };
-        selectBtn.Click += (_, _) =>
-        {
-            _chatId = chat.Id;
-            ReloadChats();
-            LoadChat();
-        };
-        Grid.SetColumn(selectBtn, 0);
-        grid.Children.Add(selectBtn);
-
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = FlashTokens.Space.Xs,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-        };
-        actions.Children.Add(IconPill($"flash.ai.chat.row.pin.{chat.Id}", chat.Pinned ? Symbol.UnPin : Symbol.Pin, chat.Pinned ? "Unpin Chat" : "Pin Chat", () =>
-        {
-            _ = _ai.PinChat(chat.Id, !chat.Pinned);
-            ReloadChats();
-            if (_chatId == chat.Id)
-            {
-                LoadChat();
-            }
-        }));
-        actions.Children.Add(IconPill($"flash.ai.chat.row.del.{chat.Id}", Symbol.Delete, "Delete Chat", () =>
-        {
-            if (_ai.DeleteChat(chat.Id))
-            {
-                if (_chatId == chat.Id)
-                {
-                    _chatId = "";
-                }
-                ReloadChats();
-                LoadChat();
-            }
-        }));
-        Grid.SetColumn(actions, 1);
-        grid.Children.Add(actions);
-
-        // The selection is a neutral fill and a thin accent bar at the left edge, never an accent block.
-        var bar = new Border
-        {
-            Width = FlashTokens.Page.QuoteBarWidth,
-            CornerRadius = new CornerRadius(FlashTokens.Page.QuoteBarWidth),
-            Margin = new Thickness(0, FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs),
-            Background = selected ? NotesLook.Brush("FlashAccentFillBrush") : null,
-        };
-        var framed = new Grid { ColumnSpacing = FlashTokens.Space.S };
-        framed.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        framed.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(grid, 1);
-        framed.Children.Add(bar);
-        framed.Children.Add(grid);
-        var row = new Border
-        {
-            Background = restingBg,
-            CornerRadius = new CornerRadius(FlashTokens.Radius.Row),
-            Padding = new Thickness(0, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
-            Child = framed,
-        };
-        if (selected)
-        {
-            AutomationProperties.SetItemStatus(row, "Selected");
-        }
-        row.PointerEntered += (_, _) =>
-        {
-            if (!selected)
-            {
-                row.Background = hoverBg;
-            }
-            actions.Visibility = Visibility.Visible;
-        };
-        row.PointerExited += (_, _) =>
-        {
-            row.Background = restingBg;
-            actions.Visibility = Visibility.Collapsed;
-        };
-        return row;
-    }
-
-    private void PaintArchived()
-    {
-        _archived.Content = NotesLook.Face(Symbol.Library, null, _showArchived ? "FlashAccentTextBrush" : "FlashTextSecondaryBrush");
-        NotesLook.Paint(_archived, _showArchived, "FlashFillControlBrush");
-    }
-
-    private static string Caption(AiChat chat)
-    {
-        var provider = AiValues.IsCliProvider(chat.Provider) ? AiValues.CliDisplayName(chat.Provider) : chat.Model;
-        return chat.Archived ? $"{provider} · Archived" : provider;
-    }
-
     private void LoadChat()
     {
         _detail = _chatId.Length > 0 ? _ai.Chat(_chatId) : null;
@@ -494,9 +301,16 @@ internal sealed partial class AiChatWindow : Window
         {
             _chatId = "";
         }
-        var state = _ai.Current;
-        _provider = _detail?.Chat.Provider ?? state.DefaultProvider;
-        _model = _detail?.Chat.Model ?? state.DefaultModel;
+        var route = _ai.ChatRoute();
+        _provider = _detail?.Chat.Provider is { Length: > 0 } p ? p : route.Provider;
+        _model = _detail?.Chat.Model is { Length: > 0 } m ? m : route.Model;
+        // Each chat keeps the stream it started, so leaving a chat mid-answer and coming back shows it still growing.
+        _streamId = _chatStreams.GetValueOrDefault(_chatId);
+        if (_streamId != 0 && _ai.StreamOf(_streamId).IsFinished)
+        {
+            _ = _chatStreams.Remove(_chatId);
+            _streamId = 0;
+        }
         var title = _detail?.Chat.Title ?? "New Chat";
         _titleLabel.Text = title;
         _titleEditor.Text = title;
@@ -546,18 +360,16 @@ internal sealed partial class AiChatWindow : Window
 
     private void RenderToolbar()
     {
-        _picker.Content = AiLook.ModelPicker(_ai.Current, _provider, _model, (provider, model) =>
-        {
-            _provider = provider;
-            _model = model;
-        }, "flash.ai.chat.model");
+        RenderPicker();
         _chatActions.Children.Clear();
+        _chatActions.Children.Add(_pinButton);
         if (_detail?.Chat is not { } chat)
         {
             return;
         }
+        _chatActions.Children.Add(IconPill("flash.ai.chat.export", Symbol.Save, "Export Chat as Markdown", () => _ = ExportChatAsync()));
         _chatActions.Children.Add(IconPill("flash.ai.chat.rename", Symbol.Rename, "Rename Chat", BeginTitleEdit));
-        _chatActions.Children.Add(IconPill("flash.ai.chat.pin", chat.Pinned ? Symbol.UnPin : Symbol.Pin, chat.Pinned ? "Unpin Chat" : "Pin Chat", () =>
+        _chatActions.Children.Add(IconPill("flash.ai.chat.pin", chat.Pinned ? Symbol.UnPin : Symbol.Favorite, chat.Pinned ? "Unpin Chat" : "Pin Chat in Sidebar", () =>
         {
             _ = _ai.PinChat(chat.Id, !chat.Pinned);
             ReloadChats();
@@ -580,138 +392,21 @@ internal sealed partial class AiChatWindow : Window
         }));
     }
 
-    private void RenderMessages()
+    private void RenderPicker() => _picker.Content = AiLook.ModelPill(_ai.Current, _provider, _model, (provider, model) =>
     {
-        _messages.Children.Clear();
-        var messages = _detail?.Messages ?? [];
-        var stream = _ai.Stream;
-        var live = stream.Mode == "chat" && stream.ChatId.Length > 0 && stream.ChatId == _chatId && !stream.IsFinished;
-        if (messages.Count == 0 && !live)
-        {
-            _messages.Children.Add(AiLook.EmptyStarterCards((starterPrompt, tag) =>
-            {
-                if (!string.IsNullOrWhiteSpace(tag))
-                {
-                    _ = _tags.Add(tag);
-                    RenderChips();
-                }
-                _prompt.Text = starterPrompt;
-                Send();
-            }));
-        }
-        for (var i = 0; i < messages.Count; i++)
-        {
-            var msg = messages[i];
-            var id = $"flash.ai.chat.message.{i}";
-            _messages.Children.Add(msg.IsUser
-                ? AiLook.UserBubble(msg.Content, msg.ContextTags, id)
-                : AiLook.AssistantReply(msg.Content, msg.Model, isStreaming: false, code => _ai.Copy(code), () => _ai.Copy(msg.Content), id));
-        }
-        if (live)
-        {
-            if (stream.ToolEvents.Count > 0)
-            {
-                _messages.Children.Add(AiToolApprovalCard.BuildEvents(stream.ToolEvents, "flash.ai.chat.tool-events"));
-            }
-            if (stream.IsAwaitingToolApproval && stream.PendingToolCalls.Count > 0)
-            {
-                _messages.Children.Add(AiToolApprovalCard.BuildPending(
-                    stream.StreamId,
-                    stream.PendingToolCalls,
-                    (sid, cid, allow) => _ = _ai.ApproveToolCall(sid, cid, allow),
-                    "flash.ai.chat.approval"));
-            }
-            var liveLabel = AiValues.IsCliProvider(stream.Provider)
-                ? AiValues.CliDisplayName(stream.Provider)
-                : stream.Model;
-            _messages.Children.Add(AiLook.AssistantReply(
-                stream.Text,
-                liveLabel,
-                isStreaming: true,
-                code => _ai.Copy(code),
-                () => _ai.Copy(stream.Text),
-                "flash.ai.chat.message.live"));
-        }
-        PaintSend();
-        _status.Text = live || (stream.Mode == "chat" && stream.ChatId == _chatId && stream.Status == AiValues.StatusError)
-            ? AiValues.StatusLine(stream)
-            : "";
-        _ = DispatcherQueue.TryEnqueue(() => _messagesScroll.ChangeView(null, _messagesScroll.ScrollableHeight, null, disableAnimation: true));
-    }
-
-    private void SendOrStop()
-    {
-        var stream = _ai.Stream;
-        if (stream.Mode == "chat" && stream.IsActive && stream.ChatId == _chatId)
-        {
-            _ai.Cancel();
-            return;
-        }
-        Send();
-    }
-
-    private void Send()
-    {
-        var prompt = _prompt.Text.Trim();
-        if (prompt.Length == 0)
-        {
-            return;
-        }
-        if (_ai.NeedsScreen(prompt, (string[])[.. _tags]) && CaptureRequested is { } capture)
-        {
-            capture(SendNow);
-            return;
-        }
-        SendNow();
-    }
-
-    private void SendNow()
-    {
-        var prompt = _prompt.Text.Trim();
-        if (prompt.Length == 0)
-        {
-            return;
-        }
-        if (_ai.SendChat(_chatId, new AiAsk { Prompt = prompt, Provider = _provider, Model = _model, ContextTags = (string[])[.. _tags] }) is not { } stream)
-        {
-            return;
-        }
-        _prompt.Text = "";
-        _ = _tags.Remove("@screen");
-        _chatId = stream.ChatId;
-        ReloadChats();
-        LoadChat();
-    }
-
-    private void OnStreamChanged() => DispatcherQueue.TryEnqueue(() =>
-    {
-        if (_isClosing || _ai.Stream.Mode != "chat" || _ai.Stream.ChatId != _chatId)
-        {
-            return;
-        }
-        if (_ai.Stream.IsFinished)
-        {
-            _detail = _ai.Chat(_chatId);
-        }
-        RenderMessages();
-    });
+        _provider = provider;
+        _model = model;
+        RenderPicker();
+    }, "flash.ai.chat.model");
 
     private void OnStateChanged() => DispatcherQueue.TryEnqueue(() =>
     {
         if (!_isClosing && IsShown)
         {
             ReloadChats();
+            RenderPicker();
         }
     });
-
-    private void OnPromptKey(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter && !_isComposing && !IsDown(VirtualKey.Shift))
-        {
-            e.Handled = true;
-            Send();
-        }
-    }
 
     private void OnWindowKey(object sender, KeyRoutedEventArgs e)
     {
@@ -726,10 +421,15 @@ internal sealed partial class AiChatWindow : Window
             e.Handled = true;
             _ = _search.Focus(FocusState.Programmatic);
         }
-        else if (e.Key == VirtualKey.Escape && _ai.Stream is { Mode: "chat", IsActive: true })
+        else if (e.Key == VirtualKey.Escape && _ai.StreamOf(_streamId).IsActive)
         {
             e.Handled = true;
-            _ai.Cancel();
+            _ai.Cancel(_streamId);
+        }
+        else if (e.Key == VirtualKey.Escape && _editingMessageId.Length > 0)
+        {
+            e.Handled = true;
+            CancelEdit();
         }
     }
 

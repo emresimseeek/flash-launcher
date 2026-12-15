@@ -312,7 +312,8 @@ public sealed class AiTests
             Assert.True(resolved.WantsScreen);
             Assert.Contains("@mcp", AiValues.ContextTags);
             Assert.DoesNotContain("@browser", AiValues.ContextTags);
-            Assert.Equal(7, AiValues.ContextTags.Count);
+            Assert.Contains("@window", AiValues.ContextTags);
+            Assert.Equal(8, AiValues.ContextTags.Count);
         }
     }
 
@@ -664,7 +665,7 @@ public sealed class AiTests
         using (var page = new AiPageModel(client))
         {
             page.Reload();
-            Assert.Equal(["ai"], AiPageModel.Sections);
+            Assert.Equal(["ai", "ai_routing", "text"], AiPageModel.Sections);
             Assert.Equal(9, page.BuiltinCommands.Count);
             Assert.Equal(3, page.LocalProviders.Count);
             Assert.NotEmpty(page.CloudProviders);

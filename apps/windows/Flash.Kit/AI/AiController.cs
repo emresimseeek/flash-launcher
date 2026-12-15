@@ -41,16 +41,22 @@ public interface IAiHost
 }
 
 /// <summary>
-/// Flash AI on Windows: the state, Quick AI and its stream, the AI Commands (Quick Fix pastes its answer back over
-/// the selection), chats, custom commands, memories, the Quick AI history, local model discovery and the BYOK keys.
-/// The core owns every rule and every byte kept; a key passes through one command and is never held here.
-/// Prompts, answers and context are the user's and are never logged.
+/// Flash AI on Windows: the state, Quick AI and its streams, the AI Commands (Quick Fix pastes its cleaned answer
+/// back over the selection), chats, custom commands, memories, the Quick AI history, provider probes, model
+/// fetching and the BYOK keys. Several streams may run at once (inline Quick AI beside a chat turn): each surface
+/// keeps the id it started and reads <see cref="StreamOf"/>, so one never shows or stops another's answer. The
+/// core owns every rule and every byte kept; a key passes through one command and is never held here. Prompts,
+/// answers and context are the user's and are never logged.
 /// </summary>
-public sealed class AiController
+public sealed partial class AiController
 {
+    // The core keeps the last 16 streams; a surface never needs older ones.
+    private const int TrackedStreams = 16;
+
     private readonly IAiCore _core;
     private readonly IAiHost _host;
     private readonly Action<string> _status;
+    private readonly Dictionary<ulong, AiStream> _streams = [];
     private string _fingerprint = "";
     private ulong _pendingFix;
 
@@ -72,7 +78,7 @@ public sealed class AiController
     /// <summary>The last state the core gave.</summary>
     public AiState Current { get; private set; } = AiState.Empty;
 
-    /// <summary>The current or last stream.</summary>
+    /// <summary>The latest stream.</summary>
     public AiStream Stream { get; private set; } = AiStream.Idle;
 
     /// <summary>A screenshot waiting for the next request (<c>@screen</c>).</summary>
@@ -84,14 +90,42 @@ public sealed class AiController
     /// <summary>Whether a Quick Fix waits for its answer to paste.</summary>
     public bool IsFixing => _pendingFix != 0;
 
+    /// <summary>The app and window the user was in before a Flash surface came up, for <c>@window</c>; the app
+    /// captures it as the surface opens, since by the time a prompt is sent Flash is in front.</summary>
+    public (string App, string Title) FrontWindow { get; set; } = ("", "");
+
+    /// <summary>The models a picker may offer: those of ready providers only.</summary>
+    public IReadOnlyList<AiModel> UsableModels => Current.UsableModels();
+
     /// <summary>Raised when anything but the stream changed: settings, keys, models, counts.</summary>
     public event Action? Changed;
 
-    /// <summary>Raised when the stream changed (a new answer, more text, the end).</summary>
+    /// <summary>Raised when any stream changed (a new answer, more text, the end).</summary>
     public event Action? StreamChanged;
 
     /// <summary>Raised with a dictation meant for the AI; with no listener it is asked as a Quick AI prompt.</summary>
     public event Action<string>? Dictated;
+
+    /// <summary>The stream with <paramref name="streamId"/> as last seen, or idle.</summary>
+    public AiStream StreamOf(ulong streamId) =>
+        streamId == 0 ? AiStream.Idle
+        : _streams.TryGetValue(streamId, out var stream) ? stream
+        : Stream.StreamId == streamId ? Stream : AiStream.Idle;
+
+    /// <summary>The route Quick AI and Selection AI use: the <c>[ai_routing]</c> quick pick, else the chat's.</summary>
+    public (string Provider, string Model) QuickRoute()
+    {
+        var routing = Current.Routing;
+        return routing.QuickProvider.Trim().Length > 0
+            ? (AiValues.ProviderId(routing.QuickProvider), routing.QuickModel.Trim())
+            : ChatRoute();
+    }
+
+    /// <summary>The route a new chat uses: what the core really falls back to, else the saved default.</summary>
+    public (string Provider, string Model) ChatRoute() =>
+        Current.EffectiveDefaultProvider.Length > 0
+            ? (AiValues.ProviderId(Current.EffectiveDefaultProvider), Current.EffectiveDefaultModel)
+            : (AiValues.ProviderId(Current.DefaultProvider), Current.DefaultModel);
 
     /// <summary>Reads the whole state again; true when more than the stream changed.</summary>
     public bool Refresh()
@@ -110,6 +144,10 @@ public sealed class AiController
         var fingerprint = state.ConfigFingerprint();
         var changed = fingerprint != _fingerprint;
         _fingerprint = fingerprint;
+        foreach (var active in state.ActiveStreams.Where(s => _streams.ContainsKey(s.StreamId)))
+        {
+            SetStream(active);
+        }
         SetStream(state.Stream);
         if (changed)
         {
@@ -119,23 +157,32 @@ public sealed class AiController
     }
 
     /// <summary>
-    /// The core's AiChanged event. While an answer streams it comes many times a second, so only the stream is
-    /// read then; the whole state is read once it ends and for every other change. True when more than the
-    /// stream changed.
+    /// The core's AiChanged event. While answers stream it comes many times a second, so only the running streams
+    /// are read then, each by its id; the whole state is read once one ends and for every other change. True when
+    /// more than the streams changed.
     /// </summary>
     public bool OnCoreChanged()
     {
-        if (!Stream.IsActive)
+        var active = ActiveStreamIds();
+        if (active.Count == 0)
         {
             return Refresh();
         }
-        if (Send(AiJson.Op("stream_snapshot"), quiet: true) is not { } json)
+        var ended = false;
+        foreach (var id in active)
         {
-            return false;
+            if (Send(AiJson.StreamSnapshot(id), quiet: true) is not { } json)
+            {
+                // The core no longer keeps it: show it stopped rather than streaming forever.
+                SetStream(StreamOf(id) with { Status = AiValues.StatusCancelled, PendingToolCalls = [] });
+                ended = true;
+                continue;
+            }
+            var stream = AiJson.Stream(json);
+            SetStream(stream);
+            ended |= stream.IsFinished;
         }
-        var stream = AiJson.Stream(json);
-        SetStream(stream);
-        return stream.IsFinished && Refresh();
+        return ended && Refresh();
     }
 
     /// <summary>Asks a free prompt or runs an AI Command; a waiting screenshot goes with it. Null when refused.</summary>
@@ -152,15 +199,7 @@ public sealed class AiController
             _status("Type a question first");
             return null;
         }
-        var request = WithPendingImage(ask);
-        if (Send(AiJson.Ask(request)) is not { } json)
-        {
-            return null;
-        }
-        PendingImage = null;
-        var stream = AiJson.Stream(json);
-        SetStream(stream);
-        return stream;
+        return Started(Send(AiJson.Ask(WithPendingImage(ask))));
     }
 
     /// <summary>Runs an AI Command over the selection in the app in front; <paramref name="started"/> gets the stream.</summary>
@@ -194,28 +233,42 @@ public sealed class AiController
         });
     }
 
-    /// <summary>Stops the current answer.</summary>
-    public void Cancel()
+    /// <summary>Stops one answer, or the latest when <paramref name="streamId"/> is 0.</summary>
+    public void Cancel(ulong streamId = 0)
     {
-        _pendingFix = 0;
-        if (Send(AiJson.Op("cancel")) is { } json)
+        if (streamId == 0 || streamId == _pendingFix)
+        {
+            _pendingFix = 0;
+        }
+        if (Send(AiJson.Cancel(streamId)) is { } json)
         {
             SetStream(AiJson.Stream(json));
         }
     }
 
     /// <summary>Approves or denies a pending MCP tool call waiting on <see cref="AiStream.IsAwaitingToolApproval"/>.</summary>
-    public bool ApproveToolCall(ulong streamId, string callId, bool allow)
+    public bool ApproveToolCall(ulong streamId, string callId, bool allow) =>
+        DecideToolCall(streamId, callId, allow ? AiToolDecision.Allow : AiToolDecision.Deny);
+
+    /// <summary>Records a decision on a pending MCP tool call; allowing read-only tools for the chat is refused for a
+    /// mutating tool, which always needs its own approval.</summary>
+    public bool DecideToolCall(ulong streamId, string callId, AiToolDecision decision)
     {
         if (streamId == 0 || string.IsNullOrWhiteSpace(callId))
         {
             return false;
         }
-        if (Send(AiJson.ToolApprove(streamId, callId.Trim(), allow)) is null)
+        if (decision == AiToolDecision.AllowReadOnlySession
+            && StreamOf(streamId).PendingToolCalls.FirstOrDefault(c => c.CallId == callId.Trim()) is { IsMutating: true })
+        {
+            _status("A tool that changes data needs its own approval");
+            return false;
+        }
+        if (Send(AiJson.ToolDecision(streamId, callId.Trim(), decision)) is null)
         {
             return false;
         }
-        if (Send(AiJson.Op("stream_snapshot"), quiet: true) is { } snap)
+        if (Send(AiJson.StreamSnapshot(streamId), quiet: true) is { } snap)
         {
             SetStream(AiJson.Stream(snap));
         }
@@ -268,33 +321,25 @@ public sealed class AiController
     public AiResolvedContext ResolveContext(string prompt, IReadOnlyList<string> tags) =>
         Send(AiJson.ResolveContext(prompt, tags), quiet: true) is { } json ? AiJson.Context(json) : new AiResolvedContext();
 
-    // Chats.
+    /// <summary>An answer made fit to replace a selection: surrounding fences and quotes the model added are
+    /// stripped by the core, the same rule on every platform. The text itself when the core is not there.</summary>
+    public string CleanReplacement(string text) =>
+        Send(AiJson.CleanReplacement(text), quiet: true) is { } json && AiJson.CleanedText(json) is { } cleaned
+            ? cleaned
+            : text.Trim();
 
-    /// <summary>The chats, pinned first then newest, optionally with the archived ones and matching a search.</summary>
-    public IReadOnlyList<AiChat> Chats(bool includeArchived = false, string query = "") =>
-        Send(AiJson.ChatList(includeArchived, query)) is { } json ? AiJson.Chats(json) : [];
-
-    /// <summary>A chat with its messages, or null.</summary>
-    public AiChatDetail? Chat(string id) => Send(AiJson.WithId("chat_get", id)) is { } json ? AiJson.ChatDetail(json) : null;
-
-    /// <summary>Starts an empty chat.</summary>
-    public AiChat? CreateChat(string title = "", string provider = "", string model = "") =>
-        Send(AiJson.ChatCreate(title, provider, model)) is { } json ? AiJson.Chat(json) : null;
-
-    /// <summary>Sends a turn; an empty <paramref name="chatId"/> starts a new chat. Null when refused.</summary>
-    public AiStream? SendChat(string chatId, AiAsk ask)
+    private AiAsk WithPendingImage(AiAsk ask)
     {
-        ArgumentNullException.ThrowIfNull(ask);
-        if (!Current.Enabled)
-        {
-            _status("Flash AI is off. Turn it on in Settings › AI.");
-            return null;
-        }
-        if (ask.Prompt.Trim().Length == 0)
-        {
-            return null;
-        }
-        if (Send(AiJson.ChatSend(chatId, WithPendingImage(ask))) is not { } json)
+        var withImage = ask.Image is null && PendingImage is { } image ? ask with { Image = image } : ask;
+        return withImage.FrontApp.Length == 0 && FrontWindow.App.Length > 0
+            ? withImage with { FrontApp = FrontWindow.App, WindowTitle = FrontWindow.Title }
+            : withImage;
+    }
+
+    // A started stream is tracked by its id; the waiting screenshot went with it.
+    private AiStream? Started(string? json)
+    {
+        if (json is null)
         {
             return null;
         }
@@ -304,148 +349,52 @@ public sealed class AiController
         return stream;
     }
 
-    /// <summary>Renames a chat.</summary>
-    public AiChat? RenameChat(string id, string title) =>
-        title.Trim().Length == 0 ? null : Send(AiJson.ChatRename(id, title)) is { } json ? AiJson.Chat(json) : null;
-
-    /// <summary>Pins or unpins a chat.</summary>
-    public AiChat? PinChat(string id, bool pinned) => Send(AiJson.ChatPin(id, pinned)) is { } json ? AiJson.Chat(json) : null;
-
-    /// <summary>Archives or restores a chat.</summary>
-    public AiChat? ArchiveChat(string id, bool archived) => Send(AiJson.ChatArchive(id, archived)) is { } json ? AiJson.Chat(json) : null;
-
-    /// <summary>Deletes a chat and its messages.</summary>
-    public bool DeleteChat(string id) => Send(AiJson.WithId("chat_delete", id)) is not null;
-
-    // AI Commands.
-
-    /// <summary>The built-in commands, then the user's own.</summary>
-    public IReadOnlyList<AiCommand> Commands() => Send(AiJson.Op("command_list")) is { } json ? AiJson.Commands(json) : [];
-
-    /// <summary>Saves a command (new when its id is empty); null when refused.</summary>
-    public AiCommand? SaveCommand(AiCommand command)
+    private List<ulong> ActiveStreamIds()
     {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.Title.Trim().Length == 0 || command.Prompt.Trim().Length == 0)
+        var ids = _streams.Values.Where(s => s.IsActive).Select(s => s.StreamId).ToList();
+        if (Stream.IsActive && !ids.Contains(Stream.StreamId))
         {
-            _status("A command needs a title and a prompt");
-            return null;
+            ids.Add(Stream.StreamId);
         }
-        return Send(AiJson.CommandSave(command)) is { } json ? AiJson.SavedCommand(json) : null;
+        return ids;
     }
-
-    /// <summary>Deletes one of the user's commands; a built-in one is refused.</summary>
-    public bool DeleteCommand(string id) => Send(AiJson.WithId("command_delete", id)) is not null;
-
-    /// <summary>The user's commands as a JSON document, or null.</summary>
-    public string? ExportCommands() => Send(AiJson.Op("command_export"));
-
-    /// <summary>Imports an exported document; the number taken, or null when it was refused.</summary>
-    public int? ImportCommands(string json) => Send(AiJson.CommandImport(json)) is { } answer ? AiJson.Imported(answer) : null;
-
-    // Memories and history.
-
-    /// <summary>The saved memories, newest first.</summary>
-    public IReadOnlyList<AiMemory> Memories() => Send(AiJson.Op("memory_list")) is { } json ? AiJson.Memories(json) : [];
-
-    /// <summary>Saves a memory.</summary>
-    public AiMemory? AddMemory(string content) =>
-        content.Trim().Length == 0 ? null : Send(AiJson.MemoryAdd(content)) is { } json ? AiJson.Memory(json) : null;
-
-    /// <summary>Deletes a memory.</summary>
-    public bool DeleteMemory(string id) => Send(AiJson.WithId("memory_delete", id)) is not null;
-
-    /// <summary>Deletes every memory.</summary>
-    public bool ClearMemories() => Send(AiJson.Op("memory_clear")) is not null;
-
-    /// <summary>The Quick AI history, newest first.</summary>
-    public IReadOnlyList<AiQuickHistoryItem> QuickHistory() => Send(AiJson.Op("quick_history_list")) is { } json ? AiJson.History(json) : [];
-
-    /// <summary>Deletes the Quick AI history.</summary>
-    public bool ClearQuickHistory() => Send(AiJson.Op("quick_history_clear")) is not null;
-
-    // Models and keys.
-
-    /// <summary>
-    /// Asks the local servers (one provider, or all when empty) for their models. The core probes them in the
-    /// call, so it runs off the caller's thread; the state is read again on it afterwards.
-    /// </summary>
-    public async Task<AiDiscovery?> DiscoverLocalModelsAsync(string provider = "")
-    {
-        var command = AiJson.Discover(provider);
-        var (json, error) = await Task.Run(() =>
-        {
-            try
-            {
-                return (_core.Command(command), (FlashException?)null);
-            }
-            catch (FlashException e)
-            {
-                return ((string?)null, e);
-            }
-        }).ConfigureAwait(true);
-        if (error is not null || json is null)
-        {
-            _status(error?.Message ?? "Local models could not be read");
-            AppLog.Warn($"ai discovery refused kind={error?.Kind}");
-            return null;
-        }
-        var found = AiJson.Discovery(json);
-        _ = Refresh();
-        _status(found.Reachable.Count == 0
-            ? "No local model server answered"
-            : $"Found {found.LocalCount} local model{(found.LocalCount == 1 ? "" : "s")}");
-        return found;
-    }
-
-    /// <summary>Saves a provider's API key in Windows Credential Manager through the core; the key is not kept.</summary>
-    public bool SetApiKey(string provider, string key)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            _status("Paste a key first");
-            return false;
-        }
-        var saved = Send(AiJson.SetApiKey(provider, key)) is { } json && AiJson.HasKey(json);
-        if (saved)
-        {
-            _ = Refresh();
-            _status("Key saved in Credential Manager");
-        }
-        return saved;
-    }
-
-    /// <summary>Deletes a provider's API key.</summary>
-    public bool DeleteApiKey(string provider)
-    {
-        if (Send(AiJson.DeleteApiKey(provider)) is null)
-        {
-            return false;
-        }
-        _ = Refresh();
-        _status("Key deleted");
-        return true;
-    }
-
-    private AiAsk WithPendingImage(AiAsk ask) => ask.Image is null && PendingImage is { } image ? ask with { Image = image } : ask;
 
     private void SetStream(AiStream stream)
     {
-        var same = stream.StreamId == Stream.StreamId
-            && stream.Status == Stream.Status
-            && stream.Text.Length == Stream.Text.Length
-            && stream.Error == Stream.Error
-            && stream.PendingToolCalls.Count == Stream.PendingToolCalls.Count
-            && stream.ToolEvents.Count == Stream.ToolEvents.Count
-            && SamePendingIds(stream.PendingToolCalls, Stream.PendingToolCalls);
-        Stream = stream;
-        if (_pendingFix != 0 && stream.StreamId == _pendingFix && stream.IsFinished)
+        var id = stream.StreamId;
+        var before = id == 0 ? Stream : StreamOf(id);
+        var same = before.StreamId == id
+            && stream.Status == before.Status
+            && stream.Text.Length == before.Text.Length
+            && stream.Error == before.Error
+            && stream.PendingToolCalls.Count == before.PendingToolCalls.Count
+            && stream.ToolEvents.Count == before.ToolEvents.Count
+            && SamePendingIds(stream.PendingToolCalls, before.PendingToolCalls);
+        if (id != 0)
+        {
+            _streams[id] = stream;
+            Trim();
+        }
+        if (id >= Stream.StreamId)
+        {
+            Stream = stream;
+        }
+        if (_pendingFix != 0 && id == _pendingFix && stream.IsFinished)
         {
             FinishFix(stream);
         }
         if (!same)
         {
             StreamChanged?.Invoke();
+        }
+    }
+
+    private void Trim()
+    {
+        while (_streams.Count > TrackedStreams)
+        {
+            var oldest = _streams.Values.Where(s => !s.IsActive).Select(s => s.StreamId).DefaultIfEmpty(_streams.Keys.Min()).Min();
+            _ = _streams.Remove(oldest);
         }
     }
 
@@ -469,11 +418,14 @@ public sealed class AiController
     private void FinishFix(AiStream stream)
     {
         _pendingFix = 0;
-        var text = stream.Text.Trim();
-        if (stream.Status == AiValues.StatusDone && text.Length > 0)
+        if (stream.Status == AiValues.StatusDone && stream.Text.Trim().Length > 0)
         {
-            _host.Paste(text, line => _status(line ?? "Fixed text pasted"));
-            return;
+            var text = CleanReplacement(stream.Text);
+            if (text.Length > 0)
+            {
+                _host.Paste(text, line => _status(line ?? "Fixed text pasted"));
+                return;
+            }
         }
         _status(AiValues.StatusLine(stream));
     }
@@ -495,4 +447,18 @@ public sealed class AiController
             return null;
         }
     }
+
+    // A core call that may wait on the network or a file runs off the caller's thread.
+    private async Task<(string? Json, FlashException? Error)> SendOffThread(string command) =>
+        await Task.Run(() =>
+        {
+            try
+            {
+                return (_core.Command(command), (FlashException?)null);
+            }
+            catch (FlashException e)
+            {
+                return ((string?)null, e);
+            }
+        }).ConfigureAwait(true);
 }

@@ -11,11 +11,18 @@ internal sealed unsafe partial class UiaThread
     // A Quicklink argument is one line of search text; more than this is never a query.
     private const int SelectionChars = 1024;
 
+    // The core takes about this much selected text into a prompt.
+    private const int LongSelectionChars = 32 * 1024;
+
     /// <summary>Asks on the thread for the focused element's selection; the answer (null for none or any failure)
     /// runs on this thread.</summary>
-    public bool AskSelection(Action<string?> answer) => _worker.Post(() => answer(Selection()));
+    public bool AskSelection(Action<string?> answer) => _worker.Post(() => answer(Selection(SelectionChars)));
 
-    private string? Selection()
+    /// <summary>The selection for an AI rewrite: the whole of a long one, since Replace puts the answer over all of it
+    /// and an answer about a cut selection would drop the rest.</summary>
+    public bool AskLongSelection(Action<string?> answer) => _worker.Post(() => answer(Selection(LongSelectionChars)));
+
+    private string? Selection(int maxChars)
     {
         if (_automation is null)
         {
@@ -49,7 +56,7 @@ internal sealed unsafe partial class UiaThread
             {
                 return null;
             }
-            if (ranges->GetElement(0, &range).Failed || range is null || range->GetText(SelectionChars, &text).Failed)
+            if (ranges->GetElement(0, &range).Failed || range is null || range->GetText(maxChars, &text).Failed)
             {
                 return null;
             }

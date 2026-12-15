@@ -1,3 +1,4 @@
+using Flash.App.Notes;
 using Flash.Design;
 using Flash.Kit.AI;
 using Flash.Kit.Settings;
@@ -6,358 +7,215 @@ using Flash.Kit.Support;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Shapes;
 using static Flash.App.Settings.SettingsUi;
 
 namespace Flash.App.Settings.Pages;
 
 /// <summary>
-/// Flash AI: on or off and the Tab opt-in; the default provider, model, temperature and reasoning with local model
-/// detection; the local server addresses; the cloud API keys (masked, handed to the core once and cleared); the
-/// custom AI Commands with JSON import and export; the profile, the custom instruction and opt-in memory. Built in
-/// code from the page model; every look comes from the settings styles and tokens. What is typed survives a redraw,
-/// except a key, which is never kept.
+/// Settings › AI in four tabs under one segmented bar, as on the Mac: Providers &amp; Models, Presets &amp; Commands,
+/// Shortcuts &amp; Behavior, and Personalization. Each tab is built once; a model change updates its controls in
+/// place (texts, switches, status dots, lists whose items changed), so typing a key or a prompt never loses the
+/// focus or the scroll. Every look comes from the settings styles and tokens.
 /// </summary>
 internal sealed partial class AiPage : UserControl
 {
+    private static readonly (string Value, string Label)[] _tabs =
+    [
+        ("providers", "Providers & Models"),
+        ("presets", "Presets & Commands"),
+        ("behavior", "Shortcuts & Behavior"),
+        ("personal", "Personalization"),
+    ];
+
+    // A field for an address or a key: two control widths, so it reads whole.
+    private const double WideField = FlashTokens.Settings.ControlMinWidth + FlashTokens.Settings.ControlMinWidth;
+
+    private readonly SettingsPageHost _host;
     private readonly AiPageModel _model;
-    private readonly StackPanel _body = new();
-    private string _commandId = "";
-    private string _commandTitle = "";
-    private string _commandPrompt = "";
-    private string _commandModel = "";
-    private string _commandTemperature = "";
-    private string _transfer = "";
-    private string _memoryDraft = "";
-    private string? _profileDraft;
-    private string? _systemDraft;
-    private string? _temperatureDraft;
-    private string _customModel = "";
-    private readonly Dictionary<string, string> _urlDrafts = new(StringComparer.Ordinal);
+    private readonly ShortcutRecorder _recorder;
+    private readonly Action? _openMcpHub;
+    private readonly StackPanel _body = new() { Spacing = SettingsLayout.HeadingGap };
+    private readonly Dictionary<string, StackPanel> _panels = new(StringComparer.Ordinal);
+    private readonly StackPanel _tabBar;
+    private readonly ToggleButton _enabled;
+    private string _tab = "providers";
 
-    public AiPage(SettingsPageHost host, AiPageModel model)
+    public AiPage(SettingsPageHost host, AiPageModel model, ShortcutRecorder recorder, Action? openMcpHub)
     {
-        _ = host;
+        _host = host;
         _model = model;
+        _recorder = recorder;
+        _openMcpHub = openMcpHub;
+        _tabBar = Segments("aiTabs", _tabs, _tab, ShowTab, "flash.settings.ai.tabs");
+        _tabBar.HorizontalAlignment = HorizontalAlignment.Stretch;
+        foreach (var segment in _tabBar.Children.OfType<RadioButton>())
+        {
+            segment.HorizontalAlignment = HorizontalAlignment.Stretch;
+            segment.HorizontalContentAlignment = HorizontalAlignment.Center;
+        }
+        _enabled = Switch(model.State.Enabled, "Flash AI", model.SetEnabled, "flash.settings.ai.enabled");
+        _body.Children.Add(Card(Row("Flash AI", _enabled,
+            Note("Free and private: local models and CLI agents on this PC, or your own key. Prompts and answers are never logged."))));
+        _body.Children.Add(_tabBar);
+        foreach (var (value, _) in _tabs)
+        {
+            var panel = new StackPanel { Spacing = SettingsLayout.HeadingGap, Visibility = value == _tab ? Visibility.Visible : Visibility.Collapsed };
+            AutomationProperties.SetAutomationId(panel, $"flash.settings.ai.tab.{value}");
+            _panels[value] = panel;
+            _body.Children.Add(panel);
+        }
         Content = _body;
-        model.Changed += () => DispatcherQueue.TryEnqueue(Build);
-        Build();
+        BuildProviders(_panels["providers"]);
+        model.Changed += () => DispatcherQueue.TryEnqueue(Refresh);
+        Loaded += (_, _) => _ = ProbeAsync();
+        Unloaded += (_, _) => _model.FlushDrafts();
+        Refresh();
     }
 
-    private void Build()
+    private void ShowTab(string tab)
     {
-        var s = _model.State;
-        _body.Children.Clear();
-        _body.Children.Add(Card(
-            Row("Flash AI", Switch(s.Enabled, "Flash AI", _model.SetEnabled, "flash.settings.ai.enabled"),
-                _model.ErrorOf("enabled") is { } e ? Error(e) : Note("Free and private: use local models on this PC, or bring your own key. Prompts and answers are never logged.")),
-            Row("Tab Asks AI", Switch(s.QuickAiTab, "Tab Asks AI", _model.SetQuickAiTab, "flash.settings.ai.tab"),
-                _model.ErrorOf("tab") is { } t ? Error(t) : Note("When on, Tab on a typed root search opens Quick AI with what you typed. With nothing typed, Tab still opens the clipboard history."))));
-
-        _body.Children.Add(Heading("Default Model"));
-        _body.Children.Add(DefaultsCard());
-
-        _body.Children.Add(Heading("Local Agent CLIs (Zero API Key)"));
-        _body.Children.Add(CliAgentsCard());
-
-        _body.Children.Add(Heading("Local Servers"));
-        _body.Children.Add(LocalCard());
-
-        _body.Children.Add(Heading("API Keys"));
-        _body.Children.Add(KeysCard());
-
-        _body.Children.Add(Heading("AI Commands"));
-        _body.Children.Add(CommandsCard());
-        _body.Children.Add(TransferCard());
-
-        _body.Children.Add(Heading("Profile and Memory"));
-        _body.Children.Add(ProfileCard());
-        _body.Children.Add(MemoryCard());
-    }
-
-    private UIElement DefaultsCard()
-    {
-        var s = _model.State;
-        var providers = s.Providers.Select(p => (p.Id, p.IsCli ? AiValues.CliDisplayName(p.Id, p.Name) : p.Name)).ToList();
-        var models = _model.DefaultProviderModels;
-        var modelBox = SettingsUi.Combo();
-        AutomationProperties.SetAutomationId(modelBox, "flash.settings.ai.model");
-        AutomationProperties.SetName(modelBox, "Model");
-        foreach (var m in models)
+        _tab = tab;
+        if (_panels[tab].Children.Count == 0)
         {
-            modelBox.Items.Add(m.SupportsVision ? $"{m.Name} (vision)" : m.Name);
-        }
-        modelBox.SelectedIndex = models.ToList().FindIndex(m => m.Id == s.DefaultModel);
-        modelBox.SelectionChanged += (_, _) =>
-        {
-            if (modelBox.SelectedIndex >= 0 && modelBox.SelectedIndex < models.Count && models[modelBox.SelectedIndex].Id != _model.State.DefaultModel)
+            switch (tab)
             {
-                _ = _model.SetDefaultModel(models[modelBox.SelectedIndex].Id);
+                case "presets":
+                    BuildPresets(_panels[tab]);
+                    break;
+                case "behavior":
+                    BuildBehavior(_panels[tab]);
+                    break;
+                case "personal":
+                    BuildPersonalization(_panels[tab]);
+                    break;
             }
-        };
-        var custom = Field(_customModel, "Another model id (qwen2.5:14b)", "flash.settings.ai.custom-model");
-        custom.TextChanged += (_, _) => _customModel = custom.Text;
-        var temperature = Field(_temperatureDraft ?? s.Temperature, "0.7", "flash.settings.ai.temperature");
-        temperature.TextChanged += (_, _) => _temperatureDraft = temperature.Text;
-        var detect = _model.IsDiscovering
-            ? Button("Detecting…", () => { }, automationId: "flash.settings.ai.detect")
-            : Button("Detect Local Models", () => _ = Detect(), primary: true, automationId: "flash.settings.ai.detect");
-        return Card(
-            Row("Provider", Choices("aiProvider", providers, s.DefaultProvider, id => _model.SetDefaultProvider(id), "flash.settings.ai.provider"),
-                _model.ErrorOf("provider") is { } p ? Error(p) : Note("Local providers run on this PC with no key. Cloud providers need your own key below.")),
-            Row("Model", models.Count == 0 ? Note("No models listed for this provider.") : modelBox,
-                Error(_model.ErrorOf("model"))),
-            Row("Custom Model", Buttons(custom, Button("Use Model", () =>
-            {
-                if (_model.SetDefaultModel(_customModel))
-                {
-                    _customModel = "";
-                }
-            }, automationId: "flash.settings.ai.custom-model-use")),
-                Note($"Now: {s.DefaultModel}")),
-            Row("Temperature", Buttons(temperature, Button("Set", () =>
-            {
-                if (_model.SetTemperature(_temperatureDraft ?? temperature.Text))
-                {
-                    _temperatureDraft = null;
-                }
-            }, automationId: "flash.settings.ai.temperature-set")),
-                _model.ErrorOf("temperature") is { } te ? Error(te) : Note("0 is focused and repeatable, 2 is creative.")),
-            Row("Reasoning", Choices("aiEffort", AiValues.ReasoningEfforts, s.ReasoningEffort, _model.SetReasoningEffort, "flash.settings.ai.effort"),
-                Note("How hard a reasoning model thinks before it answers.")),
-            Row("Local & CLI Detection", detect, Note(_model.DiscoveryLine ?? "Probes Ollama, LM Studio, MLX, and installed Claude Code, Codex, and AGY CLIs.")));
-    }
-
-    private UIElement CliAgentsCard()
-    {
-        var s = _model.State;
-        var detectBtn = _model.IsDiscovering
-            ? Button("Detecting…", () => { }, automationId: "flash.settings.ai.cli.detect")
-            : Button("Detect CLIs", () => _ = Detect(), automationId: "flash.settings.ai.cli.detect");
-        var rows = new List<UIElement>
-        {
-            Row("Installed CLI Agents", detectBtn,
-                Note("Use your existing local Claude Code, Codex, or AGY CLI login with zero API keys. Invoked safely via stdin/argv with no shell.")),
-        };
-        foreach (var provider in _model.CliProviders)
-        {
-            var id = provider.Id;
-            var label = AiValues.CliDisplayName(id, provider.Name);
-            var isSelected = string.Equals(AiValues.ProviderId(s.DefaultProvider), id, StringComparison.Ordinal);
-            var status = provider.CliInstalled
-                ? string.IsNullOrWhiteSpace(provider.CliVersion) ? "Detected on PATH" : $"Installed · {provider.CliVersion}"
-                : "Not detected · click Detect CLIs after installing";
-            var action = Button(
-                isSelected ? "Active" : "Use",
-                () => _ = _model.SelectCliProvider(id),
-                primary: provider.CliInstalled && !isSelected,
-                automationId: $"flash.settings.ai.cli.select.{id}");
-            action.IsEnabled = !isSelected;
-            rows.Add(Row(label, action, Note(status)));
         }
-        return Card(rows.ToArray());
+        foreach (var (value, panel) in _panels)
+        {
+            panel.Visibility = value == tab ? Visibility.Visible : Visibility.Collapsed;
+        }
+        Refresh();
     }
 
-    private async Task Detect()
+    // Local servers and CLI agents answer from this PC, so their dots go live as the page opens.
+    private async Task ProbeAsync()
     {
         try
         {
-            await _model.DetectLocalModelsAsync().ConfigureAwait(true);
+            await _model.ProbeOnOpenAsync().ConfigureAwait(true);
         }
         catch (InvalidOperationException e)
         {
-            AppLog.Warn($"ai model detection failed type={e.GetType().Name}");
+            AppLog.Warn($"ai probe failed type={e.GetType().Name}");
         }
     }
 
-    private UIElement LocalCard()
+    private void Refresh()
     {
-        var rows = new List<UIElement>();
-        foreach (var provider in _model.LocalProviders)
+        if (_model.Disposed)
         {
-            var id = provider.Id;
-            var field = Field(_urlDrafts.GetValueOrDefault(id, provider.BaseUrl), "http://127.0.0.1", $"flash.settings.ai.url.{id}");
-            field.TextChanged += (_, _) => _urlDrafts[id] = field.Text;
-            rows.Add(Row(provider.Name, Buttons(field, Button("Save", () =>
-            {
-                if (_model.SetLocalUrl(id, _urlDrafts.GetValueOrDefault(id, field.Text)))
-                {
-                    _ = _urlDrafts.Remove(id);
-                }
-            }, automationId: $"flash.settings.ai.url-save.{id}")),
-                _model.ErrorOf("url." + id) is { } error ? Error(error) : Note("Only an address on this PC is used.")));
+            return;
         }
-        return rows.Count == 0 ? Card(Row("Local Servers", null, Note("No local providers."))) : Card(rows.ToArray());
+        SetSwitch(_enabled, _model.State.Enabled);
+        RefreshProviders();
+        RefreshPresets();
+        RefreshBehavior();
+        RefreshPersonalization();
     }
 
-    private UIElement KeysCard()
+    // In-place updates: a control the user is in is never written over.
+
+    private static void SetSwitch(ToggleButton toggle, bool on)
     {
-        var rows = new List<UIElement>();
-        foreach (var provider in _model.CloudProviders)
+        if (toggle.IsChecked != on)
         {
-            var id = provider.Id;
-            var box = new PasswordBox { PlaceholderText = provider.HasKey ? "Replace the saved key" : "Paste your API key", MinWidth = FlashTokens.Settings.ControlMinWidth };
-            AutomationProperties.SetAutomationId(box, $"flash.settings.ai.key.{id}");
-            AutomationProperties.SetName(box, $"{provider.Name} API key");
-            var save = Button("Save Key", () =>
-            {
-                // The key leaves the field for the core at once; the field is cleared whatever the answer.
-                var key = box.Password;
-                box.Password = "";
-                _ = _model.SaveApiKey(id, key);
-            }, automationId: $"flash.settings.ai.key-save.{id}");
-            var controls = provider.HasKey
-                ? Buttons(box, save, Button("Delete Key", () => _model.DeleteApiKey(id), automationId: $"flash.settings.ai.key-delete.{id}"))
-                : Buttons(box, save);
-            rows.Add(Row(provider.Name, controls,
-                _model.ErrorOf("key." + id) is { } error ? Error(error) : Note(provider.HasKey ? "Key saved in Windows Credential Manager." : "No key saved.")));
+            toggle.IsChecked = on;
         }
-        return Card(rows.ToArray());
     }
 
-    private UIElement CommandsCard()
+    private static void SetField(TextBox box, string text)
     {
-        var builtins = _model.BuiltinCommands;
-        var custom = _model.CustomCommands;
-        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
-        stack.Children.Add(Note(builtins.Count == 0
-            ? "Prompts use {selection}, {clipboard} and {argument}."
-            : $"Built in: {string.Join(", ", builtins.Select(c => c.Title))}. Your own commands use {{selection}}, {{clipboard}} and {{argument}}."));
-        var list = List(custom.Count, i => (custom[i].Title, custom[i].Model.Length > 0 ? custom[i].Model : "Default model", false), "flash.settings.ai.commands");
-        list.SelectionChanged += (_, _) =>
+        if (box.FocusState == FocusState.Unfocused && box.Text != text)
         {
-            if (list.SelectedIndex >= 0 && list.SelectedIndex < custom.Count)
-            {
-                var c = custom[list.SelectedIndex];
-                (_commandId, _commandTitle, _commandPrompt, _commandModel, _commandTemperature) = (c.Id, c.Title, c.Prompt, c.Model, c.Temperature);
-                Build();
-            }
-        };
-        stack.Children.Add(custom.Count == 0 ? Note("No commands of your own yet.") : list);
-        var title = Field(_commandTitle, "Title (Make It Shorter)", "flash.settings.ai.command-title");
-        title.TextChanged += (_, _) => _commandTitle = title.Text;
-        var prompt = Multiline(_commandPrompt, "Prompt (Shorten this text: {selection})", "flash.settings.ai.command-prompt");
-        prompt.TextChanged += (_, _) => _commandPrompt = prompt.Text;
-        var model = Field(_commandModel, "Model (empty for the default)", "flash.settings.ai.command-model");
-        model.TextChanged += (_, _) => _commandModel = model.Text;
-        var temperature = Field(_commandTemperature, "Temperature (empty for the default)", "flash.settings.ai.command-temperature");
-        temperature.TextChanged += (_, _) => _commandTemperature = temperature.Text;
-        stack.Children.Add(Note(_commandId.Length == 0 ? "New command" : $"Editing {_commandTitle}"));
-        stack.Children.Add(title);
-        stack.Children.Add(prompt);
-        stack.Children.Add(Buttons(model, temperature));
-        stack.Children.Add(Buttons(
-            Button("Save Command", () =>
-            {
-                if (_model.SaveCommand(_commandId, _commandTitle, _commandPrompt, "", _commandModel, _commandTemperature))
-                {
-                    ClearCommandDraft();
-                }
-            }, primary: true, automationId: "flash.settings.ai.command-save"),
-            Button("New Command", () =>
-            {
-                ClearCommandDraft();
-                Build();
-            }, automationId: "flash.settings.ai.command-new"),
-            Button("Delete Command", () =>
-            {
-                if (_commandId.Length > 0 && _model.DeleteCommand(_commandId))
-                {
-                    ClearCommandDraft();
-                }
-            }, automationId: "flash.settings.ai.command-delete")));
-        stack.Children.Add(Error(_model.ErrorOf("commands")));
-        return Card(stack);
+            box.Text = text;
+        }
     }
 
-    private void ClearCommandDraft() =>
-        (_commandId, _commandTitle, _commandPrompt, _commandModel, _commandTemperature) = ("", "", "", "", "");
-
-    private UIElement TransferCard()
+    private static void SetLine(TextBlock line, string? text, string brush = "FlashTextSecondaryBrush")
     {
-        var field = Multiline(_transfer, "Paste exported AI Commands here", "flash.settings.ai.transfer");
-        field.TextChanged += (_, _) => _transfer = field.Text;
-        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
-        stack.Children.Add(Note("Export fills the field with your own commands as JSON; Import adds the commands in the field."));
-        stack.Children.Add(field);
-        stack.Children.Add(Buttons(
-            Button("Export Commands", () =>
-            {
-                if (_model.ExportCommands() is { } json)
-                {
-                    _transfer = json;
-                    Build();
-                }
-            }, automationId: "flash.settings.ai.export"),
-            Button("Import Commands", () =>
-            {
-                if (_model.ImportCommands(_transfer) is not null)
-                {
-                    _transfer = "";
-                }
-            }, automationId: "flash.settings.ai.import")));
-        stack.Children.Add(Error(_model.ErrorOf("transfer")));
-        return Card(stack);
+        line.Text = text ?? "";
+        line.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        line.Foreground = NotesLook.Brush(brush);
     }
 
-    private UIElement ProfileCard()
+    private static void SetChoice(StackPanel choices, IReadOnlyList<(string Value, string Label)> options, string value)
     {
-        var s = _model.State;
-        var profile = Multiline(_profileDraft ?? s.Profile, "About you: your role, languages, how you like answers", "flash.settings.ai.profile");
-        profile.TextChanged += (_, _) => _profileDraft = profile.Text;
-        var system = Multiline(_systemDraft ?? s.SystemPrompt, "Custom instruction for every answer", "flash.settings.ai.system");
-        system.TextChanged += (_, _) => _systemDraft = system.Text;
-        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
-        stack.Children.Add(Note("Kept on this PC and added to what the model is told."));
-        stack.Children.Add(profile);
-        stack.Children.Add(Buttons(Button("Save Profile", () =>
+        var index = options.ToList().FindIndex(o => o.Value == value);
+        if (choices.Children.Count > 0 && choices.Children[0] is ComboBox box)
         {
-            if (_model.SetProfile(_profileDraft ?? profile.Text))
+            if (box.SelectedIndex != index)
             {
-                _profileDraft = null;
+                box.SelectedIndex = index;
             }
-        }, automationId: "flash.settings.ai.profile-save")));
-        stack.Children.Add(Error(_model.ErrorOf("profile")));
-        stack.Children.Add(system);
-        stack.Children.Add(Buttons(Button("Save Instruction", () =>
+            return;
+        }
+        var radios = choices.Children.OfType<RadioButton>().ToList();
+        for (var i = 0; i < radios.Count; i++)
         {
-            if (_model.SetSystemPrompt(_systemDraft ?? system.Text))
+            if (radios[i].IsChecked != (i == index))
             {
-                _systemDraft = null;
+                radios[i].IsChecked = i == index;
             }
-        }, automationId: "flash.settings.ai.system-save")));
-        stack.Children.Add(Error(_model.ErrorOf("system")));
-        return Card(stack);
+        }
     }
 
-    private UIElement MemoryCard()
+    // A segmented choice built once and kept: every click reports its value, since the page outlives the value it
+    // was built with (SettingsUi.Choices compares against that first value and would miss a click back to it).
+    private static StackPanel Segments(string group, IReadOnlyList<(string Value, string Label)> options, string selected, Action<string> picked, string automationId)
     {
-        var memories = _model.Memories;
-        var list = List(memories.Count, i => (memories[i].Content, null, false), "flash.settings.ai.memories");
-        var field = Field(_memoryDraft, "Something to remember (I prefer metric units)", "flash.settings.ai.memory-text");
-        field.TextChanged += (_, _) => _memoryDraft = field.Text;
-        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
-        stack.Children.Add(Row("Use Memories", Switch(_model.State.MemoryEnabled, "Use Memories", _model.SetMemoryEnabled, "flash.settings.ai.memory-enabled"),
-            Note("Off by default. When on, the memories below go into every prompt. They stay on this PC.")));
-        stack.Children.Add(memories.Count == 0 ? Note("No memories.") : list);
-        stack.Children.Add(Buttons(
-            field,
-            Button("Add Memory", () =>
+        var stack = Segmented();
+        AutomationProperties.SetAutomationId(stack, automationId);
+        foreach (var (value, label) in options)
+        {
+            var choice = new RadioButton
             {
-                if (_model.AddMemory(_memoryDraft))
-                {
-                    _memoryDraft = "";
-                }
-            }, automationId: "flash.settings.ai.memory-add"),
-            Button("Delete Memory", () =>
-            {
-                if (list.SelectedIndex >= 0 && list.SelectedIndex < memories.Count)
-                {
-                    _ = _model.DeleteMemory(memories[list.SelectedIndex].Id);
-                }
-            }, automationId: "flash.settings.ai.memory-delete"),
-            Button("Clear Memories", () => _model.ClearMemories(), automationId: "flash.settings.ai.memory-clear")));
-        stack.Children.Add(Error(_model.ErrorOf("memories")));
-        return Card(stack);
+                Style = StyleOf("SettingsChoice"),
+                GroupName = group,
+                Content = label,
+                IsChecked = value == selected,
+                Padding = new Thickness(SettingsLayout.ButtonPadding, 0, SettingsLayout.ButtonPadding, 0),
+                BorderThickness = new Thickness(SettingsLayout.Border),
+            };
+            AutomationProperties.SetAutomationId(choice, $"{automationId}.{value}");
+            choice.Click += (_, _) => picked(value);
+            stack.Children.Add(choice);
+        }
+        return stack;
+    }
+
+    // A status line under a row whose colour says ok, problem or neutral.
+    private static TextBlock StatusLine() => new()
+    {
+        Style = StyleOf("SettingsNote"),
+        TextWrapping = TextWrapping.Wrap,
+        Visibility = Visibility.Collapsed,
+    };
+
+    // A status dot: green when ready, red after a failed probe, grey before one.
+    private static Ellipse Dot() => new()
+    {
+        Width = NotesLook.DotSize,
+        Height = NotesLook.DotSize,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private static void PaintDot(Ellipse dot, AiProvider provider, ProviderTestResult? test)
+    {
+        var failed = test is { Ok: false } || (test is null && provider.LastErrorKind is { } kind && kind != "ok");
+        var key = failed ? "FlashAccentPaletteRedFillBrush" : provider.IsReady || test is { Ok: true } ? "FlashAccentPaletteGreenFillBrush" : "FlashTextTertiaryBrush";
+        dot.Fill = NotesLook.Brush(key);
     }
 
     private static TextBox Multiline(string text, string placeholder, string automationId)
@@ -365,6 +223,20 @@ internal sealed partial class AiPage : UserControl
         var box = Field(text, placeholder, automationId);
         box.AcceptsReturn = true;
         box.TextWrapping = TextWrapping.Wrap;
+        box.MinHeight = FlashTokens.Settings.EditorMinHeight;
+        box.MaxHeight = FlashTokens.Settings.EditorMaxHeight;
+        ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
         return box;
+    }
+
+    // A note line that sits under a full-width editor, inside the card's padding.
+    private static StackPanel Padded(params UIElement[] children)
+    {
+        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical, SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical) };
+        foreach (var child in children)
+        {
+            stack.Children.Add(child);
+        }
+        return stack;
     }
 }

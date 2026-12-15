@@ -2,51 +2,33 @@ using Flash.App.Notes;
 using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.AI;
-using Flash.Kit.Notes;
 using Flash.Kit.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Documents;
-using Microsoft.UI.Xaml.Shapes;
 
 namespace Flash.App.AI;
 
 /// <summary>
-/// Shared UI components for Quick AI and AI Chat: cardless assistant Markdown replies with language-tagged
-/// recessed code cards + Copy pill, right-aligned user pills with inline <c>@context</c> micro-pills,
-/// empty-state starter cards, streaming pulse indicators, and grouped CLI/Local/Cloud model pickers.
+/// Shared UI components for Quick AI, inline Quick AI, Selection AI and AI Chat: cardless assistant replies whose
+/// Markdown grows in place while it streams, right-aligned user pills with inline <c>@context</c> micro-pills,
+/// empty-state starter cards, the animated thinking pulse, and the model picker over usable models only.
 /// Every metric and brush comes strictly from <see cref="FlashTokens"/> and app theme resources.
 /// </summary>
 internal static class AiLook
 {
-    /// <summary>Renders Markdown blocks with language-labeled recessed code cards and per-block Copy pills.</summary>
-    public static StackPanel Markdown(string text, Action<string> copyCode, string automationPrefix)
-    {
-        var panel = new StackPanel { Spacing = FlashTokens.Space.S };
-        var index = 0;
-        foreach (var block in NotesText.Blocks(NotesText.WithLineFeeds(text)))
-        {
-            panel.Children.Add(Block(block, copyCode, $"{automationPrefix}.code-copy.{index}"));
-            if (block.Kind == MarkdownBlockKind.Code)
-            {
-                index++;
-            }
-        }
-        return panel;
-    }
-
     /// <summary>The AI's mark: a sparkle on the magenta jewel, as a circle at <paramref name="size"/>.</summary>
     public static Border AiMark(double size, double glyph) => AiCodeLook.Jewel(Symbol.SolidStar, "Pink", size, size, glyph);
 
-    /// <summary>Right-aligned user prompt bubble with optional inline <c>@context</c> micro-pills.</summary>
-    public static Border UserBubble(string text, IReadOnlyList<string> contextTags, string automationId)
+    /// <summary>Right-aligned user prompt bubble with optional inline <c>@context</c> micro-pills and attachment labels.</summary>
+    public static Border UserBubble(string text, IReadOnlyList<string> contextTags, string automationId, IReadOnlyList<string>? attachments = null)
     {
         var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
-        if (contextTags.Count > 0)
+        var labels = contextTags.Concat(attachments ?? Array.Empty<string>()).ToList();
+        if (labels.Count > 0)
         {
             var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-            foreach (var tag in contextTags)
+            foreach (var tag in labels)
             {
                 pills.Children.Add(MicroPill(tag, "FlashBadgeNeutralBgBrush", "FlashBadgeNeutralFgBrush"));
             }
@@ -69,97 +51,93 @@ internal static class AiLook
         return bubble;
     }
 
-    /// <summary>Cardless full-width left-aligned assistant reply with avatar badge, model header, streaming dot, and hover-revealed Copy pill.</summary>
-    public static StackPanel AssistantReply(
-        string text,
-        string modelLabel,
-        bool isStreaming,
-        Action<string> copyCode,
-        Action copyReply,
-        string automationId)
+    /// <summary>A kept assistant reply, drawn once.</summary>
+    public static StackPanel AssistantReply(string text, string modelLabel, Action<string> copyCode, string automationId)
     {
-        var container = new StackPanel
-        {
-            MaxWidth = FlashTokens.Ai.ContentMaxWidth,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Spacing = FlashTokens.Space.S,
-        };
-        AutomationProperties.SetAutomationId(container, automationId);
-
-        var header = new Grid { ColumnSpacing = FlashTokens.Space.S };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var avatar = AiMark(FlashTokens.Ai.AvatarSize, FlashTokens.Icon.Semantic.TelemetrySize);
-        Grid.SetColumn(avatar, 0);
-        header.Children.Add(avatar);
-
-        var caption = NotesLook.Line(
-            string.IsNullOrWhiteSpace(modelLabel) ? "Flash AI" : modelLabel,
-            "SettingsBodyMedium",
-            FlashTokens.Font.Size.SectionHeader,
-            "FlashTextSecondaryBrush");
-        caption.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(caption, 1);
-        header.Children.Add(caption);
-
-        if (isStreaming)
-        {
-            var pulse = StreamingPulse();
-            Grid.SetColumn(pulse, 2);
-            header.Children.Add(pulse);
-        }
-
-        if (!isStreaming && text.Length > 0)
-        {
-            var copy = NotesLook.Pill(automationId + ".copy", "Copy Reply", copyReply);
-            copy.Content = NotesLook.Face(Symbol.Copy, "Copy Reply", "FlashTextSecondaryBrush");
-            NotesLook.Paint(copy, isActive: false, "FlashBgWindowBrush");
-            copy.Visibility = Visibility.Collapsed;
-            Grid.SetColumn(copy, 4);
-            header.Children.Add(copy);
-            container.PointerEntered += (_, _) => copy.Visibility = Visibility.Visible;
-            container.PointerExited += (_, _) => copy.Visibility = Visibility.Collapsed;
-        }
-
-        container.Children.Add(header);
-
-        if (text.Length > 0)
-        {
-            container.Children.Add(Markdown(text, copyCode, automationId));
-        }
-        else if (isStreaming)
-        {
-            var thinkingRow = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = FlashTokens.Space.S,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            thinkingRow.Children.Add(StreamingPulse());
-            thinkingRow.Children.Add(NotesLook.Line("Streaming response…", "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextTertiaryBrush"));
-            container.Children.Add(thinkingRow);
-        }
-
-        return container;
+        var reply = new LiveReply(modelLabel, copyCode, automationId);
+        reply.Update(text, isStreaming: false);
+        return reply.Root;
     }
 
-    /// <summary>Compact 3-dot streaming pulse indicator built strictly from design tokens.</summary>
-    public static StackPanel StreamingPulse()
+    /// <summary>
+    /// An assistant reply that grows in place: the header (avatar, model, pulse) is built once, the Markdown only
+    /// rebuilds its changed tail, and the thinking pulse shows until the first text arrives.
+    /// </summary>
+    internal sealed class LiveReply
     {
-        var dots = new StackPanel
+        private readonly AiMarkdownView _markdown;
+        private readonly Border _pulseSlot = new();
+        private readonly Border _thinking = new();
+        private readonly TextBlock _caption;
+        private readonly TextBlock _problem = NotesLook.Line("", "SettingsBody", FlashTokens.Font.Size.Body, "FlashStatusDangerBrush");
+
+        public LiveReply(string modelLabel, Action<string> copyCode, string automationId)
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = FlashTokens.Space.Xs,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        dots.Children.Add(PulseDot("FlashAccentFillBrush"));
-        dots.Children.Add(PulseDot("FlashAccentTextBrush"));
-        dots.Children.Add(PulseDot("FlashTextTertiaryBrush"));
-        return dots;
+            Root = new StackPanel
+            {
+                MaxWidth = FlashTokens.Ai.ContentMaxWidth,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Spacing = FlashTokens.Space.S,
+            };
+            AutomationProperties.SetAutomationId(Root, automationId);
+            _markdown = new AiMarkdownView(copyCode, automationId);
+
+            Header = new Grid { ColumnSpacing = FlashTokens.Space.S };
+            foreach (var width in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+            {
+                Header.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+            }
+            var avatar = AiMark(FlashTokens.Ai.AvatarSize, FlashTokens.Icon.Semantic.TelemetrySize);
+            _caption = NotesLook.Line(Label(modelLabel), "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
+            Grid.SetColumn(_caption, 1);
+            Grid.SetColumn(_pulseSlot, 2);
+            Header.Children.Add(avatar);
+            Header.Children.Add(_caption);
+            Header.Children.Add(_pulseSlot);
+            Root.Children.Add(Header);
+            Root.Children.Add(_thinking);
+            Root.Children.Add(_markdown.Root);
+            _problem.TextWrapping = TextWrapping.Wrap;
+            _problem.Visibility = Visibility.Collapsed;
+            Root.Children.Add(_problem);
+        }
+
+        /// <summary>The reply's panel.</summary>
+        public StackPanel Root { get; }
+
+        /// <summary>The header row; a caller puts its hover actions in its last column.</summary>
+        public Grid Header { get; }
+
+        /// <summary>The answer so far and whether more is coming.</summary>
+        public void Update(string text, bool isStreaming)
+        {
+            _markdown.Update(text);
+            var waiting = isStreaming && text.Length == 0;
+            var pulsing = isStreaming && text.Length > 0;
+            if (waiting != (_thinking.Child is not null))
+            {
+                _thinking.Child = waiting ? AiThinkingPulse.Create("Thinking…") : null;
+            }
+            if (pulsing != (_pulseSlot.Child is not null))
+            {
+                _pulseSlot.Child = pulsing ? AiThinkingPulse.Create() : null;
+            }
+        }
+
+        /// <summary>Shows why the answer failed under it; an empty message hides the line.</summary>
+        public void Fail(string message)
+        {
+            _problem.Text = message;
+            _problem.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>The failure line for a stream that ended in an error, hidden for any other state.</summary>
+        public void FailFrom(AiStream stream) => Fail(stream.Status == AiValues.StatusError ? AiValues.StatusLine(stream) : "");
+
+        /// <summary>Renames the model in the header.</summary>
+        public void SetModel(string modelLabel) => _caption.Text = Label(modelLabel);
+
+        private static string Label(string modelLabel) => string.IsNullOrWhiteSpace(modelLabel) ? "Flash AI" : modelLabel;
     }
 
     /// <summary>
@@ -290,13 +268,16 @@ internal static class AiLook
     }
 
     /// <summary>
-    /// A grouped model/agent picker ordered by CLI Agents, Local Servers, then Cloud Providers.
+    /// The model picker over usable models only (ready, installed or keyed providers), grouped CLI Agents, Local
+    /// Servers, then Cloud; the current pick stays listed even when its provider went away, so it never reads blank.
     /// Picking one reports its canonical provider ID and model ID.
     /// </summary>
     public static ComboBox ModelPicker(AiState state, string provider, string model, Action<string, string> picked, string automationId)
     {
         var box = new ComboBox
         {
+            Style = SettingsUi.StyleOf("SettingsComboBox"),
+            BorderThickness = new Thickness(SettingsLayout.Border),
             MinWidth = FlashTokens.Settings.ControlMinWidth,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -304,23 +285,25 @@ internal static class AiLook
         AutomationProperties.SetName(box, "Model or CLI Agent");
 
         var normalizedProvider = AiValues.ProviderId(provider);
-        var ordered = state.Models
+        var ordered = state.UsableModels()
             .OrderBy(m => ProviderGroupRank(state.ProviderOf(m.ProviderId)))
             .ToList();
         if (model.Length > 0 && !ordered.Any(m => m.Id == model && m.ProviderId == normalizedProvider))
         {
             ordered.Insert(0, new AiModel { Id = model, Name = model, Provider = normalizedProvider });
         }
+        if (ordered.Count == 0)
+        {
+            box.Items.Add("No ready model · Settings › AI");
+            box.IsEnabled = false;
+            box.SelectedIndex = 0;
+            return box;
+        }
 
         var selected = -1;
         for (var i = 0; i < ordered.Count; i++)
         {
-            var p = state.ProviderOf(ordered[i].ProviderId);
-            var groupTag = p?.IsCli == true ? "CLI" : p?.IsLocal == true ? "Local" : "Cloud";
-            var providerLabel = p?.IsCli == true
-                ? AiValues.CliDisplayName(p.Id, p.Name)
-                : p?.Name ?? ordered[i].ProviderId;
-            box.Items.Add($"[{groupTag}] {providerLabel} · {ordered[i].Name}");
+            box.Items.Add(PickerLabel(state, ordered[i]));
             if (ordered[i].Id == model && ordered[i].ProviderId == normalizedProvider)
             {
                 selected = i;
@@ -335,6 +318,45 @@ internal static class AiLook
             }
         };
         return box;
+    }
+
+    /// <summary>What a picker says for one model: its group, its provider and its name.</summary>
+    public static string PickerLabel(AiState state, AiModel model)
+    {
+        var p = state.ProviderOf(model.ProviderId);
+        var group = p?.IsCli == true ? "CLI" : p?.IsLocal == true ? "Local" : "Cloud";
+        var providerLabel = p is null ? model.ProviderId : AiValues.DisplayName(p);
+        return $"[{group}] {providerLabel} · {model.Name}";
+    }
+
+    /// <summary>A compact pill naming the model a surface will use; a click opens the usable models.</summary>
+    public static Button ModelPill(AiState state, string provider, string model, Action<string, string> picked, string automationId)
+    {
+        var shown = model.Length > 0 ? model : "Default model";
+        var pill = NotesLook.Pill(automationId, "Model: " + shown, () => { });
+        pill.Content = NotesLook.Face(Symbol.Globe, shown, "FlashTextSecondaryBrush");
+        NotesLook.Paint(pill, isActive: false, "FlashFillControlBrush");
+        var menu = new MenuFlyout();
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            foreach (var m in state.UsableModels().OrderBy(m => ProviderGroupRank(state.ProviderOf(m.ProviderId))))
+            {
+                var item = new ToggleMenuFlyoutItem
+                {
+                    Text = PickerLabel(state, m),
+                    IsChecked = m.Id == model && m.ProviderId == AiValues.ProviderId(provider),
+                };
+                item.Click += (_, _) => picked(m.ProviderId, m.Id);
+                menu.Items.Add(item);
+            }
+            if (menu.Items.Count == 0)
+            {
+                menu.Items.Add(new MenuFlyoutItem { Text = "No ready model · Settings › AI", IsEnabled = false });
+            }
+        };
+        pill.Flyout = menu;
+        return pill;
     }
 
     /// <summary>A wrapping line of selectable text.</summary>
@@ -354,70 +376,4 @@ internal static class AiLook
         { IsLocal: true } => 1,
         _ => 2,
     };
-
-    private static Ellipse PulseDot(string brushKey) => new()
-    {
-        Width = FlashTokens.Ai.PulseDotSize,
-        Height = FlashTokens.Ai.PulseDotSize,
-        Fill = NotesLook.Brush(brushKey),
-    };
-
-    private static FrameworkElement Block(MarkdownBlock block, Action<string> copyCode, string copyId) => block.Kind switch
-    {
-        MarkdownBlockKind.Heading1 => Styled(block.Text, "SettingsPageTitle", FlashTokens.Font.Size.Heading1, "FlashTextPrimaryBrush"),
-        MarkdownBlockKind.Heading2 => Styled(block.Text, "SettingsHeading", FlashTokens.Font.Size.Heading2, "FlashTextPrimaryBrush"),
-        MarkdownBlockKind.Heading3 => Styled(block.Text, "SettingsSubheading", FlashTokens.Font.Size.Heading3, "FlashTextPrimaryBrush"),
-        MarkdownBlockKind.Bullet => Beside(Wrapped("•", "SettingsBody", FlashTokens.Font.Size.Body, "FlashAccentTextBrush"),
-            Styled(block.Text, "SettingsBody", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush")),
-        MarkdownBlockKind.Quote => Beside(new Border { Width = FlashTokens.Page.QuoteBarWidth, Background = NotesLook.Brush("FlashAccentFillBrush") },
-            Styled(block.Text, "SettingsBody", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush")),
-        MarkdownBlockKind.Code => AiCodeLook.CodeBlock(block.Text, block.Language, copyCode, copyId),
-        _ => Styled(block.Text, "SettingsBody", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush"),
-    };
-
-    private static TextBlock Styled(string text, string style, double size, string brush)
-    {
-        var line = Wrapped("", style, size, brush);
-        foreach (var span in InlineMarkdown.Parse(text))
-        {
-            var run = new Run { Text = span.Text };
-            if (span.Style.HasFlag(InlineStyle.Bold))
-            {
-                run.FontWeight = new Windows.UI.Text.FontWeight(FlashTokens.Font.Weight.Bold);
-            }
-            if (span.Style.HasFlag(InlineStyle.Italic))
-            {
-                run.FontStyle = Windows.UI.Text.FontStyle.Italic;
-            }
-            if (span.Style.HasFlag(InlineStyle.Code))
-            {
-                run.FontFamily = NotesLook.Mono;
-                run.FontSize = FlashTokens.Font.Size.Code;
-            }
-            if (span.Style.HasFlag(InlineStyle.Strikethrough))
-            {
-                run.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
-            }
-            if (span.Link is not { } address)
-            {
-                line.Inlines.Add(run);
-                continue;
-            }
-            var link = new Hyperlink { NavigateUri = address, Foreground = NotesLook.Brush("FlashAccentTextBrush") };
-            link.Inlines.Add(run);
-            line.Inlines.Add(link);
-        }
-        return line;
-    }
-
-    private static Grid Beside(FrameworkElement lead, FrameworkElement text)
-    {
-        var grid = new Grid { ColumnSpacing = FlashTokens.Space.S };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(text, 1);
-        grid.Children.Add(lead);
-        grid.Children.Add(text);
-        return grid;
-    }
 }

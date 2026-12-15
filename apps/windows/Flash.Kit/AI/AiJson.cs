@@ -52,6 +52,90 @@ public static class AiJson
     /// <summary>Whether a key answer says a key is saved.</summary>
     public static bool HasKey(string json) => Envelope(json).HasKey;
 
+    /// <summary>The answer of <c>test_provider</c>.</summary>
+    public static AiProviderTestReply ProviderTest(string json) =>
+        JsonSerializer.Deserialize(json, AiJsonContext.Default.AiProviderTestReply) ?? new AiProviderTestReply();
+
+    /// <summary>The answer of <c>fetch_models</c>.</summary>
+    public static AiFetchModelsReply FetchModels(string json) =>
+        JsonSerializer.Deserialize(json, AiJsonContext.Default.AiFetchModelsReply) ?? new AiFetchModelsReply();
+
+    /// <summary>The answer of <c>chat_export</c>.</summary>
+    public static AiChatExport ChatExport(string json) =>
+        JsonSerializer.Deserialize(json, AiJsonContext.Default.AiChatExport) ?? new AiChatExport();
+
+    /// <summary>The answer of <c>read_attachment_file</c>.</summary>
+    public static AiAttachment Attachment(string json) =>
+        JsonSerializer.Deserialize(json, AiJsonContext.Default.AiAttachment) ?? new AiAttachment();
+
+    /// <summary>The text of <c>clean_replacement</c>, or null.</summary>
+    public static string? CleanedText(string json) => Envelope(json).Text;
+
+    /// <summary>Whether an answer says <c>"ok": true</c>.</summary>
+    public static bool IsOk(string json) => Envelope(json).Ok;
+
+    /// <summary><c>stream_snapshot</c> of one stream, or of the latest when <paramref name="streamId"/> is 0.</summary>
+    public static string StreamSnapshot(ulong streamId) => Command("stream_snapshot", w => WriteStreamId(w, streamId));
+
+    /// <summary><c>cancel</c> of one stream, or of the latest when <paramref name="streamId"/> is 0.</summary>
+    public static string Cancel(ulong streamId) => Command("cancel", w => WriteStreamId(w, streamId));
+
+    /// <summary><c>test_provider</c>, with an address to try instead of the saved one.</summary>
+    public static string TestProvider(string provider, string baseUrl = "") => Command("test_provider", w =>
+    {
+        w.WriteString("provider", provider);
+        WriteIfAny(w, "base_url", baseUrl.Trim());
+    });
+
+    /// <summary><c>fetch_models</c> for one provider, or every configured one when empty.</summary>
+    public static string FetchModelsOp(string provider, string baseUrl = "") => Command("fetch_models", w =>
+    {
+        WriteIfAny(w, "provider", provider);
+        WriteIfAny(w, "base_url", baseUrl.Trim());
+    });
+
+    /// <summary><c>chat_regenerate</c>: drops the last answer and asks again, optionally with another model.</summary>
+    public static string ChatRegenerate(string chatId, string provider = "", string model = "") => Command("chat_regenerate", w =>
+    {
+        w.WriteString("chat_id", chatId);
+        WriteIfAny(w, "provider", provider);
+        WriteIfAny(w, "model", model);
+    });
+
+    /// <summary><c>chat_edit_message</c>: rewrites a user turn, drops what followed and asks again.</summary>
+    public static string ChatEditMessage(string chatId, string messageId, string content, string provider = "", string model = "") =>
+        Command("chat_edit_message", w =>
+        {
+            w.WriteString("chat_id", chatId);
+            w.WriteString("message_id", messageId);
+            w.WriteString("content", content.Trim());
+            WriteIfAny(w, "provider", provider);
+            WriteIfAny(w, "model", model);
+        });
+
+    /// <summary><c>chat_delete_message</c>.</summary>
+    public static string ChatDeleteMessage(string chatId, string messageId) => Command("chat_delete_message", w =>
+    {
+        w.WriteString("chat_id", chatId);
+        w.WriteString("message_id", messageId);
+    });
+
+    /// <summary><c>chat_export</c>.</summary>
+    public static string ChatExportOp(string chatId) => Command("chat_export", w => w.WriteString("chat_id", chatId));
+
+    /// <summary><c>chat_allow_readonly_tools</c>.</summary>
+    public static string ChatAllowReadonlyTools(string chatId, bool allow) => Command("chat_allow_readonly_tools", w =>
+    {
+        w.WriteString("chat_id", chatId);
+        w.WriteBoolean("allow", allow);
+    });
+
+    /// <summary><c>read_attachment_file</c>. The path is the user's and passes only through this string.</summary>
+    public static string ReadAttachmentFile(string path) => Command("read_attachment_file", w => w.WriteString("path", path));
+
+    /// <summary><c>clean_replacement</c>.</summary>
+    public static string CleanReplacement(string text) => Command("clean_replacement", w => w.WriteString("text", text));
+
     /// <summary>A command with only its op.</summary>
     public static string Op(string op) => Command(op, _ => { });
 
@@ -123,6 +207,8 @@ public static class AiJson
         WriteIfAny(w, "provider", command.Provider.Trim());
         WriteIfAny(w, "model", command.Model.Trim());
         WriteIfAny(w, "temperature", command.Temperature.Trim());
+        WriteIfAny(w, "slug", AiValues.Slug(command.Slug));
+        w.WriteString("output_mode", AiValues.OutputMode(command.OutputMode));
     });
 
     /// <summary><c>command_import</c> of an exported document.</summary>
@@ -152,11 +238,20 @@ public static class AiJson
     });
 
     /// <summary><c>tool_approve</c>: approves or denies one pending MCP tool call on an active stream.</summary>
-    public static string ToolApprove(ulong streamId, string callId, bool allow) => Command("tool_approve", w =>
+    public static string ToolApprove(ulong streamId, string callId, bool allow) =>
+        ToolDecision(streamId, callId, allow ? AiToolDecision.Allow : AiToolDecision.Deny);
+
+    /// <summary><c>tool_approve</c> with any decision, including allowing read-only tools for the chat.</summary>
+    public static string ToolDecision(ulong streamId, string callId, AiToolDecision decision) => Command("tool_approve", w =>
     {
         w.WriteNumber("stream_id", streamId);
         w.WriteString("call_id", callId);
-        w.WriteString("decision", allow ? "allow" : "deny");
+        w.WriteString("decision", decision switch
+        {
+            AiToolDecision.Allow => "allow",
+            AiToolDecision.AllowReadOnlySession => "allow_readonly_session",
+            _ => "deny",
+        });
     });
 
     /// <summary>A JSON object with "op" first, then what <paramref name="fields"/> writes.</summary>
@@ -184,6 +279,44 @@ public static class AiJson
         {
             w.WriteString("image_base64", image.Base64);
             w.WriteString("image_mime", image.Mime);
+        }
+        WriteIfAny(w, "front_app", ask.FrontApp.Trim());
+        WriteIfAny(w, "window_title", ask.WindowTitle.Trim());
+        if (ask.UseMcp is { } useMcp)
+        {
+            w.WriteBoolean("use_mcp", useMcp);
+        }
+        if (ask.McpServers.Count > 0)
+        {
+            w.WriteStartArray("mcp_servers");
+            foreach (var server in ask.McpServers)
+            {
+                w.WriteStringValue(server);
+            }
+            w.WriteEndArray();
+        }
+        if (ask.Attachments.Count == 0)
+        {
+            return;
+        }
+        w.WriteStartArray("attachments");
+        foreach (var a in ask.Attachments)
+        {
+            w.WriteStartObject();
+            w.WriteString("kind", a.Kind);
+            w.WriteString("label", a.Label);
+            w.WriteString("content", a.Content);
+            WriteIfAny(w, "mime", a.Mime);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    private static void WriteStreamId(Utf8JsonWriter w, ulong streamId)
+    {
+        if (streamId != 0)
+        {
+            w.WriteNumber("stream_id", streamId);
         }
     }
 

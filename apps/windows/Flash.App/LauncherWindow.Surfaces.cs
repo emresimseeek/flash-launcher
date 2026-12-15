@@ -155,7 +155,7 @@ public sealed partial class LauncherWindow
                 _timing.Line("key name=tab");
                 return true;
             case SurfaceKeyAction.OpenQuickAi:
-                OpenQuickAi?.Invoke(session.Text.Trim());
+                OpenQuickAiFromTab(session.Text.Trim());
                 _timing.Line("key name=tab to=quick-ai");
                 return true;
             case SurfaceKeyAction.Swallow:

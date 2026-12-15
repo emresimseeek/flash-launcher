@@ -13,6 +13,11 @@ public partial class App
 
     void IActionPerformers.RunHostTool(string name)
     {
+        if (name.StartsWith(CustomAiCommandPrefix, StringComparison.Ordinal))
+        {
+            RunCustomAiCommand(name[CustomAiCommandPrefix.Length..]);
+            return;
+        }
         switch (name)
         {
             case "screen_recorder":
@@ -137,7 +142,8 @@ public partial class App
                 RunDictationCommand(name);
                 break;
             case "ai_quick" or "ai_chat" or "ai_commands" or "ai_quick_fix" or "ai_models" or "ai_dictate"
-                or "ai_improve_writing" or "ai_summarize" or "ai_explain" or "ai_find_bugs":
+                or "ai_improve_writing" or "ai_summarize" or "ai_explain" or "ai_find_bugs" or "ai_translate"
+                or "ai_professional_tone" or "ai_friendly_tone" or "ai_make_concise" or "ai_selection_palette":
                 RunAiCommand(name);
                 break;
             case "mcp_hub" or "mcp_toggle_gateway" or "mcp_sync_clients" or "mcp_watch"

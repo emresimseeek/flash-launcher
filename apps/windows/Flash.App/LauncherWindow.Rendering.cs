@@ -46,7 +46,7 @@ public sealed partial class LauncherWindow
         {
             return new PanelContent.SearchOnly();
         }
-        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow() || _session.InEmojiScope || WebPanelNow() || ConnectNow())
+        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow() || _session.InEmojiScope || WebPanelNow() || ConnectNow() || InlineAiNow())
         {
             return new PanelContent.Rows((int)FlashTokens.Launcher.MaxVisibleRows);
         }
@@ -122,6 +122,12 @@ public sealed partial class LauncherWindow
         var multilineAppeared = SetMultilineUp(multiline);
 
         if (RenderWebPanel())
+        {
+            HideWidgetStrip();
+            return;
+        }
+
+        if (RenderInlineAi())
         {
             HideWidgetStrip();
             return;
