@@ -13,7 +13,10 @@
     "swatchRing": { "$value": "16px", "$description": "The Appearance picker accent swatch ring: at least half its side, so the ring is a circle." },
     "card": { "$value": "12px", "$description": "A settings card and its grouped rows. Not drawn on the Mac; defined because the platforms pair." },
     "pill": { "$value": "14px", "$description": "A filter pill and an alias or hotkey pill: half settings.filterPillHeight. Not drawn on the Mac; defined because the platforms pair." },
-    "toggle": { "$value": "10px", "$description": "The on and off switch track and knob: half settings.switchHeight. Not drawn on the Mac; defined because the platforms pair." }
+    "toggle": { "$value": "10px", "$description": "The on and off switch track and knob: half settings.switchHeight. Not drawn on the Mac; defined because the platforms pair." },
+    "badgeSmall": { "$value": "5px", "$description": "A sidebar page's coloured icon badge: a quarter of settings.sidebarIconSize, a rounded square." },
+    "badge": { "$value": "7px", "$description": "A launcher row's or command row's coloured icon badge: about a quarter of its side." },
+    "badgeLarge": { "$value": "9px", "$description": "The settings detail header's coloured icon badge: a quarter of settings.heroBadgeSize." }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "26px", "$description": "A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs." },

@@ -112,7 +112,27 @@
                 </Border>
                 <!-- The drag region: the title column between the capsule and the caption buttons. -->
                 <Grid x:Name="TitleBarArea" Grid.Column="1">
-                    <StackPanel x:Name="HeaderText" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The page's coloured icon badge, the same tone and glyph as its sidebar line. -->
+                    <Border
+                        x:Name="HeroBadge"
+                        Width="{StaticResource FlashSettingsHeroBadgeSize}"
+                        Height="{StaticResource FlashSettingsHeroBadgeSize}"
+                        CornerRadius="{StaticResource FlashRadiusBadgeLarge}"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AccessibilityView="Raw">
+                        <Viewbox
+                            Width="{StaticResource FlashSettingsHeroBadgeGlyph}"
+                            Height="{StaticResource FlashSettingsHeroBadgeGlyph}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                            <SymbolIcon Style="{StaticResource IconBadgeGlyph}" />
+                        </Viewbox>
+                    </Border>
+                    <StackPanel x:Name="HeaderText" Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="PageTitle" Style="{StaticResource SettingsHeaderTitle}" AutomationProperties.AutomationId="flash.settings.title" AutomationProperties.HeadingLevel="Level1" />
                         <TextBlock x:Name="PageNote" Style="{StaticResource SettingsHeaderNote}" />
                     </StackPanel>

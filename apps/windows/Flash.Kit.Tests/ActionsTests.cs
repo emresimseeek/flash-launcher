@@ -310,7 +310,8 @@ public sealed class ActionsTests
     public void NonAppRowsShowTheirKindGlyph()
     {
         Assert.Null(RowGlyphs.For(RecordKinds.App, "Microsoft.Paint_8wekyb3d8bbwe!App"));
-        foreach (var kind in new[] { RecordKinds.File, RecordKinds.Clip, RecordKinds.Snippet, RecordKinds.Calculator, RecordKinds.Quicklink, RecordKinds.Folder })
+        foreach (var kind in new[] { RecordKinds.File, RecordKinds.Clip, RecordKinds.Snippet, RecordKinds.Calculator, RecordKinds.Quicklink, RecordKinds.Folder,
+            RecordKinds.SettingsPane, RecordKinds.Window, RecordKinds.Timer, RecordKinds.CalendarEvent, RecordKinds.Note })
         {
             Assert.False(string.IsNullOrEmpty(RowGlyphs.For(kind, "")));
         }

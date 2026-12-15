@@ -42,6 +42,10 @@ public static class SettingsLayout
     /// <summary>Space between a heading and its group.</summary>
     public const double HeadingGap = S.S;
 
+    /// <summary>Space between the detail header and the page's first card, so the title breathes as the Windows 11
+    /// Settings title does above its first group.</summary>
+    public const double PageTop = S.L;
+
     /// <summary>A row's inner padding.</summary>
     public const double RowPadding = S.L;
 

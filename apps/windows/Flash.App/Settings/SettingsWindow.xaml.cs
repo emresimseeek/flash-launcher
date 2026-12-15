@@ -1,3 +1,5 @@
+using Flash.App.Look;
+using Flash.Kit.Icons;
 using Flash.Kit.Settings;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -22,6 +24,7 @@ internal sealed partial class SettingsWindow : Window
     private readonly SettingsPageHost _host;
     private readonly List<(SettingsPageEntry Entry, ListViewItem Item)> _items = [];
     private readonly SettingsHistory _history = new();
+    private readonly Func<string, Symbol?> _symbolOf;
     private readonly Microsoft.UI.System.ThemeSettings _contrast;
     private bool _building;
     private bool _quitting;
@@ -61,6 +64,7 @@ internal sealed partial class SettingsWindow : Window
             ApplyGlass();
         };
         DetailHeader.SizeChanged += (_, _) => FitTitleBar();
+        _symbolOf = symbolOf;
         BuildSidebar(symbolOf);
         Pages.SelectionChanged += (_, _) =>
         {
@@ -273,13 +277,14 @@ internal sealed partial class SettingsWindow : Window
         model.Reload();
         _history.Visit(entry.Id);
         PageTitle.Text = entry.Title;
+        IconBadge.Paint(HeroBadge, BadgeTones.ForSettingsPage(entry.Id), _symbolOf(entry.SymbolName) ?? Symbol.Setting);
         RefreshAccountCard();
         PageNote.Text = entry.Description ?? "";
         PageNote.Visibility = entry.Description is null ? Visibility.Collapsed : Visibility.Visible;
         if (entry.CreateView(_host, model) is FrameworkElement view)
         {
             AutomationProperties.SetAutomationId(view, "flash.settings.page." + entry.Id);
-            view.Margin = new Thickness(SettingsLayout.PageInset, SettingsLayout.HeadingGap, SettingsLayout.PageInset, SettingsLayout.PageInset);
+            view.Margin = new Thickness(SettingsLayout.PageInset, SettingsLayout.PageTop, SettingsLayout.PageInset, SettingsLayout.PageInset);
             // Disabled sets the content's height to the viewport's; every other page keeps scrolling as a whole.
             var isSelfScrolling = entry.IsSelfScrolling;
             // The cards keep a readable width and centre in a wide pane, as the Mac's grouped forms do; the

@@ -13,7 +13,9 @@
          shows through the fill but never through the stroke or the text. -->
     <Style x:Key="SettingsCardFrame" TargetType="Border">
         <Setter Property="Background" Value="{x:Null}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+        <!-- The control stroke, a step brighter than the row dividers inside, so a near-black card's edge reads
+             crisply against the near-black window as a Windows 11 card's does. -->
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
         <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
     </Style>
     <Style x:Key="SettingsCardFill" TargetType="Border">
@@ -119,9 +121,6 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-    </Style>
-    <Style x:Key="SettingsNavGlyph" TargetType="SymbolIcon">
-        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
     </Style>
 
     <!-- A category filter above the commands list: a pill that fills with the accent when chosen. -->
@@ -246,16 +245,9 @@
     <DataTemplate x:Key="SettingsCommandRowTemplate">
         <Grid Height="{StaticResource FlashSettingsCommandRowHeight}" />
     </DataTemplate>
-    <Style x:Key="SettingsCommandIconBox" TargetType="Border">
-        <Setter Property="Width" Value="{StaticResource FlashSettingsCommandIconBox}" />
-        <Setter Property="Height" Value="{StaticResource FlashSettingsCommandIconBox}" />
-        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
-        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusRow}" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style x:Key="SettingsCommandGlyph" TargetType="SymbolIcon">
-        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    <!-- The white glyph on a coloured icon badge; in high contrast the token is the highlight text. -->
+    <Style x:Key="IconBadgeGlyph" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashIconToneGlyphBrush}" />
     </Style>
     <Style x:Key="SettingsCommandTitle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />

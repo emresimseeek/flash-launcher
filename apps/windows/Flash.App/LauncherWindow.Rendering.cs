@@ -1,4 +1,5 @@
 using Flash.App.Launcher;
+using Flash.App.Look;
 using Flash.Core;
 using Flash.Design;
 using Flash.Kit.Actions;
@@ -634,9 +635,9 @@ public sealed partial class LauncherWindow
             var symbol = icon is null && RowGlyphs.For(record.Kind, record.IconKey) is { } name ? SymbolNames.Of(name) : null;
             row.Children[1].SetValue(Image.SourceProperty, icon);
             row.Children[10].Visibility = symbol is null ? Visibility.Collapsed : Visibility.Visible;
-            if (symbol is { } glyph && row.Children[10] is Viewbox { Child: SymbolIcon symbolIcon })
+            if (symbol is { } glyph && row.Children[10] is Border badge)
             {
-                symbolIcon.Symbol = glyph;
+                IconBadge.Paint(badge, BadgeTones.ForRow(record.Kind, record.IconKey), glyph);
             }
             if (row.Children[3] is TextBlock title)
             {

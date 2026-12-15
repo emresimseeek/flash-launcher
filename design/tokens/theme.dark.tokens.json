@@ -92,6 +92,33 @@
       "uploadViolet": { "$value": "#A855F7", "$description": "Upload icons on visual dashboards." },
       "nightIndigo": { "$value": "#A5B4FC", "$description": "Moon icons on visual dashboards." }
     },
+    "iconTone": {
+      "coralTop": { "$value": "#EF6A65", "$description": "Top gradient stop of the coral icon badge (Calendar, capture and search)." },
+      "coralBottom": { "$value": "#C8444C", "$description": "Bottom gradient stop of the coral icon badge." },
+      "indigoTop": { "$value": "#7382EE", "$description": "Top gradient stop of the indigo icon badge (Clipboard, account and security)." },
+      "indigoBottom": { "$value": "#4A50BE", "$description": "Bottom gradient stop of the indigo icon badge." },
+      "emeraldTop": { "$value": "#36A67C", "$description": "Top gradient stop of the emerald icon badge (Snippets, monitors and updates)." },
+      "emeraldBottom": { "$value": "#1E8C66", "$description": "Bottom gradient stop of the emerald icon badge." },
+      "amberTop": { "$value": "#D38010", "$description": "Top gradient stop of the amber icon badge (Notes, calculator and packages)." },
+      "amberBottom": { "$value": "#B0632A", "$description": "Bottom gradient stop of the amber icon badge." },
+      "violetTop": { "$value": "#A675EC", "$description": "Top gradient stop of the violet icon badge (Commands, windows and theming)." },
+      "violetBottom": { "$value": "#6D44C2", "$description": "Bottom gradient stop of the violet icon badge." },
+      "skyTop": { "$value": "#1A9DDF", "$description": "Top gradient stop of the sky icon badge (Quicklinks, web and network)." },
+      "skyBottom": { "$value": "#237DBA", "$description": "Bottom gradient stop of the sky icon badge." },
+      "azureTop": { "$value": "#5396ED", "$description": "Top gradient stop of the azure icon badge (Files, folders and contacts)." },
+      "azureBottom": { "$value": "#3067C4", "$description": "Bottom gradient stop of the azure icon badge." },
+      "roseTop": { "$value": "#ED6785", "$description": "Top gradient stop of the rose icon badge (Timers, media and colour)." },
+      "roseBottom": { "$value": "#C53F5E", "$description": "Bottom gradient stop of the rose icon badge." },
+      "tealTop": { "$value": "#31A494", "$description": "Top gradient stop of the teal icon badge (Dictation, MCP and developer tools)." },
+      "tealBottom": { "$value": "#198A7E", "$description": "Bottom gradient stop of the teal icon badge." },
+      "goldTop": { "$value": "#BF8B12", "$description": "Top gradient stop of the gold icon badge (Emoji, bookmarks and tasks)." },
+      "goldBottom": { "$value": "#A16B22", "$description": "Bottom gradient stop of the gold icon badge." },
+      "slateTop": { "$value": "#6F747F", "$description": "Top gradient stop of the slate icon badge (General, system and advanced settings)." },
+      "slateBottom": { "$value": "#434750", "$description": "Bottom gradient stop of the slate icon badge." },
+      "magentaTop": { "$value": "#E16BA6", "$description": "Top gradient stop of the magenta icon badge (AI, plugins and the store)." },
+      "magentaBottom": { "$value": "#AF3672", "$description": "Bottom gradient stop of the magenta icon badge." },
+      "glyph": { "$value": "#FFFFFF", "$description": "The white glyph on a coloured icon badge, the same in both themes." }
+    },
     "calendar": {
       "miniMonthAnchorRing": { "$value": "{color.accent.text}", "$description": "Ring around the selected day in the calendar mini month when it is not today." }
     },

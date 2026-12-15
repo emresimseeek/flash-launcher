@@ -92,6 +92,33 @@
       "uploadViolet": { "$value": "#A855F7" },
       "nightIndigo": { "$value": "{color.accentPalette.blue.text}" }
     },
+    "iconTone": {
+      "coralTop": { "$value": "#EF6A65" },
+      "coralBottom": { "$value": "#C8444C" },
+      "indigoTop": { "$value": "#7382EE" },
+      "indigoBottom": { "$value": "#4A50BE" },
+      "emeraldTop": { "$value": "#36A67C" },
+      "emeraldBottom": { "$value": "#1E8C66" },
+      "amberTop": { "$value": "#D38010" },
+      "amberBottom": { "$value": "#B0632A" },
+      "violetTop": { "$value": "#A675EC" },
+      "violetBottom": { "$value": "#6D44C2" },
+      "skyTop": { "$value": "#1A9DDF" },
+      "skyBottom": { "$value": "#237DBA" },
+      "azureTop": { "$value": "#5396ED" },
+      "azureBottom": { "$value": "#3067C4" },
+      "roseTop": { "$value": "#ED6785" },
+      "roseBottom": { "$value": "#C53F5E" },
+      "tealTop": { "$value": "#31A494" },
+      "tealBottom": { "$value": "#198A7E" },
+      "goldTop": { "$value": "#BF8B12" },
+      "goldBottom": { "$value": "#A16B22" },
+      "slateTop": { "$value": "#6F747F" },
+      "slateBottom": { "$value": "#434750" },
+      "magentaTop": { "$value": "#E16BA6" },
+      "magentaBottom": { "$value": "#AF3672" },
+      "glyph": { "$value": "#FFFFFF" }
+    },
     "calendar": {
       "miniMonthAnchorRing": { "$value": "{color.accent.text}" }
     },

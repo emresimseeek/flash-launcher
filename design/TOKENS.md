@@ -97,6 +97,31 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.hud.bg` | `#18181B` | `#111113` | Deep Flash Dark floating HUD surface. |
 | `color.hud.border` | `#323238` | `#2E2E35` | Floating HUD hairline border. |
 | `color.hud.text` | `#FAFAFA` | `#FFFFFF` | Floating HUD confirmation label. |
+| `color.iconTone.amberBottom` | `#B0632A` | `#B0632A` | Bottom gradient stop of the amber icon badge. |
+| `color.iconTone.amberTop` | `#D38010` | `#D38010` | Top gradient stop of the amber icon badge (Notes, calculator and packages). |
+| `color.iconTone.azureBottom` | `#3067C4` | `#3067C4` | Bottom gradient stop of the azure icon badge. |
+| `color.iconTone.azureTop` | `#5396ED` | `#5396ED` | Top gradient stop of the azure icon badge (Files, folders and contacts). |
+| `color.iconTone.coralBottom` | `#C8444C` | `#C8444C` | Bottom gradient stop of the coral icon badge. |
+| `color.iconTone.coralTop` | `#EF6A65` | `#EF6A65` | Top gradient stop of the coral icon badge (Calendar, capture and search). |
+| `color.iconTone.emeraldBottom` | `#1E8C66` | `#1E8C66` | Bottom gradient stop of the emerald icon badge. |
+| `color.iconTone.emeraldTop` | `#36A67C` | `#36A67C` | Top gradient stop of the emerald icon badge (Snippets, monitors and updates). |
+| `color.iconTone.glyph` | `#FFFFFF` | `#FFFFFF` | The white glyph on a coloured icon badge, the same in both themes. |
+| `color.iconTone.goldBottom` | `#A16B22` | `#A16B22` | Bottom gradient stop of the gold icon badge. |
+| `color.iconTone.goldTop` | `#BF8B12` | `#BF8B12` | Top gradient stop of the gold icon badge (Emoji, bookmarks and tasks). |
+| `color.iconTone.indigoBottom` | `#4A50BE` | `#4A50BE` | Bottom gradient stop of the indigo icon badge. |
+| `color.iconTone.indigoTop` | `#7382EE` | `#7382EE` | Top gradient stop of the indigo icon badge (Clipboard, account and security). |
+| `color.iconTone.magentaBottom` | `#AF3672` | `#AF3672` | Bottom gradient stop of the magenta icon badge. |
+| `color.iconTone.magentaTop` | `#E16BA6` | `#E16BA6` | Top gradient stop of the magenta icon badge (AI, plugins and the store). |
+| `color.iconTone.roseBottom` | `#C53F5E` | `#C53F5E` | Bottom gradient stop of the rose icon badge. |
+| `color.iconTone.roseTop` | `#ED6785` | `#ED6785` | Top gradient stop of the rose icon badge (Timers, media and colour). |
+| `color.iconTone.skyBottom` | `#237DBA` | `#237DBA` | Bottom gradient stop of the sky icon badge. |
+| `color.iconTone.skyTop` | `#1A9DDF` | `#1A9DDF` | Top gradient stop of the sky icon badge (Quicklinks, web and network). |
+| `color.iconTone.slateBottom` | `#434750` | `#434750` | Bottom gradient stop of the slate icon badge. |
+| `color.iconTone.slateTop` | `#6F747F` | `#6F747F` | Top gradient stop of the slate icon badge (General, system and advanced settings). |
+| `color.iconTone.tealBottom` | `#198A7E` | `#198A7E` | Bottom gradient stop of the teal icon badge. |
+| `color.iconTone.tealTop` | `#31A494` | `#31A494` | Top gradient stop of the teal icon badge (Dictation, MCP and developer tools). |
+| `color.iconTone.violetBottom` | `#6D44C2` | `#6D44C2` | Bottom gradient stop of the violet icon badge. |
+| `color.iconTone.violetTop` | `#A675EC` | `#A675EC` | Top gradient stop of the violet icon badge (Commands, windows and theming). |
 | `color.onboardingAura.step1Mid` | `#C92A32` (brand.emberMid) | `#FF8585` | Onboarding welcome step mid radial aura tint. |
 | `color.onboardingAura.step1Primary` | `#C92A32` (brand.emberMid) | `#FF6363` | Onboarding welcome step primary radial aura tint. |
 | `color.onboardingAura.step2Primary` | `#C92A32` (brand.emberMid) | `#FF6363` | Onboarding hotkey step radial aura tint. |
@@ -386,6 +411,30 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.visual.downloadCyan` | `color.bg.card` | 3 | 4.43 | 10.61 |
 | `color.visual.uploadViolet` | `color.bg.card` | 3 | 3.39 | 4.84 |
 | `color.visual.nightIndigo` | `color.bg.card` | 3 | 5.74 | 9.62 |
+| `color.iconTone.glyph` | `color.iconTone.coralTop` | 3 | 3.03 | 3.03 |
+| `color.iconTone.glyph` | `color.iconTone.coralBottom` | 3 | 4.79 | 4.79 |
+| `color.iconTone.glyph` | `color.iconTone.indigoTop` | 3 | 3.41 | 3.41 |
+| `color.iconTone.glyph` | `color.iconTone.indigoBottom` | 3 | 6.60 | 6.60 |
+| `color.iconTone.glyph` | `color.iconTone.emeraldTop` | 3 | 3.04 | 3.04 |
+| `color.iconTone.glyph` | `color.iconTone.emeraldBottom` | 3 | 4.20 | 4.20 |
+| `color.iconTone.glyph` | `color.iconTone.amberTop` | 3 | 3.06 | 3.06 |
+| `color.iconTone.glyph` | `color.iconTone.amberBottom` | 3 | 4.50 | 4.50 |
+| `color.iconTone.glyph` | `color.iconTone.violetTop` | 3 | 3.29 | 3.29 |
+| `color.iconTone.glyph` | `color.iconTone.violetBottom` | 3 | 6.45 | 6.45 |
+| `color.iconTone.glyph` | `color.iconTone.skyTop` | 3 | 3.03 | 3.03 |
+| `color.iconTone.glyph` | `color.iconTone.skyBottom` | 3 | 4.45 | 4.45 |
+| `color.iconTone.glyph` | `color.iconTone.azureTop` | 3 | 3.02 | 3.02 |
+| `color.iconTone.glyph` | `color.iconTone.azureBottom` | 3 | 5.44 | 5.44 |
+| `color.iconTone.glyph` | `color.iconTone.roseTop` | 3 | 3.05 | 3.05 |
+| `color.iconTone.glyph` | `color.iconTone.roseBottom` | 3 | 4.95 | 4.95 |
+| `color.iconTone.glyph` | `color.iconTone.tealTop` | 3 | 3.06 | 3.06 |
+| `color.iconTone.glyph` | `color.iconTone.tealBottom` | 3 | 4.22 | 4.22 |
+| `color.iconTone.glyph` | `color.iconTone.goldTop` | 3 | 3.04 | 3.04 |
+| `color.iconTone.glyph` | `color.iconTone.goldBottom` | 3 | 4.52 | 4.52 |
+| `color.iconTone.glyph` | `color.iconTone.slateTop` | 3 | 4.69 | 4.69 |
+| `color.iconTone.glyph` | `color.iconTone.slateBottom` | 3 | 9.31 | 9.31 |
+| `color.iconTone.glyph` | `color.iconTone.magentaTop` | 3 | 3.06 | 3.06 |
+| `color.iconTone.glyph` | `color.iconTone.magentaBottom` | 3 | 5.84 | 5.84 |
 | `color.accent.onFill` | `color.accent.fill` | 4.5 | 7.95 | 13.09 |
 | `color.accent.onFill` | `color.accent.fillPressed` | 4.5 | 10.27 | 10.52 |
 | `color.status.danger` | `color.bg.window` | 4.5 | 5.16 | 6.76 |
@@ -946,6 +995,7 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `launcher.keycapMinWidth` | 20 |  |
 | `launcher.listTopPadding` | 4 |  |
 | `launcher.maxVisibleRows` | 7 | Full rows one screen of the list shows; equals floor((height - searchHeight - dividerWidth - listTopPadding - sectionHeaderHeight - the list's bottom padding - footerHeight) / rowHeight); a Mac logic test holds it to launcher.height. |
+| `launcher.rowBadgeGlyph` | 14 | The white glyph inside a built-in row's icon badge. |
 | `launcher.rowHeight` | 44 |  |
 | `launcher.rowHeightTwoLine` | 58 |  |
 | `launcher.rowIconSize` | 26 |  |
@@ -1151,6 +1201,9 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `settings.editorMinHeight` | 110 | The snippet text editor: about six lines of body text. |
 | `settings.filterPillHeight` | 28 | A category filter pill above the commands list. |
 | `settings.height` | 560 |  |
+| `settings.heroBadgeGap` | 12 | Gap between the detail header's icon badge and the page title. |
+| `settings.heroBadgeGlyph` | 18 | The white glyph inside the detail header's icon badge. |
+| `settings.heroBadgeSize` | 36 | The page's coloured icon badge left of the title in the detail header. |
 | `settings.listMinHeight` | 240 | Smallest height of a list inside a settings page. |
 | `settings.navButtonWidth` | 32 | One button of the back and forward capsule. |
 | `settings.navCapsuleHeight` | 32 | The back and forward capsule in the detail header. |
@@ -1165,6 +1218,7 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `settings.rowTextMinWidth` | 220 | The narrowest a settings row's title and description run; a wider control moves under them. |
 | `settings.segmentInset` | 2 | The gap between a segmented control's frame and its pills: the control height less the pill height, halved. |
 | `settings.sheetWidth` | 380 | Add and edit sheets of the settings pages. |
+| `settings.sidebarBadgeGlyph` | 12 | The white glyph inside a sidebar page's icon badge. |
 | `settings.sidebarGlyphSize` | 16 | A sidebar page's glyph: the Windows 11 navigation icon size. |
 | `settings.sidebarHeaderHeight` | 28 | A group label of the settings sidebar. |
 | `settings.sidebarIconSize` | 20 | The icon tile of a sidebar entry. |
@@ -1278,6 +1332,9 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `launcher.luminosityOpacity` | 0.42 | 0.9 | mac: Not drawn on the Mac; Liquid Glass has no luminosity layer. Defined because the platforms pair. windows: The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out. |
 | `launcher.rowKeycapWidth` | 26 | 40 | mac: A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs. windows: A result row's Ctrl+digit keycap (Ctrl+1-Ctrl+9) and the column it keeps on every row, so the kind labels line up: the widest of the nine (Ctrl+9, 31 px in Segoe UI Variable Medium at font.size.keycap) plus space.xs on each side. |
 | `launcher.tintOpacity` | 0.42 | 0.78 | mac: The window colour at the top of the panel's Liquid Glass, at this opacity: the search bar lets the desktop glow through, as measured against the reference over a swirled wallpaper; the fill deepens toward the bottom so the rows keep their contrast. windows: The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey. |
+| `radius.badge` | 7 | 7 | mac: A launcher row's or command row's coloured icon badge: about a quarter of its side. windows: A launcher row's or command row's coloured icon badge: about a quarter of its side. |
+| `radius.badgeLarge` | 9 | 9 | mac: The settings detail header's coloured icon badge: a quarter of settings.heroBadgeSize. windows: The settings detail header's coloured icon badge: a quarter of settings.heroBadgeSize. |
+| `radius.badgeSmall` | 5 | 5 | mac: A sidebar page's coloured icon badge: a quarter of settings.sidebarIconSize, a rounded square. windows: A sidebar page's coloured icon badge: a quarter of settings.sidebarIconSize, a rounded square. |
 | `radius.capsule` | 17 | 16 | mac: The settings back and forward capsule: half its height. windows: The settings back and forward capsule: half its height. |
 | `radius.card` | 12 | 8 | mac: A settings card and its grouped rows. Not drawn on the Mac; defined because the platforms pair. windows: A settings card and its grouped rows. |
 | `radius.control` | 7 | 4 | windows: ControlCornerRadius. |

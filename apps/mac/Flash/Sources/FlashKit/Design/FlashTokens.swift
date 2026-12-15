@@ -300,6 +300,58 @@ enum FlashTokens {
             /// Floating HUD confirmation label.
             static let text = FlashThemedColor(light: 0xFAFAFA, dark: 0xFFFFFF)
         }
+        enum IconTone {
+            /// Bottom gradient stop of the amber icon badge.
+            static let amberBottom = FlashThemedColor(light: 0xB0632A, dark: 0xB0632A)
+            /// Top gradient stop of the amber icon badge (Notes, calculator and packages).
+            static let amberTop = FlashThemedColor(light: 0xD38010, dark: 0xD38010)
+            /// Bottom gradient stop of the azure icon badge.
+            static let azureBottom = FlashThemedColor(light: 0x3067C4, dark: 0x3067C4)
+            /// Top gradient stop of the azure icon badge (Files, folders and contacts).
+            static let azureTop = FlashThemedColor(light: 0x5396ED, dark: 0x5396ED)
+            /// Bottom gradient stop of the coral icon badge.
+            static let coralBottom = FlashThemedColor(light: 0xC8444C, dark: 0xC8444C)
+            /// Top gradient stop of the coral icon badge (Calendar, capture and search).
+            static let coralTop = FlashThemedColor(light: 0xEF6A65, dark: 0xEF6A65)
+            /// Bottom gradient stop of the emerald icon badge.
+            static let emeraldBottom = FlashThemedColor(light: 0x1E8C66, dark: 0x1E8C66)
+            /// Top gradient stop of the emerald icon badge (Snippets, monitors and updates).
+            static let emeraldTop = FlashThemedColor(light: 0x36A67C, dark: 0x36A67C)
+            /// The white glyph on a coloured icon badge, the same in both themes.
+            static let glyph = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+            /// Bottom gradient stop of the gold icon badge.
+            static let goldBottom = FlashThemedColor(light: 0xA16B22, dark: 0xA16B22)
+            /// Top gradient stop of the gold icon badge (Emoji, bookmarks and tasks).
+            static let goldTop = FlashThemedColor(light: 0xBF8B12, dark: 0xBF8B12)
+            /// Bottom gradient stop of the indigo icon badge.
+            static let indigoBottom = FlashThemedColor(light: 0x4A50BE, dark: 0x4A50BE)
+            /// Top gradient stop of the indigo icon badge (Clipboard, account and security).
+            static let indigoTop = FlashThemedColor(light: 0x7382EE, dark: 0x7382EE)
+            /// Bottom gradient stop of the magenta icon badge.
+            static let magentaBottom = FlashThemedColor(light: 0xAF3672, dark: 0xAF3672)
+            /// Top gradient stop of the magenta icon badge (AI, plugins and the store).
+            static let magentaTop = FlashThemedColor(light: 0xE16BA6, dark: 0xE16BA6)
+            /// Bottom gradient stop of the rose icon badge.
+            static let roseBottom = FlashThemedColor(light: 0xC53F5E, dark: 0xC53F5E)
+            /// Top gradient stop of the rose icon badge (Timers, media and colour).
+            static let roseTop = FlashThemedColor(light: 0xED6785, dark: 0xED6785)
+            /// Bottom gradient stop of the sky icon badge.
+            static let skyBottom = FlashThemedColor(light: 0x237DBA, dark: 0x237DBA)
+            /// Top gradient stop of the sky icon badge (Quicklinks, web and network).
+            static let skyTop = FlashThemedColor(light: 0x1A9DDF, dark: 0x1A9DDF)
+            /// Bottom gradient stop of the slate icon badge.
+            static let slateBottom = FlashThemedColor(light: 0x434750, dark: 0x434750)
+            /// Top gradient stop of the slate icon badge (General, system and advanced settings).
+            static let slateTop = FlashThemedColor(light: 0x6F747F, dark: 0x6F747F)
+            /// Bottom gradient stop of the teal icon badge.
+            static let tealBottom = FlashThemedColor(light: 0x198A7E, dark: 0x198A7E)
+            /// Top gradient stop of the teal icon badge (Dictation, MCP and developer tools).
+            static let tealTop = FlashThemedColor(light: 0x31A494, dark: 0x31A494)
+            /// Bottom gradient stop of the violet icon badge.
+            static let violetBottom = FlashThemedColor(light: 0x6D44C2, dark: 0x6D44C2)
+            /// Top gradient stop of the violet icon badge (Commands, windows and theming).
+            static let violetTop = FlashThemedColor(light: 0xA675EC, dark: 0xA675EC)
+        }
         enum OnboardingAura {
             /// Onboarding welcome step mid radial aura tint.
             static let step1Mid = FlashThemedColor(light: 0xC92A32, dark: 0xFF8585)
@@ -1202,6 +1254,8 @@ enum FlashTokens {
         static let luminosityOpacity: Double = 0.42
         /// Full rows one screen of the list shows; equals floor((height - searchHeight - dividerWidth - listTopPadding - sectionHeaderHeight - the list's bottom padding - footerHeight) / rowHeight); a Mac logic test holds it to launcher.height.
         static let maxVisibleRows: Double = 7
+        /// The white glyph inside a built-in row's icon badge.
+        static let rowBadgeGlyph: Double = 14
         static let rowHeight: Double = 44
         static let rowHeightTwoLine: Double = 58
         static let rowIconSize: Double = 26
@@ -1486,6 +1540,12 @@ enum FlashTokens {
         static let toolbarScreenMargin: Double = 10
     }
     enum Radius {
+        /// A launcher row's or command row's coloured icon badge: about a quarter of its side.
+        static let badge: Double = 7
+        /// The settings detail header's coloured icon badge: a quarter of settings.heroBadgeSize.
+        static let badgeLarge: Double = 9
+        /// A sidebar page's coloured icon badge: a quarter of settings.sidebarIconSize, a rounded square.
+        static let badgeSmall: Double = 5
         /// The settings back and forward capsule: half its height.
         static let capsule: Double = 17
         /// A settings card and its grouped rows. Not drawn on the Mac; defined because the platforms pair.
@@ -1573,6 +1633,12 @@ enum FlashTokens {
         /// A category filter pill above the commands list.
         static let filterPillHeight: Double = 28
         static let height: Double = 560
+        /// Gap between the detail header's icon badge and the page title.
+        static let heroBadgeGap: Double = 12
+        /// The white glyph inside the detail header's icon badge.
+        static let heroBadgeGlyph: Double = 18
+        /// The page's coloured icon badge left of the title in the detail header.
+        static let heroBadgeSize: Double = 36
         /// Smallest height of a list inside a settings page.
         static let listMinHeight: Double = 240
         /// One button of the back and forward capsule.
@@ -1599,6 +1665,8 @@ enum FlashTokens {
         static let segmentInset: Double = 2
         /// Add and edit sheets of the settings pages.
         static let sheetWidth: Double = 380
+        /// The white glyph inside a sidebar page's icon badge.
+        static let sidebarBadgeGlyph: Double = 12
         /// A sidebar page's glyph: the Windows 11 navigation icon size.
         static let sidebarGlyphSize: Double = 16
         /// A group label of the settings sidebar.
