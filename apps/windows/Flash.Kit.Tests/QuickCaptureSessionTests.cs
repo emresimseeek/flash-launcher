@@ -38,7 +38,13 @@ public sealed class QuickCaptureSessionTests
             return Task.FromResult(Frame);
         }
 
-        public void Show(QuickCaptureFrame frame, QuickCaptureSnapshot snapshot) => Shows++;
+        public QuickCaptureFrame? Shown { get; private set; }
+
+        public void Show(QuickCaptureFrame frame, QuickCaptureSnapshot snapshot)
+        {
+            Shows++;
+            Shown = frame;
+        }
 
         public void Update(QuickCaptureSnapshot snapshot, CaptureImage? preview) => Previews.Add(preview);
 
@@ -84,6 +90,46 @@ public sealed class QuickCaptureSessionTests
         }
 
         public void ShowStatus(string line, QuickCaptureStatusKind kind) => Statuses.Add((line, kind));
+    }
+
+    [Fact]
+    public async Task RetargetMovesTheCaptureToAnotherMonitorAndStartsOver()
+    {
+        var (session, driver) = await SelectedAsync();
+        session.SelectInk(QuickCaptureInk.Sky);
+        var other = new QuickCaptureFrame(new QuickCaptureScreen(new PixelRect(0, 0, 300, 120), 1.5), Numbered(300, 120));
+        session.Retarget(other);
+        Assert.Same(other, session.Frame);
+        Assert.Same(other, driver.Shown);
+        Assert.Null(session.Model.Selection);
+        Assert.Equal(200, session.Model.CanvasWidth);
+        Assert.Equal(80, session.Model.CanvasHeight);
+        Assert.Equal(QuickCaptureInk.Sky, session.Model.Ink);
+        var shows = driver.Shows;
+        session.Retarget(other);
+        Assert.Equal(shows, driver.Shows);
+    }
+
+    [Fact]
+    public async Task RetargetWaitsWhileADragIsUnderway()
+    {
+        var driver = new FakeDriver();
+        var session = new QuickCaptureSession(driver);
+        await session.StartAsync(isInstantCopy: false);
+        var first = session.Frame;
+        session.PointerDown(new(10, 10));
+        session.Retarget(new QuickCaptureFrame(new QuickCaptureScreen(new PixelRect(0, 0, 300, 120), 1), Numbered(300, 120)));
+        Assert.Same(first, session.Frame);
+    }
+
+    [Fact]
+    public async Task RetargetKeepsTheInstantMode()
+    {
+        var driver = new FakeDriver();
+        var session = new QuickCaptureSession(driver);
+        await session.StartAsync(QuickCaptureMode.InstantText);
+        session.Retarget(new QuickCaptureFrame(new QuickCaptureScreen(new PixelRect(0, 0, 300, 120), 1), Numbered(300, 120)));
+        Assert.True(session.Model.IsInstantText);
     }
 
     private static async Task<(QuickCaptureSession Session, FakeDriver Driver)> SelectedAsync(bool isInstantCopy = false)

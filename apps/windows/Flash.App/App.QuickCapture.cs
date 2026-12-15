@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Flash.App.PinOverlay;
 using Flash.App.QuickCapture;
@@ -14,6 +15,13 @@ public partial class App
     private QuickCaptureDriver? _quickCaptureDriver;
     private QuickCaptureStatusModel? _quickCaptureStatus;
     private QuickCaptureStatusWindow? _quickCaptureStatusWindow;
+    // When a command hotkey last fired and when a Flash surface (the launcher, the tray menu) last left the
+    // screen (Stopwatch timestamps): the capture's timing line starts at the key, and only a surface that just
+    // left needs the composed frame waited out.
+    private long _commandHotkeyAt;
+    private long _surfaceLeftAt;
+    private static readonly TimeSpan _recentHide = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan _recentHotkey = TimeSpan.FromMilliseconds(500);
 
     // An async void edge: an exception out of it would end the app. A failed OS call is expected and only
     // logged; anything else also closes the capture, so no full-screen topmost window is left behind.
@@ -28,6 +36,12 @@ public partial class App
         try
         {
             var session = _quickCapture ??= BuildQuickCapture();
+            if (_quickCaptureDriver is { } driver && !session.IsActive)
+            {
+                driver.TriggeredAt = _commandHotkeyAt != 0 && Stopwatch.GetElapsedTime(_commandHotkeyAt) < _recentHotkey
+                    ? _commandHotkeyAt
+                    : Stopwatch.GetTimestamp();
+            }
             // The last capture's pill would otherwise be in the next frozen frame.
             _quickCaptureStatus?.Dismiss();
             await session.StartAsync(mode);
@@ -48,7 +62,7 @@ public partial class App
     private QuickCaptureSession BuildQuickCapture()
     {
         var driver = new QuickCaptureDriver(new QuickCaptureServices(
-            () => ((IActionHost)this).HideForAction(),
+            HideLauncherForCapture,
             (formats, done) => OnClipboard((p, back) => p.Copy(formats, back), done),
             () => _clipFormats?.Png ?? 0,
             PinQuickCapture,
@@ -58,6 +72,14 @@ public partial class App
         driver.Bind(session);
         _quickCaptureDriver = driver;
         return session;
+    }
+
+    private bool HideLauncherForCapture()
+    {
+        var wasShown = _controller?.IsVisible == true
+            || (_surfaceLeftAt != 0 && Stopwatch.GetElapsedTime(_surfaceLeftAt) < _recentHide);
+        ((IActionHost)this).HideForAction();
+        return wasShown;
     }
 
     private void StopQuickCapture()
@@ -99,6 +121,7 @@ public partial class App
         _quickCaptureStatus?.Dismiss();
         _quickCaptureStatusWindow?.ForceClose();
         _quickCaptureStatusWindow = null;
+        _quickCaptureDriver?.CloseWindows();
         // The pins close with Flash; their files go with them.
         _quickCaptureDriver?.DeletePins();
     }

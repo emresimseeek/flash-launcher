@@ -41,7 +41,7 @@ internal sealed partial class QuickCaptureWindow
     /// <summary>The committed shapes rendered premultiplied over transparency at the frame's pixel size, or null when the render failed.</summary>
     public async Task<CaptureImage?> RenderShapesAsync()
     {
-        if (_isClosed)
+        if (_isClosed || !IsShown)
         {
             return null;
         }
@@ -63,12 +63,12 @@ internal sealed partial class QuickCaptureWindow
         }
     }
 
-    private void BuildShapeLayers(CaptureSize canvas)
+    private void BuildShapeLayers()
     {
-        _marks = new Canvas { Width = canvas.Width, Height = canvas.Height, IsHitTestVisible = false, Clip = _marksClip };
-        _marked = new Image { Stretch = Stretch.Fill, Width = canvas.Width, Height = canvas.Height, Visibility = Visibility.Collapsed };
-        _shapes = new Canvas { Width = canvas.Width, Height = canvas.Height };
-        _activeShape = new Canvas { Width = canvas.Width, Height = canvas.Height };
+        _marks = new Canvas { IsHitTestVisible = false, Clip = _marksClip };
+        _marked = new Image { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed };
+        _shapes = new Canvas();
+        _activeShape = new Canvas();
         _marks.Children.Add(_marked);
         _marks.Children.Add(_shapes);
         _marks.Children.Add(_activeShape);
@@ -77,18 +77,40 @@ internal sealed partial class QuickCaptureWindow
 
     // Darkens what is outside the selection, the whole screen before there is one. It is its own element over
     // the frame, never in the shapes layer, so it is not in the export.
-    private void BuildScrim(CaptureSize canvas)
+    private void BuildScrim()
     {
         _scrim = new Microsoft.UI.Xaml.Shapes.Path
         {
             Fill = _brushes.Black,
             Opacity = FlashTokens.QuickCapture.ScrimOpacity,
-            Width = canvas.Width,
-            Height = canvas.Height,
             IsHitTestVisible = false,
         };
         _stage.Children.Add(_scrim);
+    }
+
+    // Sizes every layer to a newly loaded frame and drops the last capture's marks, shapes and scrim.
+    private void ResetLayers(CaptureSize canvas)
+    {
+        foreach (var layer in new FrameworkElement[] { _marks, _marked, _shapes, _activeShape, _scrim })
+        {
+            layer.Width = canvas.Width;
+            layer.Height = canvas.Height;
+        }
+        ReleaseMarked();
+        _shapes.Children.Clear();
+        _activeShape.Children.Clear();
+        _shapesRevision = -1;
+        _scrim.Data = null;
+        _scrimHole = null;
         RenderScrim(null);
+    }
+
+    // The marked copy is a second full-screen bitmap; it goes with the capture.
+    private void ReleaseMarked()
+    {
+        _marked.Visibility = Visibility.Collapsed;
+        _marked.Source = null;
+        _markedBitmap = null;
     }
 
     // The geometry is built again only when the selection changed; an even-odd fill of the screen and the

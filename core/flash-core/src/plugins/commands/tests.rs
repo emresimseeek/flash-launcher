@@ -145,13 +145,14 @@ fn commands_view_is_reused_and_learns() {
 }
 
 // Contacts and Reminders need macOS frameworks; of the capture rows only area and copy have a
-// Windows editor.
+// Windows editor, and Windows has no scrolling capture.
 fn is_mac_only(stable_id: &str) -> bool {
     matches!(
         stable_id,
         "capture.window"
             | "capture.screen"
             | "capture.text"
+            | "tool.scroll_stitcher"
             | "contacts.search"
             | "reminders.search"
             | "reminders.add"
@@ -427,7 +428,6 @@ fn host_tools_commands_require_bit_and_dispatch_flash_command() {
         ("tool.screen_ruler", "screen_ruler"),
         ("tool.screen_draw", "screen_draw"),
         ("tool.pin_overlay", "pin_overlay"),
-        ("tool.scroll_stitcher", "scroll_stitcher"),
         ("tool.camera_mirror", "camera_mirror"),
         ("tool.file_shelf", "file_shelf"),
         ("tool.audio_mixer", "audio_mixer"),
@@ -441,6 +441,30 @@ fn host_tools_commands_require_bit_and_dispatch_flash_command() {
             "{id}"
         );
     }
+}
+
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn scroll_capture_dispatches_flash_command_off_windows() {
+    let with = CommandsPlugin::with_groups(CommandGroups {
+        host_tools: true,
+        ..CommandGroups::default()
+    });
+    assert_eq!(
+        with.activate("tool.scroll_stitcher", "", Pick::Primary)
+            .unwrap(),
+        Action::FlashCommand("scroll_stitcher".into())
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_has_no_scroll_capture() {
+    let with = CommandsPlugin::with_groups(CommandGroups {
+        host_tools: true,
+        ..CommandGroups::default()
+    });
+    assert!(with.view().slot_of("tool.scroll_stitcher").is_none());
 }
 
 #[cfg(target_os = "windows")]

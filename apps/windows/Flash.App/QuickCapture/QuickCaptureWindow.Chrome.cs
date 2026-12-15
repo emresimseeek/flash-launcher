@@ -239,7 +239,8 @@ internal sealed partial class QuickCaptureWindow
 
     private void RenderChrome(QuickCaptureSnapshot snapshot)
     {
-        var canvas = CanvasSize();
+        // Everything floats inside the work area, so nothing lands under the taskbar.
+        var area = _frame.Screen.CanvasWorkArea;
         var flags = snapshot.Flags;
         var selection = snapshot.Selection;
         Show(_hint, selection is null);
@@ -247,7 +248,7 @@ internal sealed partial class QuickCaptureWindow
         {
             _hintText.Text = QuickCaptureLayout.HintText(flags);
             var hint = Measured(_hint);
-            var at = QuickCaptureLayout.PlaceHint(canvas, hint);
+            var at = QuickCaptureLayout.PlaceHint(area, hint);
             Canvas.SetLeft(_hint, at.X);
             Canvas.SetTop(_hint, at.Y);
         }
@@ -278,16 +279,16 @@ internal sealed partial class QuickCaptureWindow
             Canvas.SetTop(dot, center.Y - (HandleSize / 2));
         }
         _badgeText.Text = QuickCaptureLayout.BadgeText(snapshot, _frame.Screen.ToImage(rect), _session.IsSelecting);
-        var badge = QuickCaptureLayout.PlaceBadge(rect, canvas, Measured(_badge));
+        var badge = QuickCaptureLayout.PlaceBadge(rect, area, Measured(_badge));
         Canvas.SetLeft(_badge, badge.X);
         Canvas.SetTop(_badge, badge.Y);
         if (hasBars)
         {
-            RenderBars(snapshot, rect, canvas);
+            RenderBars(snapshot, rect, area);
         }
     }
 
-    private void RenderBars(QuickCaptureSnapshot snapshot, CaptureRect rect, CaptureSize canvas)
+    private void RenderBars(QuickCaptureSnapshot snapshot, CaptureRect rect, CaptureRect area)
     {
         foreach (var (tool, button) in _toolButtons)
         {
@@ -308,7 +309,7 @@ internal sealed partial class QuickCaptureWindow
             Measured(_actionsBar),
             snapshot.Flags.IsColorPickerShown ? Measured(_swatchesBar) : null,
             colorCenterY);
-        var placement = QuickCaptureLayout.Place(rect, canvas, bars);
+        var placement = QuickCaptureLayout.Place(rect, area, bars);
         Canvas.SetLeft(_toolsBar, placement.Tools.X);
         Canvas.SetTop(_toolsBar, placement.Tools.Y);
         Canvas.SetLeft(_actionsBar, placement.Actions.X);

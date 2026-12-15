@@ -72,7 +72,8 @@ public sealed class QuickCaptureLayoutTests
     public void AFullScreenSelectionTucksEveryBarInside()
     {
         var placement = QuickCaptureLayout.Place(new CaptureRect(0, 0, 1920, 1080), _canvas, _bars with { Swatches = new(200, 40), ColorButtonCenterY = 150 });
-        Assert.Equal(new CapturePoint(1866, 770), placement.Tools);
+        // The tools strip stands on the actions strip (1030 - gap 8 - height 300) instead of covering its end.
+        Assert.Equal(new CapturePoint(1866, 722), placement.Tools);
         Assert.Equal(new CapturePoint(1590, 1030), placement.Actions);
         var swatches = Assert.NotNull(placement.Swatches);
         Assert.InRange(swatches.X, QuickCaptureLayout.ScreenMargin, _canvas.Width - QuickCaptureLayout.ScreenMargin - 200);
@@ -183,5 +184,49 @@ public sealed class QuickCaptureLayoutTests
         var shortArrow = Assert.NotNull(QuickCaptureArrow.Parts(new(0, 0), new(10, 0), 3.5));
         Assert.Equal(10 - (10 * QuickCaptureArrow.MaxHeadShare * QuickCaptureArrow.ShaftInset), shortArrow.ShaftEnd.X, 6);
         Assert.Null(QuickCaptureArrow.Parts(new(0, 0), new(0.3, 0), 3.5));
+    }
+
+    [Fact]
+    public void TheWorkAreaIsTheMonitorWithoutTheTaskbarOnTheCanvas()
+    {
+        // A 2560 × 1440 monitor right of the primary at scale 1.25, its taskbar 60 physical pixels tall.
+        var screen = new QuickCaptureScreen(new PixelRect(1920, 0, 2560, 1440), 1.25) { WorkArea = new PixelRect(1920, 0, 2560, 1380) };
+        Assert.Equal(new CaptureRect(0, 0, 2048, 1104), screen.CanvasWorkArea);
+        Assert.Equal(new CaptureRect(0, 0, 2048, 1152), (screen with { WorkArea = default }).CanvasWorkArea);
+    }
+
+    [Fact]
+    public void BarsUnderASelectionAtTheBottomStayAboveTheTaskbar()
+    {
+        var area = new CaptureRect(0, 0, 1920, 1032);
+        var bars = new QuickCaptureBars(new CaptureSize(44, 300), new CaptureSize(260, 44), null, 0);
+        // The selection ends 20 px above the taskbar: the actions strip has no room below and goes above it.
+        var selection = new CaptureRect(800, 600, 400, 412);
+        var placement = QuickCaptureLayout.Place(selection, area, bars);
+        Assert.True(placement.Actions.Y + 44 <= area.Bottom - QuickCaptureLayout.ScreenMargin);
+        Assert.True(placement.Tools.Y + 300 <= area.Bottom - QuickCaptureLayout.ScreenMargin);
+        Assert.Equal(selection.Y - QuickCaptureLayout.Gap - 44, placement.Actions.Y);
+    }
+
+    [Fact]
+    public void BarsForAFullMonitorSelectionTuckInsideTheWorkArea()
+    {
+        var area = new CaptureRect(0, 40, 1920, 1000);
+        var bars = new QuickCaptureBars(new CaptureSize(44, 300), new CaptureSize(260, 44), new CaptureSize(44, 200), 150);
+        var placement = QuickCaptureLayout.Place(new CaptureRect(0, 0, 1920, 1080), area, bars);
+        foreach (var (at, size) in new[] { (placement.Tools, new CaptureSize(44, 300)), (placement.Actions, new CaptureSize(260, 44)), (placement.Swatches!.Value, new CaptureSize(44, 200)) })
+        {
+            Assert.InRange(at.X, area.X + QuickCaptureLayout.ScreenMargin, area.Right - QuickCaptureLayout.ScreenMargin - size.Width);
+            Assert.InRange(at.Y, area.Y + QuickCaptureLayout.ScreenMargin, area.Bottom - QuickCaptureLayout.ScreenMargin - size.Height);
+        }
+        // Tucked into the same corner, the tools strip stands above the actions strip, so no button is covered.
+        Assert.True(placement.Tools.Y + 300 <= placement.Actions.Y - QuickCaptureLayout.Gap + 1);
+    }
+
+    [Fact]
+    public void TheHintIsCentredOnTheWorkArea()
+    {
+        var at = QuickCaptureLayout.PlaceHint(new CaptureRect(100, 50, 1000, 600), new CaptureSize(200, 30));
+        Assert.Equal(new CapturePoint(500, 50 + QuickCaptureLayout.HintTop), at);
     }
 }

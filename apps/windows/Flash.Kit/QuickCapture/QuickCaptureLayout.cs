@@ -28,47 +28,62 @@ public static class QuickCaptureLayout
     public const double HintTop = FlashTokens.QuickCapture.HintTopInset;
 
     /// <summary>Places the bars for <paramref name="selection"/> on a canvas of <paramref name="canvas"/>.</summary>
-    public static QuickCaptureBarPlacement Place(CaptureRect selection, CaptureSize canvas, QuickCaptureBars bars)
+    public static QuickCaptureBarPlacement Place(CaptureRect selection, CaptureSize canvas, QuickCaptureBars bars) =>
+        Place(selection, Whole(canvas), bars);
+
+    /// <summary>
+    /// Places the bars for <paramref name="selection"/> inside <paramref name="area"/>, the part of the canvas the
+    /// taskbar leaves free, so no bar ends up under the taskbar or off the monitor.
+    /// </summary>
+    public static QuickCaptureBarPlacement Place(CaptureRect selection, CaptureRect area, QuickCaptureBars bars)
     {
+        ArgumentNullException.ThrowIfNull(bars);
         var tools = bars.Tools;
         double toolsX;
-        if (selection.Right + Gap + tools.Width <= canvas.Width - ScreenMargin)
+        if (selection.Right + Gap + tools.Width <= area.Right - ScreenMargin)
         {
             toolsX = selection.Right + Gap;
         }
-        else if (selection.X - Gap - tools.Width >= ScreenMargin)
+        else if (selection.X - Gap - tools.Width >= area.X + ScreenMargin)
         {
             toolsX = selection.X - Gap - tools.Width;
         }
         else
         {
-            toolsX = Fit(selection.Right - tools.Width - Gap, tools.Width, canvas.Width);
+            toolsX = Fit(selection.Right - tools.Width - Gap, tools.Width, area.X, area.Right);
         }
         // The tools strip ends level with the selection's bottom, beside the actions strip below it.
-        var toolsY = Fit(selection.Bottom - tools.Height, tools.Height, canvas.Height);
+        var toolsY = Fit(selection.Bottom - tools.Height, tools.Height, area.Y, area.Bottom);
 
         var actions = bars.Actions;
         double actionsY;
-        if (selection.Bottom + Gap + actions.Height <= canvas.Height - ScreenMargin)
+        if (selection.Bottom + Gap + actions.Height <= area.Bottom - ScreenMargin)
         {
             actionsY = selection.Bottom + Gap;
         }
-        else if (selection.Y - Gap - actions.Height >= ScreenMargin)
+        else if (selection.Y - Gap - actions.Height >= area.Y + ScreenMargin)
         {
             actionsY = selection.Y - Gap - actions.Height;
         }
         else
         {
-            actionsY = Fit(selection.Bottom - Gap - actions.Height, actions.Height, canvas.Height);
+            actionsY = Fit(selection.Bottom - Gap - actions.Height, actions.Height, area.Y, area.Bottom);
         }
-        var actionsX = Fit(selection.Right - actions.Width, actions.Width, canvas.Width);
+        var actionsX = Fit(selection.Right - actions.Width, actions.Width, area.X, area.Right);
+        // Both strips tucked inside a selection that fills the screen land in the same corner; the tools strip
+        // then stands on top of the actions strip instead of under it.
+        if (toolsX < actionsX + actions.Width && actionsX < toolsX + tools.Width
+            && toolsY < actionsY + actions.Height && actionsY < toolsY + tools.Height)
+        {
+            toolsY = Fit(actionsY - Gap - tools.Height, tools.Height, area.Y, area.Bottom);
+        }
 
         CapturePoint? swatches = null;
         if (bars.Swatches is { } pop)
         {
             var leftOfTools = toolsX - Gap - pop.Width;
-            var popX = leftOfTools >= ScreenMargin ? leftOfTools : Math.Min(canvas.Width - ScreenMargin - pop.Width, toolsX + tools.Width + Gap);
-            var popY = Fit(toolsY + bars.ColorButtonCenterY - (pop.Height / 2), pop.Height, canvas.Height);
+            var popX = leftOfTools >= area.X + ScreenMargin ? leftOfTools : Math.Min(area.Right - ScreenMargin - pop.Width, toolsX + tools.Width + Gap);
+            var popY = Fit(toolsY + bars.ColorButtonCenterY - (pop.Height / 2), pop.Height, area.Y, area.Bottom);
             swatches = new CapturePoint(Math.Round(popX), Math.Round(popY));
         }
         return new QuickCaptureBarPlacement(
@@ -78,16 +93,23 @@ public static class QuickCaptureLayout
     }
 
     /// <summary>The size badge's top-left: above the selection's top-left corner, or just inside it near the top of the screen.</summary>
-    public static CapturePoint PlaceBadge(CaptureRect selection, CaptureSize canvas, CaptureSize badge)
+    public static CapturePoint PlaceBadge(CaptureRect selection, CaptureSize canvas, CaptureSize badge) =>
+        PlaceBadge(selection, Whole(canvas), badge);
+
+    /// <summary>The size badge's top-left inside <paramref name="area"/>: above the selection's top-left corner, or just inside it near the top.</summary>
+    public static CapturePoint PlaceBadge(CaptureRect selection, CaptureRect area, CaptureSize badge)
     {
         var above = selection.Y - Gap - badge.Height;
-        var y = above >= ScreenMargin ? above : Math.Max(ScreenMargin, selection.Y + Gap);
-        return new CapturePoint(Math.Round(Fit(selection.X, badge.Width, canvas.Width)), Math.Round(y));
+        var y = above >= area.Y + ScreenMargin ? above : Math.Max(area.Y + ScreenMargin, selection.Y + Gap);
+        return new CapturePoint(Math.Round(Fit(selection.X, badge.Width, area.X, area.Right)), Math.Round(y));
     }
 
     /// <summary>The hint's top-left: centred near the top of the screen.</summary>
-    public static CapturePoint PlaceHint(CaptureSize canvas, CaptureSize hint) =>
-        new(Math.Round((canvas.Width - hint.Width) / 2), HintTop);
+    public static CapturePoint PlaceHint(CaptureSize canvas, CaptureSize hint) => PlaceHint(Whole(canvas), hint);
+
+    /// <summary>The hint's top-left: centred near the top of <paramref name="area"/>.</summary>
+    public static CapturePoint PlaceHint(CaptureRect area, CaptureSize hint) =>
+        new(Math.Round(area.X + ((area.Width - hint.Width) / 2)), Math.Round(area.Y + HintTop));
 
     /// <summary>The size badge's words: pixel size, then what the release, double-click or tool does.</summary>
     public static string BadgeText(QuickCaptureSnapshot snapshot, PixelRect pixels, bool isSelecting)
@@ -114,6 +136,10 @@ public static class QuickCaptureLayout
         ? "Drag over the text to copy  ·  A Full Screen  ·  Esc Cancel"
         : HintText(flags.IsInstantCopy);
 
-    private static double Fit(double position, double length, double extent) =>
-        Math.Max(ScreenMargin, Math.Min(extent - ScreenMargin - length, position));
+    private static CaptureRect Whole(CaptureSize canvas) => new(0, 0, canvas.Width, canvas.Height);
+
+    // Keeps a bar of <length> inside [start, end] with the screen margin on both sides; a bar longer than the
+    // room left starts at the margin.
+    private static double Fit(double position, double length, double start, double end) =>
+        Math.Max(start + ScreenMargin, Math.Min(end - ScreenMargin - length, position));
 }

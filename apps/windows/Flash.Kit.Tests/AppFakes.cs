@@ -162,7 +162,20 @@ internal sealed class FakeCore : ICoreClient
 
     public string GetSetting(string key) => SettingValues.GetValueOrDefault(key, "");
 
-    public void SetSetting(string key, string value) => Calls.Add($"set {key}");
+    /// <summary>Whether a written setting is read back, as the core would; off, a write is only recorded.</summary>
+    public bool StoresSettings { get; set; }
+
+    public void SetSetting(string key, string value)
+    {
+        if (StoresSettings)
+        {
+            Refuse();
+            SettingValues[key] = value;
+            Calls.Add($"set {key}={value}");
+            return;
+        }
+        Calls.Add($"set {key}");
+    }
 
     public IReadOnlyList<SettingDescriptor> SettingDescriptors() => [];
 
@@ -389,6 +402,22 @@ internal sealed class FakeCore : ICoreClient
     }
 
     public IReadOnlyList<CalendarRecord> CalendarList() => CalendarCalendars;
+
+    /// <summary>What CalendarAccounts answers.</summary>
+    public List<CalendarAccountRecord> CalendarAccountList { get; } = [];
+
+    public IReadOnlyList<CalendarAccountRecord> CalendarAccounts() => CalendarAccountList;
+
+    public void CalendarAccountAdd(CalendarProvider provider, string user = "", string password = "")
+    {
+        Refuse();
+        // The password is never recorded, only that one came.
+        Calls.Add($"calendar add {provider} {user} {(password.Length > 0 ? "secret" : "")}".TrimEnd());
+    }
+
+    public void CalendarAccountRemove(ulong accountId) => Calls.Add($"calendar remove {accountId}");
+
+    public void CalendarSet(ulong accountId, ulong calendarId, CalendarFlags flags) => Calls.Add($"calendar set {accountId}/{calendarId} {flags}");
 
     public void CalendarRefresh()
     {

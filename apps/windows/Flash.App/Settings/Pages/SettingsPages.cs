@@ -87,6 +87,12 @@ internal static class SettingsPages
             Group = SettingsGroups.Productivity,
             Description = "The folders file search reads, and what it skips.",
         });
+        registry.Register(new("calendar", "Calendar", "Calendar", core => new CalendarPageModel(core, services.OpenCalendarWindow, openUrl), CalendarPageModel.Sections,
+            (host, model) => new CalendarPage(host, (CalendarPageModel)model))
+        {
+            Group = SettingsGroups.Productivity,
+            Description = "Google and iCloud calendars, Up Next and the Calendar window.",
+        });
         registry.Register(new("plugins", "Plugins", "AllApps",
             core => new PluginsPageModel(core, openUrl, copyTransient, services.PluginSecrets, services), new[] { "plugins", "commands", "core" },
             (host, model) => new PluginsPage(host, (PluginsPageModel)model, recorder(), pickFolder, services.Media))

@@ -1281,9 +1281,10 @@ win-app: _win-lock-held win-ffi
     running="$(powershell.exe -NoProfile -Command "@(Get-Process -Name Flash -ErrorAction SilentlyContinue | Where-Object { \$_.Path -like '*\\Flash.App\\bin\\layout\\*' }).Count" | tr -d '\r')"
     [ "$running" = 0 ] || fail "quit Flash (tray, Quit Flash) and rerun"
     # The committed icon copies must be what design/icon renders now (resvg output is byte-stable).
+    # StoreIcons are plugin artwork the store ships as-is, not rendered from design/icon.
     node design/icon/gen-svg.js >/dev/null
     node design/icon/build.js >/dev/null
-    diff -rq design/icon/out/windows "$app/Assets" >/dev/null && cmp -s design/icon/out/FlashMark.xaml "$app/Look/FlashMark.xaml" \
+    diff -rq -x StoreIcons design/icon/out/windows "$app/Assets" >/dev/null && cmp -s design/icon/out/FlashMark.xaml "$app/Look/FlashMark.xaml" \
         || fail "Flash.App/Assets or Look/FlashMark.xaml differ from design/icon; run 'just win-assets'"
     native="{{cargo_target}}/{{host_target}}/release/"
     rm -rf "$app/bin/AppPackages" "$app/bin/layout"

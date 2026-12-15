@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Flash.Kit.Paste;
@@ -12,14 +13,15 @@ using Windows.Win32;
 namespace Flash.App.QuickCapture;
 
 /// <summary>What the capture needs from the app: the launcher, the clipboard thread, the pins and the status line.</summary>
-/// <param name="HideLauncher">Hides the launcher so it is not in the frozen frame.</param>
+/// <param name="HideLauncher">Hides the launcher so it is not in the frozen frame; true when a launcher surface
+/// was on screen or just left it, so the next composed frame may still show it.</param>
 /// <param name="CopyFormats">Writes formats on the clipboard thread; the result is null on success or the failure line.</param>
 /// <param name="PngFormat">The registered PNG clipboard format, or 0 before it is registered.</param>
 /// <param name="PinFile">Pins an image file on screen at a size in view pixels.</param>
 /// <param name="PinFolder">Where pinned captures are written for the pin window to load.</param>
 /// <param name="ShowStatus">Shows what an action did, and how it went.</param>
 internal sealed record QuickCaptureServices(
-    Action HideLauncher,
+    Func<bool> HideLauncher,
     Action<IReadOnlyList<SavedFormat>, Action<string?>> CopyFormats,
     Func<uint> PngFormat,
     Action<string, CaptureSize> PinFile,
@@ -34,25 +36,45 @@ internal sealed class QuickCaptureDriver(QuickCaptureServices services) : IQuick
     private static readonly TimeSpan _menuPoll = TimeSpan.FromMilliseconds(15);
     private static readonly TimeSpan _menuWaitLimit = TimeSpan.FromMilliseconds(500);
 
-    private QuickCaptureSession? _session;
-    private QuickCaptureWindow? _window;
+    private QuickCaptureOverlays? _overlays;
     private bool _isPinFolderCleared;
+    private long _startedAt;
+    private long _frozenAt;
 
-    /// <summary>Connects the session the overlay forwards its input to.</summary>
-    public void Bind(QuickCaptureSession session) => _session = session;
+    /// <summary>Connects the session the overlays forward their input to.</summary>
+    public void Bind(QuickCaptureSession session)
+    {
+        _overlays = new QuickCaptureOverlays(session);
+        _overlays.FirstFrameShown += LogTiming;
+    }
+
+    /// <summary>When the key or command that starts the next capture arrived (a Stopwatch timestamp), for the timing line.</summary>
+    public long TriggeredAt { get; set; }
 
     /// <inheritdoc />
     public async Task<QuickCaptureFrame?> FreezeAsync()
     {
         try
         {
+            _startedAt = Stopwatch.GetTimestamp();
             var screen = Win32ScreenFreezer.CursorScreen();
-            services.HideLauncher();
-            await MenusGoneAsync();
-            // Twice: a flush can return for a frame composed before the hide, the next one cannot.
-            _ = PInvoke.DwmFlush();
-            _ = PInvoke.DwmFlush();
-            return await Task.Run(() => Win32ScreenFreezer.Freeze(screen));
+            var hadSurface = services.HideLauncher();
+            var hadMenu = await MenusGoneAsync();
+            var hidden = Stopwatch.GetTimestamp();
+            // Only a surface that just went can still be in the composed frame, so the two vblank waits run only
+            // then. Twice: a flush can return for a frame composed before the hide, the next one cannot.
+            if (hadSurface || hadMenu)
+            {
+                _ = PInvoke.DwmFlush();
+                _ = PInvoke.DwmFlush();
+            }
+            var flushed = Stopwatch.GetTimestamp();
+            // On the UI thread: the overlay cannot show before the copy anyway, and a hop to the pool and back
+            // costs more than it frees.
+            var frame = Win32ScreenFreezer.Freeze(screen);
+            _frozenAt = Stopwatch.GetTimestamp();
+            AppLog.Info($"quick_capture action=freeze_timing hide_ms={Ms(_startedAt, hidden)} flush_ms={Ms(hidden, flushed)} grab_ms={Ms(flushed, _frozenAt)}");
+            return frame;
         }
         catch (Exception e) when (e is COMException or InvalidOperationException or OutOfMemoryException)
         {
@@ -62,30 +84,29 @@ internal sealed class QuickCaptureDriver(QuickCaptureServices services) : IQuick
     }
 
     /// <inheritdoc />
-    public void Show(QuickCaptureFrame frame, QuickCaptureSnapshot snapshot)
+    public void Show(QuickCaptureFrame frame, QuickCaptureSnapshot snapshot) => _overlays?.ShowEditor(frame, snapshot);
+
+    /// <inheritdoc />
+    public void Update(QuickCaptureSnapshot snapshot, CaptureImage? preview) => _overlays?.Update(snapshot, preview);
+
+    /// <inheritdoc />
+    public async Task<CaptureImage?> RenderShapesAsync() => _overlays?.Editor is { } window ? await window.RenderShapesAsync() : null;
+
+    /// <inheritdoc />
+    public void Close() => _overlays?.HideAll();
+
+    /// <summary>Closes the overlay windows for good, when Flash quits.</summary>
+    public void CloseWindows() => _overlays?.CloseAll();
+
+    private void LogTiming(long shownAt)
     {
-        if (_session is not { } session)
-        {
-            return;
-        }
-        _window?.Dismiss();
-        _window = new QuickCaptureWindow(frame, session);
-        _window.Present(snapshot);
+        var triggered = TriggeredAt != 0 && TriggeredAt <= _startedAt ? TriggeredAt : _startedAt;
+        TriggeredAt = 0;
+        AppLog.Info($"quick_capture action=overlay_timing trigger_to_start_ms={Ms(triggered, _startedAt)} freeze_ms={Ms(_startedAt, _frozenAt)} " +
+            $"show_ms={Ms(_frozenAt, shownAt)} trigger_to_frame_ms={Ms(triggered, shownAt)}");
     }
 
-    /// <inheritdoc />
-    public void Update(QuickCaptureSnapshot snapshot, CaptureImage? preview) => _window?.Render(snapshot, preview);
-
-    /// <inheritdoc />
-    public async Task<CaptureImage?> RenderShapesAsync() => _window is { } window ? await window.RenderShapesAsync() : null;
-
-    /// <inheritdoc />
-    public void Close()
-    {
-        var window = _window;
-        _window = null;
-        window?.Dismiss();
-    }
+    private static long Ms(long from, long to) => (long)Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
 
     /// <inheritdoc />
     public async Task<bool> CopyImageAsync(CaptureImage image)
@@ -104,7 +125,7 @@ internal sealed class QuickCaptureDriver(QuickCaptureServices services) : IQuick
     /// <inheritdoc />
     public async Task<bool?> SaveImageAsync(CaptureImage image, string suggestedFileName)
     {
-        if (_window is not { } window)
+        if (_overlays?.Editor is not { } window)
         {
             return false;
         }
@@ -200,18 +221,22 @@ internal sealed class QuickCaptureDriver(QuickCaptureServices services) : IQuick
 
     // A command from the tray menu arrives while the menu is still fading out; the freeze waits for it to go,
     // but never long: a menu another app keeps open is frozen with the screen.
-    private static async Task MenusGoneAsync()
+    // Returns whether a menu was on screen at all, so its fade may still be in the next composed frame.
+    private static async Task<bool> MenusGoneAsync()
     {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var waited = Stopwatch.StartNew();
+        var hadMenu = false;
         while (Win32ScreenFreezer.IsMenuOnScreen())
         {
+            hadMenu = true;
             if (waited.Elapsed >= _menuWaitLimit)
             {
                 AppLog.Info("quick_capture action=menu_still_shown");
-                return;
+                return true;
             }
             await Task.Delay(_menuPoll);
         }
+        return hadMenu;
     }
 
     private Task<bool> CopyAsync(IReadOnlyList<SavedFormat> formats)

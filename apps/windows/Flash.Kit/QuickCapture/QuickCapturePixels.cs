@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Flash.Design;
 using Flash.Kit.Launcher;
 
@@ -67,12 +69,22 @@ public static class QuickCapturePixels
     /// </summary>
     public static void MakeOpaque(CaptureImage image)
     {
-        var pixels = image.Pixels;
-        for (var i = 3; i < pixels.Length; i += CaptureImage.BytesPerPixel)
+        // One OR per pixel as a whole word, a vector at a time: the screen copy is millions of pixels and this runs
+        // before the frozen frame can show. BGRA little-endian puts alpha in the top byte.
+        var words = MemoryMarshal.Cast<byte, uint>(image.Pixels.AsSpan());
+        var alpha = new Vector<uint>(OpaqueAlpha);
+        var vectors = MemoryMarshal.Cast<uint, Vector<uint>>(words);
+        for (var i = 0; i < vectors.Length; i++)
         {
-            pixels[i] = MaxChannel;
+            vectors[i] |= alpha;
+        }
+        for (var i = vectors.Length * Vector<uint>.Count; i < words.Length; i++)
+        {
+            words[i] |= OpaqueAlpha;
         }
     }
+
+    private const uint OpaqueAlpha = 0xFF000000;
 
     /// <summary>A copy of the pixels inside <paramref name="area"/>, which must lie inside the image.</summary>
     public static CaptureImage Crop(CaptureImage source, PixelRect area)

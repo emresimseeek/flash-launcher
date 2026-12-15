@@ -210,7 +210,6 @@ public sealed class VoiceNoteTests
         var otherShortcuts = new Shortcut?[]
         {
             ScreenRecorderAction.ToggleShortcut,
-            ScrollStitcherAction.ToggleShortcut,
             TrayOrganizerAction.ToggleShortcut,
             new Shortcut('R', Primary: true, Shift: true, Alt: true),
             MonitorBrightnessAction.ToggleShortcut,

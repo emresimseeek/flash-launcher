@@ -44,7 +44,11 @@ const NAMED: &[&str] = &[
     "NumpadDivide",
     "NumpadDecimal",
     "NumpadEnter",
+    PRINT_SCREEN,
 ];
+
+/// The one named key that may stand alone, as the function keys do: it is the screen-capture key on Windows.
+const PRINT_SCREEN: &str = "PrintScreen";
 
 fn function_key(code: &str) -> bool {
     code.strip_prefix('F')
@@ -68,7 +72,7 @@ fn known_code(code: &str) -> bool {
 /// The canonical text of `combo`, or why it is refused. The reason never contains the combo.
 ///
 /// `mod+…+code`: lowercase modifiers in any order, each at most once, then exactly one code from
-/// the fixed list (case-sensitive). At least one modifier unless the key is F1-F24; at most 64
+/// the fixed list (case-sensitive). At least one modifier unless the key is F1-F24 or `PrintScreen`; at most 64
 /// bytes; no whitespace.
 pub fn canonical(combo: &str) -> Result<String, &'static str> {
     if combo.is_empty() || combo.len() > MAX_COMBO_BYTES {
@@ -93,8 +97,8 @@ pub fn canonical(combo: &str) -> Result<String, &'static str> {
             }
         }
     }
-    if !held.contains(&true) && !function_key(code) {
-        return Err("a shortcut needs a modifier unless it is F1-F24");
+    if !held.contains(&true) && !function_key(code) && code != PRINT_SCREEN {
+        return Err("a shortcut needs a modifier unless it is F1-F24 or PrintScreen");
     }
     let mut out = String::with_capacity(combo.len());
     for (name, on) in MODIFIERS.iter().zip(held) {
@@ -133,8 +137,18 @@ mod tests {
         assert_eq!(canonical("F05"), Err("unknown key code"));
         assert_eq!(
             canonical("KeyK"),
-            Err("a shortcut needs a modifier unless it is F1-F24")
+            Err("a shortcut needs a modifier unless it is F1-F24 or PrintScreen")
         );
+    }
+
+    #[test]
+    fn print_screen_may_stand_alone_or_take_modifiers() {
+        assert_eq!(canonical("PrintScreen").unwrap(), "PrintScreen");
+        assert_eq!(
+            canonical("shift+ctrl+PrintScreen").unwrap(),
+            "ctrl+shift+PrintScreen"
+        );
+        assert_eq!(canonical("Printscreen"), Err("unknown key code"));
     }
 
     #[test]
@@ -149,7 +163,10 @@ mod tests {
             ("cmd+Hyper", "unknown key code"),
             ("meta+KeyK", "unknown modifier"),
             ("cmd+", "unknown key code"),
-            ("+KeyK", "a shortcut needs a modifier unless it is F1-F24"),
+            (
+                "+KeyK",
+                "a shortcut needs a modifier unless it is F1-F24 or PrintScreen",
+            ),
             ("cmd++KeyK", "unknown modifier"),
             ("cmd + KeyK", "a shortcut has no spaces"),
             ("cmd+shift", "unknown key code"),

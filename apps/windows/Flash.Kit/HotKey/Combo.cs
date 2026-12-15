@@ -167,6 +167,7 @@ public sealed record Combo(HotKeyModifiers Modifiers, string Code)
         "Escape" => "Esc",
         "Delete" => "Del",
         "Insert" => "Ins",
+        "PrintScreen" => "PrtSc",
         "PageUp" => "Page Up",
         "PageDown" => "Page Down",
         "ArrowUp" => "Up",

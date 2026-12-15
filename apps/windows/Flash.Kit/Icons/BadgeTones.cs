@@ -117,7 +117,7 @@ public static class BadgeTones
         {
             return BadgeTone.Rose;
         }
-        if (key is "tool.screen_ocr" or "tool.screen_draw" or "tool.scroll_stitcher" or "tool.pin_overlay")
+        if (key is "tool.screen_ocr" or "tool.screen_draw" or "tool.pin_overlay")
         {
             return BadgeTone.Coral;
         }
