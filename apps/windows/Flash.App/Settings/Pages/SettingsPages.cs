@@ -43,7 +43,7 @@ internal static class SettingsPages
             (host, model) => new WidgetsPage(host, (WidgetsPageModel)model))
         {
             Group = SettingsGroups.General,
-            Description = "Desktop widgets and what they show.",
+            Description = "Live cards above the empty Root Search.",
         });
         registry.Register(new("ai", "AI", "Comment", core => new AiPageModel(core), AiPageModel.Sections,
             (host, model) => new AiPage(host, (AiPageModel)model))

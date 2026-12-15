@@ -58,7 +58,7 @@ internal sealed partial class WidgetsPage
             Padding = new Thickness(FlashTokens.Widgets.CardPaddingH, FlashTokens.Widgets.CardPaddingV, FlashTokens.Widgets.CardPaddingH, FlashTokens.Widgets.CardPaddingV),
             CornerRadius = new CornerRadius(FlashTokens.Widgets.CardRadius),
             Background = WidgetLook.BrushOf("FlashBgCardBrush"),
-            BorderBrush = WidgetLook.BrushOf(active ? "FlashAccentFillBrush" : "FlashStrokeControlBrush"),
+            BorderBrush = WidgetLook.BrushOf("FlashStrokeControlBrush"),
             BorderThickness = new Thickness(SettingsLayout.Border),
             Child = mini,
         };

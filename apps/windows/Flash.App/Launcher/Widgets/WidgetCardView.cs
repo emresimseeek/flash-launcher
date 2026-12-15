@@ -34,6 +34,7 @@ internal sealed class WidgetCardView
     private string _key = "";
     private WidgetCardBody _content = WidgetCardBody.Empty;
     private bool _hovered;
+    private bool _liveNow;
 
     /// <summary>Creates an empty card; <see cref="Update"/> fills it.</summary>
     public WidgetCardView(WidgetRenderContext ctx)
@@ -52,8 +53,6 @@ internal sealed class WidgetCardView
         _overlayCap.Background = WidgetLook.BrushOf("FlashFillKeycapBrush");
         _overlayCap.BorderBrush = WidgetLook.BrushOf("FlashStrokeOverlayBrush");
         _overlayCap.BorderThickness = new Thickness(SettingsLayout.Border);
-        _overlayCap.HorizontalAlignment = HorizontalAlignment.Right;
-        _overlayCap.VerticalAlignment = VerticalAlignment.Top;
         _overlayCap.Visibility = Visibility.Collapsed;
 
         var header = new Grid { ColumnSpacing = FlashTokens.Space.Xs };
@@ -68,6 +67,9 @@ internal sealed class WidgetCardView
         header.Children.Add(_statusPill);
         Grid.SetColumn(_quietCap, 3);
         header.Children.Add(_quietCap);
+        // Held Alt swaps the status pill for the bold keycap in the same corner, so the two never overlap.
+        Grid.SetColumn(_overlayCap, 2);
+        header.Children.Add(_overlayCap);
 
         _body = new Border { VerticalAlignment = VerticalAlignment.Stretch };
         var stack = new Grid
@@ -103,15 +105,16 @@ internal sealed class WidgetCardView
             Margin = new Thickness(FlashTokens.Widgets.CardRadius, 0, FlashTokens.Widgets.CardRadius, FlashTokens.Space.Xs),
             IsHitTestVisible = false,
         };
+        _surface.ActualThemeChanged += (_, _) => PaintSurface();
         _surface.Children.Add(stack);
         _surface.Children.Add(_footer);
         _surface.Children.Add(_rim);
-        _surface.Children.Add(_overlayCap);
-        _overlayCap.Margin = new Thickness(0, FlashTokens.Space.Xs, FlashTokens.Space.Xs, 0);
 
         _button = new Button
         {
             Style = SettingsUi.StyleOf("FooterButtonStyle"),
+            // The footer button style pins the footer's height; a card is a card tall.
+            Height = FlashTokens.Widgets.CardHeight,
             Padding = new Thickness(0),
             BorderThickness = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -182,6 +185,7 @@ internal sealed class WidgetCardView
         _overlayCapText.Text = $"Alt+{slot}";
         _quietCap.Visibility = slot.Length > 0 && WidgetLayout.ShowsQuietKeycap(shortcutMode) ? Visibility.Visible : Visibility.Collapsed;
         _overlayCap.Visibility = slot.Length > 0 && WidgetLayout.ShowsOverlayKeycap(shortcutMode, altHeld) ? Visibility.Visible : Visibility.Collapsed;
+        _statusPill.Visibility = _statusText.Text.Length > 0 && _overlayCap.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Refreshes the live parts (timer, media, system sample) in place.</summary>
@@ -193,7 +197,14 @@ internal sealed class WidgetCardView
         }
         var status = _content.Live?.Invoke() ?? card.Badge;
         _statusText.Text = status;
-        _statusPill.Visibility = status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A timer or track running on this PC is live even when the core's snapshot predates it.
+        var liveNow = status is "Running" or "Playing";
+        if (liveNow != _liveNow)
+        {
+            _liveNow = liveNow;
+            PaintSurface();
+        }
+        _statusPill.Visibility = status.Length > 0 && _overlayCap.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void PaintSurface()
@@ -203,15 +214,16 @@ internal sealed class WidgetCardView
             return;
         }
         // Only a live or urgent card carries an accent border; idle cards stay matte with a hairline.
-        var accent = card.StatusKind switch
+        var accent = (_liveNow ? "live" : card.StatusKind) switch
         {
             "urgent" => WidgetLook.BrushOf("FlashStatusDangerBrush"),
             "live" => WidgetLook.ToneBrush(card.AccentTone),
             _ => null,
         };
         _surface.Background = WidgetLook.BrushOf(_hovered && _ctx.Interactive ? "FlashBgElevatedBrush" : "FlashBgCardBrush");
+        _rim.Opacity = _surface.ActualTheme == ElementTheme.Light ? FlashTokens.Widgets.SpecularOpacityLight : FlashTokens.Widgets.SpecularOpacityDark;
         _surface.BorderBrush = accent ?? WidgetLook.BrushOf(_hovered && _ctx.Interactive ? "FlashStrokeOverlayBrush" : "FlashStrokeControlBrush");
-        _statusText.Foreground = card.StatusKind switch
+        _statusText.Foreground = (_liveNow ? "live" : card.StatusKind) switch
         {
             "urgent" => WidgetLook.BrushOf("FlashStatusDangerBrush"),
             "live" => WidgetLook.BrushOf("FlashTextPrimaryBrush"),

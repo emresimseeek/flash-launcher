@@ -65,7 +65,7 @@ internal static partial class WidgetCardBodies
             readout.Text = Clock(timer.ShownMs);
             label.Text = timer.Mode == Flash.Kit.DesktopShell.ShellTimerMode.Break ? "Break" : "Focus";
             progress.Value = timer.TotalMs > 0 ? 1 - (double)timer.ShownMs / timer.TotalMs : 0;
-            if (toggle.Content is Viewbox { Child: SymbolIcon icon })
+            if (toggle.Content is Border { Child: Viewbox { Child: SymbolIcon icon } })
             {
                 icon.Symbol = timer.IsRunning ? Symbol.Pause : Symbol.Play;
             }

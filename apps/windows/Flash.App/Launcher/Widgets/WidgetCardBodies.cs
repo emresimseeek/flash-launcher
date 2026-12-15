@@ -87,7 +87,7 @@ internal static partial class WidgetCardBodies
                 }
             }
             controls.Visibility = media is not null || token.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (toggle.Content is Viewbox { Child: SymbolIcon icon })
+            if (toggle.Content is Border { Child: Viewbox { Child: SymbolIcon icon } })
             {
                 icon.Symbol = playing ? Symbol.Pause : Symbol.Play;
             }

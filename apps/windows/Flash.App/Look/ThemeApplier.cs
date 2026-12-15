@@ -57,6 +57,24 @@ internal static class ThemeApplier
         }
     }
 
+    /// <summary>
+    /// The token brush <paramref name="key"/> as the current theme paints it, for code that assigns brushes itself:
+    /// a plain lookup on the application resources answers from the theme the app started in.
+    /// </summary>
+    public static Brush? ThemedBrush(string key, bool highContrast)
+    {
+        var name = highContrast ? "HighContrast" : ElementTheme == ElementTheme.Light ? "Light" : "Dark";
+        foreach (var themes in TokenThemeDictionaries(Application.Current.Resources))
+        {
+            if (themes.TryGetValue(name, out var found) && found is ResourceDictionary dictionary
+                && dictionary.TryGetValue(key, out var value) && value is Brush brush)
+            {
+                return brush;
+            }
+        }
+        return null;
+    }
+
     // Every copy of the generated token dictionary: the app merges one, and each style dictionary that names token
     // brushes (settings, launcher surfaces, plugin metrics, multiline surfaces) merges its own, which its styles
     // resolve from first. A copy missed here keeps its first colours in every window that uses those styles.

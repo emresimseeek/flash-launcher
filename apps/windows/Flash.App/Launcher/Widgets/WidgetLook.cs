@@ -28,9 +28,12 @@ internal sealed class WidgetRenderContext
 /// <summary>Brushes, glyphs, text and inline controls of the widget cards, all from tokens and theme resources.</summary>
 internal static class WidgetLook
 {
-    /// <summary>A theme brush by key, or null when the key is missing.</summary>
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings _accessibility = new();
+
+    /// <summary>A token brush by key as the current theme paints it, or null when the key is missing.</summary>
     public static Brush? BrushOf(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush ? brush : null;
+        Flash.App.Look.ThemeApplier.ThemedBrush(key, _accessibility.HighContrast)
+        ?? (Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush ? brush : null);
 
     /// <summary>The bright stop of an accent tone, used for the live border and progress.</summary>
     public static Brush? ToneBrush(string accentTone) => BrushOf($"FlashIconTone{Capital(accentTone.Length > 0 ? accentTone : "slate")}TopBrush");
@@ -148,10 +151,10 @@ internal static class WidgetLook
         {
             content = Line(label, FlashTokens.Widgets.MicroFontSize, foreground, strong: true);
         }
-        var button = new Button
+        // The footer button style draws only its content, so the pill is a border inside it.
+        var pill = new Border
         {
-            Style = SettingsUi.StyleOf("FooterButtonStyle"),
-            Content = content,
+            Child = content,
             MinWidth = iconOnly ? FlashTokens.Widgets.SecondaryButtonSize : 0,
             Height = iconOnly ? FlashTokens.Widgets.SecondaryButtonSize : FlashTokens.Widgets.InlinePillHeight,
             Padding = new Thickness(iconOnly ? 0 : FlashTokens.Widgets.InlinePillPadH, 0, iconOnly ? 0 : FlashTokens.Widgets.InlinePillPadH, 0),
@@ -159,8 +162,17 @@ internal static class WidgetLook
             Background = BrushOf(primary ? "FlashAccentFillBrush" : "FlashFillControlBrush"),
             BorderBrush = BrushOf("FlashStrokeControlBrush"),
             BorderThickness = new Thickness(primary ? 0 : SettingsLayout.Border),
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        if (content is FrameworkElement inner)
+        {
+            inner.HorizontalAlignment = HorizontalAlignment.Center;
+        }
+        var button = new Button
+        {
+            Style = SettingsUi.StyleOf("FooterButtonStyle"),
+            Content = pill,
+            Height = pill.Height,
+            Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             IsTabStop = ctx.Interactive,
         };

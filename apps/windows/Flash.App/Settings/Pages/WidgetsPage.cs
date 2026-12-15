@@ -22,6 +22,7 @@ internal sealed partial class WidgetsPage : UserControl
     private readonly StackPanel _body = new();
     private readonly WidgetStripControl _preview = new(interactive: false, inset: 0);
     private readonly Border _canvas;
+    private Border _field = null!;
     private readonly Border _disabledPill;
     private readonly StackPanel _sections = new();
     private string _fingerprint = "";
@@ -34,10 +35,18 @@ internal sealed partial class WidgetsPage : UserControl
         _model = model;
         _disabledPill = EnablePill();
         _canvas = Canvas();
+        PaintCanvas();
         _body.Children.Add(_canvas);
         _body.Children.Add(_sections);
         Content = _body;
         model.Changed += () => DispatcherQueue.TryEnqueue(Refresh);
+        // The canvas, board and gallery paint brushes in code; a theme switch builds them again.
+        ActualThemeChanged += (_, _) =>
+        {
+            PaintCanvas();
+            _fingerprint = "";
+            Refresh();
+        };
         Refresh();
     }
 
@@ -80,16 +89,15 @@ internal sealed partial class WidgetsPage : UserControl
     // The launcher as it will look: a faux search field over the live widgets, or the opt-in pill when off.
     private Border Canvas()
     {
-        var field = new Border
+        _field = new Border
         {
             Height = FlashTokens.Settings.ControlHeight,
             CornerRadius = new CornerRadius(FlashTokens.Radius.Control),
-            Background = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashFillFieldBrush"),
-            BorderBrush = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashStrokeControlBrush"),
             BorderThickness = new Thickness(SettingsLayout.Border),
             Padding = new Thickness(FlashTokens.Space.M, 0, FlashTokens.Space.M, 0),
             Child = Flash.App.Launcher.Widgets.WidgetLook.Line("Search Flash", FlashTokens.Font.Size.Body, "FlashTextTertiaryBrush"),
         };
+        var field = _field;
         var stack = new StackPanel { Spacing = FlashTokens.Space.S };
         stack.Children.Add(field);
         stack.Children.Add(_preview.Root);
@@ -99,14 +107,24 @@ internal sealed partial class WidgetsPage : UserControl
             Padding = new Thickness(FlashTokens.Space.L),
             Margin = new Thickness(0, 0, 0, FlashTokens.Space.L),
             CornerRadius = new CornerRadius(FlashTokens.Radius.Window),
-            Background = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashBgWindowBrush"),
-            BorderBrush = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashStrokeControlBrush"),
             BorderThickness = new Thickness(SettingsLayout.Border),
             Child = stack,
         };
         AutomationProperties.SetAutomationId(frame, "flash.settings.widgets.canvas");
         AutomationProperties.SetName(frame, "Live launcher preview");
         return frame;
+    }
+
+    private void PaintCanvas()
+    {
+        _canvas.Background = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashBgWindowBrush");
+        _canvas.BorderBrush = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashStrokeControlBrush");
+        _field.Background = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashFillFieldBrush");
+        _field.BorderBrush = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashStrokeControlBrush");
+        if (_field.Child is TextBlock hint)
+        {
+            hint.Foreground = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashTextTertiaryBrush");
+        }
     }
 
     private void RenderCanvas(WidgetsSnapshot w)

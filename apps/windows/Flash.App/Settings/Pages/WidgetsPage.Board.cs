@@ -52,11 +52,12 @@ internal sealed partial class WidgetsPage
 
         var size = Choices($"widgetSize.{id}", Options(WidgetValues.Sizes), w.SizeOf(id), v => _ = _model.SetSize(id, v), $"flash.settings.widgets.size.{id}");
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SettingsLayout.ControlGap, VerticalAlignment = VerticalAlignment.Center };
-        controls.Children.Add(size);
+        // Configure leads, so the size pills and the move buttons line up from row to row.
         if (WidgetValues.IsConfigurable(id))
         {
             controls.Children.Add(ConfigureButton(w, id));
         }
+        controls.Children.Add(size);
         var up = IconButton(Symbol.Up, "Move up", $"flash.settings.widgets.up.{id}", () => _ = _model.MoveWidget(id, -1));
         up.IsEnabled = _model.CanMove(id, -1);
         var down = IconButton(Symbol.Up, "Move down", $"flash.settings.widgets.down.{id}", () => _ = _model.MoveWidget(id, 1));

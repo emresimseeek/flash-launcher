@@ -51,6 +51,8 @@ internal sealed class WidgetStripControl
             Visibility = Visibility.Collapsed,
             Child = stack,
         };
+        // Cards paint their brushes in code, so a theme switch draws them again from the new theme's tokens.
+        _root.ActualThemeChanged += (_, _) => Repaint();
         AutomationProperties.SetAutomationId(_root, "flash.widgets.strip");
         AutomationProperties.SetName(_root, "Root Search Widgets");
     }
@@ -74,6 +76,10 @@ internal sealed class WidgetStripControl
         {
             _root.Visibility = Visibility.Collapsed;
             return false;
+        }
+        if (_snapshot is { } previous && previous.Layout != snapshot.Layout)
+        {
+            _page = 0;
         }
         _snapshot = snapshot;
         foreach (var gone in _views.Keys.Where(id => !snapshot.Cards.Any(c => c.Id == id)).ToList())
@@ -121,6 +127,22 @@ internal sealed class WidgetStripControl
         foreach (var view in _views.Values)
         {
             view.Tick();
+        }
+    }
+
+    private void Repaint()
+    {
+        foreach (var view in _views.Values)
+        {
+            Detach(view.Root);
+        }
+        _views.Clear();
+        _rows.Children.Clear();
+        _structure = "";
+        RenderPager(0);
+        if (_snapshot is { } snapshot && IsShown)
+        {
+            _ = Render(snapshot, showOnEmptyRoot: true);
         }
     }
 
