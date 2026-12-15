@@ -166,6 +166,7 @@ public partial class App
         }
         if (helper is not null)
         {
+            SyncShellWeather(settings);
             SendShellActivity();
         }
         else if (_island is null && _topBar is null)

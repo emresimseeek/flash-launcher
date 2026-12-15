@@ -11,6 +11,16 @@ internal sealed partial class GeneralPage
     private static Border DesktopShellCard(DesktopShellSession shell)
     {
         var s = shell.Settings;
+        // Saved when the field loses focus or Enter is pressed, so a half-typed name is never looked up.
+        var city = Field(s.WeatherCity, "City, e.g. Istanbul", "flash.settings.top-bar-weather-city");
+        city.LostFocus += (_, _) => shell.SetWeatherCity(city.Text);
+        city.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter)
+            {
+                shell.SetWeatherCity(city.Text);
+            }
+        };
         return Card(
             Row("Flash Island", Switch(s.IslandEnabled, "Show the floating island at the top of the screen", shell.SetIsland, "flash.settings.island"),
                 Note("Shows dictation, a running timer or the playing track. Hidden while a game is in front.")),
@@ -37,7 +47,9 @@ internal sealed partial class GeneralPage
                 Note("For monitors that accept brightness changes from Windows.")),
             Row("System load", Switch(s.ShowStatsChip, "Show CPU and memory use on the bar", shell.SetStatsChip, "flash.settings.top-bar-stats"),
                 Note("CPU, memory and graphics load, sampled every few seconds, only while the bar shows.")),
-            Row("Weather", Switch(s.ShowWeatherChip, "Show the weather on the bar when it is available", shell.SetWeatherChip, "flash.settings.top-bar-weather")),
+            Row("Weather", Switch(s.ShowWeatherChip, "Show the weather on the bar when it is available", shell.SetWeatherChip, "flash.settings.top-bar-weather"),
+                Note("Only the city's name and place are sent, to a free forecast service, while the chip is on.")),
+            Row("Weather city", city),
             Row("Notifications", Switch(s.ShowNotificationsChip, "Show the unread notification count on the bar", shell.SetNotificationsChip, "flash.settings.top-bar-notifications"),
                 Note("Shown only when Windows allows Flash to read notifications.")),
             Row("Privacy dots", Switch(s.ShowPrivacyDots, "Show a dot while the microphone or camera is in use", shell.SetPrivacyDots, "flash.settings.top-bar-privacy"),

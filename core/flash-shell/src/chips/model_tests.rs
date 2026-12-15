@@ -83,3 +83,24 @@ fn only_keep_awake_is_a_switch() {
         .collect();
     assert_eq!(switches, vec![Chip::KeepAwake]);
 }
+
+#[test]
+fn the_weather_chip_names_its_city() {
+    assert_eq!(weather(13.6, "Istanbul"), "14° Istanbul");
+    assert_eq!(weather(-0.4, "  "), "0°");
+}
+
+#[test]
+fn memory_and_uptime_read_short() {
+    assert_eq!(gigabytes(16_750_000_000), "15.6 GB");
+    assert_eq!(uptime(35 * 60), "35 m");
+    assert_eq!(uptime(4 * 3600 + 5 * 60), "4 h 05 m");
+    assert_eq!(uptime(3 * 86_400 + 4 * 3600 + 59), "3 d 4 h");
+}
+
+#[test]
+fn the_ai_and_timer_chips_are_opt_in_and_have_their_keys() {
+    assert_eq!(Chip::Ai.key(), "ai");
+    assert_eq!(Chip::Timer.key(), "timer");
+    assert!(!Chip::Ai.on_by_default() && !Chip::Timer.on_by_default());
+}

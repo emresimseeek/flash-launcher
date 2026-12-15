@@ -18,6 +18,10 @@ pub enum Chip {
     Wireless,
     /// The keep awake switch.
     KeepAwake,
+    /// The floating timer: its countdown while one runs, quick presets otherwise.
+    Timer,
+    /// Opens Flash AI.
+    Ai,
     /// Master volume and mute.
     Audio,
     /// Battery level and charging.
@@ -32,7 +36,7 @@ pub enum Chip {
 
 impl Chip {
     /// Every chip in bar order, left to right.
-    pub const ORDER: [Self; 12] = [
+    pub const ORDER: [Self; 14] = [
         Self::Weather,
         Self::Calendar,
         Self::Telemetry,
@@ -40,6 +44,8 @@ impl Chip {
         Self::Brightness,
         Self::Wireless,
         Self::KeepAwake,
+        Self::Timer,
+        Self::Ai,
         Self::Audio,
         Self::Battery,
         Self::Notifications,
@@ -58,6 +64,8 @@ impl Chip {
             Self::Brightness => "brightness",
             Self::Wireless => "wireless_battery",
             Self::KeepAwake => "keep_awake",
+            Self::Timer => "timer",
+            Self::Ai => "ai",
             Self::Audio => "audio",
             Self::Battery => "battery",
             Self::Notifications => "notifications",
@@ -84,17 +92,19 @@ impl Chip {
     pub fn keep(self) -> u8 {
         match self {
             Self::Weather => 0,
-            Self::Notifications => 1,
-            Self::Telemetry => 2,
-            Self::Network => 3,
-            Self::Calendar => 4,
-            Self::Wireless => 5,
-            Self::KeepAwake => 6,
-            Self::Brightness => 7,
-            Self::Battery => 8,
-            Self::Audio => 9,
-            Self::Privacy => 10,
-            Self::Clock => 11,
+            Self::Ai => 1,
+            Self::Notifications => 2,
+            Self::Telemetry => 3,
+            Self::Network => 4,
+            Self::Calendar => 5,
+            Self::Wireless => 6,
+            Self::KeepAwake => 7,
+            Self::Timer => 8,
+            Self::Brightness => 9,
+            Self::Battery => 10,
+            Self::Audio => 11,
+            Self::Privacy => 12,
+            Self::Clock => 13,
         }
     }
 
@@ -103,12 +113,14 @@ impl Chip {
     pub fn title(self) -> &'static str {
         match self {
             Self::Weather => "Weather",
-            Self::Calendar => "Next event",
+            Self::Calendar => "Calendar",
             Self::Telemetry => "System load",
             Self::Network => "Network",
             Self::Brightness => "Brightness",
             Self::Wireless => "Wireless devices",
             Self::KeepAwake => "Keep awake",
+            Self::Timer => "Timer",
+            Self::Ai => "Flash AI",
             Self::Audio => "Volume",
             Self::Battery => "Battery",
             Self::Notifications => "Notifications",
@@ -207,6 +219,42 @@ pub fn until(starts_ms: i64, ends_ms: i64, now_ms: i64) -> String {
 )]
 pub fn temperature(celsius: f32) -> String {
     format!("{}°", celsius.round() as i32)
+}
+
+/// The weather chip's text: `14° Istanbul`, or the temperature alone without a city.
+#[must_use]
+pub fn weather(celsius: f32, city: &str) -> String {
+    let t = temperature(celsius);
+    let city = city.trim();
+    if city.is_empty() {
+        t
+    } else {
+        format!("{t} {city}")
+    }
+}
+
+/// Gigabytes with one decimal: `15.6 GB`.
+#[must_use]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a memory size shown with one decimal"
+)]
+pub fn gigabytes(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / 1_073_741_824.0)
+}
+
+/// An uptime: `3 d 4 h`, `4 h 05 m` or `35 m`.
+#[must_use]
+pub fn uptime(seconds: u64) -> String {
+    let minutes = seconds / 60;
+    let (d, h, m) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
+    if d > 0 {
+        format!("{d} d {h} h")
+    } else if h > 0 {
+        format!("{h} h {m:02} m")
+    } else {
+        format!("{m} m")
+    }
 }
 
 /// The countdown text of a timer: `MM:SS`, with hours in front past the hour.

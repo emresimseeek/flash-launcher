@@ -36,8 +36,8 @@ public sealed record DesktopShellSettings
     /// <summary>Whether the bar shows the audio indicator.</summary>
     public bool ShowAudioChip { get; init; } = true;
 
-    /// <summary>Whether the bar shows a running timer.</summary>
-    public bool ShowTimerChip { get; init; } = true;
+    /// <summary>Whether the bar shows the timer chip: a running countdown, or quick presets when none runs.</summary>
+    public bool ShowTimerChip { get; init; }
 
     /// <summary>Whether the bar shows CPU and memory use.</summary>
     public bool ShowStatsChip { get; init; }
@@ -69,6 +69,9 @@ public sealed record DesktopShellSettings
 
     /// <summary>Whether the bar shows the weather when one is provided.</summary>
     public bool ShowWeatherChip { get; init; }
+
+    /// <summary>The city the weather chip reads; empty until the user types one.</summary>
+    public string WeatherCity { get; init; } = "";
 
     /// <summary>Whether the bar shows the unread notification count (when notification access is allowed).</summary>
     public bool ShowNotificationsChip { get; init; }
@@ -192,6 +195,8 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
                 ShowPrivacyDots = Flag(root, "chip_privacy", d.ShowPrivacyDots),
                 ShowKeepAwakeChip = Flag(root, "chip_keep_awake", d.ShowKeepAwakeChip),
                 ShowWirelessBatteryChip = Flag(root, "chip_wireless_battery", d.ShowWirelessBatteryChip),
+                WeatherCity = root.TryGetProperty("weather_city", out var city) && city.ValueKind == JsonValueKind.String
+                    ? DesktopShellSession.CleanCity(city.GetString()) : d.WeatherCity,
                 Dock = revision < Revision ? Upgraded(dock) : dock,
             };
         }
@@ -232,6 +237,7 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
             writer.WriteBoolean("chip_privacy", settings.ShowPrivacyDots);
             writer.WriteBoolean("chip_keep_awake", settings.ShowKeepAwakeChip);
             writer.WriteBoolean("chip_wireless_battery", settings.ShowWirelessBatteryChip);
+            writer.WriteString("weather_city", settings.WeatherCity);
             DockSettingsJson.Write(writer, "dock", settings.Dock);
             writer.WriteEndObject();
         }
@@ -359,6 +365,16 @@ public sealed partial class DesktopShellSession(IDesktopShellStore store)
 
     /// <summary>Sets <see cref="DesktopShellSettings.ShowWeatherChip"/>.</summary>
     public void SetWeatherChip(bool on) => Update(s => s with { ShowWeatherChip = on });
+
+    /// <summary>Sets <see cref="DesktopShellSettings.WeatherCity"/>, trimmed and kept short.</summary>
+    public void SetWeatherCity(string? city) => Update(s => s with { WeatherCity = CleanCity(city) });
+
+    /// <summary>A typed city as it is kept: trimmed, at most 80 characters.</summary>
+    public static string CleanCity(string? city)
+    {
+        var t = (city ?? "").Trim();
+        return t.Length > 80 ? t[..80] : t;
+    }
 
     /// <summary>Sets <see cref="DesktopShellSettings.ShowNotificationsChip"/>.</summary>
     public void SetNotificationsChip(bool on) => Update(s => s with { ShowNotificationsChip = on });

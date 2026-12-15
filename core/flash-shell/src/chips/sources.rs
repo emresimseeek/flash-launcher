@@ -17,7 +17,7 @@ use windows::Win32::System::Performance::{
 };
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::{
-    GetLocalTime, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+    GetLocalTime, GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
 use windows::Win32::System::Threading::GetSystemTimes;
 use windows::core::{PCWSTR, w};
@@ -37,6 +37,8 @@ pub struct Clock {
     pub hour: u16,
     /// 0..59.
     pub minute: u16,
+    /// The year.
+    pub year: u16,
 }
 
 /// The battery.
@@ -81,6 +83,7 @@ pub fn clock() -> Clock {
         month: t.wMonth,
         hour: t.wHour,
         minute: t.wMinute,
+        year: t.wYear,
     }
 }
 
@@ -105,13 +108,31 @@ pub fn battery() -> Option<Battery> {
 /// Memory in use, 0..1.
 #[must_use]
 pub fn memory() -> Option<f32> {
+    memory_detail().map(|m| m.0)
+}
+
+/// Memory in use as a fraction, with the bytes in use and installed.
+#[must_use]
+pub fn memory_detail() -> Option<(f32, u64, u64)> {
     let mut m = MEMORYSTATUSEX {
         dwLength: u32::try_from(size_of::<MEMORYSTATUSEX>()).unwrap_or(64),
         ..MEMORYSTATUSEX::default()
     };
     // SAFETY: `m` is sized and outlives the call.
     unsafe { GlobalMemoryStatusEx(&raw mut m) }.ok()?;
-    Some(crate::units::fu(m.dwMemoryLoad.min(100)) / 100.0)
+    Some((
+        crate::units::fu(m.dwMemoryLoad.min(100)) / 100.0,
+        m.ullTotalPhys.saturating_sub(m.ullAvailPhys),
+        m.ullTotalPhys,
+    ))
+}
+
+/// Seconds since the system started.
+#[must_use]
+pub fn uptime_s() -> u64 {
+    // SAFETY: a plain read of the tick count.
+    let ms = unsafe { GetTickCount64() };
+    ms / 1000
 }
 
 fn ticks(t: FILETIME) -> u64 {

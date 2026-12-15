@@ -30,6 +30,15 @@ pub struct Monitor {
     pub primary: bool,
 }
 
+impl Monitor {
+    /// Whether `other` is the same screen at the same size and DPI; its work area may differ (an
+    /// app bar such as the dock's own strip came or went), which moves nothing on a top-edge surface.
+    #[must_use]
+    pub fn same_screen(&self, other: &Self) -> bool {
+        self.handle == other.handle && self.bounds == other.bounds && self.dpi == other.dpi
+    }
+}
+
 /// Every monitor, primary first.
 #[must_use]
 pub fn monitors() -> Vec<Monitor> {

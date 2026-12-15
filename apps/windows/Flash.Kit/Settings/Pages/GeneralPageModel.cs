@@ -89,8 +89,8 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
         LauncherCombo = Read("commands.launcher_hotkey") is { } h ? Combo.FromSettingFragment(h).Combo : null;
         Appearance = Read("ui.appearance") is { } a && Toml.String(a) is { } av ? av : "system";
         // Retired or unknown values show as what they draw: the default theme and the theme's own accent.
-        Theme = ThemeCatalog.ValueOf(ThemeCatalog.ParseTheme(Read(ThemeCatalog.ThemeKey) is { } th ? Toml.String(th) : null));
-        Accent = ThemeCatalog.ValueOf(ThemeCatalog.ParseAccent(Read(ThemeCatalog.AccentKey) is { } ac ? Toml.String(ac) : null));
+        Theme = StoredTheme();
+        Accent = StoredAccent();
         EmojiSkinTone = EmojiGrid.SkinToneOf(Read(EmojiGrid.SkinToneKey) is { } t ? Toml.String(t) : null);
         WindowSize = Read(WindowSizeKey) is { } z && Toml.String(z) is { } zv ? zv : WindowSizeDefault;
         WindowMode = Read("ui.window_mode") is { } m && Toml.String(m) is { } mv ? mv : "expanded";
@@ -143,6 +143,36 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
 
     /// <summary>Sets the curated theme; every window repaints when the core reports the change.</summary>
     public void SetTheme(string value) => Write(ThemeControl, () => Core.SetSetting(ThemeCatalog.ThemeKey, Toml.Quote(value)));
+
+    /// <summary>A theme tile was clicked: writes <paramref name="value"/> unless the store already holds it. The
+    /// store is read at the click, never a flag kept from when the tiles were built, so a tile that was chosen
+    /// when the page was drawn still switches back after another theme was picked.</summary>
+    public bool PickTheme(string value)
+    {
+        if (StoredTheme() == value)
+        {
+            return false;
+        }
+        SetTheme(value);
+        return ErrorOf(ThemeControl) is null;
+    }
+
+    /// <summary>An accent swatch was clicked: as <see cref="PickTheme"/>, for the accent.</summary>
+    public bool PickAccent(string value)
+    {
+        if (StoredAccent() == value)
+        {
+            return false;
+        }
+        SetAccent(value);
+        return ErrorOf(AccentControl) is null;
+    }
+
+    private string StoredTheme() =>
+        ThemeCatalog.ValueOf(ThemeCatalog.ParseTheme(Read(ThemeCatalog.ThemeKey) is { } th ? Toml.String(th) : null));
+
+    private string StoredAccent() =>
+        ThemeCatalog.ValueOf(ThemeCatalog.ParseAccent(Read(ThemeCatalog.AccentKey) is { } ac ? Toml.String(ac) : null));
 
     /// <summary>Sets the accent; every window repaints when the core reports the change.</summary>
     public void SetAccent(string value) => Write(AccentControl, () => Core.SetSetting(ThemeCatalog.AccentKey, Toml.Quote(value)));

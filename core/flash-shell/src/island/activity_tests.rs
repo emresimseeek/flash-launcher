@@ -93,7 +93,7 @@ fn long_text_is_cut_and_blank_text_dropped() {
 // Byte for byte the payload Flash.exe writes (Flash.Kit.Tests/ShellSurfacesTests.cs).
 #[test]
 fn the_hosts_activity_line_reads_whole() {
-    let line = r#"{"dictation":{"phase":"listening","level":0.25},"timer":{"running":true,"shown_ms":61000,"mode":"focus"},"media":{"title":"Song","artist":"Band","app":"Player","playing":true,"art":"C:\\a.img"},"calendar":{"title":"Standup","starts_ms":1000,"ends_ms":2000}}"#;
+    let line = r#"{"dictation":{"phase":"listening","level":0.25},"timer":{"running":true,"shown_ms":61000,"mode":"focus"},"media":{"title":"Song","artist":"Band","app":"Player","playing":true,"art":"C:\\a.img"},"calendar":{"title":"Standup","starts_ms":1000,"ends_ms":2000},"weather":null}"#;
     let v: serde_json::Value = serde_json::from_str(line).unwrap();
     let mut a = Activity::default();
     a.merge(&v);
@@ -129,4 +129,18 @@ fn a_countdown_length_is_read_for_the_ring() {
     let mut a = Activity::default();
     a.merge(&v);
     assert_eq!(a.timer.and_then(|t| t.total_ms), Some(1_500_000));
+}
+
+#[test]
+fn a_weather_reading_carries_its_city_and_range_and_null_clears_it() {
+    let mut a = Activity::default();
+    a.merge(&serde_json::json!({"weather": {"temp_c": 8.8, "condition": "Partly cloudy", "city": "Istanbul", "high_c": 9.0, "low_c": 0.8}}));
+    let w = a.weather.clone().unwrap();
+    assert_eq!(
+        (w.city.as_str(), w.condition.as_str()),
+        ("Istanbul", "Partly cloudy")
+    );
+    assert_eq!(w.range, Some((9.0, 0.8)));
+    a.merge(&serde_json::json!({"weather": null}));
+    assert_eq!(a.weather, None);
 }
