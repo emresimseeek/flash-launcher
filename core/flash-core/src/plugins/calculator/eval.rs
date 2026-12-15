@@ -2,7 +2,9 @@
 
 use crate::rates::{RateSource, RatesNeed, lookup_currency};
 
-use super::{DEFAULT_REM_PX, Locale, clock_forms, date_forms, format, locale, math_fns, parse};
+use super::{
+    DEFAULT_REM_PX, Locale, clock_forms, date_forms, format, locale, math_fns, parse, units,
+};
 
 /// The decimal separator the app passes from the OS locale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -30,12 +32,30 @@ pub fn precheck(text: &str, sep: DecimalSeparator) -> bool {
     let Some(lead_pos) = bytes.iter().position(|b| !matches!(b, b' ' | b'\t')) else {
         return false;
     };
-    let c = bytes[lead_pos];
+    let trimmed = &bytes[lead_pos..];
     let sep_byte = sep.byte();
-    let leads = c.is_ascii_digit() || c == sep_byte || matches!(c, b'(' | b'-' | b'+');
-    if !leads {
-        return math_fns::starts_with_math_lead(&bytes[lead_pos..])
-            || has_time_or_date_keyword(&bytes[lead_pos..]);
+    if let Some((sym_len, _)) = units::lookup_currency_symbol(trimmed) {
+        let mut rest = &trimmed[sym_len..];
+        while let Some(b' ' | b'\t') = rest.first() {
+            rest = &rest[1..];
+        }
+        let Some(&next) = rest.first() else {
+            return false;
+        };
+        if next.is_ascii_digit()
+            || (next == sep_byte && rest.get(1).is_some_and(u8::is_ascii_digit))
+        {
+            return true;
+        }
+        if next != b'(' {
+            return false;
+        }
+    } else {
+        let c = bytes[lead_pos];
+        let leads = c.is_ascii_digit() || c == sep_byte || matches!(c, b'(' | b'-' | b'+');
+        if !leads {
+            return math_fns::starts_with_math_lead(trimmed) || has_time_or_date_keyword(trimmed);
+        }
     }
     // Single-pass byte scan for ASCII operators, UTF-8 `×`/`÷` lead byte (0xC3), `x`/`X`, or
     // word-separating whitespace/`)`: digit-led single words like `"42"` or `"1password"` avoid
@@ -55,7 +75,6 @@ pub fn precheck(text: &str, sep: DecimalSeparator) -> bool {
     if has_c3 && bytes.windows(2).any(|w| matches!(w, [0xC3, 0x97 | 0xB7])) {
         return true;
     }
-    let trimmed = &bytes[lead_pos..];
     has_base_prefix(trimmed)
         || (has_x && has_times_x(bytes, sep_byte))
         || (has_sep
@@ -111,7 +130,8 @@ fn has_times_x(bytes: &[u8], sep_byte: u8) -> bool {
         let prev_ok = prev.is_ascii_digit() || matches!(prev, b')' | b' ' | b'\t');
         let next_ok = next.is_ascii_digit()
             || next == sep_byte
-            || matches!(next, b'(' | b'+' | b'-' | b' ' | b'\t');
+            || matches!(next, b'(' | b'+' | b'-' | b' ' | b'\t')
+            || units::lookup_currency_symbol(&bytes[i + 1..]).is_some();
         if prev_ok && next_ok {
             return true;
         }
@@ -247,6 +267,7 @@ pub(super) fn evaluate_any(
     let numeric_lead = lead.is_ascii_digit()
         || lead == sep.byte()
         || matches!(lead, b'(' | b'-' | b'+')
+        || units::lookup_currency_symbol(&bytes[lead_pos..]).is_some()
         || math_fns::starts_with_math_lead(&bytes[lead_pos..]);
     if numeric_lead && let Some(outcome) = parse::evaluate_with_rates(text, sep, rem_px, rates) {
         return Some(match outcome {

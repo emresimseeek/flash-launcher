@@ -3,7 +3,7 @@
 
 use std::f64::consts::PI;
 
-use crate::rates::{CurrencyId, lookup_currency};
+use crate::rates::{CurrencyId, lookup_currency, lookup_fiat};
 
 /// Physical or typographic dimension of a unit. Adding a new dimension (such as runtime currency
 /// rates) only extends this enum and [`UnitId::factor`].
@@ -142,14 +142,80 @@ pub(super) enum UnitId {
     GHz,
 }
 
-/// Result of resolving a unit or currency token. Ambiguous names (`pt`, `cup`, `pound`) are
-/// resolved from the other operand or the conversion target.
+/// Shorthand decimal multiplier attached directly to a number (`4k`, `1.5m`, `2.5b`, `2t`),
+/// which collides with a single-letter physical unit (`K`, `m`, `B`, `t`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShorthandScale {
+    /// `k`/`K`: `× 1e3` or [`UnitId::Kelvin`].
+    K,
+    /// `m`/`M`: `× 1e6` or [`UnitId::M`].
+    M,
+    /// `b`/`B`: `× 1e9` or [`UnitId::Byte`].
+    B,
+    /// `t`/`T`: `× 1e12` or [`UnitId::Tonne`].
+    T,
+}
+
+impl ShorthandScale {
+    pub(super) fn from_byte(b: u8) -> Option<Self> {
+        match b {
+            b'k' | b'K' => Some(Self::K),
+            b'm' | b'M' => Some(Self::M),
+            b'b' | b'B' => Some(Self::B),
+            b't' | b'T' => Some(Self::T),
+            _ => None,
+        }
+    }
+
+    pub(super) const fn factor(self) -> f64 {
+        match self {
+            Self::K => 1e3,
+            Self::M => 1e6,
+            Self::B => 1e9,
+            Self::T => 1e12,
+        }
+    }
+
+    pub(super) const fn unit(self) -> UnitId {
+        match self {
+            Self::K => UnitId::Kelvin,
+            Self::M => UnitId::M,
+            Self::B => UnitId::Byte,
+            Self::T => UnitId::Tonne,
+        }
+    }
+}
+
+/// Result of resolving a unit or currency token. Ambiguous names (`pt`, `cup`, `pound`) and
+/// attached shorthand suffixes (`4k`, `4m`, `10B`, `2t`) are resolved from the other operand or
+/// the conversion target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum UnitMatch {
     One(UnitId),
     Ambiguous(UnitId, UnitId),
     Currency(CurrencyId),
     UnitOrCurrency(UnitId, CurrencyId),
+    UnitOrScale(ShorthandScale),
+}
+
+/// Matches a leading currency symbol (`$`, `€`, `£`, `¥`, `₺`) at the start of `bytes`, returning
+/// its UTF-8 byte length and corresponding [`CurrencyId`]. Allocates nothing.
+pub(super) fn lookup_currency_symbol(bytes: &[u8]) -> Option<(usize, CurrencyId)> {
+    let (len, code) = match *bytes.first()? {
+        b'$' => (1, "USD"),
+        0xC2 => match *bytes.get(1)? {
+            0xA3 => (2, "GBP"), // £
+            0xA5 => (2, "JPY"), // ¥
+            _ => return None,
+        },
+        0xE2 if bytes.get(1) == Some(&0x82) => match *bytes.get(2)? {
+            0xAC => (3, "EUR"), // €
+            0xBA => (3, "TRY"), // ₺
+            _ => return None,
+        },
+        _ => return None,
+    };
+    lookup_fiat(code).map(|fiat| (len, CurrencyId::Fiat(fiat)))
 }
 
 /// Resolves a single-word unit or (when `include_currencies` is true) currency/coin token.
