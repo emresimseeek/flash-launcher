@@ -2,8 +2,9 @@
 //!
 //! The radios are listed with `Radio.GetRadiosAsync`, access is asked once with
 //! `Radio.RequestAccessAsync`, and a switch calls `SetStateAsync`. When access is not allowed,
-//! or a radio is disabled by hardware or airplane mode, its row is read-only. Every call blocks
-//! on its async operation, so they all run on the chips worker, never on the UI thread.
+//! a set is refused, or a radio is disabled by hardware or airplane mode, its row is read-only.
+//! Every call blocks on its async operation, so they all run on the chips worker, never on the
+//! UI thread.
 //!
 //! The rows and their ids are pure and tested on every OS.
 
@@ -166,7 +167,12 @@ mod os {
             && let Some(r) = list().into_iter().find(|r| kind(r) == Some(which))
         {
             let target = if on { RadioState::On } else { RadioState::Off };
-            let _ = r.SetStateAsync(target).and_then(|op| op.join());
+            let status = r.SetStateAsync(target).and_then(|op| op.join());
+            // A refused set (no capability, policy) turns the rows read-only instead of letting
+            // the switch bounce back on every click.
+            if !status.is_ok_and(|s| s == RadioAccessStatus::Allowed) {
+                access.0 = Some(false);
+            }
         }
         read(access)
     }

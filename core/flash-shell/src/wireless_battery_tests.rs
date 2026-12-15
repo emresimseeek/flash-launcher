@@ -47,3 +47,11 @@ fn the_level_key_and_cadence_are_fixed() {
     assert_eq!(BATTERY_FMTID >> 96, 0x104e_a319);
     assert_eq!(POLL_SECONDS, 60);
 }
+
+#[test]
+fn a_node_that_says_it_is_disconnected_is_skipped() {
+    assert!(listed(Some(true)));
+    assert!(listed(None));
+    assert!(!listed(Some(false)));
+    assert_eq!(CONNECTED_PID, 15);
+}

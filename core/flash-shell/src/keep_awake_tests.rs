@@ -38,3 +38,21 @@ fn the_live_switch_holds_and_releases_on_this_thread() {
     assert!(a.held());
     drop(a);
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_reports_the_hold_when_it_is_released() {
+    assert!(set_state(HOLD).is_some());
+    assert_eq!(set_state(RELEASE), Some(HOLD));
+    assert_eq!(set_state(RELEASE), Some(RELEASE));
+}
+
+#[cfg(windows)]
+#[test]
+fn dropping_a_held_switch_gives_the_hold_back() {
+    let mut a = Awake::default();
+    a.set_now(true);
+    assert_eq!(set_state(HOLD), Some(HOLD));
+    drop(a);
+    assert_eq!(set_state(RELEASE), Some(RELEASE));
+}

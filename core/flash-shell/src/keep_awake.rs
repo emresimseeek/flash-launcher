@@ -104,21 +104,27 @@ pub fn apply(call: Call) -> bool {
     let Some(flags) = call.flags() else {
         return true;
     };
-    os_apply(flags)
+    set_state(flags).is_some()
 }
 
+/// Sets this thread's execution state to `flags`; the previous state, or `None` if Windows
+/// refused (elsewhere `flags` comes back, as nothing is held).
 #[cfg(windows)]
 #[expect(unsafe_code, reason = "SetThreadExecutionState")]
-fn os_apply(flags: u32) -> bool {
+#[must_use]
+pub fn set_state(flags: u32) -> Option<u32> {
     use windows::Win32::System::Power::{EXECUTION_STATE, SetThreadExecutionState};
     // SAFETY: a plain flag call for this thread; a zero return means it failed.
-    unsafe { SetThreadExecutionState(EXECUTION_STATE(flags)) }.0 != 0
+    let previous = unsafe { SetThreadExecutionState(EXECUTION_STATE(flags)) }.0;
+    (previous != 0).then_some(previous)
 }
 
+/// Sets this thread's execution state to `flags`; the previous state, or `None` if Windows
+/// refused (elsewhere `flags` comes back, as nothing is held).
 #[cfg(not(windows))]
-fn os_apply(flags: u32) -> bool {
-    let _ = flags;
-    true
+#[must_use]
+pub fn set_state(flags: u32) -> Option<u32> {
+    Some(flags)
 }
 
 #[cfg(test)]

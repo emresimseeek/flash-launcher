@@ -16,6 +16,18 @@ pub const BATTERY_FMTID: u128 = 0x104e_a319_6ee2_4701_bd47_8ddb_f425_bbe5;
 /// The property id of the Bluetooth battery level inside [`BATTERY_FMTID`].
 pub const BATTERY_PID: u32 = 2;
 
+/// The property set of the node's "is connected" flag, also not named in the SDK headers.
+pub const CONNECTED_FMTID: u128 = 0x83da_6326_97a6_4088_9453_a192_3f57_3b29;
+/// The property id of the "is connected" flag inside [`CONNECTED_FMTID`].
+pub const CONNECTED_PID: u32 = 15;
+
+/// Whether a node with this "is connected" reading should be listed: a node that says it is
+/// not connected keeps its last level, which is stale; a node that says nothing is kept.
+#[must_use]
+pub fn listed(connected: Option<bool>) -> bool {
+    connected != Some(false)
+}
+
 /// How often the levels are read while the chip shows, in seconds.
 pub const POLL_SECONDS: u32 = 60;
 
@@ -89,7 +101,8 @@ mod os {
         SetupDiEnumDeviceInfo, SetupDiGetClassDevsW, SetupDiGetDevicePropertyW,
     };
     use windows::Win32::Devices::Properties::{
-        DEVPKEY_Device_FriendlyName, DEVPROP_TYPE_BYTE, DEVPROP_TYPE_STRING, DEVPROPTYPE,
+        DEVPKEY_Device_FriendlyName, DEVPROP_TYPE_BOOLEAN, DEVPROP_TYPE_BYTE, DEVPROP_TYPE_STRING,
+        DEVPROPTYPE,
     };
     use windows::Win32::Foundation::DEVPROPKEY;
     use windows::core::{GUID, PCWSTR};
@@ -152,6 +165,10 @@ mod os {
             fmtid: GUID::from_u128(super::BATTERY_FMTID),
             pid: super::BATTERY_PID,
         };
+        let connected_key = DEVPROPKEY {
+            fmtid: GUID::from_u128(super::CONNECTED_FMTID),
+            pid: super::CONNECTED_PID,
+        };
         // SAFETY: every present device node of every class; the set is destroyed by `Set`.
         let Ok(handle) = (unsafe {
             SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_PRESENT | DIGCF_ALLCLASSES)
@@ -174,6 +191,13 @@ mod os {
                 continue;
             };
             if kind != DEVPROP_TYPE_BYTE {
+                continue;
+            }
+            let mut flag = [0u8; 1];
+            let connected = property(&set, &info, &connected_key, &mut flag)
+                .filter(|(k, _)| *k == DEVPROP_TYPE_BOOLEAN)
+                .map(|_| flag[0] != 0);
+            if !super::listed(connected) {
                 continue;
             }
             if let Some(name) = name(&set, &info) {
