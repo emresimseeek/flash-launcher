@@ -278,23 +278,20 @@ jobs:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_TITLE: ${{ steps.meta.outputs.title }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
-          IS_PRE: ${{ steps.meta.outputs.prerelease }}
           FULL_SHA: ${{ steps.meta.outputs.full_sha }}
           SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
-          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           DMG="core/target/dist/Flash-${RELEASE_TAG}-macos-arm64.dmg"
           SUMS="core/target/dist/SHA256SUMS.txt"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
 
-          if [ "$CHANNEL" = "nightly" ]; then
-            PREV_TAG="$(python3 - "$FULL_SHA" "$RELEASE_TAG" <<'PY'
+          PREV_TAG="$(python3 - "$FULL_SHA" "$RELEASE_TAG" "$CHANNEL" <<'PY'
           import re
           import subprocess
           import sys
 
-          full_sha, cur_tag = sys.argv[1], sys.argv[2]
+          full_sha, cur_tag, channel = sys.argv[1], sys.argv[2], sys.argv[3]
           out = subprocess.check_output(["git", "tag", "--merged", full_sha, "-l", "v*"], text=True)
 
           def semver_key(tag: str):
@@ -305,6 +302,8 @@ jobs:
               pre_raw = m.group(4)
               if pre_raw is None:
                   return (major, minor, patch, 1, ())
+              if channel == "stable":
+                  return None
               parts = []
               for ident in pre_raw.split("."):
                   if ident.isdigit():
@@ -332,8 +331,16 @@ jobs:
           PY
           )"
 
-            cat > "$NOTES_FILE" <<EOF
-          Automated nightly pre-release build from \`main\` (\`${SHORT_SHA}\`).
+          if [ "$CHANNEL" = "nightly" ]; then
+            INTRO="Automated nightly pre-release build from \`main\` (\`${SHORT_SHA}\`)."
+            RELEASE_FLAGS=(--prerelease --latest=false)
+          else
+            INTRO="Stable release build (\`${SHORT_SHA}\`)."
+            RELEASE_FLAGS=(--prerelease=false --latest)
+          fi
+
+          cat > "$NOTES_FILE" <<EOF
+          ${INTRO}
 
           ### Download & Verify
 
@@ -346,69 +353,22 @@ jobs:
           **Web Changelog:** https://flashlauncher.app/changelog/
           EOF
 
-            NOTES_ARGS=(--generate-notes --notes "$(cat "$NOTES_FILE")")
-            if [ -n "$PREV_TAG" ]; then
-              NOTES_ARGS+=(--notes-start-tag "$PREV_TAG")
-            fi
+          NOTES_ARGS=(--generate-notes --notes "$(cat "$NOTES_FILE")")
+          if [ -n "$PREV_TAG" ]; then
+            NOTES_ARGS+=(--notes-start-tag "$PREV_TAG")
+          fi
 
-            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-              gh release edit "$RELEASE_TAG" \
-                --title "$RELEASE_TITLE" \
-                --prerelease \
-                --latest=false
-              gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
-            else
-              gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-                --target "$FULL_SHA" \
-                --title "$RELEASE_TITLE" \
-                "${NOTES_ARGS[@]}" \
-                --prerelease \
-                --latest=false
-            fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" \
+              --title "$RELEASE_TITLE" \
+              "${RELEASE_FLAGS[@]}"
+            gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
           else
-            VER="${RELEASE_TAG#v}"
-            SECTION="$(awk -v prefix="## ${VER} " -v exact="## ${VER}" '
-              $0 == exact || index($0, prefix) == 1 { found=1; next }
-              found && index($0, "## ") == 1 { exit }
-              found { print }
-            ' CHANGELOG.md | awk 'NF { p=1 } p' | awk '{ lines[NR]=$0 } END { while (NR>0 && lines[NR]=="") NR--; for (i=1; i<=NR; i++) print lines[i] }')"
-
-            PREV_TAG="$(git tag -l 'v*' --sort=-v:refname | grep -v '-' | awk -v cur="$RELEASE_TAG" 'seen { print; exit } $0 == cur { seen=1 }')"
-
-            if [ -n "$SECTION" ]; then
-              {
-                printf '%s\n\n' "$SECTION"
-                printf '### Download & Verify\n\n'
-                printf 'Download `Flash-%s-macos-arm64.dmg` (Apple Silicon, Developer ID signed & notarized) and verify its checksum:\n\n' "$RELEASE_TAG"
-                printf '```sh\nshasum -a 256 -c SHA256SUMS.txt\n```\n\n'
-                if [ -n "$PREV_TAG" ]; then
-                  printf '**Full Changelog:** https://github.com/%s/compare/%s...%s\n' "$REPO" "$PREV_TAG" "$RELEASE_TAG"
-                fi
-                printf '**Web Changelog:** https://flashlauncher.app/changelog/\n'
-              } > "$NOTES_FILE"
-            fi
-
-            EXTRA_FLAGS="--latest"
-            if [ "$IS_PRE" = "true" ]; then
-              EXTRA_FLAGS="--prerelease --latest=false"
-            fi
-
-            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-              if [ -s "$NOTES_FILE" ]; then
-                gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE"
-              fi
-              gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
-            elif [ -s "$NOTES_FILE" ]; then
-              gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-                --title "$RELEASE_TITLE" \
-                --notes-file "$NOTES_FILE" \
-                $EXTRA_FLAGS
-            else
-              gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-                --title "$RELEASE_TITLE" \
-                --generate-notes \
-                $EXTRA_FLAGS
-            fi
+            gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
+              --target "$FULL_SHA" \
+              --title "$RELEASE_TITLE" \
+              "${NOTES_ARGS[@]}" \
+              "${RELEASE_FLAGS[@]}"
           fi
 
       - name: Clean temporary signing keychain
