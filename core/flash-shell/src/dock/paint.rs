@@ -64,7 +64,7 @@ fn point(x: f32, y: f32) -> Vector2 {
     Vector2::new(x, y)
 }
 
-fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
+pub(crate) fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
     D2D_RECT_F {
         left: l,
         top: t,

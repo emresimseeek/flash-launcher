@@ -210,7 +210,7 @@ impl View {
         let reach = (math::shadow_reach() * self.scale).ceil();
         let hidden = scene.slide > 0.98;
         let (l, t, r, b) = if hidden {
-            let strip = (2.0 * self.scale).ceil().max(2.0);
+            let strip = crate::dock::model::edge_band(self.scale);
             let (ex0, ey0) = self.local(self.origin(scene.layout.rest_length), 0.0);
             let (ex1, ey1) = self.local(
                 self.origin(scene.layout.rest_length) + scene.layout.rest_length,

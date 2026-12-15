@@ -39,9 +39,9 @@ impl Edge {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MonitorMode {
     /// The primary monitor only.
-    #[default]
     Primary,
-    /// Every monitor.
+    /// Every monitor, each with its own dock.
+    #[default]
     All,
     /// The monitor the pointer was last on.
     Cursor,
@@ -184,7 +184,7 @@ impl Default for DockConfig {
         Self {
             enabled: false,
             edge: Edge::Bottom,
-            monitors: MonitorMode::Primary,
+            monitors: MonitorMode::All,
             icon_size: ICON_SIZE.1,
             spacing: SPACING,
             magnification: MAGNIFICATION.0,
@@ -282,9 +282,9 @@ fn read_dock(v: &Value) -> DockConfig {
             _ => Edge::Bottom,
         },
         monitors: match text(v, "monitors") {
-            Some("All") => MonitorMode::All,
-            Some("Cursor") => MonitorMode::Cursor,
-            _ => MonitorMode::Primary,
+            Some("Primary") => MonitorMode::Primary,
+            Some("Cursor" | "Active") => MonitorMode::Cursor,
+            _ => MonitorMode::All,
         },
         icon_size: number(v, "icon_size", d.icon_size).clamp(ICON_SIZE.0, ICON_SIZE.2),
         spacing: number(v, "spacing", d.spacing).clamp(0.0, SPACING_MAX),

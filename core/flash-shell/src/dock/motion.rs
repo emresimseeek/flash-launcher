@@ -31,6 +31,10 @@ pub const MAGNIFY: (f32, f32) = (22.360_68_f32, 1.0);
 /// about a tenth of a second.
 pub const LIGHT_FOLLOW: (f32, f32) = (40.0_f32, 1.0);
 
+/// Rest thresholds of the auto-hide slide (distance, speed), fine enough that the last
+/// sub-pixel of a 72 DIP slide settles before the frame pump stops.
+pub const SLIDE_EPS: (f32, f32) = (0.0008_f32, 0.005);
+
 /// Rest thresholds of a slot's scale and of its running mark (distance, speed).
 pub const SCALE_EPS: (f32, f32) = (0.004_f32, 0.02);
 /// Rest thresholds of the cursor light's position in pixels (distance, speed).

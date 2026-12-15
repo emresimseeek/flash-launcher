@@ -13,10 +13,12 @@ use super::super::effects::Trigger;
 use super::super::layout;
 use super::super::menu;
 use super::super::model::{self, ItemKind};
-use super::super::preview;
 use super::{DRAG_START, Dock, Drag, Live, Popup, Press, TIMER_HIDE, fault};
 use crate::ui::{Mouse, Ui};
 use crate::units::f;
+
+/// How long the dock stays after the pointer leaves it before it may slide away.
+const HIDE_MS: u32 = 400;
 
 /// Gives the pointer back after a press or drag held it.
 pub(super) fn release_pointer() {
@@ -36,6 +38,10 @@ impl Dock {
         reason = "one pointer state machine: press, drag, click, menus, customize mode"
     )]
     pub(super) fn on_mouse(&mut self, ui: &Ui, hwnd: HWND, kind: Mouse, x: i32, y: i32) {
+        if self.is_preview_window(hwnd) {
+            self.preview_mouse(ui, hwnd, kind, x, y);
+            return;
+        }
         if let Some(popup) = &mut self.popup {
             match popup {
                 Popup::Menu(menu, view, item) if menu.hwnd == hwnd => {
@@ -44,20 +50,6 @@ impl Dock {
                     if let menu::Outcome::Chose(id) = menu.on_mouse(gfx, kind, y) {
                         self.popup = None;
                         self.run_menu(ui, view, item, id);
-                    }
-                    return;
-                }
-                Popup::Preview(p) if p.hwnd == hwnd => {
-                    let Some(gfx) = &self.gfx else { return };
-                    match p.on_mouse(gfx, kind, x, y) {
-                        preview::Outcome::Activate(w) => {
-                            self.popup = None;
-                            actions::activate(w);
-                        }
-                        preview::Outcome::Close(w) => {
-                            actions::close(w);
-                        }
-                        preview::Outcome::Stay => {}
                     }
                     return;
                 }
@@ -178,10 +170,16 @@ impl Dock {
             self.prefetch_jump(i);
         }
         self.views[vi].tag_item = tag;
+        let over = if self.views[vi].inside { hit } else { None };
+        self.hover_dock(ui, vi, over);
         Self::arm_hide(ui);
     }
 
     pub(super) fn on_leave(&mut self, ui: &Ui, hwnd: HWND) {
+        if self.is_preview_window(hwnd) {
+            self.preview_leave(ui, hwnd);
+            return;
+        }
         if let Some(vi) = self.view_of(hwnd) {
             if self.drag.as_ref().is_some_and(|d| d.view == vi) {
                 // The pointer is held: a dragged pin may travel off the dock and come back.
@@ -192,6 +190,7 @@ impl Dock {
             l.inside = false;
             l.tag_item = None;
             self.press = None;
+            self.hover_off_dock(ui);
             Self::arm_hide(ui);
         }
     }
@@ -217,7 +216,7 @@ impl Dock {
     // Leaving the edge hides only after a short grace, so a pointer that brushes past stays calm.
     pub(super) fn arm_hide(ui: &Ui) {
         // SAFETY: a one-shot timer of our own control window.
-        let _ = unsafe { SetTimer(Some(ui.control), TIMER_HIDE, 450, None) };
+        let _ = unsafe { SetTimer(Some(ui.control), TIMER_HIDE, HIDE_MS, None) };
     }
 
     // Customize mode: Done ends it, a badge unpins, anything else does nothing.
@@ -265,6 +264,10 @@ impl Dock {
         let Some(item) = self.live_item(index).cloned() else {
             return;
         };
+        self.hover_clicked(ui);
+        if item.kind != ItemKind::App || item.windows.len() < 2 {
+            self.close_preview(ui);
+        }
         match item.kind {
             ItemKind::App => match item.windows.len() {
                 0 => {
@@ -287,7 +290,7 @@ impl Dock {
                         actions::activate(w);
                     }
                 }
-                _ => self.open_preview(vi, index),
+                _ => self.toggle_preview(ui, vi, index),
             },
             ItemKind::Stack => self.open_stack(vi, index),
             ItemKind::RecycleBin => {

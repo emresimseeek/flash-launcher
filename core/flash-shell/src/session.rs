@@ -188,11 +188,12 @@ impl<T: TaskbarOps> Session<T> {
         vec![self.state()]
     }
 
-    /// Whether the native taskbar should be hidden now: the dock asks for it, is on screen, the
-    /// watchdog is up (fail closed) and no game runs.
+    /// Whether the native taskbar should be hidden now: the dock asks for it, is on screen and
+    /// the watchdog is up (fail closed). Game mode does not bring the taskbar back: the dock steps
+    /// aside only on the game's monitor and stays on the others, which keep their taskbars hidden.
     #[must_use]
     pub fn wants_hidden(&self) -> bool {
-        self.hide_wanted && self.watchdog && self.dock_shown && !self.game_mode
+        self.hide_wanted && self.watchdog && self.dock_shown
     }
 
     // Applies `wants_hidden` to the controller.

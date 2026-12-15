@@ -27,6 +27,7 @@ use super::menu::Menu;
 use super::model::{self, AppWindow, IconSource, Item, ItemKind};
 use super::motion::{self, Spring};
 use super::preview::Preview;
+use super::preview::hover::Hover;
 use super::shell_buttons;
 use super::system::{self, Monitor};
 use super::tracker::{Change, Tracker};
@@ -44,6 +45,7 @@ mod extras;
 mod frame;
 mod input;
 mod popups;
+mod previews;
 mod reserve;
 
 const TIMER_RESCAN: usize = 1;
@@ -70,6 +72,7 @@ struct Live {
     at_edge: bool,
     overlapped: bool,
     fullscreen: bool,
+    foreground_here: bool,
     tag_item: Option<usize>,
     layout: Layout,
     painted: Option<Painted>,
@@ -126,6 +129,7 @@ pub struct Dock {
     items: Vec<Item>,
     ghost: Vec<bool>,
     windows: Vec<AppWindow>,
+    z_order: Vec<isize>,
     foreground: isize,
     recycle: Option<bool>,
     bitmaps: HashMap<(IconSource, u32), Image>,
@@ -135,6 +139,7 @@ pub struct Dock {
     press: Option<Press>,
     drag: Option<Drag>,
     popup: Option<Popup>,
+    hover: Hover,
     last: Instant,
     shown: bool,
     cursor_monitor: isize,
@@ -171,6 +176,7 @@ impl Dock {
             items: Vec::new(),
             ghost: Vec::new(),
             windows: Vec::new(),
+            z_order: Vec::new(),
             foreground: 0,
             recycle: None,
             bitmaps: HashMap::new(),
@@ -180,6 +186,7 @@ impl Dock {
             press: None,
             drag: None,
             popup: None,
+            hover: Hover::default(),
             last: Instant::now(),
             shown: false,
             cursor_monitor: 0,
@@ -307,6 +314,7 @@ impl Dock {
     fn tear_down(&mut self, ui: &Ui) {
         self.bars.release_all(Some(ui));
         self.finish_genie();
+        self.reset_previews(ui);
         self.popup = None;
         self.views.clear();
         self.tracker = None;
@@ -365,6 +373,7 @@ impl Dock {
         let monitors = self.wanted_monitors();
         // Strips belong to the windows about to go: give them back first.
         self.bars.release_all(Some(ui));
+        self.reset_previews(ui);
         self.popup = None;
         self.views.clear();
         let (Some(gfx), Some(host)) = (&self.gfx, &self.host) else {
@@ -391,13 +400,18 @@ impl Dock {
                             Spring::with_eps(0.0, motion::LIGHT_FOLLOW, motion::LIGHT_EPS),
                             Spring::with_eps(0.0, motion::LIGHT_FOLLOW, motion::LIGHT_EPS),
                         ),
-                        slide: Spring::new(if hide { 1.0 } else { 0.0 }, motion::FLUID),
+                        slide: Spring::with_eps(
+                            if hide { 1.0 } else { 0.0 },
+                            motion::FLUID,
+                            motion::SLIDE_EPS,
+                        ),
                         tag: Spring::new(0.0, motion::SNAPPY),
                         pointer: None,
                         inside: false,
                         at_edge: false,
                         overlapped: false,
                         fullscreen: false,
+                        foreground_here: false,
                         tag_item: None,
                         layout: Layout {
                             slots: Vec::new(),
@@ -449,6 +463,7 @@ impl Dock {
             return;
         };
         let (mut windows, fg) = tracker.scan();
+        self.z_order = windows.iter().map(|w| w.handle).collect();
         // The scan comes in z-order, which changes on every activation; running apps keep the
         // order their windows first appeared in, so the dock does not shift under the pointer.
         for w in &windows {
@@ -477,7 +492,7 @@ impl Dock {
             }
         }
         self.check_overlap();
-        let _ = ui;
+        self.refresh_preview(ui);
     }
 
     /// Rebuilds the shown list from the model and the leaving ghosts.
@@ -530,7 +545,8 @@ impl Dock {
     }
 
     fn check_overlap(&mut self) {
-        let fullscreen = system::fullscreen_monitor();
+        let fullscreen = system::fullscreen_monitors(&self.z_order);
+        let fg_monitor = system::foreground_monitor();
         let windows: Vec<RECT> = self
             .windows
             .iter()
@@ -542,7 +558,8 @@ impl Dock {
                 .view
                 .pill_screen_rect(l.layout.rest_length.max(l.view.metrics.thickness));
             l.overlapped = windows.iter().any(|r| system::overlap(*r, pill) > 0);
-            l.fullscreen = fullscreen == Some(l.view.monitor.handle);
+            l.fullscreen = fullscreen.contains(&l.view.monitor.handle);
+            l.foreground_here = fg_monitor == l.view.monitor.handle;
         }
     }
 
@@ -575,6 +592,9 @@ impl Dock {
                 let _ = KillTimer(Some(ui.control), id);
             }
         }
+        if self.preview_timer(ui, id) {
+            return;
+        }
         match id {
             TIMER_RESCAN => {
                 self.rescan(ui);
@@ -606,6 +626,8 @@ impl Dock {
         let (id, ms) = match change {
             Change::Windows => (TIMER_RESCAN, 60),
             Change::Foreground => {
+                // A click elsewhere moved the foreground: the preview has done its job.
+                self.close_preview(ui);
                 // Raised after the rescan, once it knows whether the new window is fullscreen.
                 self.raise_pending = true;
                 (TIMER_RESCAN, 30)

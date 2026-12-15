@@ -347,6 +347,49 @@ pub fn eligible(f: WindowFacts) -> bool {
     !f.owned && !f.tool && !f.no_activate && f.titled
 }
 
+/// The monitors a fullscreen window holds, from `(monitor, covers it)` for each shown,
+/// unminimized app window in z-order (front first): only the frontmost window on each monitor
+/// decides, so a fullscreen game behind a browser on the same monitor does not hide its dock,
+/// and a game on one monitor leaves the other monitors' docks alone.
+#[must_use]
+pub fn fullscreen_monitors(front_to_back: &[(isize, bool)]) -> Vec<isize> {
+    let mut decided: Vec<isize> = Vec::new();
+    let mut full = Vec::new();
+    for &(monitor, covers) in front_to_back {
+        if decided.contains(&monitor) {
+            continue;
+        }
+        decided.push(monitor);
+        if covers {
+            full.push(monitor);
+        }
+    }
+    full
+}
+
+/// The least a hidden dock slides toward its edge, in DIPs.
+pub const HIDDEN_MIN: f32 = 72.0;
+/// Room a hidden dock keeps past its own extent, in DIPs, so no rim or shadow peeks out.
+pub const HIDDEN_CLEAR: f32 = 16.0;
+/// The reveal strip along a hidden dock's edge, in DIPs.
+pub const EDGE_BAND: f32 = 5.0;
+
+/// How far a hidden dock slides, in pixels: at least 72 DIP, and always past its own `cross`
+/// extent (pixels) plus the larger of 16 DIP and the shadow's reach above it (`shadow_above`).
+#[must_use]
+pub fn hidden_offset(cross: f32, shadow_above: f32, scale: f32) -> f32 {
+    (HIDDEN_MIN * scale)
+        .max(cross + (HIDDEN_CLEAR * scale).max(shadow_above))
+        .ceil()
+}
+
+/// The reveal strip's depth in pixels: 5 DIP rounded up, at least 4 px, plus 2 px so the
+/// pointer finds it against the screen edge at any scale.
+#[must_use]
+pub fn edge_band(scale: f32) -> f32 {
+    (EDGE_BAND * scale).ceil().max(4.0) + 2.0
+}
+
 /// What decides whether the dock shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[expect(

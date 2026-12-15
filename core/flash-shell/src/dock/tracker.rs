@@ -80,6 +80,9 @@ thread_local! {
     // Moves are heard only from the foreground window's process: a window being dragged is the
     // one in front, and every other process's moves (and carets) stay out of our queue.
     static MOVES: Cell<Option<(HWINEVENTHOOK, u32)>> = const { Cell::new(None) };
+    // The app windows of the last scan. A destroy event arrives after the window is gone, when
+    // it can no longer be asked whether it was top-level, so it is matched against these.
+    static KNOWN: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Points the move hook at the foreground window's process (call after each foreground change
@@ -153,6 +156,12 @@ impl Tracker {
                 out.push(w);
             }
         }
+        KNOWN.with(|k| {
+            if let Ok(mut k) = k.try_borrow_mut() {
+                k.clear();
+                k.extend(out.iter().map(|w: &AppWindow| w.handle));
+            }
+        });
         // SAFETY: plain query.
         let fg = unsafe { GetForegroundWindow() };
         (out, fg.0 as isize)
@@ -286,6 +295,13 @@ extern "system" fn on_event(
     _: u32,
 ) {
     if object != OBJID_WINDOW.0 || child != 0 || hwnd.is_invalid() {
+        return;
+    }
+    if event == EVENT_OBJECT_DESTROY {
+        let known = KNOWN.with(|k| k.try_borrow().is_ok_and(|k| k.contains(&(hwnd.0 as isize))));
+        if known {
+            ui::push(Event::Shell(Change::Windows));
+        }
         return;
     }
     // Only top-level windows matter to the dock.
