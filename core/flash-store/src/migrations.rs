@@ -520,7 +520,8 @@ CREATE INDEX idx_ai_quick_history_created ON ai_quick_history(created_at DESC);"
 ALTER TABLE ai_commands ADD COLUMN slug TEXT NOT NULL DEFAULT '';
 ALTER TABLE ai_commands ADD COLUMN output_mode TEXT NOT NULL DEFAULT 'inline';
 ALTER TABLE ai_messages ADD COLUMN tool_events_json TEXT NOT NULL DEFAULT '';
-ALTER TABLE ai_messages ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '';",
+ALTER TABLE ai_messages ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '';
+",
     },
 ];
 
@@ -582,7 +583,7 @@ mod tests {
         (27, 0x2bda_6b04_c8fd_262a),
         (28, 0x78ba_56de_88f4_4cb1),
         (29, 0xfd70_77e1_44ba_a423),
-        (30, 0x6958_86cf_d851_17e7),
+        (30, 0x5285_002c_91cb_a7b7),
     ];
 
     #[test]
