@@ -43,13 +43,11 @@ struct CalendarPage: View {
                     Button("Open Calendar Window") {
                         model.openCalendarWindow()
                     }
-                    .disabled(!model.isEnabled)
                     .accessibilityIdentifier("flash.settings.calendar.open-window")
 
                     Button("Refresh Now") {
-                        model.refreshNow()
+                        model.refreshNow(autoEnable: true)
                     }
-                    .disabled(!model.isEnabled || model.accounts.isEmpty)
                     .accessibilityIdentifier("flash.settings.calendar.refresh")
                 }
 
@@ -78,7 +76,7 @@ struct CalendarPage: View {
                                 model.connectAppleCalendar()
                             }
                             .buttonStyle(StitchPrimaryButtonStyle())
-                            .disabled(!model.isEnabled || model.appleCalendarBusy)
+                            .disabled(model.appleCalendarBusy)
                             .accessibilityIdentifier("flash.settings.calendar.add-apple")
 
                             Text("Reads Google, iCloud & Exchange calendars on this Mac.")
@@ -91,19 +89,16 @@ struct CalendarPage: View {
                         Button("Add Google Calendar") {
                             model.addOAuthAccount(provider: .google)
                         }
-                        .disabled(!model.isEnabled)
                         .accessibilityIdentifier("flash.settings.calendar.add-google")
 
                         Button("Add Outlook") {
                             model.addOAuthAccount(provider: .microsoft)
                         }
-                        .disabled(!model.isEnabled)
                         .accessibilityIdentifier("flash.settings.calendar.add-microsoft")
 
                         Button("Add iCloud…") {
                             model.openIcloudSheet()
                         }
-                        .disabled(!model.isEnabled)
                         .accessibilityIdentifier("flash.settings.calendar.add-icloud")
                     }
                 }
@@ -140,7 +135,9 @@ struct CalendarPage: View {
         }
         .onAppear {
             model.reload()
-            model.refreshNow()
+            if model.isEnabled {
+                model.refreshNow()
+            }
         }
     }
 

@@ -274,7 +274,7 @@ public enum SurfaceCraftMetrics {
     public static let mediaScrimTopLight = NSColor(srgbRed: 0.965, green: 0.969, blue: 0.980, alpha: 0.42)
     public static let mediaScrimBottomLight = NSColor(srgbRed: 0.965, green: 0.969, blue: 0.980, alpha: 0.78)
 
-    // Menu Bar Mini-Player Popover Widget (`NowPlayingMenuWidgetView`)
+    // Menu Bar Mini-Player Popover Widget (`NowPlayingMenuWidgetView` & `NowPlayingMenuPanel`)
     public static let mediaMenuWidth: CGFloat = 336
     public static let mediaMenuHeight: CGFloat = 158
     public static let mediaMenuPad: CGFloat = 14
@@ -287,6 +287,37 @@ public enum SurfaceCraftMetrics {
     public static let mediaMenuStepGlyphSize: CGFloat = 17
     public static let mediaMenuFooterHeight: CGFloat = 28
     public static let mediaMenuWaveGlyphSize: CGFloat = 13
+    public static let mediaMenuHideGraceDelay: TimeInterval = 1.5
+    public static let mediaMenuPanelRadius: CGFloat = 14
+    public static let mediaMenuPanelAnchorGap: CGFloat = 6
+    public static let mediaMenuPanelScreenInset: CGFloat = 8
+    public static let mediaMenuPanelSlideOffset: CGFloat = 8
+    public static let mediaMenuPanelInitialScale: CGFloat = 0.96
+    public static let mediaMenuPanelVisibleAlpha: CGFloat = 1.0
+    public static let mediaMenuPanelHiddenAlpha: CGFloat = 0.0
+    public static let mediaMenuPanelOpenDuration: TimeInterval = 0.22
+    public static let mediaMenuPanelCloseDuration: TimeInterval = 0.14
+    public static let mediaMenuPanelSpringMass: CGFloat = 0.85
+    public static let mediaMenuPanelSpringStiffness: CGFloat = 340
+    public static let mediaMenuPanelSpringDamping: CGFloat = 26
+    public static let mediaMenuArtCrossfade: CFTimeInterval = 0.22
+    public static let mediaMenuPanelBorderDark = NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.12)
+    public static let mediaMenuPanelBorderLight = NSColor(srgbRed: 0.0, green: 0.0, blue: 0.0, alpha: 0.12)
+    public static func mediaMenuPanelBorder(dark: Bool) -> NSColor {
+        dark ? mediaMenuPanelBorderDark : mediaMenuPanelBorderLight
+    }
+    public static let mediaEqBarCount: Int = 5
+    public static let mediaEqWidth: CGFloat = 18
+    public static let mediaEqHeight: CGFloat = 14
+    public static let mediaEqBarWidth: CGFloat = 2.2
+    public static let mediaEqBarGap: CGFloat = 1.75
+    public static let mediaEqBarRadius: CGFloat = 1.1
+    public static let mediaEqAnchorPoint = CGPoint(x: 0.5, y: 0.0)
+    public static let mediaEqMinRatio: CGFloat = 0.22
+    public static let mediaEqPausedRatios: [CGFloat] = [0.30, 0.55, 0.40, 0.65, 0.35]
+    public static let mediaEqActiveRatios: [CGFloat] = [0.68, 1.0, 0.78, 0.92, 0.58]
+    public static let mediaEqBarDurations: [CFTimeInterval] = [0.46, 0.38, 0.52, 0.41, 0.49]
+    public static let mediaEqBarPhaseOffsets: [CFTimeInterval] = [0.0, 0.11, 0.24, 0.07, 0.18]
     public static var mediaMenuTitleFont: NSFont { NSFont.systemFont(ofSize: 13.5, weight: .bold) }
     public static var mediaMenuSubFont: NSFont { NSFont.systemFont(ofSize: 11.5, weight: .regular) }
     public static var mediaMenuFooterFont: NSFont { NSFont.systemFont(ofSize: 11, weight: .medium) }

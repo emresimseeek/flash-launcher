@@ -960,4 +960,52 @@ final class CloseRecorder: NSObject, NSWindowDelegate {
             size: NSSize(width: 600, height: 400), autosaveName: nil)
         #expect(HostedWindowController.probeLabel(for: spec) == "settings")
     }
+
+    @Test func recorderPillClearEligibilityAndClearHotkeyAcrossWindowManagementAndCommands() throws {
+        // Launcher shortcut never exposes an inline clear button (Backspace resets to default).
+        #expect(
+            StitchRecorderPill.clearableHotkeyKey(
+                control: .launcherShortcut, combo: "alt+Space", isRecording: false) == nil)
+        // Unassigned or actively recording hotkey never exposes an inline clear button.
+        #expect(
+            StitchRecorderPill.clearableHotkeyKey(
+                control: .hotkey("windows:left_half"), combo: nil, isRecording: false) == nil)
+        #expect(
+            StitchRecorderPill.clearableHotkeyKey(
+                control: .hotkey("windows:left_half"), combo: "", isRecording: false) == nil)
+        #expect(
+            StitchRecorderPill.clearableHotkeyKey(
+                control: .hotkey("windows:left_half"), combo: "ctrl+alt+ArrowLeft", isRecording: true) == nil)
+        // Assigned hotkey (commands, extensions, Window Management) exposes the clear target key.
+        #expect(
+            StitchRecorderPill.clearableHotkeyKey(
+                control: .hotkey("windows:left_half"), combo: "ctrl+alt+ArrowLeft", isRecording: false)
+                == "windows:left_half")
+
+        let dir = Scratch("recorder-clear-hotkeys")
+        let core = try Core(dataDirectory: dir.url, features: [.windows, .windowLayouts]) { _ in }
+        try core.setHotkey("ctrl+alt+ArrowLeft", for: "windows:left_half")
+        try core.setHotkey("alt+cmd+KeyC", for: "commands:system.screen_saver")
+
+        let model = SettingsModel(core: core, loginItem: FakeLoginItem(), store: MemoryStore(), recorder: nil)
+        var hotkeysChangedCount = 0
+        model.onHotkeysChanged = { hotkeysChangedCount += 1 }
+
+        let windowRowBefore = model.windows.commands.first { $0.entry.itemKey == "windows:left_half" }
+        #expect(windowRowBefore?.hotkey == "ctrl+alt+ArrowLeft")
+        let commandRowBefore = model.commandRows.first { $0.key == "commands:system.screen_saver" }
+        #expect(commandRowBefore?.hotkey == "alt+cmd+KeyC")
+
+        // Clearing Window Management hotkey removes it from core, reloads WindowSettingsModel, and notifies.
+        model.clearHotkey(for: "windows:left_half")
+        let windowRowAfter = model.windows.commands.first { $0.entry.itemKey == "windows:left_half" }
+        #expect(windowRowAfter?.hotkey == nil)
+        #expect(hotkeysChangedCount == 1)
+
+        // Clearing a general command hotkey removes it from commandRows and notifies.
+        model.clearHotkey(for: "commands:system.screen_saver")
+        let commandRowAfter = model.commandRows.first { $0.key == "commands:system.screen_saver" }
+        #expect(commandRowAfter?.hotkey == nil)
+        #expect(hotkeysChangedCount == 2)
+    }
 }

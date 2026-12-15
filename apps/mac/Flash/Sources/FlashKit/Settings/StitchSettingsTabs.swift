@@ -561,22 +561,9 @@ struct StitchShortcutsTab: View {
                                     isDark: isDark,
                                     onEditAlias: { editingAliases = row }
                                 ) {
-                                    HStack(spacing: OnboardingMetrics.tinyGap) {
-                                        if let hk = row.hotkey, !hk.isEmpty, model.recordingTarget != control {
-                                            Button {
-                                                model.clearHotkey(for: row.key)
-                                            } label: {
-                                                Image(systemName: "xmark.circle.fill")
-                                                    .font(FlashTextStyle.onboardingBadge)
-                                                    .foregroundStyle(FlashStyle.textSecondary)
-                                            }
-                                            .buttonStyle(StitchPlainButtonStyle())
-                                            .accessibilityLabel("Clear shortcut for \(row.title)")
-                                        }
-                                        StitchRecorderPill(
-                                            model: model, control: control, combo: row.hotkey,
-                                            identifier: "flash.settings.hotkey", isDark: isDark)
-                                    }
+                                    StitchRecorderPill(
+                                        model: model, control: control, combo: row.hotkey,
+                                        identifier: "flash.settings.hotkey", isDark: isDark)
                                 }
                                 if idx + 1 < filteredRows.count {
                                     StitchDivider(isDark: isDark)

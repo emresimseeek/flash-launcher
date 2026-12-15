@@ -64,6 +64,7 @@ public final class MediaEnrichmentService {
     private var artworkOrder: [String] = []
     private var lyricsCache: [String: TrackLyricsResult] = [:]
     private var lyricsOrder: [String] = []
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private let session: URLSession
 
     public init(session: URLSession? = nil) {
@@ -114,6 +115,11 @@ public final class MediaEnrichmentService {
             }
         }
         return active ?? 0
+    }
+
+    /// Returns a cached album cover synchronously if already fetched, avoiding fallback flashes.
+    public func cachedArtwork(urlString: String) -> NSImage? {
+        artworkCache[urlString]
     }
 
     /// Loads an HTTPS album cover image with in-memory caching.
@@ -266,8 +272,7 @@ public final class MediaEnrichmentService {
         guard let blurred = blurFilter?.outputImage?.cropped(to: scaled.extent) else {
             return nil
         }
-        let ctx = CIContext(options: [.useSoftwareRenderer: false])
-        guard let cgOut = ctx.createCGImage(blurred, from: scaled.extent) else {
+        guard let cgOut = ciContext.createCGImage(blurred, from: scaled.extent) else {
             return nil
         }
         let result = NSImage(cgImage: cgOut, size: NSSize(width: thumb, height: thumb))

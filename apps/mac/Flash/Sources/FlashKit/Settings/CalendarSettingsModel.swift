@@ -12,6 +12,7 @@ public final class CalendarSettingsModel {
 
     @ObservationIgnored private var core: any CoreClient
     @ObservationIgnored private let openURLAction: @MainActor (URL) -> Void
+    @ObservationIgnored private let connectAppleCalendarAction: @MainActor () async -> Result<Void, Error>
     @ObservationIgnored public var onOpenCalendarWindow: (@MainActor () -> Void)?
     @ObservationIgnored private var openedAuthorizeURLs: Set<String> = []
 
@@ -31,10 +32,14 @@ public final class CalendarSettingsModel {
 
     public init(
         core: any CoreClient,
-        openURL: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
+        openURL: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) },
+        connectAppleCalendar: @escaping @MainActor () async -> Result<Void, Error> = {
+            await AppleCalendarStore.shared.connect()
+        }
     ) {
         self.core = core
         self.openURLAction = openURL
+        self.connectAppleCalendarAction = connectAppleCalendar
         reload()
     }
 
@@ -77,10 +82,12 @@ public final class CalendarSettingsModel {
 
     public func connectAppleCalendar() {
         guard !appleCalendarBusy else { return }
+        guard ensureEnabled() else { return }
         appleCalendarBusy = true
         errorMessage = nil
+        let connect = connectAppleCalendarAction
         Task { @MainActor [weak self] in
-            let outcome = await AppleCalendarStore.shared.connect()
+            let outcome = await connect()
             guard let self else { return }
             self.appleCalendarBusy = false
             switch outcome {
@@ -124,6 +131,7 @@ public final class CalendarSettingsModel {
 
     public func addOAuthAccount(provider: CalendarProvider) {
         guard provider == .google || provider == .microsoft else { return }
+        guard ensureEnabled() else { return }
         do {
             try core.calendarAccountAdd(provider: provider, user: "", password: "")
             errorMessage = nil
@@ -134,6 +142,7 @@ public final class CalendarSettingsModel {
     }
 
     public func openIcloudSheet(prefillEmail: String = "") {
+        guard ensureEnabled() else { return }
         icloudEmail = prefillEmail
         icloudPassword = ""
         icloudSheetError = nil
@@ -226,7 +235,10 @@ public final class CalendarSettingsModel {
         }
     }
 
-    public func refreshNow() {
+    public func refreshNow(autoEnable: Bool = false) {
+        if autoEnable {
+            guard ensureEnabled() else { return }
+        }
         do {
             try core.calendarRefresh()
             errorMessage = nil
@@ -236,7 +248,15 @@ public final class CalendarSettingsModel {
     }
 
     public func openCalendarWindow() {
+        guard ensureEnabled() else { return }
         onOpenCalendarWindow?()
+    }
+
+    @discardableResult
+    private func ensureEnabled() -> Bool {
+        guard !isEnabled else { return true }
+        setEnabled(true)
+        return isEnabled
     }
 
     public func calendars(for accountID: UInt64) -> [CalendarRecord] {

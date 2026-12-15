@@ -652,4 +652,82 @@ struct CalendarMacTests {
         model.reloadFromCore()
         #expect(model.statusMessage == nil)
     }
+
+    @Test("CalendarSettingsModel auto-enables Calendar when action buttons are invoked while disabled")
+    func calendarActionsAutoEnableWhenDisabled() async {
+        // 1. Open Calendar Window auto-enables and invokes callback.
+        do {
+            let core = CalendarFakeCore()
+            core.settings["calendar.enabled"] = "false"
+            let model = CalendarSettingsModel(core: core)
+            var opened = 0
+            model.onOpenCalendarWindow = { opened += 1 }
+            #expect(!model.isEnabled)
+            model.openCalendarWindow()
+            #expect(model.isEnabled)
+            #expect(core.settings["calendar.enabled"] == "true")
+            #expect(opened == 1)
+        }
+
+        // 2. Refresh Now (user click with autoEnable: true) auto-enables, while passive refreshNow() does not.
+        do {
+            let core = CalendarFakeCore()
+            core.settings["calendar.enabled"] = "false"
+            let model = CalendarSettingsModel(core: core)
+            model.refreshNow()
+            #expect(!model.isEnabled)
+            #expect(core.settings["calendar.enabled"] == "false")
+
+            model.refreshNow(autoEnable: true)
+            #expect(model.isEnabled)
+            #expect(core.settings["calendar.enabled"] == "true")
+            #expect(core.refreshCalls == 2)
+        }
+
+        // 3. Connect Apple Calendar auto-enables and triggers connect flow.
+        do {
+            let core = CalendarFakeCore()
+            core.settings["calendar.enabled"] = "false"
+            var connectedCalls = 0
+            let model = CalendarSettingsModel(
+                core: core,
+                connectAppleCalendar: {
+                    connectedCalls += 1
+                    return .success(())
+                }
+            )
+            #expect(!model.isEnabled)
+            model.connectAppleCalendar()
+            #expect(model.isEnabled)
+            #expect(core.settings["calendar.enabled"] == "true")
+            let finished = await eventually(2) { connectedCalls == 1 && !model.appleCalendarBusy }
+            #expect(finished)
+            #expect(model.errorMessage == nil)
+        }
+
+        // 4. Add Google Calendar & Add Outlook auto-enable and start OAuth add.
+        for provider in [CalendarProvider.google, CalendarProvider.microsoft] {
+            let core = CalendarFakeCore()
+            core.settings["calendar.enabled"] = "false"
+            let model = CalendarSettingsModel(core: core)
+            #expect(!model.isEnabled)
+            model.addOAuthAccount(provider: provider)
+            #expect(model.isEnabled)
+            #expect(core.settings["calendar.enabled"] == "true")
+            #expect(core.addedAccounts.count == 1)
+            #expect(core.addedAccounts[0].0 == provider)
+        }
+
+        // 5. Add iCloud opens sheet and auto-enables.
+        do {
+            let core = CalendarFakeCore()
+            core.settings["calendar.enabled"] = "false"
+            let model = CalendarSettingsModel(core: core)
+            #expect(!model.isEnabled)
+            model.openIcloudSheet()
+            #expect(model.isEnabled)
+            #expect(core.settings["calendar.enabled"] == "true")
+            #expect(model.showingIcloudSheet)
+        }
+    }
 }

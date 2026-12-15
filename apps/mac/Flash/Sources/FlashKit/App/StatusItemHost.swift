@@ -125,9 +125,13 @@ public final class StatusItemHost {
             item.title = title
         }
         item.image = image
-        item.toolTip = toolTip
-        item.setClickAction(target: nil, action: nil)
-        item.menu = menu
+        if item.toolTip != toolTip {
+            item.toolTip = toolTip
+        }
+        if item.menu !== menu {
+            item.setClickAction(target: nil, action: nil)
+            item.menu = menu
+        }
         if !wasShown {
             probe?.write("status_item shown key=\(probeKey(key))")
         }
@@ -155,16 +159,24 @@ public final class StatusItemHost {
             item.title = title
         }
         item.image = image
-        item.toolTip = toolTip
+        if item.toolTip != toolTip {
+            item.toolTip = toolTip
+        }
         if let button = item.anchorButton {
-            item.menu = nil
-            item.setClickAction(target: target, action: action)
+            if item.menu != nil {
+                item.menu = nil
+            }
+            if button.target !== target || button.action != action {
+                item.setClickAction(target: target, action: action)
+            }
             if !wasShown {
                 probe?.write("status_item shown key=\(probeKey(key))")
             }
             return button
         }
-        item.menu = fallbackMenu
+        if item.menu !== fallbackMenu {
+            item.menu = fallbackMenu
+        }
         if !wasShown {
             probe?.write("status_item shown key=\(probeKey(key))")
         }
