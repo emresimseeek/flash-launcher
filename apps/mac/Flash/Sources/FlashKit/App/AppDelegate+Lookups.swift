@@ -141,10 +141,6 @@ extension AppDelegate {
             toggleMenuBarOrganizerHud()
         case "menubar_organizer_toggle":
             toggleMenuBarOrganizerCollapsed()
-        case "scroll_stitcher":
-            toggleScrollStitcher()
-        case "scroll_stitcher_paste":
-            pasteFrameIntoScrollStitcher()
         case "screen_recorder":
             toggleScreenRecorderHud()
         case "screen_recorder_toggle":
@@ -178,9 +174,6 @@ extension AppDelegate {
         case "mcp_hub", "mcp_toggle_gateway", "mcp_sync_clients", "mcp_watch", "mcp_acl", "mcp_doctor",
             "mcp_add_server", "mcp_settings":
             runMcpCommand(name)
-        case "browser_settings", "browser_copy_url", "browser_copy_markdown", "browser_ask_ai",
-            "browser_install_host":
-            runBrowserExtensionCommand(name)
         case "studio_themes", "studio_widgets", "studio_e2ee_settings":
             runStudioCommand(name)
         case "migrator_open":

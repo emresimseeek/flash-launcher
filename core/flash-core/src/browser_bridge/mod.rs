@@ -313,15 +313,11 @@ impl BrowserBridgeService {
         self.register_windows_registry = enable;
     }
 
-    /// Attaches event notification & initial `[browser]` settings. Starts the loopback listener
-    /// only when `[browser].enabled == true` AND the host launcher was already installed in `data_dir`.
+    /// Attaches event notification & initial `[browser]` settings. Never auto-starts the loopback
+    /// Native Messaging Bridge server on startup.
     pub(crate) fn attach(&self, shared: Arc<Shared>, settings: BrowserBridgeSettings) {
         *lock(&self.hub.shared) = Some(shared);
-        let should_autostart = settings.enabled && has_installed_launcher(&self.data_dir);
         *lock(&self.hub.settings) = settings;
-        if should_autostart {
-            let _ = self.start_bridge_inner();
-        }
     }
 
     /// Registers an observer invoked whenever the RAM-only open browser tabs cache changes.
@@ -341,21 +337,14 @@ impl BrowserBridgeService {
         self.hub.cached_tabs()
     }
 
-    /// Applies updated `[browser]` settings from `config.toml`.
+    /// Applies updated `[browser]` settings from `config.toml` without auto-starting the bridge.
     pub fn on_settings_changed(&self, snap: &SettingsSnapshot) {
         let next = BrowserBridgeSettings::from_snapshot(snap);
-        let prev = {
-            let mut guard = lock(&self.hub.settings);
-            let old = guard.clone();
-            *guard = next.clone();
-            old
-        };
+        *lock(&self.hub.settings) = next.clone();
         if !next.enabled {
             self.stop_bridge_inner();
             *lock(&self.hub.active_tab) = None;
             self.hub.clear_cached_tabs();
-        } else if !prev.enabled && has_installed_launcher(&self.data_dir) {
-            let _ = self.start_bridge_inner();
         }
         if !next.allow_incognito_context {
             let mut tab = lock(&self.hub.active_tab);

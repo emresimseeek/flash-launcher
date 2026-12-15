@@ -378,10 +378,10 @@ pub static NATIVE_ENTRIES: &[NativeEntry] = &[
         settings_page: "calendar",
         description: CALENDAR_SCHEMA.settings[0].doc,
         paragraphs: &[
-            "Connect Google Calendar, Outlook, or iCloud directly in Flash without granting OS calendar permissions, see Up Next in the launcher and menu bar, and open the Day & Week Calendar window.",
+            "Connect Google Calendar or iCloud directly in Flash without granting OS calendar permissions, see Up Next in the launcher and menu bar, and open the Day & Week Calendar window.",
         ],
         reads: &["Reads the calendars of the accounts you connect"],
-        needs: &["Needs a Google, Microsoft or iCloud account"],
+        needs: &["Needs a Google or iCloud account"],
         works_offline: false,
     },
     NativeEntry {

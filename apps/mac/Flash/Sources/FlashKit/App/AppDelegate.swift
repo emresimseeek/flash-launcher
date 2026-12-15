@@ -713,7 +713,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         case .mcpChanged:
             mcpCoreChanged()
         case .browserBridgeChanged:
-            browserBridgeCoreChanged()
+            break
         case .studioChanged:
             studioCoreChanged()
         case .pluginHostCall(let req):
@@ -800,7 +800,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownAudioMixer()
         shutdownMonitorBrightness()
         shutdownMenuBarOrganizer()
-        shutdownScrollStitcher()
         shutdownScreenRecorder()
         shutdownVoiceNote()
         shutdownDictation()
