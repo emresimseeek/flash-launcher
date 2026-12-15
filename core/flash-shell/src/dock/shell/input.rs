@@ -68,13 +68,20 @@ impl Dock {
             return;
         };
         let (main, cross) = self.views[vi].view.axes(f(x), f(y));
-        {
+        let entered = {
             let l = &mut self.views[vi];
             l.pointer = Some((main, cross));
             if l.slide.value > 0.5 {
                 l.at_edge = true;
             }
+            let was = l.inside;
             l.inside = Self::over_dock(l, main, cross);
+            l.inside && !was
+        };
+        // The bin has no change event of ours; it is looked at again when the pointer comes to
+        // the dock, so nothing polls it while nobody looks.
+        if entered {
+            self.ask_recycle_bin(ui, false);
         }
         let o = self.views[vi]
             .view

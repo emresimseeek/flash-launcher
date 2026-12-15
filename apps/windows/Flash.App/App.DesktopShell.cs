@@ -227,6 +227,13 @@ public partial class App
             return;
         }
         _shellTimer = next;
+        // A running timer ticks every second: with the helper up only its activity changes, so the settings are not
+        // synced again (no dock config, no surface rebuild).
+        if (_shellHost is not null)
+        {
+            SendShellActivity();
+            return;
+        }
         SyncDesktopShell();
     }
 

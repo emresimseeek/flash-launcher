@@ -204,3 +204,28 @@ pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
 pub fn of(rgb: crate::theme::Rgb, a: f32) -> D2D1_COLOR_F {
     rgba(rgb[0], rgb[1], rgb[2], a)
 }
+
+thread_local! {
+    static SHARED: std::cell::RefCell<Option<(std::rc::Weak<Gfx>, std::rc::Weak<crate::glass::engine::Host>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The UI thread's one set of devices, shared by the dock, the island and the top bar: each
+/// Direct3D device brings its own driver threads and memory, and one device lets every surface
+/// land in the same commit. A lost device is replaced on the next ask.
+pub fn shared() -> Result<(std::rc::Rc<Gfx>, std::rc::Rc<crate::glass::engine::Host>)> {
+    let alive = SHARED.with(|s| {
+        s.borrow()
+            .as_ref()
+            .and_then(|(g, h)| Some((g.upgrade()?, h.upgrade()?)))
+    });
+    if let Some((gfx, host)) = alive.filter(|(g, _)| !g.lost()) {
+        return Ok((gfx, host));
+    }
+    let gfx = std::rc::Rc::new(Gfx::new()?);
+    let host = std::rc::Rc::new(crate::glass::engine::Host::new(&gfx)?);
+    SHARED.with(|s| {
+        *s.borrow_mut() = Some((std::rc::Rc::downgrade(&gfx), std::rc::Rc::downgrade(&host)));
+    });
+    Ok((gfx, host))
+}

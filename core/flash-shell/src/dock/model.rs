@@ -63,6 +63,11 @@ pub enum IconSource {
     File(String),
     /// The shell's icon for a path or `shell:AppsFolder\<id>`.
     Shell(String),
+    /// An app with an app id (AUMID): its package's own unplated logo when it is packaged, else
+    /// the shell's icon for the id, else for the program (the second field).
+    App(String, Option<String>),
+    /// A picture shown as it is (a cover), never cropped or resized to an icon slot.
+    Art(String),
     /// Flash's drawn folder stack.
     Stack,
     /// Flash's drawn Recycle Bin (empty or full).
@@ -132,6 +137,24 @@ pub const RECYCLE_BIN: &str = "recycle-bin";
 /// The shell link that opens the Recycle Bin.
 pub const RECYCLE_BIN_TARGET: &str = "shell:RecycleBinFolder";
 
+/// A pinned app's icon: a packaged or registered app (`shell:AppsFolder\<id>`) draws its own
+/// logo, so pinned and running copies of it match; anything else uses the picture Flash.exe drew,
+/// else the shell's icon for the target.
+fn pin_icon(target: &str, drawn: Option<&String>) -> IconSource {
+    let id = target
+        .get(..APPS_FOLDER.len())
+        .filter(|head| head.eq_ignore_ascii_case(APPS_FOLDER))
+        .map(|_| &target[APPS_FOLDER.len()..])
+        .filter(|id| !id.trim().is_empty());
+    match (id, drawn) {
+        (Some(id), _) => IconSource::App(id.to_owned(), None),
+        (None, Some(file)) => IconSource::File(file.clone()),
+        (None, None) => IconSource::Shell(target.to_owned()),
+    }
+}
+
+const APPS_FOLDER: &str = "shell:AppsFolder\\";
+
 /// Builds the dock's slots. `recycle` is `None` when the Recycle Bin is not shown, else whether
 /// it holds anything.
 #[must_use]
@@ -160,10 +183,7 @@ pub fn build(
             pinned: true,
             active: own.contains(&foreground),
             windows: own,
-            icon: pin
-                .icon
-                .clone()
-                .map_or_else(|| IconSource::Shell(pin.target.clone()), IconSource::File),
+            icon: pin_icon(&pin.target, pin.icon.as_ref()),
         });
     }
     let mut running: Vec<Item> = Vec::new();
@@ -187,7 +207,10 @@ pub fn build(
         };
         running.push(Item {
             kind: ItemKind::App,
-            icon: IconSource::Shell(w.exe.clone().unwrap_or_else(|| target.clone())),
+            icon: match &w.app_id {
+                Some(id) if !id.trim().is_empty() => IconSource::App(id.clone(), w.exe.clone()),
+                _ => IconSource::Shell(w.exe.clone().unwrap_or_else(|| target.clone())),
+            },
             key,
             target,
             label: w.name.clone(),

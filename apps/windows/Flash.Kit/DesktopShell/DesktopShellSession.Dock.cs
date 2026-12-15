@@ -14,11 +14,20 @@ public sealed partial class DesktopShellSession
         return DockLine(Settings.Dock.Enabled);
     }
 
-    /// <summary>Applies <paramref name="change"/> to the dock switches; the numbers are kept in range.</summary>
+    /// <summary>Applies <paramref name="change"/> to the dock switches; the numbers are kept in range. Turning the dock
+    /// on also hides the Windows taskbar (one bar, not two); the user can show it again in Settings.</summary>
     public void UpdateDock(Func<DockSettings, DockSettings> change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        Update(s => s with { Dock = change(s.Dock).Clamped() });
+        Update(s => s with { Dock = TurnedOn(s.Dock, change(s.Dock)).Clamped() });
+    }
+
+    /// <summary><paramref name="next"/>, with the Windows taskbar hidden when it turns the dock on.</summary>
+    public static DockSettings TurnedOn(DockSettings old, DockSettings next)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(next);
+        return !old.Enabled && next.Enabled ? next with { HideNativeTaskbar = true } : next;
     }
 
     /// <summary>Turns the dock on or off.</summary>

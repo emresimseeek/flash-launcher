@@ -185,7 +185,7 @@ public partial class App
                 icons[pin.MatchKey] = file;
             }
         }
-        return ShellHelperProtocol.Settings(settings, dark, icons);
+        return ShellHelperProtocol.Settings(settings, dark, icons, _shellAccent);
     }
 
     // Helper lines arrive on its reader thread; this runs on the UI thread. Codes only are logged.

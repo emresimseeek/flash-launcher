@@ -248,6 +248,69 @@ fn arc(
     Ok(())
 }
 
+/// A progress ring of radius `r` around `(cx, cy)`: a faint full track, then `progress` (0..1)
+/// of it drawn clockwise from the top in `c`.
+pub fn ring(
+    gfx: &Gfx,
+    dc: &ID2D1DeviceContext,
+    (cx, cy): (f32, f32),
+    r: f32,
+    progress: f32,
+    width: f32,
+    (track, c): (D2D1_COLOR_F, D2D1_COLOR_F),
+) -> Result<()> {
+    let at = |deg: f32| {
+        let (s, co) = deg.to_radians().sin_cos();
+        Vector2::new(cx + r * co, cy + r * s)
+    };
+    let sweep = 360.0
+        * if progress.is_finite() {
+            progress.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+    // SAFETY: drawing on a context inside BeginDraw/EndDraw; the geometry is built and closed on
+    // this thread before it is drawn.
+    unsafe {
+        let t = brush(dc, track)?;
+        let e = D2D1_ELLIPSE {
+            point: Vector2::new(cx, cy),
+            radiusX: r,
+            radiusY: r,
+        };
+        dc.DrawEllipse(&raw const e, &t, width, None);
+        if sweep < 0.5 {
+            return Ok(());
+        }
+        let g = gfx.d2d_factory.CreatePathGeometry()?;
+        let sink = g.Open()?;
+        sink.BeginFigure(at(-90.0), D2D1_FIGURE_BEGIN_HOLLOW);
+        // Arcs of at most 120 degrees each, so every segment is a small arc.
+        let mut from = -90.0;
+        let end = -90.0 + sweep.min(359.9);
+        while from < end {
+            let to = (from + 120.0).min(end);
+            let segment = D2D1_ARC_SEGMENT {
+                point: at(to),
+                size: D2D_SIZE_F {
+                    width: r,
+                    height: r,
+                },
+                rotationAngle: 0.0,
+                sweepDirection: D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                arcSize: D2D1_ARC_SIZE_SMALL,
+            };
+            sink.AddArc(&raw const segment);
+            from = to;
+        }
+        sink.EndFigure(D2D1_FIGURE_END_OPEN);
+        sink.Close()?;
+        let b = brush(dc, c)?;
+        dc.DrawGeometry(&g, &b, width, None);
+    }
+    Ok(())
+}
+
 /// The glyphs Flash draws itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Glyph {

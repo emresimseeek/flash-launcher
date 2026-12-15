@@ -94,14 +94,37 @@ impl Icons {
 
 fn load(wic: Option<&IWICImagingFactory>, source: &IconSource, px: u32) -> Option<Image> {
     let px = px.clamp(8, 512);
-    let mut image = match source {
-        IconSource::File(path) => wic.and_then(|f| from_file(f, path, px).ok()),
-        IconSource::Shell(path) => from_shell(path, px).ok(),
+    // Picture files (Flash.exe's icons, package logos) are read larger than drawn and brought down
+    // here, so the shrink averages areas instead of dropping pixels. The shell is asked at the
+    // drawn size: past an app's largest icon it frames a small icon on a jumbo tile.
+    let read = (px * 2).clamp(SOURCE_MIN, SOURCE_MAX).max(px);
+    let image = match source {
+        IconSource::Art(path) => {
+            let mut art = wic.and_then(|f| from_file(f, path, px).ok())?;
+            art.dark_mono = false;
+            return Some(art);
+        }
+        IconSource::File(path) => wic.and_then(|f| from_file(f, path, read).ok()),
+        IconSource::Shell(path) => shell_icon(path, px),
+        IconSource::App(id, exe) => crate::package_icon::unplated_logo(id, read)
+            .and_then(|logo| wic.and_then(|f| from_file(f, &logo.to_string_lossy(), read).ok()))
+            .or_else(|| shell_icon(&format!("shell:AppsFolder\\{id}"), px))
+            .or_else(|| exe.as_ref().and_then(|e| shell_icon(e, px))),
         _ => None,
     }?;
-    image.dark_mono = dark_mono(&image.pixels);
-    Some(image)
+    let pixels = crate::icon_fit::fit(&image.pixels, image.width, image.height, px)?;
+    let dark_mono = dark_mono(&pixels);
+    Some(Image {
+        width: px,
+        height: px,
+        pixels,
+        dark_mono,
+    })
 }
+
+/// The smallest and largest size an icon is read at before it is fitted to its slot.
+const SOURCE_MIN: u32 = 96;
+const SOURCE_MAX: u32 = 256;
 
 fn from_file(wic: &IWICImagingFactory, path: &str, px: u32) -> Result<Image> {
     // SAFETY: WIC objects used in sequence on this thread; the buffer is sized for the copy.
@@ -162,15 +185,40 @@ fn fit(w: u32, h: u32, px: u32) -> (u32, u32) {
     }
 }
 
+/// The shell's icon for `path` at `px`. An app whose largest icon is smaller comes back as that
+/// icon framed on an opaque jumbo tile; then its plain standard-size icon is used instead (the
+/// fitting enlarges it), so the magnified icon is the same artwork as the one at rest.
+fn shell_icon(path: &str, px: u32) -> Option<Image> {
+    let image = from_shell(path, px).ok()?;
+    if px <= STANDARD_ICON {
+        return Some(image);
+    }
+    match from_shell(path, STANDARD_ICON) {
+        Ok(small)
+            if crate::icon_fit::framed(
+                (&image.pixels, image.width, image.height),
+                (&small.pixels, small.width, small.height),
+            ) =>
+        {
+            Some(small)
+        }
+        _ => Some(image),
+    }
+}
+
+/// The largest icon size every Windows app ships (the shell's "extra large" icon).
+const STANDARD_ICON: u32 = 48;
+
 fn from_shell(path: &str, px: u32) -> Result<Image> {
     let side = i32::try_from(px).unwrap_or(256);
     // SAFETY: the shell item and the bitmap are owned here; the bitmap is deleted below.
     unsafe {
         let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
-        let bitmap = item.GetImage(
-            SIZE { cx: side, cy: side },
-            SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK,
-        )?;
+        let wanted = SIZE { cx: side, cy: side };
+        // Some apps-folder items have no icon-only image; their full image is still the app's icon.
+        let bitmap = item
+            .GetImage(wanted, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)
+            .or_else(|_| item.GetImage(wanted, SIIGBF_BIGGERSIZEOK))?;
         let image = read_bitmap(bitmap);
         let _ = DeleteObject(HGDIOBJ(bitmap.0));
         image

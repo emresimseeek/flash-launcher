@@ -55,7 +55,8 @@ public enum ShellTimerMode
 /// <param name="IsRunning">Whether it counts now (false while paused).</param>
 /// <param name="ShownMs">The time it shows: what is left of a countdown, or what a stopwatch counted.</param>
 /// <param name="Mode">The kind of timer.</param>
-public readonly record struct ShellTimer(bool IsActive, bool IsRunning, long ShownMs, ShellTimerMode Mode)
+/// <param name="TotalMs">A countdown's whole length (0 for a stopwatch or when unknown), for the island's ring.</param>
+public readonly record struct ShellTimer(bool IsActive, bool IsRunning, long ShownMs, ShellTimerMode Mode, long TotalMs = 0)
 {
     /// <summary>No timer.</summary>
     public static ShellTimer None => default;
@@ -70,7 +71,8 @@ public readonly record struct ShellTimer(bool IsActive, bool IsRunning, long Sho
             return None;
         }
         var shown = model.Mode == FloatingTimerMode.Stopwatch ? model.ElapsedMs : model.RemainingMs;
-        return new ShellTimer(true, model.State == FloatingTimerState.Running, shown, ModeOf(model.Mode, model.Label));
+        var total = model.Mode == FloatingTimerMode.Stopwatch ? 0 : model.TargetMs;
+        return new ShellTimer(true, model.State == FloatingTimerState.Running, shown, ModeOf(model.Mode, model.Label), total);
     }
 
     /// <summary>The kind of timer a preset label names: the work presets are Focus, a break is Break.</summary>

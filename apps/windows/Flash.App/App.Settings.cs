@@ -143,6 +143,8 @@ public partial class App : IAnnouncerHost, IRowActionHost
         _commandHotkeys?.Resume();
     }
 
+    private uint? _shellAccent;
+
     private string? Appearance() => ReadSetting("ui.appearance") is { } a ? Toml.String(a) : null;
 
     // Also run right after the core starts, before any window or code-painted surface reads a token colour.
@@ -154,6 +156,12 @@ public partial class App : IAnnouncerHost, IRowActionHost
             ? _studio.ResolveTheme(theme, accent)
             : Flash.Kit.Look.ThemeResolution.FromSettings(theme, accent);
         _ = Look.ThemeApplier.Apply(Resources, resolution);
+        // A chosen accent (or a custom palette) colours the shell's active-app indicator; the theme's own default
+        // accent leaves the shell in its warm pearl. An unchanged config is not sent to the helper again.
+        _shellAccent = resolution.Accent != Flash.Kit.Look.FlashAccent.Default || resolution.Custom is not null
+            ? resolution.Rgb(Flash.Kit.Look.ColorRole.AccentFill)
+            : null;
+        SyncDesktopShell();
     }
 
     private void ApplyAppearance()

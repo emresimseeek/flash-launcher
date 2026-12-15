@@ -408,17 +408,14 @@ impl Pane {
 
 /// The glass body brush: the frosted, saturated, readability-curved backdrop under the tint.
 fn glass_brush(comp: &Compositor, recipe: &Recipe) -> Result<CompositionBrush> {
-    // The curve multiplies the image by itself; an effect graph must be a tree, so the backdrop is
-    // blurred along two identical branches instead of one shared node.
-    let branch = || -> Result<_> {
-        let blurred = effects::gaussian_blur(effects::source("backdrop")?, recipe.blur_sigma);
-        effects::as_source(&effects::saturation(
-            effects::as_source(&blurred)?,
-            recipe.saturation,
-        ))
-    };
-    let curved = effects::arithmetic(branch()?, branch()?, recipe.curve);
-    let solid = effects::color_matrix(effects::as_source(&curved)?, effects::OPAQUE);
+    // One blur pass: the backdrop blur is the costliest node DWM runs for us on every frame the
+    // glass is composed. The readability curve is applied as its straight line through the same
+    // end points, folded with the saturation into the matrix that makes the result opaque.
+    let blurred = effects::gaussian_blur(effects::source("backdrop")?, recipe.blur_sigma);
+    let solid = effects::color_matrix(
+        effects::as_source(&blurred)?,
+        math::body_matrix(recipe.curve, recipe.saturation),
+    );
     let weight = recipe.tint_weight.clamp(0.0, 1.0);
     let body = effects::arithmetic(
         effects::as_source(&solid)?,

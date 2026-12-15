@@ -21,6 +21,7 @@ pub mod dock;
 )]
 pub mod gfx;
 pub mod glass;
+pub mod icon_fit;
 #[cfg(windows)]
 #[expect(
     unsafe_code,
@@ -40,6 +41,8 @@ pub mod journal;
 )]
 pub mod jumplist;
 pub mod keep_awake;
+#[expect(unsafe_code, reason = "package queries through the app model API")]
+pub mod package_icon;
 pub mod privacy;
 pub mod radios;
 pub mod recovery;

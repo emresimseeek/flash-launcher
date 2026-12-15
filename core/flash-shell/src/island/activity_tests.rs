@@ -51,6 +51,7 @@ fn a_countdown_runs_down_and_a_stopwatch_up() {
         running: true,
         shown_ms: 5_000,
         mode: TimerMode::Focus,
+        total_ms: None,
     };
     assert_eq!(down.shown_after(2_000), 3_000);
     assert_eq!(down.shown_after(9_000), 0);
@@ -102,7 +103,8 @@ fn the_hosts_activity_line_reads_whole() {
         Some(Timer {
             running: true,
             shown_ms: 61_000,
-            mode: TimerMode::Focus
+            mode: TimerMode::Focus,
+            total_ms: None,
         })
     );
     let m = a.media.clone().unwrap();
@@ -119,4 +121,12 @@ fn the_hosts_activity_line_reads_whole() {
             .unwrap();
     a.merge(&cleared);
     assert_eq!(a, Activity::default());
+}
+
+#[test]
+fn a_countdown_length_is_read_for_the_ring() {
+    let v = serde_json::json!({"timer": {"running": true, "shown_ms": 60_000, "mode": "focus", "total_ms": 1_500_000}});
+    let mut a = Activity::default();
+    a.merge(&v);
+    assert_eq!(a.timer.and_then(|t| t.total_ms), Some(1_500_000));
 }

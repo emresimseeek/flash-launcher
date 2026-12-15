@@ -15,7 +15,7 @@ use windows::Win32::Graphics::Direct2D::{
 };
 use windows::core::Result;
 
-use super::activity::{Activity, Live, Phase};
+use super::activity::{Activity, Live, Phase, Timer, TimerMode};
 use super::geometry::Size;
 use crate::chips::model;
 use crate::chips::worker::Timeline;
@@ -204,7 +204,18 @@ fn compact_line(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result
             let Some(t) = s.activity.timer else {
                 return Ok(());
             };
-            ink::dot(dc, x + 16.0 * k, mid, 4.0 * k, accent(a))?;
+            match progress(t, s.timer_ms) {
+                Some(p) => ink::ring(
+                    gfx,
+                    dc,
+                    (x + 16.0 * k, mid),
+                    5.5 * k,
+                    p,
+                    1.8 * k,
+                    (ink_a(0.16 * a), accent(a)),
+                )?,
+                None => ink::dot(dc, x + 16.0 * k, mid, 4.0 * k, accent(a))?,
+            }
             let clock = ink::label(gfx, &model::countdown(s.timer_ms), font, w)?;
             ink::text(dc, &clock, x + 28.0 * k, mid - clock.height / 2.0, ink_a(a))?;
             let small = Font {
@@ -341,7 +352,24 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                 tabular: true,
             };
             let c = ink::label(gfx, &model::countdown(s.timer_ms), big, w)?;
-            ink::text(dc, &c, lx, ly + 22.0 * k, ink_a(a))?;
+            let digits_y = ly + 22.0 * k;
+            let digits_x = match progress(t, s.timer_ms) {
+                Some(p) => {
+                    let r = c.height * 0.36;
+                    ink::ring(
+                        gfx,
+                        dc,
+                        (lx + r + 1.5 * k, digits_y + c.height / 2.0),
+                        r,
+                        p,
+                        3.0 * k,
+                        (ink_a(0.14 * a), accent(a)),
+                    )?;
+                    lx + r * 2.0 + 14.0 * k
+                }
+                None => lx,
+            };
+            ink::text(dc, &c, digits_x, digits_y, ink_a(a))?;
             for (b, l, tt, side) in buttons(Live::Timer, s.size) {
                 let glyph = match b {
                     Button::TimerCancel => Glyph::Close,
@@ -549,4 +577,11 @@ fn wave(
         )?;
     }
     Ok(())
+}
+
+/// How far a countdown has run (0 at the start, 1 at zero), `None` for a stopwatch or a timer
+/// whose length the host did not send.
+fn progress(t: Timer, shown_ms: u64) -> Option<f32> {
+    let total = t.total_ms.filter(|_| t.mode != TimerMode::Stopwatch)?;
+    Some(1.0 - crate::units::share(shown_ms.min(total), total))
 }

@@ -331,3 +331,19 @@ fn top_surfaces_join_the_state_once_per_change() {
         Vec::new()
     );
 }
+
+#[test]
+fn a_taskbar_that_shows_again_is_hidden_again() {
+    let scratch = Scratch::new("tray-shown");
+    let mut s = Session::new(7, Fake::default());
+    let _ = s.on_message(scratch.config());
+    // Not hidden by us: a shown taskbar is left alone.
+    assert_eq!(s.on_shell(ShellEvent::TrayShown), Vec::new());
+    let _ = s.controller().map(Controller::hide);
+    if let Some(c) = s.controller() {
+        c.ops().hidden = false;
+    }
+    let _ = s.on_shell(ShellEvent::TrayShown);
+    assert_eq!(s.controller().map(|c| c.ops().hidden), Some(true));
+    let _ = s.on_end();
+}

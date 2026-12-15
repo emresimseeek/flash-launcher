@@ -7,15 +7,12 @@
     reason = "drawing code names its corners and colour channels"
 )]
 
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_GRADIENT_STOP,
-};
+use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F, D2D1_GRADIENT_STOP};
 use windows::Win32::Graphics::Direct2D::{
-    CLSID_D2D1Shadow, D2D1_BUFFER_PRECISION_8BPC_UNORM,
-    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
-    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP,
-    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
-    D2D1_PROPERTY_TYPE_FLOAT, D2D1_PROPERTY_TYPE_VECTOR4, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+    D2D1_COLOR_SPACE_SRGB, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
     D2D1_ROUNDED_RECT, ID2D1Bitmap1, ID2D1Brush, ID2D1DeviceContext,
 };
 use windows::Win32::Graphics::DirectWrite::{
@@ -182,43 +179,30 @@ pub fn pill(dc: &ID2D1DeviceContext, w: f32, h: f32, r: f32, dark: bool) -> Resu
     Ok(())
 }
 
-/// A running dot (`active` = the app is in front: a brighter, wider capsule). Monochrome: primary
-/// text for the app in front, champagne for the rest, with only a faint sheen around it.
-pub fn indicator(dc: &ID2D1DeviceContext, w: f32, h: f32, active: bool, dark: bool) -> Result<()> {
-    let p = theme::palette(dark);
-    let tone = if active { p.text } else { p.accent };
-    let fill = solid(dc, of(tone, if active { 0.95 } else { 0.7 }))?;
-    let glow = radial(
-        dc,
-        (w / 2.0, h / 2.0),
-        w / 2.0,
-        &[
-            (
-                0.0,
-                of(
-                    tone,
-                    if active {
-                        theme::GLOW_MAX
-                    } else {
-                        theme::GLOW_MAX / 2.0
-                    },
-                ),
-            ),
-            (1.0, of(tone, 0.0)),
-        ],
-    )?;
-    let core_h = h * 0.4;
-    let core_w = if active { w * 0.62 } else { core_h };
-    let top = (h - core_h) / 2.0;
-    let left = (w - core_w) / 2.0;
+/// A running indicator, flat and sharp-edged: a small dot under a running app that grows into a
+/// short capsule for the app in front. Warm pearl on dark glass, primary ink on light glass. The
+/// capsule takes Flash's accent when the host sends one.
+pub fn indicator(
+    dc: &ID2D1DeviceContext,
+    w: f32,
+    h: f32,
+    active: bool,
+    dark: bool,
+    accent: Option<theme::Rgb>,
+) -> Result<()> {
+    let base = if dark {
+        theme::GLINT
+    } else {
+        theme::palette(false).text
+    };
+    let tone = accent.filter(|_| active).unwrap_or(base);
+    let fill = solid(dc, of(tone, if active { 1.0 } else { 0.62 }))?;
+    let core_h = (h * 0.6).round().max(2.0);
+    let core_w = if active { (w * 0.9).round() } else { core_h };
+    let top = ((h - core_h) / 2.0).round();
+    let left = ((w - core_w) / 2.0).round();
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
     unsafe {
-        let halo = D2D1_ELLIPSE {
-            point: point(w / 2.0, h / 2.0),
-            radiusX: w / 2.0,
-            radiusY: h / 2.0,
-        };
-        dc.FillEllipse(&raw const halo, &glow);
         dc.FillRoundedRectangle(
             &rounded(left, top, left + core_w, top + core_h, core_h / 2.0),
             &fill,
@@ -346,14 +330,14 @@ pub fn tag(dc: &ID2D1DeviceContext, text: &Label, w: f32, h: f32, dark: bool) ->
     Ok(())
 }
 
-/// Draws `bitmap` (`bw` x `bh`) fitted into a `size` square at `(x, y)` with a soft contact
-/// shadow, and a light halo first when the icon is a dark glyph on dark glass.
+/// Draws `bitmap` (`bw` x `bh`) fitted into a `size` square at `(x, y)`, with a light halo first
+/// when the icon is a dark glyph on dark glass. No shadow is baked in: the icon's own artwork sits
+/// on the glass as its maker drew it.
 pub fn icon(
     dc: &ID2D1DeviceContext,
     bitmap: &ID2D1Bitmap1,
     (bw, bh): (f32, f32),
     (x, y, size): (f32, f32, f32),
-    scale: f32,
     halo: bool,
 ) -> Result<()> {
     let fit = (size / bw.max(1.0)).min(size / bh.max(1.0));
@@ -381,42 +365,8 @@ pub fn icon(
             dc.FillEllipse(&raw const halo, &glow);
         }
     }
-    // SAFETY: drawing on a context inside BeginDraw/EndDraw; the effect is local.
+    // SAFETY: drawing on a context inside BeginDraw/EndDraw.
     unsafe {
-        let shadow = dc.CreateEffect(&CLSID_D2D1Shadow)?;
-        shadow.SetInput(0, bitmap, true);
-        shadow.SetValue(
-            0,
-            D2D1_PROPERTY_TYPE_FLOAT,
-            &(1.6 * scale * fit).max(0.8).to_le_bytes(),
-        )?;
-        let tint: Vec<u8> = [0.0f32, 0.0, 0.02, 0.32]
-            .iter()
-            .flat_map(|v| v.to_le_bytes())
-            .collect();
-        shadow.SetValue(1, D2D1_PROPERTY_TYPE_VECTOR4, &tint)?;
-        let saved = {
-            let mut m = windows_numerics::Matrix3x2::default();
-            dc.GetTransform(&raw mut m);
-            m
-        };
-        let place = windows_numerics::Matrix3x2 {
-            M11: fit,
-            M12: 0.0,
-            M21: 0.0,
-            M22: fit,
-            M31: l,
-            M32: t + 1.4 * scale,
-        };
-        dc.SetTransform(&(place * saved));
-        dc.DrawImage(
-            &shadow.GetOutput()?,
-            None,
-            None,
-            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-            D2D1_COMPOSITE_MODE_SOURCE_OVER,
-        );
-        dc.SetTransform(&raw const saved);
         dc.DrawBitmap(
             bitmap,
             Some(&raw const dest),

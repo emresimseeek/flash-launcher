@@ -28,8 +28,8 @@ pub struct Top {
     config: ShellConfig,
     game: bool,
     fullscreen: bool,
-    gfx: Option<Gfx>,
-    host: Option<Host>,
+    gfx: Option<std::rc::Rc<Gfx>>,
+    host: Option<std::rc::Rc<Host>>,
     island: Option<Island>,
     bar: Option<Bar>,
     activity: Activity,
@@ -102,7 +102,7 @@ impl Top {
     /// Whether a decoded image is the cover this side asked for.
     #[must_use]
     pub fn wants(&self, loaded: &Loaded) -> bool {
-        matches!(&loaded.source, IconSource::File(p) if Some(p) == self.art_wanted.as_ref())
+        matches!(&loaded.source, IconSource::Art(p) if Some(p) == self.art_wanted.as_ref())
     }
 
     /// A new settings snapshot.
@@ -115,10 +115,7 @@ impl Top {
             return;
         }
         if self.gfx.is_none() {
-            let Ok(gfx) = Gfx::new() else {
-                return;
-            };
-            let Ok(host) = Host::new(&gfx) else {
+            let Ok((gfx, host)) = crate::gfx::shared() else {
                 return;
             };
             self.gfx = Some(gfx);
@@ -206,7 +203,7 @@ impl Top {
                 i.set_art(String::new(), None);
             }
             if let (Some(path), Some(icons)) = (art, &self.icons) {
-                icons.request(IconSource::File(path), 160);
+                icons.request(IconSource::Art(path), 160);
             }
         }
         self.sync(ui);
@@ -217,7 +214,7 @@ impl Top {
         let (Some(gfx), Some(island)) = (&self.gfx, &mut self.island) else {
             return;
         };
-        let IconSource::File(path) = loaded.source else {
+        let IconSource::Art(path) = loaded.source else {
             return;
         };
         let Some(image) = loaded.image else {
@@ -346,7 +343,12 @@ impl Top {
             }
             Event::Shell(Change::Foreground) => {
                 self.on_foreground();
-                if let Some(i) = &self.island {
+                // Only a topmost window can cover the island; an ordinary activation needs nothing.
+                if let Some(i) = self
+                    .island
+                    .as_ref()
+                    .filter(|_| system::foreground_topmost())
+                {
                     i.raise();
                 }
                 self.sync(ui);

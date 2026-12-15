@@ -34,7 +34,19 @@ public sealed class FlashDockTests : IDisposable
     // ---- the switches ----
 
     [Fact]
-    public void DockIsOffByDefaultAndNeverHidesTheTaskbarUnasked()
+    public void TurningTheDockOnHidesTheTaskbarAndAnExplicitChoiceIsKept()
+    {
+        var off = DesktopShellSettings.Default.Dock with { HideNativeTaskbar = false };
+        Assert.True(DesktopShellSession.TurnedOn(off, off with { Enabled = true }).HideNativeTaskbar);
+        // The dock already on: a user who showed the taskbar keeps it.
+        var on = off with { Enabled = true };
+        Assert.False(DesktopShellSession.TurnedOn(on, on with { IconSize = 52 }).HideNativeTaskbar);
+        // Turning it off changes nothing else.
+        Assert.False(DesktopShellSession.TurnedOn(on, on with { Enabled = false }).HideNativeTaskbar);
+    }
+
+    [Fact]
+    public void DockIsOffByDefaultAndReplacesTheTaskbarOnceOn()
     {
         var d = DesktopShellSettings.Default.Dock;
         Assert.False(d.Enabled);
@@ -42,7 +54,7 @@ public sealed class FlashDockTests : IDisposable
         Assert.Equal(DockMonitorMode.Primary, d.Monitors);
         Assert.Equal(DockAutoHideMode.AlwaysVisible, d.AutoHide);
         Assert.False(d.ReserveSpace);
-        Assert.False(d.HideNativeTaskbar);
+        Assert.True(d.HideNativeTaskbar);
         Assert.True(d.ShowRecycleBin && d.Magnify);
         Assert.Equal(FlashTokens.Dock.IconSize, d.IconSize);
         Assert.Empty(d.Pins);

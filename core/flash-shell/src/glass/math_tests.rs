@@ -122,3 +122,28 @@ fn surface_mode_reads_snake_case() {
     let m: SurfaceMode = serde_json::from_str("\"true_black\"").unwrap();
     assert_eq!(m, SurfaceMode::TrueBlack);
 }
+
+#[test]
+fn body_matrix_keeps_the_curve_end_points_and_forces_alpha() {
+    for dark in [true, false] {
+        let c = readability(0.5, dark);
+        let m = body_matrix(c, 1.32);
+        // A grey input stays grey whatever the saturation, so it shows the line alone.
+        let grey = |x: f32| (0..3).map(|i| m[i * 4] * x).sum::<f32>() + m[16];
+        assert!((grey(0.0) - curve_at(c, 0.0)).abs() < 1e-5);
+        assert!((grey(1.0) - curve_at(c, 1.0)).abs() < 1e-5);
+        // Alpha ignores the input and ends at 1.
+        assert!((0..4).all(|i| m[i * 4 + 3].abs() < 1e-6) && (m[19] - 1.0).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn body_matrix_saturation_spreads_colour_from_grey() {
+    let m = body_matrix([0.0, 1.0, 0.0, 0.0], 1.32);
+    // Pure red: more red out than in, and green and blue pushed below zero (clamped by the GPU).
+    let red_out = m[0];
+    let green_out = m[1];
+    assert!(red_out > 1.0 && green_out < 0.0);
+    let neutral = body_matrix([0.0, 1.0, 0.0, 0.0], 1.0);
+    assert!((neutral[0] - 1.0).abs() < 1e-6 && neutral[1].abs() < 1e-6);
+}

@@ -12,9 +12,10 @@ use super::super::layout::{self, SlotKind};
 use super::super::menu;
 use super::super::model::{self, Item, ItemKind, Visibility};
 use super::super::motion;
+use super::super::system;
 use super::super::view::Scene;
 use super::input::off_dock;
-use super::{Dock, Popup, fault};
+use super::{Dock, Painted, Popup, fault};
 use crate::ui::{Command, Delivery, Event, Surfaces, Ui};
 use crate::units::size;
 
@@ -124,7 +125,7 @@ impl Surfaces for Dock {
     fn frame(&mut self, ui: &Ui, now: Instant) -> bool {
         let dt = now.duration_since(self.last).as_secs_f32().clamp(0.0, 0.05);
         self.last = now;
-        if self.gfx.as_ref().is_some_and(crate::gfx::Gfx::lost) {
+        if self.gfx.as_ref().is_some_and(|g| g.lost()) {
             ui.send(fault("gpu_lost"));
             let config = self.config.clone();
             self.tear_down(ui);
@@ -185,6 +186,7 @@ impl Surfaces for Dock {
             .map_or(64, |l| size(l.view.metrics.icon * (1.0 + magnification)));
         let animating = moving;
         let mut broken = false;
+        let mut drew = self.genie.is_some();
         for (vi, l) in self.views.iter_mut().enumerate() {
             let vis = Visibility {
                 mode: self.config.dock.auto_hide,
@@ -215,6 +217,13 @@ impl Surfaces for Dock {
             for s in [&mut l.slide, &mut l.hover, &mut l.glint, &mut l.tag] {
                 moving |= s.step(dt);
             }
+            // A game or a fullscreen app gets the screen: once the dock has slid away its window
+            // is hidden outright, and it comes back before it slides in again.
+            let away = (self.game || l.fullscreen) && l.slide.value > 0.98;
+            l.view.set_away(away);
+            if away {
+                continue;
+            }
             let rest = layout::lay_out_weighted(&kinds, &weights, &l.view.metrics, 0.0, None, 0.0);
             let o = l.view.origin(rest.rest_length);
             // Customize mode holds the row still so badges stay under the pointer.
@@ -230,9 +239,6 @@ impl Surfaces for Dock {
                 pointer,
                 l.hover.value,
             );
-            let synced = l
-                .view
-                .sync(gfx, &self.items, &self.bitmaps, &self.failed, big_px);
             let light = l.pointer.map(|(main, cross)| {
                 let (x, y) = l.view.local(main, cross);
                 (x, y, l.glint.value)
@@ -242,6 +248,29 @@ impl Surfaces for Dock {
                 .as_ref()
                 .filter(|d| d.view == vi)
                 .map(|d| (d.item, d.main));
+            // Window moves, foreground changes and idle wakes often leave the dock exactly as
+            // it was drawn: then nothing is set on the visuals and nothing is committed.
+            let key = Painted {
+                items: self.items_gen,
+                animating,
+                layout: l.layout.clone(),
+                poses: poses.clone(),
+                slide: l.slide.value,
+                hover: l.hover.value,
+                tag: (l.tag_item, l.tag.value),
+                light,
+                dragged,
+                badges: badges.clone(),
+                icons: (self.bitmaps.len(), self.failed.len(), big_px),
+            };
+            if l.painted.as_ref() == Some(&key) {
+                continue;
+            }
+            l.painted = Some(key);
+            drew = true;
+            let synced = l
+                .view
+                .sync(gfx, &self.items, &self.bitmaps, &self.failed, big_px);
             let scene = Scene {
                 items: &self.items,
                 layout: &l.layout,
@@ -264,8 +293,10 @@ impl Surfaces for Dock {
                 broken = true;
             }
         }
-        // SAFETY: one commit per frame for every view's foreground and the genie overlay.
-        let _ = unsafe { gfx.dcomp.Commit() };
+        if drew {
+            // SAFETY: one commit per frame for every view's foreground and the genie overlay.
+            let _ = unsafe { gfx.dcomp.Commit() };
+        }
         if broken && !self.render_fault {
             self.render_fault = true;
             ui.send(fault("render_failed"));
@@ -278,7 +309,18 @@ impl Dock {
     // Another topmost window (a game overlay, a tool) may have come in front; the dock goes back
     // on top, without taking focus, whenever the foreground changes.
     pub(super) fn keep_on_top(&self) {
-        for l in &self.views {
+        // Only a topmost window can cover ours; an ordinary activation needs nothing.
+        if !system::foreground_topmost() {
+            return;
+        }
+        if self.game {
+            return;
+        }
+        for l in self
+            .views
+            .iter()
+            .filter(|l| !l.view.away() && !l.fullscreen)
+        {
             // SAFETY: re-ordering our own window without moving, sizing or activating it.
             let _ = unsafe {
                 SetWindowPos(

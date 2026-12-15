@@ -89,8 +89,6 @@ impl Bar {
     ) -> windows::core::Result<Self> {
         let mut view = View::new(gfx, host, monitor)?;
         view.set_style(host, fill)?;
-        // SAFETY: the sampling timer of our own window.
-        let _ = unsafe { SetTimer(Some(view.hwnd), TIMER_SAMPLE, 1000, None) };
         Ok(Self {
             view,
             readings: Readings::default(),
@@ -160,7 +158,20 @@ impl Bar {
 
     /// Shows or hides the bar and holds or gives back its strip.
     pub fn show(&mut self, ui: &Ui, on: bool, reserve: bool) {
+        let was = self.view.shown();
         self.view.show(on);
+        if on != was {
+            // Nobody reads a hidden bar: its sensors (audio, battery, load, network) rest with it,
+            // and sampling starts again when it comes back.
+            // SAFETY: the sampling timer of our own window.
+            unsafe {
+                if on {
+                    let _ = SetTimer(Some(self.view.hwnd), TIMER_SAMPLE, 1000, None);
+                } else {
+                    let _ = KillTimer(Some(self.view.hwnd), TIMER_SAMPLE);
+                }
+            }
+        }
         if !on {
             self.card = None;
             self.tip = None;

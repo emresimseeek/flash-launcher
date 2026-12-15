@@ -333,6 +333,9 @@ thread_local! {
 struct Watcher {
     events: Sender<ShellEvent>,
     lease: Option<TrayIdentity>,
+    // Whether any taskbar was on screen at the last look, and the hook on Explorer's window shows.
+    any_shown: bool,
+    shows: Option<(windows::Win32::UI::Accessibility::HWINEVENTHOOK, u32)>,
 }
 
 impl Watcher {
@@ -342,7 +345,80 @@ impl Watcher {
             let _ = self.events.send(ShellEvent::TaskbarCreated);
         }
         self.lease = now;
+        self.follow_explorer();
+        // The hook is the fast path; this look every poll catches a show it missed.
+        self.look_at_trays();
     }
+
+    // Reports a taskbar that came back on screen: Windows shows it again after some display,
+    // DPI and Explorer changes even while it should stay hidden for the dock.
+    fn look_at_trays(&mut self) {
+        let shown = trays().iter().any(|t| t.visible());
+        if shown && !self.any_shown {
+            let _ = self.events.send(ShellEvent::TrayShown);
+        }
+        self.any_shown = shown;
+    }
+
+    // Hears window shows from Explorer's process only (the process that owns the taskbar).
+    fn follow_explorer(&mut self) {
+        use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            EVENT_OBJECT_SHOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+        };
+        let pid = primary().map(|t| t.pid);
+        if self.shows.map(|(_, p)| p) == pid {
+            return;
+        }
+        if let Some((hook, _)) = self.shows.take() {
+            // SAFETY: the hook was installed on this thread and is removed once.
+            let _ = unsafe { UnhookWinEvent(hook) };
+        }
+        let Some(pid) = pid else {
+            return;
+        };
+        // SAFETY: an out-of-context hook on this thread (it pumps messages) with a 'static
+        // callback; it lives as long as the thread or until Explorer is replaced.
+        let hook = unsafe {
+            SetWinEventHook(
+                EVENT_OBJECT_SHOW,
+                EVENT_OBJECT_SHOW,
+                None,
+                Some(on_explorer_show),
+                pid,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            )
+        };
+        if !hook.is_invalid() {
+            self.shows = Some((hook, pid));
+        }
+    }
+}
+
+extern "system" fn on_explorer_show(
+    _: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
+    _: u32,
+    hwnd: windows::Win32::Foundation::HWND,
+    object: i32,
+    child: i32,
+    _: u32,
+    _: u32,
+) {
+    if object != windows::Win32::UI::WindowsAndMessaging::OBJID_WINDOW.0 || child != 0 {
+        return;
+    }
+    if !trays().iter().any(|t| t.hwnd == hwnd.0) {
+        return;
+    }
+    let _ = WATCH.try_with(|w| {
+        if let Ok(mut slot) = w.try_borrow_mut()
+            && let Some(watcher) = slot.as_mut()
+        {
+            watcher.any_shown = true;
+            let _ = watcher.events.send(ShellEvent::TrayShown);
+        }
+    });
 }
 
 /// Starts the shell watcher: a hidden top-level window on its own thread (broadcasts never reach
@@ -393,7 +469,12 @@ fn create_watch_window(events: Sender<ShellEvent>) -> bool {
         *w.borrow_mut() = Some(Watcher {
             events,
             lease: tray_identity(),
+            any_shown: true,
+            shows: None,
         });
+        if let Some(watcher) = w.borrow_mut().as_mut() {
+            watcher.follow_explorer();
+        }
     });
     // SAFETY: the class was registered above on this thread; the window is never shown (no
     // WS_VISIBLE), has no parent and no menu, and lives as long as this thread.

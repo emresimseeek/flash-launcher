@@ -44,7 +44,8 @@ fn the_host_shape_reads_back() {
         c.theme,
         Theme {
             dark: Some(false),
-            transparency: Some(true)
+            transparency: Some(true),
+            accent: None,
         }
     );
 }
@@ -153,4 +154,24 @@ fn island_and_top_bar_read_with_defaults_for_what_is_missing() {
     assert!(!c.top_bar.shows(crate::chips::model::Chip::Telemetry));
     let none = ShellConfig::read(&serde_json::json!({}));
     assert!(!none.island.enabled && !none.top_bar.enabled);
+}
+
+#[test]
+fn a_dock_hides_the_taskbar_unless_told_not_to() {
+    let on = ShellConfig::read(&serde_json::json!({"dock": {"enabled": true}})).dock;
+    assert!(on.hide_taskbar);
+    let kept =
+        ShellConfig::read(&serde_json::json!({"dock": {"enabled": true, "hide_taskbar": false}}))
+            .dock;
+    assert!(!kept.hide_taskbar);
+}
+
+#[test]
+fn the_accent_reads_from_hex() {
+    let c = ShellConfig::read(&json!({"theme": {"dark": false, "accent": "#4C8DFF"}}));
+    assert_eq!(c.theme.accent, Some([0x4C, 0x8D, 0xFF]));
+    assert_eq!(c.theme.dark, Some(false));
+    assert_eq!(hex_rgb("4C8DFF"), None);
+    assert_eq!(hex_rgb("#4C8DF"), None);
+    assert_eq!(hex_rgb("#GG0000"), None);
 }
