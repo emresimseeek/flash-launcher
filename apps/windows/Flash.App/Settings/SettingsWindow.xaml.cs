@@ -54,7 +54,12 @@ internal sealed partial class SettingsWindow : Window
         CoreLine.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.PageInset, SettingsLayout.HeadingGap);
         // Without the core every control of every page is disabled; the line above them says why.
         PageHost.IsEnabled = !coreMissing;
-        Root.Loaded += (_, _) => FitTitleBar();
+        Root.Loaded += (_, _) =>
+        {
+            FitTitleBar();
+            // The card veil is kept by XAML root, which exists only once the window's content is loaded.
+            ApplyGlass();
+        };
         DetailHeader.SizeChanged += (_, _) => FitTitleBar();
         BuildSidebar(symbolOf);
         Pages.SelectionChanged += (_, _) =>
@@ -149,13 +154,15 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>Sets the Mica veils from the active theme's glass tokens; opaque in high contrast, where the system
-    /// colours must win, and when the theme asks for a solid surface.</summary>
+    /// <summary>Sets the Mica veils and the card veil from the active theme's glass tokens; opaque in high contrast,
+    /// where the system colours must win, and when the theme asks for a solid surface.</summary>
     public void ApplyGlass()
     {
-        var veil = _contrast.HighContrast ? 1.0 : Flash.Kit.Look.ActiveTheme.Current.Glass.MicaVeil;
+        var theme = Flash.Kit.Look.ActiveTheme.Current;
+        var veil = _contrast.HighContrast ? 1.0 : theme.Glass.MicaVeil;
         Veil.Opacity = veil;
         SidebarFill.Opacity = veil;
+        SettingsUi.ApplyCardVeil(Root.XamlRoot, _contrast.HighContrast ? 1.0 : theme.CardVeil, PageHost);
     }
 
     // Mica Alt tints more strongly from the wallpaper, which suits a window whose content sits on one canvas.

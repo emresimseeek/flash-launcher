@@ -1,0 +1,418 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Its own copy of the tokens: a merged dictionary resolves its static references inside itself. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///Design/FlashTokens.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <!-- The Windows 11 Settings layer of the settings window: grouped cards over Mica, the sidebar's accent pill,
+         segmented choices, and the Commands page's filter pills, rows and pills. Every control's template knows
+         only Flash keys, as in SettingsStyles. -->
+
+    <!-- A card is a frame with its hairline over a fill whose opacity follows the theme's card veil, so Mica
+         shows through the fill but never through the stroke or the text. -->
+    <Style x:Key="SettingsCardFrame" TargetType="Border">
+        <Setter Property="Background" Value="{x:Null}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
+    </Style>
+    <Style x:Key="SettingsCardFill" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
+    <!-- A few choices drawn as one segmented control: the control fill and stroke around pills. -->
+    <Style x:Key="SettingsSegmented" TargetType="StackPanel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsControlHeight}" />
+    </Style>
+
+    <!-- A sidebar page: a 16 px glyph and its title, the hover fill, and the Windows 11 accent pill at the left
+         edge of the selected page. -->
+    <Style x:Key="SettingsNavItem" TargetType="ListViewItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsSidebarRowHeight}" />
+        <Setter Property="MinHeight" Value="{StaticResource FlashSettingsSidebarRowHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="IsTabStop" Value="True" />
+        <Setter Property="AllowFocusOnInteraction" Value="True" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListViewItem">
+                    <Grid x:Name="Frame" CornerRadius="{StaticResource FlashRadiusRow}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Frame.Background" Value="{ThemeResource FlashFillHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Selected">
+                                    <VisualState.Setters>
+                                        <Setter Target="Pill.Visibility" Value="Visible" />
+                                        <Setter Target="Frame.Background" Value="{ThemeResource FlashFillHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="PointerOverSelected">
+                                    <VisualState.Setters>
+                                        <Setter Target="Pill.Visibility" Value="Visible" />
+                                        <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="PressedSelected">
+                                    <VisualState.Setters>
+                                        <Setter Target="Pill.Visibility" Value="Visible" />
+                                        <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Ring.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <!-- Invisible, but it makes the whole row a hit target. -->
+                        <Border Background="{ThemeResource FlashFillHoverBrush}" Opacity="0" />
+                        <Border
+                            x:Name="Pill"
+                            Width="{StaticResource FlashSettingsSidebarPillWidth}"
+                            Height="{StaticResource FlashSettingsSidebarPillHeight}"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource FlashAccentFillBrush}"
+                            CornerRadius="{StaticResource FlashRadiusKeycap}"
+                            Visibility="Collapsed" />
+                        <Border
+                            x:Name="Ring"
+                            BorderBrush="{ThemeResource FlashStrokeFocusBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusRow}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                        <ContentPresenter
+                            x:Name="Content"
+                            Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                            Content="{TemplateBinding Content}"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalAlignment="Center" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SettingsNavGlyph" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
+
+    <!-- A category filter above the commands list: a pill that fills with the accent when chosen. -->
+    <Style x:Key="SettingsFilterPill" TargetType="RadioButton">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsFilterPillHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <!-- Hover lights its own layer, so leaving it never undoes the checked fill. -->
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Hover.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed" />
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextDisabledBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Unchecked" />
+                                <VisualState x:Name="Indeterminate" />
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashAccentFillBrush}" />
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashAccentFillBrush}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashAccentOnFillBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Ring.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="Face"
+                            Background="{ThemeResource FlashFillControlBrush}"
+                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusPill}" />
+                        <Border
+                            x:Name="Hover"
+                            Background="{ThemeResource FlashFillHoverBrush}"
+                            CornerRadius="{StaticResource FlashRadiusPill}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                        <ContentPresenter
+                            x:Name="Label"
+                            Foreground="{ThemeResource FlashTextOnControlBrush}"
+                            Content="{TemplateBinding Content}"
+                            Padding="{TemplateBinding Padding}"
+                            VerticalAlignment="Center" />
+                        <Border
+                            x:Name="Ring"
+                            BorderBrush="{ThemeResource FlashStrokeFocusBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusPill}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- One command row of the list: no selection, the hover fill, the focus ring. -->
+    <Style x:Key="SettingsCommandItem" TargetType="ListViewItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsCommandRowHeight}" />
+        <Setter Property="MinHeight" Value="{StaticResource FlashSettingsCommandRowHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListViewItem">
+                    <Grid x:Name="Frame" CornerRadius="{StaticResource FlashRadiusRow}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Frame.Background" Value="{ThemeResource FlashFillHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Frame.Background" Value="{ThemeResource FlashFillHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border Background="{ThemeResource FlashFillHoverBrush}" Opacity="0" />
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- The list realizes a row's parts in code into this root, so only rows on screen are built. -->
+    <DataTemplate x:Key="SettingsCommandRowTemplate">
+        <Grid Height="{StaticResource FlashSettingsCommandRowHeight}" />
+    </DataTemplate>
+    <Style x:Key="SettingsCommandIconBox" TargetType="Border">
+        <Setter Property="Width" Value="{StaticResource FlashSettingsCommandIconBox}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsCommandIconBox}" />
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusRow}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="SettingsCommandGlyph" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="SettingsCommandTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="SettingsCommandTitleOff" TargetType="TextBlock" BasedOn="{StaticResource SettingsCommandTitle}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextDisabledBrush}" />
+    </Style>
+    <Style x:Key="SettingsCommandCaption" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="SettingsCommandCaptionError" TargetType="TextBlock" BasedOn="{StaticResource SettingsCommandCaption}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashStatusDangerBrush}" />
+    </Style>
+    <Style x:Key="SettingsCommandCaptionWarning" TargetType="TextBlock" BasedOn="{StaticResource SettingsCommandCaption}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashStatusWarningBrush}" />
+    </Style>
+    <Style x:Key="SettingsColumnHeader" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="SettingsSearchGlyph" TargetType="SymbolIcon">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
+    </Style>
+
+    <!-- An alias or hotkey pill in a command row: a quiet chip that lifts on hover. The ghost pill is the same
+         chip with no fill, for a row that has no alias or hotkey yet. -->
+    <Style x:Key="SettingsChipButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyMono}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsFilterPillHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillControlPressedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextDisabledBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="Face"
+                            Background="{ThemeResource FlashFillKeycapBrush}"
+                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusPill}">
+                            <ContentPresenter
+                                x:Name="Label"
+                                Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                                Content="{TemplateBinding Content}"
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SettingsGhostChipButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsFilterPillHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillHoverBrush}" />
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled" />
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <!-- Hidden but hit-testable: the ghost has no fill, and its whole pill must take a click. -->
+                        <Border Background="{ThemeResource FlashFillHoverBrush}" CornerRadius="{StaticResource FlashRadiusPill}" Opacity="0" />
+                        <Border
+                            x:Name="Face"
+                            Background="{x:Null}"
+                            BorderBrush="{x:Null}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusPill}">
+                            <ContentPresenter
+                                x:Name="Label"
+                                Foreground="{ThemeResource FlashTextTertiaryBrush}"
+                                Content="{TemplateBinding Content}"
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

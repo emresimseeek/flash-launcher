@@ -20,7 +20,10 @@ internal sealed partial class ShortcutRecorderControl : UserControl
 {
     private readonly ShortcutRecorder _recorder;
     private readonly Button? _clear;
+    private readonly TextBlock? _empty;
+    private readonly string? _emptyText;
     private Combo? _combo;
+    private bool _revealed;
 
     /// <summary>A combo was taken; the page writes it and returns the line to show, or null.</summary>
     public Func<Combo, string?>? Taken { get; set; }
@@ -28,10 +31,24 @@ internal sealed partial class ShortcutRecorderControl : UserControl
     /// <summary>Backspace, Delete or the clear button: the page clears the shortcut.</summary>
     public Action? Cleared { get; set; }
 
-    public ShortcutRecorderControl(ShortcutRecorder recorder, Combo? combo, string automationId, string label, bool isClearable = false)
+    /// <summary>A recorder for <paramref name="combo"/>. A <paramref name="faceStyle"/> replaces the secondary button's
+    /// look; with an <paramref name="emptyText"/> and no combo, the face shows that quiet call to record while
+    /// <see cref="Reveal"/> is on and a dash otherwise, in place of a "None" keycap.</summary>
+    public ShortcutRecorderControl(ShortcutRecorder recorder, Combo? combo, string automationId, string label, bool isClearable = false,
+        string? faceStyle = null, string? emptyText = null)
     {
         _recorder = recorder;
         InitializeComponent();
+        if (faceStyle is not null)
+        {
+            Face.Style = SettingsUi.StyleOf(faceStyle);
+        }
+        if (emptyText is not null)
+        {
+            _emptyText = emptyText;
+            _empty = new TextBlock { Style = SettingsUi.StyleOf("SettingsNote"), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+            FaceContent.Children.Add(_empty);
+        }
         Face.Padding = new Thickness(SettingsLayout.ButtonPadding, 0, SettingsLayout.ButtonPadding, 0);
         Face.BorderThickness = new Thickness(SettingsLayout.Border);
         AutomationProperties.SetAutomationId(Face, automationId);
@@ -46,6 +63,12 @@ internal sealed partial class ShortcutRecorderControl : UserControl
             row.Children.Add(_clear);
             row.Children.Add(Face);
             Content = row;
+            if (faceStyle is not null)
+            {
+                // A quiet face gets a quiet clear button of its own height beside it.
+                _clear.Style = SettingsUi.StyleOf("SettingsGhostChipButton");
+                row.Spacing = SettingsLayout.KeycapGap;
+            }
         }
         Show(combo);
         Face.Click += (_, _) =>
@@ -80,13 +103,36 @@ internal sealed partial class ShortcutRecorderControl : UserControl
         }
     }
 
+    /// <summary>Whether this recorder is listening now.</summary>
+    public bool IsRecording => _recorder.Recording && Prompt.Visibility == Visibility.Visible;
+
+    /// <summary>Shows the call to record on an empty recorder, as its row's hover or focus asks.</summary>
+    public void Reveal(bool on)
+    {
+        _revealed = on;
+        if (_empty is { } empty)
+        {
+            empty.Text = on ? _emptyText : EmptyRest;
+        }
+    }
+
+    // A quiet dash where an empty recorder sits at rest, so the column still reads as a column.
+    private const string EmptyRest = "\u2014";
+
     /// <summary>Shows a combo as keycaps.</summary>
     public void Show(Combo? combo)
     {
         _combo = combo;
         Caps.Children.Clear();
-        var parts = combo?.DisplayWithHyper(Pages.ErgonomicsSections.HyperKeycapMask).Split('+') ?? ["None"];
-        Caps.Children.Add(SettingsUi.Keycaps(parts));
+        if (combo is null && _empty is not null)
+        {
+            Reveal(_revealed);
+        }
+        else
+        {
+            var parts = combo?.DisplayWithHyper(Pages.ErgonomicsSections.HyperKeycapMask).Split('+') ?? ["None"];
+            Caps.Children.Add(SettingsUi.Keycaps(parts));
+        }
         ShowCaps();
     }
 
@@ -115,6 +161,10 @@ internal sealed partial class ShortcutRecorderControl : UserControl
     {
         _recorder.Start();
         Caps.Visibility = Visibility.Collapsed;
+        if (_empty is { } empty)
+        {
+            empty.Visibility = Visibility.Collapsed;
+        }
         Prompt.Text = ShortcutRecorder.PromptText;
         Prompt.Visibility = Visibility.Visible;
         if (_clear is { } clear)
@@ -127,6 +177,10 @@ internal sealed partial class ShortcutRecorderControl : UserControl
     {
         Caps.Visibility = Visibility.Visible;
         Prompt.Visibility = Visibility.Collapsed;
+        if (_empty is { } empty)
+        {
+            empty.Visibility = _combo is null ? Visibility.Visible : Visibility.Collapsed;
+        }
         if (_clear is { } clear)
         {
             clear.Visibility = _combo is null ? Visibility.Collapsed : Visibility.Visible;

@@ -198,6 +198,14 @@ internal sealed class FakeCore : ICoreClient
         Calls.Add($"disable {itemKey}");
     }
 
+    public void EnableItem(string itemKey)
+    {
+        Refuse();
+        Calls.Add($"enable {itemKey}");
+    }
+
+    public IReadOnlyList<DisabledItem> DisabledItems() => [];
+
     public void ForgetRanking(string itemKey)
     {
         Refuse();

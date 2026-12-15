@@ -5,7 +5,27 @@ using Flash.Kit.Support;
 namespace Flash.Kit.Settings.Pages;
 
 /// <summary>One item of the Commands page: a built-in command, or another item with an alias or a hotkey.</summary>
-public sealed record CommandRow(string ItemKey, string Title, bool Missing, IReadOnlyList<string> Aliases, Combo? Hotkey, string? HotkeyStatus);
+public sealed record CommandRow(string ItemKey, string Title, bool Missing, IReadOnlyList<string> Aliases, Combo? Hotkey, string? HotkeyStatus)
+{
+    /// <summary>Where the item comes from, for the page's filter.</summary>
+    public CommandSource Source => CommandsPageModel.SourceOf(ItemKey);
+
+    /// <summary>False when the item is in <c>[root] disabled</c>, so root search and home leave it out.</summary>
+    public bool Enabled { get; init; } = true;
+}
+
+/// <summary>The Commands page's filter groups, read from an item key's plugin prefix.</summary>
+public enum CommandSource
+{
+    /// <summary>Flash's own commands and built-in items.</summary>
+    BuiltIn,
+    /// <summary>Installed applications.</summary>
+    Apps,
+    /// <summary>Items of installed plugins and the store.</summary>
+    Plugins,
+    /// <summary>The user's own quicklinks, snippets, files and shell commands.</summary>
+    Custom,
+}
 
 /// <summary>Commands: every built-in command in the core's order and under its titles, then every other item
 /// that has an alias or a hotkey, joined by item key.</summary>
@@ -44,6 +64,7 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
             var hotkeys = Core.Hotkeys();
             var commands = Core.CommandList();
             var registrations = services.CommandHotkeys();
+            var disabled = DisabledKeys();
             var titles = commands.ToDictionary(c => c.ItemKey, c => c.Title, StringComparer.Ordinal);
             var keys = commands.Select(c => c.ItemKey)
                 .Concat(aliases.Select(a => a.ItemKey))
@@ -59,7 +80,8 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
                     var combo = hotkeys.Where(h => h.ItemKey == key).Select(h => Combo.Parse(h.Combo)).FirstOrDefault();
                     return new CommandRow(key, title ?? key, title is null,
                         aliases.Where(a => a.ItemKey == key).Select(a => a.Alias).ToList(), combo,
-                        registrations?.StateOf(key)?.StatusText);
+                        registrations?.StateOf(key)?.StatusText)
+                    { Enabled = !disabled.Contains(key) };
                 })
                 .ToList();
             var dangling = Core.GetDanglingShortcuts();
@@ -78,6 +100,63 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
 
     /// <summary>Removes a row's hotkey.</summary>
     public void RemoveHotkey(string itemKey) => ClearHotkey(itemKey);
+
+    /// <summary>The control a row's enable switch keys its error line by.</summary>
+    public static string EnabledControl(string itemKey) => itemKey + ".enabled";
+
+    /// <summary>Turns an item on or off in root search and home; false shows the core's line under the row.</summary>
+    public bool SetEnabled(string itemKey, bool enabled) =>
+        Write(EnabledControl(itemKey), () =>
+        {
+            if (enabled)
+            {
+                Core.EnableItem(itemKey);
+            }
+            else
+            {
+                Core.DisableItem(itemKey);
+            }
+        });
+
+    /// <summary>The filter group of <paramref name="itemKey"/>, from the plugin name before its first colon.</summary>
+    public static CommandSource SourceOf(string itemKey)
+    {
+        var colon = itemKey.IndexOf(':', StringComparison.Ordinal);
+        var plugin = colon < 0 ? itemKey : itemKey[..colon];
+        return plugin switch
+        {
+            "commands" or "windows" or "calculator" or "calc_history" or "clipboard" => CommandSource.BuiltIn,
+            "apps" => CommandSource.Apps,
+            "quicklinks" or "snippets" or "files" or "shell" => CommandSource.Custom,
+            _ => CommandSource.Plugins,
+        };
+    }
+
+    /// <summary>The rows <paramref name="query"/> matches in a title, an alias or a hotkey (case ignored), inside
+    /// <paramref name="source"/> when one is given, in page order.</summary>
+    public static IReadOnlyList<CommandRow> Filter(IReadOnlyList<CommandRow> rows, string? query, CommandSource? source)
+    {
+        var needle = query?.Trim() ?? "";
+        return rows.Where(r => (source is null || r.Source == source) && (needle.Length == 0 || Matches(r, needle))).ToList();
+    }
+
+    private static bool Matches(CommandRow row, string needle) =>
+        row.Title.Contains(needle, StringComparison.OrdinalIgnoreCase)
+        || row.Aliases.Any(a => a.Contains(needle, StringComparison.OrdinalIgnoreCase))
+        || (row.Hotkey is { } combo && combo.Display.Contains(needle, StringComparison.OrdinalIgnoreCase));
+
+    private HashSet<string> DisabledKeys()
+    {
+        try
+        {
+            return Core.DisabledItems().Select(d => d.ItemKey).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (FlashException e)
+        {
+            AppLog.Warn($"disabled items not read kind={e.Kind}");
+            return [];
+        }
+    }
 }
 
 /// <summary>Quicklinks: the list with add, edit and remove.</summary>

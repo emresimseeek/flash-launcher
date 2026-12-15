@@ -1740,6 +1740,9 @@ public static class FlashTokens
             /// <summary>font.size.sectionHeader</summary>
             public const double SectionHeader = 12;
 
+            /// <summary>The settings window's page title in the detail header, as Windows 11 Settings draws it.</summary>
+            public const double SettingsHeader = 24;
+
             /// <summary>font.size.settingsTitle</summary>
             public const double SettingsTitle = 20;
         }
@@ -1786,6 +1789,9 @@ public static class FlashTokens
         /// <summary>The dark tokens.</summary>
         public static class Dark
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.8;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.92;
 
@@ -1799,6 +1805,9 @@ public static class FlashTokens
         /// <summary>The flashClassic tokens.</summary>
         public static class FlashClassic
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.8;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.9;
 
@@ -1812,6 +1821,9 @@ public static class FlashTokens
         /// <summary>The flashLight tokens.</summary>
         public static class FlashLight
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.84;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.86;
 
@@ -1825,6 +1837,9 @@ public static class FlashTokens
         /// <summary>The highContrast tokens.</summary>
         public static class HighContrast
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 1;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 1;
 
@@ -1838,6 +1853,9 @@ public static class FlashTokens
         /// <summary>The light tokens.</summary>
         public static class Light
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.84;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.86;
 
@@ -1851,6 +1869,9 @@ public static class FlashTokens
         /// <summary>The midnight tokens.</summary>
         public static class Midnight
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.82;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.9;
 
@@ -1864,6 +1885,9 @@ public static class FlashTokens
         /// <summary>The nord tokens.</summary>
         public static class Nord
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.82;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.9;
 
@@ -1877,6 +1901,9 @@ public static class FlashTokens
         /// <summary>The sunset tokens.</summary>
         public static class Sunset
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.82;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.9;
 
@@ -1890,6 +1917,9 @@ public static class FlashTokens
         /// <summary>The warmPaper tokens.</summary>
         public static class WarmPaper
         {
+            /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
+            public const double CardVeil = 0.74;
+
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.88;
 
@@ -2528,11 +2558,17 @@ public static class FlashTokens
         /// <summary>The settings back and forward capsule: half its height.</summary>
         public const double Capsule = 16;
 
+        /// <summary>A settings card and its grouped rows.</summary>
+        public const double Card = 8;
+
         /// <summary>ControlCornerRadius.</summary>
         public const double Control = 4;
 
         /// <summary>radius.keycap</summary>
         public const double Keycap = 4;
+
+        /// <summary>A filter pill and an alias or hotkey pill: half settings.filterPillHeight.</summary>
+        public const double Pill = 14;
 
         /// <summary>OverlayCornerRadius.</summary>
         public const double Popover = 8;
@@ -2548,6 +2584,9 @@ public static class FlashTokens
 
         /// <summary>The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric.</summary>
         public const double ThemeTileRing = 11;
+
+        /// <summary>The on and off switch track and knob: half settings.switchHeight.</summary>
+        public const double Toggle = 10;
 
         /// <summary>Windows 11 rounds top-level windows itself (OverlayCornerRadius).</summary>
         public const double Window = 8;
@@ -2638,20 +2677,41 @@ public static class FlashTokens
         /// <summary>The Flash mark beside the settings window's title.</summary>
         public const double BrandMarkSize = 18;
 
+        /// <summary>The alias column of the Commands page, so every row's alias pill lines up.</summary>
+        public const double CommandAliasColumn = 112;
+
+        /// <summary>The glyph inside a command row's icon box.</summary>
+        public const double CommandGlyphSize = 14;
+
+        /// <summary>The hotkey column of the Commands page, so every row's keycaps line up.</summary>
+        public const double CommandHotkeyColumn = 172;
+
+        /// <summary>The rounded icon box at the left of a command row.</summary>
+        public const double CommandIconBox = 28;
+
+        /// <summary>One command row on the Commands page.</summary>
+        public const double CommandRowHeight = 52;
+
         /// <summary>The widest a settings page's cards run; a wider pane centres them.</summary>
-        public const double ContentMaxWidth = 720;
+        public const double ContentMaxWidth = 800;
+
+        /// <summary>A settings button, choice, drop-down or text field: the Windows 11 standard control height.</summary>
+        public const double ControlHeight = 32;
 
         /// <summary>Narrowest shortcut recorder button, so the label does not jump while recording.</summary>
         public const double ControlMinWidth = 110;
 
         /// <summary>The detail pane's header holding the back and forward capsule and the page title.</summary>
-        public const double DetailHeaderHeight = 52;
+        public const double DetailHeaderHeight = 68;
 
         /// <summary>The snippet text editor: about twelve lines of body text.</summary>
         public const double EditorMaxHeight = 220;
 
         /// <summary>The snippet text editor: about six lines of body text.</summary>
         public const double EditorMinHeight = 110;
+
+        /// <summary>A category filter pill above the commands list.</summary>
+        public const double FilterPillHeight = 28;
 
         /// <summary>settings.height</summary>
         public const double Height = 560;
@@ -2689,8 +2749,17 @@ public static class FlashTokens
         /// <summary>settings.rowHeight</summary>
         public const double RowHeight = 47;
 
+        /// <summary>The narrowest a settings row's title and description run; a wider control moves under them.</summary>
+        public const double RowTextMinWidth = 220;
+
+        /// <summary>The gap between a segmented control's frame and its pills: the control height less the pill height, halved.</summary>
+        public const double SegmentInset = 2;
+
         /// <summary>Add and edit sheets of the settings pages.</summary>
         public const double SheetWidth = 380;
+
+        /// <summary>A sidebar page's glyph: the Windows 11 navigation icon size.</summary>
+        public const double SidebarGlyphSize = 16;
 
         /// <summary>A group label of the settings sidebar.</summary>
         public const double SidebarHeaderHeight = 28;
@@ -2701,17 +2770,32 @@ public static class FlashTokens
         /// <summary>The floating sidebar's distance from the window's top, left and bottom edges.</summary>
         public const double SidebarInset = 8;
 
-        /// <summary>One page row of the settings sidebar.</summary>
-        public const double SidebarRowHeight = 32;
+        /// <summary>The selected sidebar page's accent pill height.</summary>
+        public const double SidebarPillHeight = 16;
 
-        /// <summary>settings.sidebarWidth</summary>
-        public const double SidebarWidth = 230;
+        /// <summary>The accent pill at the left edge of the selected sidebar page.</summary>
+        public const double SidebarPillWidth = 3;
+
+        /// <summary>One page row of the settings sidebar: the Windows 11 navigation item height.</summary>
+        public const double SidebarRowHeight = 36;
+
+        /// <summary>The floating settings sidebar, in the Windows 11 Settings navigation width.</summary>
+        public const double SidebarWidth = 248;
 
         /// <summary>Diameter of an accent colour swatch circle in Settings.</summary>
         public const double SwatchSize = 22;
 
         /// <summary>Selection ring width around the chosen accent swatch or theme chip.</summary>
         public const double SwatchStrokeWidth = 2;
+
+        /// <summary>The on and off switch track height.</summary>
+        public const double SwitchHeight = 20;
+
+        /// <summary>The on and off switch knob.</summary>
+        public const double SwitchKnobSize = 12;
+
+        /// <summary>The on and off switch track: the Windows 11 toggle switch width.</summary>
+        public const double SwitchWidth = 40;
 
         /// <summary>Accent bar height inside a curated theme preview card.</summary>
         public const double ThemeChipBarHeight = 8;

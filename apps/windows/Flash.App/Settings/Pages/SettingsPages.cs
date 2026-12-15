@@ -28,8 +28,10 @@ internal static class SettingsPages
         registry.Register(new("commands", "Commands", "Keyboard", core => new CommandsPageModel(core, services), new[] { "commands" },
             (host, model) => new CommandsPage(host, (CommandsPageModel)model, recorder()))
         {
+            // The page scrolls its own virtualized list, so its search bar stays put above the rows.
+            IsSelfScrolling = true,
             Group = SettingsGroups.General,
-            Description = "Hotkeys and aliases for every command.",
+            Description = "Aliases, hotkeys and search visibility for every command.",
         });
         registry.Register(new(SettingsTarget.ThemeStudioPage, "Theme Studio", "Edit", core => new ThemeStudioPageModel(core, services), ThemeStudioPageModel.Sections,
             (host, model) => new ThemeStudioPage(host, (ThemeStudioPageModel)model))

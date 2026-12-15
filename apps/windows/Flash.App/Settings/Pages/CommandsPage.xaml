@@ -2,6 +2,74 @@
     x:Class="Flash.App.Settings.Pages.CommandsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Filled in code from the page model; every row takes its look from SettingsStyles. -->
-    <StackPanel x:Name="Body" />
+    <!-- The search and filter bar over one card that holds the column headers and the virtualized rows; the
+         card fills the pane's height, so only the rows on screen are built. Offsets are set in code from
+         SettingsLayout. -->
+    <Grid x:Name="Body" MaxWidth="{StaticResource FlashSettingsContentMaxWidth}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid x:Name="SearchBar">
+            <TextBox
+                x:Name="Search"
+                Style="{StaticResource SettingsTextBox}"
+                PlaceholderText="Search commands, aliases, or hotkeys…"
+                AutomationProperties.AutomationId="flash.settings.commands.search"
+                AutomationProperties.Name="Search commands, aliases, or hotkeys" />
+            <Viewbox
+                x:Name="SearchGlyphBox"
+                Width="{StaticResource FlashSettingsSidebarGlyphSize}"
+                Height="{StaticResource FlashSettingsSidebarGlyphSize}"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                IsHitTestVisible="False"
+                AutomationProperties.AccessibilityView="Raw">
+                <SymbolIcon Symbol="Find" Style="{StaticResource SettingsSearchGlyph}" />
+            </Viewbox>
+        </Grid>
+        <Grid x:Name="FilterBar" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="Filters" Orientation="Horizontal" AutomationProperties.AutomationId="flash.settings.commands.filters" AutomationProperties.Name="Command sources" />
+            <TextBlock x:Name="Summary" Grid.Column="1" Style="{StaticResource SettingsNote}" VerticalAlignment="Center" AutomationProperties.AutomationId="flash.settings.commands.count" />
+        </Grid>
+        <TextBlock x:Name="Dangling" Grid.Row="2" Style="{StaticResource SettingsWarning}" Visibility="Collapsed" />
+        <Border x:Name="Card" Grid.Row="3" Style="{StaticResource SettingsCardFrame}">
+            <Grid x:Name="CardBody">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- Its columns are the rows' columns, set in code, so the headers line up over every row. -->
+                <Grid x:Name="Header">
+                    <TextBlock x:Name="CommandHeader" Text="Command" Style="{StaticResource SettingsColumnHeader}" />
+                    <TextBlock x:Name="AliasHeader" Text="Alias" Style="{StaticResource SettingsColumnHeader}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="HotkeyHeader" Text="Hotkey" Style="{StaticResource SettingsColumnHeader}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="OnHeader" Text="On" Style="{StaticResource SettingsColumnHeader}" HorizontalAlignment="Center" />
+                </Grid>
+                <Border x:Name="HeaderLine" Grid.Row="1" Style="{StaticResource SettingsDivider}" />
+                <ListView
+                    x:Name="Rows"
+                    Grid.Row="2"
+                    SelectionMode="None"
+                    IsItemClickEnabled="False"
+                    AutomationProperties.AutomationId="flash.settings.commands.list"
+                    AutomationProperties.Name="Commands" />
+                <TextBlock
+                    x:Name="Empty"
+                    Grid.Row="2"
+                    Style="{StaticResource SettingsNote}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed"
+                    AutomationProperties.AutomationId="flash.settings.commands.empty" />
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>
