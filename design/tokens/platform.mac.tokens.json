@@ -8,12 +8,63 @@
     "control": { "$value": "7px" },
     "keycap": { "$value": "5px" },
     "sidebar": { "$value": "18px", "$description": "The floating settings sidebar, concentric with the window corner." },
-    "capsule": { "$value": "17px", "$description": "The settings back and forward capsule: half its height." }
+    "capsule": { "$value": "17px", "$description": "The settings back and forward capsule: half its height." },
+    "themeTileRing": { "$value": "11px", "$description": "The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric." },
+    "swatchRing": { "$value": "16px", "$description": "The Appearance picker accent swatch ring: at least half its side, so the ring is a circle." }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "26px", "$description": "A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs." },
     "tintOpacity": { "$type": "number", "$value": 0.42, "$description": "The window colour at the top of the panel's Liquid Glass, at this opacity: the search bar lets the desktop glow through, as measured against the reference over a swirled wallpaper; the fill deepens toward the bottom so the rows keep their contrast." },
     "luminosityOpacity": { "$type": "number", "$value": 0.42, "$description": "Not drawn on the Mac; Liquid Glass has no luminosity layer. Defined because the platforms pair." }
+  },
+  "glass": {
+    "$type": "number",
+    "$description": "Per-theme backdrop material: the launcher acrylic and the settings Mica veil.",
+    "dark": {
+      "tintOpacity": { "$value": 0.82, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.92 },
+      "micaVeil": { "$value": 0.62 }
+    },
+    "light": {
+      "tintOpacity": { "$value": 0.66, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.86 },
+      "micaVeil": { "$value": 0.5 }
+    },
+    "midnight": {
+      "tintOpacity": { "$value": 0.8, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.9 },
+      "micaVeil": { "$value": 0.72 }
+    },
+    "nord": {
+      "tintOpacity": { "$value": 0.76, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.9 },
+      "micaVeil": { "$value": 0.72 }
+    },
+    "warmPaper": {
+      "tintOpacity": { "$value": 0.7, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.88 },
+      "micaVeil": { "$value": 0.6 }
+    },
+    "highContrast": {
+      "tintOpacity": { "$value": 1.0, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 1.0 },
+      "micaVeil": { "$value": 1.0 }
+    },
+    "sunset": {
+      "tintOpacity": { "$value": 0.78, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.9 },
+      "micaVeil": { "$value": 0.72 }
+    },
+    "flashClassic": {
+      "tintOpacity": { "$value": 0.78, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.9 },
+      "micaVeil": { "$value": 0.66 }
+    },
+    "flashLight": {
+      "tintOpacity": { "$value": 0.68, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
+      "luminosityOpacity": { "$value": 0.86 },
+      "micaVeil": { "$value": 0.5 }
+    }
   },
   "icon": {
     "rasterSize": { "$type": "number", "$value": 64, "$description": "Icon cache size in physical pixels (not points), the size the Mac's icon cache keeps." }

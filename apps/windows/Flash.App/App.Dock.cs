@@ -170,12 +170,7 @@ public partial class App
     private string ShellHelperSettings(DesktopShellSettings settings)
     {
         var dock = settings.Dock;
-        bool? dark = Appearance() switch
-        {
-            "dark" => true,
-            "light" => false,
-            _ => null,
-        };
+        bool? dark = Flash.Kit.Look.ActiveTheme.Current.IsDark;
         var icons = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var pin in dock.Pins)
         {

@@ -1,0 +1,156 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- The Appearance picker's choices: a theme tile or an accent swatch inside a ring. Three stacked rings share
+         one shape: hover, keyboard focus and the chosen state, the chosen one on top so hovering a chosen tile
+         keeps its accent ring. The ring width and gap come from code through the template bindings, as tokens; each style
+         carries its own ring radius: a rounded tile or a circle. -->
+    <Style x:Key="SettingsThemeTileChoice" TargetType="RadioButton">
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="HoverRing.BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="HoverRing.BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled" />
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Unchecked" />
+                                <VisualState x:Name="Indeterminate" />
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="ChosenRing.BorderBrush" Value="{ThemeResource FlashAccentFillBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="FocusRing.BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="HoverRing"
+                            BorderBrush="{x:Null}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusThemeTileRing}" />
+                        <Border
+                            x:Name="FocusRing"
+                            BorderBrush="{x:Null}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusThemeTileRing}" />
+                        <Border
+                            x:Name="ChosenRing"
+                            BorderBrush="{x:Null}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusThemeTileRing}"
+                            Padding="{TemplateBinding Padding}">
+                            <ContentPresenter Content="{TemplateBinding Content}" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SettingsSwatchChoice" TargetType="RadioButton">
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="HoverRing.BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="HoverRing.BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled" />
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Unchecked" />
+                                <VisualState x:Name="Indeterminate" />
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="ChosenRing.BorderBrush" Value="{ThemeResource FlashAccentFillBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="FocusRing.BorderBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="HoverRing"
+                            BorderBrush="{x:Null}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusSwatchRing}" />
+                        <Border
+                            x:Name="FocusRing"
+                            BorderBrush="{x:Null}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusSwatchRing}" />
+                        <Border
+                            x:Name="ChosenRing"
+                            BorderBrush="{x:Null}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource FlashRadiusSwatchRing}"
+                            Padding="{TemplateBinding Padding}">
+                            <ContentPresenter Content="{TemplateBinding Content}" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SettingsThemeTileName" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <Style x:Key="SettingsThemeTileNameChosen" TargetType="TextBlock" BasedOn="{StaticResource SettingsThemeTileName}">
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+    </Style>
+</ResourceDictionary>

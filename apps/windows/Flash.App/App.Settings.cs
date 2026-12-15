@@ -156,11 +156,9 @@ public partial class App : IAnnouncerHost, IRowActionHost
             ? _studio.ResolveTheme(theme, accent)
             : Flash.Kit.Look.ThemeResolution.FromSettings(theme, accent);
         _ = Look.ThemeApplier.Apply(Resources, resolution);
-        // A chosen accent (or a custom palette) colours the shell's active-app indicator; the theme's own default
-        // accent leaves the shell in its warm pearl. An unchanged config is not sent to the helper again.
-        _shellAccent = resolution.Accent != Flash.Kit.Look.FlashAccent.Default || resolution.Custom is not null
-            ? resolution.Rgb(Flash.Kit.Look.ColorRole.AccentFill)
-            : null;
+        // The shell's dock, island and top bar take the resolved polarity and accent, so a System theme or the
+        // Windows accent reaches them too. An unchanged config is not sent to the helper again.
+        _shellAccent = resolution.Rgb(Flash.Kit.Look.ColorRole.AccentFill);
         SyncDesktopShell();
     }
 
@@ -184,14 +182,18 @@ public partial class App : IAnnouncerHost, IRowActionHost
         if (_settings is not null)
         {
             WindowGlue.ApplyAppearance(_settings.RootElement, appearance);
+            _settings.ApplyGlass();
+            WindowGlue.ApplyCaption(_settings);
         }
         if (_whatsNewWindow is not null)
         {
             WindowGlue.ApplyAppearance(_whatsNewWindow.RootElement, appearance);
+            WindowGlue.ApplyCaption(_whatsNewWindow);
         }
         if (_welcomeWindow is not null)
         {
             WindowGlue.ApplyAppearance(_welcomeWindow.RootElement, appearance);
+            WindowGlue.ApplyCaption(_welcomeWindow);
         }
         _fileShelf?.ApplyAppearance(appearance);
         ApplyOverlayAppearances(appearance);

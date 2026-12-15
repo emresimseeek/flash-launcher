@@ -86,13 +86,13 @@ enum FlashTokens {
     enum Color {
         enum Accent {
             /// Switch on, primary button, progress, caret.
-            static let fill = FlashThemedColor(light: 0xC92A32, dark: 0xFF6363)
+            static let fill = FlashThemedColor(light: 0x264B8C, dark: 0xD6CFC2)
             /// Primary button and switch track while pressed.
-            static let fillPressed = FlashThemedColor(light: 0xAA1F27, dark: 0xF04D4D)
+            static let fillPressed = FlashThemedColor(light: 0x1D3B70, dark: 0xC2BAAB)
             /// Text and glyphs on an accent fill.
-            static let onFill = FlashThemedColor(light: 0xFAF7F0, dark: 0x0D0D10)
+            static let onFill = FlashThemedColor(light: 0xFAF7F0, dark: 0x060606)
             /// Links only (Hotlight in high contrast).
-            static let text = FlashThemedColor(light: 0xC42B33, dark: 0xFFA8A8)
+            static let text = FlashThemedColor(light: 0x264B8C, dark: 0xE5DEC9)
         }
         enum AccentPalette {
             enum Blue {
@@ -175,6 +175,16 @@ enum FlashTokens {
                 /// Red accent text.
                 static let text = FlashThemedColor(light: 0xB91C1C, dark: 0xFFA9A9)
             }
+            enum Windows {
+                /// Windows accent fallback: the default Windows blue, used until the live system accent is read.
+                static let fill = FlashThemedColor(light: 0x005FB8, dark: 0x4CC2FF)
+                /// Windows accent fallback pressed fill.
+                static let fillPressed = FlashThemedColor(light: 0x004C95, dark: 0x3AADEA)
+                /// Text on the Windows accent fallback fill.
+                static let onFill = FlashThemedColor(light: 0xFFFFFF, dark: 0x000000)
+                /// Windows accent fallback text.
+                static let text = FlashThemedColor(light: 0x005FB8, dark: 0x99EBFF)
+            }
             enum Yellow {
                 /// Yellow accent fill.
                 static let fill = FlashThemedColor(light: 0x946300, dark: 0xEAB308)
@@ -218,35 +228,35 @@ enum FlashTokens {
         }
         enum Bg {
             /// Grouped cards in settings and store.
-            static let card = FlashThemedColor(light: 0xF2EDE3, dark: 0x1E1E1E)
+            static let card = FlashThemedColor(light: 0xF2EDE3, dark: 0x0F0F0F)
             /// Actions panel and elevated menus.
-            static let elevated = FlashThemedColor(light: 0xFAF7F0, dark: 0x1C1C1C)
+            static let elevated = FlashThemedColor(light: 0xFAF7F0, dark: 0x0C0C0C)
             /// Settings and calendar deep obsidian sidebar.
-            static let sidebar = FlashThemedColor(light: 0xF2EDE3, dark: 0x101010)
+            static let sidebar = FlashThemedColor(light: 0xF2EDE3, dark: 0x0A0A0A)
             /// Launcher and settings content.
-            static let window = FlashThemedColor(light: 0xFAF7F0, dark: 0x141414)
+            static let window = FlashThemedColor(light: 0xFAF7F0, dark: 0x0B0B0B)
         }
         enum Calendar {
             /// Ring around the selected day in the calendar mini month when it is not today.
-            static let miniMonthAnchorRing = FlashThemedColor(light: 0xC42B33, dark: 0xFFA8A8)
+            static let miniMonthAnchorRing = FlashThemedColor(light: 0x264B8C, dark: 0xE5DEC9)
         }
         enum Chrome {
-            /// Subtle white specular stop of the glass rim.
-            static let beamAccent = FlashThemedColor(light: 0xC92A32, dark: 0xFFFFFF)
-            /// Crisp cool neutral glass specular glint and translucent hairline tint.
-            static let beamGlint = FlashThemedColor(light: 0x1C1917, dark: 0xFFFFFF)
-            /// Subtle coral corner sheen tint inside glass cards.
-            static let cardGlow = FlashThemedColor(light: 0xC92A32, dark: 0xFF6363)
-            /// Subtle coral studio glow for lookup and calculator hero cards.
-            static let heroGlow = FlashThemedColor(light: 0xC92A32, dark: 0xFF6363)
+            /// Champagne specular stop of the glass rim.
+            static let beamAccent = FlashThemedColor(light: 0x264B8C, dark: 0xD6CFC2)
+            /// Warm pearl glass specular glint and translucent hairline tint.
+            static let beamGlint = FlashThemedColor(light: 0x1C1917, dark: 0xF5EFE4)
+            /// Subtle accent corner sheen tint inside glass cards.
+            static let cardGlow = FlashThemedColor(light: 0x264B8C, dark: 0xD6CFC2)
+            /// Subtle accent studio glow for lookup and calculator hero cards.
+            static let heroGlow = FlashThemedColor(light: 0x264B8C, dark: 0xD6CFC2)
             /// Pure white inner highlight, mask stroke, and tintable particle base.
             static let highlight = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
             /// Neutral mid-tone base for translucent inverted keycap pills.
             static let invertedKeycap = FlashThemedColor(light: 0x808080, dark: 0x808080)
             /// Ambient drop-shadow base colour.
             static let shadow = FlashThemedColor(light: 0x1C1917, dark: 0x000000)
-            /// Subtle white top glass sheen on the launcher and onboarding.
-            static let sheen = FlashThemedColor(light: 0xC92A32, dark: 0xFFFFFF)
+            /// Warm champagne top glass sheen on the launcher and onboarding.
+            static let sheen = FlashThemedColor(light: 0x264B8C, dark: 0xEBE1CD)
         }
         enum Confetti {
             /// Onboarding confetti coral particle colour.
@@ -266,21 +276,21 @@ enum FlashTokens {
         }
         enum Fill {
             /// Code blocks in compiled plugin documents.
-            static let code = FlashThemedColor(light: 0xF5F0E6, dark: 0x121212)
+            static let code = FlashThemedColor(light: 0xF5F0E6, dark: 0x0E0E0E)
             /// Buttons and switch tracks when off; text on it uses the onControl roles.
-            static let control = FlashThemedColor(light: 0xE9E3D5, dark: 0x262626)
+            static let control = FlashThemedColor(light: 0xE9E3D5, dark: 0x171717)
             /// Button or keycap while pressed.
-            static let controlPressed = FlashThemedColor(light: 0xDFD8C8, dark: 0x303030)
+            static let controlPressed = FlashThemedColor(light: 0xDFD8C8, dark: 0x202020)
             /// Text fields in settings.
-            static let field = FlashThemedColor(light: 0xFFFFFF, dark: 0x121212)
+            static let field = FlashThemedColor(light: 0xFFFFFF, dark: 0x0E0E0E)
             /// Row under the pointer, not selected; its text uses the onSelection roles.
-            static let hover = FlashThemedColor(light: 0xF2EDE3, dark: 0x222222)
+            static let hover = FlashThemedColor(light: 0xF2EDE3, dark: 0x161616)
             /// Keycaps; lighter than every surface a keycap sits on, selected rows included.
-            static let keycap = FlashThemedColor(light: 0xD5CEBE, dark: 0x3B3B3B)
+            static let keycap = FlashThemedColor(light: 0xD5CEBE, dark: 0x2D2D2D)
             /// Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles.
-            static let selected = FlashThemedColor(light: 0xE9E3D5, dark: 0x2B2B2B)
+            static let selected = FlashThemedColor(light: 0xE9E3D5, dark: 0x1D1D1D)
             /// Selected row inside the Actions panel; its text uses the onSelection roles.
-            static let selectedElevated = FlashThemedColor(light: 0xE9E3D5, dark: 0x333333)
+            static let selectedElevated = FlashThemedColor(light: 0xE9E3D5, dark: 0x232323)
         }
         enum Hud {
             /// Deep Flash Dark floating HUD surface.
@@ -334,13 +344,13 @@ enum FlashTokens {
         }
         enum Stroke {
             /// 1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background.
-            static let control = FlashThemedColor(light: 0xDCD4C3, dark: 0x333333)
+            static let control = FlashThemedColor(light: 0xDCD4C3, dark: 0x262626)
             /// Separator lines: under the search row, above the footer and the Actions filter, between footer actions.
-            static let divider = FlashThemedColor(light: 0xE0D9CA, dark: 0x262626)
+            static let divider = FlashThemedColor(light: 0xE0D9CA, dark: 0x1C1C1C)
             /// Keyboard focus ring, 2 px outside the control.
-            static let focus = FlashThemedColor(light: 0xC92A32, dark: 0xFF6363)
+            static let focus = FlashThemedColor(light: 0x264B8C, dark: 0xD6CFC2)
             /// 1 px glass rim border of the launcher, Actions panel and menus.
-            static let overlay = FlashThemedColor(light: 0xD5CDBB, dark: 0x3A3A3A)
+            static let overlay = FlashThemedColor(light: 0xD5CDBB, dark: 0x2C2C2C)
         }
         enum Text {
             /// Disabled text and glyphs on the window; exempt from contrast minimums, as WCAG allows.
@@ -485,6 +495,68 @@ enum FlashTokens {
                 /// Flash Light theme placeholder and hint text.
                 static let textTertiary = FlashThemedColor(light: 0x7A7A84, dark: 0x7A7A84)
             }
+            enum HighContrast {
+                /// High Contrast theme accent fill (switches, primary buttons, caret).
+                static let accentFill = FlashThemedColor(light: 0xFFD60A, dark: 0xFFD60A)
+                /// High Contrast theme pressed accent fill.
+                static let accentFillPressed = FlashThemedColor(light: 0xE6C000, dark: 0xE6C000)
+                /// High Contrast theme text on the accent fill.
+                static let accentOnFill = FlashThemedColor(light: 0x000000, dark: 0x000000)
+                /// High Contrast theme link text.
+                static let accentText = FlashThemedColor(light: 0xFFE066, dark: 0xFFE066)
+                /// High Contrast theme grouped card surface.
+                static let bgCard = FlashThemedColor(light: 0x0A0A0A, dark: 0x0A0A0A)
+                /// High Contrast theme elevated panel surface.
+                static let bgElevated = FlashThemedColor(light: 0x0A0A0A, dark: 0x0A0A0A)
+                /// High Contrast theme settings sidebar.
+                static let bgSidebar = FlashThemedColor(light: 0x000000, dark: 0x000000)
+                /// High Contrast theme window surface.
+                static let bgWindow = FlashThemedColor(light: 0x000000, dark: 0x000000)
+                /// High Contrast theme code block fill.
+                static let fillCode = FlashThemedColor(light: 0x0A0A0A, dark: 0x0A0A0A)
+                /// High Contrast theme control fill.
+                static let fillControl = FlashThemedColor(light: 0x141414, dark: 0x141414)
+                /// High Contrast theme pressed control fill.
+                static let fillControlPressed = FlashThemedColor(light: 0x262626, dark: 0x262626)
+                /// High Contrast theme input field fill.
+                static let fillField = FlashThemedColor(light: 0x000000, dark: 0x000000)
+                /// High Contrast theme hovered row fill.
+                static let fillHover = FlashThemedColor(light: 0x1A1A1A, dark: 0x1A1A1A)
+                /// High Contrast theme keycap fill.
+                static let fillKeycap = FlashThemedColor(light: 0x3A3A3A, dark: 0x3A3A3A)
+                /// High Contrast theme selected row fill.
+                static let fillSelected = FlashThemedColor(light: 0x262626, dark: 0x262626)
+                /// High Contrast theme selected row in elevated panels.
+                static let fillSelectedElevated = FlashThemedColor(light: 0x303030, dark: 0x303030)
+                /// High Contrast theme danger status text.
+                static let statusDanger = FlashThemedColor(light: 0xFF8080, dark: 0xFF8080)
+                /// High Contrast theme success status text.
+                static let statusSuccess = FlashThemedColor(light: 0x7CFFB2, dark: 0x7CFFB2)
+                /// High Contrast theme warning status text.
+                static let statusWarning = FlashThemedColor(light: 0xFFE066, dark: 0xFFE066)
+                /// High Contrast theme control border stroke.
+                static let strokeControl = FlashThemedColor(light: 0xA0A0A0, dark: 0xA0A0A0)
+                /// High Contrast theme divider stroke.
+                static let strokeDivider = FlashThemedColor(light: 0x6B6B6B, dark: 0x6B6B6B)
+                /// High Contrast theme overlay border stroke.
+                static let strokeOverlay = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+                /// High Contrast theme disabled text.
+                static let textDisabled = FlashThemedColor(light: 0x8A8A8A, dark: 0x8A8A8A)
+                /// High Contrast theme button text.
+                static let textOnControl = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+                /// High Contrast theme keycap text.
+                static let textOnControlSecondary = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+                /// High Contrast theme text on selected rows.
+                static let textOnSelection = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+                /// High Contrast theme secondary text on selected rows.
+                static let textOnSelectionSecondary = FlashThemedColor(light: 0xF0F0F0, dark: 0xF0F0F0)
+                /// High Contrast theme primary text.
+                static let textPrimary = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+                /// High Contrast theme secondary text.
+                static let textSecondary = FlashThemedColor(light: 0xE0E0E0, dark: 0xE0E0E0)
+                /// High Contrast theme placeholder and hint text.
+                static let textTertiary = FlashThemedColor(light: 0xC8C8C8, dark: 0xC8C8C8)
+            }
             enum Midnight {
                 /// Midnight theme accent fill (switches, primary buttons, caret).
                 static let accentFill = FlashThemedColor(light: 0x4C8DFF, dark: 0x4C8DFF)
@@ -495,29 +567,29 @@ enum FlashTokens {
                 /// Midnight theme link text.
                 static let accentText = FlashThemedColor(light: 0x8AB4FF, dark: 0x8AB4FF)
                 /// Midnight theme grouped card surface.
-                static let bgCard = FlashThemedColor(light: 0x171C2E, dark: 0x171C2E)
+                static let bgCard = FlashThemedColor(light: 0x12192B, dark: 0x12192B)
                 /// Midnight theme elevated panel surface.
-                static let bgElevated = FlashThemedColor(light: 0x161B2B, dark: 0x161B2B)
+                static let bgElevated = FlashThemedColor(light: 0x111727, dark: 0x111727)
                 /// Midnight theme settings sidebar.
-                static let bgSidebar = FlashThemedColor(light: 0x0B0E17, dark: 0x0B0E17)
+                static let bgSidebar = FlashThemedColor(light: 0x090C16, dark: 0x090C16)
                 /// Midnight theme window surface.
-                static let bgWindow = FlashThemedColor(light: 0x0E111C, dark: 0x0E111C)
+                static let bgWindow = FlashThemedColor(light: 0x0B0F1A, dark: 0x0B0F1A)
                 /// Midnight theme code block fill.
-                static let fillCode = FlashThemedColor(light: 0x0B0E17, dark: 0x0B0E17)
+                static let fillCode = FlashThemedColor(light: 0x090C16, dark: 0x090C16)
                 /// Midnight theme control fill.
-                static let fillControl = FlashThemedColor(light: 0x1C2236, dark: 0x1C2236)
+                static let fillControl = FlashThemedColor(light: 0x1A2236, dark: 0x1A2236)
                 /// Midnight theme pressed control fill.
-                static let fillControlPressed = FlashThemedColor(light: 0x262E47, dark: 0x262E47)
+                static let fillControlPressed = FlashThemedColor(light: 0x242D45, dark: 0x242D45)
                 /// Midnight theme input field fill.
-                static let fillField = FlashThemedColor(light: 0x0B0E17, dark: 0x0B0E17)
+                static let fillField = FlashThemedColor(light: 0x090C16, dark: 0x090C16)
                 /// Midnight theme hovered row fill.
-                static let fillHover = FlashThemedColor(light: 0x1A2033, dark: 0x1A2033)
+                static let fillHover = FlashThemedColor(light: 0x182034, dark: 0x182034)
                 /// Midnight theme keycap fill.
                 static let fillKeycap = FlashThemedColor(light: 0x323C5C, dark: 0x323C5C)
                 /// Midnight theme selected row fill.
-                static let fillSelected = FlashThemedColor(light: 0x222A42, dark: 0x222A42)
+                static let fillSelected = FlashThemedColor(light: 0x202A42, dark: 0x202A42)
                 /// Midnight theme selected row in elevated panels.
-                static let fillSelectedElevated = FlashThemedColor(light: 0x2A3350, dark: 0x2A3350)
+                static let fillSelectedElevated = FlashThemedColor(light: 0x28334F, dark: 0x28334F)
                 /// Midnight theme danger status text.
                 static let statusDanger = FlashThemedColor(light: 0xFF7A85, dark: 0xFF7A85)
                 /// Midnight theme success status text.
@@ -527,7 +599,7 @@ enum FlashTokens {
                 /// Midnight theme control border stroke.
                 static let strokeControl = FlashThemedColor(light: 0x2E3752, dark: 0x2E3752)
                 /// Midnight theme divider stroke.
-                static let strokeDivider = FlashThemedColor(light: 0x1F2539, dark: 0x1F2539)
+                static let strokeDivider = FlashThemedColor(light: 0x1C2337, dark: 0x1C2337)
                 /// Midnight theme overlay border stroke.
                 static let strokeOverlay = FlashThemedColor(light: 0x343E5C, dark: 0x343E5C)
                 /// Midnight theme disabled text.
@@ -546,6 +618,68 @@ enum FlashTokens {
                 static let textSecondary = FlashThemedColor(light: 0xB3C0DE, dark: 0xB3C0DE)
                 /// Midnight theme placeholder and hint text.
                 static let textTertiary = FlashThemedColor(light: 0x8494B8, dark: 0x8494B8)
+            }
+            enum Nord {
+                /// Nord (Polar Night) theme accent fill (switches, primary buttons, caret).
+                static let accentFill = FlashThemedColor(light: 0x88C0D0, dark: 0x88C0D0)
+                /// Nord (Polar Night) theme pressed accent fill.
+                static let accentFillPressed = FlashThemedColor(light: 0x74AABB, dark: 0x74AABB)
+                /// Nord (Polar Night) theme text on the accent fill.
+                static let accentOnFill = FlashThemedColor(light: 0x242933, dark: 0x242933)
+                /// Nord (Polar Night) theme link text.
+                static let accentText = FlashThemedColor(light: 0x88C0D0, dark: 0x88C0D0)
+                /// Nord (Polar Night) theme grouped card surface.
+                static let bgCard = FlashThemedColor(light: 0x373E4D, dark: 0x373E4D)
+                /// Nord (Polar Night) theme elevated panel surface.
+                static let bgElevated = FlashThemedColor(light: 0x343A47, dark: 0x343A47)
+                /// Nord (Polar Night) theme settings sidebar.
+                static let bgSidebar = FlashThemedColor(light: 0x2A2F3A, dark: 0x2A2F3A)
+                /// Nord (Polar Night) theme window surface.
+                static let bgWindow = FlashThemedColor(light: 0x2E3440, dark: 0x2E3440)
+                /// Nord (Polar Night) theme code block fill.
+                static let fillCode = FlashThemedColor(light: 0x292E39, dark: 0x292E39)
+                /// Nord (Polar Night) theme control fill.
+                static let fillControl = FlashThemedColor(light: 0x3B4252, dark: 0x3B4252)
+                /// Nord (Polar Night) theme pressed control fill.
+                static let fillControlPressed = FlashThemedColor(light: 0x434C5E, dark: 0x434C5E)
+                /// Nord (Polar Night) theme input field fill.
+                static let fillField = FlashThemedColor(light: 0x292E39, dark: 0x292E39)
+                /// Nord (Polar Night) theme hovered row fill.
+                static let fillHover = FlashThemedColor(light: 0x3B4252, dark: 0x3B4252)
+                /// Nord (Polar Night) theme keycap fill.
+                static let fillKeycap = FlashThemedColor(light: 0x56607A, dark: 0x56607A)
+                /// Nord (Polar Night) theme selected row fill.
+                static let fillSelected = FlashThemedColor(light: 0x434C5E, dark: 0x434C5E)
+                /// Nord (Polar Night) theme selected row in elevated panels.
+                static let fillSelectedElevated = FlashThemedColor(light: 0x4C566A, dark: 0x4C566A)
+                /// Nord (Polar Night) theme danger status text.
+                static let statusDanger = FlashThemedColor(light: 0xF0A0A8, dark: 0xF0A0A8)
+                /// Nord (Polar Night) theme success status text.
+                static let statusSuccess = FlashThemedColor(light: 0xA3BE8C, dark: 0xA3BE8C)
+                /// Nord (Polar Night) theme warning status text.
+                static let statusWarning = FlashThemedColor(light: 0xEBCB8B, dark: 0xEBCB8B)
+                /// Nord (Polar Night) theme control border stroke.
+                static let strokeControl = FlashThemedColor(light: 0x4C566A, dark: 0x4C566A)
+                /// Nord (Polar Night) theme divider stroke.
+                static let strokeDivider = FlashThemedColor(light: 0x3B4252, dark: 0x3B4252)
+                /// Nord (Polar Night) theme overlay border stroke.
+                static let strokeOverlay = FlashThemedColor(light: 0x4C566A, dark: 0x4C566A)
+                /// Nord (Polar Night) theme disabled text.
+                static let textDisabled = FlashThemedColor(light: 0x616E88, dark: 0x616E88)
+                /// Nord (Polar Night) theme button text.
+                static let textOnControl = FlashThemedColor(light: 0xECEFF4, dark: 0xECEFF4)
+                /// Nord (Polar Night) theme keycap text.
+                static let textOnControlSecondary = FlashThemedColor(light: 0xE5E9F0, dark: 0xE5E9F0)
+                /// Nord (Polar Night) theme text on selected rows.
+                static let textOnSelection = FlashThemedColor(light: 0xECEFF4, dark: 0xECEFF4)
+                /// Nord (Polar Night) theme secondary text on selected rows.
+                static let textOnSelectionSecondary = FlashThemedColor(light: 0xD8DEE9, dark: 0xD8DEE9)
+                /// Nord (Polar Night) theme primary text.
+                static let textPrimary = FlashThemedColor(light: 0xECEFF4, dark: 0xECEFF4)
+                /// Nord (Polar Night) theme secondary text.
+                static let textSecondary = FlashThemedColor(light: 0xC5CCD8, dark: 0xC5CCD8)
+                /// Nord (Polar Night) theme placeholder and hint text.
+                static let textTertiary = FlashThemedColor(light: 0x9BA4B5, dark: 0x9BA4B5)
             }
             enum Sunset {
                 /// Sunset theme accent fill (switches, primary buttons, caret).
@@ -608,6 +742,68 @@ enum FlashTokens {
                 static let textSecondary = FlashThemedColor(light: 0xCDB8AC, dark: 0xCDB8AC)
                 /// Sunset theme placeholder and hint text.
                 static let textTertiary = FlashThemedColor(light: 0xA08A7C, dark: 0xA08A7C)
+            }
+            enum WarmPaper {
+                /// Warm Paper theme accent fill (switches, primary buttons, caret).
+                static let accentFill = FlashThemedColor(light: 0xA0461E, dark: 0xA0461E)
+                /// Warm Paper theme pressed accent fill.
+                static let accentFillPressed = FlashThemedColor(light: 0x873A17, dark: 0x873A17)
+                /// Warm Paper theme text on the accent fill.
+                static let accentOnFill = FlashThemedColor(light: 0xFFFDF9, dark: 0xFFFDF9)
+                /// Warm Paper theme link text.
+                static let accentText = FlashThemedColor(light: 0x8E3E1A, dark: 0x8E3E1A)
+                /// Warm Paper theme grouped card surface.
+                static let bgCard = FlashThemedColor(light: 0xFFFDF9, dark: 0xFFFDF9)
+                /// Warm Paper theme elevated panel surface.
+                static let bgElevated = FlashThemedColor(light: 0xFFFDF9, dark: 0xFFFDF9)
+                /// Warm Paper theme settings sidebar.
+                static let bgSidebar = FlashThemedColor(light: 0xF4EDE1, dark: 0xF4EDE1)
+                /// Warm Paper theme window surface.
+                static let bgWindow = FlashThemedColor(light: 0xFBF6EE, dark: 0xFBF6EE)
+                /// Warm Paper theme code block fill.
+                static let fillCode = FlashThemedColor(light: 0xF6EFE3, dark: 0xF6EFE3)
+                /// Warm Paper theme control fill.
+                static let fillControl = FlashThemedColor(light: 0xEFE6D8, dark: 0xEFE6D8)
+                /// Warm Paper theme pressed control fill.
+                static let fillControlPressed = FlashThemedColor(light: 0xE4D9C7, dark: 0xE4D9C7)
+                /// Warm Paper theme input field fill.
+                static let fillField = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+                /// Warm Paper theme hovered row fill.
+                static let fillHover = FlashThemedColor(light: 0xF1E9DC, dark: 0xF1E9DC)
+                /// Warm Paper theme keycap fill.
+                static let fillKeycap = FlashThemedColor(light: 0xD4C7B0, dark: 0xD4C7B0)
+                /// Warm Paper theme selected row fill.
+                static let fillSelected = FlashThemedColor(light: 0xEAE0D0, dark: 0xEAE0D0)
+                /// Warm Paper theme selected row in elevated panels.
+                static let fillSelectedElevated = FlashThemedColor(light: 0xE6DCCB, dark: 0xE6DCCB)
+                /// Warm Paper theme danger status text.
+                static let statusDanger = FlashThemedColor(light: 0xB3261E, dark: 0xB3261E)
+                /// Warm Paper theme success status text.
+                static let statusSuccess = FlashThemedColor(light: 0x2E6B3A, dark: 0x2E6B3A)
+                /// Warm Paper theme warning status text.
+                static let statusWarning = FlashThemedColor(light: 0x8A4B00, dark: 0x8A4B00)
+                /// Warm Paper theme control border stroke.
+                static let strokeControl = FlashThemedColor(light: 0xDDD1BE, dark: 0xDDD1BE)
+                /// Warm Paper theme divider stroke.
+                static let strokeDivider = FlashThemedColor(light: 0xE6DCCB, dark: 0xE6DCCB)
+                /// Warm Paper theme overlay border stroke.
+                static let strokeOverlay = FlashThemedColor(light: 0xD6C9B3, dark: 0xD6C9B3)
+                /// Warm Paper theme disabled text.
+                static let textDisabled = FlashThemedColor(light: 0xB3A898, dark: 0xB3A898)
+                /// Warm Paper theme button text.
+                static let textOnControl = FlashThemedColor(light: 0x221C16, dark: 0x221C16)
+                /// Warm Paper theme keycap text.
+                static let textOnControlSecondary = FlashThemedColor(light: 0x3A322A, dark: 0x3A322A)
+                /// Warm Paper theme text on selected rows.
+                static let textOnSelection = FlashThemedColor(light: 0x221C16, dark: 0x221C16)
+                /// Warm Paper theme secondary text on selected rows.
+                static let textOnSelectionSecondary = FlashThemedColor(light: 0x4A4137, dark: 0x4A4137)
+                /// Warm Paper theme primary text.
+                static let textPrimary = FlashThemedColor(light: 0x221C16, dark: 0x221C16)
+                /// Warm Paper theme secondary text.
+                static let textSecondary = FlashThemedColor(light: 0x5E5448, dark: 0x5E5448)
+                /// Warm Paper theme placeholder and hint text.
+                static let textTertiary = FlashThemedColor(light: 0x7A6F62, dark: 0x7A6F62)
             }
         }
         enum Toast {
@@ -882,6 +1078,62 @@ enum FlashTokens {
         static let suggestionRows: Double = 5
         static let textAreaHeight: Double = 120
         static let tokenHeight: Double = 22
+    }
+    enum Glass {
+        enum Dark {
+            static let luminosityOpacity: Double = 0.92
+            static let micaVeil: Double = 0.62
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.82
+        }
+        enum FlashClassic {
+            static let luminosityOpacity: Double = 0.9
+            static let micaVeil: Double = 0.66
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.78
+        }
+        enum FlashLight {
+            static let luminosityOpacity: Double = 0.86
+            static let micaVeil: Double = 0.5
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.68
+        }
+        enum HighContrast {
+            static let luminosityOpacity: Double = 1
+            static let micaVeil: Double = 1
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 1
+        }
+        enum Light {
+            static let luminosityOpacity: Double = 0.86
+            static let micaVeil: Double = 0.5
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.66
+        }
+        enum Midnight {
+            static let luminosityOpacity: Double = 0.9
+            static let micaVeil: Double = 0.72
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.8
+        }
+        enum Nord {
+            static let luminosityOpacity: Double = 0.9
+            static let micaVeil: Double = 0.72
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.76
+        }
+        enum Sunset {
+            static let luminosityOpacity: Double = 0.9
+            static let micaVeil: Double = 0.72
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.78
+        }
+        enum WarmPaper {
+            static let luminosityOpacity: Double = 0.88
+            static let micaVeil: Double = 0.6
+            /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
+            static let tintOpacity: Double = 0.7
+        }
     }
     enum Grid {
         static let gap: Double = 8
@@ -1219,6 +1471,10 @@ enum FlashTokens {
         static let row: Double = 12
         /// The floating settings sidebar, concentric with the window corner.
         static let sidebar: Double = 18
+        /// The Appearance picker accent swatch ring: at least half its side, so the ring is a circle.
+        static let swatchRing: Double = 16
+        /// The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric.
+        static let themeTileRing: Double = 11
         /// The launcher panel's outer corner: the macOS 26 window radius, drawn continuous on its glass and clip.
         static let window: Double = 26
     }
@@ -1316,6 +1572,36 @@ enum FlashTokens {
         static let themeChipRadius: Double = 8
         /// Preview card width for a curated theme option in Settings.
         static let themeChipWidth: Double = 64
+        /// Gap between theme tiles in the Appearance picker.
+        static let themeGalleryGap: Double = 12
+        /// Height of the miniature accent button inside a theme tile.
+        static let themeTileAccentHeight: Double = 8
+        /// Width of the miniature accent button inside a theme tile.
+        static let themeTileAccentWidth: Double = 22
+        /// Corner radius of the miniature card inside a theme tile.
+        static let themeTileCardRadius: Double = 4
+        /// Height of a curated theme preview tile.
+        static let themeTileHeight: Double = 70
+        /// Inset of the miniature card inside a theme tile.
+        static let themeTileInset: Double = 7
+        /// Height of a miniature text line inside a theme tile.
+        static let themeTileLineHeight: Double = 5
+        /// Corner radius of a miniature text line: half its height.
+        static let themeTileLineRadius: Double = 2.5
+        /// Width of the miniature subtitle line inside a theme tile.
+        static let themeTileLineShortWidth: Double = 24
+        /// Width of the miniature title line inside a theme tile.
+        static let themeTileLineWidth: Double = 38
+        /// Corner radius of the miniature accent button: half its height, a pill.
+        static let themeTilePillRadius: Double = 4
+        /// Corner radius of a theme preview tile.
+        static let themeTileRadius: Double = 8
+        /// Gap between a theme tile and its selection ring.
+        static let themeTileRingGap: Double = 3
+        /// Width of the miniature sidebar strip inside a theme tile.
+        static let themeTileSidebarWidth: Double = 26
+        /// Width of a curated theme preview tile in the Appearance picker: a miniature window.
+        static let themeTileWidth: Double = 112
         /// Width and height of an emoji skin tone button in Settings.
         static let tonePillSize: Double = 28
         static let welcomeHeight: Double = 540

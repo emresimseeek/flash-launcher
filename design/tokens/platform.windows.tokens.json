@@ -8,12 +8,63 @@
     "control": { "$value": "4px", "$description": "ControlCornerRadius." },
     "keycap": { "$value": "4px" },
     "sidebar": { "$value": "12px", "$description": "The floating settings sidebar, concentric with the window corner." },
-    "capsule": { "$value": "16px", "$description": "The settings back and forward capsule: half its height." }
+    "capsule": { "$value": "16px", "$description": "The settings back and forward capsule: half its height." },
+    "themeTileRing": { "$value": "11px", "$description": "The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric." },
+    "swatchRing": { "$value": "16px", "$description": "The Appearance picker accent swatch ring: at least half its side, so the ring is a circle." }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "40px", "$description": "A result row's Ctrl+digit keycap (Ctrl+1-Ctrl+9) and the column it keeps on every row, so the kind labels line up: the widest of the nine (Ctrl+9, 31 px in Segoe UI Variable Medium at font.size.keycap) plus space.xs on each side." },
     "tintOpacity": { "$type": "number", "$value": 0.78, "$description": "The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey." },
     "luminosityOpacity": { "$type": "number", "$value": 0.9, "$description": "The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out." }
+  },
+  "glass": {
+    "$type": "number",
+    "$description": "Per-theme backdrop material: the launcher acrylic and the settings Mica veil.",
+    "dark": {
+      "tintOpacity": { "$value": 0.8, "$description": "Space Black Matte: deep obsidian smoked glass. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.92, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.62, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "light": {
+      "tintOpacity": { "$value": 0.66, "$description": "Warm Cream: airy warm frost. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.86, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.5, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "midnight": {
+      "tintOpacity": { "$value": 0.8, "$description": "Midnight: deep indigo glass. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "nord": {
+      "tintOpacity": { "$value": 0.76, "$description": "Nord: polar frost. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "warmPaper": {
+      "tintOpacity": { "$value": 0.7, "$description": "Warm Paper: soft parchment frost. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.88, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.6, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "highContrast": {
+      "tintOpacity": { "$value": 1.0, "$description": "High Contrast: solid, so nothing behind lowers the contrast. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 1.0, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 1.0, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "sunset": {
+      "tintOpacity": { "$value": 0.78, "$description": "Sunset: ember-warm glass. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "flashClassic": {
+      "tintOpacity": { "$value": 0.78, "$description": "Flash Classic: smoked glass. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.66, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    },
+    "flashLight": {
+      "tintOpacity": { "$value": 0.68, "$description": "Flash Light: neutral frost. The launcher acrylic tint of the theme window colour." },
+      "luminosityOpacity": { "$value": 0.86, "$description": "The launcher acrylic luminosity layer for this theme." },
+      "micaVeil": { "$value": 0.5, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+    }
   },
   "icon": {
     "rasterSize": { "$type": "number", "$value": 48, "$description": "Icon raster request size in physical pixels (not epx): the shell renders app icons at this size or larger." }

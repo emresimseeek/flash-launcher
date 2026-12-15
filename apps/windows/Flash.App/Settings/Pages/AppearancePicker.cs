@@ -12,54 +12,204 @@ using static Flash.App.Settings.SettingsUi;
 namespace Flash.App.Settings.Pages;
 
 /// <summary>
-/// The General page's theme chips and accent swatches. Each chip previews its theme in that theme's own colours
-/// and each swatch shows the accent it picks, all read from the design tokens; the choice is written to the core,
-/// whose change event repaints every window.
+/// The General page's theme gallery and accent strip. Each theme tile is a miniature window drawn in that theme's
+/// own colours (sidebar, card, title and subtitle lines, accent button); System shows Space Black and Warm Cream
+/// side by side. Each swatch shows the accent it picks, the Windows one the live personalization colour. The
+/// choice is written to the core, whose change event repaints every window.
 /// </summary>
 internal static class AppearancePicker
 {
-    /// <summary>One chip per curated theme, named under it.</summary>
-    public static StackPanel Themes(GeneralPageModel model)
+    private const string ThemeGroup = "theme", AccentGroup = "accent";
+
+    /// <summary>The Theme row: the chosen theme's name and what it does, with the gallery under it.</summary>
+    public static Grid ThemeRow(GeneralPageModel model, UIElement? error)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-        AutomationProperties.SetAutomationId(row, "flash.settings.theme");
-        foreach (var (theme, value, label) in ThemeCatalog.Themes)
+        var theme = ThemeCatalog.ParseTheme(model.Theme);
+        var under = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        under.Children.Add(Gallery(model));
+        if (error is not null)
         {
-            var (window, card, stroke, accent) = ThemeResolution.Preview(theme);
-            var face = new Grid
-            {
-                Width = FlashTokens.Settings.ThemeChipWidth,
-                Height = FlashTokens.Settings.ThemeChipHeight,
-                CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeChipRadius),
-                Background = TokenColor.Brush(window),
-                BorderBrush = TokenColor.Brush(stroke),
-                BorderThickness = new Thickness(SettingsLayout.Border),
-            };
-            face.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            face.RowDefinitions.Add(new RowDefinition { Height = new GridLength(FlashTokens.Settings.ThemeChipBarHeight) });
-            var body = new Border { Background = TokenColor.Brush(card), Margin = new Thickness(FlashTokens.Space.Xs) };
-            var bar = new Border { Background = TokenColor.Brush(accent) };
-            Grid.SetRow(bar, 1);
-            face.Children.Add(body);
-            face.Children.Add(bar);
-            var chip = Pick("theme", face, value == model.Theme, () => model.SetTheme(value));
-            chip.Width = FlashTokens.Settings.ThemeChipWidth + (2 * FlashTokens.Settings.SwatchStrokeWidth);
-            chip.Height = FlashTokens.Settings.ThemeChipHeight + (2 * FlashTokens.Settings.SwatchStrokeWidth);
-            Name(chip, $"flash.settings.theme.{value}", label);
-            var column = new StackPanel { Spacing = FlashTokens.Space.Xs };
-            column.Children.Add(chip);
-            var caption = Note(label);
-            caption.HorizontalAlignment = HorizontalAlignment.Center;
-            column.Children.Add(caption);
-            row.Children.Add(column);
+            under.Children.Add(error);
         }
-        return row;
+        return Row("Theme", Note(ThemeSummary(theme)), under);
     }
 
-    /// <summary>One round swatch per accent; Default shows the chosen theme's own accent.</summary>
-    public static StackPanel Accents(GeneralPageModel model)
+    /// <summary>The Accent row: the swatch strip, with the chosen accent's name under it.</summary>
+    public static Grid AccentRow(GeneralPageModel model, UIElement? error)
+    {
+        var accent = ThemeCatalog.ParseAccent(model.Accent);
+        var under = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        under.Children.Add(Accents(model));
+        under.Children.Add(Note(AccentSummary(accent)));
+        if (error is not null)
+        {
+            under.Children.Add(error);
+        }
+        return Row("Accent", null, under);
+    }
+
+    private static string ThemeSummary(FlashTheme theme) => theme switch
+    {
+        FlashTheme.System => SystemLook.Current.IsDark ? "Follows Windows: dark now" : "Follows Windows: light now",
+        _ => ThemeCatalog.Themes.First(t => t.Theme == theme).Label,
+    };
+
+    private static string AccentSummary(FlashAccent accent) => accent switch
+    {
+        FlashAccent.Default => "Default: the theme's own accent.",
+        FlashAccent.Windows => "Windows: follows your accent colour in Personalization.",
+        _ => ThemeCatalog.Accents.First(a => a.Accent == accent).Label,
+    };
+
+    // A wrapping grid, so the tiles keep their size and flow to a second line in a narrow window.
+    private static VariableSizedWrapGrid Gallery(GeneralPageModel model)
+    {
+        var ring = FlashTokens.Settings.ThemeTileRingGap + FlashTokens.Settings.SwatchStrokeWidth;
+        var grid = new VariableSizedWrapGrid
+        {
+            Orientation = Orientation.Horizontal,
+            ItemWidth = FlashTokens.Settings.ThemeTileWidth + (2 * ring) + FlashTokens.Settings.ThemeGalleryGap,
+            ItemHeight = FlashTokens.Settings.ThemeTileHeight + (2 * ring) + FlashTokens.Settings.RowHeight,
+            Margin = new Thickness(0, FlashTokens.Space.Xs, 0, 0),
+        };
+        AutomationProperties.SetAutomationId(grid, "flash.settings.theme");
+        var shown = ThemeCatalog.ParseTheme(model.Theme);
+        foreach (var (theme, value, label) in ThemeCatalog.Themes)
+        {
+            var chosen = theme == shown;
+            var face = theme == FlashTheme.System ? SystemTile() : Tile(ThemeResolution.Preview(theme));
+            var choice = Choice(ThemeGroup, face, chosen, () => model.SetTheme(value), "SettingsThemeTileChoice");
+            Name(choice, $"flash.settings.theme.{value}", label);
+            var column = new StackPanel { Spacing = FlashTokens.Space.Xs, HorizontalAlignment = HorizontalAlignment.Left };
+            column.Children.Add(choice);
+            column.Children.Add(new TextBlock
+            {
+                Text = label,
+                Style = StyleOf(chosen ? "SettingsThemeTileNameChosen" : "SettingsThemeTileName"),
+                MaxWidth = FlashTokens.Settings.ThemeTileWidth,
+            });
+            grid.Children.Add(column);
+        }
+        return grid;
+    }
+
+    // A miniature window: a sidebar strip on the left, a card holding a title line, a subtitle line and an accent
+    // button, all clipped to the tile's rounded corner.
+    private static Border Tile(ThemePreview p)
+    {
+        var inset = FlashTokens.Settings.ThemeTileInset;
+        var body = new Grid { Background = TokenColor.Brush(p.Window) };
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FlashTokens.Settings.ThemeTileSidebarWidth) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.Children.Add(new Border { Background = TokenColor.Brush(p.Sidebar), BorderBrush = TokenColor.Brush(p.Stroke), BorderThickness = new Thickness(0, 0, SettingsLayout.Border, 0) });
+        var lines = new StackPanel { Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Top };
+        lines.Children.Add(Line(p.Text, FlashTokens.Settings.ThemeTileLineWidth));
+        lines.Children.Add(Line(p.SecondaryText, FlashTokens.Settings.ThemeTileLineShortWidth));
+        var button = new Border
+        {
+            Width = FlashTokens.Settings.ThemeTileAccentWidth,
+            Height = FlashTokens.Settings.ThemeTileAccentHeight,
+            CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeTilePillRadius),
+            Background = TokenColor.Brush(p.Accent),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        var cardBody = new Grid();
+        cardBody.Children.Add(lines);
+        cardBody.Children.Add(button);
+        var card = new Border
+        {
+            Background = TokenColor.Brush(p.Card),
+            BorderBrush = TokenColor.Brush(p.Stroke),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeTileCardRadius),
+            Padding = new Thickness(inset),
+            Margin = new Thickness(inset),
+        };
+        card.Child = cardBody;
+        Grid.SetColumn(card, 1);
+        body.Children.Add(card);
+        return new Border
+        {
+            Width = FlashTokens.Settings.ThemeTileWidth,
+            Height = FlashTokens.Settings.ThemeTileHeight,
+            CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeTileRadius),
+            BorderBrush = TokenColor.Brush(p.Stroke),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            Child = body,
+        };
+    }
+
+    // System: the dark half and the light half of the same miniature, side by side.
+    private static Border SystemTile()
+    {
+        var dark = ThemeResolution.Preview(FlashTheme.System, systemDark: true);
+        var light = ThemeResolution.Preview(FlashTheme.System, systemDark: false);
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var left = HalfTile(dark);
+        var right = HalfTile(light);
+        Grid.SetColumn(right, 1);
+        row.Children.Add(left);
+        row.Children.Add(right);
+        return new Border
+        {
+            Width = FlashTokens.Settings.ThemeTileWidth,
+            Height = FlashTokens.Settings.ThemeTileHeight,
+            CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeTileRadius),
+            BorderBrush = TokenColor.Brush(dark.Stroke),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            Child = row,
+        };
+    }
+
+    private static Grid HalfTile(ThemePreview p)
+    {
+        var inset = FlashTokens.Settings.ThemeTileInset;
+        var cell = new Grid { Background = TokenColor.Brush(p.Window) };
+        var lines = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        lines.Children.Add(Line(p.Text, FlashTokens.Settings.ThemeTileLineShortWidth));
+        lines.Children.Add(Line(p.SecondaryText, FlashTokens.Settings.ThemeTileLineShortWidth / 2));
+        var button = new Border
+        {
+            Width = FlashTokens.Settings.ThemeTileAccentWidth,
+            Height = FlashTokens.Settings.ThemeTileAccentHeight,
+            CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeTilePillRadius),
+            Background = TokenColor.Brush(p.Accent),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        var inner = new Grid();
+        inner.Children.Add(lines);
+        inner.Children.Add(button);
+        cell.Children.Add(new Border
+        {
+            Background = TokenColor.Brush(p.Card),
+            BorderBrush = TokenColor.Brush(p.Stroke),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeTileCardRadius),
+            Padding = new Thickness(inset),
+            Margin = new Thickness(inset),
+            Child = inner,
+        });
+        return cell;
+    }
+
+    private static Border Line(uint rgb, double width) => new()
+    {
+        Width = width,
+        Height = FlashTokens.Settings.ThemeTileLineHeight,
+        CornerRadius = new CornerRadius(FlashTokens.Settings.ThemeTileLineRadius),
+        Background = TokenColor.Brush(rgb),
+        HorizontalAlignment = HorizontalAlignment.Left,
+    };
+
+    /// <summary>One round swatch per accent; Default shows the chosen theme's own accent and Windows the live one.</summary>
+    private static StackPanel Accents(GeneralPageModel model)
     {
         var shown = ThemeResolution.FromSettings(model.Theme, model.Accent);
+        var chosenAccent = ThemeCatalog.ParseAccent(model.Accent);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
         AutomationProperties.SetAutomationId(row, "flash.settings.accent");
         foreach (var (accent, value, label) in ThemeCatalog.Accents)
@@ -69,29 +219,32 @@ internal static class AppearancePicker
                 Width = FlashTokens.Settings.SwatchSize,
                 Height = FlashTokens.Settings.SwatchSize,
                 Fill = TokenColor.Brush(shown.SwatchRgb(accent)),
+                Stroke = TokenColor.Brush(shown.Rgb(ColorRole.StrokeControl)),
+                StrokeThickness = SettingsLayout.Border,
             };
-            var swatch = Pick("accent", dot, value == model.Accent, () => model.SetAccent(value));
-            swatch.Width = FlashTokens.Settings.SwatchSize + (2 * FlashTokens.Settings.SwatchStrokeWidth);
-            swatch.Height = swatch.Width;
-            // A radius past half the side draws a circle, so the token size itself rounds the swatch fully.
-            swatch.CornerRadius = new CornerRadius(FlashTokens.Settings.SwatchSize);
-            Name(swatch, $"flash.settings.accent.{value}", label);
+            var swatch = Choice(AccentGroup, dot, accent == chosenAccent, () => model.SetAccent(value), "SettingsSwatchChoice");
+            Name(swatch, $"flash.settings.accent.{value}", accent switch
+            {
+                FlashAccent.Default => "Default (theme accent)",
+                FlashAccent.Windows => "Windows accent",
+                _ => label,
+            });
             row.Children.Add(swatch);
         }
         return row;
     }
 
-    // The settings choice look, with the chosen one ringed: the ring is the only state a colour swatch can show.
-    private static RadioButton Pick(string group, UIElement content, bool chosen, Action picked)
+    // A choice inside the three appearance rings; the ring's gap and width are tokens, its radius the style's.
+    private static RadioButton Choice(string group, UIElement content, bool chosen, Action picked, string style)
     {
         var choice = new RadioButton
         {
-            Style = StyleOf("SettingsChoice"),
+            Style = StyleOf(style),
             GroupName = group,
             Content = content,
             IsChecked = chosen,
-            Padding = new Thickness(0),
-            BorderThickness = new Thickness(chosen ? FlashTokens.Settings.SwatchStrokeWidth : 0),
+            Padding = new Thickness(FlashTokens.Settings.ThemeTileRingGap),
+            BorderThickness = new Thickness(FlashTokens.Settings.SwatchStrokeWidth),
         };
         choice.Click += (_, _) =>
         {
@@ -103,7 +256,7 @@ internal static class AppearancePicker
         return choice;
     }
 
-    // A swatch is a colour alone, so its name is what a screen reader and a hover read.
+    // A tile or swatch is a colour alone, so its name is what a screen reader and a hover read.
     private static void Name(FrameworkElement element, string automationId, string label)
     {
         AutomationProperties.SetAutomationId(element, automationId);

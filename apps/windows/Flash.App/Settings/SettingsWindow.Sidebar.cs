@@ -14,6 +14,8 @@ internal sealed partial class SettingsWindow
     {
         var border = new Thickness(SettingsLayout.Border);
         Sidebar.Margin = new Thickness(SettingsLayout.SidebarInset, SettingsLayout.SidebarInset, 0, SettingsLayout.SidebarInset);
+        SidebarFill.Margin = Sidebar.Margin;
+        SidebarFill.Width = Sidebar.Width;
         Sidebar.BorderThickness = border;
         SidebarBody.Padding = new Thickness(SettingsLayout.SidebarPanePadding, 0, SettingsLayout.SidebarPanePadding, SettingsLayout.SidebarPanePadding);
         Brand.Height = SettingsLayout.BrandHeight;

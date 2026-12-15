@@ -18,22 +18,22 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
 
 @MainActor
 @Suite struct DesignTokenTests {
-    @Test func flashDarkTokensAreNeutralObsidianWithCoralAccents() {
+    @Test func flashDarkTokensAreSpaceBlackMatteWithChampagneAccents() {
         #expect(FlashThemeMode.default.displayName == "Flash Dark")
-        #expect(FlashTokens.Color.Bg.window.dark == 0x141414)
-        #expect(FlashTokens.Color.Bg.sidebar.dark == 0x101010)
-        #expect(FlashTokens.Color.Bg.card.dark == 0x1E1E1E)
-        #expect(FlashTokens.Color.Bg.elevated.dark == 0x1C1C1C)
-        #expect(FlashTokens.Color.Fill.hover.dark == 0x222222)
-        #expect(FlashTokens.Color.Fill.selected.dark == 0x2B2B2B)
-        #expect(FlashTokens.Color.Fill.control.dark == 0x262626)
-        #expect(FlashTokens.Color.Fill.keycap.dark == 0x3B3B3B)
-        #expect(FlashTokens.Color.Accent.fill.dark == 0xFF6363)
-        #expect(FlashTokens.Color.Accent.onFill.dark == 0x0D0D10)
-        #expect(FlashTokens.Color.Accent.text.dark == 0xFFA8A8)
-        #expect(FlashTokens.Color.Chrome.sheen.dark == 0xFFFFFF)
-        #expect(FlashTokens.Color.Chrome.beamAccent.dark == 0xFFFFFF)
-        #expect(FlashTokens.Color.Chrome.beamGlint.dark == 0xFFFFFF)
+        #expect(FlashTokens.Color.Bg.window.dark == 0x0B0B0B)
+        #expect(FlashTokens.Color.Bg.sidebar.dark == 0x0A0A0A)
+        #expect(FlashTokens.Color.Bg.card.dark == 0x0F0F0F)
+        #expect(FlashTokens.Color.Bg.elevated.dark == 0x0C0C0C)
+        #expect(FlashTokens.Color.Fill.hover.dark == 0x161616)
+        #expect(FlashTokens.Color.Fill.selected.dark == 0x1D1D1D)
+        #expect(FlashTokens.Color.Fill.control.dark == 0x171717)
+        #expect(FlashTokens.Color.Fill.keycap.dark == 0x2D2D2D)
+        #expect(FlashTokens.Color.Accent.fill.dark == 0xD6CFC2)
+        #expect(FlashTokens.Color.Accent.onFill.dark == 0x060606)
+        #expect(FlashTokens.Color.Accent.text.dark == 0xE5DEC9)
+        #expect(FlashTokens.Color.Chrome.sheen.dark == 0xEBE1CD)
+        #expect(FlashTokens.Color.Chrome.beamAccent.dark == 0xD6CFC2)
+        #expect(FlashTokens.Color.Chrome.beamGlint.dark == 0xF5EFE4)
         #expect(FlashTokens.Launcher.tintOpacity == 0.42)
 
         // Flash Dark surfaces are strictly neutral: no warm or cool cast.
@@ -65,8 +65,8 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
         #expect(P.FlashClassic.bgCard.dark == 0x16161B)
         #expect(P.FlashClassic.accentFill.dark == 0xE8D5B5)
         #expect(P.FlashClassic.accentText.dark == 0x6E9EFF)
-        #expect(P.Midnight.bgWindow.dark == 0x0E111C)
-        #expect(P.Midnight.bgCard.dark == 0x171C2E)
+        #expect(P.Midnight.bgWindow.dark == 0x0B0F1A)
+        #expect(P.Midnight.bgCard.dark == 0x12192B)
         #expect(P.Sunset.bgWindow.dark == 0x181210)
         #expect(P.Sunset.bgCard.dark == 0x241B17)
         #expect(P.FlashLight.bgWindow.light == 0xF5F5F7)
