@@ -189,6 +189,42 @@ struct StitchGeneralTab: View {
                     }
                 }
 
+                StitchSettingsSection("Updates", isDark: isDark) {
+                    StitchSettingRow(versionTitle, subtitle: updateStatusSubtitle) {
+                        if case .ready(let update) = model.updateState {
+                            StitchInvertedButton(
+                                title: update.installButtonTitle,
+                                keycap: nil,
+                                prominent: true,
+                                identifier: "flash.settings.update-install"
+                            ) {
+                                model.installReadyUpdate()
+                            }
+                        } else {
+                            StitchPillButton(
+                                title: isUpdateCheckBusy ? "Checking\u{2026}" : "Check for Updates",
+                                isDark: isDark,
+                                isDisabled: isUpdateCheckBusy,
+                                identifier: "flash.settings.check-updates"
+                            ) {
+                                model.checkForUpdates()
+                            }
+                        }
+                    }
+                    StitchDivider(isDark: isDark)
+                    StitchSettingRow(
+                        "Update track",
+                        subtitle:
+                            "Choose Stable releases or Nightly pre-releases. Switching downloads and restarts Flash while keeping all permissions and settings."
+                    ) {
+                        StitchSegmentedControl(
+                            options: [(AppReleaseChannel.stable, "Stable"), (AppReleaseChannel.nightly, "Nightly")],
+                            selection: Binding(get: { model.updateTrack }, set: { model.setUpdateTrack($0) }),
+                            isDark: isDark,
+                            identifier: "flash.settings.update-track")
+                    }
+                }
+
                 if let note = firstGeneralNote {
                     ControlNote(error: note, warning: nil)
                 }
@@ -222,6 +258,43 @@ struct StitchGeneralTab: View {
 
     private var popToRootTitle: String {
         model.popToRootSeconds == 0 ? "Immediately" : "\(model.popToRootSeconds)s"
+    }
+
+    private var versionTitle: String {
+        let base =
+            model.installedReleaseChannel.isNightly
+            ? "Flash Nightly \(model.installedVersion)"
+            : "Flash \(model.installedVersion)"
+        if model.installedReleaseChannel.isNightly, let commit = model.installedBuildCommit {
+            return "\(base) (\(commit))"
+        }
+        return base
+    }
+
+    private var isUpdateCheckBusy: Bool {
+        switch model.updateState {
+        case .checking, .downloading, .installing: true
+        case .idle, .ready, .upToDate, .failed: false
+        }
+    }
+
+    private var updateStatusSubtitle: String {
+        switch model.updateState {
+        case .idle:
+            model.updateTrack.isNightly ? "Follows Nightly pre-releases" : "Follows Stable releases"
+        case .checking:
+            "Checking for updates\u{2026}"
+        case .downloading(let version):
+            "Downloading \(version)\u{2026}"
+        case .ready(let update):
+            update.summaryTitle
+        case .installing:
+            "Installing update\u{2026}"
+        case .upToDate:
+            "Flash is up to date"
+        case .failed(let message):
+            message
+        }
     }
 
     /// The General controls whose errors show under the cards, first one wins.

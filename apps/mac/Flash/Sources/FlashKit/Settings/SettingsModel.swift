@@ -109,6 +109,9 @@ public final class SettingsModel {
     @ObservationIgnored public var onHomeChanged: (@MainActor () -> Void)?
     @ObservationIgnored public var onAppearance: (@MainActor (String) -> Void)?
     @ObservationIgnored public var onHotkeysChanged: (@MainActor () -> Void)?
+    @ObservationIgnored public var onUpdateTrackChanged: (@MainActor (AppReleaseChannel) -> Void)?
+    @ObservationIgnored public var onCheckForUpdates: (@MainActor () -> Void)?
+    @ObservationIgnored public var onInstallReadyUpdate: (@MainActor () -> Void)?
 
     /// The Snippets page's list and form, and the Clipboard page; both live with the window.
     @ObservationIgnored public let snippetEditor: SnippetEditorModel
@@ -173,6 +176,11 @@ public final class SettingsModel {
     /// The control that records a shortcut right now.
     public var recordingTarget: SettingsControl?
 
+    public let installedReleaseChannel: AppReleaseChannel
+    public let installedVersion: String
+    public let installedBuildCommit: String?
+    public var updateTrack: AppReleaseChannel
+    public var updateState: UpdateState = .idle
     public var launcherCombo = ""
     public var loginState = LoginItemState.off
     public var appearance = ""
@@ -235,12 +243,19 @@ public final class SettingsModel {
         core: CoreClient, loginItem: LoginItem, store: KeyValueStore, recorder: ShortcutRecorder?,
         sources: SettingsSources = SettingsSources(),
         account: AccountModel? = nil,
-        proxyReader: SystemProxyReader = SystemProxyReader()
+        proxyReader: SystemProxyReader = SystemProxyReader(),
+        installedReleaseChannel: AppReleaseChannel = .current,
+        installedVersion: String = AppReleaseChannel.appVersion(),
+        installedBuildCommit: String? = AppReleaseChannel.buildCommit()
     ) {
         self.core = core
         self.loginItem = loginItem
         self.store = store
         self.recorder = recorder
+        self.installedReleaseChannel = installedReleaseChannel
+        self.installedVersion = installedVersion
+        self.installedBuildCommit = installedBuildCommit
+        self.updateTrack = AppReleaseChannel.selectedTrack(store: store, installed: installedReleaseChannel)
         self.appTitle = sources.appTitle
         self.hotkeyProblems = sources.hotkeyProblems
         self.inputSourcesProvider = sources.inputSources
@@ -651,6 +666,21 @@ public final class SettingsModel {
 
     public func openLoginItemSettings() {
         loginItem.openSystemSettings()
+    }
+
+    public func setUpdateTrack(_ track: AppReleaseChannel) {
+        AppReleaseChannel.setSelectedTrack(track, store: store)
+        guard updateTrack != track else { return }
+        updateTrack = track
+        onUpdateTrackChanged?(track)
+    }
+
+    public func checkForUpdates() {
+        onCheckForUpdates?()
+    }
+
+    public func installReadyUpdate() {
+        onInstallReadyUpdate?()
     }
 
     /// File search's live state changed.

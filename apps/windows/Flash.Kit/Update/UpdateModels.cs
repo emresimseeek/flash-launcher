@@ -1,14 +1,15 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using Flash.Kit.Support;
 
 namespace Flash.Kit.Update;
 
-/// <summary>The release feed a build follows. Stable and Nightly read separate GitHub Releases and never cross-install.</summary>
+/// <summary>The release feed a build follows. Users can switch between Stable and Nightly in-place.</summary>
 public enum ReleaseChannel
 {
     /// <summary>Versioned releases (<c>vX.Y.Z</c>, not pre-release).</summary>
     Stable,
-    /// <summary>The rolling <c>nightly</c> pre-release.</summary>
+    /// <summary>Dated SemVer pre-releases (or legacy rolling <c>nightly</c>).</summary>
     Nightly,
 }
 
@@ -18,12 +19,47 @@ public static class ReleaseChannels
     /// <summary>The repository releases come from.</summary>
     public const string Repository = "emresimseeek/flash-launcher";
 
+    /// <summary>The key storing the user-selected update track in <see cref="IKeyValueStore"/>.</summary>
+    public const string TrackStoreKey = "flash.updateTrack";
+
     /// <summary>The channel a build was stamped with; anything but "nightly" is Stable.</summary>
     public static ReleaseChannel Parse(string? raw) =>
         string.Equals(raw?.Trim(), "nightly", StringComparison.OrdinalIgnoreCase) ? ReleaseChannel.Nightly : ReleaseChannel.Stable;
 
+    /// <summary>Parses a stored track name, returning null when unset or invalid.</summary>
+    public static ReleaseChannel? TryParse(string? raw)
+    {
+        var trimmed = raw?.Trim();
+        if (string.Equals(trimmed, "nightly", StringComparison.OrdinalIgnoreCase))
+        {
+            return ReleaseChannel.Nightly;
+        }
+        if (string.Equals(trimmed, "stable", StringComparison.OrdinalIgnoreCase))
+        {
+            return ReleaseChannel.Stable;
+        }
+        return null;
+    }
+
+    /// <summary>Resolves the persisted user-selected track, defaulting to the installed build's channel when unset.</summary>
+    public static ReleaseChannel SelectedTrack(IKeyValueStore store, ReleaseChannel installed)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return TryParse(store.Get(TrackStoreKey)) ?? installed;
+    }
+
+    /// <summary>Persists the user's chosen update track.</summary>
+    public static void SetSelectedTrack(IKeyValueStore store, ReleaseChannel track)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        store.Set(TrackStoreKey, Name(track));
+    }
+
     /// <summary>The channel's name as the User-Agent and the stored keys spell it.</summary>
     public static string Name(ReleaseChannel channel) => channel == ReleaseChannel.Nightly ? "nightly" : "stable";
+
+    /// <summary>The display label for the track picker ("Stable" or "Nightly").</summary>
+    public static string TrackTitle(ReleaseChannel channel) => channel == ReleaseChannel.Nightly ? "Nightly" : "Stable";
 
     /// <summary>The GitHub API address of the channel's release feed.</summary>
     public static Uri Endpoint(ReleaseChannel channel) => new(channel == ReleaseChannel.Nightly
@@ -359,17 +395,32 @@ public enum UpdateAssetKind
 }
 
 /// <summary>A downloaded, verified update waiting for the user.</summary>
-/// <param name="Version">The version it brings (Stable) or the tag (Nightly).</param>
+/// <param name="Version">The version it brings (Stable) or the version/tag (Nightly).</param>
 /// <param name="Tag">The release tag.</param>
 /// <param name="Channel">The channel it came from.</param>
 /// <param name="Sha256">Its verified SHA-256.</param>
 /// <param name="Notes">The release notes.</param>
 /// <param name="FilePath">The staged file.</param>
 /// <param name="Kind">What the staged file is.</param>
-public sealed record ReadyUpdate(string Version, string Tag, ReleaseChannel Channel, string Sha256, string Notes, string FilePath, UpdateAssetKind Kind)
+/// <param name="IsChannelSwitch">Whether installing this update switches between Stable and Nightly tracks.</param>
+public sealed record ReadyUpdate(string Version, string Tag, ReleaseChannel Channel, string Sha256, string Notes, string FilePath, UpdateAssetKind Kind, bool IsChannelSwitch = false)
 {
-    /// <summary>How the update is named in a line: "v0.3.2", or "Nightly (abc1234)".</summary>
-    public string Label => Channel == ReleaseChannel.Nightly ? $"Nightly ({Sha256[..Math.Min(7, Sha256.Length)]})" : $"v{Version}";
+    /// <summary>Display version string, falling back to the short digest for legacy unversioned nightly tags.</summary>
+    public string VersionLabel => Channel == ReleaseChannel.Nightly && string.Equals(Version, "nightly", StringComparison.OrdinalIgnoreCase)
+        ? Sha256[..Math.Min(7, Sha256.Length)]
+        : Version;
+
+    /// <summary>How the update is named in a line: "v0.3.2", "Nightly 0.3.3-nightly...", or "Nightly (abc1234)".</summary>
+    public string Label => Channel == ReleaseChannel.Nightly
+        ? (string.Equals(Version, "nightly", StringComparison.OrdinalIgnoreCase)
+            ? $"Nightly ({Sha256[..Math.Min(7, Sha256.Length)]})"
+            : $"Nightly {Version}")
+        : $"v{Version}";
+
+    /// <summary>The action label when switching tracks ("Switch to Nightly …" / "Switch to Stable …"), or null for same-track updates.</summary>
+    public string? SwitchLabel => IsChannelSwitch
+        ? (Channel == ReleaseChannel.Nightly ? $"Switch to Nightly {VersionLabel}" : $"Switch to Stable {Version}")
+        : null;
 }
 
 /// <summary>The phases of the updater.</summary>
@@ -408,6 +459,9 @@ public sealed record UpdateState(UpdatePhase Phase, string Version = "", double?
         UpdatePhase.Checking => "Checking for updates…",
         UpdatePhase.Downloading when Progress is { } p => string.Create(CultureInfo.InvariantCulture, $"Downloading v{Version}… {Math.Round(p * 100):0}%"),
         UpdatePhase.Downloading => $"Downloading v{Version}…",
+        UpdatePhase.Ready when Ready is { SwitchLabel: { } switchLabel } => Ready.Kind == UpdateAssetKind.Zip
+            ? $"{switchLabel} is downloaded and verified"
+            : $"{switchLabel} is ready to install",
         UpdatePhase.Ready when Ready?.Kind == UpdateAssetKind.Zip => $"{Ready.Label} is downloaded and verified",
         UpdatePhase.Ready => $"{Ready?.Label} is ready to install",
         UpdatePhase.Installing => "Installing the update…",
@@ -481,6 +535,7 @@ public static class UpdateRow
         return state.Phase switch
         {
             UpdatePhase.Ready when state.Ready?.Kind == UpdateAssetKind.Zip => ("Show Update", UpdateRowAction.Show, true),
+            UpdatePhase.Ready when state.Ready?.SwitchLabel is { } switchLabel => (switchLabel, UpdateRowAction.Install, true),
             UpdatePhase.Ready => ("Restart to Update", UpdateRowAction.Install, true),
             UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing => ("Check for Updates", UpdateRowAction.Check, false),
             _ => ("Check for Updates", UpdateRowAction.Check, true),

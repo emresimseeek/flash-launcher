@@ -27,9 +27,11 @@ private final class FakeUpdateTransport: UpdateTransport, @unchecked Sendable {
     }
 }
 
-private struct FakeUpdateVerifier: UpdateVerifying {
+private final class FakeUpdateVerifier: UpdateVerifying, @unchecked Sendable {
     let errorToThrow: UpdateVerificationError?
     let appName: String
+    private(set) var verifiedChannels: [AppReleaseChannel] = []
+    private(set) var verifiedTeamIDs: [String] = []
 
     init(errorToThrow: UpdateVerificationError? = nil, appName: String = "Flash.app") {
         self.errorToThrow = errorToThrow
@@ -43,6 +45,8 @@ private struct FakeUpdateVerifier: UpdateVerifying {
         expectedTeamID: String,
         workingDir: URL
     ) throws -> URL {
+        verifiedChannels.append(expectedChannel)
+        verifiedTeamIDs.append(expectedTeamID)
         if let errorToThrow { throw errorToThrow }
         let staged = workingDir.appending(path: appName, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
@@ -299,7 +303,7 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
             store: store,
             timers: ManualTimers(),
             transport: transport,
-            verifier: FakeUpdateVerifier(appName: "Flash Nightly.app"),
+            verifier: FakeUpdateVerifier(),
             installer: FakeUpdateInstaller())
         await service.performCheck(userInitiated: true)
         #expect(service.state == .upToDate)
@@ -417,7 +421,7 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
             store: MemoryStore(),
             timers: ManualTimers(),
             transport: transport,
-            verifier: FakeUpdateVerifier(appName: "Flash Nightly.app"),
+            verifier: FakeUpdateVerifier(),
             installer: FakeUpdateInstaller())
         await service.performCheck(userInitiated: true)
         let ready = try #require(service.state.readyUpdate)
@@ -438,7 +442,7 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
             store: MemoryStore(),
             timers: ManualTimers(),
             transport: sameTransport,
-            verifier: FakeUpdateVerifier(appName: "Flash Nightly.app"),
+            verifier: FakeUpdateVerifier(),
             installer: FakeUpdateInstaller())
         await currentService.performCheck(userInitiated: true)
         #expect(currentService.state == .upToDate)
@@ -493,7 +497,7 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
                 store: MemoryStore(),
                 timers: ManualTimers(),
                 transport: transport,
-                verifier: FakeUpdateVerifier(appName: "Flash Nightly.app"),
+                verifier: FakeUpdateVerifier(),
                 installer: FakeUpdateInstaller())
             await service.performCheck(userInitiated: true)
             let ready = try #require(service.state.readyUpdate)
@@ -609,6 +613,245 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
                 != .updateReady(
                     title: "Update Available",
                     subtitle: "Flash v0.1.7 — Restart to install"))
+    }
+
+    @Test func unifiedBundleIdentityAndTrackPersistence() throws {
+        #expect(AppReleaseChannel.stable.expectedBundleIdentifier == "app.flashlauncher.flash")
+        #expect(AppReleaseChannel.nightly.expectedBundleIdentifier == "app.flashlauncher.flash")
+        #expect(AppReleaseChannel.stable.expectedAppBundleName == "Flash.app")
+        #expect(AppReleaseChannel.nightly.expectedAppBundleName == "Flash.app")
+
+        let store = MemoryStore()
+        #expect(AppReleaseChannel.selectedTrack(store: store, installed: .stable) == .stable)
+        #expect(AppReleaseChannel.selectedTrack(store: store, installed: .nightly) == .nightly)
+
+        AppReleaseChannel.setSelectedTrack(.nightly, store: store)
+        #expect(store.string(forKey: AppReleaseChannel.updateTrackDefaultsKey) == "nightly")
+        #expect(AppReleaseChannel.selectedTrack(store: store, installed: .stable) == .nightly)
+
+        let suiteName = "flash.updateTrack.test.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        #expect(AppReleaseChannel.selectedTrack(defaults: defaults, installed: .stable) == .stable)
+        #expect(AppReleaseChannel.selectedTrack(defaults: defaults, installed: .nightly) == .nightly)
+        AppReleaseChannel.setSelectedTrack(.nightly, defaults: defaults)
+        #expect(AppReleaseChannel.selectedTrack(defaults: defaults, installed: .stable) == .nightly)
+        AppReleaseChannel.setSelectedTrack(.stable, defaults: defaults)
+        #expect(AppReleaseChannel.selectedTrack(defaults: defaults, installed: .nightly) == .stable)
+    }
+
+    @Test func switchStable032ToNightlyFindsDatedPrereleaseAndPersistsTrack() async throws {
+        let tag = "v0.3.3-nightly.20261215.42"
+        let base = "https://github.com/emresimseeek/flash-launcher/releases/download/\(tag)"
+        let dmgURL = URL(string: "\(base)/Flash-\(tag)-macos-arm64.dmg")!
+        let sumsURL = URL(string: "\(base)/SHA256SUMS.txt")!
+        let releasesJSON = """
+            [
+              {
+                "tag_name": "\(tag)",
+                "prerelease": true,
+                "draft": false,
+                "target_commitish": "9efc221000000000000000000000000000000000",
+                "body": "Nightly notes",
+                "assets": [
+                  {"name": "Flash-\(tag)-macos-arm64.dmg", "browser_download_url": "\(dmgURL.absoluteString)"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "\(sumsURL.absoluteString)"}
+                ]
+              }
+            ]
+            """
+
+        let store = MemoryStore()
+        let transport = FakeUpdateTransport()
+        transport.getHandler = { url, _ in
+            if url == sumsURL {
+                return UpdateHTTPResponse(
+                    statusCode: 200, etag: nil,
+                    data: Data("\(Self.sampleSHA)  Flash-\(tag)-macos-arm64.dmg\n".utf8))
+            }
+            #expect(url == AppReleaseChannel.nightly.releaseEndpoint)
+            return UpdateHTTPResponse(statusCode: 200, etag: "\"etag-n42\"", data: Data(releasesJSON.utf8))
+        }
+        let verifier = FakeUpdateVerifier()
+        let service = UpdateService(
+            channel: .stable,
+            currentVersion: "0.3.2",
+            currentCommit: "9efc221",
+            store: store,
+            timers: ManualTimers(),
+            transport: transport,
+            verifier: verifier,
+            installer: FakeUpdateInstaller())
+        #expect(service.installedChannel == .stable)
+        #expect(service.selectedTrack == .stable)
+
+        service.setSelectedTrack(.nightly, triggerCheck: false)
+        #expect(service.selectedTrack == .nightly)
+        #expect(service.isChannelSwitch)
+        #expect(store.string(forKey: AppReleaseChannel.updateTrackDefaultsKey) == "nightly")
+
+        await service.performCheck(userInitiated: true)
+        let ready = try #require(service.state.readyUpdate)
+        #expect(ready.tag == tag)
+        #expect(ready.version == "0.3.3-nightly.20261215.42")
+        #expect(ready.channel == .nightly)
+        #expect(ready.isChannelSwitch)
+        #expect(ready.installButtonTitle == "Switch to Nightly 0.3.3-nightly.20261215.42")
+        #expect(ready.homeRowTitle == "Switch Update Track")
+        #expect(verifier.verifiedChannels == [.nightly])
+        #expect(verifier.verifiedTeamIDs == [AppReleaseChannel.expectedTeamID])
+
+        // Persisted track is restored on restart.
+        let restarted = UpdateService(
+            channel: .stable,
+            currentVersion: "0.3.2",
+            store: store,
+            timers: ManualTimers(),
+            transport: transport,
+            verifier: FakeUpdateVerifier(),
+            installer: FakeUpdateInstaller())
+        #expect(restarted.selectedTrack == .nightly)
+    }
+
+    @Test func switchNightlyToStableAllowsCleanDowngradeBackToStable032() async throws {
+        let base = "https://github.com/emresimseeek/flash-launcher/releases/download/v0.3.2"
+        let dmgURL = URL(string: "\(base)/Flash-v0.3.2-macos-arm64.dmg")!
+        let sumsURL = URL(string: "\(base)/SHA256SUMS.txt")!
+        let releaseJSON = """
+            {
+              "tag_name": "v0.3.2",
+              "prerelease": false,
+              "draft": false,
+              "body": "## 0.3.2",
+              "assets": [
+                {"name": "Flash-v0.3.2-macos-arm64.dmg", "browser_download_url": "\(dmgURL.absoluteString)"},
+                {"name": "SHA256SUMS.txt", "browser_download_url": "\(sumsURL.absoluteString)"}
+              ]
+            }
+            """
+
+        let store = MemoryStore()
+        let transport = FakeUpdateTransport()
+        transport.getHandler = { url, _ in
+            if url == sumsURL {
+                return UpdateHTTPResponse(
+                    statusCode: 200, etag: nil,
+                    data: Data("\(Self.sampleSHA)  Flash-v0.3.2-macos-arm64.dmg\n".utf8))
+            }
+            #expect(url == AppReleaseChannel.stable.releaseEndpoint)
+            return UpdateHTTPResponse(statusCode: 200, etag: "\"etag-v032\"", data: Data(releaseJSON.utf8))
+        }
+        let verifier = FakeUpdateVerifier()
+        let service = UpdateService(
+            channel: .nightly,
+            currentVersion: "0.3.3-nightly.20261215.42",
+            currentCommit: "9efc221",
+            store: store,
+            timers: ManualTimers(),
+            transport: transport,
+            verifier: verifier,
+            installer: FakeUpdateInstaller())
+        #expect(service.installedChannel == .nightly)
+        #expect(service.selectedTrack == .nightly)
+
+        // Switching track triggers an immediate check when triggerCheck is true.
+        service.setSelectedTrack(.stable, triggerCheck: true)
+        #expect(service.selectedTrack == .stable)
+        #expect(service.isChannelSwitch)
+        #expect(await eventually { service.state.readyUpdate != nil })
+
+        let ready = try #require(service.state.readyUpdate)
+        #expect(ready.tag == "v0.3.2")
+        #expect(ready.version == "0.3.2")
+        #expect(ready.channel == .stable)
+        #expect(ready.isChannelSwitch)
+        #expect(ready.installButtonTitle == "Switch to Stable 0.3.2")
+        #expect(ready.homeRowSubtitle == "Switch to Stable 0.3.2 — Restart to install")
+        #expect(verifier.verifiedChannels == [.stable])
+        #expect(verifier.verifiedTeamIDs == [AppReleaseChannel.expectedTeamID])
+    }
+
+    @Test func systemUpdateVerifierEnforcesUnifiedBundleIDChannelAndTeamID() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "flash-verifier-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        func makeApp(bundleID: String, channel: String) throws -> URL {
+            let app = root.appending(path: "\(UUID().uuidString)-Flash.app", directoryHint: .isDirectory)
+            let contents = app.appending(path: "Contents", directoryHint: .isDirectory)
+            let macOS = contents.appending(path: "MacOS", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+            let plist: [String: Any] = [
+                "CFBundleIdentifier": bundleID,
+                "CFBundleName": "Flash",
+                "CFBundleExecutable": "Flash",
+                AppReleaseChannel.plistKey: channel,
+            ]
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try data.write(to: contents.appending(path: "Info.plist"))
+            return app
+        }
+
+        let stableApp = try makeApp(bundleID: "app.flashlauncher.flash", channel: "stable")
+        let nightlyApp = try makeApp(bundleID: "app.flashlauncher.flash", channel: "nightly")
+        let wrongIDApp = try makeApp(bundleID: "app.flashlauncher.flash.nightly", channel: "nightly")
+
+        try SystemUpdateVerifier.verifyBundlePlist(appURL: stableApp, expectedChannel: .stable)
+        try SystemUpdateVerifier.verifyBundlePlist(appURL: nightlyApp, expectedChannel: .nightly)
+
+        #expect(throws: UpdateVerificationError.channelMismatch(found: "stable", expected: "nightly")) {
+            try SystemUpdateVerifier.verifyBundlePlist(appURL: stableApp, expectedChannel: .nightly)
+        }
+        #expect(throws: UpdateVerificationError.channelMismatch(found: "nightly", expected: "stable")) {
+            try SystemUpdateVerifier.verifyBundlePlist(appURL: nightlyApp, expectedChannel: .stable)
+        }
+        #expect(
+            throws: UpdateVerificationError.bundleIDMismatch(
+                found: "app.flashlauncher.flash.nightly", expected: "app.flashlauncher.flash")
+        ) {
+            try SystemUpdateVerifier.verifyBundlePlist(appURL: wrongIDApp, expectedChannel: .nightly)
+        }
+
+        // Ad-hoc signed binary has an empty Team ID and must be rejected against GNLNQ4688K.
+        let exec = nightlyApp.appending(path: "Contents/MacOS/Flash")
+        try FileManager.default.copyItem(at: URL(filePath: "/usr/bin/true"), to: exec)
+        let sign = Process()
+        sign.executableURL = URL(filePath: "/usr/bin/codesign")
+        sign.arguments = [
+            "--force", "--sign", "-", "-i", "app.flashlauncher.flash",
+            nightlyApp.path(percentEncoded: false),
+        ]
+        try sign.run()
+        sign.waitUntilExit()
+        #expect(sign.terminationStatus == 0)
+
+        #expect(
+            throws: UpdateVerificationError.teamIDMismatch(found: "", expected: AppReleaseChannel.expectedTeamID)
+        ) {
+            try SystemUpdateVerifier.verifyStaticCodeSignature(
+                appURL: nightlyApp,
+                expectedTeamID: AppReleaseChannel.expectedTeamID,
+                expectedBundleID: "app.flashlauncher.flash")
+        }
+    }
+
+    @Test func settingsModelPersistsUpdateTrackAndNotifiesOnSwitch() {
+        let store = MemoryStore()
+        let model = SettingsModel(
+            core: FakeCore(),
+            loginItem: FakeLoginItem(),
+            store: store,
+            recorder: nil,
+            installedReleaseChannel: .stable,
+            installedVersion: "0.3.2")
+        #expect(model.updateTrack == .stable)
+
+        var switchedTo: [AppReleaseChannel] = []
+        model.onUpdateTrackChanged = { switchedTo.append($0) }
+        model.setUpdateTrack(.nightly)
+        #expect(model.updateTrack == .nightly)
+        #expect(switchedTo == [.nightly])
+        #expect(store.string(forKey: AppReleaseChannel.updateTrackDefaultsKey) == "nightly")
     }
 }
 

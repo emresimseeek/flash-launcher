@@ -90,14 +90,19 @@ public static class UpdatePackage
 
     /// <summary>Null when <paramref name="found"/> may replace <paramref name="running"/> on <paramref name="channel"/>,
     /// else the failure line. Stable needs a higher version; Nightly keeps its version between builds, so it
-    /// needs one that is not lower.</summary>
-    public static string? CheckIdentity(PackageIdentity found, PackageIdentity running, ReleaseChannel channel)
+    /// needs one that is not lower. When <paramref name="allowChannelSwitch"/> is true, version downgrades
+    /// (such as switching Nightly back to Stable) are allowed while family, publisher, and architecture remain enforced.</summary>
+    public static string? CheckIdentity(PackageIdentity found, PackageIdentity running, ReleaseChannel channel, bool allowChannelSwitch = false)
     {
         if (!string.Equals(found.Name, running.Name, StringComparison.Ordinal)
             || !string.Equals(found.Publisher, running.Publisher, StringComparison.Ordinal)
             || !string.Equals(found.Architecture, running.Architecture, StringComparison.OrdinalIgnoreCase))
         {
             return UpdateText.IdentityMismatch;
+        }
+        if (allowChannelSwitch)
+        {
+            return null;
         }
         var newer = channel == ReleaseChannel.Nightly ? found.Version >= running.Version : found.Version > running.Version;
         return newer ? null : UpdateText.NotNewer;

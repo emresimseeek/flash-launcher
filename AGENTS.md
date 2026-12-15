@@ -22,8 +22,9 @@ Read these files before making non-trivial changes:
 
 ## Release channels
 
-- **Stable (`v*` without `-`, e.g. `v0.1.0`):** production builds with `FlashReleaseChannel = stable`. Stable installs only ever receive stable updates.
-- **Nightly (`v*-pre`, `v*-nightly.*`, or `nightly` dispatch):** pre-release builds with `FlashReleaseChannel = nightly`. Nightly installs track the nightly channel independently of stable.
+- **Unified macOS identity:** both Stable and Nightly ship as `Flash.app` (`CFBundleIdentifier = app.flashlauncher.flash`) while stamping `FlashReleaseChannel` (`stable` or `nightly`) in `Info.plist`, so users can switch between Stable and Nightly in **Settings → General → Update track** without losing macOS permissions or Keychain items.
+- **Stable (`v*` without `-`, e.g. `v0.1.0`):** production builds with `FlashReleaseChannel = stable`. Fresh installs default to the `Stable` track and only receive newer stable releases unless the user switches tracks.
+- **Nightly (`v*-pre`, `v*-nightly.*`, or `nightly` dispatch):** pre-release builds with `FlashReleaseChannel = nightly`. Fresh installs default to the `Nightly` track and can switch back to `Stable` at any time.
 
 ## Build & verification
 

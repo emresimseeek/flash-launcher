@@ -9,6 +9,7 @@ public struct ReadyUpdate: Equatable, Sendable {
     public let releaseNotes: String
     public let stagedAppURL: URL
     public let workingDirURL: URL
+    public let isChannelSwitch: Bool
 
     public init(
         version: String,
@@ -17,7 +18,8 @@ public struct ReadyUpdate: Equatable, Sendable {
         sha256: String,
         releaseNotes: String,
         stagedAppURL: URL,
-        workingDirURL: URL
+        workingDirURL: URL,
+        isChannelSwitch: Bool = false
     ) {
         self.version = version
         self.tag = tag
@@ -26,13 +28,53 @@ public struct ReadyUpdate: Equatable, Sendable {
         self.releaseNotes = releaseNotes
         self.stagedAppURL = stagedAppURL
         self.workingDirURL = workingDirURL
+        self.isChannelSwitch = isChannelSwitch
+    }
+
+    public var versionLabel: String {
+        switch channel {
+        case .stable: version
+        case .nightly: version == "nightly" ? String(sha256.prefix(7)) : version
+        }
     }
 
     public var shortLabel: String {
         switch channel {
         case .stable: "v\(version)"
-        case .nightly: "Nightly (\(String(sha256.prefix(7))))"
+        case .nightly: version == "nightly" ? "Nightly (\(String(sha256.prefix(7))))" : "Nightly \(version)"
         }
+    }
+
+    public var installButtonTitle: String {
+        if isChannelSwitch {
+            switch channel {
+            case .stable: "Switch to Stable \(version)"
+            case .nightly: "Switch to Nightly \(versionLabel)"
+            }
+        } else {
+            "Install & Restart"
+        }
+    }
+
+    public var summaryTitle: String {
+        if isChannelSwitch {
+            "\(installButtonTitle) is ready"
+        } else {
+            "Flash \(shortLabel) is ready to install"
+        }
+    }
+
+    public var homeRowTitle: String {
+        isChannelSwitch ? "Switch Update Track" : "Update Available"
+    }
+
+    public var homeRowSubtitle: String {
+        if isChannelSwitch {
+            return "\(installButtonTitle) — Restart to install"
+        }
+        return channel == .stable
+            ? "Flash v\(version) — Restart to install"
+            : "Flash Nightly — Restart to install"
     }
 }
 

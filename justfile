@@ -809,20 +809,17 @@ mac-app: xcframework
         fi
     fi
     channel="${FLASH_RELEASE_CHANNEL:-stable}"
+    bundle_id="app.flashlauncher.flash"
+    app_name="Flash"
+    app="{{mac_app}}"
     case "$channel" in
         stable)
-            bundle_id="app.flashlauncher.flash"
-            app_name="Flash"
-            app="{{mac_app}}"
             icon_dir="$pkg/Bundle/AppIcon.icon"
             iconset_dir="$pkg/Bundle/AppIcon.iconset"
             layer_prefix="layer-kor-"
             search_prefix="SearchMark-"
             ;;
         nightly)
-            bundle_id="app.flashlauncher.flash.nightly"
-            app_name="Flash Nightly"
-            app="$(dirname "{{mac_app}}")/Flash Nightly.app"
             icon_dir="$pkg/Bundle/AppIcon-nightly.icon"
             iconset_dir="$pkg/Bundle/AppIcon-nightly.iconset"
             layer_prefix="layer-nightly-"
@@ -1105,13 +1102,7 @@ mac-dmg:
     export FLASH_SIGN_TIMESTAMP=1
     just mac-app
     channel="${FLASH_RELEASE_CHANNEL:-stable}"
-    if [ "$channel" = "nightly" ]; then
-        app_name="Flash Nightly"
-        app="$(dirname "{{mac_app}}")/Flash Nightly.app"
-    else
-        app_name="Flash"
-        app="{{mac_app}}"
-    fi
+    app="{{mac_app}}"
     version="${FLASH_RELEASE_TAG:-v$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")}"
     out_dir="{{cargo_target}}/dist"
     mkdir -p "$out_dir"

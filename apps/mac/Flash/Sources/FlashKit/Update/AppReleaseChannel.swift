@@ -1,13 +1,20 @@
 import Foundation
 
 /// Release channel embedded in `Info.plist` (`FlashReleaseChannel`) at build time.
-/// Stable and Nightly track independent GitHub Releases feeds and never cross-install.
-public enum AppReleaseChannel: String, Equatable, Sendable {
+/// Both Stable and Nightly ship as unified `Flash.app` (`app.flashlauncher.flash`) so users can
+/// switch tracks in-place without losing macOS permissions or Keychain items.
+public enum AppReleaseChannel: String, CaseIterable, Equatable, Sendable {
     case stable
     case nightly
 
     public static let plistKey = "FlashReleaseChannel"
     public static let commitPlistKey = "FlashBuildCommit"
+    public static let updateTrackDefaultsKey = "flash.updateTrack"
+
+    /// Unified macOS bundle identifier shared by both Stable and Nightly builds.
+    public static let unifiedBundleIdentifier = "app.flashlauncher.flash"
+    /// Unified macOS app bundle name shared by both Stable and Nightly builds.
+    public static let unifiedAppBundleName = "Flash.app"
 
     /// Default Apple Developer Team ID verified before any auto-update install.
     public static let expectedTeamID = "GNLNQ4688K"
@@ -22,6 +29,41 @@ public enum AppReleaseChannel: String, Equatable, Sendable {
     }
 
     public static var current: AppReleaseChannel { from() }
+
+    /// Resolves the persisted user-selected update track from `UserDefaults`, falling back to the
+    /// installed build's `FlashReleaseChannel` when unset.
+    public static func selectedTrack(
+        defaults: UserDefaults = .standard,
+        installed: AppReleaseChannel = .current
+    ) -> AppReleaseChannel {
+        parse(defaults.string(forKey: updateTrackDefaultsKey)) ?? installed
+    }
+
+    /// Persists the user's chosen update track in `UserDefaults`.
+    public static func setSelectedTrack(_ track: AppReleaseChannel, defaults: UserDefaults = .standard) {
+        defaults.set(track.rawValue, forKey: updateTrackDefaultsKey)
+    }
+
+    /// Resolves the persisted user-selected update track from `KeyValueStore`, falling back to the
+    /// installed build's `FlashReleaseChannel` when unset.
+    @MainActor
+    public static func selectedTrack(
+        store: KeyValueStore,
+        installed: AppReleaseChannel = .current
+    ) -> AppReleaseChannel {
+        parse(store.string(forKey: updateTrackDefaultsKey)) ?? installed
+    }
+
+    /// Persists the user's chosen update track in `KeyValueStore`.
+    @MainActor
+    public static func setSelectedTrack(_ track: AppReleaseChannel, store: KeyValueStore) {
+        store.set(track.rawValue, forKey: updateTrackDefaultsKey)
+    }
+
+    private static func parse(_ raw: String?) -> AppReleaseChannel? {
+        guard let raw else { return nil }
+        return AppReleaseChannel(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
 
     /// Short commit hash injected into `Info.plist` (`FlashBuildCommit`), or `nil` for dev builds.
     public static func buildCommit(bundle: Bundle = .main) -> String? {
@@ -38,6 +80,13 @@ public enum AppReleaseChannel: String, Equatable, Sendable {
 
     public var isNightly: Bool { self == .nightly }
 
+    public var trackTitle: String {
+        switch self {
+        case .stable: "Stable"
+        case .nightly: "Nightly"
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .stable: "Flash"
@@ -46,17 +95,11 @@ public enum AppReleaseChannel: String, Equatable, Sendable {
     }
 
     public var expectedBundleIdentifier: String {
-        switch self {
-        case .stable: "app.flashlauncher.flash"
-        case .nightly: "app.flashlauncher.flash.nightly"
-        }
+        Self.unifiedBundleIdentifier
     }
 
     public var expectedAppBundleName: String {
-        switch self {
-        case .stable: "Flash.app"
-        case .nightly: "Flash Nightly.app"
-        }
+        Self.unifiedAppBundleName
     }
 
     public var releaseEndpoint: URL {
