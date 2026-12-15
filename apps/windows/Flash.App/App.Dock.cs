@@ -286,7 +286,7 @@ public partial class App
         {
             return byProgram;
         }
-        return Path.GetFileNameWithoutExtension(exePath) is { Length: > 0 } file ? file : appId ?? "App";
+        return DockKeys.ProgramName(exePath) is { Length: > 0 } file ? file : appId ?? "App";
     }
 
     // A dropped program pins by its path; a dropped shortcut by the program of the launcher's app of the same name,
@@ -300,7 +300,7 @@ public partial class App
             var key = entry.TargetPath is { Length: > 0 } target ? target : entry.Id;
             return new DockPin(path, DockKeys.Normalize(key), entry.Name);
         }
-        return new DockPin(path, DockKeys.Normalize(path), CatalogEntryOf(path)?.Name ?? name);
+        return new DockPin(path, DockKeys.Normalize(path), CatalogEntryOf(path)?.Name ?? DockKeys.ProgramName(path));
     }
 
     private AppEntry? CatalogEntryOf(string? program) =>

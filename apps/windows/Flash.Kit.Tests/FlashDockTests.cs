@@ -1,3 +1,4 @@
+using System.Text;
 using Flash.Design;
 using Flash.Kit.DesktopShell;
 using Flash.Kit.Support;
@@ -36,8 +37,8 @@ public sealed class FlashDockTests : IDisposable
     [Fact]
     public void TurningTheDockOnHidesTheTaskbarAndAnExplicitChoiceIsKept()
     {
-        var off = DesktopShellSettings.Default.Dock with { HideNativeTaskbar = false };
-        Assert.True(DesktopShellSession.TurnedOn(off, off with { Enabled = true }).HideNativeTaskbar);
+        var off = DesktopShellSettings.Default.Dock with { HideNativeTaskbar = false, ReserveSpace = false };
+        Assert.True(DesktopShellSession.TurnedOn(off, off with { Enabled = true }) is { HideNativeTaskbar: true, ReserveSpace: true });
         // The dock already on: a user who showed the taskbar keeps it.
         var on = off with { Enabled = true };
         Assert.False(DesktopShellSession.TurnedOn(on, on with { IconSize = 52 }).HideNativeTaskbar);
@@ -53,7 +54,7 @@ public sealed class FlashDockTests : IDisposable
         Assert.Equal(DockEdge.Bottom, d.Edge);
         Assert.Equal(DockMonitorMode.Primary, d.Monitors);
         Assert.Equal(DockAutoHideMode.AlwaysVisible, d.AutoHide);
-        Assert.False(d.ReserveSpace);
+        Assert.True(d.ReserveSpace);
         Assert.True(d.HideNativeTaskbar);
         Assert.True(d.ShowRecycleBin && d.Magnify);
         Assert.Equal(FlashTokens.Dock.IconSize, d.IconSize);
@@ -92,6 +93,20 @@ public sealed class FlashDockTests : IDisposable
         var loaded = new FileDesktopShellStore(path).Load();
         Assert.Equal(saved, loaded);
         Assert.Equal(saved.Dock.GetHashCode(), loaded.Dock.GetHashCode());
+    }
+
+    [Fact]
+    public void AnOlderFileWithTheDockOnBecomesOneBarThatReservesItsStrip()
+    {
+        const string Old = "{\"dock\":{\"enabled\":true,\"auto_hide\":\"AlwaysVisible\",\"reserve\":false,\"hide_taskbar\":false}}";
+        Assert.True(FileDesktopShellStore.Parse(Encoding.UTF8.GetBytes(Old)).Dock is { HideNativeTaskbar: true, ReserveSpace: true });
+        var smart = FileDesktopShellStore.Parse(Encoding.UTF8.GetBytes(Old.Replace("AlwaysVisible", "Smart", StringComparison.Ordinal))).Dock;
+        Assert.True(smart is { HideNativeTaskbar: true, ReserveSpace: false });
+        var off = FileDesktopShellStore.Parse(Encoding.UTF8.GetBytes(Old.Replace("true", "false", StringComparison.Ordinal))).Dock;
+        Assert.True(off is { Enabled: false, HideNativeTaskbar: false, ReserveSpace: false });
+        // A file written now keeps an explicit choice.
+        var chosen = DesktopShellSettings.Default with { Dock = DockSettings.Default with { Enabled = true, ReserveSpace = false, HideNativeTaskbar = false } };
+        Assert.Equal(chosen, FileDesktopShellStore.Parse(FileDesktopShellStore.Serialize(chosen)));
     }
 
     [Fact]

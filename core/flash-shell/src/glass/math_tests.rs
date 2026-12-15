@@ -147,3 +147,25 @@ fn body_matrix_saturation_spreads_colour_from_grey() {
     let neutral = body_matrix([0.0, 1.0, 0.0, 0.0], 1.0);
     assert!((neutral[0] - 1.0).abs() < 1e-6 && neutral[1].abs() < 1e-6);
 }
+
+#[test]
+fn the_dock_glass_is_lighter_only_on_a_dark_theme() {
+    let style = |dark| Style {
+        dark,
+        ..Style::default()
+    };
+    let Fill::Glass(base) = resolve(style(true), 1.0) else {
+        panic!("glass expected");
+    };
+    let Fill::Glass(dock_glass) = dock(resolve(style(true), 1.0), true) else {
+        panic!("glass expected");
+    };
+    assert_eq!(dock_glass.tint, DOCK_DARK_TINT);
+    assert!(dock_glass.tint_weight < base.tint_weight && dock_glass.tint_weight >= 0.5);
+    assert_eq!(
+        dock(resolve(style(false), 1.0), false),
+        resolve(style(false), 1.0)
+    );
+    let solid = Fill::Solid([1, 2, 3]);
+    assert_eq!(dock(solid, true), solid);
+}

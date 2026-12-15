@@ -220,7 +220,6 @@ pub(super) fn icon_art(
     let side = size_px + pad * 2.0;
     let a = art(gfx, side, side, |dc| match (source, image) {
         (IconSource::Stack, _) => paint::stack_glyph(dc, pad, pad, size_px),
-        (IconSource::RecycleBin(full), _) => paint::recycle_glyph(dc, pad, pad, size_px, *full),
         (IconSource::Button(b), _) => glyphs::shell_button(dc, pad, pad, size_px, *b, dark),
         (_, Some(img)) => {
             let bmp = gfx::bitmap(dc, img.width, img.height, &img.pixels, img.width * 4)?;
@@ -229,9 +228,10 @@ pub(super) fn icon_art(
                 &bmp,
                 (fu(img.width), fu(img.height)),
                 (pad, pad, size_px),
-                img.dark_mono && dark,
             )
         }
+        // Only until the shell's own Recycle Bin icon arrives, or when it cannot be read.
+        (IconSource::RecycleBin(full), None) => paint::recycle_glyph(dc, pad, pad, size_px, *full),
         _ => paint::app_glyph(&gfx.dwrite, dc, pad, pad, size_px, letter),
     })?;
     Ok((a, pad))

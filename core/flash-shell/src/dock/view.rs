@@ -114,9 +114,12 @@ where
     })
 }
 
-/// The icon art of one item at rest size and at its largest size.
+/// The icon art of one item at rest size, halfway up and at its largest size: each frame shows the
+/// smallest one at least as large as the icon is drawn, so the compositor only ever shrinks it a
+/// little and the edges stay as crisp as Direct2D's cubic scaling painted them.
 struct IconArt {
     rest: (Art, f32),
+    mid: (Art, f32),
     big: (Art, f32),
 }
 
@@ -127,6 +130,9 @@ struct Slot {
     badge: Node,
     art: Option<IconArt>,
     art_id: Option<IconSource>,
+    /// What the art was painted from: a loaded bitmap at rest and at the largest size, and that
+    /// size, so art painted before its bitmaps arrived (or for another magnification) is redone.
+    built: (bool, bool, u32),
     divider: bool,
 }
 
@@ -430,6 +436,7 @@ impl View {
                     badge: Node::new(gfx, &self.content.v)?,
                     art: None,
                     art_id: None,
+                    built: (false, false, 0),
                     divider: item.kind == ItemKind::Divider,
                 },
             };
@@ -448,11 +455,14 @@ impl View {
                 }
                 continue;
             }
-            if slot.art.is_some() && slot.art_id.as_ref() == Some(&item.icon) {
+            let rest_img = bitmaps.get(&(item.icon.clone(), rest_px));
+            let big_own = bitmaps.get(&(item.icon.clone(), big_px));
+            let built = (rest_img.is_some(), big_own.is_some(), big_px);
+            if slot.art.is_some() && slot.art_id.as_ref() == Some(&item.icon) && slot.built == built
+            {
                 continue;
             }
-            let rest_img = bitmaps.get(&(item.icon.clone(), rest_px));
-            let big_img = bitmaps.get(&(item.icon.clone(), big_px)).or(rest_img);
+            let big_img = big_own.or(rest_img);
             let drawn = matches!(
                 item.icon,
                 IconSource::Stack | IconSource::RecycleBin(_) | IconSource::Button(_)
@@ -472,9 +482,12 @@ impl View {
                 self.scale,
                 dark,
             )?;
+            let mid_px = m.icon.midpoint(fu(big_px)).round();
+            let mid = icon_art(gfx, &item.icon, big_img, letter, mid_px, self.scale, dark)?;
             slot.icon.content(Some(&rest.0.surface))?;
-            slot.art = Some(IconArt { rest, big });
+            slot.art = Some(IconArt { rest, mid, big });
             slot.art_id = Some(item.icon.clone());
+            slot.built = built;
         }
         Ok(())
     }
@@ -541,10 +554,13 @@ impl View {
             let cross = m.margin + m.pad + draw / 2.0 + lift;
             let (cx, cy) = self.local(main + pose.shift * m.icon, cross);
             if let Some(a) = &slot.art {
-                let (which, pad) = if placed.scale > 1.04 {
-                    (&a.big.0, a.big.1)
-                } else {
+                let tier = |t: &(Art, f32)| (t.0.w - t.1 * 2.0) / m.icon.max(1.0);
+                let (which, pad) = if placed.scale <= 1.02 {
                     (&a.rest.0, a.rest.1)
+                } else if placed.scale <= tier(&a.mid) + 0.02 {
+                    (&a.mid.0, a.mid.1)
+                } else {
+                    (&a.big.0, a.big.1)
                 };
                 let base = which.w - pad * 2.0;
                 slot.icon.content(Some(&which.surface))?;

@@ -12,8 +12,8 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
     D2D1_COLOR_SPACE_SRGB, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE,
     D2D1_EXTEND_MODE_CLAMP, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
-    D2D1_ROUNDED_RECT, ID2D1Bitmap1, ID2D1Brush, ID2D1DeviceContext,
+    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, ID2D1Bitmap1, ID2D1Brush,
+    ID2D1DeviceContext,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
@@ -59,37 +59,6 @@ pub(crate) fn linear(
     }
 }
 
-fn radial(
-    dc: &ID2D1DeviceContext,
-    center: (f32, f32),
-    radius: f32,
-    stops: &[(f32, D2D1_COLOR_F)],
-) -> Result<ID2D1Brush> {
-    let stops: Vec<D2D1_GRADIENT_STOP> = stops
-        .iter()
-        .map(|&(position, color)| D2D1_GRADIENT_STOP { position, color })
-        .collect();
-    // SAFETY: plain resource creation on a live context.
-    unsafe {
-        let collection = dc.CreateGradientStopCollection(
-            &stops,
-            D2D1_COLOR_SPACE_SRGB,
-            D2D1_COLOR_SPACE_SRGB,
-            D2D1_BUFFER_PRECISION_8BPC_UNORM,
-            D2D1_EXTEND_MODE_CLAMP,
-            D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
-        )?;
-        let props = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
-            center: point(center.0, center.1),
-            gradientOriginOffset: point(0.0, 0.0),
-            radiusX: radius,
-            radiusY: radius,
-        };
-        dc.CreateRadialGradientBrush(&raw const props, None, &collection)?
-            .cast()
-    }
-}
-
 fn point(x: f32, y: f32) -> Vector2 {
     Vector2::new(x, y)
 }
@@ -113,65 +82,62 @@ pub fn rounded(l: f32, t: f32, r: f32, b: f32, radius: f32) -> D2D1_ROUNDED_RECT
     }
 }
 
-/// The pill's foreground over the live glass: a soft top-to-bottom sheen, a crisp one-pixel
-/// specular line along the top-left, and a one-pixel translucent rim. `w` x `h` pixels with
-/// corner radius `r`; light and dark themes differ only in strength.
+/// The pill's light over the live glass: a faint smoky lift so the capsule reads as glass even over
+/// a black window, a specular hairline bright along the top that fades down the rounded ends, and
+/// a soft dark edge that keeps it apart from a bright wallpaper. Every gradient runs top to bottom,
+/// so the art survives being stretched across the pill's length.
 pub fn pill(dc: &ID2D1DeviceContext, w: f32, h: f32, r: f32, dark: bool) -> Result<()> {
-    let p = theme::palette(dark);
-    let sheen_top = if dark { 0.06 } else { 0.30 };
-    let sheen_bottom = if dark { 0.0 } else { 0.06 };
     let body = rounded(0.0, 0.0, w, h, r);
-    let sheen = linear(
+    let lift = if dark {
+        [0.095, 0.045, 0.025]
+    } else {
+        [0.34, 0.12, 0.06]
+    };
+    let wash = linear(
         dc,
         (0.0_f32, 0.0),
         (0.0, h),
-        &[
-            (0.0, of(p.sheen, sheen_top)),
-            (0.55, of(p.sheen, sheen_bottom)),
-            (1.0, of(theme::SHADOW, if dark { 0.10 } else { 0.03 })),
-        ],
+        &[0.0, 0.42, 1.0]
+            .into_iter()
+            .zip(lift)
+            .map(|(at, a)| (at, of(theme::GLINT, a)))
+            .collect::<Vec<_>>(),
     )?;
+    let edge = solid(
+        dc,
+        if dark {
+            of(theme::SHADOW, 0.55)
+        } else {
+            of(theme::SHADOW, 0.16)
+        },
+    )?;
+    let rim_alpha = if dark {
+        [0.62, 0.24, 0.09, 0.05]
+    } else {
+        [0.98, 0.7, 0.42, 0.3]
+    };
     let rim = linear(
         dc,
         (0.0_f32, 0.0),
-        (w.min(h * 3.0), h),
-        &[
-            (0.0, of(theme::PEARL, if dark { 0.22 } else { 0.85 })),
-            (0.45, of(theme::PEARL, if dark { 0.08 } else { 0.45 })),
-            (1.0, of(theme::PEARL, if dark { 0.04 } else { 0.25 })),
-        ],
-    )?;
-    let outline = solid(dc, of(p.overlay, 0.9))?;
-    let highlight = linear(
-        dc,
-        (r, 0.0),
-        (w - r, 0.0),
-        &[
-            (0.0, of(theme::GLINT, if dark { 0.30 } else { 0.9 })),
-            (0.5, of(theme::GLINT, if dark { 0.10 } else { 0.55 })),
-            (1.0, of(theme::GLINT, if dark { 0.03 } else { 0.3 })),
-        ],
+        (0.0, h),
+        &[0.0, 0.16, 0.55, 1.0]
+            .into_iter()
+            .zip(rim_alpha)
+            .map(|(at, a)| (at, of(theme::GLINT, a)))
+            .collect::<Vec<_>>(),
     )?;
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
     unsafe {
-        dc.FillRoundedRectangle(&raw const body, &sheen);
-        // A dark hairline just outside the light rim separates glass from bright wallpapers.
+        dc.FillRoundedRectangle(&raw const body, &wash);
         dc.DrawRoundedRectangle(
             &rounded(0.5, 0.5, w - 0.5, h - 0.5, r - 0.5),
-            &outline,
+            &edge,
             1.0,
             None,
         );
         dc.DrawRoundedRectangle(
             &rounded(1.5, 1.5, w - 1.5, h - 1.5, (r - 1.5).max(0.0)),
             &rim,
-            1.0,
-            None,
-        );
-        dc.DrawLine(
-            Vector2::new(r * 0.9, 2.0),
-            Vector2::new(w - r * 0.9, 2.0),
-            &highlight,
             1.0,
             None,
         );
@@ -330,41 +296,18 @@ pub fn tag(dc: &ID2D1DeviceContext, text: &Label, w: f32, h: f32, dark: bool) ->
     Ok(())
 }
 
-/// Draws `bitmap` (`bw` x `bh`) fitted into a `size` square at `(x, y)`, with a light halo first
-/// when the icon is a dark glyph on dark glass. No shadow is baked in: the icon's own artwork sits
-/// on the glass as its maker drew it.
+/// Draws `bitmap` (`bw` x `bh`) fitted into a `size` square at `(x, y)`. Nothing is drawn behind
+/// it and no shadow is baked in: the icon's own artwork sits on the glass as its maker drew it.
 pub fn icon(
     dc: &ID2D1DeviceContext,
     bitmap: &ID2D1Bitmap1,
     (bw, bh): (f32, f32),
     (x, y, size): (f32, f32, f32),
-    halo: bool,
 ) -> Result<()> {
     let fit = (size / bw.max(1.0)).min(size / bh.max(1.0));
     let (w, h) = (bw * fit, bh * fit);
     let (l, t) = (x + (size - w) / 2.0, y + (size - h) / 2.0);
     let dest = rect(l, t, l + w, t + h);
-    if halo {
-        let glow = radial(
-            dc,
-            (x + size / 2.0, y + size / 2.0),
-            size * 0.56,
-            &[
-                (0.0, of(theme::PEARL, 0.30)),
-                (0.7, of(theme::PEARL, 0.12)),
-                (1.0, of(theme::PEARL, 0.0)),
-            ],
-        )?;
-        // SAFETY: drawing on a context inside BeginDraw/EndDraw.
-        unsafe {
-            let halo = D2D1_ELLIPSE {
-                point: point(x + size / 2.0, y + size / 2.0),
-                radiusX: size * 0.56,
-                radiusY: size * 0.56,
-            };
-            dc.FillEllipse(&raw const halo, &glow);
-        }
-    }
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
     unsafe {
         dc.DrawBitmap(

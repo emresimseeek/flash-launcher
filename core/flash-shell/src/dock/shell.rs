@@ -209,14 +209,18 @@ impl Dock {
             .theme
             .transparency
             .unwrap_or_else(system::transparency);
-        math::resolve(
-            Style {
-                mode: self.config.dock.glass,
-                dark: self.dark(),
-                transparency,
-                opacity: self.config.dock.glass_opacity,
-            },
-            scale,
+        let dark = self.dark();
+        math::dock(
+            math::resolve(
+                Style {
+                    mode: self.config.dock.glass,
+                    dark,
+                    transparency,
+                    opacity: self.config.dock.glass_opacity,
+                },
+                scale,
+            ),
+            dark,
         )
     }
 
@@ -501,7 +505,10 @@ impl Dock {
         for item in &self.items {
             if !matches!(
                 item.icon,
-                IconSource::File(_) | IconSource::Shell(_) | IconSource::App(..)
+                IconSource::File(_)
+                    | IconSource::Shell(_)
+                    | IconSource::App(..)
+                    | IconSource::RecycleBin(_)
             ) {
                 continue;
             }

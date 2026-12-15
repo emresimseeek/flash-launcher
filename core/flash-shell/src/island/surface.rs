@@ -1,7 +1,9 @@
 //! The island on the UI thread: picks the activity to show, morphs between the compact pill and
 //! the expanded card on springs (pointer rest or a click opens it, leaving closes it after a short
 //! grace), keeps a faint warm pearl sheen behind it while something runs, sends the card's
-//! buttons to Flash.exe as actions, and hides at once for games and fullscreen windows.
+//! buttons to Flash.exe as actions, and hides at once for games and fullscreen windows. An island
+//! hidden while idle watches the pointer: touching the top edge above it brings it back, with no
+//! invisible window there to catch clicks meant for the app underneath.
 
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -9,7 +11,7 @@ use std::time::Instant;
 use serde_json::json;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, KillTimer, SetTimer};
 
 use super::activity::{Activity, Live};
 use super::geometry::{self, Size};
@@ -30,6 +32,13 @@ use crate::units;
 pub const TIMER_TICK: usize = 0x51;
 /// Closes the card after the pointer left.
 pub const TIMER_GRACE: usize = 0x52;
+/// Looks for the pointer at the top edge while the idle island is hidden.
+pub const TIMER_EDGE: usize = 0x53;
+const EDGE_MS: u32 = 120;
+/// How close to the top of the screen the pointer must be to bring the hidden island back (DIPs).
+const EDGE_BAND: f32 = 6.0;
+/// How wide the strip above the island is that brings it back (DIPs, centred).
+const EDGE_SPAN: f32 = 240.0;
 const TICK_MS: u32 = 60;
 const TIMER_TICK_MS: u32 = 250;
 const GRACE_MS: u32 = 380;
@@ -58,6 +67,9 @@ pub struct Island {
     last: Instant,
     ticking: bool,
     wanted: bool,
+    allowed: bool,
+    hide_idle: bool,
+    watching: bool,
     hover_expand: bool,
     ambient: bool,
     painted: Option<PaintKey>,
@@ -111,6 +123,9 @@ impl Island {
             last: now,
             ticking: false,
             wanted: false,
+            allowed: false,
+            hide_idle: false,
+            watching: false,
             hover_expand: true,
             ambient: true,
             painted: None,
@@ -197,14 +212,56 @@ impl Island {
         } else {
             self.levels.clear();
         }
-        self.wanted = allowed && !(live == Live::Idle && hide_idle && !self.hover);
+        self.allowed = allowed;
+        self.hide_idle = hide_idle;
+        self.decide();
+        self.retarget();
+        self.set_ticking(ui, activity);
+    }
+
+    /// Whether the island shows now; a hidden one forgets its pointer state.
+    fn decide(&mut self) {
+        self.wanted = self.allowed && !(self.live == Live::Idle && self.hide_idle && !self.hover);
         if !self.wanted {
             self.view.show(false);
             self.hover = false;
             self.pinned = false;
         }
-        self.retarget();
-        self.set_ticking(ui, activity);
+        self.watch_edge();
+    }
+
+    /// Watches the top edge only while the island is hidden for being idle.
+    fn watch_edge(&mut self) {
+        let want = self.allowed && !self.wanted;
+        if want == self.watching {
+            return;
+        }
+        self.watching = want;
+        // SAFETY: (un)setting a timer of our own window.
+        unsafe {
+            if want {
+                let _ = SetTimer(Some(self.view.hwnd), TIMER_EDGE, EDGE_MS, None);
+            } else {
+                let _ = KillTimer(Some(self.view.hwnd), TIMER_EDGE);
+            }
+        }
+    }
+
+    /// Whether the pointer rests against the top edge above where the island sits.
+    fn pointer_at_edge(&self) -> bool {
+        let mut at = windows::Win32::Foundation::POINT::default();
+        // SAFETY: plain query into a local.
+        if unsafe { GetCursorPos(&raw mut at) }.is_err() {
+            return false;
+        }
+        let b = self.view.monitor.bounds;
+        let k = self.view.scale;
+        let centre = b.left.midpoint(b.right);
+        let half = units::px(EDGE_SPAN * k / 2.0);
+        (b.left..b.right).contains(&at.x)
+            && at.y >= b.top
+            && at.y < b.top + units::px(EDGE_BAND * k).max(1)
+            && (at.x - centre).abs() <= half
     }
 
     fn retarget(&mut self) {
@@ -338,6 +395,15 @@ impl Island {
             let _ = unsafe { KillTimer(Some(self.view.hwnd), TIMER_GRACE) };
             self.hover = false;
             self.pinned = false;
+            self.decide();
+            self.retarget();
+        }
+        if id == TIMER_EDGE {
+            if !self.pointer_at_edge() {
+                return false;
+            }
+            self.hover = true;
+            self.decide();
             self.retarget();
         }
         true

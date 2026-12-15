@@ -48,6 +48,16 @@ const PKEY_FILE_DESCRIPTION: PROPERTYKEY = PROPERTYKEY {
     ),
     pid: 3,
 };
+/// `System.Software.ProductName`.
+const PKEY_PRODUCT_NAME: PROPERTYKEY = PROPERTYKEY {
+    fmtid: windows::core::GUID::from_values(
+        0x0cef_7d53,
+        0xfa64,
+        0x11d1,
+        [0xa2, 0x03, 0x00, 0x00, 0xf8, 0x1f, 0xed, 0xee],
+    ),
+    pid: 7,
+};
 
 /// What changed, as the dock cares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,8 +209,9 @@ impl Tracker {
         }
         let found = app_id
             .and_then(|id| display_name(&format!("shell:AppsFolder\\{id}")))
-            .or_else(|| exe.and_then(file_description))
-            .or_else(|| exe.map(|e| model::folder_name(e).trim_end_matches(".exe").to_owned()))
+            .or_else(|| exe.and_then(|e| file_text(e, &PKEY_FILE_DESCRIPTION)))
+            .or_else(|| exe.and_then(|e| file_text(e, &PKEY_PRODUCT_NAME)))
+            .or_else(|| exe.map(model::program_name))
             .unwrap_or_else(|| "App".to_owned());
         self.names.insert(key, found.clone());
         found
@@ -331,12 +342,12 @@ fn window_app_id(hwnd: HWND) -> Option<String> {
     read_string(&store, &PKEY_APP_ID)
 }
 
-fn file_description(exe: &str) -> Option<String> {
+fn file_text(exe: &str, key: &PROPERTYKEY) -> Option<String> {
     // SAFETY: the property store is owned here.
     let store: IPropertyStore =
         unsafe { SHGetPropertyStoreFromParsingName(&HSTRING::from(exe), None, GPS_DEFAULT) }
             .ok()?;
-    read_string(&store, &PKEY_FILE_DESCRIPTION)
+    read_string(&store, key)
 }
 
 fn display_name(parsing: &str) -> Option<String> {

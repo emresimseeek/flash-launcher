@@ -26,7 +26,7 @@ public sealed class ShellSurfacesTests
         Assert.True(root.GetProperty("dock").ValueKind == JsonValueKind.Object);
         var island = root.GetProperty("island");
         Assert.True(island.GetProperty("enabled").GetBoolean());
-        Assert.True(island.GetProperty("hide_idle").GetBoolean());
+        Assert.False(island.GetProperty("hide_idle").GetBoolean());
         Assert.True(island.GetProperty("hover_expand").GetBoolean());
         Assert.True(island.GetProperty("ambient").GetBoolean());
         var bar = root.GetProperty("top_bar");

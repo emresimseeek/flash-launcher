@@ -111,6 +111,16 @@ fn folder_names() {
 }
 
 #[test]
+fn program_names_read_like_names() {
+    assert_eq!(program_name("C:\\x\\goodbyedpi.exe"), "Goodbyedpi");
+    assert_eq!(program_name("C:\\x\\my_tool-cli.EXE"), "My Tool-Cli");
+    assert_eq!(program_name("C:\\x\\T3 Code (Beta).exe"), "T3 Code (Beta)");
+    assert_eq!(program_name("C:\\x\\PowerToys.exe"), "PowerToys");
+    assert_eq!(program_name("C:\\x\\notepad++.exe"), "Notepad++");
+    assert_eq!(program_name("tool"), "Tool");
+}
+
+#[test]
 fn reorder_moves_one_pin() {
     let keys: Vec<String> = ["a", "b", "c", "d"]
         .iter()
