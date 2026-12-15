@@ -16,7 +16,11 @@ namespace Flash.App.AI;
 /// </summary>
 internal static class AiCodeLook
 {
-    /// <summary>A recessed code card: the language and a Copy Code pill over the coloured, selectable code.</summary>
+    // How long "Copied" stays on the pill before it reads "Copy Code" again.
+    private static readonly TimeSpan _copiedFor = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>A recessed code card: the language, Wrap Lines and a Copy Code pill over the coloured, selectable
+    /// code. "Copied" turns back into "Copy Code" after a moment, so a second copy reads as one.</summary>
     public static Border CodeBlock(string text, string language, Action<string> copyCode, string copyId)
     {
         var langLabel = new TextBlock
@@ -27,38 +31,65 @@ internal static class AiCodeLook
             Foreground = NotesLook.Brush("FlashTextTertiaryBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        Button? copy = null;
-        copy = NotesLook.Pill(copyId, "Copy Code", () =>
-        {
-            copyCode(text);
-            if (copy is not null)
-            {
-                copy.Content = NotesLook.Face(Symbol.Accept, "Copied", "FlashAccentPaletteGreenTextBrush");
-            }
-        });
-        copy.Content = NotesLook.Face(Symbol.Copy, "Copy Code", "FlashTextSecondaryBrush");
-        NotesLook.Paint(copy, isActive: false, "FlashFillControlBrush");
-
-        var header = new Grid
-        {
-            Height = FlashTokens.Ai.CodeHeaderHeight,
-            Padding = new Thickness(FlashTokens.Space.S, 0, FlashTokens.Space.S, 0),
-            Background = NotesLook.Brush("FlashBgCardBrush"),
-        };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(langLabel, 0);
-        Grid.SetColumn(copy, 1);
-        header.Children.Add(langLabel);
-        header.Children.Add(copy);
-
+        var code = Highlighted(text, language);
         var body = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Padding = new Thickness(FlashTokens.Space.S),
-            Content = Highlighted(text, language),
+            Content = code,
         };
+
+        var reset = new DispatcherTimer { Interval = _copiedFor };
+        Button? copy = null;
+        copy = NotesLook.Pill(copyId, "Copy Code", () =>
+        {
+            copyCode(text);
+            if (copy is null)
+            {
+                return;
+            }
+            copy.Content = NotesLook.Face(Symbol.Accept, "Copied", "FlashAccentPaletteGreenTextBrush");
+            reset.Stop();
+            reset.Start();
+        });
+        reset.Tick += (_, _) =>
+        {
+            reset.Stop();
+            copy.Content = NotesLook.Face(Symbol.Copy, "Copy Code", "FlashTextSecondaryBrush");
+        };
+        copy.Unloaded += (_, _) => reset.Stop();
+        copy.Content = NotesLook.Face(Symbol.Copy, "Copy Code", "FlashTextSecondaryBrush");
+        NotesLook.Paint(copy, isActive: false, "FlashFillControlBrush");
+
+        var wrapped = false;
+        Button? wrap = null;
+        wrap = NotesLook.Pill(copyId + ".wrap", "Wrap Lines", () =>
+        {
+            wrapped = !wrapped;
+            code.TextWrapping = wrapped ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            body.HorizontalScrollBarVisibility = wrapped ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            NotesLook.Paint(wrap!, wrapped, "FlashFillControlBrush");
+        });
+        wrap.Content = NotesLook.Face(Symbol.AlignLeft, "Wrap", "FlashTextSecondaryBrush");
+        NotesLook.Paint(wrap, isActive: false, "FlashFillControlBrush");
+
+        var header = new Grid
+        {
+            Height = FlashTokens.Ai.CodeHeaderHeight,
+            Padding = new Thickness(FlashTokens.Space.S, 0, FlashTokens.Space.S, 0),
+            ColumnSpacing = FlashTokens.Space.Xs,
+            Background = NotesLook.Brush("FlashBgCardBrush"),
+        };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(langLabel, 0);
+        Grid.SetColumn(wrap, 1);
+        Grid.SetColumn(copy, 2);
+        header.Children.Add(langLabel);
+        header.Children.Add(wrap);
+        header.Children.Add(copy);
 
         var stack = new StackPanel { Spacing = 0 };
         stack.Children.Add(header);

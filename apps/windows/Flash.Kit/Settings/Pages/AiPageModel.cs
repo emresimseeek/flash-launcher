@@ -1,32 +1,53 @@
 using Flash.Kit.AI;
+using Flash.Kit.Apps;
 using Flash.Kit.Support;
 
 namespace Flash.Kit.Settings.Pages;
 
 /// <summary>
-/// Flash AI: on or off and the Tab opt-in, the default provider and model with local model discovery, the local
-/// server addresses and the cloud API keys (kept in Credential Manager by the core; a typed key is handed over once
-/// and never held here), the custom AI Commands with JSON import and export, and the profile and opt-in memory.
-/// Settings writes go through the core, which checks them. Prompts, profile text and memories are the user's and
-/// are never logged.
+/// Settings › AI in four tabs. Providers &amp; Models: every provider with its live status (local servers and CLI
+/// agents are probed when the page opens), Test Connection with its latency or error kind, Fetch Models, the
+/// custom OpenAI-compatible endpoint, the cloud keys (kept in Credential Manager by the core; a typed key is
+/// handed over once and never held here) and the chat and Quick AI routes over usable models only. Presets &amp;
+/// Commands: the built-in and custom presets with their provider, model, slug, output mode and hotkey, and
+/// file import/export. Shortcuts &amp; Behavior: the launcher's Tab and <c>? </c>, inline or floating Quick AI,
+/// the selection copy fallback and the chat and MCP behaviour. Personalization: the profile and instruction
+/// (saved a moment after typing stops), the opt-in memories and the history. Settings writes go through the
+/// core, which checks them. Prompts, profile text and memories are the user's and are never logged.
 /// </summary>
-public sealed class AiPageModel : PageModel
+public sealed partial class AiPageModel : PageModel
 {
     /// <summary>The sections whose change reloads this model (an AiChanged event reloads "ai" too, when more than
     /// the stream changed).</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["ai"];
+    public static IReadOnlyList<string> Sections { get; } = ["ai", "ai_routing", "text"];
+
+    /// <summary>The settings key of the selection's copy fallback.</summary>
+    public const string CopyFallbackKey = "text.copy_fallback";
 
     private readonly AiController _ai;
+    private readonly SettingsServices? _services;
+    private readonly IUiTimers? _timers;
+    private readonly Dictionary<string, ProviderTestResult> _tests = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _busy = new(StringComparer.Ordinal);
     private string _fingerprint = "";
+    private bool _probed;
 
     /// <summary>A model over the core.</summary>
-    public AiPageModel(ICoreClient core) : base(core)
+    /// <param name="core">The core.</param>
+    /// <param name="services">The hotkey checks a preset's binding needs; without them hotkeys are read-only.</param>
+    /// <param name="timers">The UI timers the profile's delayed save runs on; without them it saves at once.</param>
+    public AiPageModel(ICoreClient core, SettingsServices? services = null, IUiTimers? timers = null) : base(core)
     {
+        _services = services;
+        _timers = timers;
         _ai = new AiController(new CoreAi(core), new NoDesktop(), line => LastLine = line);
     }
 
     /// <summary>The state now (settings, providers, models, counts).</summary>
     public AiState State { get; private set; } = AiState.Empty;
+
+    /// <summary>The <c>[ai_routing]</c> preferences now.</summary>
+    public AiRoutingSettings Routing => State.Routing;
 
     /// <summary>Installed/available local agent CLIs (zero API key).</summary>
     public IReadOnlyList<AiProvider> CliProviders => State.Providers.Where(p => p.IsCli).ToList();
@@ -34,11 +55,21 @@ public sealed class AiPageModel : PageModel
     /// <summary>The local HTTP model servers that run on this PC.</summary>
     public IReadOnlyList<AiProvider> LocalProviders => State.Providers.Where(p => p.IsLocal && !p.IsCli).ToList();
 
-    /// <summary>The cloud providers that need an API key.</summary>
-    public IReadOnlyList<AiProvider> CloudProviders => State.Providers.Where(p => !p.IsLocal && !p.IsCli).ToList();
+    /// <summary>The cloud providers that need an API key (the custom endpoint has its own card).</summary>
+    public IReadOnlyList<AiProvider> CloudProviders =>
+        State.Providers.Where(p => !p.IsLocal && !p.IsCli && AiValues.ProviderId(p.Id) != AiValues.CustomOpenAi).ToList();
+
+    /// <summary>The custom OpenAI-compatible endpoint, when the core lists it.</summary>
+    public AiProvider? CustomProvider => State.ProviderOf(AiValues.CustomOpenAi);
+
+    /// <summary>The providers that can answer now.</summary>
+    public IReadOnlyList<AiProvider> ReadyProviders => State.Providers.Where(p => p.IsReady).ToList();
+
+    /// <summary>The models a route picker offers: only those of ready providers.</summary>
+    public IReadOnlyList<AiModel> UsableModels => State.UsableModels();
 
     /// <summary>The default provider's models.</summary>
-    public IReadOnlyList<AiModel> DefaultProviderModels => State.ModelsOf(State.DefaultProvider);
+    public IReadOnlyList<AiModel> DefaultProviderModels => ModelsOf(State.DefaultProvider);
 
     /// <summary>The built-in AI Commands.</summary>
     public IReadOnlyList<AiCommand> BuiltinCommands { get; private set; } = [];
@@ -49,6 +80,9 @@ public sealed class AiPageModel : PageModel
     /// <summary>The saved memories, newest first.</summary>
     public IReadOnlyList<AiMemory> Memories { get; private set; } = [];
 
+    /// <summary>Whether a selection an app does not share is copied with Ctrl+C instead (restoring the clipboard).</summary>
+    public bool CopyFallback { get; private set; }
+
     /// <summary>The last line a command gave (a refusal, a found count).</summary>
     public string? LastLine { get; private set; }
 
@@ -57,6 +91,51 @@ public sealed class AiPageModel : PageModel
 
     /// <summary>Whether a discovery runs.</summary>
     public bool IsDiscovering { get; private set; }
+
+    /// <summary>The models of one provider; a local server that reported its own lists only those.</summary>
+    public IReadOnlyList<AiModel> ModelsOf(string providerId)
+    {
+        var models = State.ModelsOf(providerId);
+        var provider = State.ProviderOf(providerId);
+        if (provider is { IsLocal: true } && models.Any(m => m.LocalDiscovered))
+        {
+            return models.Where(m => m.LocalDiscovered).ToList();
+        }
+        return models;
+    }
+
+    /// <summary>The last Test Connection result of a provider, or null.</summary>
+    public ProviderTestResult? TestResultOf(string providerId) => _tests.GetValueOrDefault(AiValues.ProviderId(providerId));
+
+    /// <summary>Whether a test or fetch of <paramref name="providerId"/> runs now.</summary>
+    public bool IsBusy(string providerId) => _busy.Contains(AiValues.ProviderId(providerId));
+
+    /// <summary>What a provider's card says about it: a fresh test, the last probe, or its configuration.</summary>
+    public string StatusLineOf(AiProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        if (TestResultOf(provider.Id) is { } test)
+        {
+            return AiValues.ProbeLine(test);
+        }
+        if (provider.IsCli)
+        {
+            return provider.CliInstalled
+                ? string.IsNullOrWhiteSpace(provider.CliVersion) ? "Installed" : $"Installed · {provider.CliVersion}"
+                : "Not installed";
+        }
+        if (provider.LastErrorKind is { } kind && kind != "ok")
+        {
+            return AiValues.ErrorKindLabel(kind);
+        }
+        if (provider.IsReady)
+        {
+            return provider.LatencyMs is { } ms
+                ? $"Ready · {ms} ms · {provider.ModelCount} model{(provider.ModelCount == 1 ? "" : "s")}"
+                : provider.ModelCount > 0 ? $"Ready · {provider.ModelCount} model{(provider.ModelCount == 1 ? "" : "s")}" : "Ready";
+        }
+        return provider.IsLocal ? "Not running" : AiValues.ProviderId(provider.Id) == AiValues.CustomOpenAi ? "No endpoint" : "No key";
+    }
 
     /// <inheritdoc />
     public override void Reload()
@@ -68,6 +147,8 @@ public sealed class AiPageModel : PageModel
         BuiltinCommands = commands.Where(c => c.IsBuiltin).ToList();
         CustomCommands = commands.Where(c => !c.IsBuiltin).ToList();
         Memories = _ai.Memories();
+        CopyFallback = Read(CopyFallbackKey) is { } fallback && fallback.Trim() == "true";
+        ReloadHotkeys();
         RaiseChanged();
     }
 
@@ -84,112 +165,78 @@ public sealed class AiPageModel : PageModel
         return true;
     }
 
-    /// <summary>Turns Flash AI on or off.</summary>
-    public void SetEnabled(bool on) => WriteBool("enabled", "ai.enabled", on);
-
-    /// <summary>Lets Tab on a typed root query open Quick AI instead of the clipboard history.</summary>
-    public void SetQuickAiTab(bool on) => WriteBool("tab", "ai.quick_ai_tab", on);
-
-    /// <summary>Lets saved memories go into prompts.</summary>
-    public void SetMemoryEnabled(bool on) => WriteBool("memory", "ai.memory_enabled", on);
-
-    /// <summary>Picks the default provider; when the default model is not one of its models, its first model
-    /// becomes the default too.</summary>
-    public bool SetDefaultProvider(string providerId)
+    /// <summary>
+    /// The page opened: the local servers and CLI agents are probed once (no network beyond this PC), so their
+    /// status dots are live without a click. Cloud providers are probed only on Test Connection.
+    /// </summary>
+    public async Task ProbeOnOpenAsync()
     {
-        var provider = State.ProviderOf(providerId);
-        if (provider is null)
+        if (_probed)
         {
-            SetError("provider", "Pick one of the listed providers.");
-            RaiseChanged();
-            return false;
+            return;
         }
-        var models = State.ModelsOf(provider.Id);
-        var keepModel = models.Count == 0 || models.Any(m => m.Id == State.DefaultModel);
-        return Write("provider", () =>
-        {
-            Core.SetSetting("ai.default_provider", Toml.Quote(provider.Id));
-            if (!keepModel)
-            {
-                Core.SetSetting("ai.default_model", Toml.Quote(models[0].Id));
-            }
-        });
+        _probed = true;
+        await DetectLocalModelsAsync().ConfigureAwait(true);
     }
 
-    /// <summary>Sets the default model; any id the provider serves may be typed.</summary>
-    public bool SetDefaultModel(string model)
+    /// <summary>Tests one provider's connection; the card shows the latency or the kind of failure.</summary>
+    public async Task<ProviderTestResult?> TestProviderAsync(string providerId)
     {
-        var id = model.Trim();
-        if (id.Length == 0)
+        var id = AiValues.ProviderId(providerId);
+        if (!_busy.Add(id))
         {
-            SetError("model", "Type or pick a model.");
-            RaiseChanged();
-            return false;
+            return null;
         }
-        return Write("model", () => Core.SetSetting("ai.default_model", Toml.Quote(id)));
-    }
-
-    /// <summary>Sets the temperature from what the user typed (0 to 2).</summary>
-    public bool SetTemperature(string typed)
-    {
-        if (AiValues.Temperature(typed) is not { } value)
+        SetError("test." + id, null);
+        RaiseChanged();
+        ProviderTestResult? result;
+        try
         {
-            SetError("temperature", "Use a number from 0 to 2, like 0.7.");
-            RaiseChanged();
-            return false;
+            result = await _ai.TestProviderAsync(id).ConfigureAwait(true);
         }
-        return Write("temperature", () => Core.SetSetting("ai.temperature", Toml.Quote(value)));
-    }
-
-    /// <summary>Picks the reasoning effort.</summary>
-    public void SetReasoningEffort(string effort)
-    {
-        var value = AiValues.ReasoningEfforts.Any(e => e.Value == effort) ? effort : "medium";
-        _ = Write("effort", () => Core.SetSetting("ai.reasoning_effort", Toml.Quote(value)));
-    }
-
-    /// <summary>Sets a local server's address; only an http(s) address on this PC is taken.</summary>
-    public bool SetLocalUrl(string providerId, string url)
-    {
-        var control = "url." + AiValues.ProviderId(providerId);
-        if (AiValues.UrlKey(providerId) is not { } key)
+        finally
         {
-            return false;
+            _ = _busy.Remove(id);
         }
-        if (!AiValues.IsLoopbackUrl(url))
+        if (result is null)
         {
-            SetError(control, "Use an http address on this PC, like http://127.0.0.1:11434.");
-            RaiseChanged();
-            return false;
+            SetError("test." + id, LastLine);
         }
-        return Write(control, () => Core.SetSetting(key, Toml.Quote(url.Trim().TrimEnd('/'))));
+        else
+        {
+            _tests[id] = result;
+        }
+        if (!Disposed)
+        {
+            Reload();
+        }
+        return result;
     }
 
-    /// <summary>Sets the personal profile (kept on this PC).</summary>
-    public bool SetProfile(string text) => Write("profile", () => Core.SetSetting("ai.profile", Toml.Quote(text.Trim())));
-
-    /// <summary>Sets the custom system instruction.</summary>
-    public bool SetSystemPrompt(string text) => Write("system", () => Core.SetSetting("ai.system_prompt", Toml.Quote(text.Trim())));
-
-    /// <summary>Saves a cloud provider's key in Credential Manager; the page clears its field after the call, and
-    /// nothing here keeps the key.</summary>
-    public bool SaveApiKey(string providerId, string key)
+    /// <summary>Fetches one provider's models live (every configured one when empty).</summary>
+    public async Task<AiFetchModelsReply?> FetchModelsAsync(string providerId = "")
     {
-        var control = "key." + AiValues.ProviderId(providerId);
-        var saved = _ai.SetApiKey(AiValues.ProviderId(providerId), key);
-        SetError(control, saved ? null : LastLine);
-        Reload();
-        return saved;
-    }
-
-    /// <summary>Deletes a cloud provider's key.</summary>
-    public bool DeleteApiKey(string providerId)
-    {
-        var control = "key." + AiValues.ProviderId(providerId);
-        var deleted = _ai.DeleteApiKey(AiValues.ProviderId(providerId));
-        SetError(control, deleted ? null : LastLine);
-        Reload();
-        return deleted;
+        var id = providerId.Length == 0 ? "*" : AiValues.ProviderId(providerId);
+        if (!_busy.Add(id))
+        {
+            return null;
+        }
+        RaiseChanged();
+        AiFetchModelsReply? reply;
+        try
+        {
+            reply = await _ai.FetchModelsAsync(id == "*" ? "" : id).ConfigureAwait(true);
+        }
+        finally
+        {
+            _ = _busy.Remove(id);
+        }
+        SetError("fetch." + id, reply is null ? LastLine : reply.Errors.FirstOrDefault()?.Error);
+        if (!Disposed)
+        {
+            Reload();
+        }
+        return reply;
     }
 
     /// <summary>Probes installed local CLI agents and local HTTP servers (off the UI thread).</summary>
@@ -223,93 +270,31 @@ public sealed class AiPageModel : PageModel
         }
     }
 
-    /// <summary>Saves a custom command (a new one when <paramref name="id"/> is empty or built in).</summary>
-    public bool SaveCommand(string id, string title, string prompt, string provider = "", string model = "", string temperature = "")
+    /// <summary>Saves a cloud provider's key in Credential Manager; the page clears its field after the call, and
+    /// nothing here keeps the key.</summary>
+    public bool SaveApiKey(string providerId, string key)
     {
-        var typed = temperature.Trim();
-        if ((typed.Length == 0 ? "" : AiValues.Temperature(typed)) is not { } temp)
-        {
-            SetError("commands", "A command's temperature is a number from 0 to 2, or empty for the default.");
-            RaiseChanged();
-            return false;
-        }
-        var saved = _ai.SaveCommand(new AiCommand
-        {
-            Id = id.StartsWith("builtin.", StringComparison.Ordinal) ? "" : id,
-            Title = title,
-            Prompt = prompt,
-            Provider = provider.Length == 0 ? "" : AiValues.ProviderId(provider),
-            Model = model,
-            Temperature = temp,
-        });
-        SetError("commands", saved is null ? LastLine : null);
+        var control = "key." + AiValues.ProviderId(providerId);
+        var saved = _ai.SetApiKey(AiValues.ProviderId(providerId), key);
+        SetError(control, saved ? null : LastLine);
+        _ = _tests.Remove(AiValues.ProviderId(providerId));
         Reload();
-        return saved is not null;
+        return saved;
     }
 
-    /// <summary>Deletes a custom command; a built-in one stays.</summary>
-    public bool DeleteCommand(string id)
+    /// <summary>Deletes a cloud provider's key.</summary>
+    public bool DeleteApiKey(string providerId)
     {
-        if (id.StartsWith("builtin.", StringComparison.Ordinal))
-        {
-            SetError("commands", "Built-in commands cannot be deleted.");
-            RaiseChanged();
-            return false;
-        }
-        var deleted = _ai.DeleteCommand(id);
-        SetError("commands", deleted ? null : LastLine);
+        var control = "key." + AiValues.ProviderId(providerId);
+        var deleted = _ai.DeleteApiKey(AiValues.ProviderId(providerId));
+        SetError(control, deleted ? null : LastLine);
+        _ = _tests.Remove(AiValues.ProviderId(providerId));
         Reload();
         return deleted;
     }
 
-    /// <summary>The custom commands as a JSON document, or null when the core refused.</summary>
-    public string? ExportCommands()
-    {
-        var json = _ai.ExportCommands();
-        SetError("transfer", json is null ? LastLine : null);
-        RaiseChanged();
-        return json;
-    }
-
-    /// <summary>Imports an exported document; how many commands it took, or null when it was not one.</summary>
-    public int? ImportCommands(string json)
-    {
-        var count = _ai.ImportCommands(json);
-        SetError("transfer", count is null ? "That file is not a Flash AI commands export." : null);
-        Reload();
-        return count;
-    }
-
-    /// <summary>Saves a memory.</summary>
-    public bool AddMemory(string content)
-    {
-        if (content.Trim().Length == 0)
-        {
-            return false;
-        }
-        var added = _ai.AddMemory(content) is not null;
-        SetError("memories", added ? null : LastLine);
-        Reload();
-        return added;
-    }
-
-    /// <summary>Deletes a memory.</summary>
-    public bool DeleteMemory(string id)
-    {
-        var deleted = _ai.DeleteMemory(id);
-        SetError("memories", deleted ? null : LastLine);
-        Reload();
-        return deleted;
-    }
-
-    /// <summary>Deletes every memory.</summary>
-    public bool ClearMemories()
-    {
-        var cleared = _ai.ClearMemories();
-        SetError("memories", cleared ? null : LastLine);
-        Reload();
-        return cleared;
-    }
+    /// <inheritdoc />
+    protected override void Released() => FlushDrafts();
 
     private void WriteBool(string control, string key, bool on) => Write(control, () => Core.SetSetting(key, on ? "true" : "false"));
 

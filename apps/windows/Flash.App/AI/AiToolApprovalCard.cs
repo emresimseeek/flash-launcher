@@ -2,23 +2,28 @@ using Flash.App.Mcp;
 using Flash.App.Notes;
 using Flash.Design;
 using Flash.Kit.AI;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Flash.App.AI;
 
 /// <summary>
-/// Inline MCP tool approval cards (Allow Once / Deny Tool) and completed/denied/error tool event pills
-/// shared by <see cref="QuickAiWindow"/> and <see cref="AiChatWindow"/>. Uses strictly Flash design tokens.
+/// Inline MCP tool approval cards (Allow Once, Allow Read-Only for This Chat on a read-only tool, Deny) and the
+/// collapsible tool-call pills of a turn, kept with the message, each opening a drawer with its server, tool,
+/// status, time and summary. Shared by Quick AI, inline Quick AI and AI Chat; strictly Flash design tokens. A
+/// mutating tool is never offered the chat-wide allowance: it always needs its own approval.
 /// </summary>
 internal static class AiToolApprovalCard
 {
-    /// <summary>Builds one approval card per pending MCP tool call on <paramref name="streamId"/>.</summary>
+    /// <summary>Builds one approval card per pending MCP tool call on <paramref name="streamId"/>;
+    /// <paramref name="allowChatWide"/> offers Allow Read-Only for This Chat (a chat surface only).</summary>
     public static StackPanel BuildPending(
         ulong streamId,
         IReadOnlyList<AiPendingToolCall> pending,
-        Action<ulong, string, bool> decide,
-        string automationPrefix)
+        Action<ulong, string, AiToolDecision> decide,
+        string automationPrefix,
+        bool allowChatWide = false)
     {
         var list = new StackPanel { Spacing = FlashTokens.Space.S };
         foreach (var call in pending)
@@ -47,20 +52,19 @@ internal static class AiToolApprovalCard
             }
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-            var allowButton = McpLook.ActionPill(
-                $"{automationPrefix}.allow.{call.CallId}",
-                Symbol.Accept,
-                "Allow Once",
-                () => decide(streamId, call.CallId, true),
-                primary: true);
+            var allowButton = McpLook.ActionPill($"{automationPrefix}.allow.{call.CallId}", Symbol.Accept, "Allow Once",
+                () => decide(streamId, call.CallId, AiToolDecision.Allow), primary: true);
             allowButton.IsEnabled = call.AclAllowed;
-            var denyButton = McpLook.ActionPill(
-                $"{automationPrefix}.deny.{call.CallId}",
-                Symbol.Cancel,
-                "Deny Tool",
-                () => decide(streamId, call.CallId, false));
             actions.Children.Add(allowButton);
-            actions.Children.Add(denyButton);
+            if (allowChatWide && !call.IsMutating)
+            {
+                var session = McpLook.ActionPill($"{automationPrefix}.allow-readonly.{call.CallId}", Symbol.Bullets,
+                    "Allow Read-Only for This Chat", () => decide(streamId, call.CallId, AiToolDecision.AllowReadOnlySession));
+                session.IsEnabled = call.AclAllowed;
+                actions.Children.Add(session);
+            }
+            actions.Children.Add(McpLook.ActionPill($"{automationPrefix}.deny.{call.CallId}", Symbol.Cancel, "Deny Tool",
+                () => decide(streamId, call.CallId, AiToolDecision.Deny)));
             stack.Children.Add(actions);
 
             var card = McpLook.Card(stack);
@@ -70,31 +74,57 @@ internal static class AiToolApprovalCard
         return list;
     }
 
-    /// <summary>Builds compact status pills for completed, denied, or failed MCP tool events in this turn.</summary>
+    /// <summary>The tool calls of a turn as collapsible pills; a pill opens a drawer with its details.</summary>
     public static StackPanel BuildEvents(IReadOnlyList<AiToolEvent> events, string automationPrefix)
     {
         var stack = new StackPanel { Spacing = FlashTokens.Space.Xs };
         for (var i = 0; i < events.Count; i++)
         {
-            var ev = events[i];
-            var tone = ev.Status switch
-            {
-                "completed" => McpLook.BadgeTone.Success,
-                "denied" => McpLook.BadgeTone.Warning,
-                _ => McpLook.BadgeTone.Danger,
-            };
-            var duration = ev.DurationMs > 0 ? $" · {ev.DurationMs} ms" : "";
-            var label = $"{ev.Server}/{ev.Tool} · {ev.Status}{duration}";
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-            var badge = McpLook.Badge(label, tone);
-            AutomationProperties.SetAutomationId(badge, $"{automationPrefix}.{i}");
-            row.Children.Add(badge);
-            if (!string.IsNullOrWhiteSpace(ev.Summary))
-            {
-                row.Children.Add(NotesLook.Line(ev.Summary, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
-            }
-            stack.Children.Add(row);
+            stack.Children.Add(EventPill(events[i], $"{automationPrefix}.{i}"));
         }
         return stack;
+    }
+
+    private static StackPanel EventPill(AiToolEvent ev, string automationId)
+    {
+        var (symbol, ink) = ev.Status switch
+        {
+            "completed" => (Symbol.Accept, "FlashAccentPaletteGreenTextBrush"),
+            "denied" => (Symbol.Cancel, "FlashAccentPaletteOrangeTextBrush"),
+            _ => (Symbol.Important, "FlashAccentPaletteRedTextBrush"),
+        };
+        var duration = ev.DurationMs > 0 ? $" · {ev.DurationMs} ms" : "";
+        var drawer = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(FlashTokens.Space.L, 0, 0, 0),
+            Child = McpLook.MonoBox(string.Join('\n',
+                $"server: {ev.Server}",
+                $"tool: {ev.Tool}",
+                $"status: {ev.Status}{duration}",
+                string.IsNullOrWhiteSpace(ev.Summary) ? "summary: (none)" : $"summary: {ev.Summary}")),
+        };
+        var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        face.Children.Add(NotesLook.Glyph(symbol, FlashTokens.Font.Size.Keycap, ink));
+        face.Children.Add(NotesLook.Line($"{ev.Server}/{ev.Tool}", "SettingsBody", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush"));
+        face.Children.Add(NotesLook.Line($"{ev.Status}{duration}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
+        var chevron = NotesLook.Glyph(Symbol.Add, FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
+        face.Children.Add(chevron);
+        var pill = NotesLook.Pill(automationId, $"Tool call {ev.Server}/{ev.Tool}, {ev.Status}", () => { });
+        pill.CornerRadius = new CornerRadius(FlashTokens.Ai.ToolPillRadius);
+        pill.HorizontalAlignment = HorizontalAlignment.Left;
+        pill.Content = face;
+        NotesLook.Paint(pill, isActive: false, "FlashFillControlBrush");
+        pill.Click += (_, _) =>
+        {
+            var open = drawer.Visibility != Visibility.Visible;
+            drawer.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            face.Children[^1] = NotesLook.Glyph(open ? Symbol.Remove : Symbol.Add, FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
+            NotesLook.Paint(pill, open, "FlashFillControlBrush");
+        };
+        var row = new StackPanel { Spacing = FlashTokens.Space.Xs };
+        row.Children.Add(pill);
+        row.Children.Add(drawer);
+        return row;
     }
 }

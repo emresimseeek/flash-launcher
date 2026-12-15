@@ -30,6 +30,8 @@ public partial class App
     private AiController? _ai;
     private QuickAiWindow? _quickAi;
     private AiChatWindow? _aiChat;
+    private AiSelectionPaletteWindow? _selectionPalette;
+    private IReadOnlyList<string> _recentLanguages = AiSelectionPalette.DefaultLanguages;
     private bool _dictationForChat;
 
     private void StartAi()
@@ -71,6 +73,7 @@ public partial class App
 
     private void RunAiCommand(string name)
     {
+        CaptureFrontForAi();
         if (_ai is null)
         {
             ((IActionHost)this).SetActionStatus("Flash AI needs the core, which did not start");
@@ -103,6 +106,10 @@ public partial class App
             case "ai_quick_fix":
                 _ai.QuickFix();
                 break;
+            case "ai_selection_palette" or "ai_translate":
+                // Translate needs a language, which the palette asks for with the recent ones.
+                ShowSelectionPalette();
+                break;
             default:
                 // Improve Writing, Summarize, Explain and Find Bugs read the selection first, then show the answer.
                 if (AiValues.BuiltinCommandFor(name) is { } commandId)
@@ -111,7 +118,7 @@ public partial class App
                     {
                         if (stream is not null)
                         {
-                            QuickAiWindow()?.ShowWith(null);
+                            QuickAiWindow()?.ShowStream(stream.StreamId);
                         }
                     });
                 }
@@ -149,6 +156,7 @@ public partial class App
                 TriggerDictation(DictationTarget.Ai);
             };
             _aiChat.CaptureRequested += then => _ = CaptureForAi(then);
+            _aiChat.McpServers = () => _mcp?.ListServers().Where(s => s.Enabled).Select(s => s.Name).ToList() ?? [];
         }
         _aiChat.ShowChat(chatId);
     }
@@ -200,8 +208,135 @@ public partial class App
         then?.Invoke();
     }
 
+    /// <summary>The Selection AI palette over the text selected in the app in front, which keeps its selection for
+    /// Replace and Insert Below.</summary>
+    private void ShowSelectionPalette()
+    {
+        if (_ai is not { } ai || _quitting)
+        {
+            return;
+        }
+        var front = _runningApps?.FrontmostProcess() is { } pid && pid != 0 && pid != (uint)Environment.ProcessId
+            ? FrontAppNameOf(pid) ?? ""
+            : "";
+        ReadSelectionForAi(selection =>
+        {
+            if (string.IsNullOrWhiteSpace(selection))
+            {
+                ((IActionHost)this).SetActionStatus("Select some text first");
+                return;
+            }
+            ShowPaletteFor(ai, selection, front);
+        });
+    }
+
+    private void ShowPaletteFor(AiController ai, string selection, string front)
+    {
+        if (_selectionPalette is null)
+        {
+            _selectionPalette = new AiSelectionPaletteWindow(ai, Appearance());
+            _selectionPalette.ReplaceRequested += text => ((IActionPerformers)this).PasteText(text,
+                line => ((IActionHost)this).SetActionStatus(line ?? "Replaced"));
+            _selectionPalette.ChatRequested += chatId => ShowAiChat(chatId);
+        }
+        _recentLanguages = _selectionPalette.RecentLanguages;
+        _selectionPalette.ShowFor(selection, front, _recentLanguages);
+    }
+
+    // Captured as a Flash surface comes up, while the app the user came from is still in front: @window names
+    // it. Flash's own windows are never captured; the title stays on this PC and is never logged.
+    private unsafe void CaptureFrontForAi()
+    {
+        if (_ai is null)
+        {
+            return;
+        }
+        var window = PInvoke.GetForegroundWindow();
+        if (window.IsNull)
+        {
+            return;
+        }
+        uint process;
+        _ = PInvoke.GetWindowThreadProcessId(window, &process);
+        if (process == 0 || process == (uint)Environment.ProcessId)
+        {
+            return;
+        }
+        Span<char> buffer = stackalloc char[256];
+        var length = PInvoke.GetWindowText(window, buffer);
+        _ai.FrontWindow = (FrontAppNameOf(process) ?? "", length > 0 ? new string(buffer[..length]) : "");
+    }
+
+    // The launcher command of a custom preset ("ai_command:<id>", from its row or its hotkey).
+    private const string CustomAiCommandPrefix = "ai_command:";
+
+    // A custom preset runs over the selection where its output mode says: the Selection AI palette (Replace), a new
+    // chat (Chat), or Quick AI (Inline).
+    private void RunCustomAiCommand(string commandId)
+    {
+        if (_ai is not { } ai || !ai.Current.Enabled)
+        {
+            ((IActionHost)this).SetActionStatus("Flash AI is off. Turn it on in Settings › AI.");
+            return;
+        }
+        CaptureFrontForAi();
+        var front = ai.FrontWindow.App;
+        ReadSelectionForAi(selection =>
+        {
+            if (ai.Commands().FirstOrDefault(c => c.Id == commandId) is not { } command)
+            {
+                ((IActionHost)this).SetActionStatus("That AI Command is gone");
+                return;
+            }
+            var input = selection ?? "";
+            switch (AiValues.OutputMode(command.OutputMode))
+            {
+                case AiValues.OutputReplace when input.Trim().Length > 0:
+                    ShowPaletteFor(ai, input, front);
+                    _ = _selectionPalette?.RunPreset(command);
+                    break;
+                case AiValues.OutputChat:
+                    ShowAiChat("");
+                    _aiChat?.StartWith(command.Prompt.Replace("{selection}", input, StringComparison.Ordinal));
+                    break;
+                default:
+                    if (ai.Ask(new AiAsk { CommandId = command.Id, Selection = input }) is { } stream)
+                    {
+                        QuickAiWindow()?.ShowStream(stream.StreamId);
+                    }
+                    break;
+            }
+        });
+    }
+
+    // An inline answer goes to the app behind the launcher, which comes back to the front as the launcher hides.
+    private void PasteInlineAnswer(string text)
+    {
+        ((IActionHost)this).HideForAction();
+        _ai?.Paste(text);
+    }
+
+    /// <summary>Whether a selection an app does not share is copied with Ctrl+C instead (<c>text.copy_fallback</c>).</summary>
+    private bool CopyFallbackOn()
+    {
+        if (_core is null)
+        {
+            return false;
+        }
+        try
+        {
+            return new CoreClient(_core).GetSetting("text.copy_fallback")?.Trim() == "true";
+        }
+        catch (Flash.Core.FlashException e)
+        {
+            AppLog.Warn($"copy fallback not read kind={e.Kind}");
+            return false;
+        }
+    }
+
     /// <summary>The selected text of the app in front, read as Quicklinks read it: through UI Automation once that
-    /// app is in front again, never with the clipboard or keys.</summary>
+    /// app is in front again. Only when that finds nothing and the copy fallback is on, the selection is copied
+    /// with Ctrl+C and the user's clipboard is put back.</summary>
     private void ReadSelectionForAi(Action<string?> answer)
     {
         if (_timers is null || _runningApps is null)
@@ -212,13 +347,23 @@ public partial class App
         var uia = _uia ??= new UiaThread();
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         var started = Environment.TickCount64;
+        void Fallback(string? text)
+        {
+            if (!string.IsNullOrWhiteSpace(text) || !CopyFallbackOn())
+            {
+                answer(text);
+                return;
+            }
+            // A busy clipboard answers with its line, which is never the selection.
+            OnClipboard((paste, back) => paste.CopySelection(back), copied => answer(copied == PasteService.BusyText ? null : copied));
+        }
         void Poll()
         {
             if (_runningApps?.FrontmostProcess() is { } front && front != 0 && front != (uint)Environment.ProcessId)
             {
-                if (!uia.AskSelection(text => queue.TryEnqueue(() => answer(text))))
+                if (!uia.AskLongSelection(text => queue.TryEnqueue(() => Fallback(text))))
                 {
-                    answer(null);
+                    Fallback(null);
                 }
                 return;
             }
@@ -234,6 +379,7 @@ public partial class App
 
     private void ApplyAiAppearance(string? appearance)
     {
+        _selectionPalette?.ApplyAppearance(appearance);
         _quickAi?.ApplyAppearance(appearance);
         _aiChat?.ApplyAppearance(appearance);
     }
@@ -248,6 +394,8 @@ public partial class App
         _quickAi = null;
         _aiChat?.ForceClose();
         _aiChat = null;
+        _selectionPalette?.ForceClose();
+        _selectionPalette = null;
         _ai = null;
     }
 

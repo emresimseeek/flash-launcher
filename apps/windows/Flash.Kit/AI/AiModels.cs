@@ -37,6 +37,45 @@ public sealed record AiProvider
     /// <summary>Detected CLI version string, or null when not installed or not yet probed.</summary>
     [JsonPropertyName("cli_version")]
     public string? CliVersion { get; set; }
+
+    /// <summary>Whether the last probe (or, before one, the configuration) says it answers.</summary>
+    [JsonPropertyName("reachable")]
+    public bool Reachable { get; set; }
+
+    /// <summary>The last probe's round trip in milliseconds, or null before one ran.</summary>
+    [JsonPropertyName("latency_ms")]
+    public ulong? LatencyMs { get; set; }
+
+    /// <summary>How many models it serves, as last discovered or probed.</summary>
+    [JsonPropertyName("model_count")]
+    public int ModelCount { get; set; }
+
+    /// <summary>Whether it takes tool calls (MCP).</summary>
+    [JsonPropertyName("supports_tools")]
+    public bool SupportsTools { get; set; }
+
+    /// <summary>Whether it takes images.</summary>
+    [JsonPropertyName("supports_vision")]
+    public bool SupportsVision { get; set; }
+
+    /// <summary>The last probe's error kind ("ok", "auth", "quota", "network", "config"), or null.</summary>
+    [JsonPropertyName("last_error_kind")]
+    public string? LastErrorKind { get; set; }
+
+    /// <summary>The last probe's sanitized line, or null.</summary>
+    [JsonPropertyName("last_message")]
+    public string? LastMessage { get; set; }
+
+    /// <summary>Whether it can answer now: a CLI that is installed, a local server that answered, the custom
+    /// endpoint with an address, or a cloud provider with a key, each also reachable.</summary>
+    [JsonIgnore]
+    public bool IsReady => IsCli
+        ? CliInstalled && Reachable
+        : IsLocal
+            ? Reachable
+            : AiValues.ProviderId(Id) == AiValues.CustomOpenAi
+                ? BaseUrl.Trim().Length > 0 && Reachable
+                : HasKey && Reachable;
 }
 
 /// <summary>One model a provider serves.</summary>
@@ -57,6 +96,10 @@ public sealed record AiModel
     /// <summary>Whether it takes an image (<c>@screen</c>).</summary>
     [JsonPropertyName("supports_vision")]
     public bool SupportsVision { get; set; }
+
+    /// <summary>Whether it takes tool calls (MCP).</summary>
+    [JsonPropertyName("supports_tools")]
+    public bool SupportsTools { get; set; } = true;
 
     /// <summary>Whether a local server reported it.</summary>
     [JsonPropertyName("local_discovered")]
@@ -260,6 +303,23 @@ public sealed record AiState
     [JsonPropertyName("system_prompt")]
     public string SystemPrompt { get; set; } = "";
 
+    /// <summary>The provider a chat really uses when none is picked (the core's fallback when the default is
+    /// the untouched local one that is not running).</summary>
+    [JsonPropertyName("effective_default_provider")]
+    public string EffectiveDefaultProvider { get; set; } = "";
+
+    /// <summary>The model that goes with <see cref="EffectiveDefaultProvider"/>.</summary>
+    [JsonPropertyName("effective_default_model")]
+    public string EffectiveDefaultModel { get; set; } = "";
+
+    /// <summary>The <c>[ai_routing]</c> preferences.</summary>
+    [JsonPropertyName("routing")]
+    public AiRoutingSettings Routing { get; set; } = new();
+
+    /// <summary>Every stream that is still running or waiting on an approval, oldest first.</summary>
+    [JsonPropertyName("active_streams")]
+    public IReadOnlyList<AiStream> ActiveStreams { get; set; } = [];
+
     /// <summary>Every provider in the core's order.</summary>
     [JsonPropertyName("providers")]
     public IReadOnlyList<AiProvider> Providers { get; set; } = [];
@@ -289,9 +349,28 @@ public sealed record AiState
     /// </summary>
     public string ConfigFingerprint() => string.Join('\u001f',
         Enabled, DefaultProvider, DefaultModel, QuickAiTab, Temperature, ReasoningEffort, Profile, MemoryEnabled, SystemPrompt,
-        string.Join(',', Providers.Select(p => $"{p.Id}:{p.BaseUrl}:{p.HasKey}:{p.IsCli}:{p.CliInstalled}:{p.CliVersion}")),
-        string.Join(',', Models.Select(m => $"{m.ProviderId}/{m.Id}")),
+        EffectiveDefaultProvider, EffectiveDefaultModel, Routing.Fingerprint(),
+        string.Join(',', Providers.Select(p =>
+            $"{p.Id}:{p.Name}:{p.BaseUrl}:{p.HasKey}:{p.IsCli}:{p.CliInstalled}:{p.CliVersion}:{p.Reachable}:{p.LatencyMs}:{p.ModelCount}:{p.LastErrorKind}:{p.LastMessage}")),
+        string.Join(',', Models.Select(m => $"{m.ProviderId}/{m.Id}/{m.LocalDiscovered}")),
         Counts.Chats, Counts.CustomCommands, Counts.Memories, Counts.QuickHistory);
+
+    /// <summary>
+    /// The models a picker may offer: only those of a ready provider (installed, running, or keyed), and for a
+    /// local server that reported its own models, only those, never the starter catalogue's guesses.
+    /// </summary>
+    public IReadOnlyList<AiModel> UsableModels()
+    {
+        var ready = Providers.Where(p => p.IsReady).Select(p => AiValues.ProviderId(p.Id)).ToHashSet(StringComparer.Ordinal);
+        var discoveredLocal = Providers
+            .Where(p => p.IsReady && p.IsLocal)
+            .Select(p => AiValues.ProviderId(p.Id))
+            .Where(id => Models.Any(m => m.ProviderId == id && m.LocalDiscovered))
+            .ToHashSet(StringComparer.Ordinal);
+        return Models
+            .Where(m => ready.Contains(m.ProviderId) && (!discoveredLocal.Contains(m.ProviderId) || m.LocalDiscovered))
+            .ToList();
+    }
 }
 
 /// <summary>One chat.</summary>
@@ -320,6 +399,10 @@ public sealed record AiChat
     /// <summary>Whether it is archived.</summary>
     [JsonPropertyName("archived")]
     public bool Archived { get; set; }
+
+    /// <summary>Whether read-only MCP tools run without asking in this chat (this session only).</summary>
+    [JsonPropertyName("readonly_tools_allowed")]
+    public bool ReadonlyToolsAllowed { get; set; }
 
     /// <summary>Unix ms created.</summary>
     [JsonPropertyName("created_at")]
@@ -356,6 +439,14 @@ public sealed record AiMessage
     /// <summary>The <c>@context</c> tags the user's message carried.</summary>
     [JsonPropertyName("context_tags")]
     public IReadOnlyList<string> ContextTags { get; set; } = [];
+
+    /// <summary>The MCP tool calls the answer made, kept with it.</summary>
+    [JsonPropertyName("tool_events")]
+    public IReadOnlyList<AiToolEvent> ToolEvents { get; set; } = [];
+
+    /// <summary>What the user attached (labels and sizes only).</summary>
+    [JsonPropertyName("attachments")]
+    public IReadOnlyList<AiAttachmentMeta> Attachments { get; set; } = [];
 
     /// <summary>Unix ms created.</summary>
     [JsonPropertyName("created_at")]
@@ -408,6 +499,14 @@ public sealed record AiCommand
     /// <summary>A temperature of its own, or empty for the default.</summary>
     [JsonPropertyName("temperature")]
     public string Temperature { get; set; } = "";
+
+    /// <summary>The <c>/slash</c> name typed to run it, without the slash.</summary>
+    [JsonPropertyName("slug")]
+    public string Slug { get; set; } = "";
+
+    /// <summary>Where its answer goes: "inline", "replace" or "chat".</summary>
+    [JsonPropertyName("output_mode")]
+    public string OutputMode { get; set; } = AiValues.OutputInline;
 
     /// <summary>Whether Flash ships it.</summary>
     [JsonPropertyName("is_builtin")]
@@ -500,10 +599,6 @@ public sealed record AiResolvedContext
     /// <summary>Optional server filter when the user typed <c>@mcp:&lt;server&gt;</c>.</summary>
     [JsonPropertyName("mcp_server_filter")]
     public string? McpServerFilter { get; set; }
-
-    /// <summary>Whether the prompt or chips request <c>@browser</c> active tab context.</summary>
-    [JsonPropertyName("wants_browser")]
-    public bool WantsBrowser { get; set; }
 }
 
 /// <summary>A screenshot for a vision model, as base64 PNG.</summary>
@@ -537,6 +632,21 @@ public sealed record AiAsk
 
     /// <summary>A screenshot for <c>@screen</c>.</summary>
     public AiImage? Image { get; set; }
+
+    /// <summary>Files, pasted images and text the user attached.</summary>
+    public IReadOnlyList<AiAttachment> Attachments { get; set; } = [];
+
+    /// <summary>The MCP servers whose tools may be offered (empty for all).</summary>
+    public IReadOnlyList<string> McpServers { get; set; } = [];
+
+    /// <summary>Whether MCP tools are offered; null lets the core decide from <c>@mcp</c>.</summary>
+    public bool? UseMcp { get; set; }
+
+    /// <summary>The app that was in front, for <c>@window</c>.</summary>
+    public string FrontApp { get; set; } = "";
+
+    /// <summary>Its window title, for <c>@window</c>.</summary>
+    public string WindowTitle { get; set; } = "";
 }
 
 /// <summary>The core's strings and the user's words for them, and the checks the settings page makes first.</summary>
@@ -560,14 +670,30 @@ public static class AiValues
     /// <summary>The user stopped it.</summary>
     public const string StatusCancelled = "cancelled";
 
+    /// <summary>The settings id of the custom OpenAI-compatible endpoint.</summary>
+    public const string CustomOpenAi = "custom_openai";
+
+    /// <summary>A command's answer shows where it was asked.</summary>
+    public const string OutputInline = "inline";
+
+    /// <summary>A command's answer replaces the selection.</summary>
+    public const string OutputReplace = "replace";
+
+    /// <summary>A command's answer opens in AI Chat.</summary>
+    public const string OutputChat = "chat";
+
     /// <summary>The highest temperature the core takes.</summary>
     public const double MaxTemperature = 2.0;
 
     /// <summary>The <c>@context</c> chips, in the core's order.</summary>
-    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@notes", "@calendar", "@files", "@screen", "@mcp"];
+    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@window", "@notes", "@calendar", "@files", "@screen", "@mcp"];
 
     /// <summary>The reasoning efforts in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> ReasoningEfforts { get; } = [("low", "Low"), ("medium", "Medium"), ("high", "High")];
+
+    /// <summary>The output modes in picker order.</summary>
+    public static IReadOnlyList<(string Value, string Label)> OutputModes { get; } =
+        [(OutputInline, "Show Inline"), (OutputReplace, "Replace Selection"), (OutputChat, "Open in Chat")];
 
     /// <summary>The settings key of a local provider's URL, or null for a cloud one.</summary>
     public static string? UrlKey(string providerId) => ProviderId(providerId) switch
@@ -580,7 +706,7 @@ public static class AiValues
 
     /// <summary>
     /// A provider in the settings' spelling: preserves <c>claude_cli</c>, <c>codex_cli</c>, and <c>agy_cli</c>,
-    /// while normalizing <c>lm_studio</c>, <c>open_ai</c>, and <c>open_router</c> to their settings IDs.
+    /// and the custom endpoint's <c>custom_openai</c>.
     /// </summary>
     public static string ProviderId(string raw)
     {
@@ -590,6 +716,7 @@ public static class AiValues
             "claude_cli" or "claudecli" or "claude_code" => "claude_cli",
             "codex_cli" or "codexcli" or "codex" => "codex_cli",
             "agy_cli" or "agycli" or "agy" => "agy_cli",
+            "custom_openai" or "customopenai" or "custom_open_ai" or "custom" => CustomOpenAi,
             "lm_studio" => "lmstudio",
             "open_ai" => "openai",
             "open_router" => "openrouter",
@@ -605,6 +732,13 @@ public static class AiValues
         "agy_cli" => "AGY",
         _ => fallback is { Length: > 0 } name ? name : providerId,
     };
+
+    /// <summary>What a provider is called in pickers and cards.</summary>
+    public static string DisplayName(AiProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        return provider.IsCli ? CliDisplayName(provider.Id, provider.Name) : provider.Name.Length > 0 ? provider.Name : provider.Id;
+    }
 
     /// <summary>Whether <paramref name="providerId"/> is one of the built-in local CLI agents.</summary>
     public static bool IsCliProvider(string providerId) =>
@@ -628,6 +762,41 @@ public static class AiValues
         && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
         && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether <paramref name="url"/> may be the custom endpoint: empty (cleared) or an https address of a
+    /// real host, never one on this PC.</summary>
+    public static bool IsValidCustomOpenAiUrl(string url)
+    {
+        var trimmed = url.Trim();
+        if (trimmed.Length == 0)
+        {
+            return true;
+        }
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && uri.Host.Length > 0
+            && !uri.IsLoopback
+            && !string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A <c>/slash</c> name as the core keeps it: no slash, lower case, letters, digits, '-' and '_',
+    /// at most 32 characters.</summary>
+    public static string Slug(string typed)
+    {
+        var chars = typed.Trim().TrimStart('/')
+            .Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
+            .Take(32)
+            .ToArray();
+        return new string(chars).ToLowerInvariant();
+    }
+
+    /// <summary>An output mode as the core keeps it ("inline" for anything else).</summary>
+    public static string OutputMode(string raw) => raw.Trim().ToLowerInvariant() switch
+    {
+        OutputReplace => OutputReplace,
+        OutputChat => OutputChat,
+        _ => OutputInline,
+    };
+
     /// <summary>The built-in AI Command a launcher command runs, or null for one that opens a window.</summary>
     public static string? BuiltinCommandFor(string flashCommand) => flashCommand switch
     {
@@ -636,7 +805,27 @@ public static class AiValues
         "ai_explain" => "builtin.explain_simply",
         "ai_find_bugs" => "builtin.find_bugs",
         "ai_quick_fix" => "builtin.fix_spelling",
+        "ai_translate" => "builtin.translate",
+        "ai_professional_tone" => "builtin.professional_tone",
+        "ai_friendly_tone" => "builtin.friendly_tone",
+        "ai_make_concise" => "builtin.make_concise",
         _ => null,
+    };
+
+    /// <summary>The id of the launcher command a preset's hotkey binds to (a built-in's own command, else its
+    /// custom entry); the core's command list gives the item key that ends with it.</summary>
+    public static string HotkeyCommand(string commandId) => commandId switch
+    {
+        "builtin.improve_writing" => "ai.improve_writing",
+        "builtin.fix_spelling" => "ai.quick_fix",
+        "builtin.make_concise" => "ai.make_concise",
+        "builtin.explain_simply" => "ai.explain",
+        "builtin.professional_tone" => "ai.professional_tone",
+        "builtin.friendly_tone" => "ai.friendly_tone",
+        "builtin.find_bugs" => "ai.find_bugs",
+        "builtin.summarize" => "ai.summarize",
+        "builtin.translate" => "ai.translate",
+        _ => $"ai.custom.{commandId}",
     };
 
     /// <summary>The longest edge of a screenshot sent to a vision model: larger ones cost tokens and megabytes of
@@ -685,51 +874,28 @@ public static class AiValues
         StatusCancelled => "Stopped",
         _ => "",
     };
-}
 
-/// <summary>The source-generated serializer for the AI payloads (no reflection under NativeAOT).</summary>
-[JsonSerializable(typeof(AiState))]
-[JsonSerializable(typeof(AiStream))]
-[JsonSerializable(typeof(AiChatDetail))]
-[JsonSerializable(typeof(AiCommand))]
-[JsonSerializable(typeof(AiDiscovery))]
-[JsonSerializable(typeof(AiResolvedContext))]
-[JsonSerializable(typeof(AiEnvelope))]
-internal sealed partial class AiJsonContext : JsonSerializerContext;
+    /// <summary>What a probe result says on a provider card: the latency when it answered, else its error kind.</summary>
+    public static string ProbeLine(ProviderTestResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.Ok)
+        {
+            return result.ModelCount > 0
+                ? $"Connected · {result.LatencyMs} ms · {result.ModelCount} model{(result.ModelCount == 1 ? "" : "s")}"
+                : $"Connected · {result.LatencyMs} ms";
+        }
+        return ErrorKindLabel(result.ErrorKind);
+    }
 
-/// <summary>Every wrapped answer of the AI commands in one shape: each command fills one of these lists or values.</summary>
-internal sealed record AiEnvelope
-{
-    [JsonPropertyName("chats")]
-    public IReadOnlyList<AiChat>? Chats { get; set; }
-
-    [JsonPropertyName("chat")]
-    public AiChat? Chat { get; set; }
-
-    [JsonPropertyName("commands")]
-    public IReadOnlyList<AiCommand>? Commands { get; set; }
-
-    [JsonPropertyName("command")]
-    public AiCommand? Command { get; set; }
-
-    [JsonPropertyName("memories")]
-    public IReadOnlyList<AiMemory>? Memories { get; set; }
-
-    [JsonPropertyName("memory")]
-    public AiMemory? Memory { get; set; }
-
-    [JsonPropertyName("history")]
-    public IReadOnlyList<AiQuickHistoryItem>? History { get; set; }
-
-    [JsonPropertyName("providers")]
-    public IReadOnlyList<AiProvider>? Providers { get; set; }
-
-    [JsonPropertyName("models")]
-    public IReadOnlyList<AiModel>? Models { get; set; }
-
-    [JsonPropertyName("imported")]
-    public int Imported { get; set; }
-
-    [JsonPropertyName("has_key")]
-    public bool HasKey { get; set; }
+    /// <summary>The short badge for a probe's error kind.</summary>
+    public static string ErrorKindLabel(string? kind) => kind switch
+    {
+        "auth" => "Key rejected",
+        "quota" => "Rate limited",
+        "config" => "Not configured",
+        "network" => "Unreachable",
+        "ok" => "Connected",
+        _ => "Not tested",
+    };
 }

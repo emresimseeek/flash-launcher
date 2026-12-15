@@ -637,6 +637,10 @@ public partial class App : IAnnouncerHost, IRowActionHost
         _window!.ActionsOpen = () => _actions.IsOpen;
         _window.QuickAiTab = QuickAiTabEnabled;
         _window.OpenQuickAi = OpenQuickAiFromLauncher;
+        _window.InlineAiSource = () => _ai;
+        _window.ShowingPanel = CaptureFrontForAi;
+        _window.PasteInlineAnswer = PasteInlineAnswer;
+        _window.OpenAiChat = chatId => ShowAiChat(chatId);
         _window.ToggleActions = ToggleActionsPanel;
         _window.ActionsKey = PanelKeyPressed;
         _window.ActionsText = text =>

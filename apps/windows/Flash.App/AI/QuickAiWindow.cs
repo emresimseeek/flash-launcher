@@ -16,7 +16,8 @@ namespace Flash.App.AI;
 /// <summary>
 /// Quick AI, a floating window built in code: a prompt with the <c>@context</c> chips and the model picker, the
 /// answer streaming in as Markdown (each code block with its own copy button), and Stop, Copy Response, Paste
-/// Response and Continue in Chat. A side list shows the Quick AI history or the AI Commands. Enter asks,
+/// Response and Continue in Chat. A side list shows the Quick AI history or the AI Commands (a command that takes
+/// an {argument} asks for it first). Enter asks, Ctrl+Enter continues in chat, Ctrl+K and Ctrl+Y open the lists,
 /// Shift+Enter breaks the line, Esc stops an answer or hides the window. Every look comes from the tokens.
 /// </summary>
 internal sealed partial class QuickAiWindow : Window
@@ -45,6 +46,10 @@ internal sealed partial class QuickAiWindow : Window
     private string _provider = "";
     private string _model = "";
     private string? _shownHistory;
+    private ulong _streamId;
+    private AiLook.LiveReply? _reply;
+    private ulong _replyStream;
+    private AiCommand? _argumentCommand;
     private bool _isClosing;
     private bool _isComposing;
 
@@ -75,7 +80,7 @@ internal sealed partial class QuickAiWindow : Window
         _prompt.TextCompositionEnded += (_, _) => _isComposing = false;
         _historyButton = NotesLook.Pill("flash.ai.quick.history", "Quick AI History", () => ToggleSide(SidePane.History));
         _commandsButton = NotesLook.Pill("flash.ai.quick.commands", "AI Commands", () => ToggleSide(SidePane.Commands));
-        _stopButton = ActionButton("flash.ai.quick.stop", Symbol.Stop, "Esc Stop", _ai.Cancel);
+        _stopButton = ActionButton("flash.ai.quick.stop", Symbol.Stop, "Esc Stop", () => _ai.Cancel(_streamId));
         _copyButton = ActionButton("flash.ai.quick.copy", Symbol.Copy, "Copy Response", () => _ai.Copy(ShownText()));
         _pasteButton = ActionButton("flash.ai.quick.paste", Symbol.Paste, "Paste Response", PasteAnswer);
         _chatButton = ActionButton("flash.ai.quick.continue", Symbol.Message, "Continue in Chat", Promote);
@@ -115,6 +120,15 @@ internal sealed partial class QuickAiWindow : Window
             _ = _tags.Add(contextTag.Trim());
         }
         ShowWith(prompt);
+    }
+
+    /// <summary>Shows the window on a stream started elsewhere (a launcher AI command over the selection).</summary>
+    public void ShowStream(ulong streamId)
+    {
+        _streamId = streamId;
+        _argumentCommand = null;
+        _replyStream = ulong.MaxValue;
+        ShowWith(null);
     }
 
     /// <summary>Shows the window with the AI Commands listed beside the answer.</summary>
@@ -287,20 +301,22 @@ internal sealed partial class QuickAiWindow : Window
         {
             return;
         }
-        var state = _ai.Current;
-        if (_model.Length == 0)
-        {
-            _provider = state.DefaultProvider;
-            _model = state.DefaultModel;
-        }
-        _picker.Content = AiLook.ModelPicker(state, _provider, _model, (provider, model) =>
-        {
-            _provider = provider;
-            _model = model;
-        }, "flash.ai.quick.model");
+        RenderPicker();
         RenderChips();
         RenderSide();
         RenderAnswer();
+    }
+
+    // With nothing picked here the core routes Quick AI itself ([ai_routing] quick route, else the chat's); the
+    // picker shows that route and a pick overrides it for this window only.
+    private void RenderPicker()
+    {
+        var (provider, model) = _provider.Length > 0 ? (_provider, _model) : _ai.QuickRoute();
+        _picker.Content = AiLook.ModelPicker(_ai.Current, provider, model, (p, m) =>
+        {
+            _provider = p;
+            _model = m;
+        }, "flash.ai.quick.model");
     }
 
     private void RenderChips()
@@ -344,48 +360,35 @@ internal sealed partial class QuickAiWindow : Window
         RenderChips();
     }
 
+    // The body is built once per stream; while it streams only the reply's Markdown tail, the tool cards and the
+    // buttons change, so a tick never tears the answer down.
     private void RenderAnswer()
     {
-        var stream = _ai.Stream;
-        var showsStream = _shownHistory is null && stream.Mode != "chat" && stream.StreamId != 0;
+        var stream = _ai.StreamOf(_streamId);
+        var showsStream = _shownHistory is null && _streamId != 0;
         var text = ShownText();
-        var body = new StackPanel { Spacing = FlashTokens.Space.S };
-        if (showsStream && stream.ToolEvents.Count > 0)
+        var body = _answer.Content as StackPanel;
+        var key = showsStream ? _streamId : 0;
+        if (body is null || _reply is null || _replyStream != key || (!showsStream && text.Length == 0))
         {
-            body.Children.Add(AiToolApprovalCard.BuildEvents(stream.ToolEvents, "flash.ai.quick.tool-events"));
-        }
-        if (showsStream && stream.IsAwaitingToolApproval && stream.PendingToolCalls.Count > 0)
-        {
-            body.Children.Add(AiToolApprovalCard.BuildPending(
-                stream.StreamId,
-                stream.PendingToolCalls,
-                (sid, cid, allow) => _ = _ai.ApproveToolCall(sid, cid, allow),
-                "flash.ai.quick.approval"));
-        }
-        if (text.Length > 0)
-        {
-            var label = showsStream
-                ? (AiValues.IsCliProvider(stream.Provider) ? AiValues.CliDisplayName(stream.Provider) : stream.Model)
-                : "History";
-            body.Children.Add(AiLook.AssistantReply(
-                text,
-                label,
-                isStreaming: showsStream && stream.IsStreaming,
-                code => _ai.Copy(code),
-                () => _ai.Copy(text),
-                "flash.ai.quick.answer"));
-        }
-        else if (!showsStream || !stream.IsAwaitingToolApproval)
-        {
-            if (showsStream && stream.IsStreaming)
+            body = new StackPanel { Spacing = FlashTokens.Space.S };
+            body.Children.Add(new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch });
+            body.Children.Add(new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch });
+            if (_argumentCommand is { } pending)
             {
-                var streamingRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-                streamingRow.Children.Add(AiLook.StreamingPulse());
-                streamingRow.Children.Add(NotesLook.Line("Answering…", "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush"));
-                body.Children.Add(streamingRow);
+                body.Children.Add(ArgumentRow(pending));
+            }
+            if (showsStream || text.Length > 0)
+            {
+                var label = showsStream
+                    ? (AiValues.IsCliProvider(stream.Provider) ? AiValues.CliDisplayName(stream.Provider) : stream.Model)
+                    : "History";
+                _reply = new AiLook.LiveReply(label, code => _ai.Copy(code), "flash.ai.quick.answer");
+                body.Children.Add(_reply.Root);
             }
             else
             {
+                _reply = null;
                 body.Children.Add(AiLook.EmptyStarterCards((starterPrompt, tag) =>
                 {
                     if (!string.IsNullOrWhiteSpace(tag))
@@ -397,8 +400,28 @@ internal sealed partial class QuickAiWindow : Window
                     Submit();
                 }));
             }
+            _replyStream = key;
+            _answer.Content = body;
         }
-        _answer.Content = body;
+        if (body.Children[0] is ContentControl events)
+        {
+            events.Content = showsStream && stream.ToolEvents.Count > 0 ? AiToolApprovalCard.BuildEvents(stream.ToolEvents, "flash.ai.quick.tool-events") : null;
+        }
+        if (body.Children[1] is ContentControl approvals)
+        {
+            approvals.Content = showsStream && stream.IsAwaitingToolApproval && stream.PendingToolCalls.Count > 0
+                ? AiToolApprovalCard.BuildPending(stream.StreamId, stream.PendingToolCalls, (sid, cid, decision) => _ = _ai.DecideToolCall(sid, cid, decision), "flash.ai.quick.approval")
+                : null;
+        }
+        if (showsStream && stream.Model.Length > 0)
+        {
+            _reply?.SetModel(AiValues.IsCliProvider(stream.Provider) ? AiValues.CliDisplayName(stream.Provider) : stream.Model);
+        }
+        _reply?.Update(text, isStreaming: showsStream && stream.IsStreaming);
+        if (showsStream)
+        {
+            _reply?.FailFrom(stream);
+        }
         var active = showsStream && stream.IsActive;
         _stopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         _copyButton.IsEnabled = _pasteButton.IsEnabled = text.Length > 0;
@@ -406,7 +429,48 @@ internal sealed partial class QuickAiWindow : Window
         _status.Text = _shownHistory is not null
             ? "From history"
             : showsStream ? StatusOf(stream) : "";
+        if (active)
+        {
+            _ = DispatcherQueue.TryEnqueue(() => _answerScroll.ChangeView(null, _answerScroll.ScrollableHeight, null, disableAnimation: true));
+        }
     }
+
+    // A command whose prompt takes an {argument} (Translate's language) asks for it before it runs.
+    private Grid ArgumentRow(AiCommand command)
+    {
+        var field = NotesLook.Field("flash.ai.quick.argument", ArgumentHint(command), FlashTokens.Notes.PillHeight);
+        var run = ActionButton("flash.ai.quick.argument-run", Symbol.Play, "Ask", () => RunCommand(command, field.Text));
+        field.KeyDown += (_, e) =>
+        {
+            if (e.Key == VirtualKey.Enter)
+            {
+                e.Handled = true;
+                RunCommand(command, field.Text);
+            }
+            else if (e.Key == VirtualKey.Escape)
+            {
+                e.Handled = true;
+                _argumentCommand = null;
+                _replyStream = ulong.MaxValue;
+                RenderAnswer();
+            }
+        };
+        var row = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = NotesLook.Line(command.Title, "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush");
+        Grid.SetColumn(field, 1);
+        Grid.SetColumn(run, 2);
+        row.Children.Add(title);
+        row.Children.Add(field);
+        row.Children.Add(run);
+        row.Loaded += (_, _) => _ = field.Focus(FocusState.Programmatic);
+        return row;
+    }
+
+    private static string ArgumentHint(AiCommand command) =>
+        command.Id == AiSelectionPalette.TranslateId ? "Language, like German" : "Argument";
 
     private static string StatusOf(AiStream stream)
     {
@@ -420,8 +484,7 @@ internal sealed partial class QuickAiWindow : Window
         {
             return _shownHistory;
         }
-        var stream = _ai.Stream;
-        return stream.Mode != "chat" ? stream.Text : "";
+        return _streamId == 0 ? "" : _ai.StreamOf(_streamId).Text;
     }
 
     private void ToggleSide(SidePane pane)
@@ -449,7 +512,7 @@ internal sealed partial class QuickAiWindow : Window
         IEnumerable<(string Title, string Caption)> rows = _sideShown switch
         {
             SidePane.History => _history.Select(h => (h.Prompt, h.Model)),
-            SidePane.Commands => _commands.Select(c => (c.Title, c.IsBuiltin ? "Built in" : "Custom")),
+            SidePane.Commands => _commands.Select(c => (c.Title, c.Slug.Length > 0 ? $"/{c.Slug}" : c.IsBuiltin ? "Built in" : "Custom")),
             _ => [],
         };
         foreach (var (title, caption) in rows)
@@ -489,19 +552,40 @@ internal sealed partial class QuickAiWindow : Window
         }
         else if (_sideShown == SidePane.Commands && index < _commands.Count)
         {
-            // The window holds the focus, so the command works on what is typed, else on the core's selection.
+            var command = _commands[index];
             _shownHistory = null;
-            _ = _ai.Ask(new AiAsk
+            if (command.Prompt.Contains("{argument}", StringComparison.Ordinal))
             {
-                CommandId = _commands[index].Id,
-                Selection = _prompt.Text.Trim(),
-                Provider = _provider,
-                Model = _model,
-                ContextTags = (string[])[.. _tags],
-            });
-            RenderAnswer();
+                _argumentCommand = command;
+                _replyStream = ulong.MaxValue;
+                RenderAnswer();
+            }
+            else
+            {
+                RunCommand(command, "");
+            }
         }
         _side.SelectedIndex = -1;
+    }
+
+    // The window holds the focus, so the command works on what is typed, else on the core's selection.
+    private void RunCommand(AiCommand command, string argument)
+    {
+        _argumentCommand = null;
+        if (_ai.Ask(new AiAsk
+        {
+            CommandId = command.Id,
+            Selection = _prompt.Text.Trim(),
+            Argument = argument.Trim(),
+            Provider = _provider,
+            Model = _model,
+            ContextTags = (string[])[.. _tags],
+        }) is { } stream)
+        {
+            _streamId = stream.StreamId;
+        }
+        _replyStream = ulong.MaxValue;
+        RenderAnswer();
     }
 
     private void Submit()
@@ -523,8 +607,10 @@ internal sealed partial class QuickAiWindow : Window
     private void AskNow(string prompt)
     {
         _shownHistory = null;
-        if (_ai.Ask(new AiAsk { Prompt = prompt, Provider = _provider, Model = _model, ContextTags = (string[])[.. _tags] }) is not null)
+        _argumentCommand = null;
+        if (_ai.Ask(new AiAsk { Prompt = prompt, Provider = _provider, Model = _model, ContextTags = (string[])[.. _tags] }) is { } stream)
         {
+            _streamId = stream.StreamId;
             _ = _tags.Remove("@screen");
             RenderChips();
         }
@@ -554,7 +640,7 @@ internal sealed partial class QuickAiWindow : Window
 
     private void OnStreamChanged() => DispatcherQueue.TryEnqueue(() =>
     {
-        if (!_isClosing)
+        if (!_isClosing && _streamId != 0 && IsShown)
         {
             RenderAnswer();
         }
@@ -564,36 +650,50 @@ internal sealed partial class QuickAiWindow : Window
     {
         if (!_isClosing)
         {
-            _picker.Content = AiLook.ModelPicker(_ai.Current, _provider, _model, (provider, model) =>
-            {
-                _provider = provider;
-                _model = model;
-            }, "flash.ai.quick.model");
+            RenderPicker();
         }
     });
 
     private void OnPromptKey(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter && !_isComposing && !IsDown(VirtualKey.Shift))
+        if (e.Key == VirtualKey.Enter && !_isComposing && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Control))
         {
             e.Handled = true;
             Submit();
         }
     }
 
+    // Ctrl+Enter continues in AI Chat, Ctrl+K lists the AI Commands, Ctrl+Y the history; Esc stops an answer,
+    // then hides the window.
     private void OnWindowKey(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Escape)
+        var control = IsDown(VirtualKey.Control);
+        switch (e.Key)
         {
-            return;
+            case VirtualKey.Enter when control:
+                e.Handled = true;
+                Promote();
+                return;
+            case VirtualKey.K when control:
+                e.Handled = true;
+                ToggleSide(SidePane.Commands);
+                return;
+            case VirtualKey.Y when control:
+                e.Handled = true;
+                ToggleSide(SidePane.History);
+                return;
+            case VirtualKey.Escape:
+                e.Handled = true;
+                if (_ai.StreamOf(_streamId).IsActive)
+                {
+                    _ai.Cancel(_streamId);
+                    return;
+                }
+                AppWindow.Hide();
+                return;
+            default:
+                return;
         }
-        e.Handled = true;
-        if (_ai.Stream.IsActive && _ai.Stream.Mode != "chat")
-        {
-            _ai.Cancel();
-            return;
-        }
-        AppWindow.Hide();
     }
 
     private static bool IsDown(VirtualKey key) =>
