@@ -333,9 +333,11 @@ jobs:
 
           if [ "$CHANNEL" = "nightly" ]; then
             INTRO="Automated nightly pre-release build from \`main\` (\`${SHORT_SHA}\`)."
+            WEB_CHANGELOG_URL="https://flashlauncher.app/changelog/?channel=nightly"
             RELEASE_FLAGS=(--prerelease --latest=false)
           else
             INTRO="Stable release build (\`${SHORT_SHA}\`)."
+            WEB_CHANGELOG_URL="https://flashlauncher.app/changelog/"
             RELEASE_FLAGS=(--prerelease=false --latest)
           fi
 
@@ -350,7 +352,7 @@ jobs:
           shasum -a 256 -c SHA256SUMS.txt
           \`\`\`
 
-          **Web Changelog:** https://flashlauncher.app/changelog/
+          **Web Changelog:** ${WEB_CHANGELOG_URL}
           EOF
 
           NOTES_ARGS=(--generate-notes --notes "$(cat "$NOTES_FILE")")
