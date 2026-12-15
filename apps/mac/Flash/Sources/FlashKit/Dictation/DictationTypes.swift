@@ -25,6 +25,14 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
         case .whisperLocal: "100% offline multilingual transcription powered by local whisper.cpp (Metal)"
         }
     }
+
+    /// Whether this engine streams live partial hypotheses while speaking.
+    public var supportsLivePartials: Bool {
+        switch self {
+        case .appleSpeech, .appleOnDevice: true
+        case .whisperLocal: false
+        }
+    }
 }
 
 /// Live availability status of a dictation locale in Apple's Speech framework.

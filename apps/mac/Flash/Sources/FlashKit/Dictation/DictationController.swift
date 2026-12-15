@@ -37,6 +37,7 @@ public final class DictationController {
     private let ducker: DictationAudioDucker
     private let pill: DictationPillHosting
     private let inserter: DictationInserting
+    private let liveStreamer: LiveDictationStreamer?
     private let timers: RepeatingTimers
     private let log: LogSink
     private let now: @MainActor () -> Int64
@@ -66,6 +67,7 @@ public final class DictationController {
         core: CoreClient, engineFor: @escaping @MainActor (DictationEngineKind) -> DictationEngine,
         ducker: DictationAudioDucker, pill: DictationPillHosting, inserter: DictationInserting,
         timers: RepeatingTimers, log: LogSink,
+        liveStreamer: LiveDictationStreamer? = nil,
         now: @escaping @MainActor () -> Int64 = { DictationMetrics.nowMs() }
     ) {
         self.core = core
@@ -73,6 +75,7 @@ public final class DictationController {
         self.ducker = ducker
         self.pill = pill
         self.inserter = inserter
+        self.liveStreamer = liveStreamer
         self.timers = timers
         self.log = log
         self.now = now
@@ -97,6 +100,9 @@ public final class DictationController {
     }
     public var languageSetting: String {
         core.stringSetting("dictation_locale.language") ?? "auto"
+    }
+    public var liveTyping: Bool {
+        core.boolSetting("dictation.live_typing") ?? true
     }
 
     /// Custom terms first, then the built-in list the core ships, for engines that take hints.
@@ -153,10 +159,15 @@ public final class DictationController {
         self.target = target
         phase = .starting
         startedAtMs = now()
-        let engine = engineFor(engineKind)
+        let activeEngineKind = engineKind
+        let engine = engineFor(activeEngineKind)
         self.engine = engine
         engine.onLevel = { [weak self] level in self?.pill.model.push(level: level) }
-        engine.onPartial = { [weak self] text in self?.pill.model.state.partial = text }
+        engine.onPartial = { [weak self] text in
+            guard let self else { return }
+            self.pill.model.state.partial = text
+            self.liveStreamer?.handlePartial(text)
+        }
         engine.onFailure = { [weak self] error in self?.fail(error) }
         pill.model.resetLevels()
         pill.model.state = DictationPillState(
@@ -177,6 +188,8 @@ public final class DictationController {
                 return
             }
             self.phase = .listening
+            self.liveStreamer?.begin(
+                target: target, engineKind: activeEngineKind, liveTypingEnabled: self.liveTyping)
             // Ducked only once the microphone really listens, so a refused start changes nothing.
             self.ducker.begin(self.duckMode)
             if holdsKey { self.startHoldPoll() }
@@ -193,6 +206,7 @@ public final class DictationController {
             return
         }
         stopHoldPoll()
+        liveStreamer?.stopStreamingPending()
         trigger.reset()
         phase = .transcribing
         ducker.restore()
@@ -225,6 +239,7 @@ public final class DictationController {
     /// The one teardown every end runs: the sound comes back, the pill goes, the trigger resets.
     private func finishSession() {
         stopHoldPoll()
+        liveStreamer?.cancel()
         ducker.restore()
         trigger.reset()
         engine = nil
@@ -237,26 +252,46 @@ public final class DictationController {
     private func deliver(_ raw: String) {
         let target = self.target
         let duration = max(0, now() - startedAtMs)
-        finishSession()
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
+            finishSession()
             onStatus?("Nothing was heard")
             return
         }
         let appID = Self.appID(of: target)
         let formatted = format(trimmed, appID: appID)
+        let liveOutcome: LiveDictationFinishOutcome
+        if case .cursor = target {
+            liveOutcome = liveStreamer?.finish(finalText: formatted.text) ?? .useBatchPaste
+        } else {
+            liveOutcome = .useBatchPaste
+        }
+        finishSession()
         switch target {
         case .cursor(let bundleID):
-            // A paste speaks for itself; if Accessibility is not granted yet, copy to the
-            // clipboard as a fallback so the user never loses what they said.
-            if !inserter.insert(formatted.text, into: bundleID) {
+            switch liveOutcome {
+            case .appliedLiveDiff:
+                break
+            case .detachedAfterEmitting:
                 onClipboardFallback?(formatted.text)
-                onStatus?("Copied dictation — allow Accessibility in Settings > Dictation to auto-paste")
+                onStatus?("Live typing paused — full dictation copied to clipboard")
                 _ = try? core.dictationCommandJSON(
                     DictationJSON.historyAdd(
                         text: formatted.text, appID: appID, style: formatted.parsedStyle, durationMs: duration))
-                log.write(.warn, "dictation paste refused (missing accessibility)")
+                log.write(.info, "dictation delivered target=cursor mode=detached")
                 return
+            case .useBatchPaste:
+                // A paste speaks for itself; if Accessibility is not granted yet, copy to the
+                // clipboard as a fallback so the user never loses what they said.
+                if !inserter.insert(formatted.text, into: bundleID) {
+                    onClipboardFallback?(formatted.text)
+                    onStatus?("Copied dictation — allow Accessibility in Settings > Dictation to auto-paste")
+                    _ = try? core.dictationCommandJSON(
+                        DictationJSON.historyAdd(
+                            text: formatted.text, appID: appID, style: formatted.parsedStyle, durationMs: duration))
+                    log.write(.warn, "dictation paste refused (missing accessibility)")
+                    return
+                }
             }
         case .note:
             saveToNote(formatted.text)

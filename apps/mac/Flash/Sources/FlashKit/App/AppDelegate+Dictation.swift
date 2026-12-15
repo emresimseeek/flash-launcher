@@ -45,14 +45,20 @@ extension AppDelegate {
                 }
             }
         }
+        let access = self.access ?? services.postEventAccess
         let inserter: DictationInserting
+        let liveStreamer: LiveDictationStreamer?
         if record || paster == nil {
             inserter = RecordingDictationInserter()
+            liveStreamer = nil
         } else if let paster {
-            let access = self.access ?? services.postEventAccess
             inserter = PasteDictationInserter(paster: paster, scheduler: scheduler) { access.isGranted }
+            let poster = services.watcherServices?.injectorPoster ?? TaggedEventSource()
+            let typer = SystemLiveDictationTyper(poster: poster, access: access)
+            liveStreamer = LiveDictationStreamer(typer: typer, scheduler: scheduler)
         } else {
             inserter = RecordingDictationInserter()
+            liveStreamer = nil
         }
         let pill = DictationOverlayPanel(model: DictationPillModel(), ordersOnScreen: !record)
         let ducker = DictationAudioDucker(volume: AudioVolumeController(output: CoreAudioOutput()))
@@ -60,7 +66,7 @@ extension AppDelegate {
         let repeating: RepeatingTimers = timers
         let dictation = DictationController(
             core: core, engineFor: engineFor, ducker: ducker, pill: pill, inserter: inserter, timers: repeating,
-            log: log)
+            log: log, liveStreamer: liveStreamer)
         dictation.onStatus = { [weak self] text in self?.showToolStatus(text) }
         dictation.onActiveChange = { [weak self] active in self?.model.isDictating = active }
         if !record {

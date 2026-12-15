@@ -174,6 +174,14 @@ pub const DICTATION_SCHEMA: Schema = Schema {
             check: Some(check_app_styles),
             sync: SyncRule::PLAIN,
         },
+        SettingDescriptor {
+            key: "live_typing",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Stream dictated words live into the focused input while speaking instead of pasting only when finished.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
     ],
     check: None,
 };
@@ -326,6 +334,7 @@ mod tests {
             snap.get("dictation.duck_audio").as_deref(),
             Some("\"duck\"")
         );
+        assert_eq!(snap.get("dictation.live_typing").as_deref(), Some("true"));
         assert!(check_duration_min(&Value::Integer(25)).is_ok());
         assert!(check_duration_min(&Value::Integer(0)).is_err());
         assert!(check_snooze_policy(&Value::String("none".into())).is_ok());

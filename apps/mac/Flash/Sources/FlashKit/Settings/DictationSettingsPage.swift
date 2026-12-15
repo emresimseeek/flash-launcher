@@ -359,7 +359,22 @@ struct DictationSettingsPage: View {
     // MARK: Hotkey, Styles, Vocabulary, History
 
     private var behaviourCard: some View {
-        StitchSectionCard("Hotkey & Sound") {
+        StitchSectionCard("Typing, Hotkey & Sound") {
+            StitchToggleRow(
+                "Type live while speaking",
+                subtitle:
+                    "Words stream directly into the focused input without clicking done; turn off to review in the pill and paste when finished",
+                isOn: Binding(get: { model.liveTyping }, set: { model.setLiveTyping($0) }),
+                identifier: "flash.settings.dictation.liveTyping")
+            if model.engine == .whisperLocal {
+                Text(
+                    "Local whisper.cpp transcribes after you stop speaking, so live typing applies to Apple Speech engines."
+                )
+                .font(FlashTextStyle.settingsCaption)
+                .foregroundStyle(FlashStyle.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("flash.settings.dictation.liveTypingWhisperNote")
+            }
             StitchMenuPicker(
                 "Hotkey Mode", subtitle: "Set the key itself under Shortcuts > Dictate",
                 options: DictationTriggerMode.allCases.map { (value: $0, label: $0.title) },

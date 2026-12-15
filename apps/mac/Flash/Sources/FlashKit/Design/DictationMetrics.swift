@@ -33,6 +33,8 @@ public enum DictationMetrics {
     public static let pasteDelay: Duration = .milliseconds(150)
     /// Short settle delay when the user is already focused in a target app while dictating.
     public static let inPlacePasteDelay: Duration = .milliseconds(30)
+    /// Debounce window for coalescing rapid mid-word live dictation partials before typing.
+    public static let liveDebounceInterval: Duration = .milliseconds(75)
 
     /// Wall-clock milliseconds, the unit of the core's timestamps.
     public static let msPerSecond: Double = 1000
