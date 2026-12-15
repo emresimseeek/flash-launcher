@@ -22,7 +22,7 @@ fn at_rest_every_icon_has_its_base_extent() {
     assert!(l.start.abs() < 1e-4);
     for s in &l.slots {
         assert!((s.scale - 1.0).abs() < 1e-6);
-        assert!((s.extent - 52.0).abs() < 1e-4);
+        assert!((s.extent - (m.cell + m.gap)).abs() < 1e-4);
     }
 }
 
@@ -133,7 +133,7 @@ fn weights_open_and_close_a_gap() {
     let same = lay_out_weighted(&kinds, &[1.0, 1.0, 1.0], &m, 0.0, None, 0.0);
     assert_eq!(full, same);
     let half = lay_out_weighted(&kinds, &[1.0, 0.5, 1.0], &m, 0.0, None, 0.0);
-    let base = m.icon + m.spacing;
+    let base = m.cell + m.gap;
     assert!((full.rest_length - half.rest_length - base / 2.0).abs() < 1e-3);
     let gone = lay_out_weighted(&kinds, &[1.0, 0.0, f32::NAN], &m, 0.0, None, 0.0);
     assert!(gone.slots[1].extent.abs() < 1e-6);
@@ -141,4 +141,57 @@ fn weights_open_and_close_a_gap() {
         (gone.slots[2].extent - base).abs() < 1e-3,
         "a bad weight counts as whole"
     );
+}
+
+#[test]
+fn every_size_keeps_the_icon_near_58_percent_of_the_pill() {
+    for p in PROFILES {
+        let ratio = p.icon / p.pill;
+        assert!((0.57..=0.59).contains(&ratio), "{p:?}");
+    }
+    // A hand-edited or older size snaps to the nearest one.
+    assert!((profile(36.0).icon - 35.0).abs() < 1e-6);
+    assert!((profile(64.0).icon - 44.0).abs() < 1e-6);
+    assert!((profile(f32::NAN).icon - 28.0).abs() < 1e-6);
+}
+
+#[test]
+fn extra_large_breathes_with_23_dips_between_icons_and_21_at_the_ends() {
+    let m = Metrics::new(44.0, crate::dock::config::SPACING, 1.0);
+    let kinds = icons(3);
+    let l = lay_out(&kinds, &m, 0.0, None, 0.0);
+    let air = (l.slots[1].center - l.slots[0].center) - m.icon;
+    assert!((air - 23.0).abs() < 1e-3, "{air}");
+    let edge = l.slots[0].center - m.icon / 2.0;
+    assert!((edge - 21.0).abs() < 1e-3, "{edge}");
+    assert!((m.thickness - 76.0).abs() < 1e-6 && (m.radius - 22.0).abs() < 1e-6);
+    // The reach is 2.8 pitches.
+    assert!((m.reach - 2.8 * 67.0).abs() < 1e-3);
+}
+
+#[test]
+fn compact_matches_the_taskbar_and_puts_the_mark_5_dips_up() {
+    let m = Metrics::new(28.0, crate::dock::config::SPACING, 1.0);
+    assert!((m.thickness - 48.0).abs() < 1e-6);
+    // The icon sits 1.5 DIPs above the centre line: 8.5 from the top, 11.5 from the bottom.
+    assert!((m.pad - 11.5).abs() < 1e-4);
+    // The 3.5 DIP mark spans 5..8.5 DIPs above the pill's bottom edge.
+    assert!((m.dot - INDICATOR.2 / 2.0 - 5.0).abs() < 1e-4);
+    assert!((m.reach - 131.6).abs() < 1e-3);
+    // At the peak the lift is held to what the thin pill leaves.
+    let lift = m.lift_at(1.42, 0.42);
+    assert!((lift - 3.24).abs() < 0.01, "{lift}");
+    assert!(m.lift_at(1.0, 0.42).abs() < 1e-6);
+    let big = Metrics::new(44.0, crate::dock::config::SPACING, 1.0);
+    assert!((big.lift_at(1.42, 0.42) - 4.0).abs() < 1e-4);
+}
+
+#[test]
+fn slots_make_room_for_95_percent_of_a_cell_per_unit_of_scale() {
+    let m = Metrics::new(44.0, 8.0, 1.0);
+    let kinds = icons(3);
+    let l = lay_out_scaled(&kinds, &[], &m, &[1.0, 1.42, 1.0], 0.42);
+    assert!((l.slots[1].extent - (m.cell + m.gap + 0.42 * m.cell * SLOT_GROWTH)).abs() < 1e-3);
+    assert!((l.length - l.rest_length - 0.42 * m.cell * SLOT_GROWTH).abs() < 1e-3);
+    assert!((l.slots[1].lift - 4.0).abs() < 1e-4);
 }

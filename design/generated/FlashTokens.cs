@@ -1512,14 +1512,20 @@ public static class FlashTokens
         /// <summary>How far icons sit inward of the pill's centre line, leaving a band on the screen-edge side for the running marks.</summary>
         public const double IconRaise = 2;
 
-        /// <summary>Default icon size.</summary>
-        public const double IconSize = 44;
+        /// <summary>Default icon size: the Compact preset.</summary>
+        public const double IconSize = 28;
 
-        /// <summary>Largest icon size the settings allow.</summary>
-        public const double IconSizeMax = 64;
+        /// <summary>Icon size of the Large preset (a 68 px pill).</summary>
+        public const double IconSizeLarge = 40;
 
-        /// <summary>Smallest icon size the settings allow.</summary>
-        public const double IconSizeMin = 36;
+        /// <summary>Icon size of the Extra large preset (a 76 px pill): the largest the settings allow.</summary>
+        public const double IconSizeMax = 44;
+
+        /// <summary>Icon size of the Medium preset (a 60 px pill).</summary>
+        public const double IconSizeMedium = 35;
+
+        /// <summary>Icon size of the Compact preset (a 48 px pill, taskbar height): the smallest the settings allow.</summary>
+        public const double IconSizeMin = 28;
 
         /// <summary>Default gap between two icons.</summary>
         public const double IconSpacing = 8;
@@ -1543,7 +1549,7 @@ public static class FlashTokens
         public const double IndicatorSize = 4;
 
         /// <summary>Default extra size of the hovered icon, as a share of the icon size.</summary>
-        public const double Magnification = 0.32;
+        public const double Magnification = 0.42;
 
         /// <summary>Largest magnification the settings allow.</summary>
         public const double MagnificationMax = 0.65;

@@ -200,6 +200,19 @@ pub fn color_matrix(input: IGraphicsEffectSource, m: [f32; 20]) -> IGraphicsEffe
     )
 }
 
+/// A 5x4 colour matrix applied to the premultiplied values as they are (alpha mode 2,
+/// `D2D1_COLORMATRIX_ALPHA_MODE_STRAIGHT`): with [`OPAQUE`] it keeps the colour the readability
+/// curve computed and only lifts alpha to 1, where the premultiplied mode would first divide the
+/// colour by the curve's partial alpha.
+#[must_use]
+pub fn color_matrix_straight(input: IGraphicsEffectSource, m: [f32; 20]) -> IGraphicsEffect {
+    Effect::build(
+        CLSID_D2D1ColorMatrix,
+        vec![Prop::Floats(m.to_vec()), Prop::U32(2), Prop::Bool(true)],
+        vec![input],
+    )
+}
+
 /// Source-over of `top` on `bottom`.
 #[must_use]
 pub fn over(bottom: IGraphicsEffectSource, top: IGraphicsEffectSource) -> IGraphicsEffect {
@@ -222,6 +235,16 @@ pub const LUMINANCE_TO_ALPHA: [f32; 20] = [
     0.0, 0.0, 0.0, 0.2126, //
     0.0, 0.0, 0.0, 0.7152, //
     0.0, 0.0, 0.0, 0.0722, //
+    0.0, 0.0, 0.0, 0.0, //
+    1.0, 1.0, 1.0, 0.0,
+];
+
+/// The lit colour of the rim light as white whose alpha is the light's weighted brightness, so an
+/// unlit rim pixel adds nothing at all (no dark outline over any wallpaper).
+pub const LIGHT_TO_ALPHA: [f32; 20] = [
+    0.0, 0.0, 0.0, 0.18, //
+    0.0, 0.0, 0.0, 0.38, //
+    0.0, 0.0, 0.0, 0.12, //
     0.0, 0.0, 0.0, 0.0, //
     1.0, 1.0, 1.0, 0.0,
 ];

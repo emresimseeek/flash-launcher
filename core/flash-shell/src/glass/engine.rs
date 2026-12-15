@@ -9,6 +9,7 @@
 
 use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
+use windows::Graphics::Effects::IGraphicsEffectSource;
 use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{
@@ -35,6 +36,7 @@ use windows_numerics::{Vector2, Vector3};
 
 use super::effects;
 use super::math::{self, CONTACT_SHADOW, Fill, LIFT_SHADOW, Recipe, Shadow};
+use super::rim::Rim;
 use crate::gfx::{self, Gfx};
 use crate::theme;
 use crate::units;
@@ -252,6 +254,9 @@ pub struct Pane {
     rim_width: f32,
     style: Option<(Fill, u32, u32)>,
     size: (f32, f32),
+    shadows: [Shadow; 2],
+    lit_rim: Option<bool>,
+    light: Option<Rim>,
 }
 
 impl Pane {
@@ -303,7 +308,28 @@ impl Pane {
             rim_width: 1.0,
             style: None,
             size: (0.0_f32, 0.0),
+            shadows: [LIFT_SHADOW, CONTACT_SHADOW],
+            lit_rim: None,
+            light: None,
         })
+    }
+
+    /// Gives the pane its own lift and contact shadows (applied by the next [`Self::set_style`]).
+    pub fn set_shadows(&mut self, lift: Shadow, contact: Shadow) {
+        if self.shadows != [lift, contact] {
+            self.shadows = [lift, contact];
+            self.style = None;
+        }
+    }
+
+    /// Lights the pane's glass with a sheen, a static rim and a cursor light (see [`Rim`]) for a
+    /// `dark` or light theme; `None` keeps the plain spot glint. Applied by the next
+    /// [`Self::set_style`].
+    pub fn set_lit_rim(&mut self, dark: Option<bool>) {
+        if self.lit_rim != dark {
+            self.lit_rim = dark;
+            self.style = None;
+        }
     }
 
     /// Applies `fill` at `scale` with corner `radius` (pixels); rebuilds brushes only on a change.
@@ -317,7 +343,8 @@ impl Pane {
         self.clip.SetCornerRadius(Vector2::new(radius, radius))?;
         // OLED black floats on nothing: no shadow can show on a black screen anyway.
         let shadows = !matches!(fill, Fill::Solid(crate::theme::SHADOW));
-        for (i, (sprite, spec)) in [(&self.lift, LIFT_SHADOW), (&self.contact, CONTACT_SHADOW)]
+        let [lift_spec, contact_spec] = self.shadows;
+        for (i, (sprite, spec)) in [(&self.lift, lift_spec), (&self.contact, contact_spec)]
             .into_iter()
             .enumerate()
         {
@@ -333,10 +360,22 @@ impl Pane {
         ))?;
         let reach = GLINT_REACH * scale;
         self.spot.SetEllipseRadius(Vector2::new(reach, reach))?;
+        self.light = None;
         match fill {
             Fill::Glass(recipe) => {
                 self.body.SetBrush(&glass_brush(c, &recipe)?)?;
-                self.glint.SetIsVisible(recipe.edge_glow > 0.05)?;
+                if let Some(dark) = self.lit_rim {
+                    self.light = Some(Rim::new(
+                        host,
+                        &self.root,
+                        dark,
+                        scale,
+                        radius,
+                        recipe.edge_glow,
+                    )?);
+                }
+                let spot = recipe.edge_glow > 0.05 && !self.light.as_ref().is_some_and(Rim::lit);
+                self.glint.SetIsVisible(spot)?;
             }
             Fill::Solid(rgb) => {
                 self.body
@@ -355,6 +394,9 @@ impl Pane {
         let r = radius.max(0.0);
         self.clip.SetCornerRadius(Vector2::new(r, r))?;
         let inner = (r - self.rim_width / 2.0).max(0.0);
+        if let Some(lit) = &self.light {
+            lit.set_corner(r)?;
+        }
         self.rim.SetCornerRadius(Vector2::new(inner, inner))
     }
 
@@ -385,11 +427,17 @@ impl Pane {
             (w - self.rim_width).max(0.0),
             (h - self.rim_width).max(0.0),
         ))?;
+        if let Some(lit) = &self.light {
+            lit.resize(w, h)?;
+        }
         Ok(())
     }
 
     /// Moves the rim glint to the cursor at `(x, y)` (pane pixels) at `strength` 0..1.
     pub fn set_glint(&self, x: f32, y: f32, strength: f32) -> Result<()> {
+        if let Some(lit) = self.light.as_ref().filter(|l| l.lit()) {
+            return lit.set_light(x, y, strength);
+        }
         self.spot.SetEllipseCenter(Vector2::new(x, y))?;
         self.glint
             .SetOpacity(strength.clamp(0.0, 1.0) * math::EDGE_GLOW)
@@ -408,22 +456,49 @@ impl Pane {
 
 /// The glass body brush: the frosted, saturated, readability-curved backdrop under the tint.
 fn glass_brush(comp: &Compositor, recipe: &Recipe) -> Result<CompositionBrush> {
-    // One blur pass: the backdrop blur is the costliest node DWM runs for us on every frame the
-    // glass is composed. The readability curve is applied as its straight line through the same
-    // end points, folded with the saturation into the matrix that makes the result opaque.
-    let blurred = effects::gaussian_blur(effects::source("backdrop")?, recipe.blur_sigma);
-    let solid = effects::color_matrix(
-        effects::as_source(&blurred)?,
-        math::body_matrix(recipe.curve, recipe.saturation),
-    );
     let weight = recipe.tint_weight.clamp(0.0, 1.0);
+    let saturated = |name: &str| -> Result<IGraphicsEffectSource> {
+        let blurred = effects::gaussian_blur(effects::source(name)?, recipe.blur_sigma);
+        effects::as_source(&effects::color_matrix(
+            effects::as_source(&blurred)?,
+            math::body_matrix([0.0, 1.0, 0.0, 0.0], recipe.saturation),
+        ))
+    };
+    let (shaped, backdrops) = if recipe.exact_curve {
+        // The true quadratic multiplies the curved image by itself, so two identical blurred,
+        // saturated copies of the backdrop feed the arithmetic composite (one node cannot feed
+        // both inputs). Saturation is a colour matrix so it can go past 1. The dark curve leaves
+        // alpha under 1; the straight matrix makes it opaque without dividing the colour by it.
+        let curved = effects::arithmetic(
+            saturated("backdrop")?,
+            saturated("backdrop2")?,
+            recipe.curve,
+        );
+        (
+            effects::color_matrix_straight(effects::as_source(&curved)?, effects::OPAQUE),
+            &["backdrop", "backdrop2"][..],
+        )
+    } else {
+        // One blur pass: the readability curve as its straight line through the same end points,
+        // folded with the saturation into the matrix that makes the result opaque.
+        let blurred = effects::gaussian_blur(effects::source("backdrop")?, recipe.blur_sigma);
+        (
+            effects::color_matrix(
+                effects::as_source(&blurred)?,
+                math::body_matrix(recipe.curve, recipe.saturation),
+            ),
+            &["backdrop"][..],
+        )
+    };
     let body = effects::arithmetic(
-        effects::as_source(&solid)?,
+        effects::as_source(&shaped)?,
         effects::source("tint")?,
         [0.0, 1.0 - weight, weight, 0.0],
     );
     let brush = comp.CreateEffectFactory(&body)?.CreateBrush()?;
-    brush.SetSourceParameter(&HSTRING::from("backdrop"), &comp.CreateHostBackdropBrush()?)?;
+    for name in backdrops {
+        brush.SetSourceParameter(&HSTRING::from(*name), &comp.CreateHostBackdropBrush()?)?;
+    }
     brush.SetSourceParameter(
         &HSTRING::from("tint"),
         &comp.CreateColorBrushWithColor(opaque(recipe.tint))?,

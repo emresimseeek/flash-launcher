@@ -149,23 +149,74 @@ fn body_matrix_saturation_spreads_colour_from_grey() {
 }
 
 #[test]
-fn the_dock_glass_is_lighter_only_on_a_dark_theme() {
+fn the_dock_glass_is_cool_slate_with_the_exact_curve() {
     let style = |dark| Style {
         dark,
         ..Style::default()
     };
-    let Fill::Glass(base) = resolve(style(true), 1.0) else {
+    let Fill::Glass(dark) = dock(resolve(style(true), 1.5), true, DEFAULT_OPACITY) else {
         panic!("glass expected");
     };
-    let Fill::Glass(dock_glass) = dock(resolve(style(true), 1.0), true) else {
+    assert_eq!(dark.tint, DOCK_DARK_TINT);
+    assert!(dark.exact_curve);
+    // The blur is not scaled with the DPI.
+    assert!((dark.blur_sigma - DOCK_BLUR_SIGMA).abs() < 1e-6);
+    assert!(
+        (dark.tint_weight - 0.4294).abs() < 5e-4,
+        "{}",
+        dark.tint_weight
+    );
+    let Fill::Glass(light) = dock(resolve(style(false), 1.0), false, DEFAULT_OPACITY) else {
         panic!("glass expected");
     };
-    assert_eq!(dock_glass.tint, DOCK_DARK_TINT);
-    assert!(dock_glass.tint_weight < base.tint_weight && dock_glass.tint_weight >= 0.5);
-    assert_eq!(
-        dock(resolve(style(false), 1.0), false),
-        resolve(style(false), 1.0)
+    assert_eq!(light.tint, DOCK_LIGHT_TINT);
+    assert!(
+        (light.tint_weight - 0.555).abs() < 5e-4,
+        "{}",
+        light.tint_weight
     );
     let solid = Fill::Solid([1, 2, 3]);
-    assert_eq!(dock(solid, true), solid);
+    assert_eq!(dock(solid, true, 0.5), solid);
+}
+
+#[test]
+fn dock_glass_over_a_grey_ramp_matches_the_target_table() {
+    let Fill::Glass(r) = dock(resolve(Style::default(), 1.0), true, DEFAULT_OPACITY) else {
+        panic!("glass expected");
+    };
+    for (x, want) in [(0.15_f32, 0.117), (0.5_f32, 0.284), (1.0_f32, 0.462)] {
+        let got = body_at(&r, x, 0.08);
+        assert!((got - want).abs() < 0.002, "x {x}: {got} vs {want}");
+    }
+    // The chord fallback is darker in the mid-tones: the reason the exact curve exists.
+    let chord = Recipe {
+        exact_curve: false,
+        ..r
+    };
+    assert!(body_at(&chord, 0.5, 0.08) < body_at(&r, 0.5, 0.08) - 0.03);
+}
+
+#[test]
+fn dock_tint_rises_with_the_setting_and_stays_in_range() {
+    for dark in [true, false] {
+        let mut last = 0.0;
+        for i in 0..=20 {
+            let w = dock_tint_weight(f32::from(u8::try_from(i).unwrap()) / 20.0, dark);
+            assert!(w >= last - 1e-6 && (0.0..=0.8).contains(&w), "{w}");
+            last = w;
+        }
+    }
+    assert!(
+        (dock_tint_weight(f32::NAN, true) - dock_tint_weight(DEFAULT_OPACITY, true)).abs() < 1e-6
+    );
+}
+
+#[test]
+fn the_dark_curve_leaves_alpha_for_the_opaque_matrix_to_lift() {
+    // Over an opaque image the arithmetic composite's alpha is the curve's sum, 1 - k: the straight
+    // matrix after it sets alpha to 1 and keeps the colour rows as they are.
+    let c = readability(0.5, true);
+    assert!((c.iter().sum::<f32>() - 0.75).abs() < 1e-6);
+    let light = readability(0.5, false);
+    assert!((light.iter().sum::<f32>() - 1.0).abs() < 1e-6);
 }

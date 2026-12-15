@@ -15,7 +15,8 @@ use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::DirectComposition::{
     DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR,
     DCOMPOSITION_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, DCOMPOSITION_BORDER_MODE_HARD,
-    IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2, IDCompositionVisual3,
+    IDCompositionRectangleClip, IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2,
+    IDCompositionVisual3,
 };
 use windows::Win32::UI::Shell::DragAcceptFiles;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -27,7 +28,7 @@ use windows_numerics::Matrix3x2;
 
 use super::config::Edge;
 use super::effects::{self, MAX_LIFT, Pose};
-use super::layout::{Layout, Metrics};
+use super::layout::{self, Layout, Metrics};
 use super::model::{IconSource, Item, ItemKind};
 use super::paint;
 use super::system::Monitor;
@@ -127,6 +128,8 @@ struct Slot {
     key: String,
     icon: Node,
     dot: Node,
+    /// The running mark's rounded clip: it morphs the mark's width without a redraw.
+    mark: IDCompositionRectangleClip,
     badge: Node,
     art: Option<IconArt>,
     art_id: Option<IconSource>,
@@ -134,6 +137,30 @@ struct Slot {
     /// size, so art painted before its bitmaps arrived (or for another magnification) is redone.
     built: (bool, bool, u32),
     divider: bool,
+}
+
+impl Slot {
+    fn new(gfx: &Gfx, parent: &IDCompositionVisual2, item: &Item) -> Result<Self> {
+        let icon = Node::new(gfx, parent)?;
+        let dot = Node::new(gfx, parent)?;
+        // SAFETY: a clip object of the UI thread's device, set on our own visual.
+        let mark = unsafe {
+            let clip = gfx.dcomp.CreateRectangleClip()?;
+            dot.v.SetClip(&clip)?;
+            clip
+        };
+        Ok(Self {
+            key: item.key.clone(),
+            icon,
+            dot,
+            mark,
+            badge: Node::new(gfx, parent)?,
+            art: None,
+            art_id: None,
+            built: (false, false, 0),
+            divider: item.kind == ItemKind::Divider,
+        })
+    }
 }
 
 /// What one frame shows, worked out by the dock.
@@ -144,6 +171,8 @@ pub struct Scene<'a> {
     pub layout: &'a Layout,
     /// Per item: its effect pose (hop, press, jiggle, arrival, departure).
     pub poses: &'a [Pose],
+    /// Per item: its running mark as (active share, presence), each 0..1.
+    pub marks: &'a [(f32, f32)],
     /// How far the dock has slid away, 0..1.
     pub slide: f32,
     /// The item whose name shows, and the tag opacity.
@@ -186,7 +215,7 @@ pub struct View {
     slots: Vec<Slot>,
     tag: Node,
     tag_art: Option<(String, Art)>,
-    dots: Option<(Art, Art)>,
+    dots: Option<Art>,
     divider_art: Option<Art>,
     region: Option<(i32, i32, i32, i32, bool)>,
     style: (bool, Fill),
@@ -247,7 +276,8 @@ impl View {
             DragAcceptFiles(hwnd, true);
         }
         let layer = host.layer(hwnd)?;
-        let pane = Pane::new(host, &layer)?;
+        let mut pane = Pane::new(host, &layer)?;
+        pane.set_shadows(math::DOCK_LIFT_SHADOW, math::DOCK_CONTACT_SHADOW);
         // SAFETY: the topmost DirectComposition target of our own window (the glass is behind).
         let (target, root) = unsafe {
             let target = gfx.dcomp.CreateTargetForHwnd(hwnd, true)?;
@@ -361,6 +391,7 @@ impl View {
             return Ok(());
         }
         self.style = (dark, fill);
+        self.pane.set_lit_rim(Some(dark));
         self.pane
             .set_style(host, fill, self.scale, self.metrics.radius)?;
         self.pill_art = None;
@@ -391,7 +422,17 @@ impl View {
     ) -> Result<()> {
         let dark = self.dark();
         let m = self.metrics;
-        if self.pill_art.is_none() {
+        // Over live glass the composition layer draws the pill's whole light (sheen, rim and the
+        // cursor light); the foreground adds nothing on top. Only a solid pill gets painted art.
+        let glass = matches!(self.style.1, Fill::Glass(_));
+        if glass {
+            if self.pill_art.take().is_some() {
+                for node in &self.pill {
+                    node.content(None)?;
+                    node.show(false)?;
+                }
+            }
+        } else if self.pill_art.is_none() {
             let r = m.radius;
             let cap = r.ceil() + 1.0;
             let a = art(gfx, cap * 2.0 + 1.0, m.thickness, |dc| {
@@ -403,21 +444,18 @@ impl View {
             self.pill_art = Some((a, cap));
         }
         if self.dots.is_none() {
-            let (w, h) = ((16.0 * self.scale).round(), (7.0 * self.scale).round());
-            let accent = self.accent;
-            let idle = art(gfx, w, h, |dc| {
-                paint::indicator(dc, w, h, false, dark, accent)
-            })?;
-            let on = art(gfx, w, h, |dc| {
-                paint::indicator(dc, w, h, true, dark, accent)
-            })?;
-            self.dots = Some((idle, on));
+            let (w, h) = (
+                (layout::INDICATOR.1 * self.scale).ceil() + 2.0,
+                (layout::INDICATOR.2 * self.scale).ceil() + 2.0,
+            );
+            self.dots = Some(art(gfx, w, h, |dc| paint::indicator(dc, w, h, dark))?);
         }
         if self.divider_art.is_none() {
+            let long = (26.0 * self.scale).round();
             let (w, h) = if self.edge.horizontal() {
-                (3.0, m.icon * 0.78)
+                (3.0, long)
             } else {
-                (m.icon * 0.78, 3.0)
+                (long, 3.0)
             };
             self.divider_art = Some(art(gfx, w, h, |dc| paint::divider(dc, w, h, dark))?);
         }
@@ -427,18 +465,10 @@ impl View {
             let found = old
                 .iter()
                 .position(|s| s.key == item.key && s.divider == (item.kind == ItemKind::Divider));
-            let slot = match found {
-                Some(i) => old.remove(i),
-                None => Slot {
-                    key: item.key.clone(),
-                    icon: Node::new(gfx, &self.content.v)?,
-                    dot: Node::new(gfx, &self.content.v)?,
-                    badge: Node::new(gfx, &self.content.v)?,
-                    art: None,
-                    art_id: None,
-                    built: (false, false, 0),
-                    divider: item.kind == ItemKind::Divider,
-                },
+            let slot = if let Some(i) = found {
+                old.remove(i)
+            } else {
+                Slot::new(gfx, &self.content.v, item)?
             };
             self.slots.push(slot);
         }
@@ -523,12 +553,12 @@ impl View {
         let (w, h) = ((px1 - px0).abs(), (py1 - py0).abs());
         self.pane.set_rect(left, top, w, h)?;
         self.place_pill(left, top, w, h)?;
-        if let Some((lx, ly, intensity)) = scene.light {
-            self.pane.set_glint(lx - left, ly - top, intensity)?;
+        match scene.light {
+            Some((lx, ly, intensity)) => self.pane.set_glint(lx - left, ly - top, intensity)?,
+            None => self.pane.set_glint(0.0, 0.0, 0.0)?,
         }
         // Icons and indicators.
         for (i, (slot, placed)) in self.slots.iter().zip(&layout.slots).enumerate() {
-            let item = &scene.items[i];
             let pose = scene.poses.get(i).copied().unwrap_or(Pose::REST);
             let mut main = o + placed.center;
             if let Some((d, at)) = scene.dragged
@@ -550,7 +580,7 @@ impl View {
                 continue;
             }
             let draw = m.icon * placed.scale;
-            let lift = pose.lift * m.icon;
+            let lift = pose.lift * m.icon + placed.lift;
             let cross = m.margin + m.pad + draw / 2.0 + lift;
             let (cx, cy) = self.local(main + pose.shift * m.icon, cross);
             if let Some(a) = &slot.art {
@@ -600,32 +630,11 @@ impl View {
             } else {
                 slot.icon.show(false)?;
             }
-            match (&self.dots, item.running()) {
-                (Some((idle, on)), true) => {
-                    let a = if item.active { on } else { idle };
+            let (active, presence) = scene.marks.get(i).copied().unwrap_or((0.0, 0.0));
+            match &self.dots {
+                Some(a) if presence > 0.001 => {
                     slot.dot.content(Some(&a.surface))?;
-                    let (dx, dy) = self.local(main, m.margin + m.pad * 0.42);
-                    let (aw, ah) = if self.edge.horizontal() {
-                        (a.w, a.h)
-                    } else {
-                        (a.h, a.w)
-                    };
-                    let rotate = !self.edge.horizontal();
-                    let place = if rotate {
-                        Matrix3x2 {
-                            M11: 0.0,
-                            M12: 1.0,
-                            M21: -1.0,
-                            M22: 0.0,
-                            M31: (dx + aw / 2.0).round(),
-                            M32: (dy - ah / 2.0).round(),
-                        }
-                    } else {
-                        Matrix3x2::translation((dx - aw / 2.0).round(), (dy - ah / 2.0).round())
-                    };
-                    slot.dot.place(&place)?;
-                    slot.dot.opacity(pose.opacity)?;
-                    slot.dot.show(true)?;
+                    self.place_mark(slot, a, main, active, presence * pose.opacity)?;
                 }
                 _ => slot.dot.show(false)?,
             }

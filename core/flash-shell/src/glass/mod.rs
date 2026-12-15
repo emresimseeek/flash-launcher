@@ -16,3 +16,6 @@ pub mod effects;
     reason = "composition interop: desktop window targets and Direct2D drawing surfaces"
 )]
 pub mod engine;
+
+#[cfg(windows)]
+pub mod rim;

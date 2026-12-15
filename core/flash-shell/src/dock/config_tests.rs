@@ -14,7 +14,7 @@ fn empty_settings_are_the_defaults() {
 fn the_host_shape_reads_back() {
     let c = ShellConfig::read(&json!({
         "dock": {
-            "enabled": true, "edge": "Left", "monitors": "All", "icon_size": 56, "spacing": 4,
+            "enabled": true, "edge": "Left", "monitors": "All", "icon_size": 40, "spacing": 4,
             "magnify": true, "magnification": 0.5, "auto_hide": "Smart", "reserve": true,
             "hide_taskbar": true, "recycle_bin": false, "glass": "TrueBlack", "glass_opacity": 0.7,
             "pins": [
@@ -30,7 +30,7 @@ fn the_host_shape_reads_back() {
     assert!(d.enabled);
     assert_eq!(d.edge, Edge::Left);
     assert_eq!(d.monitors, MonitorMode::All);
-    assert!((d.icon_size - 56.0).abs() < 1e-6);
+    assert!((d.icon_size - 40.0).abs() < 1e-6);
     assert!((d.magnification - 0.5).abs() < 1e-6);
     assert_eq!(d.auto_hide, AutoHide::Smart);
     assert!(d.reserve && d.hide_taskbar && !d.recycle_bin);
