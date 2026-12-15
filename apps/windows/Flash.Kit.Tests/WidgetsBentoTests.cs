@@ -46,7 +46,7 @@ public sealed class WidgetsBentoTests
 {
     private const string SnapshotJson = """
         {"enabled":true,"compact":false,"show_shortcuts":true,"order":["now_playing","weather","focus_timer"],
-         "plugin_slots":["github"],"layout":"grid","shortcut_display":"on_modifier","row_count":2,
+         "plugin_slots":["team_status"],"layout":"grid","shortcut_display":"on_modifier","row_count":2,
          "sizes":{"weather":"wide"},"config":{"weather":{"city":"Istanbul","unit":"c"}},
          "cards":[
           {"id":"now_playing","kind":"now_playing","slot":1,"title":"Song","subtitle":"Artist","badge":"Playing","icon":"music",
@@ -60,9 +60,9 @@ public sealed class WidgetsBentoTests
           {"id":"weather","kind":"weather","slot":3,"title":"Istanbul","subtitle":"","badge":"","icon":"cloud.sun",
            "active":false,"action_id":"open_widget_config","action_target":"weather","size":"wide","col_span":12,"row_index":1,
            "accent_tone":"sky","status_kind":"idle","actions":[],"payload":{"configured":true,"city":"Istanbul"}},
-          {"id":"plugin:github","kind":"plugin","slot":4,"title":"Github","subtitle":"","badge":"","icon":"puzzle",
-           "active":false,"action_id":"open_plugin","action_target":"github","size":"compact","col_span":12,"row_index":0,
-           "accent_tone":"slate","status_kind":"idle","actions":[],"payload":{"plugin_id":"github","installed":true}}
+          {"id":"plugin:team_status","kind":"plugin","slot":4,"title":"Team Status","subtitle":"","badge":"","icon":"puzzle",
+           "active":false,"action_id":"open_plugin","action_target":"team_status","size":"compact","col_span":12,"row_index":0,
+           "accent_tone":"slate","status_kind":"idle","actions":[],"payload":{"plugin_id":"team_status","installed":true}}
          ]}
         """;
 
@@ -75,7 +75,7 @@ public sealed class WidgetsBentoTests
         Assert.Equal((byte)2, w.RowCount);
         Assert.Equal("wide", w.Sizes["weather"]);
         Assert.Equal("Istanbul", WidgetPayload.Str(w.ConfigOf("weather"), "city"));
-        Assert.Equal(["now_playing", "weather", "focus_timer", "plugin:github"], w.EnabledIds());
+        Assert.Equal(["now_playing", "weather", "focus_timer", "plugin:team_status"], w.EnabledIds());
 
         var media = w.Cards[0];
         Assert.Equal("medium", media.Size);
@@ -101,7 +101,7 @@ public sealed class WidgetsBentoTests
         Assert.Equal(2, grid[0].Count);
         Assert.Equal(["now_playing", "focus_timer"], grid[0][0].Select(c => c.Id));
         Assert.Equal("weather", Assert.Single(grid[0][1]).Id);
-        Assert.Equal("plugin:github", Assert.Single(Assert.Single(grid[1])).Id);
+        Assert.Equal("plugin:team_status", Assert.Single(Assert.Single(grid[1])).Id);
         Assert.All(grid.SelectMany(p => p), row => Assert.Equal(WidgetValues.Columns, row.Sum(WidgetLayout.SpanOf)));
 
         var strip = WidgetLayout.Partition(w.Cards, WidgetValues.LayoutStrip);

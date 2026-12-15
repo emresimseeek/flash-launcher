@@ -11,7 +11,8 @@ namespace Flash.Kit.Studio;
 /// <param name="Description">One-line gallery description.</param>
 /// <param name="Icon">Semantic icon token (the same tokens the core puts on cards).</param>
 /// <param name="Tone">Accent tone name the core gives the live card.</param>
-public sealed record WidgetInfo(string Id, string Label, string Description, string Icon, string Tone);
+/// <param name="Eyebrow">Short card header label that fits a quarter-row card.</param>
+public sealed record WidgetInfo(string Id, string Label, string Description, string Icon, string Tone, string Eyebrow);
 
 /// <summary>One choice of a widget configuration picker.</summary>
 /// <param name="Value">Stored value.</param>
@@ -42,15 +43,15 @@ public static class WidgetValues
     /// <summary>Every built-in widget in the core's id order.</summary>
     public static IReadOnlyList<WidgetInfo> Builtins { get; } =
     [
-        new("now_playing", "Now Playing", "Album art, play state and transport controls", "music", "rose"),
-        new("next_event", "Up Next", "Next meeting with countdown and one-click Join", "calendar", "indigo"),
-        new("weather", "Weather", "Current conditions with an hourly strip", "cloud.sun", "sky"),
-        new("system_monitor", "System Monitor", "CPU, memory, disk and battery at a glance", "cpu", "emerald"),
-        new("focus_timer", "Focus Timer", "Start a focus session with one click", "timer", "coral"),
-        new("world_clock", "World Clock", "Team cities with working-hours dots", "globe", "azure"),
-        new("pinned_notes", "Notes & Tasks", "Pinned note or checkable open tasks", "note", "amber"),
-        new("clipboard_quick", "Recent Clipboard", "Latest safe clip with one-click Copy", "clipboard", "teal"),
-        new("ai_sessions", "Flash AI", "Resume your latest chat or start a new one", "sparkles", "violet"),
+        new("now_playing", "Now Playing", "Album art, play state and transport controls", "music", "rose", "Now Playing"),
+        new("next_event", "Up Next", "Next meeting with countdown and one-click Join", "calendar", "indigo", "Up Next"),
+        new("weather", "Weather", "Current conditions with today's high and low", "cloud.sun", "sky", "Weather"),
+        new("system_monitor", "System Monitor", "CPU, memory, disk and battery at a glance", "cpu", "emerald", "System"),
+        new("focus_timer", "Focus Timer", "Start a focus session with one click", "timer", "coral", "Focus"),
+        new("world_clock", "World Clock", "Team cities with working-hours dots", "globe", "azure", "World Clock"),
+        new("pinned_notes", "Notes & Tasks", "Pinned note or checkable open tasks", "note", "amber", "Notes"),
+        new("clipboard_quick", "Recent Clipboard", "Latest safe clip with one-click Copy", "clipboard", "teal", "Clipboard"),
+        new("ai_sessions", "Flash AI", "Resume your latest chat or start a new one", "sparkles", "violet", "Flash AI"),
     ];
 
     /// <summary>Layout picker choices.</summary>
@@ -123,7 +124,7 @@ public static class WidgetValues
         _ => BadgeTone.Slate,
     };
 
-    /// <summary>A plugin id as a title: <c>"github_prs"</c> becomes <c>"Github Prs"</c>.</summary>
+    /// <summary>A plugin id as a title: <c>"team_status"</c> becomes <c>"Team Status"</c>.</summary>
     public static string Humanize(string id)
     {
         var words = id.Split(['_', '-', '.'], StringSplitOptions.RemoveEmptyEntries);

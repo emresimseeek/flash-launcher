@@ -144,9 +144,11 @@ internal static partial class WidgetCardBodies
         var left = WidgetLook.Row(lead, WidgetLook.TitleBlock(preview, detail));
         left.Spacing = FlashTokens.Space.S;
         UIElement? right = null;
-        if (hasClip && width != WidgetWidth.Compact && WidgetLook.ActionOf(card, "copy_clip") is { } copy)
+        if (hasClip && WidgetLook.ActionOf(card, "copy_clip") is { } copy)
         {
-            right = WidgetLook.Inline(card, copy, ctx);
+            right = width == WidgetWidth.Compact
+                ? WidgetLook.Inline(card, copy, ctx, labelOverride: "", iconOverride: "copy")
+                : WidgetLook.Inline(card, copy, ctx);
         }
         return new WidgetCardBody(WidgetLook.Split(left, right), null);
     }
@@ -176,7 +178,4 @@ internal static partial class WidgetCardBodies
         return new WidgetCardBody(WidgetLook.Split(WidgetLook.TitleBlock(card.Title, card.Subtitle), right), null);
     }
 
-    /// <summary>A gallery miniature body for a widget that is not on the board yet: its title and description.</summary>
-    public static WidgetCardBody Placeholder(string title, string description) =>
-        new(WidgetLook.TitleBlock(title, description), null);
 }

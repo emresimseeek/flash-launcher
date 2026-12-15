@@ -10,7 +10,7 @@ public sealed record WidgetInlineAction
     [JsonPropertyName("id")]
     public string Id { get; set; } = "";
 
-    /// <summary>Short label (<c>"Join"</c>, <c>"25m"</c>, <c>"Copy"</c>); empty for icon-only controls.</summary>
+    /// <summary>Short label (<c>"Join"</c>, <c>"25m"</c>); empty for icon-only controls.</summary>
     [JsonPropertyName("label")]
     public string Label { get; set; } = "";
 

@@ -21,6 +21,7 @@ internal sealed class WidgetCardView
     private readonly Button _button;
     private readonly Grid _surface;
     private readonly Border _rim;
+    private readonly Border _accentRing;
     private readonly Border _badge;
     private readonly TextBlock _eyebrow;
     private readonly Border _statusPill;
@@ -105,7 +106,16 @@ internal sealed class WidgetCardView
             Margin = new Thickness(FlashTokens.Widgets.CardRadius, 0, FlashTokens.Widgets.CardRadius, FlashTokens.Space.Xs),
             IsHitTestVisible = false,
         };
+        // A live or urgent card gets a faint ring in its tone over the hairline, never a solid accent outline.
+        _accentRing = new Border
+        {
+            CornerRadius = new CornerRadius(FlashTokens.Widgets.CardRadius),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            Opacity = FlashTokens.Widgets.SpecularOpacityDark + FlashTokens.Widgets.CornerAuraOpacity,
+            IsHitTestVisible = false,
+        };
         _surface.ActualThemeChanged += (_, _) => PaintSurface();
+        _surface.Children.Add(_accentRing);
         _surface.Children.Add(stack);
         _surface.Children.Add(_footer);
         _surface.Children.Add(_rim);
@@ -161,7 +171,7 @@ internal sealed class WidgetCardView
             _key = key;
             var tone = WidgetValues.ToneOf(card.AccentTone);
             IconBadge.Paint(_badge, tone, WidgetLook.Glyph(card.Icon));
-            _eyebrow.Text = (WidgetValues.Builtin(card.Id)?.Label ?? WidgetValues.Label(card.Id)).ToUpperInvariant();
+            _eyebrow.Text = (WidgetValues.Builtin(card.Id)?.Eyebrow ?? WidgetValues.Label(card.Id)).ToUpperInvariant();
             _content = WidgetCardBodies.Build(card, _ctx);
             _body.Child = _content.Element;
             _footer.Child = _content.Footer;
@@ -222,7 +232,9 @@ internal sealed class WidgetCardView
         };
         _surface.Background = WidgetLook.BrushOf(_hovered && _ctx.Interactive ? "FlashBgElevatedBrush" : "FlashBgCardBrush");
         _rim.Opacity = _surface.ActualTheme == ElementTheme.Light ? FlashTokens.Widgets.SpecularOpacityLight : FlashTokens.Widgets.SpecularOpacityDark;
-        _surface.BorderBrush = accent ?? WidgetLook.BrushOf(_hovered && _ctx.Interactive ? "FlashStrokeOverlayBrush" : "FlashStrokeControlBrush");
+        _surface.BorderBrush = WidgetLook.BrushOf(_hovered && _ctx.Interactive ? "FlashStrokeOverlayBrush" : "FlashStrokeControlBrush");
+        _accentRing.BorderBrush = accent;
+        _accentRing.Visibility = accent is null ? Visibility.Collapsed : Visibility.Visible;
         _statusText.Foreground = (_liveNow ? "live" : card.StatusKind) switch
         {
             "urgent" => WidgetLook.BrushOf("FlashStatusDangerBrush"),

@@ -166,11 +166,22 @@ internal sealed partial class WidgetsPage : UserControl
                 ? Error(err)
                 : Note("Off by default for a calm launcher. When on, live cards sit above the empty search.")),
         Row("Layout style",
-            Choices("widgetsLayout", Options(WidgetValues.Layouts), w.Layout, v => _ = _model.SetLayout(v), "flash.settings.widgets.layout"),
+            Ided(Choices("widgetsLayout", Options(WidgetValues.Layouts), w.Layout, v => _ = _model.SetLayout(v), "flash.settings.widgets.layout"), "flash.settings.widgets.layout", WidgetValues.Layouts),
             Note("Compact Strip keeps one row; Bento Grid stacks two rows of mixed sizes.")),
         Row("Shortcut keycaps",
-            Choices("widgetsKeycaps", Options(WidgetValues.ShortcutModes), w.ShortcutDisplay, v => _ = _model.SetShortcutDisplay(v), "flash.settings.widgets.shortcuts"),
+            Ided(Choices("widgetsKeycaps", Options(WidgetValues.ShortcutModes), w.ShortcutDisplay, v => _ = _model.SetShortcutDisplay(v), "flash.settings.widgets.shortcuts"), "flash.settings.widgets.shortcuts", WidgetValues.ShortcutModes),
             Note("Alt+1 to Alt+9 open a widget. Hold Alt shows the keycaps only while Alt is down.")));
+
+    // A choice group's frame is not in the automation tree, so each choice carries its own id.
+    private static StackPanel Ided(StackPanel choices, string automationId, IReadOnlyList<WidgetChoice> options)
+    {
+        var radios = choices.Children.OfType<RadioButton>().ToList();
+        for (var i = 0; i < radios.Count && i < options.Count; i++)
+        {
+            AutomationProperties.SetAutomationId(radios[i], $"{automationId}.{options[i].Value}");
+        }
+        return choices;
+    }
 
     private static IReadOnlyList<(string Value, string Label)> Options(IReadOnlyList<WidgetChoice> choices) =>
         choices.Select(c => (c.Value, c.Label)).ToArray();

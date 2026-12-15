@@ -1,5 +1,4 @@
 using Flash.App.Launcher.Widgets;
-using Flash.App.Look;
 using Flash.Design;
 using Flash.Kit.Settings;
 using Flash.Kit.Studio;
@@ -34,34 +33,27 @@ internal sealed partial class WidgetsPage
         return grid;
     }
 
-    // A miniature of the card (badge, eyebrow, title, description) over an Add or Remove button.
+    // The card itself, drawn by the launcher's renderer: the live card when the widget is on the board, otherwise
+    // a card built from its description, over an Add or Remove button.
     private Border GalleryTile(WidgetsSnapshot w, string id, string label, string description)
     {
         var active = _model.IsActive(id);
         var info = WidgetValues.Builtin(id);
-        var badge = IconBadge.Create(FlashTokens.Widgets.IconBoxSize, FlashTokens.Widgets.IconBoxRadius, FlashTokens.Widgets.IconGlyphSize);
-        IconBadge.Paint(badge, WidgetValues.ToneOf(info?.Tone ?? "slate"), WidgetLook.Glyph(info?.Icon ?? "puzzle"));
-        var eyebrow = WidgetLook.Line(label.ToUpperInvariant(), FlashTokens.Widgets.EyebrowFontSize, "FlashTextTertiaryBrush", strong: true);
-        var header = WidgetLook.Row(badge, eyebrow);
         var live = w.Cards.FirstOrDefault(c => c.Id == id);
-        var miniTitle = WidgetLook.Title(live?.Title is { Length: > 0 } t ? t : label);
-        var miniText = WidgetLook.Subtitle(description);
-        miniText.TextWrapping = TextWrapping.WrapWholeWords;
-        miniText.MaxLines = 2;
-        var mini = new StackPanel { Spacing = FlashTokens.Space.Xs };
-        mini.Children.Add(header);
-        mini.Children.Add(miniTitle);
-        mini.Children.Add(miniText);
-        var preview = new Border
+        var card = (live ?? new WidgetCard
         {
-            Height = FlashTokens.Widgets.GalleryPreviewHeight,
-            Padding = new Thickness(FlashTokens.Widgets.CardPaddingH, FlashTokens.Widgets.CardPaddingV, FlashTokens.Widgets.CardPaddingH, FlashTokens.Widgets.CardPaddingV),
-            CornerRadius = new CornerRadius(FlashTokens.Widgets.CardRadius),
-            Background = WidgetLook.BrushOf("FlashBgCardBrush"),
-            BorderBrush = WidgetLook.BrushOf("FlashStrokeControlBrush"),
-            BorderThickness = new Thickness(SettingsLayout.Border),
-            Child = mini,
-        };
+            Id = id,
+            Kind = WidgetValues.IsPlugin(id) ? "plugin" : id,
+            Title = label,
+            Subtitle = description,
+            Icon = info?.Icon ?? "puzzle",
+            AccentTone = info?.Tone ?? "slate",
+            StatusKind = "idle",
+        }) with
+        { Slot = 0, ColSpan = WidgetValues.Columns / 2 };
+        var view = new WidgetCardView(_galleryContext);
+        view.Update(card, WidgetValues.ShortcutsOff, altHeld: false);
+        var preview = view.Root;
         var full = !active && _model.ActiveIds.Count >= StudioValues.MaxWidgetSlots;
         var action = Button(active ? "Remove" : "Add", () => _ = active ? _model.RemoveWidget(id) : _model.AddWidget(id),
             primary: !active, automationId: $"flash.settings.widgets.gallery.{(active ? "remove" : "add")}.{id}");
@@ -85,6 +77,8 @@ internal sealed partial class WidgetsPage
         AutomationProperties.SetName(frame, label);
         return frame;
     }
+
+    private readonly WidgetRenderContext _galleryContext = new() { Interactive = false };
 
     private Button ConfigureButton(WidgetsSnapshot w, string id)
     {
@@ -124,7 +118,7 @@ internal sealed partial class WidgetsPage
                 };
                 city.LostFocus += (_, _) => Commit();
                 panel.Children.Add(city);
-                panel.Children.Add(Note("Read from Open-Meteo only while this widget shows, at most every 15 minutes."));
+                panel.Children.Add(Note("The forecast is read only while this widget shows, at most every 15 minutes."));
                 panel.Children.Add(Picker("weather", "unit", WidgetValues.WeatherUnits, WidgetPayload.Str(cfg, "unit", "c")));
                 break;
             case "world_clock":
@@ -150,9 +144,14 @@ internal sealed partial class WidgetsPage
             default:
                 break;
         }
+        // Pickers keep their own width instead of stretching across the flyout.
+        foreach (var picker in panel.Children.OfType<StackPanel>())
+        {
+            picker.HorizontalAlignment = HorizontalAlignment.Left;
+        }
         return panel;
     }
 
     private StackPanel Picker(string id, string key, IReadOnlyList<WidgetChoice> choices, string selected) =>
-        Choices($"widgetCfg.{id}.{key}", Options(choices), selected, v => _ = _model.SetConfig(id, key, v), $"flash.settings.widgets.config.{id}.{key}");
+        Ided(Choices($"widgetCfg.{id}.{key}", Options(choices), selected, v => _ = _model.SetConfig(id, key, v), $"flash.settings.widgets.config.{id}.{key}"), $"flash.settings.widgets.config.{id}.{key}", choices);
 }

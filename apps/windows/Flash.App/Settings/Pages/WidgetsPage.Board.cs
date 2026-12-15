@@ -50,7 +50,7 @@ internal sealed partial class WidgetsPage
         title.Children.Add(Text(label));
         title.Children.Add(Note(WidgetValues.Builtin(id)?.Description ?? "Plugin widget"));
 
-        var size = Choices($"widgetSize.{id}", Options(WidgetValues.Sizes), w.SizeOf(id), v => _ = _model.SetSize(id, v), $"flash.settings.widgets.size.{id}");
+        var size = Ided(Choices($"widgetSize.{id}", Options(WidgetValues.Sizes), w.SizeOf(id), v => _ = _model.SetSize(id, v), $"flash.settings.widgets.size.{id}"), $"flash.settings.widgets.size.{id}", WidgetValues.Sizes);
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SettingsLayout.ControlGap, VerticalAlignment = VerticalAlignment.Center };
         // Configure leads, so the size pills and the move buttons line up from row to row.
         if (WidgetValues.IsConfigurable(id))
@@ -100,7 +100,7 @@ internal sealed partial class WidgetsPage
         {
             Style = StyleOf("SettingsSecondaryButton"),
             Content = WidgetLook.GlyphBox(symbol, FlashTokens.Settings.CommandGlyphSize, "FlashTextPrimaryBrush"),
-            Padding = new Thickness(SettingsLayout.ButtonPadding / 2, 0, SettingsLayout.ButtonPadding / 2, 0),
+            Padding = new Thickness(FlashTokens.Space.S, 0, FlashTokens.Space.S, 0),
             BorderThickness = new Thickness(SettingsLayout.Border),
         };
         AutomationProperties.SetAutomationId(button, automationId);
