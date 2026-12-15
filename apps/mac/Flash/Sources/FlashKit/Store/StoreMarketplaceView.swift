@@ -31,6 +31,7 @@ public struct StoreMarketplaceView: View {
                     listItems: model.filteredItems,
                     lines: model.drawerLines,
                     isDark: isDark,
+                    iconImage: model.iconImage(for: active),
                     onSelect: { model.openDrawer(for: $0) },
                     onBack: { model.closeDrawer() },
                     onPrimary: { model.activate(active, pick: .primary) },
@@ -51,6 +52,7 @@ public struct StoreMarketplaceView: View {
                                     ForEach(Array(model.filteredItems.enumerated()), id: \.element.id) { idx, item in
                                         StoreListRowView(
                                             item: item,
+                                            iconImage: model.iconImage(for: item),
                                             isSelected: idx == model.selectedIndex,
                                             isDark: isDark,
                                             onOpen: {
@@ -63,8 +65,8 @@ public struct StoreMarketplaceView: View {
                                 }
                             }
                             .padding(.horizontal, StitchStoreMetrics.listRowInsetH)
-                            .padding(.bottom, StitchStoreMetrics.listBottomClearance)
                         }
+                        .contentMargins(.bottom, StitchStoreMetrics.listBottomClearance, for: .scrollContent)
                         .onChange(of: model.selectedIndex) { _, index in
                             let items = model.filteredItems
                             guard items.indices.contains(index) else { return }
@@ -118,6 +120,7 @@ public struct StoreMarketplaceView: View {
 /// install status (icon + word) and the plugin type on the right.
 private struct StoreListRowView: View {
     let item: StoreCardItem
+    let iconImage: NSImage?
     let isSelected: Bool
     let isDark: Bool
     let onOpen: () -> Void
@@ -129,7 +132,7 @@ private struct StoreListRowView: View {
         let shape = RoundedRectangle(cornerRadius: StitchStoreMetrics.listRowRadius, style: .continuous)
         HStack(spacing: StitchStoreMetrics.listIconGap) {
             StoreItemIconView(
-                item: item, isSelected: isSelected, isDark: isDark, size: StitchStoreMetrics.listIconSize,
+                item: item, image: iconImage, isDark: isDark, size: StitchStoreMetrics.listIconSize,
                 radius: StitchStoreMetrics.listIconRadius)
             VStack(alignment: .leading, spacing: StitchStoreMetrics.listTextGap) {
                 Text(item.title)
@@ -200,6 +203,7 @@ public struct StoreDetailDrawerView: View {
     let listItems: [StoreCardItem]
     let lines: [StoreDetailLine]
     let isDark: Bool
+    let iconImage: NSImage?
     let onSelect: (StoreCardItem) -> Void
     let onBack: () -> Void
     let onPrimary: () -> Void
@@ -273,8 +277,8 @@ public struct StoreDetailDrawerView: View {
                 }
             }
             .padding(StitchStoreMetrics.drawerListPad)
-            .padding(.bottom, StitchStoreMetrics.bottomClearance)
         }
+        .contentMargins(.bottom, StitchStoreMetrics.drawerBottomClearance, for: .scrollContent)
         .background(FlashStyle.stitchDrawerListBackdrop(dark: isDark))
     }
 
@@ -284,7 +288,7 @@ public struct StoreDetailDrawerView: View {
         return VStack(alignment: .leading, spacing: StitchStoreMetrics.contentPad) {
             HStack(alignment: .top, spacing: StitchStoreMetrics.drawerCodePad) {
                 StoreItemIconView(
-                    item: item, isSelected: true, isDark: isDark,
+                    item: item, image: iconImage, isDark: isDark,
                     size: StitchStoreMetrics.spotlightIconSize,
                     radius: StitchStoreMetrics.spotlightIconRadius)
 
@@ -399,7 +403,7 @@ public struct StoreDetailDrawerView: View {
         }
         .padding(.horizontal, StitchStoreMetrics.drawerDetailPad)
         .padding(.top, StitchStoreMetrics.drawerDetailPad)
-        .padding(.bottom, StitchStoreMetrics.bottomClearance)
+        .padding(.bottom, StitchStoreMetrics.drawerBottomClearance)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(FlashStyle.stitchDrawerDetailBackdrop(dark: isDark))
     }
@@ -537,24 +541,20 @@ public final class StoreMarketplaceHostView: NSView {
 
 private struct StoreItemIconView: View {
     let item: StoreCardItem
-    let isSelected: Bool
+    let image: NSImage?
     let isDark: Bool
     let size: CGFloat
     let radius: CGFloat
 
     var body: some View {
-        if let image = StoreMarketplaceModel.cachedIconImage(for: item.iconKey) {
+        if let image {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             Image(nsImage: image)
                 .resizable()
-                .scaledToFit()
-                .padding(PanelMetrics.spaceXS)
+                .interpolation(.high)
+                .scaledToFill()
                 .frame(width: size, height: size)
-                .background(
-                    shape.fill(
-                        FlashStyle.stitchStoreSurfaceFill(dark: isDark, selected: isSelected, hovered: false)
-                    )
-                )
+                .clipShape(shape)
                 .overlay(
                     shape.strokeBorder(
                         FlashStyle.stitchHairline(dark: isDark),

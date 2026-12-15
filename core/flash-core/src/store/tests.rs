@@ -734,3 +734,169 @@ fn store_scope_search_answers_via_search_worker() {
         "Scope::Store search must return StorePlugin rows, got {titles:?}"
     );
 }
+
+fn write_signed_icon_fixture(fixture_dir: &std::path::Path, png_bytes: &[u8]) -> (String, String) {
+    let blobs_dir = fixture_dir.join("store").join("blobs");
+    std::fs::create_dir_all(&blobs_dir).unwrap();
+    let icon_sha = crate::store::fetch::sha256_hex(png_bytes);
+    std::fs::write(blobs_dir.join(&icon_sha), png_bytes).unwrap();
+
+    let rng = SystemRandom::new();
+    let root_pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+    let root = Ed25519KeyPair::from_pkcs8(root_pkcs8.as_ref()).unwrap();
+    let online_pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+    let online = Ed25519KeyPair::from_pkcs8(online_pkcs8.as_ref()).unwrap();
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        .cast_signed();
+    let online_pub: [u8; 32] = online.public_key().as_ref().try_into().unwrap();
+    let root_pub: [u8; 32] = root.public_key().as_ref().try_into().unwrap();
+    let root_hex = flash_types::store::encode_hex_lower(&root_pub);
+    let (cert_bytes, cert_sig) =
+        certify_key(&root, 1, &online_pub, now + 86_400 * 30, now).unwrap();
+
+    let v1 = IndexVersion::new(IndexVersionParts {
+        version: "1.0.0".to_owned(),
+        build: 1,
+        api: "1.0".to_owned(),
+        package: BlobRef::new("a".repeat(64), 100),
+        source: BlobRef::new("b".repeat(64), 100),
+        listing: BlobRef::new("c".repeat(64), 50),
+        network: Vec::new(),
+        permissions: None,
+        rollout_percent: 100,
+        listed_at: now - 60,
+    })
+    .with_icon(Some(BlobRef::new(icon_sha.clone(), png_bytes.len() as u64)));
+
+    let plugin = IndexPlugin::new(IndexPluginParts {
+        id: "community/icon-demo".to_owned(),
+        name: "Icon Demo".to_owned(),
+        description: "Community plugin with signed icon".to_owned(),
+        keyword: Some("icondemo".to_owned()),
+        platforms: vec![Platform::Macos, Platform::Windows],
+        verified: true,
+        unmaintained: false,
+        versions: vec![v1],
+    });
+    let body = IndexBody::new(1, now + 86_400, vec![plugin], Vec::new());
+    let body_bytes = serde_json::to_vec(&body).unwrap();
+    let envelope = sign_index(&cert_bytes, &cert_sig, &online, &body_bytes).unwrap();
+    std::fs::write(fixture_dir.join("store").join("index"), &envelope).unwrap();
+    (icon_sha, root_hex)
+}
+
+fn wait_for_store_icon(store: &crate::store::StorePlugin, plugin_id: &str, expected: &str) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        if store
+            .build_store_scope_rows()
+            .iter()
+            .any(|r| r.stable_id == plugin_id && r.icon_key == expected)
+        {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn store_icon_fetched_from_index_cached_and_hydrated_across_restart() {
+    let dir = flash_testkit::Scratch::new("store", "icon-fetch-restart");
+    let fixture_dir = dir.path().join("fixture");
+    let png_bytes = [
+        0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', 0, 0, 0, 13, b'I', b'H', b'D', b'R',
+    ];
+    let (icon_sha, root_hex) = write_signed_icon_fixture(&fixture_dir, &png_bytes);
+
+    let data_dir = dir.path().join("data");
+    let expected_cached = data_dir
+        .join("store")
+        .join("icons")
+        .join(format!("{icon_sha}.png"));
+    let expected_icon_key = format!("storeicon:path:{}", expected_cached.display());
+
+    // First run: OpenScope fetches the signed index and caches the icon PNG on disk.
+    {
+        let (events, rx) = crate::test_support::events::channel_sink();
+        let core = Core::new(CoreConfig {
+            data_dir: data_dir.clone(),
+            events: Some(events),
+            store: true,
+            ..CoreConfig::default()
+        })
+        .unwrap();
+        let _ = crate::test_support::wait::barrier(&core, &rx);
+        let store = core.store.as_ref().unwrap();
+        store
+            .test_set_source(fixture_dir.to_str().unwrap(), &root_hex)
+            .unwrap();
+        store.on_scope_shown(crate::abi::Scope::Store, "");
+        wait_for_store_icon(store, "community/icon-demo", &expected_icon_key);
+        assert!(
+            expected_cached.is_file(),
+            "cached icon PNG must exist on disk"
+        );
+        let rows = store.build_store_scope_rows();
+        let row = rows
+            .iter()
+            .find(|r| r.stable_id == "community/icon-demo")
+            .expect("community/icon-demo row present");
+        assert_eq!(row.icon_key, expected_icon_key);
+    }
+
+    // Second run (simulated restart, fixture blob removed): hydrates icon path from disk cache.
+    std::fs::remove_file(fixture_dir.join("store").join("blobs").join(&icon_sha)).unwrap();
+    {
+        let (events, rx) = crate::test_support::events::channel_sink();
+        let core = Core::new(CoreConfig {
+            data_dir,
+            events: Some(events),
+            store: true,
+            ..CoreConfig::default()
+        })
+        .unwrap();
+        let _ = crate::test_support::wait::barrier(&core, &rx);
+        let store = core.store.as_ref().unwrap();
+        store
+            .test_set_source(fixture_dir.to_str().unwrap(), &root_hex)
+            .unwrap();
+        store.on_scope_shown(crate::abi::Scope::Store, "");
+        wait_for_store_icon(store, "community/icon-demo", &expected_icon_key);
+        let rows = store.build_store_scope_rows();
+        let row = rows
+            .iter()
+            .find(|r| r.stable_id == "community/icon-demo")
+            .expect("community/icon-demo row present after restart");
+        assert_eq!(row.icon_key, expected_icon_key);
+    }
+}
+
+#[test]
+fn store_icon_hydrated_from_installed_plugin_folder_when_index_omits_icon() {
+    let dir = flash_testkit::Scratch::new("store", "icon-installed-hydrate");
+    let data_dir = dir.path().join("data");
+    let pkg_dir = crate::store::install::store_package_dir(&data_dir, "flash/github");
+    std::fs::create_dir_all(&pkg_dir).unwrap();
+    let png_bytes = [
+        0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', 0, 0, 0, 13, b'I', b'H', b'D', b'R',
+    ];
+    let icon_file = pkg_dir.join("icon.png");
+    std::fs::write(&icon_file, png_bytes).unwrap();
+
+    assert_eq!(
+        crate::store::install::installed_plugin_icon_path(&data_dir, "flash/github"),
+        Some(icon_file)
+    );
+    // Corrupt non-PNG file is rejected.
+    let bad_dir = crate::store::install::store_package_dir(&data_dir, "flash/bad");
+    std::fs::create_dir_all(&bad_dir).unwrap();
+    std::fs::write(bad_dir.join("icon.png"), b"not a png").unwrap();
+    assert_eq!(
+        crate::store::install::installed_plugin_icon_path(&data_dir, "flash/bad"),
+        None
+    );
+}

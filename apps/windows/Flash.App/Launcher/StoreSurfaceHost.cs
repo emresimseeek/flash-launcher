@@ -5,7 +5,10 @@ using Flash.Design;
 using Flash.Kit.Plugins;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Flash.App.Launcher;
 
@@ -16,8 +19,14 @@ namespace Flash.App.Launcher;
 /// </summary>
 internal sealed class StoreSurfaceHost
 {
+    private const string StorePathPrefix = "storeicon:path:";
+    private const string StoreItemPrefix = "store:";
+    private const string OfficialAuthorPrefix = "flash/";
+
     private readonly ScrollViewer _scroll;
     private readonly StackPanel _body;
+    private readonly Dictionary<string, BitmapImage> _icons = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _brokenIcons = new(StringComparer.Ordinal);
 
     public StoreSurfaceHost()
     {
@@ -28,7 +37,7 @@ internal sealed class StoreSurfaceHost
                 FlashTokens.Launcher.ContentInset,
                 FlashTokens.Space.S,
                 FlashTokens.Launcher.ContentInset,
-                FlashTokens.Space.M),
+                FlashTokens.Space.Xl),
         };
         _scroll = new ScrollViewer
         {
@@ -229,9 +238,11 @@ internal sealed class StoreSurfaceHost
             () => onActivateRow(item.RowIndex, Pick.Alternate));
         _body.Children.Add(SettingsUi.Buttons(back, primaryBtn, altBtn));
 
+        var header = BuildDetailHeader(item, model.DetailLines);
+
         if (model.DetailLines.Count == 0)
         {
-            var fallback = new List<UIElement> { SettingsUi.Heading(item.Title) };
+            var fallback = new List<UIElement> { header };
             if (item.Subtitle.Length > 0)
             {
                 fallback.Add(SettingsUi.Note(item.Subtitle));
@@ -244,9 +255,13 @@ internal sealed class StoreSurfaceHost
             return;
         }
 
-        var detailElements = new List<UIElement>();
+        var detailElements = new List<UIElement> { header };
         foreach (var line in model.DetailLines)
         {
+            if (line.Kind is StoreLineKind.Title or StoreLineKind.Byline)
+            {
+                continue;
+            }
             detailElements.Add(RenderDetailLine(line));
         }
         _body.Children.Add(SettingsUi.Card([.. detailElements]));
@@ -275,19 +290,32 @@ internal sealed class StoreSurfaceHost
         return block;
     }
 
-    private static Border BuildStoreCard(
+    private Border BuildStoreCard(
         StoreCardItem item,
         Action onInspect,
         Action onPrimary)
     {
         var content = new StackPanel { Spacing = FlashTokens.Space.S };
-        content.Children.Add(SettingsUi.Text(item.Title, "SettingsRowTitle"));
+
+        var header = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var iconSlot = BuildIconSlot(item, FlashTokens.Launcher.StoreIconSize, FlashTokens.Radius.Row);
+        header.Children.Add(iconSlot);
+
+        var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        titleStack.Children.Add(SettingsUi.Text(item.Title, "SettingsRowTitle"));
+        var badge = item.Accessory.Length > 0 ? item.Accessory : (item.IsNative ? "Built-in" : "Store");
+        titleStack.Children.Add(SettingsUi.Note(badge));
+        Grid.SetColumn(titleStack, 1);
+        header.Children.Add(titleStack);
+
+        content.Children.Add(header);
         if (item.Subtitle.Length > 0)
         {
             content.Children.Add(SettingsUi.Note(item.Subtitle));
         }
-        var badge = item.Accessory.Length > 0 ? item.Accessory : (item.IsNative ? "Built-in" : "Store");
-        content.Children.Add(SettingsUi.Note(badge));
         var actionLabel = item.IsInstalled
             ? (string.Equals(item.Accessory, "Update", StringComparison.Ordinal) ? "Update" : "Details")
             : "Install";
@@ -297,4 +325,170 @@ internal sealed class StoreSurfaceHost
 
         return SettingsUi.Card(content);
     }
+
+    private Grid BuildDetailHeader(StoreCardItem item, IReadOnlyList<StoreDetailLine> lines)
+    {
+        var header = new Grid { ColumnSpacing = FlashTokens.Space.M };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var iconSlot = BuildIconSlot(item, FlashTokens.Launcher.StoreDrawerIconSize, FlashTokens.Radius.Popover);
+        header.Children.Add(iconSlot);
+
+        var meta = new StackPanel
+        {
+            Spacing = FlashTokens.Space.Xs,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var titleLine = lines.FirstOrDefault(l => l.Kind == StoreLineKind.Title)?.Text;
+        meta.Children.Add(SettingsUi.Heading(string.IsNullOrEmpty(titleLine) ? item.Title : titleLine));
+        var byline = lines.FirstOrDefault(l => l.Kind == StoreLineKind.Byline)?.Text;
+        meta.Children.Add(SettingsUi.Note(
+            !string.IsNullOrEmpty(byline) ? byline : (item.IsNative ? "Built into Flash" : "Flash Store Extension")));
+        Grid.SetColumn(meta, 1);
+        header.Children.Add(meta);
+        return header;
+    }
+
+    private Border BuildIconSlot(StoreCardItem item, double size, double radius)
+    {
+        var fallback = new Viewbox
+        {
+            Width = FlashTokens.Font.Size.Subtitle,
+            Height = FlashTokens.Font.Size.Subtitle,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new SymbolIcon(FallbackSymbol(item))
+            {
+                Foreground = NotesLook.Brush("FlashTextSecondaryBrush"),
+            },
+        };
+
+        var layers = new Grid();
+        layers.Children.Add(fallback);
+
+        var slot = new Border
+        {
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(radius),
+            BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
+            BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
+            Background = NotesLook.Brush("FlashFillControlBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = layers,
+        };
+        AutomationProperties.SetAccessibilityView(slot, AccessibilityView.Raw);
+
+        var bitmap = LoadIcon(item, size);
+        if (bitmap is not null)
+        {
+            var image = new Image
+            {
+                Source = bitmap,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Stretch = Stretch.UniformToFill,
+            };
+            fallback.Visibility = Visibility.Collapsed;
+            slot.Background = null;
+            image.ImageFailed += (_, _) =>
+            {
+                image.Visibility = Visibility.Collapsed;
+                fallback.Visibility = Visibility.Visible;
+                slot.Background = NotesLook.Brush("FlashFillControlBrush");
+            };
+            layers.Children.Add(image);
+        }
+
+        return slot;
+    }
+
+    private BitmapImage? LoadIcon(StoreCardItem item, double size)
+    {
+        var uri = ResolveIconUri(item);
+        if (uri is null)
+        {
+            return null;
+        }
+        var scale = _scroll.XamlRoot?.RasterizationScale ?? 1.0;
+        var decodeWidth = Math.Max(1, (int)Math.Ceiling(size * scale));
+        var cacheKey = $"{decodeWidth}|{uri.AbsoluteUri}";
+        if (_brokenIcons.Contains(cacheKey))
+        {
+            return null;
+        }
+        if (_icons.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+        var bitmap = new BitmapImage
+        {
+            DecodePixelWidth = decodeWidth,
+            UriSource = uri,
+        };
+        bitmap.ImageFailed += (_, _) =>
+        {
+            _ = _icons.Remove(cacheKey);
+            _ = _brokenIcons.Add(cacheKey);
+        };
+        _icons.Add(cacheKey, bitmap);
+        return bitmap;
+    }
+
+    private static Uri? ResolveIconUri(StoreCardItem item)
+    {
+        if (item.IconKey.StartsWith(StorePathPrefix, StringComparison.Ordinal))
+        {
+            var path = item.IconKey[StorePathPrefix.Length..];
+            if (path.Length > 0 && File.Exists(path) && Uri.TryCreate(path, UriKind.Absolute, out var diskUri))
+            {
+                return diskUri;
+            }
+        }
+        if (TryExtractOfficialSlug(item.ItemKey, out var slug))
+        {
+            var bundledPath = Path.Combine(AppContext.BaseDirectory, "Assets", "StoreIcons", $"{slug}.png");
+            if (File.Exists(bundledPath))
+            {
+                return new Uri($"ms-appx:///Assets/StoreIcons/{slug}.png");
+            }
+        }
+        return null;
+    }
+
+    private static bool TryExtractOfficialSlug(string itemKey, out string slug)
+    {
+        var trimmed = itemKey.StartsWith(StoreItemPrefix, StringComparison.Ordinal)
+            ? itemKey[StoreItemPrefix.Length..]
+            : itemKey;
+        if (trimmed.StartsWith(OfficialAuthorPrefix, StringComparison.Ordinal))
+        {
+            var candidate = trimmed[OfficialAuthorPrefix.Length..];
+            if (candidate.Length > 0
+                && !candidate.Contains('/')
+                && !candidate.Contains('\\')
+                && !candidate.Contains("..", StringComparison.Ordinal))
+            {
+                slug = candidate;
+                return true;
+            }
+        }
+        slug = "";
+        return false;
+    }
+
+    private static Symbol FallbackSymbol(StoreCardItem item) =>
+        item.IconKey switch
+        {
+            "storeicon:native.projects" => Symbol.Folder,
+            "storeicon:native.obsidian" => Symbol.Document,
+            "storeicon:native.onepassword" or "storeicon:native.bitwarden" => Symbol.Permissions,
+            "storeicon:native.browsers" => Symbol.Globe,
+            "storeicon:native.calendar" => Symbol.Calendar,
+            "storeicon:native.contacts" => Symbol.Contact,
+            "storeicon:native.winget" => Symbol.Download,
+            "storeicon:warning" => Symbol.Important,
+            _ => Symbol.AllApps,
+        };
 }

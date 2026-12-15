@@ -16,6 +16,9 @@ let package = Package(
         .target(
             name: "FlashKit",
             dependencies: [.product(name: "FlashCore", package: "FlashCore")],
+            resources: [
+                .copy("Resources/StoreIcons")
+            ],
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedFramework("UserNotifications"),

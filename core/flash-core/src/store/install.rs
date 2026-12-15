@@ -1,7 +1,7 @@
 //! Store package verification, atomic unpacking, icon caching, and code deletion.
 
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use flash_plugin_check::{Tier, check};
@@ -10,7 +10,7 @@ use flash_types::store::IndexVersion;
 use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::plugins::external::hash::FolderHasher;
-use crate::store::fetch::sha256_hex;
+use crate::store::fetch::{is_valid_sha256_hex, sha256_hex};
 use crate::store::rights::PluginRights;
 use crate::store::state::icons_dir;
 
@@ -218,9 +218,9 @@ pub fn sweep_staging(data_dir: &Path) {
     let _ = fs::remove_dir_all(root);
 }
 
-/// Saves a verified PNG icon into `<data>/store/icons/<sha256>.png` and returns its sha256 hex.
+/// Saves a verified PNG icon into `<data>/store/icons/<sha256>.png` and returns its path.
 #[must_use]
-pub fn cache_icon_png(data_dir: &Path, png_bytes: &[u8]) -> Option<String> {
+pub fn cache_icon_png(data_dir: &Path, png_bytes: &[u8]) -> Option<PathBuf> {
     if png_bytes.len() > STORE_ICON_BYTES || !png_bytes.starts_with(&PNG_SIGNATURE) {
         return None;
     }
@@ -231,7 +231,59 @@ pub fn cache_icon_png(data_dir: &Path, png_bytes: &[u8]) -> Option<String> {
     let target = dir.join(format!("{sha}.png"));
     fs::write(&tmp, png_bytes).ok()?;
     fs::rename(&tmp, &target).ok()?;
-    Some(sha)
+    Some(target)
+}
+
+/// Returns true when `path` is a regular file within `STORE_ICON_BYTES` carrying the PNG magic header.
+#[must_use]
+pub fn is_verified_png_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    let len = meta.len();
+    if len < PNG_SIGNATURE.len() as u64 || len > STORE_ICON_BYTES as u64 {
+        return false;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut header = [0u8; 8];
+    file.read_exact(&mut header).is_ok() && header == PNG_SIGNATURE
+}
+
+/// Returns `<data>/store/icons/<sha256>.png` when `sha256` is valid and a verified PNG exists there.
+#[must_use]
+pub fn existing_cached_icon_path(data_dir: &Path, sha256: &str) -> Option<PathBuf> {
+    if !is_valid_sha256_hex(sha256) {
+        return None;
+    }
+    let path = icons_dir(data_dir).join(format!("{sha256}.png"));
+    is_verified_png_file(&path).then_some(path)
+}
+
+/// Returns the verified PNG icon path inside an installed store plugin folder (`<data>/plugins/store/<slug>/`).
+#[must_use]
+pub fn installed_plugin_icon_path(data_dir: &Path, plugin_id: &str) -> Option<PathBuf> {
+    let dir = store_package_dir(data_dir, plugin_id);
+    let default_icon = dir.join("icon.png");
+    if is_verified_png_file(&default_icon) {
+        return Some(default_icon);
+    }
+    let manifest_bytes = fs::read(dir.join("plugin.json")).ok()?;
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest_bytes).ok()?;
+    let rel = manifest.get("icon").and_then(serde_json::Value::as_str)?;
+    let rel_path = Path::new(rel);
+    if !rel_path
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return None;
+    }
+    let candidate = dir.join(rel_path);
+    (candidate.starts_with(&dir) && is_verified_png_file(&candidate)).then_some(candidate)
 }
 
 fn create_staging_dir(data_dir: &Path) -> Result<PathBuf, &'static str> {

@@ -1,3 +1,4 @@
+import AppKit
 import FlashCore
 import Foundation
 import Testing
@@ -151,5 +152,130 @@ struct StoreMarketplaceTests {
 
         _ = session.moveSelection(by: 1)
         #expect(controller.content.storeSourcePane.displayedText.contains("export default function main"))
+    }
+
+    @Test("StoreMarketplaceModel resolves all 22 bundled official flash/* plugin icons")
+    func bundledOfficialPluginIconsAllLoad() {
+        let slugs = [
+            "cloudflare", "color-palette", "figma", "github", "google-translate",
+            "hacker-news", "iconify", "jira", "linear", "mdn-devdocs",
+            "music", "notion", "npm-crates", "pdf-tools", "slack",
+            "speed-test", "supabase", "symbols", "tailscale", "vercel",
+            "web-search", "youtube",
+        ]
+        let model = StoreMarketplaceModel(nativeAppIconLoader: { _ in nil })
+        for (idx, slug) in slugs.enumerated() {
+            let item = StoreCardItem(
+                id: "store:flash/\(slug)",
+                rowIndex: idx,
+                title: slug,
+                subtitle: "Official plugin",
+                iconKey: "storeicon:default",
+                accessory: ""
+            )
+            let image = model.iconImage(for: item)
+            #expect(image != nil, "Missing bundled Store icon for flash/\(slug)")
+            if let image {
+                #expect(image.size.width > 0 && image.size.height > 0)
+            }
+        }
+    }
+
+    @Test("StoreMarketplaceModel resolves storeicon:path:, native app fallback, and NSCache identity")
+    func iconResolutionPriorityAndCaching() throws {
+        // Create a temporary PNG on disk using one of the bundled icons.
+        let sampleImage = try #require(StoreMarketplaceModel.bundledOfficialIconImage(for: "store:flash/github"))
+        let tiff = try #require(sampleImage.tiffRepresentation)
+        let rep = try #require(NSBitmapImageRep(data: tiff))
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        let tempURL = FileManager.default.temporaryDirectory
+            .appending(path: "flash-store-icon-test-\(UUID().uuidString).png")
+        try png.write(to: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        var nativeLookups = 0
+        let sentinelNative = NSImage(size: NSSize(width: 32, height: 32))
+        let model = StoreMarketplaceModel(nativeAppIconLoader: { iconKey in
+            nativeLookups += 1
+            return iconKey == "storeicon:native.obsidian" ? sentinelNative : nil
+        })
+
+        // 1. storeicon:path: loads from disk and caches in NSCache (still returns same object after file removal).
+        let diskItem = StoreCardItem(
+            id: "store:community/custom",
+            rowIndex: 0,
+            title: "Custom",
+            subtitle: "Community",
+            iconKey: "storeicon:path:\(tempURL.path)",
+            accessory: ""
+        )
+        let firstDisk = try #require(model.iconImage(for: diskItem))
+        try FileManager.default.removeItem(at: tempURL)
+        let secondDisk = try #require(model.iconImage(for: diskItem))
+        #expect(firstDisk === secondDisk)
+        #expect(nativeLookups == 0)
+
+        // 2. Native integration resolves via nativeAppIconLoader and caches without repeated lookups.
+        let obsidianItem = StoreCardItem(
+            id: "store:native.obsidian",
+            rowIndex: 1,
+            title: "Obsidian",
+            subtitle: "Vault notes",
+            iconKey: "storeicon:native.obsidian",
+            accessory: ""
+        )
+        let firstNative = try #require(model.iconImage(for: obsidianItem))
+        let secondNative = try #require(model.iconImage(for: obsidianItem))
+        #expect(firstNative === sentinelNative)
+        #expect(secondNative === sentinelNative)
+        #expect(nativeLookups == 1)
+
+        // 3. Unknown community plugin with storeicon:default falls back to nil (squircle symbol).
+        let fallbackItem = StoreCardItem(
+            id: "store:community/no-icon",
+            rowIndex: 2,
+            title: "No Icon",
+            subtitle: "Fallback",
+            iconKey: "storeicon:default",
+            accessory: ""
+        )
+        #expect(model.iconImage(for: fallbackItem) == nil)
+        #expect(model.iconImage(for: fallbackItem) == nil)
+        #expect(nativeLookups == 2)
+
+        // 4. Native bundle ID mapping covers all expected macOS integrations.
+        #expect(StoreMarketplaceModel.nativeAppBundleIdentifiers(for: "storeicon:native.obsidian") == ["md.obsidian"])
+        #expect(
+            StoreMarketplaceModel.nativeAppBundleIdentifiers(for: "storeicon:native.onepassword")
+                == ["com.1password.1password", "com.agilebits.onepassword7"]
+        )
+        #expect(
+            StoreMarketplaceModel.nativeAppBundleIdentifiers(for: "storeicon:native.bitwarden")
+                == ["com.bitwarden.desktop"]
+        )
+        #expect(
+            StoreMarketplaceModel.nativeAppBundleIdentifiers(for: "storeicon:native.apple_notes")
+                == ["com.apple.Notes"]
+        )
+        #expect(
+            StoreMarketplaceModel.nativeAppBundleIdentifiers(for: "storeicon:native.calendar")
+                == ["com.apple.iCal"]
+        )
+        #expect(
+            StoreMarketplaceModel.nativeAppBundleIdentifiers(for: "storeicon:native.reminders")
+                == ["com.apple.reminders"]
+        )
+        #expect(
+            StoreMarketplaceModel.nativeAppBundleIdentifiers(for: "storeicon:native.contacts")
+                == ["com.apple.AddressBook"]
+        )
+    }
+
+    @Test("Store bottom clearance tokens exceed floating footer HUD and fade scrim")
+    func storeBottomClearanceExceedsHud() {
+        #expect(StitchStoreMetrics.listBottomClearance > PanelChromeMetrics.floatingFooterHeight)
+        #expect(StitchStoreMetrics.listBottomClearance > PanelChromeMetrics.bottomScrimHeight)
+        #expect(StitchStoreMetrics.drawerBottomClearance > PanelChromeMetrics.floatingFooterHeight)
+        #expect(StitchStoreMetrics.drawerBottomClearance > PanelChromeMetrics.bottomScrimHeight)
     }
 }

@@ -18,7 +18,7 @@ impl StorePlugin {
         let native_list = listed_native_entries(current_os(), self.runtime.native_features);
         let installed_store = self.runtime.installed_store_map();
         let revoked_ids = lock(&self.runtime.state).revoked_ids.clone();
-        let icon_hashes = lock(&self.runtime.icon_hashes).clone();
+        let icon_paths = lock(&self.runtime.icon_paths).clone();
         let catalog = lock(&self.runtime.catalog).clone();
 
         // 1. Notices section (at most 3).
@@ -36,7 +36,7 @@ impl StorePlugin {
                         plugin,
                         Some(info),
                         &revoked_ids,
-                        icon_hashes.get(&plugin.id).map(String::as_str),
+                        icon_paths.get(&plugin.id).map(std::path::PathBuf::as_path),
                     ));
                 }
             }
@@ -57,7 +57,7 @@ impl StorePlugin {
                         plugin,
                         Some(info),
                         &revoked_ids,
-                        icon_hashes.get(&plugin.id).map(String::as_str),
+                        icon_paths.get(&plugin.id).map(std::path::PathBuf::as_path),
                     ));
                 }
             }
@@ -76,7 +76,7 @@ impl StorePlugin {
                         plugin,
                         None,
                         &revoked_ids,
-                        icon_hashes.get(&plugin.id).map(String::as_str),
+                        icon_paths.get(&plugin.id).map(std::path::PathBuf::as_path),
                     ));
                 }
             }
@@ -87,7 +87,7 @@ impl StorePlugin {
                         plugin,
                         None,
                         &revoked_ids,
-                        icon_hashes.get(&plugin.id).map(String::as_str),
+                        icon_paths.get(&plugin.id).map(std::path::PathBuf::as_path),
                     ));
                 }
             }
@@ -331,11 +331,11 @@ fn plugin_to_row(
     plugin: &crate::store::catalog::CatalogPlugin,
     installed: Option<&crate::store::catalog::InstalledStoreInfo>,
     revoked_ids: &std::collections::BTreeSet<String>,
-    icon_sha: Option<&str>,
+    icon_path: Option<&std::path::Path>,
 ) -> OwnedStoreRow {
-    let icon_key = icon_sha.map_or_else(
+    let icon_key = icon_path.map_or_else(
         || "storeicon:default".to_owned(),
-        |sha| format!("storeicon:{sha}"),
+        |path| format!("storeicon:path:{}", path.display()),
     );
     OwnedStoreRow {
         stable_id: plugin.id.clone(),

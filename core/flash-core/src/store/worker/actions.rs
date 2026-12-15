@@ -7,7 +7,7 @@ use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use flash_types::signed_index::verify;
-use flash_types::store::{IndexPermissions, IndexVersion, LISTING_BYTES, Listing};
+use flash_types::store::{BlobRef, IndexPermissions, IndexVersion, LISTING_BYTES, Listing};
 use tracing::{info, warn};
 
 use crate::cloud::origin::active_origins;
@@ -15,9 +15,10 @@ use crate::notice::Notice;
 use crate::store::catalog::{
     InstalledStoreInfo, StoreCatalog, format_store_config_value, installed_store_versions,
 };
-use crate::store::fetch::{BlobRequest, fetch_blob, resolve_root_keys};
+use crate::store::fetch::{BlobRequest, fetch_blob, is_valid_sha256_hex, resolve_root_keys};
 use crate::store::install::{
-    cache_icon_png, commit_staged_package, store_package_dir, verify_and_stage_package,
+    STORE_ICON_BYTES, cache_icon_png, commit_staged_package, existing_cached_icon_path,
+    installed_plugin_icon_path, store_package_dir, verify_and_stage_package,
 };
 use crate::store::native::{current_os, find_listed_native};
 use crate::store::publish::{fetch_submission_status, upload_submission};
@@ -26,7 +27,16 @@ use crate::store::source::{decode_source_bundle, read_cached_blob, write_cached_
 use crate::store::state::{PersistedSubmission, index_path, save_state};
 use crate::sync::lock;
 
-use super::{InstallTrigger, STORE_LISTING_FETCHES, StoreRuntime};
+use super::{
+    InstallTrigger, STORE_ICON_EMIT_BATCH, STORE_ICON_EMIT_DEBOUNCE, STORE_ICON_FETCHES,
+    STORE_LISTING_FETCHES, StoreRuntime,
+};
+
+/// Result of hydrating on-disk icon paths for installed and catalog plugins.
+pub(super) struct HydratedIcons {
+    pub changed: bool,
+    pub missing: Vec<(String, BlobRef)>,
+}
 
 /// What became of a downloaded and verified package.
 pub(super) enum PackageOutcome {
@@ -39,7 +49,7 @@ pub(super) enum PackageOutcome {
 impl StoreRuntime {
     pub(super) fn run_install(&self, id: &str, trigger: InstallTrigger) {
         self.ensure_state_loaded();
-        self.rebuild_catalog_from_disk();
+        let _ = self.rebuild_catalog_from_disk();
         let now_s = self.clock.now_ms() / 1000;
         let Some(catalog) = lock(&self.catalog).clone() else {
             self.set_status("The store's list is out of date. Check again.");
@@ -131,9 +141,9 @@ impl StoreRuntime {
         let swap =
             commit_staged_package(&staged.staging_dir, &target_dir).map_err(str::to_owned)?;
         if let Some(png) = &staged.icon_png
-            && let Some(sha) = cache_icon_png(&self.data_dir, png)
+            && let Some(path) = cache_icon_png(&self.data_dir, png)
         {
-            lock(&self.icon_hashes).insert(id.to_owned(), sha);
+            lock(&self.icon_paths).insert(id.to_owned(), path);
         }
         let cfg_value = format_store_config_value(&version.version, version.build, &staged.pin);
         if self
@@ -153,6 +163,16 @@ impl StoreRuntime {
     pub(super) fn run_remove(&self, id: &str) {
         self.ensure_state_loaded();
         let _ = self.external.remove_store_plugin(id);
+        let pkg_dir = store_package_dir(&self.data_dir, id);
+        {
+            let mut paths = lock(&self.icon_paths);
+            if paths.get(id).is_some_and(|p| p.starts_with(&pkg_dir)) {
+                paths.remove(id);
+            }
+        }
+        if let Some(cat) = lock(&self.catalog).clone() {
+            let _ = self.hydrate_icons(Some(&cat));
+        }
         {
             let mut st = lock(&self.state);
             st.revoked_ids.remove(id);
@@ -195,7 +215,7 @@ impl StoreRuntime {
 
     pub(super) fn run_fetch_source(&self, id: &str) {
         self.ensure_state_loaded();
-        self.rebuild_catalog_from_disk();
+        let _ = self.rebuild_catalog_from_disk();
         self.set_status("Loading source\u{2026}");
         self.emit_changed();
 
@@ -324,12 +344,15 @@ impl StoreRuntime {
         self.emit_changed();
     }
 
-    pub(super) fn rebuild_catalog_from_disk(&self) {
-        if lock(&self.catalog).is_some() {
-            return;
+    pub(super) fn rebuild_catalog_from_disk(&self) -> HydratedIcons {
+        if let Some(existing) = lock(&self.catalog).clone() {
+            return self.hydrate_icons(Some(&existing));
         }
         let Ok(raw) = fs::read(index_path(&self.data_dir)) else {
-            return;
+            return HydratedIcons {
+                changed: false,
+                missing: Vec::new(),
+            };
         };
         let (origins, dev_mode, dev_root, _) = self.read_store_settings();
         let fixture = lock(&self.fixture).clone();
@@ -337,7 +360,10 @@ impl StoreRuntime {
         let now_s = self.clock.now_ms() / 1000;
         let trust = lock(&self.state).trust.clone();
         let Ok((verified, _)) = verify(&raw, &roots, &trust, now_s) else {
-            return;
+            return HydratedIcons {
+                changed: false,
+                missing: Vec::new(),
+            };
         };
         let bucket = if fixture.is_some() {
             0
@@ -354,7 +380,138 @@ impl StoreRuntime {
             &local_ids,
             &revoked,
         ) {
-            *lock(&self.catalog) = Some(Arc::new(cat));
+            let cat = Arc::new(cat);
+            *lock(&self.catalog) = Some(Arc::clone(&cat));
+            let mut hydrated = self.hydrate_icons(Some(&cat));
+            hydrated.changed = true;
+            return hydrated;
+        }
+        HydratedIcons {
+            changed: false,
+            missing: Vec::new(),
+        }
+    }
+
+    /// Hydrates verified on-disk PNG icon paths for installed store plugins and cached catalog icons,
+    /// returning any uncached index icon blobs that should be fetched in the background.
+    pub(super) fn hydrate_icons(&self, catalog: Option<&StoreCatalog>) -> HydratedIcons {
+        let mut updates: Vec<(String, std::path::PathBuf)> = Vec::new();
+        let mut missing: Vec<(String, BlobRef)> = Vec::new();
+
+        let installed_ids: Vec<String> =
+            installed_store_versions(&self.external.store_config_entries())
+                .into_keys()
+                .collect();
+        for plugin_id in installed_ids {
+            if let Some(path) = installed_plugin_icon_path(&self.data_dir, &plugin_id) {
+                updates.push((plugin_id, path));
+            }
+        }
+
+        if let Some(cat) = catalog {
+            let attempted = lock(&self.icon_fetch_attempted).clone();
+            for plugin in &cat.plugins {
+                let mut found_cached = false;
+                if let Some(icon_ref) = &plugin.version_meta().icon {
+                    if let Some(path) = existing_cached_icon_path(&self.data_dir, &icon_ref.sha256)
+                    {
+                        updates.push((plugin.id.clone(), path));
+                        found_cached = true;
+                    } else if missing.len() < STORE_ICON_FETCHES
+                        && icon_ref.size > 0
+                        && icon_ref.size <= STORE_ICON_BYTES as u64
+                        && is_valid_sha256_hex(&icon_ref.sha256)
+                        && !attempted.contains(&icon_ref.sha256)
+                    {
+                        missing.push((plugin.id.clone(), icon_ref.clone()));
+                    }
+                }
+                if !found_cached
+                    && let Some(path) = installed_plugin_icon_path(&self.data_dir, &plugin.id)
+                {
+                    updates.push((plugin.id.clone(), path));
+                }
+            }
+        }
+
+        let mut changed = false;
+        if !updates.is_empty() {
+            let mut paths = lock(&self.icon_paths);
+            for (plugin_id, path) in updates {
+                if paths.get(&plugin_id) != Some(&path) {
+                    paths.insert(plugin_id, path);
+                    changed = true;
+                }
+            }
+        }
+        HydratedIcons { changed, missing }
+    }
+
+    /// Downloads uncached index icon blobs via `FirstPartyClient` (or test fixture), verifies byte
+    /// length, SHA-256 digest, and PNG magic header, caches them on disk, and emits debounced
+    /// `Notice::StoreChanged`.
+    pub(super) fn run_fetch_icons(&self, requests: Vec<(String, BlobRef)>) {
+        if requests.is_empty() {
+            return;
+        }
+        let (origins, _, _, _) = self.read_store_settings();
+        let fixture = lock(&self.fixture).clone();
+        if fixture.is_none() && origins.is_none() {
+            return;
+        }
+        let proxy = self.proxy_for(origins.as_ref(), false);
+        let mut cached_since_emit = 0usize;
+        let mut last_emit = Instant::now();
+
+        for (plugin_id, blob_ref) in requests.into_iter().take(STORE_ICON_FETCHES) {
+            if self.closing.load(Ordering::Acquire) {
+                break;
+            }
+            if let Some(existing) = existing_cached_icon_path(&self.data_dir, &blob_ref.sha256) {
+                let mut paths = lock(&self.icon_paths);
+                if paths.get(&plugin_id) != Some(&existing) {
+                    paths.insert(plugin_id, existing);
+                    cached_since_emit += 1;
+                }
+                continue;
+            }
+            let Ok(expected_size) = usize::try_from(blob_ref.size) else {
+                continue;
+            };
+            if expected_size == 0 || expected_size > STORE_ICON_BYTES {
+                continue;
+            }
+            if !lock(&self.icon_fetch_attempted).insert(blob_ref.sha256.clone()) {
+                continue;
+            }
+            let Ok(bytes) = fetch_blob(
+                fixture.as_ref(),
+                origins.as_ref(),
+                proxy.clone(),
+                &self.user_agent,
+                &BlobRequest {
+                    expected_sha256: &blob_ref.sha256,
+                    expected_size,
+                    max_cap: STORE_ICON_BYTES,
+                },
+                &self.closing,
+            ) else {
+                continue;
+            };
+            if let Some(path) = cache_icon_png(&self.data_dir, &bytes) {
+                lock(&self.icon_paths).insert(plugin_id, path);
+                cached_since_emit += 1;
+                if cached_since_emit >= STORE_ICON_EMIT_BATCH
+                    || last_emit.elapsed() >= STORE_ICON_EMIT_DEBOUNCE
+                {
+                    self.emit_changed();
+                    cached_since_emit = 0;
+                    last_emit = Instant::now();
+                }
+            }
+        }
+        if cached_since_emit > 0 {
+            self.emit_changed();
         }
     }
 

@@ -408,6 +408,8 @@ pub struct VerdictBody {
     pub package: Option<BlobRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listing: Option<BlobRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<BlobRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub media: Vec<BlobRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -466,12 +468,19 @@ impl VerdictBody {
             source,
             package,
             listing,
+            icon: None,
             media,
             manifest_sha256,
             contacted_hosts,
             toolchain,
             created_at,
         }
+    }
+
+    #[must_use]
+    pub fn with_icon(mut self, icon: Option<BlobRef>) -> Self {
+        self.icon = icon;
+        self
     }
 }
 

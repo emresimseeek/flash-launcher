@@ -705,3 +705,74 @@ fn index_permissions_have_one_spelling_and_skip_empty_members() {
         signed
     );
 }
+
+#[test]
+fn index_version_and_verdict_body_icon_field_is_additive_and_optional() {
+    let hash = "c".repeat(64);
+    let icon_ref = BlobRef::new("d".repeat(64), 4_096);
+
+    let legacy_version = IndexVersion::new(IndexVersionParts {
+        version: "1.0.0".to_owned(),
+        build: 1,
+        api: "1.0".to_owned(),
+        package: BlobRef::new(hash.clone(), 1024),
+        source: BlobRef::new(hash.clone(), 512),
+        listing: BlobRef::new(hash.clone(), 256),
+        network: Vec::new(),
+        permissions: None,
+        rollout_percent: 100,
+        listed_at: 1_764_400_000,
+    });
+    assert_eq!(legacy_version.icon, None);
+    let legacy_version_json = serde_json::to_string(&legacy_version).unwrap();
+    assert!(!legacy_version_json.contains("\"icon\""));
+    let parsed_legacy_version: IndexVersion = serde_json::from_str(&legacy_version_json).unwrap();
+    assert_eq!(parsed_legacy_version.icon, None);
+    assert_eq!(parsed_legacy_version, legacy_version);
+
+    let version_with_icon = legacy_version.with_icon(Some(icon_ref.clone()));
+    let version_with_icon_json = serde_json::to_string(&version_with_icon).unwrap();
+    assert!(version_with_icon_json.contains("\"icon\":{"));
+    assert_eq!(
+        serde_json::from_str::<IndexVersion>(&version_with_icon_json).unwrap(),
+        version_with_icon
+    );
+
+    let legacy_verdict = VerdictBody::new(VerdictBodyParts {
+        submission: 99,
+        plugin: "flash/github".to_owned(),
+        version: "1.0.0".to_owned(),
+        build: 1,
+        outcome: VerdictOutcome::Approved,
+        findings: Vec::new(),
+        source: BlobRef::new(hash.clone(), 512),
+        package: Some(BlobRef::new(hash.clone(), 1024)),
+        listing: Some(BlobRef::new(hash.clone(), 256)),
+        media: Vec::new(),
+        manifest_sha256: Some(hash),
+        contacted_hosts: Vec::new(),
+        toolchain: ToolchainInfo::new(ToolchainInfoParts {
+            flash: "0.3.0".to_owned(),
+            cli: "0.3.0".to_owned(),
+            node: "24.12.0".to_owned(),
+            typescript: "5.8.0".to_owned(),
+            jco: "1.11.0".to_owned(),
+            image: "sha256:abcd".to_owned(),
+        }),
+        created_at: 1_764_400_000,
+    });
+    assert_eq!(legacy_verdict.icon, None);
+    let legacy_verdict_json = serde_json::to_string(&legacy_verdict).unwrap();
+    assert!(!legacy_verdict_json.contains("\"icon\""));
+    let parsed_legacy_verdict: VerdictBody = serde_json::from_str(&legacy_verdict_json).unwrap();
+    assert_eq!(parsed_legacy_verdict.icon, None);
+    assert_eq!(parsed_legacy_verdict, legacy_verdict);
+
+    let verdict_with_icon = legacy_verdict.with_icon(Some(icon_ref));
+    let verdict_with_icon_json = serde_json::to_string(&verdict_with_icon).unwrap();
+    assert!(verdict_with_icon_json.contains("\"icon\":{"));
+    assert_eq!(
+        serde_json::from_str::<VerdictBody>(&verdict_with_icon_json).unwrap(),
+        verdict_with_icon
+    );
+}
