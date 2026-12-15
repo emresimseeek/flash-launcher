@@ -26,7 +26,8 @@ public interface IUpdateInstaller
 /// every update must be signed too. Only an unsigned developer registration takes unsigned packages, as a Mac
 /// dev build does.</param>
 /// <param name="StagingRoot">The folder downloads are staged under.</param>
-public sealed record UpdateEnvironment(ReleaseChannel Channel, PackageIdentity Running, bool RequireSignature, string StagingRoot)
+/// <param name="RunningTag">Optional full release version or tag (e.g. <c>0.3.3-nightly.20261215.41</c> or <c>nightly</c>) when running a pre-release build.</param>
+public sealed record UpdateEnvironment(ReleaseChannel Channel, PackageIdentity Running, bool RequireSignature, string StagingRoot, string? RunningTag = null)
 {
     /// <summary>The running version as a release tag compares it.</summary>
     public SemVer RunningVersion => new(Running.Version.Major, Running.Version.Minor, Math.Max(0, Running.Version.Build));
@@ -72,6 +73,7 @@ public sealed class UpdateService
     private readonly IUiTimers _timers;
     private IDisposable? _poll;
     private bool _busy;
+    private long _trackGeneration;
 
     /// <summary>An updater for the build <paramref name="env"/> describes.</summary>
     public UpdateService(UpdateEnvironment env, IUpdateTransport transport, IUpdateTrust trust, IUpdateInstaller installer, IKeyValueStore store, IUiTimers timers)
@@ -83,13 +85,23 @@ public sealed class UpdateService
         _installer = installer;
         _store = store;
         _timers = timers;
+        SelectedTrack = ReleaseChannels.SelectedTrack(store, env.Channel);
     }
 
     /// <summary>The state now.</summary>
     public UpdateState State { get; private set; } = UpdateState.Idle;
 
-    /// <summary>The channel followed.</summary>
-    public ReleaseChannel Channel => _env.Channel;
+    /// <summary>The channel embedded in the running build.</summary>
+    public ReleaseChannel InstalledChannel => _env.Channel;
+
+    /// <summary>The user-selected update track, defaulting to <see cref="InstalledChannel"/> when unset.</summary>
+    public ReleaseChannel SelectedTrack { get; private set; }
+
+    /// <summary>The active channel followed by the updater.</summary>
+    public ReleaseChannel Channel => SelectedTrack;
+
+    /// <summary>True when <see cref="SelectedTrack"/> differs from <see cref="InstalledChannel"/>.</summary>
+    public bool IsChannelSwitch => SelectedTrack != _env.Channel;
 
     /// <summary>The running version.</summary>
     public SemVer RunningVersion => _env.RunningVersion;
@@ -97,12 +109,40 @@ public sealed class UpdateService
     /// <summary>Raised on the UI thread after every state change.</summary>
     public event Action<UpdateState>? Changed;
 
+    /// <summary>Raised on the UI thread when the selected update track changes.</summary>
+    public event Action<ReleaseChannel>? TrackChanged;
+
     /// <summary>Whether the quiet checks are scheduled.</summary>
     public bool IsScheduled => _poll is not null;
 
-    private string ETagKey => ETagKeyPrefix + ReleaseChannels.Name(_env.Channel);
+    private static string ETagKey(ReleaseChannel track) => ETagKeyPrefix + ReleaseChannels.Name(track);
 
-    private string DigestKey => DigestKeyPrefix + ReleaseChannels.Name(_env.Channel);
+    private static string DigestKey(ReleaseChannel track) => DigestKeyPrefix + ReleaseChannels.Name(track);
+
+    /// <summary>Persists the selected update track and optionally checks the new track immediately.</summary>
+    public void SetSelectedTrack(ReleaseChannel track, bool triggerCheck = true)
+    {
+        ReleaseChannels.SetSelectedTrack(_store, track);
+        if (SelectedTrack == track)
+        {
+            return;
+        }
+        SelectedTrack = track;
+        _trackGeneration++;
+        if (State.Phase != UpdatePhase.Installing)
+        {
+            if (State.Phase == UpdatePhase.Ready)
+            {
+                CleanStaging(keep: null);
+            }
+            Set(UpdateState.Idle);
+        }
+        TrackChanged?.Invoke(track);
+        if (triggerCheck && State.Phase != UpdatePhase.Installing)
+        {
+            CheckNow();
+        }
+    }
 
     /// <summary>Clears staging folders left by an earlier run and schedules the quiet checks.</summary>
     public void Start()
@@ -132,7 +172,7 @@ public sealed class UpdateService
         {
             return;
         }
-        if (State.Phase == UpdatePhase.Ready)
+        if (State.Phase == UpdatePhase.Ready && State.Ready?.Channel == SelectedTrack)
         {
             if (userInitiated)
             {
@@ -141,14 +181,16 @@ public sealed class UpdateService
             return;
         }
         _busy = true;
+        var generation = _trackGeneration;
+        var targetTrack = SelectedTrack;
         try
         {
             if (userInitiated)
             {
                 Set(new UpdateState(UpdatePhase.Checking));
             }
-            var outcome = await RunCheckAsync(userInitiated);
-            if (outcome is not null)
+            var outcome = await RunCheckAsync(userInitiated, targetTrack, generation);
+            if (outcome is not null && _trackGeneration == generation)
             {
                 Set(outcome);
             }
@@ -178,11 +220,12 @@ public sealed class UpdateService
         Set(new UpdateState(UpdatePhase.Installing, ready.Version, Ready: ready));
         // Windows may close Flash before the install call returns, so the digest is stored first and put
         // back when Windows refuses.
-        var previous = _store.Get(DigestKey);
-        _store.Set(DigestKey, ready.Sha256);
+        var digestKey = DigestKey(ready.Channel);
+        var previous = _store.Get(digestKey);
+        _store.Set(digestKey, ready.Sha256);
         if (await _installer.InstallAsync(ready) is { } failed)
         {
-            _store.Set(DigestKey, previous ?? "");
+            _store.Set(digestKey, previous ?? "");
             AppLog.Warn("update install refused");
             Set(new UpdateState(UpdatePhase.Failed, Error: failed));
         }
@@ -201,13 +244,22 @@ public sealed class UpdateService
     }
 
     // The outcome to show, or null to leave the state as it is (a quiet check that found nothing).
-    private async Task<UpdateState?> RunCheckAsync(bool userInitiated)
+    private async Task<UpdateState?> RunCheckAsync(bool userInitiated, ReleaseChannel targetTrack, long generation)
     {
         UpdateState? Quiet(UpdateState shown) => userInitiated ? shown : null;
+        var isChannelSwitch = targetTrack != _env.Channel;
+        var etagKey = ETagKey(targetTrack);
         GitHubRelease? release;
         try
         {
-            var response = await _transport.GetAsync(ReleaseChannels.Endpoint(_env.Channel), userInitiated ? null : _store.Get(ETagKey), CancellationToken.None);
+            var response = await _transport.GetAsync(
+                ReleaseChannels.Endpoint(targetTrack),
+                userInitiated || isChannelSwitch ? null : _store.Get(etagKey),
+                CancellationToken.None);
+            if (_trackGeneration != generation)
+            {
+                return null;
+            }
             if (response.Status == 304)
             {
                 return Quiet(new UpdateState(UpdatePhase.UpToDate));
@@ -217,14 +269,34 @@ public sealed class UpdateService
                 AppLog.Info($"update feed status={response.Status}");
                 return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.HttpFailed(response.Status)));
             }
-            release = JsonSerializer.Deserialize(response.Body, UpdateJsonContext.Default.GitHubRelease);
-            if (release is null)
+            if (targetTrack == ReleaseChannel.Nightly)
             {
-                return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.CheckFailed));
+                var releases = JsonSerializer.Deserialize(response.Body, UpdateJsonContext.Default.ListGitHubRelease);
+                if (releases is null)
+                {
+                    return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.CheckFailed));
+                }
+                if (response.ETag is { Length: > 0 } listEtag)
+                {
+                    _store.Set(etagKey, listEtag);
+                }
+                release = SelectNightlyRelease(releases);
+                if (release is null)
+                {
+                    return Quiet(new UpdateState(UpdatePhase.UpToDate));
+                }
             }
-            if (response.ETag is { Length: > 0 } etag)
+            else
             {
-                _store.Set(ETagKey, etag);
+                release = JsonSerializer.Deserialize(response.Body, UpdateJsonContext.Default.GitHubRelease);
+                if (release is null)
+                {
+                    return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.CheckFailed));
+                }
+                if (response.ETag is { Length: > 0 } etag)
+                {
+                    _store.Set(etagKey, etag);
+                }
             }
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or UpdateUrlRefusedException or TaskCanceledException)
@@ -232,14 +304,14 @@ public sealed class UpdateService
             AppLog.Info($"update check failed type={e.GetType().Name}");
             return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.CheckFailed));
         }
-        return await HandleReleaseAsync(release, userInitiated);
+        return await HandleReleaseAsync(release, targetTrack, isChannelSwitch, generation, userInitiated);
     }
 
-    private async Task<UpdateState?> HandleReleaseAsync(GitHubRelease release, bool userInitiated)
+    private async Task<UpdateState?> HandleReleaseAsync(GitHubRelease release, ReleaseChannel targetTrack, bool isChannelSwitch, long generation, bool userInitiated)
     {
         UpdateState? Quiet(UpdateState shown) => userInitiated ? shown : null;
         var upToDate = new UpdateState(UpdatePhase.UpToDate);
-        if (TargetVersion(release) is not { } version)
+        if (TargetVersion(release, targetTrack, isChannelSwitch) is not { } version)
         {
             return Quiet(upToDate);
         }
@@ -256,6 +328,10 @@ public sealed class UpdateService
         try
         {
             var sumsResponse = await _transport.GetAsync(sumsUrl, null, CancellationToken.None);
+            if (_trackGeneration != generation)
+            {
+                return null;
+            }
             if (sumsResponse.Status is < 200 or > 299)
             {
                 return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.ChecksumsFailed));
@@ -271,30 +347,93 @@ public sealed class UpdateService
             AppLog.Info($"update checksums failed type={e.GetType().Name}");
             return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.ChecksumsFailed));
         }
-        // A nightly keeps its version between builds: the digest last handed to Windows tells them apart.
-        if (_env.Channel == ReleaseChannel.Nightly && string.Equals(_store.Get(DigestKey), expected, StringComparison.OrdinalIgnoreCase))
+        // Same-track nightly keeps its version between legacy builds: the digest last handed to Windows tells them apart.
+        if (!isChannelSwitch && targetTrack == ReleaseChannel.Nightly && string.Equals(_store.Get(DigestKey(targetTrack)), expected, StringComparison.OrdinalIgnoreCase))
         {
             return Quiet(upToDate);
         }
         var kind = asset.Name.EndsWith(MsixSuffix, StringComparison.OrdinalIgnoreCase) ? UpdateAssetKind.Msix : UpdateAssetKind.Zip;
-        return await DownloadAsync(release, version, asset.Name, assetUrl, expected, kind, userInitiated);
+        return await DownloadAsync(release, targetTrack, isChannelSwitch, generation, version, asset.Name, assetUrl, expected, kind, userInitiated);
     }
 
-    // Stable takes only a newer plain vX.Y.Z that is not a pre-release; Nightly only the nightly pre-release.
-    private string? TargetVersion(GitHubRelease release)
+    // Picks the newest eligible nightly pre-release carrying Windows assets (preferring the highest SemVer pre-release,
+    // falling back to a legacy "nightly" tag when no SemVer pre-releases exist).
+    internal static GitHubRelease? SelectNightlyRelease(IReadOnlyList<GitHubRelease> releases)
+    {
+        GitHubRelease? bestSemVer = null;
+        ReleaseVersion? bestVersion = null;
+        GitHubRelease? legacyNightly = null;
+        GitHubRelease? fallback = null;
+        foreach (var candidate in releases)
+        {
+            if (candidate.Draft || (!candidate.Prerelease && candidate.TagName != "nightly"))
+            {
+                continue;
+            }
+            var hasPackage = candidate.Assets.Any(a =>
+                a.Name.EndsWith(MsixSuffix, StringComparison.OrdinalIgnoreCase)
+                || a.Name.EndsWith(ZipSuffix, StringComparison.OrdinalIgnoreCase));
+            var hasSums = candidate.Assets.Any(a => a.Name == ChecksumsName);
+            if (!hasPackage || !hasSums)
+            {
+                continue;
+            }
+            if (ReleaseVersion.Parse(candidate.TagName) is { IsPrerelease: true } parsed)
+            {
+                if (bestVersion is null || parsed > bestVersion)
+                {
+                    bestVersion = parsed;
+                    bestSemVer = candidate;
+                }
+                continue;
+            }
+            if (candidate.TagName == "nightly" && legacyNightly is null)
+            {
+                legacyNightly = candidate;
+            }
+            fallback ??= candidate;
+        }
+        return bestSemVer ?? legacyNightly ?? fallback;
+    }
+
+    // Same-track checks only accept strictly newer versions; switching tracks accepts the latest release on the target track
+    // even when moving from Nightly back to a lower-SemVer Stable release.
+    private string? TargetVersion(GitHubRelease release, ReleaseChannel targetTrack, bool isChannelSwitch)
     {
         if (release.Draft)
         {
             return null;
         }
-        if (_env.Channel == ReleaseChannel.Stable)
+        if (targetTrack == ReleaseChannel.Stable)
         {
-            return !release.Prerelease && SemVer.Parse(release.TagName) is { } remote && remote > _env.RunningVersion ? remote.ToString() : null;
+            if (release.Prerelease || SemVer.Parse(release.TagName) is not { } remote)
+            {
+                return null;
+            }
+            return isChannelSwitch || remote > _env.RunningVersion ? remote.ToString() : null;
         }
-        return release.TagName == "nightly" || release.Prerelease ? release.TagName : null;
+        if (release.TagName != "nightly" && !release.Prerelease)
+        {
+            return null;
+        }
+        if (ReleaseVersion.Parse(release.TagName) is { } remoteRelease)
+        {
+            if (!isChannelSwitch)
+            {
+                var localRelease = _env.RunningTag is not null
+                    ? ReleaseVersion.Parse(_env.RunningTag)
+                    : new ReleaseVersion(_env.RunningVersion.Major, _env.RunningVersion.Minor, _env.RunningVersion.Patch);
+                if (localRelease is not null && remoteRelease <= localRelease)
+                {
+                    return null;
+                }
+            }
+            return remoteRelease.ToString();
+        }
+        return release.TagName;
     }
 
-    private async Task<UpdateState?> DownloadAsync(GitHubRelease release, string version, string name, Uri url, string expected, UpdateAssetKind kind, bool userInitiated)
+    private async Task<UpdateState?> DownloadAsync(GitHubRelease release, ReleaseChannel targetTrack, bool isChannelSwitch, long generation, string version, string name, Uri url, string expected, UpdateAssetKind kind, bool userInitiated)
     {
         Set(new UpdateState(UpdatePhase.Downloading, version));
         var folder = Path.Combine(_env.StagingRoot, StagingPrefix + Guid.NewGuid().ToString("N"));
@@ -305,18 +444,28 @@ public sealed class UpdateService
             Directory.CreateDirectory(folder);
             var progress = new Progress<double>(p =>
             {
-                if (State.Phase == UpdatePhase.Downloading)
+                if (_trackGeneration == generation && State.Phase == UpdatePhase.Downloading)
                 {
                     Set(State with { Progress = p });
                 }
             });
             await _transport.DownloadAsync(url, file, progress, CancellationToken.None);
-            failure = await Task.Run(() => Verify(file, expected, kind));
+            if (_trackGeneration != generation)
+            {
+                TryDelete(folder);
+                return null;
+            }
+            failure = await Task.Run(() => Verify(file, expected, kind, targetTrack, isChannelSwitch));
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException or UpdateUrlRefusedException or TaskCanceledException)
         {
             AppLog.Info($"update download failed type={e.GetType().Name}");
             failure = UpdateText.DownloadFailed;
+        }
+        if (_trackGeneration != generation)
+        {
+            TryDelete(folder);
+            return null;
         }
         if (failure is not null)
         {
@@ -325,13 +474,13 @@ public sealed class UpdateService
             return userInitiated ? new UpdateState(UpdatePhase.Failed, Error: failure) : UpdateState.Idle;
         }
         CleanStaging(keep: folder);
-        var ready = new ReadyUpdate(version, release.TagName, _env.Channel, expected, (release.Body ?? "").Trim(), file, kind);
+        var ready = new ReadyUpdate(version, release.TagName, targetTrack, expected, (release.Body ?? "").Trim(), file, kind, IsChannelSwitch: isChannelSwitch);
         AppLog.Info($"update ready kind={kind}");
         return new UpdateState(UpdatePhase.Ready, version, Ready: ready);
     }
 
     // Off the UI thread: hashing, the manifest and WinVerifyTrust read the whole package.
-    private string? Verify(string file, string expected, UpdateAssetKind kind)
+    private string? Verify(string file, string expected, UpdateAssetKind kind, ReleaseChannel targetTrack, bool isChannelSwitch)
     {
         if (!UpdatePackage.MatchesSha256(file, expected))
         {
@@ -345,7 +494,7 @@ public sealed class UpdateService
         {
             return UpdateText.IdentityMismatch;
         }
-        if (UpdatePackage.CheckIdentity(identity, _env.Running, _env.Channel) is { } refused)
+        if (UpdatePackage.CheckIdentity(identity, _env.Running, targetTrack, allowChannelSwitch: isChannelSwitch) is { } refused)
         {
             return refused;
         }

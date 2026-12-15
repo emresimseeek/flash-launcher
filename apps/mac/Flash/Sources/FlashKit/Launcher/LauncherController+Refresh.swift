@@ -75,11 +75,7 @@ extension LauncherController {
     private func nextHomeLayout() -> HomeLayout {
         if session.holdsHome {
             let updateRow: (title: String, subtitle: String)? = readyUpdate.map { update in
-                let detail =
-                    update.channel == .stable
-                    ? "Flash v\(update.version) — Restart to install"
-                    : "Flash Nightly — Restart to install"
-                return (title: "Update Available", subtitle: detail)
+                (title: update.homeRowTitle, subtitle: update.homeRowSubtitle)
             }
             return HomeLayout(rowCount: session.rowCount, sections: session.homeSections, updateReady: updateRow)
         }

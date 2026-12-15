@@ -163,9 +163,13 @@ public final class MainMenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(infoItem(nightlyLine))
         }
         if let ready = model.updateState.readyUpdate {
+            let installTitle =
+                ready.isChannelSwitch
+                ? "\(ready.installButtonTitle) & Restart"
+                : "Install Update & Restart (\(ready.shortLabel))"
             menu.addItem(
                 actionItem(
-                    "Install Update & Restart (\(ready.shortLabel))", symbol: "arrow.down.circle.fill",
+                    installTitle, symbol: "arrow.down.circle.fill",
                     action: actions.installUpdate))
             if !ready.releaseNotes.isEmpty {
                 menu.addItem(actionItem("View Update Notes", symbol: "doc.text", action: actions.openUpdateNotes))
@@ -283,7 +287,8 @@ public final class MainMenuBarController: NSObject, NSMenuDelegate {
         switch model.updateState {
         case .checking: "Checking for Updates\u{2026}"
         case .downloading(let version): "Downloading \(version)\u{2026}"
-        case .ready(let update): "Update Ready (\(update.shortLabel))"
+        case .ready(let update):
+            update.isChannelSwitch ? update.installButtonTitle : "Update Ready (\(update.shortLabel))"
         case .installing: "Installing Update\u{2026}"
         case .upToDate: "Up to Date \u{2014} Check Again"
         case .failed: "Update Check Failed \u{2014} Retry"

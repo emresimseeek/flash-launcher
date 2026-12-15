@@ -144,7 +144,7 @@ func drawBackground(scale: CGFloat, to url: URL) throws {
         ctx.restoreGState()
     }
 
-    drawLabelPill(centerX: 172, width: isNightly ? 98 : 54)
+    drawLabelPill(centerX: 172, width: 54)
     drawLabelPill(centerX: 428, width: 96)
 
     NSGraphicsContext.restoreGraphicsState()

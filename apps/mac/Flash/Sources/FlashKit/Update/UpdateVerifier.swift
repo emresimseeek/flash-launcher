@@ -23,7 +23,7 @@ public enum UpdateVerificationError: Error, Equatable, Sendable {
         case .codesignFailed: "Update code signature verification failed."
         case .teamIDMismatch: "Update signing team does not match Flash."
         case .bundleIDMismatch: "Update bundle identifier does not match."
-        case .channelMismatch: "Update channel does not match this installation."
+        case .channelMismatch: "Update channel does not match the selected update track."
         case .gatekeeperFailed: "macOS Gatekeeper rejected the update."
         case .stagingFailed: "Could not stage verified update."
         case .installFailed(let reason): reason
@@ -85,7 +85,7 @@ public struct SystemUpdateVerifier: UpdateVerifying {
             appURL: mountedApp,
             expectedTeamID: expectedTeamID,
             expectedBundleID: expectedChannel.expectedBundleIdentifier)
-        try verifyBundlePlist(appURL: mountedApp, expectedChannel: expectedChannel)
+        try Self.verifyBundlePlist(appURL: mountedApp, expectedChannel: expectedChannel)
         if runGatekeeper {
             try verifyGatekeeper(appURL: mountedApp)
         }
@@ -187,7 +187,7 @@ public struct SystemUpdateVerifier: UpdateVerifying {
         return (teamID, bundleID)
     }
 
-    private func verifyBundlePlist(appURL: URL, expectedChannel: AppReleaseChannel) throws {
+    static func verifyBundlePlist(appURL: URL, expectedChannel: AppReleaseChannel) throws {
         let plistURL = appURL.appending(path: "Contents/Info.plist")
         guard let data = try? Data(contentsOf: plistURL),
             let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]

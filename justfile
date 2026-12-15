@@ -792,23 +792,34 @@ mac-app: xcframework
         echo "mac-app: objects built for macOS $newer, newer than the deployment target $target" >&2
         exit 1
     fi
-    version="$(awk '/^\[workspace\.package\]/ { in_pkg = 1; next } /^\[/ { in_pkg = 0 } in_pkg && $1 == "version" { gsub(/"/, "", $3); print $3 }' core/Cargo.toml)"
-    [ -n "$version" ] || { echo "mac-app: no [workspace.package] version in core/Cargo.toml" >&2; exit 1; }
+    cargo_version="$(awk '/^\[workspace\.package\]/ { in_pkg = 1; next } /^\[/ { in_pkg = 0 } in_pkg && $1 == "version" { gsub(/"/, "", $3); print $3 }' core/Cargo.toml)"
+    [ -n "$cargo_version" ] || { echo "mac-app: no [workspace.package] version in core/Cargo.toml" >&2; exit 1; }
+    short_version="$cargo_version"
+    bundle_version="$cargo_version"
+    if [ -n "${FLASH_RELEASE_TAG:-}" ]; then
+        tag_ver="${FLASH_RELEASE_TAG#v}"
+        if [[ "$tag_ver" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            short_version="$tag_ver"
+            base_ver="${BASH_REMATCH[1]}"
+            if [[ "$tag_ver" =~ -nightly\.([0-9]{8})\.([0-9]+)$ ]]; then
+                bundle_version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            else
+                bundle_version="$base_ver"
+            fi
+        fi
+    fi
     channel="${FLASH_RELEASE_CHANNEL:-stable}"
+    bundle_id="app.flashlauncher.flash"
+    app_name="Flash"
+    app="{{mac_app}}"
     case "$channel" in
         stable)
-            bundle_id="app.flashlauncher.flash"
-            app_name="Flash"
-            app="{{mac_app}}"
             icon_dir="$pkg/Bundle/AppIcon.icon"
             iconset_dir="$pkg/Bundle/AppIcon.iconset"
             layer_prefix="layer-kor-"
             search_prefix="SearchMark-"
             ;;
         nightly)
-            bundle_id="app.flashlauncher.flash.nightly"
-            app_name="Flash Nightly"
-            app="$(dirname "{{mac_app}}")/Flash Nightly.app"
             icon_dir="$pkg/Bundle/AppIcon-nightly.icon"
             iconset_dir="$pkg/Bundle/AppIcon-nightly.iconset"
             layer_prefix="layer-nightly-"
@@ -819,7 +830,8 @@ mac-app: xcframework
     commit_sha="${FLASH_BUILD_COMMIT:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo dev)}"
     rm -rf "$app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
-    sed -e "s/@VERSION@/$version/g" \
+    sed -e "s/@VERSION@/$short_version/g" \
+        -e "s/@BUILD_VERSION@/$bundle_version/g" \
         -e "s/@CHANNEL@/$channel/g" \
         -e "s/@COMMIT@/$commit_sha/g" \
         -e "s/@BUNDLE_ID@/$bundle_id/g" \
@@ -893,8 +905,8 @@ mac-app: xcframework
     expect LSMinimumSystemVersion 26.0
     expect CFBundleIconFile AppIcon.icns
     expect CFBundleIconName AppIcon
-    expect CFBundleShortVersionString "$version"
-    expect CFBundleVersion "$version"
+    expect CFBundleShortVersionString "$short_version"
+    expect CFBundleVersion "$bundle_version"
     expect FlashReleaseChannel "$channel"
     expect FlashBuildCommit "$commit_sha"
     # Usage descriptions required for Apple events (system commands), Contacts, Reminders, and opt-in Local Network plugins.
@@ -951,11 +963,11 @@ mac-app: xcframework
     [ -s "$app/Contents/Helpers/flash-box" ] || { echo "mac-app: Contents/Helpers/flash-box is missing or empty" >&2; status=1; }
     [ "$(basename "$app")" = "${app_name}.app" ] || { echo "mac-app: the bundle is not named ${app_name}.app" >&2; status=1; }
     [ "$status" -eq 0 ] || exit 1
-    echo "mac-app: plist ok ($bundle_id, $app_name, LSUIElement, 26.0, AppIcon.icns + Assets.car AppIcon light and dark, each with its own layers, version $version, channel $channel)"
+    echo "mac-app: plist ok ($bundle_id, $app_name, LSUIElement, 26.0, AppIcon.icns + Assets.car AppIcon light and dark, each with its own layers, version $short_version, build $bundle_version, channel $channel)"
     # The bundle's release notes for this version: its CHANGELOG.md section, else one line.
     notes="$app/Contents/Resources/WhatsNew.md"
-    if [ -f CHANGELOG.md ] && grep -q "^## $version " CHANGELOG.md; then
-        awk -v v="$version" '$0 ~ "^## " { if (on) exit; if (index($0, "## " v " ") == 1) on = 1 } on' CHANGELOG.md >"$notes"
+    if [ -f CHANGELOG.md ] && grep -q "^## $short_version " CHANGELOG.md; then
+        awk -v v="$short_version" '$0 ~ "^## " { if (on) exit; if (index($0, "## " v " ") == 1) on = 1 } on' CHANGELOG.md >"$notes"
     else
         echo "No release notes for this build." >"$notes"
     fi
@@ -1090,13 +1102,7 @@ mac-dmg:
     export FLASH_SIGN_TIMESTAMP=1
     just mac-app
     channel="${FLASH_RELEASE_CHANNEL:-stable}"
-    if [ "$channel" = "nightly" ]; then
-        app_name="Flash Nightly"
-        app="$(dirname "{{mac_app}}")/Flash Nightly.app"
-    else
-        app_name="Flash"
-        app="{{mac_app}}"
-    fi
+    app="{{mac_app}}"
     version="${FLASH_RELEASE_TAG:-v$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")}"
     out_dir="{{cargo_target}}/dist"
     mkdir -p "$out_dir"

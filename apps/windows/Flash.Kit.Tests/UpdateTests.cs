@@ -57,9 +57,31 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal(ReleaseChannel.Stable, ReleaseChannels.Parse("beta"));
         Assert.Equal(ReleaseChannel.Nightly, ReleaseChannels.Parse(" Nightly "));
         Assert.EndsWith("/releases/latest", ReleaseChannels.Endpoint(ReleaseChannel.Stable).AbsoluteUri, StringComparison.Ordinal);
-        Assert.EndsWith("/releases/tags/nightly", ReleaseChannels.Endpoint(ReleaseChannel.Nightly).AbsoluteUri, StringComparison.Ordinal);
+        Assert.EndsWith("/releases?per_page=20", ReleaseChannels.Endpoint(ReleaseChannel.Nightly).AbsoluteUri, StringComparison.Ordinal);
         Assert.True(UpdateUrlGuard.IsAllowed(ReleaseChannels.Endpoint(ReleaseChannel.Stable)));
         Assert.True(UpdateUrlGuard.IsAllowed(ReleaseChannels.Endpoint(ReleaseChannel.Nightly)));
+    }
+
+    [Fact]
+    public void ReleaseVersionOrdersDatedNightliesAndStableReleases()
+    {
+        var stable032 = ReleaseVersion.Parse("0.3.2")!;
+        var nightly41 = ReleaseVersion.Parse("0.3.3-nightly.20261215.41")!;
+        var nightly42 = ReleaseVersion.Parse("v0.3.3-nightly.20261215.42")!;
+        var stable033 = ReleaseVersion.Parse("v0.3.3")!;
+
+        Assert.True(stable032 < nightly41);
+        Assert.True(nightly41 < nightly42);
+        Assert.True(nightly41 < stable033);
+        Assert.True(nightly42 < stable033);
+        Assert.Equal("0.3.3-nightly.20261215.42", nightly42.ToString());
+        Assert.True(nightly42.IsPrerelease);
+        Assert.False(stable033.IsPrerelease);
+
+        Assert.True(ReleaseVersion.Parse("v0.3.3-nightly.20261215.9")! < ReleaseVersion.Parse("v0.3.3-nightly.20261215.10")!);
+        Assert.Null(ReleaseVersion.Parse("nightly"));
+        Assert.Null(ReleaseVersion.Parse("v0.3.3-"));
+        Assert.Null(ReleaseVersion.Parse("v0.3.3+build"));
     }
 
     [Fact]
@@ -308,14 +330,14 @@ public sealed class UpdateTests : IDisposable
         return $$"""{"tag_name":"{{tag}}","prerelease":{{(prerelease ? "true" : "false")}},"draft":{{(draft ? "true" : "false")}},"body":" Notes ","assets":[{{string.Join(",", assets)}}],"unknown":{"x":1} }""";
     }
 
-    private Rig Make(ReleaseChannel channel = ReleaseChannel.Stable, bool signed = true, string? trust = null, string? install = null)
+    private Rig Make(ReleaseChannel channel = ReleaseChannel.Stable, bool signed = true, string? trust = null, string? install = null, PackageIdentity? running = null, string? runningTag = null)
     {
         var transport = new FakeTransport();
         var fakeTrust = new FakeTrust(trust);
         var installer = new FakeInstaller(install);
         var store = new MemoryStore();
         var timers = new FakeTimers();
-        var env = new UpdateEnvironment(channel, _running, signed, Path.Combine(_scratch.Path, "staging"));
+        var env = new UpdateEnvironment(channel, running ?? _running, signed, Path.Combine(_scratch.Path, "staging"), runningTag);
         return new Rig(new UpdateService(env, transport, fakeTrust, installer, store, timers), transport, fakeTrust, installer, store, timers);
     }
 
@@ -368,6 +390,8 @@ public sealed class UpdateTests : IDisposable
     [InlineData("v0.3.1", false)]
     [InlineData("v0.3.0", false)]
     [InlineData("v0.4.0-beta.1", false)]
+    [InlineData("v0.3.3-nightly.20261215.42", true)]
+    [InlineData("v0.3.3-nightly.20261215.42", false)]
     [InlineData("v0.4.0", true)]
     [InlineData("nightly", false)]
     public async Task StableOnlyTakesANewerPlainRelease(string tag, bool prerelease)
@@ -398,14 +422,14 @@ public sealed class UpdateTests : IDisposable
     {
         var stableOnNightly = Make(ReleaseChannel.Nightly);
         stableOnNightly.Transport.Pages[ReleaseChannels.Endpoint(ReleaseChannel.Nightly).AbsoluteUri] =
-            new UpdateHttpResponse(200, null, Encoding.UTF8.GetBytes(Json("v9.9.9", msix: "Flash-v9.9.9-windows-x64.msix")));
+            new UpdateHttpResponse(200, null, Encoding.UTF8.GetBytes($"[{Json("v9.9.9", msix: "Flash-v9.9.9-windows-x64.msix")}]"));
         await stableOnNightly.Service.CheckAsync(userInitiated: true);
         Assert.Equal(UpdatePhase.UpToDate, stableOnNightly.Service.State.Phase);
 
         var rig = Make(ReleaseChannel.Nightly);
         const string name = "Flash-nightly-windows-x64.msix";
         var file = Msix(version: "0.3.1.0");
-        Publish(rig, ReleaseChannel.Nightly, Json("nightly", prerelease: true, msix: name), "nightly", name, file);
+        Publish(rig, ReleaseChannel.Nightly, $"[{Json("nightly", prerelease: true, msix: name)}]", "nightly", name, file);
         // The nightly already handed to Windows has this digest: nothing to do.
         rig.Store.Set(UpdateService.DigestKeyPrefix + "nightly", Sha(file).ToUpperInvariant());
         await rig.Service.CheckAsync(userInitiated: true);
@@ -416,6 +440,47 @@ public sealed class UpdateTests : IDisposable
         await rig.Service.CheckAsync(userInitiated: true);
         Assert.Equal(UpdatePhase.Ready, rig.Service.State.Phase);
         Assert.StartsWith("Nightly (", rig.Service.State.Ready!.Label, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NightlyPicksNewestDatedPrereleaseAndUpgradesLegacyInstalls()
+    {
+        const string tag42 = "v0.3.3-nightly.20261215.42";
+        const string name42 = $"Flash-{tag42}-windows-x64.msix";
+        var file42 = Msix(version: "0.3.3.0", file: "nightly42.msix");
+        var feedJson = "[" + string.Join(",",
+            Json("v0.3.4-nightly.20261216.99", prerelease: true, msix: "Flash-draft-windows-x64.msix", draft: true),
+            Json("v0.3.3", prerelease: false, msix: "Flash-v0.3.3-windows-x64.msix"),
+            Json(tag42, prerelease: true, msix: name42),
+            Json("v0.3.3-nightly.20261215.41", prerelease: true, msix: "Flash-v0.3.3-nightly.20261215.41-windows-x64.msix"),
+            Json("nightly", prerelease: true, msix: "Flash-nightly-windows-x64.msix")) + "]";
+
+        // Dated nightly 0.3.3-nightly.20261215.41 upgrades to v0.3.3-nightly.20261215.42.
+        var running41 = new PackageIdentity("FlashLauncher.Flash", Publisher, new Version(0, 3, 3, 0), "x64");
+        var rig41 = Make(ReleaseChannel.Nightly, running: running41, runningTag: "0.3.3-nightly.20261215.41");
+        Publish(rig41, ReleaseChannel.Nightly, feedJson, tag42, name42, file42);
+        await rig41.Service.CheckAsync(userInitiated: true);
+        Assert.Equal(UpdatePhase.Ready, rig41.Service.State.Phase);
+        Assert.Equal(tag42, rig41.Service.State.Ready!.Tag);
+        Assert.Equal("0.3.3-nightly.20261215.42", rig41.Service.State.Ready.Version);
+
+        // Already on 0.3.3-nightly.20261215.42 stays up to date.
+        var rig42 = Make(ReleaseChannel.Nightly, running: running41, runningTag: "0.3.3-nightly.20261215.42");
+        Publish(rig42, ReleaseChannel.Nightly, feedJson, tag42, name42, file42);
+        await rig42.Service.CheckAsync(userInitiated: true);
+        Assert.Equal(UpdatePhase.UpToDate, rig42.Service.State.Phase);
+        Assert.Empty(rig42.Transport.Downloads);
+
+        // Legacy nightly installs (stamped 0.3.2 or literal "nightly") upgrade cleanly to v0.3.3-nightly.20261215.42.
+        var running032 = new PackageIdentity("FlashLauncher.Flash", Publisher, new Version(0, 3, 2, 0), "x64");
+        foreach (var legacyTag in new string?[] { null, "nightly" })
+        {
+            var legacyRig = Make(ReleaseChannel.Nightly, running: running032, runningTag: legacyTag);
+            Publish(legacyRig, ReleaseChannel.Nightly, feedJson, tag42, name42, file42);
+            await legacyRig.Service.CheckAsync(userInitiated: true);
+            Assert.Equal(UpdatePhase.Ready, legacyRig.Service.State.Phase);
+            Assert.Equal(tag42, legacyRig.Service.State.Ready!.Tag);
+        }
     }
 
     [Fact]
@@ -702,6 +767,86 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal("Flash Nightly 0.3.1", UpdateRow.Title(new SemVer(0, 3, 1), ReleaseChannel.Nightly));
         Assert.Equal("Follows the stable releases", UpdateRow.Line(UpdateState.Idle, ReleaseChannel.Stable));
         Assert.Equal("Flash is up to date", UpdateRow.Line(new UpdateState(UpdatePhase.UpToDate), ReleaseChannel.Stable));
+
+        var switchToNightly = new ReadyUpdate("0.3.3-nightly.20261215.42", "v0.3.3-nightly.20261215.42", ReleaseChannel.Nightly, new string('a', 64), "", "n.msix", UpdateAssetKind.Msix, IsChannelSwitch: true);
+        Assert.Equal(("Switch to Nightly 0.3.3-nightly.20261215.42", UpdateRowAction.Install, true), UpdateRow.Button(new UpdateState(UpdatePhase.Ready, Ready: switchToNightly)));
+        Assert.Equal("Switch to Nightly 0.3.3-nightly.20261215.42 is ready to install", new UpdateState(UpdatePhase.Ready, Ready: switchToNightly).Line);
+
+        var switchToStable = new ReadyUpdate("0.3.2", "v0.3.2", ReleaseChannel.Stable, new string('b', 64), "", "s.msix", UpdateAssetKind.Msix, IsChannelSwitch: true);
+        Assert.Equal(("Switch to Stable 0.3.2", UpdateRowAction.Install, true), UpdateRow.Button(new UpdateState(UpdatePhase.Ready, Ready: switchToStable)));
+        Assert.Equal("Switch to Stable 0.3.2 is ready to install", new UpdateState(UpdatePhase.Ready, Ready: switchToStable).Line);
+    }
+
+    [Fact]
+    public void SelectedTrackDefaultsToInstalledAndPersistsInStore()
+    {
+        var store = new MemoryStore();
+        Assert.Equal(ReleaseChannel.Stable, ReleaseChannels.SelectedTrack(store, ReleaseChannel.Stable));
+        Assert.Equal(ReleaseChannel.Nightly, ReleaseChannels.SelectedTrack(store, ReleaseChannel.Nightly));
+
+        ReleaseChannels.SetSelectedTrack(store, ReleaseChannel.Nightly);
+        Assert.Equal("nightly", store.Get(ReleaseChannels.TrackStoreKey));
+        Assert.Equal(ReleaseChannel.Nightly, ReleaseChannels.SelectedTrack(store, ReleaseChannel.Stable));
+
+        ReleaseChannels.SetSelectedTrack(store, ReleaseChannel.Stable);
+        Assert.Equal("stable", store.Get(ReleaseChannels.TrackStoreKey));
+        Assert.Equal(ReleaseChannel.Stable, ReleaseChannels.SelectedTrack(store, ReleaseChannel.Nightly));
+    }
+
+    [Fact]
+    public async Task SwitchingStableToNightlyStagesLatestDatedNightly()
+    {
+        const string tag = "v0.3.3-nightly.20261215.42";
+        const string name = $"Flash-{tag}-windows-x64.msix";
+        var rig = Make(ReleaseChannel.Stable, running: new PackageIdentity("FlashLauncher.Flash", Publisher, new Version(0, 3, 2, 0), "x64"));
+        var file = Msix(version: "0.3.3.0", file: "switch-nightly.msix");
+        Publish(rig, ReleaseChannel.Nightly, $"[{Json(tag, prerelease: true, msix: name)}]", tag, name, file);
+
+        rig.Service.SetSelectedTrack(ReleaseChannel.Nightly, triggerCheck: false);
+        Assert.Equal(ReleaseChannel.Nightly, rig.Service.SelectedTrack);
+        Assert.True(rig.Service.IsChannelSwitch);
+
+        await rig.Service.CheckAsync(userInitiated: true);
+        Assert.Equal(UpdatePhase.Ready, rig.Service.State.Phase);
+        var ready = Assert.IsType<ReadyUpdate>(rig.Service.State.Ready);
+        Assert.Equal(ReleaseChannel.Nightly, ready.Channel);
+        Assert.Equal("0.3.3-nightly.20261215.42", ready.Version);
+        Assert.True(ready.IsChannelSwitch);
+        Assert.Equal("Switch to Nightly 0.3.3-nightly.20261215.42", ready.SwitchLabel);
+    }
+
+    [Fact]
+    public async Task SwitchingNightlyToStableAllowsCleanDowngradeWhileEnforcingIdentity()
+    {
+        const string tag = "v0.3.2";
+        const string name = "Flash-v0.3.2-windows-x64.msix";
+        var runningNightly = new PackageIdentity("FlashLauncher.Flash", Publisher, new Version(0, 3, 3, 0), "x64");
+        var rig = Make(ReleaseChannel.Nightly, running: runningNightly, runningTag: "0.3.3-nightly.20261215.42");
+        var file = Msix(version: "0.3.2.0", file: "switch-stable.msix");
+        Publish(rig, ReleaseChannel.Stable, Json(tag, prerelease: false, msix: name), tag, name, file);
+
+        rig.Service.SetSelectedTrack(ReleaseChannel.Stable, triggerCheck: false);
+        Assert.Equal(ReleaseChannel.Stable, rig.Service.SelectedTrack);
+        Assert.True(rig.Service.IsChannelSwitch);
+
+        await rig.Service.CheckAsync(userInitiated: true);
+        Assert.Equal(UpdatePhase.Ready, rig.Service.State.Phase);
+        var ready = Assert.IsType<ReadyUpdate>(rig.Service.State.Ready);
+        Assert.Equal(ReleaseChannel.Stable, ready.Channel);
+        Assert.Equal("0.3.2", ready.Version);
+        Assert.True(ready.IsChannelSwitch);
+        Assert.Equal("Switch to Stable 0.3.2", ready.SwitchLabel);
+
+        // Identity checks still reject mismatched family/publisher/architecture during a channel switch.
+        Assert.Equal(
+            UpdateText.IdentityMismatch,
+            UpdatePackage.CheckIdentity(runningNightly with { Name = "Other.App", Version = new Version(0, 3, 2, 0) }, runningNightly, ReleaseChannel.Stable, allowChannelSwitch: true));
+        Assert.Equal(
+            UpdateText.IdentityMismatch,
+            UpdatePackage.CheckIdentity(runningNightly with { Publisher = "CN=Other", Version = new Version(0, 3, 2, 0) }, runningNightly, ReleaseChannel.Stable, allowChannelSwitch: true));
+        Assert.Equal(
+            UpdateText.IdentityMismatch,
+            UpdatePackage.CheckIdentity(runningNightly with { Architecture = "arm64", Version = new Version(0, 3, 2, 0) }, runningNightly, ReleaseChannel.Stable, allowChannelSwitch: true));
     }
 
     [Fact]

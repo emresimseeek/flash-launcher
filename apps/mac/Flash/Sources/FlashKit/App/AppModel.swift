@@ -416,6 +416,8 @@ public final class AppModel {
 
     /// Release channel read from `Info.plist` (`stable` or `nightly`).
     public var releaseChannel: AppReleaseChannel = .current
+    /// User-selected update track (`stable` or `nightly`), defaulting to `releaseChannel`.
+    public var selectedUpdateTrack: AppReleaseChannel = AppReleaseChannel.selectedTrack()
     /// Short commit SHA read from `Info.plist` (`FlashBuildCommit`), nil in local dev builds.
     public var buildCommit: String? = AppReleaseChannel.buildCommit()
     /// Background auto-updater status rendered quietly in the Menu Bar popover and launcher footer.

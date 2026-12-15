@@ -223,6 +223,15 @@ extension AppDelegate {
             model.onAppearance = { [weak self] _ in self?.applyUISettings() }
             model.onHotkeysChanged = { [weak self] in self?.applyCommandHotkeys() }
             model.onPageChange = { [weak self] _ in self?.updateFilesPagePoll() }
+            model.updateState = self.model.updateState
+            if let updater {
+                model.updateTrack = updater.selectedTrack
+            } else {
+                model.updateTrack = AppReleaseChannel.selectedTrack(store: store, installed: self.model.releaseChannel)
+            }
+            model.onUpdateTrackChanged = { [weak self] track in self?.setUpdateTrack(track) }
+            model.onCheckForUpdates = { [weak self] in self?.checkForUpdatesFromSettings() }
+            model.onInstallReadyUpdate = { [weak self] in self?.installReadyUpdate() }
             if let dangling = self.model.dangling { model.updateDangling(dangling) }
             wireSnippets(model)
             wireClipboard(model)
@@ -297,7 +306,23 @@ extension AppDelegate {
         if let updater {
             updater.checkNow(userInitiated: true)
         } else {
-            _ = services.performer.open(model.releaseChannel.releasesPageURL)
+            _ = services.performer.open(model.selectedUpdateTrack.releasesPageURL)
+        }
+    }
+
+    public func checkForUpdatesFromSettings() {
+        if let updater {
+            updater.checkNow(userInitiated: true, reportManualCompletion: false)
+        } else {
+            _ = services.performer.open(model.selectedUpdateTrack.releasesPageURL)
+        }
+    }
+
+    public func setUpdateTrack(_ track: AppReleaseChannel) {
+        AppReleaseChannel.setSelectedTrack(track, store: store)
+        model.selectedUpdateTrack = track
+        if let updater {
+            updater.setSelectedTrack(track, triggerCheck: true, reportManualCompletion: false)
         }
     }
 
@@ -311,10 +336,12 @@ extension AppDelegate {
         switch state {
         case .ready(let update):
             alert.alertStyle = .informational
-            alert.messageText = "Flash \(update.shortLabel) is ready to install"
+            alert.messageText = update.summaryTitle
             alert.informativeText =
-                "The verified update is downloaded and ready. Flash will restart to finish installing."
-            alert.addButton(withTitle: "Install & Restart")
+                update.isChannelSwitch
+                ? "The verified \(update.channel.trackTitle) build is downloaded and ready. Flash will restart to finish switching while keeping all permissions and settings."
+                : "The verified update is downloaded and ready. Flash will restart to finish installing."
+            alert.addButton(withTitle: update.isChannelSwitch ? "Switch & Restart" : "Install & Restart")
             if !update.releaseNotes.isEmpty {
                 alert.addButton(withTitle: "Release Notes")
             }
@@ -338,7 +365,7 @@ extension AppDelegate {
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Open Releases")
             if alert.runModal() == .alertSecondButtonReturn {
-                _ = services.performer.open(model.releaseChannel.releasesPageURL)
+                _ = services.performer.open(model.selectedUpdateTrack.releasesPageURL)
             }
         case .idle, .checking, .downloading, .installing:
             break
