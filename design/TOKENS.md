@@ -8,10 +8,10 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 
 | Role | Light | Dark | Rule |
 |---|---|---|---|
-| `color.accent.fill` | `#C92A32` (brand.emberMid) | `#FF6363` (brand.ember) | Switch on, primary button, progress, caret. |
-| `color.accent.fillPressed` | `#AA1F27` (brand.emberDeep) | `#F04D4D` (brand.emberPressed) | Primary button and switch track while pressed. |
-| `color.accent.onFill` | `#FAF7F0` (brand.cream) | `#0D0D10` | Text and glyphs on an accent fill. |
-| `color.accent.text` | `#C42B33` (brand.emberTextLight) | `#FFA8A8` (brand.emberTextDark) | Links only (Hotlight in high contrast). |
+| `color.accent.fill` | `#264B8C` (brand.inkBlue) | `#D6CFC2` (brand.champagne) | Switch on, primary button, progress, caret. |
+| `color.accent.fillPressed` | `#1D3B70` (brand.inkBluePressed) | `#C2BAAB` (brand.champagnePressed) | Primary button and switch track while pressed. |
+| `color.accent.onFill` | `#FAF7F0` (brand.cream) | `#060606` (brand.matteInk) | Text and glyphs on an accent fill. |
+| `color.accent.text` | `#264B8C` (brand.inkBlue) | `#E5DEC9` (brand.champagneText) | Links only (Hotlight in high contrast). |
 | `color.accentPalette.blue.fill` | `#2563EB` | `#60A5FA` | Blue accent fill. |
 | `color.accentPalette.blue.fillPressed` | `#1D4ED8` | `#4A90F5` | Blue accent pressed fill. |
 | `color.accentPalette.blue.onFill` | `#FFFFFF` | `#090D16` | Text on blue accent fill. |
@@ -44,6 +44,10 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.accentPalette.red.fillPressed` | `#B91C1C` | `#F56464` | Red accent pressed fill. |
 | `color.accentPalette.red.onFill` | `#FFFFFF` | `#090D16` | Text on red accent fill. |
 | `color.accentPalette.red.text` | `#B91C1C` | `#FFA9A9` | Red accent text. |
+| `color.accentPalette.windows.fill` | `#005FB8` | `#4CC2FF` | Windows accent fallback: the default Windows blue, used until the live system accent is read. |
+| `color.accentPalette.windows.fillPressed` | `#004C95` | `#3AADEA` | Windows accent fallback pressed fill. |
+| `color.accentPalette.windows.onFill` | `#FFFFFF` | `#000000` | Text on the Windows accent fallback fill. |
+| `color.accentPalette.windows.text` | `#005FB8` | `#99EBFF` | Windows accent fallback text. |
 | `color.accentPalette.yellow.fill` | `#946300` | `#EAB308` | Yellow accent fill. |
 | `color.accentPalette.yellow.fillPressed` | `#7C5200` | `#CA8A04` | Yellow accent pressed fill. |
 | `color.accentPalette.yellow.onFill` | `#FFFFFF` | `#1C1A19` | Text on yellow accent fill. |
@@ -62,19 +66,19 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.badge.successFg` | `#0E5C34` | `#7CE3B0` | Success plugin row badge label. |
 | `color.badge.warningBg` | `#FEF2D8` | `#2C200B` | Warning plugin row badge fill. |
 | `color.badge.warningFg` | `#7A4200` | `#FFD166` | Warning plugin row badge label. |
-| `color.bg.card` | `#F2EDE3` | `#1E1E1E` | Grouped cards in settings and store. |
-| `color.bg.elevated` | `#FAF7F0` (brand.cream) | `#1C1C1C` | Actions panel and elevated menus. |
-| `color.bg.sidebar` | `#F2EDE3` (brand.creamLight) | `#101010` | Settings and calendar deep obsidian sidebar. |
-| `color.bg.window` | `#FAF7F0` (brand.cream) | `#141414` (brand.obsidian) | Launcher and settings content. |
-| `color.calendar.miniMonthAnchorRing` | `#C42B33` (color.accent.text) | `#FFA8A8` (color.accent.text) | Ring around the selected day in the calendar mini month when it is not today. |
-| `color.chrome.beamAccent` | `#C92A32` (brand.emberMid) | `#FFFFFF` | Subtle white specular stop of the glass rim. |
-| `color.chrome.beamGlint` | `#1C1917` (brand.ink) | `#FFFFFF` | Crisp cool neutral glass specular glint and translucent hairline tint. |
-| `color.chrome.cardGlow` | `#C92A32` (brand.emberMid) | `#FF6363` | Subtle coral corner sheen tint inside glass cards. |
-| `color.chrome.heroGlow` | `#C92A32` (brand.emberMid) | `#FF6363` | Subtle coral studio glow for lookup and calculator hero cards. |
+| `color.bg.card` | `#F2EDE3` | `#0F0F0F` | Grouped cards in settings and store. |
+| `color.bg.elevated` | `#FAF7F0` (brand.cream) | `#0C0C0C` | Actions panel and elevated menus. |
+| `color.bg.sidebar` | `#F2EDE3` (brand.creamLight) | `#0A0A0A` | Settings and calendar deep obsidian sidebar. |
+| `color.bg.window` | `#FAF7F0` (brand.cream) | `#0B0B0B` (brand.obsidian) | Launcher and settings content. |
+| `color.calendar.miniMonthAnchorRing` | `#264B8C` (color.accent.text) | `#E5DEC9` (color.accent.text) | Ring around the selected day in the calendar mini month when it is not today. |
+| `color.chrome.beamAccent` | `#264B8C` (brand.inkBlue) | `#D6CFC2` (brand.champagne) | Champagne specular stop of the glass rim. |
+| `color.chrome.beamGlint` | `#1C1917` (brand.ink) | `#F5EFE4` (brand.champagneGlint) | Warm pearl glass specular glint and translucent hairline tint. |
+| `color.chrome.cardGlow` | `#264B8C` (brand.inkBlue) | `#D6CFC2` (brand.champagne) | Subtle accent corner sheen tint inside glass cards. |
+| `color.chrome.heroGlow` | `#264B8C` (brand.inkBlue) | `#D6CFC2` (brand.champagne) | Subtle accent studio glow for lookup and calculator hero cards. |
 | `color.chrome.highlight` | `#FFFFFF` (brand.white) | `#FFFFFF` (brand.white) | Pure white inner highlight, mask stroke, and tintable particle base. |
 | `color.chrome.invertedKeycap` | `#808080` | `#808080` | Neutral mid-tone base for translucent inverted keycap pills. |
 | `color.chrome.shadow` | `#1C1917` (brand.ink) | `#000000` | Ambient drop-shadow base colour. |
-| `color.chrome.sheen` | `#C92A32` (brand.emberMid) | `#FFFFFF` | Subtle white top glass sheen on the launcher and onboarding. |
+| `color.chrome.sheen` | `#264B8C` (brand.inkBlue) | `#EBE1CD` (brand.champagneSheen) | Warm champagne top glass sheen on the launcher and onboarding. |
 | `color.confetti.coral` | `#FB7185` | `#FB7185` | Onboarding confetti coral particle colour. |
 | `color.confetti.emerald` | `#34C77B` | `#59D499` (color.status.success) | Onboarding confetti emerald particle colour. |
 | `color.confetti.gold` | `#FBBF24` | `#FBBF24` | Onboarding confetti gold particle colour. |
@@ -82,14 +86,14 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.confetti.sapphireLight` | `#FF6363` (brand.ember) | `#FF6363` (brand.ember) | Onboarding confetti champagne particle colour. |
 | `color.confetti.violet` | `#A78BFA` | `#A78BFA` | Onboarding confetti violet particle colour. |
 | `color.confetti.white` | `#FFFFFF` (brand.white) | `#FFFFFF` (brand.white) | Onboarding confetti white particle colour. |
-| `color.fill.code` | `#F5F0E6` | `#121212` (color.fill.field) | Code blocks in compiled plugin documents. |
-| `color.fill.control` | `#E9E3D5` | `#262626` | Buttons and switch tracks when off; text on it uses the onControl roles. |
-| `color.fill.controlPressed` | `#DFD8C8` | `#303030` | Button or keycap while pressed. |
-| `color.fill.field` | `#FFFFFF` (brand.white) | `#121212` | Text fields in settings. |
-| `color.fill.hover` | `#F2EDE3` | `#222222` | Row under the pointer, not selected; its text uses the onSelection roles. |
-| `color.fill.keycap` | `#D5CEBE` | `#3B3B3B` | Keycaps; lighter than every surface a keycap sits on, selected rows included. |
-| `color.fill.selected` | `#E9E3D5` | `#2B2B2B` | Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles. |
-| `color.fill.selectedElevated` | `#E9E3D5` | `#333333` | Selected row inside the Actions panel; its text uses the onSelection roles. |
+| `color.fill.code` | `#F5F0E6` | `#0E0E0E` (color.fill.field) | Code blocks in compiled plugin documents. |
+| `color.fill.control` | `#E9E3D5` | `#171717` | Buttons and switch tracks when off; text on it uses the onControl roles. |
+| `color.fill.controlPressed` | `#DFD8C8` | `#202020` | Button or keycap while pressed. |
+| `color.fill.field` | `#FFFFFF` (brand.white) | `#0E0E0E` | Text fields in settings. |
+| `color.fill.hover` | `#F2EDE3` | `#161616` | Row under the pointer, not selected; its text uses the onSelection roles. |
+| `color.fill.keycap` | `#D5CEBE` | `#2D2D2D` | Keycaps; lighter than every surface a keycap sits on, selected rows included. |
+| `color.fill.selected` | `#E9E3D5` | `#1D1D1D` | Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles. |
+| `color.fill.selectedElevated` | `#E9E3D5` | `#232323` | Selected row inside the Actions panel; its text uses the onSelection roles. |
 | `color.hud.bg` | `#18181B` | `#111113` | Deep Flash Dark floating HUD surface. |
 | `color.hud.border` | `#323238` | `#2E2E35` | Floating HUD hairline border. |
 | `color.hud.text` | `#FAFAFA` | `#FFFFFF` | Floating HUD confirmation label. |
@@ -110,10 +114,10 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.status.danger` | `#C82832` | `#FF6363` | Destructive actions and errors. |
 | `color.status.success` | `#176B41` | `#59D499` | Status lines that report success. |
 | `color.status.warning` | `#944900` | `#FFC531` | Non-destructive caution labels such as Not Secure. |
-| `color.stroke.control` | `#DCD4C3` | `#333333` | 1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background. |
-| `color.stroke.divider` | `#E0D9CA` | `#262626` | Separator lines: under the search row, above the footer and the Actions filter, between footer actions. |
-| `color.stroke.focus` | `#C92A32` (brand.emberMid) | `#FF6363` (color.accent.fill) | Keyboard focus ring, 2 px outside the control. |
-| `color.stroke.overlay` | `#D5CDBB` | `#3A3A3A` | 1 px glass rim border of the launcher, Actions panel and menus. |
+| `color.stroke.control` | `#DCD4C3` | `#262626` | 1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background. |
+| `color.stroke.divider` | `#E0D9CA` | `#1C1C1C` | Separator lines: under the search row, above the footer and the Actions filter, between footer actions. |
+| `color.stroke.focus` | `#264B8C` (brand.inkBlue) | `#D6CFC2` (color.accent.fill) | Keyboard focus ring, 2 px outside the control. |
+| `color.stroke.overlay` | `#D5CDBB` | `#2C2C2C` | 1 px glass rim border of the launcher, Actions panel and menus. |
 | `color.text.disabled` | `#A8A095` | `#555555` | Disabled text and glyphs on the window; exempt from contrast minimums, as WCAG allows. |
 | `color.text.onControl` | `#1C1917` (color.text.primary) | `#FFFFFF` (color.text.primary) | Labels on buttons. |
 | `color.text.onControlSecondary` | `#3A3631` | `#E6E6E6` | Keycap glyphs and the knob of a switch that is off. |
@@ -182,27 +186,57 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.themePalette.flashLight.textPrimary` | `#18181B` | `#18181B` | Flash Light theme primary text. |
 | `color.themePalette.flashLight.textSecondary` | `#55555E` | `#55555E` | Flash Light theme secondary text. |
 | `color.themePalette.flashLight.textTertiary` | `#7A7A84` | `#7A7A84` | Flash Light theme placeholder and hint text. |
+| `color.themePalette.highContrast.accentFill` | `#FFD60A` | `#FFD60A` | High Contrast theme accent fill (switches, primary buttons, caret). |
+| `color.themePalette.highContrast.accentFillPressed` | `#E6C000` | `#E6C000` | High Contrast theme pressed accent fill. |
+| `color.themePalette.highContrast.accentOnFill` | `#000000` | `#000000` | High Contrast theme text on the accent fill. |
+| `color.themePalette.highContrast.accentText` | `#FFE066` | `#FFE066` | High Contrast theme link text. |
+| `color.themePalette.highContrast.bgCard` | `#0A0A0A` | `#0A0A0A` | High Contrast theme grouped card surface. |
+| `color.themePalette.highContrast.bgElevated` | `#0A0A0A` | `#0A0A0A` | High Contrast theme elevated panel surface. |
+| `color.themePalette.highContrast.bgSidebar` | `#000000` | `#000000` | High Contrast theme settings sidebar. |
+| `color.themePalette.highContrast.bgWindow` | `#000000` | `#000000` | High Contrast theme window surface. |
+| `color.themePalette.highContrast.fillCode` | `#0A0A0A` | `#0A0A0A` | High Contrast theme code block fill. |
+| `color.themePalette.highContrast.fillControl` | `#141414` | `#141414` | High Contrast theme control fill. |
+| `color.themePalette.highContrast.fillControlPressed` | `#262626` | `#262626` | High Contrast theme pressed control fill. |
+| `color.themePalette.highContrast.fillField` | `#000000` | `#000000` | High Contrast theme input field fill. |
+| `color.themePalette.highContrast.fillHover` | `#1A1A1A` | `#1A1A1A` | High Contrast theme hovered row fill. |
+| `color.themePalette.highContrast.fillKeycap` | `#3A3A3A` | `#3A3A3A` | High Contrast theme keycap fill. |
+| `color.themePalette.highContrast.fillSelected` | `#262626` | `#262626` | High Contrast theme selected row fill. |
+| `color.themePalette.highContrast.fillSelectedElevated` | `#303030` | `#303030` | High Contrast theme selected row in elevated panels. |
+| `color.themePalette.highContrast.statusDanger` | `#FF8080` | `#FF8080` | High Contrast theme danger status text. |
+| `color.themePalette.highContrast.statusSuccess` | `#7CFFB2` | `#7CFFB2` | High Contrast theme success status text. |
+| `color.themePalette.highContrast.statusWarning` | `#FFE066` | `#FFE066` | High Contrast theme warning status text. |
+| `color.themePalette.highContrast.strokeControl` | `#A0A0A0` | `#A0A0A0` | High Contrast theme control border stroke. |
+| `color.themePalette.highContrast.strokeDivider` | `#6B6B6B` | `#6B6B6B` | High Contrast theme divider stroke. |
+| `color.themePalette.highContrast.strokeOverlay` | `#FFFFFF` | `#FFFFFF` | High Contrast theme overlay border stroke. |
+| `color.themePalette.highContrast.textDisabled` | `#8A8A8A` | `#8A8A8A` | High Contrast theme disabled text. |
+| `color.themePalette.highContrast.textOnControl` | `#FFFFFF` | `#FFFFFF` | High Contrast theme button text. |
+| `color.themePalette.highContrast.textOnControlSecondary` | `#FFFFFF` | `#FFFFFF` | High Contrast theme keycap text. |
+| `color.themePalette.highContrast.textOnSelection` | `#FFFFFF` | `#FFFFFF` | High Contrast theme text on selected rows. |
+| `color.themePalette.highContrast.textOnSelectionSecondary` | `#F0F0F0` | `#F0F0F0` | High Contrast theme secondary text on selected rows. |
+| `color.themePalette.highContrast.textPrimary` | `#FFFFFF` | `#FFFFFF` | High Contrast theme primary text. |
+| `color.themePalette.highContrast.textSecondary` | `#E0E0E0` | `#E0E0E0` | High Contrast theme secondary text. |
+| `color.themePalette.highContrast.textTertiary` | `#C8C8C8` | `#C8C8C8` | High Contrast theme placeholder and hint text. |
 | `color.themePalette.midnight.accentFill` | `#4C8DFF` | `#4C8DFF` | Midnight theme accent fill (switches, primary buttons, caret). |
 | `color.themePalette.midnight.accentFillPressed` | `#3A78EB` | `#3A78EB` | Midnight theme pressed accent fill. |
 | `color.themePalette.midnight.accentOnFill` | `#050814` | `#050814` | Midnight theme text on the accent fill. |
 | `color.themePalette.midnight.accentText` | `#8AB4FF` | `#8AB4FF` | Midnight theme link text. |
-| `color.themePalette.midnight.bgCard` | `#171C2E` | `#171C2E` | Midnight theme grouped card surface. |
-| `color.themePalette.midnight.bgElevated` | `#161B2B` | `#161B2B` | Midnight theme elevated panel surface. |
-| `color.themePalette.midnight.bgSidebar` | `#0B0E17` | `#0B0E17` | Midnight theme settings sidebar. |
-| `color.themePalette.midnight.bgWindow` | `#0E111C` | `#0E111C` | Midnight theme window surface. |
-| `color.themePalette.midnight.fillCode` | `#0B0E17` | `#0B0E17` | Midnight theme code block fill. |
-| `color.themePalette.midnight.fillControl` | `#1C2236` | `#1C2236` | Midnight theme control fill. |
-| `color.themePalette.midnight.fillControlPressed` | `#262E47` | `#262E47` | Midnight theme pressed control fill. |
-| `color.themePalette.midnight.fillField` | `#0B0E17` | `#0B0E17` | Midnight theme input field fill. |
-| `color.themePalette.midnight.fillHover` | `#1A2033` | `#1A2033` | Midnight theme hovered row fill. |
+| `color.themePalette.midnight.bgCard` | `#12192B` | `#12192B` | Midnight theme grouped card surface. |
+| `color.themePalette.midnight.bgElevated` | `#111727` | `#111727` | Midnight theme elevated panel surface. |
+| `color.themePalette.midnight.bgSidebar` | `#090C16` | `#090C16` | Midnight theme settings sidebar. |
+| `color.themePalette.midnight.bgWindow` | `#0B0F1A` | `#0B0F1A` | Midnight theme window surface. |
+| `color.themePalette.midnight.fillCode` | `#090C16` | `#090C16` | Midnight theme code block fill. |
+| `color.themePalette.midnight.fillControl` | `#1A2236` | `#1A2236` | Midnight theme control fill. |
+| `color.themePalette.midnight.fillControlPressed` | `#242D45` | `#242D45` | Midnight theme pressed control fill. |
+| `color.themePalette.midnight.fillField` | `#090C16` | `#090C16` | Midnight theme input field fill. |
+| `color.themePalette.midnight.fillHover` | `#182034` | `#182034` | Midnight theme hovered row fill. |
 | `color.themePalette.midnight.fillKeycap` | `#323C5C` | `#323C5C` | Midnight theme keycap fill. |
-| `color.themePalette.midnight.fillSelected` | `#222A42` | `#222A42` | Midnight theme selected row fill. |
-| `color.themePalette.midnight.fillSelectedElevated` | `#2A3350` | `#2A3350` | Midnight theme selected row in elevated panels. |
+| `color.themePalette.midnight.fillSelected` | `#202A42` | `#202A42` | Midnight theme selected row fill. |
+| `color.themePalette.midnight.fillSelectedElevated` | `#28334F` | `#28334F` | Midnight theme selected row in elevated panels. |
 | `color.themePalette.midnight.statusDanger` | `#FF7A85` | `#FF7A85` | Midnight theme danger status text. |
 | `color.themePalette.midnight.statusSuccess` | `#52D196` | `#52D196` | Midnight theme success status text. |
 | `color.themePalette.midnight.statusWarning` | `#F7B955` | `#F7B955` | Midnight theme warning status text. |
 | `color.themePalette.midnight.strokeControl` | `#2E3752` | `#2E3752` | Midnight theme control border stroke. |
-| `color.themePalette.midnight.strokeDivider` | `#1F2539` | `#1F2539` | Midnight theme divider stroke. |
+| `color.themePalette.midnight.strokeDivider` | `#1C2337` | `#1C2337` | Midnight theme divider stroke. |
 | `color.themePalette.midnight.strokeOverlay` | `#343E5C` | `#343E5C` | Midnight theme overlay border stroke. |
 | `color.themePalette.midnight.textDisabled` | `#525E7D` | `#525E7D` | Midnight theme disabled text. |
 | `color.themePalette.midnight.textOnControl` | `#F4F7FF` | `#F4F7FF` | Midnight theme button text. |
@@ -212,6 +246,36 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.themePalette.midnight.textPrimary` | `#F4F7FF` | `#F4F7FF` | Midnight theme primary text. |
 | `color.themePalette.midnight.textSecondary` | `#B3C0DE` | `#B3C0DE` | Midnight theme secondary text. |
 | `color.themePalette.midnight.textTertiary` | `#8494B8` | `#8494B8` | Midnight theme placeholder and hint text. |
+| `color.themePalette.nord.accentFill` | `#88C0D0` | `#88C0D0` | Nord (Polar Night) theme accent fill (switches, primary buttons, caret). |
+| `color.themePalette.nord.accentFillPressed` | `#74AABB` | `#74AABB` | Nord (Polar Night) theme pressed accent fill. |
+| `color.themePalette.nord.accentOnFill` | `#242933` | `#242933` | Nord (Polar Night) theme text on the accent fill. |
+| `color.themePalette.nord.accentText` | `#88C0D0` | `#88C0D0` | Nord (Polar Night) theme link text. |
+| `color.themePalette.nord.bgCard` | `#373E4D` | `#373E4D` | Nord (Polar Night) theme grouped card surface. |
+| `color.themePalette.nord.bgElevated` | `#343A47` | `#343A47` | Nord (Polar Night) theme elevated panel surface. |
+| `color.themePalette.nord.bgSidebar` | `#2A2F3A` | `#2A2F3A` | Nord (Polar Night) theme settings sidebar. |
+| `color.themePalette.nord.bgWindow` | `#2E3440` | `#2E3440` | Nord (Polar Night) theme window surface. |
+| `color.themePalette.nord.fillCode` | `#292E39` | `#292E39` | Nord (Polar Night) theme code block fill. |
+| `color.themePalette.nord.fillControl` | `#3B4252` | `#3B4252` | Nord (Polar Night) theme control fill. |
+| `color.themePalette.nord.fillControlPressed` | `#434C5E` | `#434C5E` | Nord (Polar Night) theme pressed control fill. |
+| `color.themePalette.nord.fillField` | `#292E39` | `#292E39` | Nord (Polar Night) theme input field fill. |
+| `color.themePalette.nord.fillHover` | `#3B4252` | `#3B4252` | Nord (Polar Night) theme hovered row fill. |
+| `color.themePalette.nord.fillKeycap` | `#56607A` | `#56607A` | Nord (Polar Night) theme keycap fill. |
+| `color.themePalette.nord.fillSelected` | `#434C5E` | `#434C5E` | Nord (Polar Night) theme selected row fill. |
+| `color.themePalette.nord.fillSelectedElevated` | `#4C566A` | `#4C566A` | Nord (Polar Night) theme selected row in elevated panels. |
+| `color.themePalette.nord.statusDanger` | `#F0A0A8` | `#F0A0A8` | Nord (Polar Night) theme danger status text. |
+| `color.themePalette.nord.statusSuccess` | `#A3BE8C` | `#A3BE8C` | Nord (Polar Night) theme success status text. |
+| `color.themePalette.nord.statusWarning` | `#EBCB8B` | `#EBCB8B` | Nord (Polar Night) theme warning status text. |
+| `color.themePalette.nord.strokeControl` | `#4C566A` | `#4C566A` | Nord (Polar Night) theme control border stroke. |
+| `color.themePalette.nord.strokeDivider` | `#3B4252` | `#3B4252` | Nord (Polar Night) theme divider stroke. |
+| `color.themePalette.nord.strokeOverlay` | `#4C566A` | `#4C566A` | Nord (Polar Night) theme overlay border stroke. |
+| `color.themePalette.nord.textDisabled` | `#616E88` | `#616E88` | Nord (Polar Night) theme disabled text. |
+| `color.themePalette.nord.textOnControl` | `#ECEFF4` | `#ECEFF4` | Nord (Polar Night) theme button text. |
+| `color.themePalette.nord.textOnControlSecondary` | `#E5E9F0` | `#E5E9F0` | Nord (Polar Night) theme keycap text. |
+| `color.themePalette.nord.textOnSelection` | `#ECEFF4` | `#ECEFF4` | Nord (Polar Night) theme text on selected rows. |
+| `color.themePalette.nord.textOnSelectionSecondary` | `#D8DEE9` | `#D8DEE9` | Nord (Polar Night) theme secondary text on selected rows. |
+| `color.themePalette.nord.textPrimary` | `#ECEFF4` | `#ECEFF4` | Nord (Polar Night) theme primary text. |
+| `color.themePalette.nord.textSecondary` | `#C5CCD8` | `#C5CCD8` | Nord (Polar Night) theme secondary text. |
+| `color.themePalette.nord.textTertiary` | `#9BA4B5` | `#9BA4B5` | Nord (Polar Night) theme placeholder and hint text. |
 | `color.themePalette.sunset.accentFill` | `#FF8A5B` | `#FF8A5B` | Sunset theme accent fill (switches, primary buttons, caret). |
 | `color.themePalette.sunset.accentFillPressed` | `#F2743F` | `#F2743F` | Sunset theme pressed accent fill. |
 | `color.themePalette.sunset.accentOnFill` | `#1A0E08` | `#1A0E08` | Sunset theme text on the accent fill. |
@@ -242,6 +306,36 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.themePalette.sunset.textPrimary` | `#FFF6F0` | `#FFF6F0` | Sunset theme primary text. |
 | `color.themePalette.sunset.textSecondary` | `#CDB8AC` | `#CDB8AC` | Sunset theme secondary text. |
 | `color.themePalette.sunset.textTertiary` | `#A08A7C` | `#A08A7C` | Sunset theme placeholder and hint text. |
+| `color.themePalette.warmPaper.accentFill` | `#A0461E` | `#A0461E` | Warm Paper theme accent fill (switches, primary buttons, caret). |
+| `color.themePalette.warmPaper.accentFillPressed` | `#873A17` | `#873A17` | Warm Paper theme pressed accent fill. |
+| `color.themePalette.warmPaper.accentOnFill` | `#FFFDF9` | `#FFFDF9` | Warm Paper theme text on the accent fill. |
+| `color.themePalette.warmPaper.accentText` | `#8E3E1A` | `#8E3E1A` | Warm Paper theme link text. |
+| `color.themePalette.warmPaper.bgCard` | `#FFFDF9` | `#FFFDF9` | Warm Paper theme grouped card surface. |
+| `color.themePalette.warmPaper.bgElevated` | `#FFFDF9` | `#FFFDF9` | Warm Paper theme elevated panel surface. |
+| `color.themePalette.warmPaper.bgSidebar` | `#F4EDE1` | `#F4EDE1` | Warm Paper theme settings sidebar. |
+| `color.themePalette.warmPaper.bgWindow` | `#FBF6EE` | `#FBF6EE` | Warm Paper theme window surface. |
+| `color.themePalette.warmPaper.fillCode` | `#F6EFE3` | `#F6EFE3` | Warm Paper theme code block fill. |
+| `color.themePalette.warmPaper.fillControl` | `#EFE6D8` | `#EFE6D8` | Warm Paper theme control fill. |
+| `color.themePalette.warmPaper.fillControlPressed` | `#E4D9C7` | `#E4D9C7` | Warm Paper theme pressed control fill. |
+| `color.themePalette.warmPaper.fillField` | `#FFFFFF` | `#FFFFFF` | Warm Paper theme input field fill. |
+| `color.themePalette.warmPaper.fillHover` | `#F1E9DC` | `#F1E9DC` | Warm Paper theme hovered row fill. |
+| `color.themePalette.warmPaper.fillKeycap` | `#D4C7B0` | `#D4C7B0` | Warm Paper theme keycap fill. |
+| `color.themePalette.warmPaper.fillSelected` | `#EAE0D0` | `#EAE0D0` | Warm Paper theme selected row fill. |
+| `color.themePalette.warmPaper.fillSelectedElevated` | `#E6DCCB` | `#E6DCCB` | Warm Paper theme selected row in elevated panels. |
+| `color.themePalette.warmPaper.statusDanger` | `#B3261E` | `#B3261E` | Warm Paper theme danger status text. |
+| `color.themePalette.warmPaper.statusSuccess` | `#2E6B3A` | `#2E6B3A` | Warm Paper theme success status text. |
+| `color.themePalette.warmPaper.statusWarning` | `#8A4B00` | `#8A4B00` | Warm Paper theme warning status text. |
+| `color.themePalette.warmPaper.strokeControl` | `#DDD1BE` | `#DDD1BE` | Warm Paper theme control border stroke. |
+| `color.themePalette.warmPaper.strokeDivider` | `#E6DCCB` | `#E6DCCB` | Warm Paper theme divider stroke. |
+| `color.themePalette.warmPaper.strokeOverlay` | `#D6C9B3` | `#D6C9B3` | Warm Paper theme overlay border stroke. |
+| `color.themePalette.warmPaper.textDisabled` | `#B3A898` | `#B3A898` | Warm Paper theme disabled text. |
+| `color.themePalette.warmPaper.textOnControl` | `#221C16` | `#221C16` | Warm Paper theme button text. |
+| `color.themePalette.warmPaper.textOnControlSecondary` | `#3A322A` | `#3A322A` | Warm Paper theme keycap text. |
+| `color.themePalette.warmPaper.textOnSelection` | `#221C16` | `#221C16` | Warm Paper theme text on selected rows. |
+| `color.themePalette.warmPaper.textOnSelectionSecondary` | `#4A4137` | `#4A4137` | Warm Paper theme secondary text on selected rows. |
+| `color.themePalette.warmPaper.textPrimary` | `#221C16` | `#221C16` | Warm Paper theme primary text. |
+| `color.themePalette.warmPaper.textSecondary` | `#5E5448` | `#5E5448` | Warm Paper theme secondary text. |
+| `color.themePalette.warmPaper.textTertiary` | `#7A6F62` | `#7A6F62` | Warm Paper theme placeholder and hint text. |
 | `color.toast.bg` | `#FFFFFF` | `#17171A` | In-launcher live toast banner surface. |
 | `color.toast.border` | `#D4D4DA` | `#2B2B32` | In-launcher live toast border. |
 | `color.toast.message` | `#4A4A52` | `#B4B4BE` | In-launcher live toast detail text. |
@@ -259,86 +353,86 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 
 | Text | Background | Min | Light | Dark |
 |---|---|---|---|---|
-| `color.text.primary` | `color.bg.window` | 4.5 | 16.35 | 18.42 |
-| `color.text.primary` | `color.bg.card` | 4.5 | 14.99 | 16.67 |
-| `color.text.primary` | `color.bg.sidebar` | 4.5 | 14.99 | 19.03 |
-| `color.text.primary` | `color.bg.elevated` | 4.5 | 16.35 | 17.04 |
-| `color.text.primary` | `color.fill.field` | 4.5 | 17.49 | 18.73 |
-| `color.text.primary` | `color.fill.code` | 4.5 | 15.40 | 18.73 |
-| `color.text.secondary` | `color.bg.window` | 4.5 | 6.01 | 8.69 |
-| `color.text.secondary` | `color.bg.card` | 4.5 | 5.51 | 7.86 |
-| `color.text.secondary` | `color.bg.sidebar` | 4.5 | 5.51 | 8.97 |
-| `color.text.secondary` | `color.bg.elevated` | 4.5 | 6.01 | 8.04 |
-| `color.text.tertiary` | `color.bg.window` | 3 | 4.14 | 5.34 |
-| `color.text.tertiary` | `color.bg.elevated` | 3 | 4.14 | 4.94 |
-| `color.text.tertiary` | `color.fill.field` | 3 | 4.43 | 5.43 |
-| `color.text.onSelection` | `color.fill.hover` | 4.5 | 14.99 | 15.91 |
-| `color.text.onSelection` | `color.fill.selected` | 4.5 | 13.67 | 14.16 |
-| `color.text.onSelection` | `color.fill.selectedElevated` | 4.5 | 13.67 | 12.63 |
-| `color.text.onSelectionSecondary` | `color.fill.hover` | 4.5 | 7.76 | 9.51 |
-| `color.text.onSelectionSecondary` | `color.fill.selected` | 4.5 | 7.08 | 8.46 |
-| `color.text.onSelectionSecondary` | `color.fill.selectedElevated` | 4.5 | 7.08 | 7.55 |
-| `color.text.onControl` | `color.fill.control` | 4.5 | 13.67 | 15.13 |
-| `color.text.onControl` | `color.fill.controlPressed` | 4.5 | 12.32 | 13.20 |
-| `color.text.onControlSecondary` | `color.fill.control` | 4.5 | 9.37 | 12.13 |
-| `color.text.onControlSecondary` | `color.fill.controlPressed` | 4.5 | 8.44 | 10.57 |
-| `color.text.onControlSecondary` | `color.fill.keycap` | 4.5 | 7.65 | 8.98 |
-| `color.accent.text` | `color.bg.window` | 4.5 | 5.25 | 10.02 |
-| `color.accent.text` | `color.bg.card` | 4.5 | 4.81 | 9.06 |
-| `color.calendar.miniMonthAnchorRing` | `color.bg.sidebar` | 3 | 4.81 | 10.35 |
-| `color.visual.sunGold` | `color.bg.card` | 3 | 4.45 | 10.89 |
-| `color.visual.cloudSilver` | `color.bg.card` | 3 | 8.87 | 13.52 |
-| `color.visual.rainSkyBlue` | `color.bg.card` | 3 | 4.43 | 7.78 |
-| `color.visual.downloadCyan` | `color.bg.card` | 3 | 4.43 | 9.22 |
-| `color.visual.uploadViolet` | `color.bg.card` | 3 | 3.39 | 4.21 |
-| `color.visual.nightIndigo` | `color.bg.card` | 3 | 5.74 | 8.36 |
-| `color.accent.onFill` | `color.accent.fill` | 4.5 | 5.08 | 6.67 |
-| `color.accent.onFill` | `color.accent.fillPressed` | 4.5 | 6.69 | 5.43 |
-| `color.status.danger` | `color.bg.window` | 4.5 | 5.16 | 6.33 |
-| `color.status.danger` | `color.bg.elevated` | 4.5 | 5.16 | 5.86 |
-| `color.status.success` | `color.bg.window` | 4.5 | 6.10 | 9.91 |
-| `color.status.warning` | `color.bg.window` | 4.5 | 6.11 | 11.65 |
-| `color.text.disabled` | `color.bg.window` | 1 | 2.41 | 2.47 |
-| `color.text.disabled` | `color.bg.card` | 1 | 2.21 | 2.24 |
-| `color.accent.fill` | `color.bg.window` | 3 | 5.08 | 6.33 |
-| `color.fill.selected` | `color.bg.window` | 1.15 | 1.20 | 1.30 |
-| `color.fill.keycap` | `color.fill.selected` | 1.2 | 1.22 | 1.26 |
+| `color.text.primary` | `color.bg.window` | 4.5 | 16.35 | 19.68 |
+| `color.text.primary` | `color.bg.card` | 4.5 | 14.99 | 19.17 |
+| `color.text.primary` | `color.bg.sidebar` | 4.5 | 14.99 | 19.80 |
+| `color.text.primary` | `color.bg.elevated` | 4.5 | 16.35 | 19.56 |
+| `color.text.primary` | `color.fill.field` | 4.5 | 17.49 | 19.30 |
+| `color.text.primary` | `color.fill.code` | 4.5 | 15.40 | 19.30 |
+| `color.text.secondary` | `color.bg.window` | 4.5 | 6.01 | 9.28 |
+| `color.text.secondary` | `color.bg.card` | 4.5 | 5.51 | 9.04 |
+| `color.text.secondary` | `color.bg.sidebar` | 4.5 | 5.51 | 9.34 |
+| `color.text.secondary` | `color.bg.elevated` | 4.5 | 6.01 | 9.23 |
+| `color.text.tertiary` | `color.bg.window` | 3 | 4.14 | 5.70 |
+| `color.text.tertiary` | `color.bg.elevated` | 3 | 4.14 | 5.67 |
+| `color.text.tertiary` | `color.fill.field` | 3 | 4.43 | 5.59 |
+| `color.text.onSelection` | `color.fill.hover` | 4.5 | 14.99 | 18.10 |
+| `color.text.onSelection` | `color.fill.selected` | 4.5 | 13.67 | 16.86 |
+| `color.text.onSelection` | `color.fill.selectedElevated` | 4.5 | 13.67 | 15.72 |
+| `color.text.onSelectionSecondary` | `color.fill.hover` | 4.5 | 7.76 | 10.82 |
+| `color.text.onSelectionSecondary` | `color.fill.selected` | 4.5 | 7.08 | 10.08 |
+| `color.text.onSelectionSecondary` | `color.fill.selectedElevated` | 4.5 | 7.08 | 9.39 |
+| `color.text.onControl` | `color.fill.control` | 4.5 | 13.67 | 17.93 |
+| `color.text.onControl` | `color.fill.controlPressed` | 4.5 | 12.32 | 16.29 |
+| `color.text.onControlSecondary` | `color.fill.control` | 4.5 | 9.37 | 14.36 |
+| `color.text.onControlSecondary` | `color.fill.controlPressed` | 4.5 | 8.44 | 13.05 |
+| `color.text.onControlSecondary` | `color.fill.keycap` | 4.5 | 7.65 | 11.03 |
+| `color.accent.text` | `color.bg.window` | 4.5 | 7.95 | 14.64 |
+| `color.accent.text` | `color.bg.card` | 4.5 | 7.29 | 14.26 |
+| `color.calendar.miniMonthAnchorRing` | `color.bg.sidebar` | 3 | 7.29 | 14.73 |
+| `color.visual.sunGold` | `color.bg.card` | 3 | 4.45 | 12.52 |
+| `color.visual.cloudSilver` | `color.bg.card` | 3 | 8.87 | 15.55 |
+| `color.visual.rainSkyBlue` | `color.bg.card` | 3 | 4.43 | 8.95 |
+| `color.visual.downloadCyan` | `color.bg.card` | 3 | 4.43 | 10.61 |
+| `color.visual.uploadViolet` | `color.bg.card` | 3 | 3.39 | 4.84 |
+| `color.visual.nightIndigo` | `color.bg.card` | 3 | 5.74 | 9.62 |
+| `color.accent.onFill` | `color.accent.fill` | 4.5 | 7.95 | 13.09 |
+| `color.accent.onFill` | `color.accent.fillPressed` | 4.5 | 10.27 | 10.52 |
+| `color.status.danger` | `color.bg.window` | 4.5 | 5.16 | 6.76 |
+| `color.status.danger` | `color.bg.elevated` | 4.5 | 5.16 | 6.72 |
+| `color.status.success` | `color.bg.window` | 4.5 | 6.10 | 10.59 |
+| `color.status.warning` | `color.bg.window` | 4.5 | 6.11 | 12.45 |
+| `color.text.disabled` | `color.bg.window` | 1 | 2.41 | 2.64 |
+| `color.text.disabled` | `color.bg.card` | 1 | 2.21 | 2.57 |
+| `color.accent.fill` | `color.bg.window` | 3 | 7.95 | 12.71 |
+| `color.fill.selected` | `color.bg.window` | 1.15 | 1.20 | 1.17 |
+| `color.fill.keycap` | `color.fill.selected` | 1.2 | 1.22 | 1.22 |
 | `color.qr.module` | `color.qr.background` | 7 | 21.00 | 21.00 |
-| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgWindow` | 4.5 | 17.56 | 17.56 |
-| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgCard` | 4.5 | 15.78 | 15.78 |
-| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgSidebar` | 4.5 | 17.99 | 17.99 |
-| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgElevated` | 4.5 | 15.99 | 15.99 |
-| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.fillField` | 4.5 | 17.99 | 17.99 |
-| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.fillCode` | 4.5 | 17.99 | 17.99 |
-| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgWindow` | 4.5 | 10.32 | 10.32 |
-| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgCard` | 4.5 | 9.27 | 9.27 |
-| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgSidebar` | 4.5 | 10.57 | 10.57 |
-| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgElevated` | 4.5 | 9.39 | 9.39 |
-| `color.themePalette.midnight.textTertiary` | `color.themePalette.midnight.bgWindow` | 3 | 6.19 | 6.19 |
-| `color.themePalette.midnight.textTertiary` | `color.themePalette.midnight.bgElevated` | 3 | 5.64 | 5.64 |
-| `color.themePalette.midnight.textTertiary` | `color.themePalette.midnight.fillField` | 3 | 6.34 | 6.34 |
-| `color.themePalette.midnight.textOnSelection` | `color.themePalette.midnight.fillHover` | 4.5 | 15.09 | 15.09 |
-| `color.themePalette.midnight.textOnSelection` | `color.themePalette.midnight.fillSelected` | 4.5 | 13.26 | 13.26 |
-| `color.themePalette.midnight.textOnSelection` | `color.themePalette.midnight.fillSelectedElevated` | 4.5 | 11.61 | 11.61 |
-| `color.themePalette.midnight.textOnSelectionSecondary` | `color.themePalette.midnight.fillHover` | 4.5 | 10.48 | 10.48 |
-| `color.themePalette.midnight.textOnSelectionSecondary` | `color.themePalette.midnight.fillSelected` | 4.5 | 9.21 | 9.21 |
-| `color.themePalette.midnight.textOnSelectionSecondary` | `color.themePalette.midnight.fillSelectedElevated` | 4.5 | 8.06 | 8.06 |
-| `color.themePalette.midnight.textOnControl` | `color.themePalette.midnight.fillControl` | 4.5 | 14.72 | 14.72 |
-| `color.themePalette.midnight.textOnControl` | `color.themePalette.midnight.fillControlPressed` | 4.5 | 12.53 | 12.53 |
-| `color.themePalette.midnight.textOnControlSecondary` | `color.themePalette.midnight.fillControl` | 4.5 | 11.51 | 11.51 |
-| `color.themePalette.midnight.textOnControlSecondary` | `color.themePalette.midnight.fillControlPressed` | 4.5 | 9.80 | 9.80 |
+| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgWindow` | 4.5 | 17.85 | 17.85 |
+| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgCard` | 4.5 | 16.33 | 16.33 |
+| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgSidebar` | 4.5 | 18.21 | 18.21 |
+| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.bgElevated` | 4.5 | 16.67 | 16.67 |
+| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.fillField` | 4.5 | 18.21 | 18.21 |
+| `color.themePalette.midnight.textPrimary` | `color.themePalette.midnight.fillCode` | 4.5 | 18.21 | 18.21 |
+| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgWindow` | 4.5 | 10.49 | 10.49 |
+| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgCard` | 4.5 | 9.60 | 9.60 |
+| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgSidebar` | 4.5 | 10.70 | 10.70 |
+| `color.themePalette.midnight.textSecondary` | `color.themePalette.midnight.bgElevated` | 4.5 | 9.79 | 9.79 |
+| `color.themePalette.midnight.textTertiary` | `color.themePalette.midnight.bgWindow` | 3 | 6.30 | 6.30 |
+| `color.themePalette.midnight.textTertiary` | `color.themePalette.midnight.bgElevated` | 3 | 5.88 | 5.88 |
+| `color.themePalette.midnight.textTertiary` | `color.themePalette.midnight.fillField` | 3 | 6.42 | 6.42 |
+| `color.themePalette.midnight.textOnSelection` | `color.themePalette.midnight.fillHover` | 4.5 | 15.13 | 15.13 |
+| `color.themePalette.midnight.textOnSelection` | `color.themePalette.midnight.fillSelected` | 4.5 | 13.32 | 13.32 |
+| `color.themePalette.midnight.textOnSelection` | `color.themePalette.midnight.fillSelectedElevated` | 4.5 | 11.69 | 11.69 |
+| `color.themePalette.midnight.textOnSelectionSecondary` | `color.themePalette.midnight.fillHover` | 4.5 | 10.51 | 10.51 |
+| `color.themePalette.midnight.textOnSelectionSecondary` | `color.themePalette.midnight.fillSelected` | 4.5 | 9.25 | 9.25 |
+| `color.themePalette.midnight.textOnSelectionSecondary` | `color.themePalette.midnight.fillSelectedElevated` | 4.5 | 8.12 | 8.12 |
+| `color.themePalette.midnight.textOnControl` | `color.themePalette.midnight.fillControl` | 4.5 | 14.78 | 14.78 |
+| `color.themePalette.midnight.textOnControl` | `color.themePalette.midnight.fillControlPressed` | 4.5 | 12.75 | 12.75 |
+| `color.themePalette.midnight.textOnControlSecondary` | `color.themePalette.midnight.fillControl` | 4.5 | 11.56 | 11.56 |
+| `color.themePalette.midnight.textOnControlSecondary` | `color.themePalette.midnight.fillControlPressed` | 4.5 | 9.98 | 9.98 |
 | `color.themePalette.midnight.textOnControlSecondary` | `color.themePalette.midnight.fillKeycap` | 4.5 | 7.91 | 7.91 |
-| `color.themePalette.midnight.statusDanger` | `color.themePalette.midnight.bgWindow` | 4.5 | 7.51 | 7.51 |
-| `color.themePalette.midnight.statusDanger` | `color.themePalette.midnight.bgElevated` | 4.5 | 6.83 | 6.83 |
-| `color.themePalette.midnight.statusSuccess` | `color.themePalette.midnight.bgWindow` | 4.5 | 9.79 | 9.79 |
-| `color.themePalette.midnight.statusWarning` | `color.themePalette.midnight.bgWindow` | 4.5 | 10.78 | 10.78 |
-| `color.themePalette.midnight.fillSelected` | `color.themePalette.midnight.bgWindow` | 1.15 | 1.32 | 1.32 |
-| `color.themePalette.midnight.fillKeycap` | `color.themePalette.midnight.fillSelected` | 1.2 | 1.31 | 1.31 |
+| `color.themePalette.midnight.statusDanger` | `color.themePalette.midnight.bgWindow` | 4.5 | 7.63 | 7.63 |
+| `color.themePalette.midnight.statusDanger` | `color.themePalette.midnight.bgElevated` | 4.5 | 7.12 | 7.12 |
+| `color.themePalette.midnight.statusSuccess` | `color.themePalette.midnight.bgWindow` | 4.5 | 9.95 | 9.95 |
+| `color.themePalette.midnight.statusWarning` | `color.themePalette.midnight.bgWindow` | 4.5 | 10.96 | 10.96 |
+| `color.themePalette.midnight.fillSelected` | `color.themePalette.midnight.bgWindow` | 1.15 | 1.34 | 1.34 |
+| `color.themePalette.midnight.fillKeycap` | `color.themePalette.midnight.fillSelected` | 1.2 | 1.32 | 1.32 |
 | `color.themePalette.midnight.accentOnFill` | `color.themePalette.midnight.accentFill` | 4.5 | 6.24 | 6.24 |
 | `color.themePalette.midnight.accentOnFill` | `color.themePalette.midnight.accentFillPressed` | 4.5 | 4.82 | 4.82 |
-| `color.themePalette.midnight.accentText` | `color.themePalette.midnight.bgWindow` | 4.5 | 9.01 | 9.01 |
-| `color.themePalette.midnight.accentText` | `color.themePalette.midnight.bgCard` | 4.5 | 8.09 | 8.09 |
-| `color.themePalette.midnight.accentFill` | `color.themePalette.midnight.bgWindow` | 3 | 5.88 | 5.88 |
+| `color.themePalette.midnight.accentText` | `color.themePalette.midnight.bgWindow` | 4.5 | 9.16 | 9.16 |
+| `color.themePalette.midnight.accentText` | `color.themePalette.midnight.bgCard` | 4.5 | 8.38 | 8.38 |
+| `color.themePalette.midnight.accentFill` | `color.themePalette.midnight.bgWindow` | 3 | 5.98 | 5.98 |
 | `color.themePalette.flashClassic.textPrimary` | `color.themePalette.flashClassic.bgWindow` | 4.5 | 17.41 | 17.41 |
 | `color.themePalette.flashClassic.textPrimary` | `color.themePalette.flashClassic.bgCard` | 4.5 | 16.40 | 16.40 |
 | `color.themePalette.flashClassic.textPrimary` | `color.themePalette.flashClassic.bgSidebar` | 4.5 | 17.77 | 17.77 |
@@ -444,60 +538,171 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.themePalette.flashLight.accentText` | `color.themePalette.flashLight.bgWindow` | 4.5 | 5.16 | 5.16 |
 | `color.themePalette.flashLight.accentText` | `color.themePalette.flashLight.bgCard` | 4.5 | 5.61 | 5.61 |
 | `color.themePalette.flashLight.accentFill` | `color.themePalette.flashLight.bgWindow` | 3 | 3.32 | 3.32 |
-| `color.accentPalette.ember.text` | `color.bg.window` | 4.5 | 5.25 | 10.02 |
-| `color.accentPalette.ember.text` | `color.bg.card` | 4.5 | 4.81 | 9.06 |
-| `color.accentPalette.ember.text` | `color.bg.elevated` | 4.5 | 5.25 | 9.27 |
+| `color.accentPalette.ember.text` | `color.bg.window` | 4.5 | 5.25 | 10.70 |
+| `color.accentPalette.ember.text` | `color.bg.card` | 4.5 | 4.81 | 10.42 |
+| `color.accentPalette.ember.text` | `color.bg.elevated` | 4.5 | 5.25 | 10.64 |
 | `color.accentPalette.ember.onFill` | `color.accentPalette.ember.fill` | 4.5 | 5.08 | 6.67 |
 | `color.accentPalette.ember.onFill` | `color.accentPalette.ember.fillPressed` | 4.5 | 6.69 | 5.43 |
-| `color.accentPalette.ember.fill` | `color.bg.window` | 3 | 5.08 | 6.33 |
-| `color.accentPalette.blue.text` | `color.bg.window` | 4.5 | 6.26 | 10.10 |
-| `color.accentPalette.blue.text` | `color.bg.card` | 4.5 | 5.74 | 9.14 |
-| `color.accentPalette.blue.text` | `color.bg.elevated` | 4.5 | 6.26 | 9.34 |
+| `color.accentPalette.ember.fill` | `color.bg.window` | 3 | 5.08 | 6.76 |
+| `color.accentPalette.blue.text` | `color.bg.window` | 4.5 | 6.26 | 10.79 |
+| `color.accentPalette.blue.text` | `color.bg.card` | 4.5 | 5.74 | 10.51 |
+| `color.accentPalette.blue.text` | `color.bg.elevated` | 4.5 | 6.26 | 10.73 |
 | `color.accentPalette.blue.onFill` | `color.accentPalette.blue.fill` | 4.5 | 5.17 | 7.64 |
 | `color.accentPalette.blue.onFill` | `color.accentPalette.blue.fillPressed` | 4.5 | 6.70 | 6.11 |
-| `color.accentPalette.blue.fill` | `color.bg.window` | 3 | 4.83 | 7.25 |
-| `color.accentPalette.purple.text` | `color.bg.window` | 4.5 | 6.64 | 10.21 |
-| `color.accentPalette.purple.text` | `color.bg.card` | 4.5 | 6.09 | 9.24 |
-| `color.accentPalette.purple.text` | `color.bg.elevated` | 4.5 | 6.64 | 9.45 |
+| `color.accentPalette.blue.fill` | `color.bg.window` | 3 | 4.83 | 7.74 |
+| `color.accentPalette.purple.text` | `color.bg.window` | 4.5 | 6.64 | 10.91 |
+| `color.accentPalette.purple.text` | `color.bg.card` | 4.5 | 6.09 | 10.63 |
+| `color.accentPalette.purple.text` | `color.bg.elevated` | 4.5 | 6.64 | 10.84 |
 | `color.accentPalette.purple.onFill` | `color.accentPalette.purple.fill` | 4.5 | 5.70 | 8.12 |
 | `color.accentPalette.purple.onFill` | `color.accentPalette.purple.fillPressed` | 4.5 | 7.10 | 6.22 |
-| `color.accentPalette.purple.fill` | `color.bg.window` | 3 | 5.33 | 7.70 |
-| `color.accentPalette.pink.text` | `color.bg.window` | 4.5 | 5.64 | 10.05 |
-| `color.accentPalette.pink.text` | `color.bg.card` | 4.5 | 5.17 | 9.09 |
-| `color.accentPalette.pink.text` | `color.bg.elevated` | 4.5 | 5.64 | 9.30 |
+| `color.accentPalette.purple.fill` | `color.bg.window` | 3 | 5.33 | 8.23 |
+| `color.accentPalette.pink.text` | `color.bg.window` | 4.5 | 5.64 | 10.74 |
+| `color.accentPalette.pink.text` | `color.bg.card` | 4.5 | 5.17 | 10.46 |
+| `color.accentPalette.pink.text` | `color.bg.elevated` | 4.5 | 5.64 | 10.67 |
 | `color.accentPalette.pink.onFill` | `color.accentPalette.pink.fill` | 4.5 | 4.60 | 8.42 |
 | `color.accentPalette.pink.onFill` | `color.accentPalette.pink.fillPressed` | 4.5 | 6.04 | 6.54 |
-| `color.accentPalette.pink.fill` | `color.bg.window` | 3 | 4.30 | 7.98 |
-| `color.accentPalette.red.text` | `color.bg.window` | 4.5 | 6.05 | 10.09 |
-| `color.accentPalette.red.text` | `color.bg.card` | 4.5 | 5.55 | 9.13 |
-| `color.accentPalette.red.text` | `color.bg.elevated` | 4.5 | 6.05 | 9.33 |
+| `color.accentPalette.pink.fill` | `color.bg.window` | 3 | 4.30 | 8.53 |
+| `color.accentPalette.red.text` | `color.bg.window` | 4.5 | 6.05 | 10.78 |
+| `color.accentPalette.red.text` | `color.bg.card` | 4.5 | 5.55 | 10.50 |
+| `color.accentPalette.red.text` | `color.bg.elevated` | 4.5 | 6.05 | 10.71 |
 | `color.accentPalette.red.onFill` | `color.accentPalette.red.fill` | 4.5 | 4.83 | 8.00 |
 | `color.accentPalette.red.onFill` | `color.accentPalette.red.fillPressed` | 4.5 | 6.47 | 6.37 |
-| `color.accentPalette.red.fill` | `color.bg.window` | 3 | 4.51 | 7.59 |
-| `color.accentPalette.orange.text` | `color.bg.window` | 4.5 | 5.40 | 10.08 |
-| `color.accentPalette.orange.text` | `color.bg.card` | 4.5 | 4.96 | 9.12 |
-| `color.accentPalette.orange.text` | `color.bg.elevated` | 4.5 | 5.40 | 9.33 |
+| `color.accentPalette.red.fill` | `color.bg.window` | 3 | 4.51 | 8.11 |
+| `color.accentPalette.orange.text` | `color.bg.window` | 4.5 | 5.40 | 10.77 |
+| `color.accentPalette.orange.text` | `color.bg.card` | 4.5 | 4.96 | 10.49 |
+| `color.accentPalette.orange.text` | `color.bg.elevated` | 4.5 | 5.40 | 10.70 |
 | `color.accentPalette.orange.onFill` | `color.accentPalette.orange.fill` | 4.5 | 5.28 | 6.19 |
 | `color.accentPalette.orange.onFill` | `color.accentPalette.orange.fillPressed` | 4.5 | 6.80 | 4.87 |
-| `color.accentPalette.orange.fill` | `color.bg.window` | 3 | 4.94 | 6.57 |
-| `color.accentPalette.yellow.text` | `color.bg.window` | 4.5 | 6.47 | 12.27 |
-| `color.accentPalette.yellow.text` | `color.bg.card` | 4.5 | 5.93 | 11.10 |
-| `color.accentPalette.yellow.text` | `color.bg.elevated` | 4.5 | 6.47 | 11.35 |
+| `color.accentPalette.orange.fill` | `color.bg.window` | 3 | 4.94 | 7.02 |
+| `color.accentPalette.yellow.text` | `color.bg.window` | 4.5 | 6.47 | 13.11 |
+| `color.accentPalette.yellow.text` | `color.bg.card` | 4.5 | 5.93 | 12.76 |
+| `color.accentPalette.yellow.text` | `color.bg.elevated` | 4.5 | 6.47 | 13.03 |
 | `color.accentPalette.yellow.onFill` | `color.accentPalette.yellow.fill` | 4.5 | 5.19 | 9.04 |
 | `color.accentPalette.yellow.onFill` | `color.accentPalette.yellow.fillPressed` | 4.5 | 6.85 | 5.90 |
-| `color.accentPalette.yellow.fill` | `color.bg.window` | 3 | 4.85 | 9.61 |
-| `color.accentPalette.green.text` | `color.bg.window` | 4.5 | 5.92 | 10.96 |
-| `color.accentPalette.green.text` | `color.bg.card` | 4.5 | 5.43 | 9.92 |
-| `color.accentPalette.green.text` | `color.bg.elevated` | 4.5 | 5.92 | 10.14 |
+| `color.accentPalette.yellow.fill` | `color.bg.window` | 3 | 4.85 | 10.26 |
+| `color.accentPalette.green.text` | `color.bg.window` | 4.5 | 5.92 | 11.71 |
+| `color.accentPalette.green.text` | `color.bg.card` | 4.5 | 5.43 | 11.41 |
+| `color.accentPalette.green.text` | `color.bg.elevated` | 4.5 | 5.92 | 11.64 |
 | `color.accentPalette.green.onFill` | `color.accentPalette.green.fill` | 4.5 | 5.02 | 7.84 |
 | `color.accentPalette.green.onFill` | `color.accentPalette.green.fillPressed` | 4.5 | 7.13 | 5.42 |
-| `color.accentPalette.green.fill` | `color.bg.window` | 3 | 4.69 | 8.08 |
-| `color.accentPalette.graphite.text` | `color.bg.window` | 4.5 | 9.68 | 10.43 |
-| `color.accentPalette.graphite.text` | `color.bg.card` | 4.5 | 8.87 | 9.43 |
-| `color.accentPalette.graphite.text` | `color.bg.elevated` | 4.5 | 9.68 | 9.64 |
+| `color.accentPalette.green.fill` | `color.bg.window` | 3 | 4.69 | 8.64 |
+| `color.accentPalette.graphite.text` | `color.bg.window` | 4.5 | 9.68 | 11.14 |
+| `color.accentPalette.graphite.text` | `color.bg.card` | 4.5 | 8.87 | 10.85 |
+| `color.accentPalette.graphite.text` | `color.bg.elevated` | 4.5 | 9.68 | 11.07 |
 | `color.accentPalette.graphite.onFill` | `color.accentPalette.graphite.fill` | 4.5 | 7.58 | 7.20 |
 | `color.accentPalette.graphite.onFill` | `color.accentPalette.graphite.fillPressed` | 4.5 | 10.35 | 5.05 |
-| `color.accentPalette.graphite.fill` | `color.bg.window` | 3 | 7.08 | 7.18 |
+| `color.accentPalette.graphite.fill` | `color.bg.window` | 3 | 7.08 | 7.68 |
+| `color.themePalette.nord.textPrimary` | `color.themePalette.nord.bgWindow` | 4.5 | 10.84 | 10.84 |
+| `color.themePalette.nord.textPrimary` | `color.themePalette.nord.bgCard` | 4.5 | 9.30 | 9.30 |
+| `color.themePalette.nord.textPrimary` | `color.themePalette.nord.bgSidebar` | 4.5 | 11.63 | 11.63 |
+| `color.themePalette.nord.textPrimary` | `color.themePalette.nord.bgElevated` | 4.5 | 9.89 | 9.89 |
+| `color.themePalette.nord.textPrimary` | `color.themePalette.nord.fillField` | 4.5 | 11.80 | 11.80 |
+| `color.themePalette.nord.textPrimary` | `color.themePalette.nord.fillCode` | 4.5 | 11.80 | 11.80 |
+| `color.themePalette.nord.textSecondary` | `color.themePalette.nord.bgWindow` | 4.5 | 7.73 | 7.73 |
+| `color.themePalette.nord.textSecondary` | `color.themePalette.nord.bgCard` | 4.5 | 6.64 | 6.64 |
+| `color.themePalette.nord.textSecondary` | `color.themePalette.nord.bgSidebar` | 4.5 | 8.30 | 8.30 |
+| `color.themePalette.nord.textSecondary` | `color.themePalette.nord.bgElevated` | 4.5 | 7.06 | 7.06 |
+| `color.themePalette.nord.textTertiary` | `color.themePalette.nord.bgWindow` | 3 | 4.98 | 4.98 |
+| `color.themePalette.nord.textTertiary` | `color.themePalette.nord.bgElevated` | 3 | 4.54 | 4.54 |
+| `color.themePalette.nord.textTertiary` | `color.themePalette.nord.fillField` | 3 | 5.42 | 5.42 |
+| `color.themePalette.nord.textOnSelection` | `color.themePalette.nord.fillHover` | 4.5 | 8.73 | 8.73 |
+| `color.themePalette.nord.textOnSelection` | `color.themePalette.nord.fillSelected` | 4.5 | 7.49 | 7.49 |
+| `color.themePalette.nord.textOnSelection` | `color.themePalette.nord.fillSelectedElevated` | 4.5 | 6.40 | 6.40 |
+| `color.themePalette.nord.textOnSelectionSecondary` | `color.themePalette.nord.fillHover` | 4.5 | 7.45 | 7.45 |
+| `color.themePalette.nord.textOnSelectionSecondary` | `color.themePalette.nord.fillSelected` | 4.5 | 6.39 | 6.39 |
+| `color.themePalette.nord.textOnSelectionSecondary` | `color.themePalette.nord.fillSelectedElevated` | 4.5 | 5.46 | 5.46 |
+| `color.themePalette.nord.textOnControl` | `color.themePalette.nord.fillControl` | 4.5 | 8.73 | 8.73 |
+| `color.themePalette.nord.textOnControl` | `color.themePalette.nord.fillControlPressed` | 4.5 | 7.49 | 7.49 |
+| `color.themePalette.nord.textOnControlSecondary` | `color.themePalette.nord.fillControl` | 4.5 | 8.26 | 8.26 |
+| `color.themePalette.nord.textOnControlSecondary` | `color.themePalette.nord.fillControlPressed` | 4.5 | 7.09 | 7.09 |
+| `color.themePalette.nord.textOnControlSecondary` | `color.themePalette.nord.fillKeycap` | 4.5 | 5.15 | 5.15 |
+| `color.themePalette.nord.statusDanger` | `color.themePalette.nord.bgWindow` | 4.5 | 6.13 | 6.13 |
+| `color.themePalette.nord.statusDanger` | `color.themePalette.nord.bgElevated` | 4.5 | 5.59 | 5.59 |
+| `color.themePalette.nord.statusSuccess` | `color.themePalette.nord.bgWindow` | 4.5 | 6.13 | 6.13 |
+| `color.themePalette.nord.statusWarning` | `color.themePalette.nord.bgWindow` | 4.5 | 8.00 | 8.00 |
+| `color.themePalette.nord.fillSelected` | `color.themePalette.nord.bgWindow` | 1.15 | 1.45 | 1.45 |
+| `color.themePalette.nord.fillKeycap` | `color.themePalette.nord.fillSelected` | 1.2 | 1.38 | 1.38 |
+| `color.themePalette.nord.accentOnFill` | `color.themePalette.nord.accentFill` | 4.5 | 7.29 | 7.29 |
+| `color.themePalette.nord.accentOnFill` | `color.themePalette.nord.accentFillPressed` | 4.5 | 5.70 | 5.70 |
+| `color.themePalette.nord.accentText` | `color.themePalette.nord.bgWindow` | 4.5 | 6.24 | 6.24 |
+| `color.themePalette.nord.accentText` | `color.themePalette.nord.bgCard` | 4.5 | 5.36 | 5.36 |
+| `color.themePalette.nord.accentFill` | `color.themePalette.nord.bgWindow` | 3 | 6.24 | 6.24 |
+| `color.themePalette.warmPaper.textPrimary` | `color.themePalette.warmPaper.bgWindow` | 4.5 | 15.67 | 15.67 |
+| `color.themePalette.warmPaper.textPrimary` | `color.themePalette.warmPaper.bgCard` | 4.5 | 16.59 | 16.59 |
+| `color.themePalette.warmPaper.textPrimary` | `color.themePalette.warmPaper.bgSidebar` | 4.5 | 14.49 | 14.49 |
+| `color.themePalette.warmPaper.textPrimary` | `color.themePalette.warmPaper.bgElevated` | 4.5 | 16.59 | 16.59 |
+| `color.themePalette.warmPaper.textPrimary` | `color.themePalette.warmPaper.fillField` | 4.5 | 16.86 | 16.86 |
+| `color.themePalette.warmPaper.textPrimary` | `color.themePalette.warmPaper.fillCode` | 4.5 | 14.75 | 14.75 |
+| `color.themePalette.warmPaper.textSecondary` | `color.themePalette.warmPaper.bgWindow` | 4.5 | 6.88 | 6.88 |
+| `color.themePalette.warmPaper.textSecondary` | `color.themePalette.warmPaper.bgCard` | 4.5 | 7.28 | 7.28 |
+| `color.themePalette.warmPaper.textSecondary` | `color.themePalette.warmPaper.bgSidebar` | 4.5 | 6.36 | 6.36 |
+| `color.themePalette.warmPaper.textSecondary` | `color.themePalette.warmPaper.bgElevated` | 4.5 | 7.28 | 7.28 |
+| `color.themePalette.warmPaper.textTertiary` | `color.themePalette.warmPaper.bgWindow` | 3 | 4.56 | 4.56 |
+| `color.themePalette.warmPaper.textTertiary` | `color.themePalette.warmPaper.bgElevated` | 3 | 4.83 | 4.83 |
+| `color.themePalette.warmPaper.textTertiary` | `color.themePalette.warmPaper.fillField` | 3 | 4.91 | 4.91 |
+| `color.themePalette.warmPaper.textOnSelection` | `color.themePalette.warmPaper.fillHover` | 4.5 | 13.99 | 13.99 |
+| `color.themePalette.warmPaper.textOnSelection` | `color.themePalette.warmPaper.fillSelected` | 4.5 | 12.90 | 12.90 |
+| `color.themePalette.warmPaper.textOnSelection` | `color.themePalette.warmPaper.fillSelectedElevated` | 4.5 | 12.41 | 12.41 |
+| `color.themePalette.warmPaper.textOnSelectionSecondary` | `color.themePalette.warmPaper.fillHover` | 4.5 | 8.29 | 8.29 |
+| `color.themePalette.warmPaper.textOnSelectionSecondary` | `color.themePalette.warmPaper.fillSelected` | 4.5 | 7.64 | 7.64 |
+| `color.themePalette.warmPaper.textOnSelectionSecondary` | `color.themePalette.warmPaper.fillSelectedElevated` | 4.5 | 7.36 | 7.36 |
+| `color.themePalette.warmPaper.textOnControl` | `color.themePalette.warmPaper.fillControl` | 4.5 | 13.63 | 13.63 |
+| `color.themePalette.warmPaper.textOnControl` | `color.themePalette.warmPaper.fillControlPressed` | 4.5 | 12.08 | 12.08 |
+| `color.themePalette.warmPaper.textOnControlSecondary` | `color.themePalette.warmPaper.fillControl` | 4.5 | 10.17 | 10.17 |
+| `color.themePalette.warmPaper.textOnControlSecondary` | `color.themePalette.warmPaper.fillControlPressed` | 4.5 | 9.01 | 9.01 |
+| `color.themePalette.warmPaper.textOnControlSecondary` | `color.themePalette.warmPaper.fillKeycap` | 4.5 | 7.54 | 7.54 |
+| `color.themePalette.warmPaper.statusDanger` | `color.themePalette.warmPaper.bgWindow` | 4.5 | 6.08 | 6.08 |
+| `color.themePalette.warmPaper.statusDanger` | `color.themePalette.warmPaper.bgElevated` | 4.5 | 6.43 | 6.43 |
+| `color.themePalette.warmPaper.statusSuccess` | `color.themePalette.warmPaper.bgWindow` | 4.5 | 5.95 | 5.95 |
+| `color.themePalette.warmPaper.statusWarning` | `color.themePalette.warmPaper.bgWindow` | 4.5 | 6.32 | 6.32 |
+| `color.themePalette.warmPaper.fillSelected` | `color.themePalette.warmPaper.bgWindow` | 1.15 | 1.21 | 1.21 |
+| `color.themePalette.warmPaper.fillKeycap` | `color.themePalette.warmPaper.fillSelected` | 1.2 | 1.28 | 1.28 |
+| `color.themePalette.warmPaper.accentOnFill` | `color.themePalette.warmPaper.accentFill` | 4.5 | 6.10 | 6.10 |
+| `color.themePalette.warmPaper.accentOnFill` | `color.themePalette.warmPaper.accentFillPressed` | 4.5 | 7.81 | 7.81 |
+| `color.themePalette.warmPaper.accentText` | `color.themePalette.warmPaper.bgWindow` | 4.5 | 6.84 | 6.84 |
+| `color.themePalette.warmPaper.accentText` | `color.themePalette.warmPaper.bgCard` | 4.5 | 7.24 | 7.24 |
+| `color.themePalette.warmPaper.accentFill` | `color.themePalette.warmPaper.bgWindow` | 3 | 5.76 | 5.76 |
+| `color.themePalette.highContrast.textPrimary` | `color.themePalette.highContrast.bgWindow` | 7 | 21.00 | 21.00 |
+| `color.themePalette.highContrast.textPrimary` | `color.themePalette.highContrast.bgCard` | 7 | 19.80 | 19.80 |
+| `color.themePalette.highContrast.textPrimary` | `color.themePalette.highContrast.bgSidebar` | 7 | 21.00 | 21.00 |
+| `color.themePalette.highContrast.textPrimary` | `color.themePalette.highContrast.bgElevated` | 7 | 19.80 | 19.80 |
+| `color.themePalette.highContrast.textPrimary` | `color.themePalette.highContrast.fillField` | 7 | 21.00 | 21.00 |
+| `color.themePalette.highContrast.textPrimary` | `color.themePalette.highContrast.fillCode` | 7 | 19.80 | 19.80 |
+| `color.themePalette.highContrast.textSecondary` | `color.themePalette.highContrast.bgWindow` | 7 | 15.91 | 15.91 |
+| `color.themePalette.highContrast.textSecondary` | `color.themePalette.highContrast.bgCard` | 7 | 15.00 | 15.00 |
+| `color.themePalette.highContrast.textSecondary` | `color.themePalette.highContrast.bgSidebar` | 7 | 15.91 | 15.91 |
+| `color.themePalette.highContrast.textSecondary` | `color.themePalette.highContrast.bgElevated` | 7 | 15.00 | 15.00 |
+| `color.themePalette.highContrast.textTertiary` | `color.themePalette.highContrast.bgWindow` | 3 | 12.55 | 12.55 |
+| `color.themePalette.highContrast.textTertiary` | `color.themePalette.highContrast.bgElevated` | 3 | 11.83 | 11.83 |
+| `color.themePalette.highContrast.textTertiary` | `color.themePalette.highContrast.fillField` | 3 | 12.55 | 12.55 |
+| `color.themePalette.highContrast.textOnSelection` | `color.themePalette.highContrast.fillHover` | 7 | 17.40 | 17.40 |
+| `color.themePalette.highContrast.textOnSelection` | `color.themePalette.highContrast.fillSelected` | 7 | 15.13 | 15.13 |
+| `color.themePalette.highContrast.textOnSelection` | `color.themePalette.highContrast.fillSelectedElevated` | 7 | 13.20 | 13.20 |
+| `color.themePalette.highContrast.textOnSelectionSecondary` | `color.themePalette.highContrast.fillHover` | 7 | 15.27 | 15.27 |
+| `color.themePalette.highContrast.textOnSelectionSecondary` | `color.themePalette.highContrast.fillSelected` | 7 | 13.28 | 13.28 |
+| `color.themePalette.highContrast.textOnSelectionSecondary` | `color.themePalette.highContrast.fillSelectedElevated` | 7 | 11.58 | 11.58 |
+| `color.themePalette.highContrast.textOnControl` | `color.themePalette.highContrast.fillControl` | 7 | 18.42 | 18.42 |
+| `color.themePalette.highContrast.textOnControl` | `color.themePalette.highContrast.fillControlPressed` | 7 | 15.13 | 15.13 |
+| `color.themePalette.highContrast.textOnControlSecondary` | `color.themePalette.highContrast.fillControl` | 7 | 18.42 | 18.42 |
+| `color.themePalette.highContrast.textOnControlSecondary` | `color.themePalette.highContrast.fillControlPressed` | 7 | 15.13 | 15.13 |
+| `color.themePalette.highContrast.textOnControlSecondary` | `color.themePalette.highContrast.fillKeycap` | 7 | 11.37 | 11.37 |
+| `color.themePalette.highContrast.statusDanger` | `color.themePalette.highContrast.bgWindow` | 7 | 8.65 | 8.65 |
+| `color.themePalette.highContrast.statusDanger` | `color.themePalette.highContrast.bgElevated` | 7 | 8.16 | 8.16 |
+| `color.themePalette.highContrast.statusSuccess` | `color.themePalette.highContrast.bgWindow` | 7 | 16.80 | 16.80 |
+| `color.themePalette.highContrast.statusWarning` | `color.themePalette.highContrast.bgWindow` | 7 | 16.11 | 16.11 |
+| `color.themePalette.highContrast.fillSelected` | `color.themePalette.highContrast.bgWindow` | 1.15 | 1.39 | 1.39 |
+| `color.themePalette.highContrast.fillKeycap` | `color.themePalette.highContrast.fillSelected` | 1.2 | 1.33 | 1.33 |
+| `color.themePalette.highContrast.accentOnFill` | `color.themePalette.highContrast.accentFill` | 7 | 14.88 | 14.88 |
+| `color.themePalette.highContrast.accentOnFill` | `color.themePalette.highContrast.accentFillPressed` | 7 | 11.90 | 11.90 |
+| `color.themePalette.highContrast.accentText` | `color.themePalette.highContrast.bgWindow` | 7 | 16.11 | 16.11 |
+| `color.themePalette.highContrast.accentText` | `color.themePalette.highContrast.bgCard` | 7 | 15.18 | 15.18 |
+| `color.themePalette.highContrast.accentFill` | `color.themePalette.highContrast.bgWindow` | 3 | 14.88 | 14.88 |
+| `color.accentPalette.windows.text` | `color.bg.window` | 4.5 | 5.90 | 14.70 |
+| `color.accentPalette.windows.text` | `color.bg.card` | 4.5 | 5.41 | 14.31 |
+| `color.accentPalette.windows.text` | `color.bg.elevated` | 4.5 | 5.90 | 14.61 |
+| `color.accentPalette.windows.onFill` | `color.accentPalette.windows.fill` | 4.5 | 6.31 | 10.47 |
+| `color.accentPalette.windows.onFill` | `color.accentPalette.windows.fillPressed` | 4.5 | 8.51 | 8.35 |
+| `color.accentPalette.windows.fill` | `color.bg.window` | 3 | 5.90 | 9.81 |
 | `color.badge.neutralFg` | `color.badge.neutralBg` | 4.5 | 11.14 | 10.47 |
 | `color.badge.accentFg` | `color.badge.accentBg` | 4.5 | 7.56 | 9.18 |
 | `color.badge.successFg` | `color.badge.successBg` | 4.5 | 7.18 | 10.04 |
@@ -513,16 +718,24 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 
 | Token | Value | Rule |
 |---|---|---|
+| `brand.champagne` | `#D6CFC2` | Warm champagne accent fill of Space Black Matte. |
+| `brand.champagneGlint` | `#F5EFE4` | Warm pearl specular glint of the glass rim. |
+| `brand.champagnePressed` | `#C2BAAB` | Champagne a step darker for pressed states. |
+| `brand.champagneSheen` | `#EBE1CD` | Warm champagne glass sheen of the launcher top edge. |
+| `brand.champagneText` | `#E5DEC9` | Champagne light enough for link text on Space Black Matte. |
 | `brand.cream` | `#FAF7F0` | Warm cream window surface and light accent onFill. |
 | `brand.creamLight` | `#F2EDE3` | Warm oat sidebar surface. |
 | `brand.ember` | `#FF6363` | Primary Flash coral accent fill in dark mode. |
 | `brand.emberDeep` | `#AA1F27` | Deep coral crimson for pressed light states and atmospheric sheen. |
 | `brand.emberMid` | `#C92A32` | Coral crimson accent fill in light mode. |
 | `brand.emberPressed` | `#F04D4D` | Coral accent a step darker for pressed states in dark mode. |
-| `brand.emberTextDark` | `#FFA8A8` | The soft coral hue light enough for text on Smoked Graphite dark and Nord. |
+| `brand.emberTextDark` | `#FFA8A8` | The soft coral hue light enough for text on Space Black Matte. |
 | `brand.emberTextLight` | `#C42B33` | The coral crimson hue dark enough for text on warm cream. |
 | `brand.ink` | `#1C1917` | Warm espresso neutral: light-theme primary text. |
-| `brand.obsidian` | `#141414` | Neutral Flash Dark obsidian glass window surface. |
+| `brand.inkBlue` | `#264B8C` | Editorial ink-blue accent of Warm Cream. |
+| `brand.inkBluePressed` | `#1D3B70` | Ink blue a step darker for pressed states. |
+| `brand.matteInk` | `#060606` | Near-black ink on a champagne fill. |
+| `brand.obsidian` | `#0B0B0B` | Space Black Matte: the near-black matte window surface of Flash Dark. |
 | `brand.obsidianInk` | `#FFFFFF` | Crisp pure white primary ink on Flash Dark surfaces. |
 | `brand.white` | `#FFFFFF` | Light-theme cards and elevated surfaces. |
 
@@ -951,6 +1164,21 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `settings.themeChipHeight` | 42 | Preview card height for a curated theme option in Settings. |
 | `settings.themeChipRadius` | 8 | Corner radius of a curated theme preview card in Settings. |
 | `settings.themeChipWidth` | 64 | Preview card width for a curated theme option in Settings. |
+| `settings.themeGalleryGap` | 12 | Gap between theme tiles in the Appearance picker. |
+| `settings.themeTileAccentHeight` | 8 | Height of the miniature accent button inside a theme tile. |
+| `settings.themeTileAccentWidth` | 22 | Width of the miniature accent button inside a theme tile. |
+| `settings.themeTileCardRadius` | 4 | Corner radius of the miniature card inside a theme tile. |
+| `settings.themeTileHeight` | 70 | Height of a curated theme preview tile. |
+| `settings.themeTileInset` | 7 | Inset of the miniature card inside a theme tile. |
+| `settings.themeTileLineHeight` | 5 | Height of a miniature text line inside a theme tile. |
+| `settings.themeTileLineRadius` | 2.5 | Corner radius of a miniature text line: half its height. |
+| `settings.themeTileLineShortWidth` | 24 | Width of the miniature subtitle line inside a theme tile. |
+| `settings.themeTileLineWidth` | 38 | Width of the miniature title line inside a theme tile. |
+| `settings.themeTilePillRadius` | 4 | Corner radius of the miniature accent button: half its height, a pill. |
+| `settings.themeTileRadius` | 8 | Corner radius of a theme preview tile. |
+| `settings.themeTileRingGap` | 3 | Gap between a theme tile and its selection ring. |
+| `settings.themeTileSidebarWidth` | 26 | Width of the miniature sidebar strip inside a theme tile. |
+| `settings.themeTileWidth` | 112 | Width of a curated theme preview tile in the Appearance picker: a miniature window. |
 | `settings.tonePillSize` | 28 | Width and height of an emoji skin tone button in Settings. |
 | `settings.welcomeHeight` | 540 |  |
 | `settings.welcomeWidth` | 820 | The first-launch welcome window. |
@@ -992,6 +1220,33 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 |---|---|---|---|
 | `font.family.mono` | system-mono | Cascadia Mono, Consolas | mac: Monospaced system font (NSFont.monospacedSystemFont); nothing is bundled. windows: Monospaced font for shell command output lines. |
 | `font.family.ui` | system | Segoe UI Variable, Segoe UI | mac: The system font (NSFont.systemFont); never looked up by name, nothing is bundled. windows: The system font; nothing is bundled. |
+| `glass.dark.luminosityOpacity` | 0.92 | 0.92 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.dark.micaVeil` | 0.62 | 0.62 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.dark.tintOpacity` | 0.82 | 0.8 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Space Black Matte: deep obsidian smoked glass. The launcher acrylic tint of the theme window colour. |
+| `glass.flashClassic.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.flashClassic.micaVeil` | 0.66 | 0.66 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.flashClassic.tintOpacity` | 0.78 | 0.78 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Flash Classic: smoked glass. The launcher acrylic tint of the theme window colour. |
+| `glass.flashLight.luminosityOpacity` | 0.86 | 0.86 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.flashLight.micaVeil` | 0.5 | 0.5 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.flashLight.tintOpacity` | 0.68 | 0.68 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Flash Light: neutral frost. The launcher acrylic tint of the theme window colour. |
+| `glass.highContrast.luminosityOpacity` | 1 | 1 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.highContrast.micaVeil` | 1 | 1 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.highContrast.tintOpacity` | 1 | 1 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: High Contrast: solid, so nothing behind lowers the contrast. The launcher acrylic tint of the theme window colour. |
+| `glass.light.luminosityOpacity` | 0.86 | 0.86 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.light.micaVeil` | 0.5 | 0.5 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.light.tintOpacity` | 0.66 | 0.66 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Warm Cream: airy warm frost. The launcher acrylic tint of the theme window colour. |
+| `glass.midnight.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.midnight.micaVeil` | 0.72 | 0.72 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.midnight.tintOpacity` | 0.8 | 0.8 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Midnight: deep indigo glass. The launcher acrylic tint of the theme window colour. |
+| `glass.nord.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.nord.micaVeil` | 0.72 | 0.72 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.nord.tintOpacity` | 0.76 | 0.76 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Nord: polar frost. The launcher acrylic tint of the theme window colour. |
+| `glass.sunset.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.sunset.micaVeil` | 0.72 | 0.72 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.sunset.tintOpacity` | 0.78 | 0.78 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Sunset: ember-warm glass. The launcher acrylic tint of the theme window colour. |
+| `glass.warmPaper.luminosityOpacity` | 0.88 | 0.88 | windows: The launcher acrylic luminosity layer for this theme. |
+| `glass.warmPaper.micaVeil` | 0.6 | 0.6 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
+| `glass.warmPaper.tintOpacity` | 0.7 | 0.7 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Warm Paper: soft parchment frost. The launcher acrylic tint of the theme window colour. |
 | `icon.rasterSize` | 64 | 48 | mac: Icon cache size in physical pixels (not points), the size the Mac's icon cache keeps. windows: Icon raster request size in physical pixels (not epx): the shell renders app icons at this size or larger. |
 | `launcher.luminosityOpacity` | 0.42 | 0.9 | mac: Not drawn on the Mac; Liquid Glass has no luminosity layer. Defined because the platforms pair. windows: The acrylic controller's luminosity layer: high, so the desktop behind does not wash the panel out. |
 | `launcher.rowKeycapWidth` | 26 | 40 | mac: A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs. windows: A result row's Ctrl+digit keycap (Ctrl+1-Ctrl+9) and the column it keeps on every row, so the kind labels line up: the widest of the nine (Ctrl+9, 31 px in Segoe UI Variable Medium at font.size.keycap) plus space.xs on each side. |
@@ -1002,4 +1257,6 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `radius.popover` | 12 | 8 | windows: OverlayCornerRadius. |
 | `radius.row` | 12 | 6 | mac: Selected and hovered row fill, continuous. windows: Selected and hovered row fill. |
 | `radius.sidebar` | 18 | 12 | mac: The floating settings sidebar, concentric with the window corner. windows: The floating settings sidebar, concentric with the window corner. |
+| `radius.swatchRing` | 16 | 16 | mac: The Appearance picker accent swatch ring: at least half its side, so the ring is a circle. windows: The Appearance picker accent swatch ring: at least half its side, so the ring is a circle. |
+| `radius.themeTileRing` | 11 | 11 | mac: The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric. windows: The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric. |
 | `radius.window` | 26 | 8 | mac: The launcher panel's outer corner: the macOS 26 window radius, drawn continuous on its glass and clip. windows: Windows 11 rounds top-level windows itself (OverlayCornerRadius). |

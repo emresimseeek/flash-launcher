@@ -85,7 +85,14 @@ fn low_contrast_theme_fails_wcag_aa_report_but_still_resolves() {
 
 #[test]
 fn rejects_builtin_slugs_traversal_and_bad_hex() {
-    for reserved in ["default", "flash_classic", "midnight", "sunset", "light"] {
+    for reserved in [
+        "system",
+        "default",
+        "flash_classic",
+        "midnight",
+        "sunset",
+        "light",
+    ] {
         let doc = sample_dark_theme(reserved);
         assert!(
             doc.validate_and_normalize().is_err(),

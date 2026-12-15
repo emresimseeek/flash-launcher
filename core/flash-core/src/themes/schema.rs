@@ -18,6 +18,7 @@ pub const MAX_THEME_FILE_BYTES: usize = 64 * 1024;
 pub const MAX_CUSTOM_THEMES: usize = 64;
 /// Built-in / retired theme slugs refused for custom themes.
 pub const RESERVED_THEME_IDS: &[&str] = &[
+    "system",
     "default",
     "flash_classic",
     "midnight",

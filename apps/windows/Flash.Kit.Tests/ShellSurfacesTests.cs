@@ -56,6 +56,14 @@ public sealed class ShellSurfacesTests
     }
 
     [Fact]
+    public void ACountdownSendsItsLengthForTheRing()
+    {
+        var timer = new ShellTimer(true, true, 61_000, ShellTimerMode.Focus, TotalMs: 1_500_000);
+        var json = ShellActivityJson.Full(ShellDictationPhase.Idle, 0, timer, ShellMedia.None, null, null);
+        Assert.Contains("\"timer\":{\"running\":true,\"shown_ms\":61000,\"total_ms\":1500000,\"mode\":\"focus\"}", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EndedPartsAreWrittenAsNullSoTheHelperClearsThem()
     {
         var json = ShellActivityJson.Full(ShellDictationPhase.Idle, 0, ShellTimer.None, ShellMedia.None, null, null);
@@ -128,6 +136,17 @@ public sealed class ShellSurfacesTests
         Assert.True(chips.GetProperty("privacy").GetBoolean());
         Assert.False(chips.GetProperty("keep_awake").GetBoolean());
         Assert.True(chips.GetProperty("wireless_battery").GetBoolean());
+    }
+
+    [Fact]
+    public void TheAccentReachesTheHelperAsHexAndIsLeftOutWhenUnset()
+    {
+        var shell = DesktopShellSettings.Default;
+        using var withAccent = JsonDocument.Parse(ShellHelperProtocol.Settings(shell, dark: true, icons: null, accent: 0x4C8DFF));
+        Assert.Equal("#4C8DFF", withAccent.RootElement.GetProperty("theme").GetProperty("accent").GetString());
+        Assert.True(withAccent.RootElement.GetProperty("theme").GetProperty("dark").GetBoolean());
+        using var without = JsonDocument.Parse(ShellHelperProtocol.Settings(shell, dark: true, icons: null));
+        Assert.False(without.RootElement.GetProperty("theme").TryGetProperty("accent", out _));
     }
 
     [Fact]

@@ -132,7 +132,7 @@ pub struct DockConfig {
     pub auto_hide: AutoHide,
     /// Whether an always-shown dock reserves its strip of the work area.
     pub reserve: bool,
-    /// Whether the Windows taskbar is hidden while the dock shows.
+    /// Whether the Windows taskbar is hidden while the dock shows (on unless the host says no).
     pub hide_taskbar: bool,
     /// Whether the Recycle Bin sits at the end.
     pub recycle_bin: bool,
@@ -189,7 +189,7 @@ impl Default for DockConfig {
             magnification: MAGNIFICATION.0,
             auto_hide: AutoHide::Never,
             reserve: false,
-            hide_taskbar: false,
+            hide_taskbar: true,
             recycle_bin: true,
             glass: SurfaceMode::Glass,
             glass_opacity: DEFAULT_OPACITY,
@@ -211,6 +211,9 @@ pub struct Theme {
     pub dark: Option<bool>,
     /// Windows' transparency switch; `None` lets the helper read it itself.
     pub transparency: Option<bool>,
+    /// Flash's accent colour (`"#RRGGBB"` on the wire), so the shell matches the app's theme;
+    /// `None` keeps the shell's own warm pearl.
+    pub accent: Option<[u8; 3]>,
 }
 
 /// Everything the shell surfaces need from one `config`.
@@ -253,7 +256,19 @@ fn read_theme(v: &Value) -> Theme {
     Theme {
         dark: flag(v, "dark"),
         transparency: flag(v, "transparency"),
+        accent: text(v, "accent").and_then(hex_rgb),
     }
+}
+
+/// `"#RRGGBB"` as its three bytes.
+#[must_use]
+pub fn hex_rgb(text: &str) -> Option<[u8; 3]> {
+    let hex = text.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.is_ascii() {
+        return None;
+    }
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some([byte(0)?, byte(2)?, byte(4)?])
 }
 
 fn read_dock(v: &Value) -> DockConfig {

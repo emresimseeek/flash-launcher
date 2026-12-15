@@ -4,6 +4,7 @@
 //! decides when the dock slides away.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Instant;
 
 use serde_json::json;
@@ -49,6 +50,7 @@ const TIMER_OVERLAP: usize = 2;
 const TIMER_HIDE: usize = 3;
 const TIMER_CURSOR: usize = 4;
 const DRAG_START: f32 = 6.0;
+const RECYCLE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Pointer and motion state of one view.
 #[expect(
@@ -68,6 +70,23 @@ struct Live {
     fullscreen: bool,
     tag_item: Option<usize>,
     layout: Layout,
+    painted: Option<Painted>,
+}
+
+/// Everything one view's last drawn frame depended on.
+#[derive(Debug, Clone, PartialEq)]
+struct Painted {
+    items: u64,
+    animating: bool,
+    layout: Layout,
+    poses: Vec<super::effects::Pose>,
+    slide: f32,
+    hover: f32,
+    tag: (Option<usize>, f32),
+    light: Option<(f32, f32, f32)>,
+    dragged: Option<(usize, f32)>,
+    badges: Option<Vec<bool>>,
+    icons: (usize, usize, u32),
 }
 
 struct Press {
@@ -89,11 +108,15 @@ enum Popup {
 }
 
 /// The dock.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent session, view and pending-work flags"
+)]
 pub struct Dock {
     config: ShellConfig,
     game: bool,
-    gfx: Option<Gfx>,
-    host: Option<Host>,
+    gfx: Option<Rc<Gfx>>,
+    host: Option<Rc<Host>>,
     tracker: Option<Tracker>,
     icons: Option<Icons>,
     views: Vec<Live>,
@@ -125,6 +148,9 @@ pub struct Dock {
     hook: Option<HWND>,
     seen: HashMap<isize, u64>,
     next_seen: u64,
+    recycle_asked: Option<Instant>,
+    items_gen: u64,
+    raise_pending: bool,
 }
 
 impl Dock {
@@ -167,6 +193,9 @@ impl Dock {
             hook: None,
             seen: HashMap::new(),
             next_seen: 0,
+            recycle_asked: None,
+            items_gen: 0,
+            raise_pending: false,
         }
     }
 
@@ -201,12 +230,21 @@ impl Dock {
                 || (a.magnification - b.magnification).abs() > 0.01
                 || a.enabled != b.enabled
         };
+        let plan = apply_plan(
+            &self.config,
+            &next,
+            self.gfx.is_some() && !self.views.is_empty(),
+        );
         self.config = next;
         if !self.config.dock.enabled {
             self.tear_down(ui);
             return;
         }
-        if self.gfx.is_none() && !self.start_devices(ui) {
+        if plan == ApplyPlan::Nothing {
+            return;
+        }
+        let starting = self.gfx.is_none();
+        if starting && !self.start_devices(ui) {
             return;
         }
         if geometry_changed || self.views.is_empty() {
@@ -215,16 +253,32 @@ impl Dock {
         self.restyle(ui);
         self.rescan(ui);
         self.sync_reserve(ui);
+        if starting || plan == ApplyPlan::WithRecycleBin {
+            self.ask_recycle_bin(ui, true);
+        }
+    }
+
+    /// Asks the shell whether the Recycle Bin holds anything, at most once per cooldown unless
+    /// `now`: the query walks every drive's bin and can spin up sleeping disks.
+    fn ask_recycle_bin(&mut self, ui: &Ui, now: bool) {
+        if !self.config.dock.recycle_bin {
+            return;
+        }
+        let t = Instant::now();
+        if !now
+            && self
+                .recycle_asked
+                .is_some_and(|at| t.duration_since(at) < RECYCLE_COOLDOWN)
+        {
+            return;
+        }
+        self.recycle_asked = Some(t);
         actions::query_recycle_bin(ui.courier.clone());
     }
 
     fn start_devices(&mut self, ui: &Ui) -> bool {
-        let Ok(gfx) = Gfx::new() else {
+        let Ok((gfx, host)) = crate::gfx::shared() else {
             ui.send(fault("gpu_unavailable"));
-            return false;
-        };
-        let Ok(host) = Host::new(&gfx) else {
-            ui.send(fault("compositor_unavailable"));
             return false;
         };
         self.gfx = Some(gfx);
@@ -339,6 +393,7 @@ impl Dock {
                             length: 0.0,
                             rest_length: 0.0,
                         },
+                        painted: None,
                     });
                 }
                 Err(_) => ui.send(fault("dock_window_failed")),
@@ -364,7 +419,10 @@ impl Dock {
         };
         let mut failed = false;
         let fills: Vec<Fill> = self.views.iter().map(|l| self.fill(l.view.scale)).collect();
+        let accent = self.config.theme.accent;
         for (l, fill) in self.views.iter_mut().zip(fills) {
+            l.painted = None;
+            l.view.set_accent(accent);
             if l.view.set_style(host, dark, fill).is_err() {
                 failed = true;
             }
@@ -415,6 +473,7 @@ impl Dock {
         let shown = self.anim.shown(&self.base);
         if shown.items != self.items || shown.ghost != self.ghost {
             self.items = shown.items;
+            self.items_gen += 1;
             self.ghost = shown.ghost;
             self.request_icons();
         }
@@ -440,7 +499,10 @@ impl Dock {
             return;
         };
         for item in &self.items {
-            if !matches!(item.icon, IconSource::File(_) | IconSource::Shell(_)) {
+            if !matches!(
+                item.icon,
+                IconSource::File(_) | IconSource::Shell(_) | IconSource::App(..)
+            ) {
                 continue;
             }
             for &s in &sizes {
@@ -499,7 +561,12 @@ impl Dock {
             }
         }
         match id {
-            TIMER_RESCAN => self.rescan(ui),
+            TIMER_RESCAN => {
+                self.rescan(ui);
+                if std::mem::take(&mut self.raise_pending) {
+                    self.keep_on_top();
+                }
+            }
             TIMER_OVERLAP => self.check_overlap(),
             TIMER_HIDE => {
                 for l in &mut self.views {
@@ -524,7 +591,8 @@ impl Dock {
         let (id, ms) = match change {
             Change::Windows => (TIMER_RESCAN, 60),
             Change::Foreground => {
-                self.keep_on_top();
+                // Raised after the rescan, once it knows whether the new window is fullscreen.
+                self.raise_pending = true;
                 (TIMER_RESCAN, 30)
             }
             Change::Moved => (TIMER_OVERLAP, 120),
@@ -581,4 +649,55 @@ fn frame_rect(window: isize) -> Option<RECT> {
         }
     }
     Some(r)
+}
+
+/// What a new `config` asks of a running dock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ApplyPlan {
+    /// Nothing the dock draws changed (the island's or the top bar's settings did).
+    Nothing,
+    /// Restyle and rescan.
+    Refresh,
+    /// Restyle, rescan, and look at the Recycle Bin again (it was just turned on).
+    WithRecycleBin,
+}
+
+/// Compares the dock's part of two configs; `running` is whether the dock has its devices and
+/// views up already (if not, everything is built anyway).
+pub(crate) fn apply_plan(old: &ShellConfig, next: &ShellConfig, running: bool) -> ApplyPlan {
+    if running && old.dock == next.dock && old.theme == next.theme {
+        ApplyPlan::Nothing
+    } else if next.dock.recycle_bin && !old.dock.recycle_bin {
+        ApplyPlan::WithRecycleBin
+    } else {
+        ApplyPlan::Refresh
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unchanged_dock_config_does_nothing() {
+        let mut old = ShellConfig::default();
+        old.dock.enabled = true;
+        let mut next = old.clone();
+        next.island.enabled = !old.island.enabled;
+        // Only the island changed: no restyle, no rescan, no Recycle Bin query.
+        assert_eq!(apply_plan(&old, &next, true), ApplyPlan::Nothing);
+        // A dock not yet built is always built.
+        assert_eq!(apply_plan(&old, &next, false), ApplyPlan::Refresh);
+        next.dock.spacing += 1.0;
+        assert_eq!(apply_plan(&old, &next, true), ApplyPlan::Refresh);
+    }
+
+    #[test]
+    fn turning_the_recycle_bin_on_looks_at_it() {
+        let mut old = ShellConfig::default();
+        old.dock.recycle_bin = false;
+        let mut next = old.clone();
+        next.dock.recycle_bin = true;
+        assert_eq!(apply_plan(&old, &next, true), ApplyPlan::WithRecycleBin);
+    }
 }

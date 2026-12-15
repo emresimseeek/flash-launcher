@@ -4,13 +4,17 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:launcher="using:Flash.App.Launcher"
     Title="Flash Settings">
-    <!-- One flat canvas, as the Mac draws it: the sidebar floats on it as its own rounded pane and the detail
-         pane sits on it directly. Opaque, because the tokens' contrast was computed on the window colour. -->
-    <launcher:PartGrid x:Name="Root" AutomationProperties.AutomationId="flash.settings" Background="{ThemeResource FlashBgWindowBrush}">
+    <!-- One canvas over Mica, as the Mac draws it: the sidebar floats on it as its own rounded pane and the detail
+         pane sits on it directly. The window and sidebar colours are veils whose opacity each theme's glass tokens
+         set, so Mica breathes through while the theme keeps its colour and contrast; in high contrast they are
+         opaque. -->
+    <launcher:PartGrid x:Name="Root" AutomationProperties.AutomationId="flash.settings" Background="{x:Null}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
+        <Border x:Name="Veil" Grid.ColumnSpan="2" Background="{ThemeResource FlashBgWindowBrush}" IsHitTestVisible="False" />
+        <Border x:Name="SidebarFill" Background="{ThemeResource FlashBgSidebarBrush}" CornerRadius="{StaticResource FlashRadiusSidebar}" IsHitTestVisible="False" />
         <Border x:Name="Sidebar" Style="{StaticResource SettingsSidebarPane}">
             <Grid x:Name="SidebarBody">
                 <Grid.RowDefinitions>

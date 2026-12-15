@@ -39,12 +39,12 @@ internal sealed partial class AcrylicBackdrop : SystemBackdrop
             var window = TokenColor.For(FlashTokens.Color.Bg.Window, dark);
             c.TintColor = window;
             c.FallbackColor = window;
-            // The controller's default tint and luminosity let the desktop wash the panel out to grey; the
-            // tokens keep it the smoked obsidian of the window colour. A custom theme sets its own glass.
-            c.TintOpacity = Flash.Kit.Look.ActiveTheme.Current.Custom is { } custom
-                ? (float)custom.GlassOpacity
-                : (float)FlashTokens.Launcher.TintOpacity;
-            c.LuminosityOpacity = (float)FlashTokens.Launcher.LuminosityOpacity;
+            // The controller's default tint and luminosity let the desktop wash the panel out to grey; each theme's
+            // glass tokens keep its own material: smoked obsidian, warm frost, polar frost, or solid for High
+            // Contrast. A custom theme sets its own glass.
+            var glass = Flash.Kit.Look.ActiveTheme.Current.Glass;
+            c.TintOpacity = (float)glass.TintOpacity;
+            c.LuminosityOpacity = (float)glass.LuminosityOpacity;
         }
     }
 

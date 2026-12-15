@@ -22,6 +22,8 @@ pub enum Flow {
 pub enum ShellEvent {
     /// Explorer's taskbar was created again (Explorer restarted).
     TaskbarCreated,
+    /// A taskbar window came back on screen.
+    TrayShown,
 }
 
 /// One host connection.
@@ -149,7 +151,7 @@ impl<T: TaskbarOps> Session<T> {
     /// Handles an event from the shell watcher.
     pub fn on_shell(&mut self, event: ShellEvent) -> Vec<HelperMessage> {
         match event {
-            ShellEvent::TaskbarCreated => {
+            ShellEvent::TaskbarCreated | ShellEvent::TrayShown => {
                 let done = self.controller.as_mut().is_some_and(Controller::reconcile);
                 if done { vec![self.state()] } else { Vec::new() }
             }

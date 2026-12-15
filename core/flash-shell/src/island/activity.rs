@@ -3,7 +3,7 @@
 //! clears it) and leaves it alone when absent, so a dictation level can travel on its own.
 //!
 //! Shape: `{"dictation": {"phase": "listening"|"transcribing", "level"}, "timer": {"running",
-//! "shown_ms", "mode": "focus"|"break"|"timer"|"stopwatch"}, "media": {"title", "artist", "app",
+//! "shown_ms", "total_ms", "mode": "focus"|"break"|"timer"|"stopwatch"}, "media": {"title", "artist", "app",
 //! "playing", "art", "lyric"}, "calendar": {"title", "starts_ms", "ends_ms"}, "weather":
 //! {"temp_c", "condition"}}`. The text is shown, never logged.
 
@@ -64,6 +64,8 @@ pub struct Timer {
     pub shown_ms: u64,
     /// Its kind.
     pub mode: TimerMode,
+    /// A countdown's whole length in milliseconds, when the host sends it (for the progress ring).
+    pub total_ms: Option<u64>,
 }
 
 impl Timer {
@@ -214,6 +216,7 @@ fn read_timer(v: &Value) -> Option<Timer> {
         running: flag(v, "running").unwrap_or(false),
         shown_ms,
         mode,
+        total_ms: v.get("total_ms").and_then(Value::as_u64).filter(|t| *t > 0),
     })
 }
 

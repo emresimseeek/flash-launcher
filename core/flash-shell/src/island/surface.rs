@@ -31,6 +31,7 @@ pub const TIMER_TICK: usize = 0x51;
 /// Closes the card after the pointer left.
 pub const TIMER_GRACE: usize = 0x52;
 const TICK_MS: u32 = 60;
+const TIMER_TICK_MS: u32 = 250;
 const GRACE_MS: u32 = 380;
 const LEVELS: usize = 32;
 
@@ -59,6 +60,25 @@ pub struct Island {
     wanted: bool,
     hover_expand: bool,
     ambient: bool,
+    painted: Option<PaintKey>,
+    tick_ms: Option<u32>,
+}
+
+/// What the last paint showed; an equal key skips the next paint.
+#[derive(Debug, Clone, PartialEq)]
+struct PaintKey {
+    live: Live,
+    activity: Activity,
+    rect: (f32, f32, f32, f32),
+    radius: f32,
+    open: f32,
+    glow: f32,
+    tone: Option<crate::theme::Rgb>,
+    levels: Vec<f32>,
+    art: Option<String>,
+    timer_s: u64,
+    timeline_s: Option<u64>,
+    hover: Option<Button>,
 }
 
 impl Island {
@@ -93,6 +113,8 @@ impl Island {
             wanted: false,
             hover_expand: true,
             ambient: true,
+            painted: None,
+            tick_ms: None,
         })
     }
 
@@ -210,15 +232,23 @@ impl Island {
             Live::Dictation => true,
         };
         let want = moving && self.wanted;
-        if want == self.ticking {
+        // A timer only changes its digits once a second; a quarter second keeps them on time.
+        let interval = if self.live == Live::Timer {
+            TIMER_TICK_MS
+        } else {
+            TICK_MS
+        };
+        let wanted = want.then_some(interval);
+        if wanted == self.tick_ms {
             return;
         }
+        self.tick_ms = wanted;
         self.ticking = want;
         let _ = ui;
         // SAFETY: (un)setting a timer of our own window.
         unsafe {
             if want {
-                let _ = SetTimer(Some(self.view.hwnd), TIMER_TICK, TICK_MS, None);
+                let _ = SetTimer(Some(self.view.hwnd), TIMER_TICK, interval, None);
             } else {
                 let _ = KillTimer(Some(self.view.hwnd), TIMER_TICK);
             }
@@ -337,7 +367,6 @@ impl Island {
         let rect = (l * k, t * k, size.w * k, size.h * k);
         let radius = geometry::radius(size, self.open.value) * k;
         let tone = tone::ambient(self.live).filter(|_| self.ambient);
-        let _ = self.view.set_shape(rect, radius, tone, self.glow.value);
         let timeline = self.timeline.map(|(t, at)| {
             let run = if t.playing {
                 u64::try_from(now.duration_since(at).as_millis()).unwrap_or(0)
@@ -350,6 +379,28 @@ impl Island {
             }
         });
         let levels: Vec<f32> = self.levels.iter().copied().collect();
+        // Media and dictation animate on their own clock while they tick; everything else is
+        // repainted only when what it shows changed (a running timer: once a second).
+        let animated = self.ticking && self.live != Live::Timer;
+        let key = PaintKey {
+            live: self.live,
+            activity: activity.clone(),
+            rect,
+            radius,
+            open: self.open.value,
+            glow: self.glow.value,
+            tone,
+            levels: levels.clone(),
+            art: self.art.as_ref().map(|a| a.0.clone()),
+            timer_s: timer_ms / 1000,
+            timeline_s: timeline.map(|t| t.position_ms / 1000),
+            hover: self.hot,
+        };
+        if !moving && !animated && self.painted.as_ref() == Some(&key) && self.view.shown() {
+            return false;
+        }
+        self.painted = Some(key);
+        let _ = self.view.set_shape(rect, radius, tone, self.glow.value);
         let scene = Scene {
             live: self.live,
             activity,

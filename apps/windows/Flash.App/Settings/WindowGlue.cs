@@ -32,6 +32,7 @@ internal static class WindowGlue
         window.SystemBackdrop = new MicaBackdrop();
         window.ExtendsContentIntoTitleBar = true;
         window.SetTitleBar(titleBar);
+        ApplyCaption(window);
         window.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "flash.ico"));
         var presenter = OverlappedPresenter.Create();
         presenter.IsResizable = resizable;
@@ -58,13 +59,19 @@ internal static class WindowGlue
         return presenter;
     }
 
-    /// <summary>Gives the window root the active theme's polarity: light for Flash Light, dark for every other
-    /// theme. The theme fixes it, not <paramref name="appearance"/>; Windows High Contrast still overrides it.</summary>
+    /// <summary>Gives the window root the active theme's polarity: light for Warm Cream, Warm Paper and System in
+    /// light mode, dark for every other theme. The theme decides, not <paramref name="appearance"/>; Windows High
+    /// Contrast still overrides it.</summary>
     public static void ApplyAppearance(FrameworkElement root, string? appearance)
     {
         _ = appearance;
         root.RequestedTheme = Look.ThemeApplier.ElementTheme;
     }
+
+    /// <summary>Gives the caption buttons drawn over extended content the active theme's polarity: they follow the
+    /// app's mode otherwise, which left white glyphs on a light theme's window.</summary>
+    public static void ApplyCaption(Window window) =>
+        window.AppWindow.TitleBar.PreferredTheme = Flash.Kit.Look.ActiveTheme.Current.IsDark ? TitleBarTheme.Dark : TitleBarTheme.Light;
 
     /// <summary>The work area and scale of the monitor under the cursor.</summary>
     public static (RectInt32 Area, double Scale) CursorMonitor()

@@ -189,6 +189,8 @@ pub struct View {
     done_art: Option<Art>,
     /// Where the Done button sits now (main axis, distance from the edge, width, height).
     pub done_at: Option<(f32, f32, f32, f32)>,
+    away: bool,
+    accent: Option<crate::theme::Rgb>,
 }
 
 /// The extra room above the pill: magnified icons, the hop and the name tag fit in it.
@@ -288,6 +290,8 @@ impl View {
             done,
             done_art: None,
             done_at: None,
+            away: false,
+            accent: None,
         })
     }
 
@@ -394,8 +398,13 @@ impl View {
         }
         if self.dots.is_none() {
             let (w, h) = ((16.0 * self.scale).round(), (7.0 * self.scale).round());
-            let idle = art(gfx, w, h, |dc| paint::indicator(dc, w, h, false, dark))?;
-            let on = art(gfx, w, h, |dc| paint::indicator(dc, w, h, true, dark))?;
+            let accent = self.accent;
+            let idle = art(gfx, w, h, |dc| {
+                paint::indicator(dc, w, h, false, dark, accent)
+            })?;
+            let on = art(gfx, w, h, |dc| {
+                paint::indicator(dc, w, h, true, dark, accent)
+            })?;
             self.dots = Some((idle, on));
         }
         if self.divider_art.is_none() {

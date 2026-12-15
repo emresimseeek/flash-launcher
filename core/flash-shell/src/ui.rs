@@ -205,9 +205,25 @@ thread_local! {
 pub fn push(event: Event) {
     QUEUE.with(|q| {
         if let Ok(mut q) = q.try_borrow_mut() {
+            // A dragged window reports a move per mouse report; one waiting move says it all.
+            if coalesces(&event) && q.iter().any(|e| same_kind(e, &event)) {
+                return;
+            }
             q.push_back(event);
         }
     });
+}
+
+/// Whether a waiting copy of `event` makes it redundant.
+fn coalesces(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Shell(crate::dock::tracker::Change::Moved | crate::dock::tracker::Change::Windows)
+    )
+}
+
+fn same_kind(a: &Event, b: &Event) -> bool {
+    matches!((a, b), (Event::Shell(x), Event::Shell(y)) if x == y)
 }
 
 fn pop() -> Option<Event> {
@@ -348,8 +364,10 @@ where
             animating = true;
         }
         while let Some(event) = pop() {
+            // A window move only arms a timer; it never needs a frame of its own.
+            let quiet = matches!(event, Event::Shell(crate::dock::tracker::Change::Moved));
             surfaces.event(&ui, event);
-            animating = true;
+            animating |= !quiet;
         }
         if animating {
             animating = surfaces.frame(&ui, Instant::now());

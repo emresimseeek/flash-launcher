@@ -16,7 +16,10 @@ use windows::Win32::Graphics::Dwm::{
 use windows::Win32::Graphics::Gdi::{
     CombineRgn, CreateRectRgn, DeleteObject, HGDIOBJ, RGN_OR, SetWindowRgn,
 };
-use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyWindow, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SWP_SHOWWINDOW, SetWindowPos,
+};
 use windows::core::Result;
 use windows_numerics::Matrix3x2;
 
@@ -226,7 +229,6 @@ pub(super) fn icon_art(
                 &bmp,
                 (fu(img.width), fu(img.height)),
                 (pad, pad, size_px),
-                scale,
                 img.dark_mono && dark,
             )
         }
@@ -261,5 +263,47 @@ pub fn prepare(hwnd: HWND) {
             4,
         );
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const none).cast(), 4);
+    }
+}
+
+impl View {
+    /// Takes the window off the screen for a game or a fullscreen app, or puts it back. A hidden
+    /// window is not composed and takes no part in the z-order, so the fullscreen app keeps the
+    /// screen to itself.
+    pub fn set_away(&mut self, away: bool) {
+        if self.away == away {
+            return;
+        }
+        self.away = away;
+        // SetWindowPos rather than ShowWindow: SW_HIDE also activates another window.
+        let show = if away { SWP_HIDEWINDOW } else { SWP_SHOWWINDOW };
+        // SAFETY: showing or hiding our own window without moving, sizing, ordering or activating it.
+        let _ = unsafe {
+            SetWindowPos(
+                self.hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                show | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+            )
+        };
+    }
+
+    /// Whether the window is hidden for a game or a fullscreen app.
+    #[must_use]
+    pub fn away(&self) -> bool {
+        self.away
+    }
+}
+
+impl View {
+    /// Takes Flash's accent for the indicator of the app in front (`None`: warm pearl or ink).
+    pub fn set_accent(&mut self, accent: Option<crate::theme::Rgb>) {
+        if self.accent != accent {
+            self.accent = accent;
+            self.dots = None;
+        }
     }
 }

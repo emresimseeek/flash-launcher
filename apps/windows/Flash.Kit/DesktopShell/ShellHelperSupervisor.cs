@@ -76,6 +76,9 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
     private ulong _lastSeq;
     private ulong? _awaitingPong;
     private string? _config;
+    // The config line the running helper last heard; an identical line is not sent again (a running floating
+    // timer re-syncs the shell every second, and each config makes the helper restyle and rescan its dock).
+    private string? _heard;
 
     /// <summary>Where the helper is.</summary>
     public ShellHelperPhase Phase { get; private set; } = ShellHelperPhase.Stopped;
@@ -98,6 +101,7 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
         }
         Phase = ShellHelperPhase.Starting;
         HelperPid = 0;
+        _heard = null;
         _awaitingPong = null;
         return true;
     }
@@ -115,7 +119,8 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
         {
             case ShellHelperMessageKind.Hello when Phase == ShellHelperPhase.Starting:
                 HelperPid = message.Pid;
-                return (message, [_config ?? ShellHelperProtocol.Config(journalPath)]);
+                _heard = _config ?? ShellHelperProtocol.Config(journalPath);
+                return (message, [_heard]);
             case ShellHelperMessageKind.Ready when Phase == ShellHelperPhase.Starting:
                 Phase = ShellHelperPhase.Ready;
                 break;
@@ -132,11 +137,17 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
     }
 
     /// <summary>Keeps <paramref name="configLine"/> as the <c>config</c> every handshake answers with, and returns it
-    /// when the running helper should hear it now (after its <c>hello</c>), else null.</summary>
+    /// when the running helper should hear it now (after its <c>hello</c>, and only when it differs from the last line
+    /// that helper heard), else null.</summary>
     public string? Configure(string configLine)
     {
         _config = configLine;
-        return HelperPid != 0 && Phase is ShellHelperPhase.Starting or ShellHelperPhase.Ready ? configLine : null;
+        if (HelperPid == 0 || Phase is not (ShellHelperPhase.Starting or ShellHelperPhase.Ready) || configLine == _heard)
+        {
+            return null;
+        }
+        _heard = configLine;
+        return configLine;
     }
 
     /// <summary>The line to send when the helper is up (after its <c>hello</c>), else null: the helper hears
@@ -171,6 +182,7 @@ public sealed class ShellHelperSupervisor(string? journalPath, ShellHelperRestar
     public ShellHelperExit OnExited(DateTimeOffset now)
     {
         HelperPid = 0;
+        _heard = null;
         _awaitingPong = null;
         switch (Phase)
         {

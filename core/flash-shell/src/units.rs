@@ -79,6 +79,50 @@ pub fn scale(dpi: u32) -> f32 {
     if dpi == 0 { 1.0 } else { fu(dpi) / 96.0 }
 }
 
+/// A channel value in 0..255 (as a float) rounded to a byte; non-finite values become 0.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped into 0..=255 first"
+)]
+pub fn to_u8(value: f32) -> u8 {
+    if value.is_finite() {
+        value.round().clamp(0.0, 255.0) as u8
+    } else {
+        0
+    }
+}
+
+/// A non-negative pixel coordinate truncated to its column or row; negative or non-finite is 0.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped into 0..=1e6 first"
+)]
+pub fn to_u32(value: f32) -> u32 {
+    if value.is_finite() {
+        value.floor().clamp(0.0, 1.0e6) as u32
+    } else {
+        0
+    }
+}
+
+/// `part / whole` as a share (0 when `whole` is 0).
+#[must_use]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "pixel counts of an icon are far below 2^24"
+)]
+pub fn share(part: u64, whole: u64) -> f32 {
+    if whole == 0 {
+        0.0
+    } else {
+        part as f32 / whole as f32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

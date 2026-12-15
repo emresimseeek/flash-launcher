@@ -185,16 +185,16 @@ public static class FlashTokens
         public static class Accent
         {
             /// <summary>Switch on, primary button, progress, caret.</summary>
-            public static readonly ThemedColor Fill = new(0xC92A32, 0xFF6363, "SystemColorHighlightColor");
+            public static readonly ThemedColor Fill = new(0x264B8C, 0xD6CFC2, "SystemColorHighlightColor");
 
             /// <summary>Primary button and switch track while pressed.</summary>
-            public static readonly ThemedColor FillPressed = new(0xAA1F27, 0xF04D4D, "SystemColorHighlightColor");
+            public static readonly ThemedColor FillPressed = new(0x1D3B70, 0xC2BAAB, "SystemColorHighlightColor");
 
             /// <summary>Text and glyphs on an accent fill.</summary>
-            public static readonly ThemedColor OnFill = new(0xFAF7F0, 0x0D0D10, "SystemColorHighlightTextColor");
+            public static readonly ThemedColor OnFill = new(0xFAF7F0, 0x060606, "SystemColorHighlightTextColor");
 
             /// <summary>Links only (Hotlight in high contrast).</summary>
-            public static readonly ThemedColor Text = new(0xC42B33, 0xFFA8A8, "SystemColorHotlightColor");
+            public static readonly ThemedColor Text = new(0x264B8C, 0xE5DEC9, "SystemColorHotlightColor");
         }
 
         /// <summary>The accentPalette tokens.</summary>
@@ -328,6 +328,22 @@ public static class FlashTokens
                 public static readonly ThemedColor Text = new(0xB91C1C, 0xFFA9A9, "SystemColorHotlightColor");
             }
 
+            /// <summary>The windows tokens.</summary>
+            public static class Windows
+            {
+                /// <summary>Windows accent fallback: the default Windows blue, used until the live system accent is read.</summary>
+                public static readonly ThemedColor Fill = new(0x005FB8, 0x4CC2FF, "SystemColorHighlightColor");
+
+                /// <summary>Windows accent fallback pressed fill.</summary>
+                public static readonly ThemedColor FillPressed = new(0x004C95, 0x3AADEA, "SystemColorHighlightColor");
+
+                /// <summary>Text on the Windows accent fallback fill.</summary>
+                public static readonly ThemedColor OnFill = new(0xFFFFFF, 0x000000, "SystemColorHighlightTextColor");
+
+                /// <summary>Windows accent fallback text.</summary>
+                public static readonly ThemedColor Text = new(0x005FB8, 0x99EBFF, "SystemColorHotlightColor");
+            }
+
             /// <summary>The yellow tokens.</summary>
             public static class Yellow
             {
@@ -395,39 +411,39 @@ public static class FlashTokens
         public static class Bg
         {
             /// <summary>Grouped cards in settings and store.</summary>
-            public static readonly ThemedColor Card = new(0xF2EDE3, 0x1E1E1E, "SystemColorWindowColor");
+            public static readonly ThemedColor Card = new(0xF2EDE3, 0x0F0F0F, "SystemColorWindowColor");
 
             /// <summary>Actions panel and elevated menus.</summary>
-            public static readonly ThemedColor Elevated = new(0xFAF7F0, 0x1C1C1C, "SystemColorWindowColor");
+            public static readonly ThemedColor Elevated = new(0xFAF7F0, 0x0C0C0C, "SystemColorWindowColor");
 
             /// <summary>Settings and calendar deep obsidian sidebar.</summary>
-            public static readonly ThemedColor Sidebar = new(0xF2EDE3, 0x101010, "SystemColorWindowColor");
+            public static readonly ThemedColor Sidebar = new(0xF2EDE3, 0x0A0A0A, "SystemColorWindowColor");
 
             /// <summary>Launcher and settings content.</summary>
-            public static readonly ThemedColor Window = new(0xFAF7F0, 0x141414, "SystemColorWindowColor");
+            public static readonly ThemedColor Window = new(0xFAF7F0, 0x0B0B0B, "SystemColorWindowColor");
         }
 
         /// <summary>The calendar tokens.</summary>
         public static class Calendar
         {
             /// <summary>Ring around the selected day in the calendar mini month when it is not today.</summary>
-            public static readonly ThemedColor MiniMonthAnchorRing = new(0xC42B33, 0xFFA8A8, "SystemColorHighlightColor");
+            public static readonly ThemedColor MiniMonthAnchorRing = new(0x264B8C, 0xE5DEC9, "SystemColorHighlightColor");
         }
 
         /// <summary>The chrome tokens.</summary>
         public static class Chrome
         {
-            /// <summary>Subtle white specular stop of the glass rim.</summary>
-            public static readonly ThemedColor BeamAccent = new(0xC92A32, 0xFFFFFF, "SystemColorHighlightColor");
+            /// <summary>Champagne specular stop of the glass rim.</summary>
+            public static readonly ThemedColor BeamAccent = new(0x264B8C, 0xD6CFC2, "SystemColorHighlightColor");
 
-            /// <summary>Crisp cool neutral glass specular glint and translucent hairline tint.</summary>
-            public static readonly ThemedColor BeamGlint = new(0x1C1917, 0xFFFFFF, "SystemColorWindowTextColor");
+            /// <summary>Warm pearl glass specular glint and translucent hairline tint.</summary>
+            public static readonly ThemedColor BeamGlint = new(0x1C1917, 0xF5EFE4, "SystemColorWindowTextColor");
 
-            /// <summary>Subtle coral corner sheen tint inside glass cards.</summary>
-            public static readonly ThemedColor CardGlow = new(0xC92A32, 0xFF6363, "SystemColorHighlightColor");
+            /// <summary>Subtle accent corner sheen tint inside glass cards.</summary>
+            public static readonly ThemedColor CardGlow = new(0x264B8C, 0xD6CFC2, "SystemColorHighlightColor");
 
-            /// <summary>Subtle coral studio glow for lookup and calculator hero cards.</summary>
-            public static readonly ThemedColor HeroGlow = new(0xC92A32, 0xFF6363, "SystemColorHighlightColor");
+            /// <summary>Subtle accent studio glow for lookup and calculator hero cards.</summary>
+            public static readonly ThemedColor HeroGlow = new(0x264B8C, 0xD6CFC2, "SystemColorHighlightColor");
 
             /// <summary>Pure white inner highlight, mask stroke, and tintable particle base.</summary>
             public static readonly ThemedColor Highlight = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowTextColor");
@@ -438,8 +454,8 @@ public static class FlashTokens
             /// <summary>Ambient drop-shadow base colour.</summary>
             public static readonly ThemedColor Shadow = new(0x1C1917, 0x000000, "SystemColorWindowTextColor");
 
-            /// <summary>Subtle white top glass sheen on the launcher and onboarding.</summary>
-            public static readonly ThemedColor Sheen = new(0xC92A32, 0xFFFFFF, "SystemColorHighlightColor");
+            /// <summary>Warm champagne top glass sheen on the launcher and onboarding.</summary>
+            public static readonly ThemedColor Sheen = new(0x264B8C, 0xEBE1CD, "SystemColorHighlightColor");
         }
 
         /// <summary>The confetti tokens.</summary>
@@ -471,28 +487,28 @@ public static class FlashTokens
         public static class Fill
         {
             /// <summary>Code blocks in compiled plugin documents.</summary>
-            public static readonly ThemedColor Code = new(0xF5F0E6, 0x121212, "SystemColorWindowColor");
+            public static readonly ThemedColor Code = new(0xF5F0E6, 0x0E0E0E, "SystemColorWindowColor");
 
             /// <summary>Buttons and switch tracks when off; text on it uses the onControl roles.</summary>
-            public static readonly ThemedColor Control = new(0xE9E3D5, 0x262626, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor Control = new(0xE9E3D5, 0x171717, "SystemColorButtonFaceColor");
 
             /// <summary>Button or keycap while pressed.</summary>
-            public static readonly ThemedColor ControlPressed = new(0xDFD8C8, 0x303030, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor ControlPressed = new(0xDFD8C8, 0x202020, "SystemColorButtonFaceColor");
 
             /// <summary>Text fields in settings.</summary>
-            public static readonly ThemedColor Field = new(0xFFFFFF, 0x121212, "SystemColorWindowColor");
+            public static readonly ThemedColor Field = new(0xFFFFFF, 0x0E0E0E, "SystemColorWindowColor");
 
             /// <summary>Row under the pointer, not selected; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor Hover = new(0xF2EDE3, 0x222222, "SystemColorHighlightColor");
+            public static readonly ThemedColor Hover = new(0xF2EDE3, 0x161616, "SystemColorHighlightColor");
 
             /// <summary>Keycaps; lighter than every surface a keycap sits on, selected rows included.</summary>
-            public static readonly ThemedColor Keycap = new(0xD5CEBE, 0x3B3B3B, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor Keycap = new(0xD5CEBE, 0x2D2D2D, "SystemColorButtonFaceColor");
 
             /// <summary>Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor Selected = new(0xE9E3D5, 0x2B2B2B, "SystemColorHighlightColor");
+            public static readonly ThemedColor Selected = new(0xE9E3D5, 0x1D1D1D, "SystemColorHighlightColor");
 
             /// <summary>Selected row inside the Actions panel; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor SelectedElevated = new(0xE9E3D5, 0x333333, "SystemColorHighlightColor");
+            public static readonly ThemedColor SelectedElevated = new(0xE9E3D5, 0x232323, "SystemColorHighlightColor");
         }
 
         /// <summary>The hud tokens.</summary>
@@ -579,16 +595,16 @@ public static class FlashTokens
         public static class Stroke
         {
             /// <summary>1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background.</summary>
-            public static readonly ThemedColor Control = new(0xDCD4C3, 0x333333, "SystemColorButtonTextColor");
+            public static readonly ThemedColor Control = new(0xDCD4C3, 0x262626, "SystemColorButtonTextColor");
 
             /// <summary>Separator lines: under the search row, above the footer and the Actions filter, between footer actions.</summary>
-            public static readonly ThemedColor Divider = new(0xE0D9CA, 0x262626, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Divider = new(0xE0D9CA, 0x1C1C1C, "SystemColorWindowTextColor");
 
             /// <summary>Keyboard focus ring, 2 px outside the control.</summary>
-            public static readonly ThemedColor Focus = new(0xC92A32, 0xFF6363, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Focus = new(0x264B8C, 0xD6CFC2, "SystemColorWindowTextColor");
 
             /// <summary>1 px glass rim border of the launcher, Actions panel and menus.</summary>
-            public static readonly ThemedColor Overlay = new(0xD5CDBB, 0x3A3A3A, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Overlay = new(0xD5CDBB, 0x2C2C2C, "SystemColorWindowTextColor");
         }
 
         /// <summary>The text tokens.</summary>
@@ -810,6 +826,100 @@ public static class FlashTokens
                 public static readonly ThemedColor TextTertiary = new(0x7A7A84, 0x7A7A84, "SystemColorWindowTextColor");
             }
 
+            /// <summary>The highContrast tokens.</summary>
+            public static class HighContrast
+            {
+                /// <summary>High Contrast theme accent fill (switches, primary buttons, caret).</summary>
+                public static readonly ThemedColor AccentFill = new(0xFFD60A, 0xFFD60A, "SystemColorHighlightColor");
+
+                /// <summary>High Contrast theme pressed accent fill.</summary>
+                public static readonly ThemedColor AccentFillPressed = new(0xE6C000, 0xE6C000, "SystemColorHighlightColor");
+
+                /// <summary>High Contrast theme text on the accent fill.</summary>
+                public static readonly ThemedColor AccentOnFill = new(0x000000, 0x000000, "SystemColorHighlightTextColor");
+
+                /// <summary>High Contrast theme link text.</summary>
+                public static readonly ThemedColor AccentText = new(0xFFE066, 0xFFE066, "SystemColorHotlightColor");
+
+                /// <summary>High Contrast theme grouped card surface.</summary>
+                public static readonly ThemedColor BgCard = new(0x0A0A0A, 0x0A0A0A, "SystemColorWindowColor");
+
+                /// <summary>High Contrast theme elevated panel surface.</summary>
+                public static readonly ThemedColor BgElevated = new(0x0A0A0A, 0x0A0A0A, "SystemColorWindowColor");
+
+                /// <summary>High Contrast theme settings sidebar.</summary>
+                public static readonly ThemedColor BgSidebar = new(0x000000, 0x000000, "SystemColorWindowColor");
+
+                /// <summary>High Contrast theme window surface.</summary>
+                public static readonly ThemedColor BgWindow = new(0x000000, 0x000000, "SystemColorWindowColor");
+
+                /// <summary>High Contrast theme code block fill.</summary>
+                public static readonly ThemedColor FillCode = new(0x0A0A0A, 0x0A0A0A, "SystemColorWindowColor");
+
+                /// <summary>High Contrast theme control fill.</summary>
+                public static readonly ThemedColor FillControl = new(0x141414, 0x141414, "SystemColorButtonFaceColor");
+
+                /// <summary>High Contrast theme pressed control fill.</summary>
+                public static readonly ThemedColor FillControlPressed = new(0x262626, 0x262626, "SystemColorButtonFaceColor");
+
+                /// <summary>High Contrast theme input field fill.</summary>
+                public static readonly ThemedColor FillField = new(0x000000, 0x000000, "SystemColorWindowColor");
+
+                /// <summary>High Contrast theme hovered row fill.</summary>
+                public static readonly ThemedColor FillHover = new(0x1A1A1A, 0x1A1A1A, "SystemColorHighlightColor");
+
+                /// <summary>High Contrast theme keycap fill.</summary>
+                public static readonly ThemedColor FillKeycap = new(0x3A3A3A, 0x3A3A3A, "SystemColorButtonFaceColor");
+
+                /// <summary>High Contrast theme selected row fill.</summary>
+                public static readonly ThemedColor FillSelected = new(0x262626, 0x262626, "SystemColorHighlightColor");
+
+                /// <summary>High Contrast theme selected row in elevated panels.</summary>
+                public static readonly ThemedColor FillSelectedElevated = new(0x303030, 0x303030, "SystemColorHighlightColor");
+
+                /// <summary>High Contrast theme danger status text.</summary>
+                public static readonly ThemedColor StatusDanger = new(0xFF8080, 0xFF8080, "SystemColorWindowTextColor");
+
+                /// <summary>High Contrast theme success status text.</summary>
+                public static readonly ThemedColor StatusSuccess = new(0x7CFFB2, 0x7CFFB2, "SystemColorWindowTextColor");
+
+                /// <summary>High Contrast theme warning status text.</summary>
+                public static readonly ThemedColor StatusWarning = new(0xFFE066, 0xFFE066, "SystemColorWindowTextColor");
+
+                /// <summary>High Contrast theme control border stroke.</summary>
+                public static readonly ThemedColor StrokeControl = new(0xA0A0A0, 0xA0A0A0, "SystemColorButtonTextColor");
+
+                /// <summary>High Contrast theme divider stroke.</summary>
+                public static readonly ThemedColor StrokeDivider = new(0x6B6B6B, 0x6B6B6B, "SystemColorWindowTextColor");
+
+                /// <summary>High Contrast theme overlay border stroke.</summary>
+                public static readonly ThemedColor StrokeOverlay = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowTextColor");
+
+                /// <summary>High Contrast theme disabled text.</summary>
+                public static readonly ThemedColor TextDisabled = new(0x8A8A8A, 0x8A8A8A, "SystemColorGrayTextColor");
+
+                /// <summary>High Contrast theme button text.</summary>
+                public static readonly ThemedColor TextOnControl = new(0xFFFFFF, 0xFFFFFF, "SystemColorButtonTextColor");
+
+                /// <summary>High Contrast theme keycap text.</summary>
+                public static readonly ThemedColor TextOnControlSecondary = new(0xFFFFFF, 0xFFFFFF, "SystemColorButtonTextColor");
+
+                /// <summary>High Contrast theme text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelection = new(0xFFFFFF, 0xFFFFFF, "SystemColorHighlightTextColor");
+
+                /// <summary>High Contrast theme secondary text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelectionSecondary = new(0xF0F0F0, 0xF0F0F0, "SystemColorHighlightTextColor");
+
+                /// <summary>High Contrast theme primary text.</summary>
+                public static readonly ThemedColor TextPrimary = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowTextColor");
+
+                /// <summary>High Contrast theme secondary text.</summary>
+                public static readonly ThemedColor TextSecondary = new(0xE0E0E0, 0xE0E0E0, "SystemColorWindowTextColor");
+
+                /// <summary>High Contrast theme placeholder and hint text.</summary>
+                public static readonly ThemedColor TextTertiary = new(0xC8C8C8, 0xC8C8C8, "SystemColorWindowTextColor");
+            }
+
             /// <summary>The midnight tokens.</summary>
             public static class Midnight
             {
@@ -826,40 +936,40 @@ public static class FlashTokens
                 public static readonly ThemedColor AccentText = new(0x8AB4FF, 0x8AB4FF, "SystemColorHotlightColor");
 
                 /// <summary>Midnight theme grouped card surface.</summary>
-                public static readonly ThemedColor BgCard = new(0x171C2E, 0x171C2E, "SystemColorWindowColor");
+                public static readonly ThemedColor BgCard = new(0x12192B, 0x12192B, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme elevated panel surface.</summary>
-                public static readonly ThemedColor BgElevated = new(0x161B2B, 0x161B2B, "SystemColorWindowColor");
+                public static readonly ThemedColor BgElevated = new(0x111727, 0x111727, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme settings sidebar.</summary>
-                public static readonly ThemedColor BgSidebar = new(0x0B0E17, 0x0B0E17, "SystemColorWindowColor");
+                public static readonly ThemedColor BgSidebar = new(0x090C16, 0x090C16, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme window surface.</summary>
-                public static readonly ThemedColor BgWindow = new(0x0E111C, 0x0E111C, "SystemColorWindowColor");
+                public static readonly ThemedColor BgWindow = new(0x0B0F1A, 0x0B0F1A, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme code block fill.</summary>
-                public static readonly ThemedColor FillCode = new(0x0B0E17, 0x0B0E17, "SystemColorWindowColor");
+                public static readonly ThemedColor FillCode = new(0x090C16, 0x090C16, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme control fill.</summary>
-                public static readonly ThemedColor FillControl = new(0x1C2236, 0x1C2236, "SystemColorButtonFaceColor");
+                public static readonly ThemedColor FillControl = new(0x1A2236, 0x1A2236, "SystemColorButtonFaceColor");
 
                 /// <summary>Midnight theme pressed control fill.</summary>
-                public static readonly ThemedColor FillControlPressed = new(0x262E47, 0x262E47, "SystemColorButtonFaceColor");
+                public static readonly ThemedColor FillControlPressed = new(0x242D45, 0x242D45, "SystemColorButtonFaceColor");
 
                 /// <summary>Midnight theme input field fill.</summary>
-                public static readonly ThemedColor FillField = new(0x0B0E17, 0x0B0E17, "SystemColorWindowColor");
+                public static readonly ThemedColor FillField = new(0x090C16, 0x090C16, "SystemColorWindowColor");
 
                 /// <summary>Midnight theme hovered row fill.</summary>
-                public static readonly ThemedColor FillHover = new(0x1A2033, 0x1A2033, "SystemColorHighlightColor");
+                public static readonly ThemedColor FillHover = new(0x182034, 0x182034, "SystemColorHighlightColor");
 
                 /// <summary>Midnight theme keycap fill.</summary>
                 public static readonly ThemedColor FillKeycap = new(0x323C5C, 0x323C5C, "SystemColorButtonFaceColor");
 
                 /// <summary>Midnight theme selected row fill.</summary>
-                public static readonly ThemedColor FillSelected = new(0x222A42, 0x222A42, "SystemColorHighlightColor");
+                public static readonly ThemedColor FillSelected = new(0x202A42, 0x202A42, "SystemColorHighlightColor");
 
                 /// <summary>Midnight theme selected row in elevated panels.</summary>
-                public static readonly ThemedColor FillSelectedElevated = new(0x2A3350, 0x2A3350, "SystemColorHighlightColor");
+                public static readonly ThemedColor FillSelectedElevated = new(0x28334F, 0x28334F, "SystemColorHighlightColor");
 
                 /// <summary>Midnight theme danger status text.</summary>
                 public static readonly ThemedColor StatusDanger = new(0xFF7A85, 0xFF7A85, "SystemColorWindowTextColor");
@@ -874,7 +984,7 @@ public static class FlashTokens
                 public static readonly ThemedColor StrokeControl = new(0x2E3752, 0x2E3752, "SystemColorButtonTextColor");
 
                 /// <summary>Midnight theme divider stroke.</summary>
-                public static readonly ThemedColor StrokeDivider = new(0x1F2539, 0x1F2539, "SystemColorWindowTextColor");
+                public static readonly ThemedColor StrokeDivider = new(0x1C2337, 0x1C2337, "SystemColorWindowTextColor");
 
                 /// <summary>Midnight theme overlay border stroke.</summary>
                 public static readonly ThemedColor StrokeOverlay = new(0x343E5C, 0x343E5C, "SystemColorWindowTextColor");
@@ -902,6 +1012,100 @@ public static class FlashTokens
 
                 /// <summary>Midnight theme placeholder and hint text.</summary>
                 public static readonly ThemedColor TextTertiary = new(0x8494B8, 0x8494B8, "SystemColorWindowTextColor");
+            }
+
+            /// <summary>The nord tokens.</summary>
+            public static class Nord
+            {
+                /// <summary>Nord (Polar Night) theme accent fill (switches, primary buttons, caret).</summary>
+                public static readonly ThemedColor AccentFill = new(0x88C0D0, 0x88C0D0, "SystemColorHighlightColor");
+
+                /// <summary>Nord (Polar Night) theme pressed accent fill.</summary>
+                public static readonly ThemedColor AccentFillPressed = new(0x74AABB, 0x74AABB, "SystemColorHighlightColor");
+
+                /// <summary>Nord (Polar Night) theme text on the accent fill.</summary>
+                public static readonly ThemedColor AccentOnFill = new(0x242933, 0x242933, "SystemColorHighlightTextColor");
+
+                /// <summary>Nord (Polar Night) theme link text.</summary>
+                public static readonly ThemedColor AccentText = new(0x88C0D0, 0x88C0D0, "SystemColorHotlightColor");
+
+                /// <summary>Nord (Polar Night) theme grouped card surface.</summary>
+                public static readonly ThemedColor BgCard = new(0x373E4D, 0x373E4D, "SystemColorWindowColor");
+
+                /// <summary>Nord (Polar Night) theme elevated panel surface.</summary>
+                public static readonly ThemedColor BgElevated = new(0x343A47, 0x343A47, "SystemColorWindowColor");
+
+                /// <summary>Nord (Polar Night) theme settings sidebar.</summary>
+                public static readonly ThemedColor BgSidebar = new(0x2A2F3A, 0x2A2F3A, "SystemColorWindowColor");
+
+                /// <summary>Nord (Polar Night) theme window surface.</summary>
+                public static readonly ThemedColor BgWindow = new(0x2E3440, 0x2E3440, "SystemColorWindowColor");
+
+                /// <summary>Nord (Polar Night) theme code block fill.</summary>
+                public static readonly ThemedColor FillCode = new(0x292E39, 0x292E39, "SystemColorWindowColor");
+
+                /// <summary>Nord (Polar Night) theme control fill.</summary>
+                public static readonly ThemedColor FillControl = new(0x3B4252, 0x3B4252, "SystemColorButtonFaceColor");
+
+                /// <summary>Nord (Polar Night) theme pressed control fill.</summary>
+                public static readonly ThemedColor FillControlPressed = new(0x434C5E, 0x434C5E, "SystemColorButtonFaceColor");
+
+                /// <summary>Nord (Polar Night) theme input field fill.</summary>
+                public static readonly ThemedColor FillField = new(0x292E39, 0x292E39, "SystemColorWindowColor");
+
+                /// <summary>Nord (Polar Night) theme hovered row fill.</summary>
+                public static readonly ThemedColor FillHover = new(0x3B4252, 0x3B4252, "SystemColorHighlightColor");
+
+                /// <summary>Nord (Polar Night) theme keycap fill.</summary>
+                public static readonly ThemedColor FillKeycap = new(0x56607A, 0x56607A, "SystemColorButtonFaceColor");
+
+                /// <summary>Nord (Polar Night) theme selected row fill.</summary>
+                public static readonly ThemedColor FillSelected = new(0x434C5E, 0x434C5E, "SystemColorHighlightColor");
+
+                /// <summary>Nord (Polar Night) theme selected row in elevated panels.</summary>
+                public static readonly ThemedColor FillSelectedElevated = new(0x4C566A, 0x4C566A, "SystemColorHighlightColor");
+
+                /// <summary>Nord (Polar Night) theme danger status text.</summary>
+                public static readonly ThemedColor StatusDanger = new(0xF0A0A8, 0xF0A0A8, "SystemColorWindowTextColor");
+
+                /// <summary>Nord (Polar Night) theme success status text.</summary>
+                public static readonly ThemedColor StatusSuccess = new(0xA3BE8C, 0xA3BE8C, "SystemColorWindowTextColor");
+
+                /// <summary>Nord (Polar Night) theme warning status text.</summary>
+                public static readonly ThemedColor StatusWarning = new(0xEBCB8B, 0xEBCB8B, "SystemColorWindowTextColor");
+
+                /// <summary>Nord (Polar Night) theme control border stroke.</summary>
+                public static readonly ThemedColor StrokeControl = new(0x4C566A, 0x4C566A, "SystemColorButtonTextColor");
+
+                /// <summary>Nord (Polar Night) theme divider stroke.</summary>
+                public static readonly ThemedColor StrokeDivider = new(0x3B4252, 0x3B4252, "SystemColorWindowTextColor");
+
+                /// <summary>Nord (Polar Night) theme overlay border stroke.</summary>
+                public static readonly ThemedColor StrokeOverlay = new(0x4C566A, 0x4C566A, "SystemColorWindowTextColor");
+
+                /// <summary>Nord (Polar Night) theme disabled text.</summary>
+                public static readonly ThemedColor TextDisabled = new(0x616E88, 0x616E88, "SystemColorGrayTextColor");
+
+                /// <summary>Nord (Polar Night) theme button text.</summary>
+                public static readonly ThemedColor TextOnControl = new(0xECEFF4, 0xECEFF4, "SystemColorButtonTextColor");
+
+                /// <summary>Nord (Polar Night) theme keycap text.</summary>
+                public static readonly ThemedColor TextOnControlSecondary = new(0xE5E9F0, 0xE5E9F0, "SystemColorButtonTextColor");
+
+                /// <summary>Nord (Polar Night) theme text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelection = new(0xECEFF4, 0xECEFF4, "SystemColorHighlightTextColor");
+
+                /// <summary>Nord (Polar Night) theme secondary text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelectionSecondary = new(0xD8DEE9, 0xD8DEE9, "SystemColorHighlightTextColor");
+
+                /// <summary>Nord (Polar Night) theme primary text.</summary>
+                public static readonly ThemedColor TextPrimary = new(0xECEFF4, 0xECEFF4, "SystemColorWindowTextColor");
+
+                /// <summary>Nord (Polar Night) theme secondary text.</summary>
+                public static readonly ThemedColor TextSecondary = new(0xC5CCD8, 0xC5CCD8, "SystemColorWindowTextColor");
+
+                /// <summary>Nord (Polar Night) theme placeholder and hint text.</summary>
+                public static readonly ThemedColor TextTertiary = new(0x9BA4B5, 0x9BA4B5, "SystemColorWindowTextColor");
             }
 
             /// <summary>The sunset tokens.</summary>
@@ -996,6 +1200,100 @@ public static class FlashTokens
 
                 /// <summary>Sunset theme placeholder and hint text.</summary>
                 public static readonly ThemedColor TextTertiary = new(0xA08A7C, 0xA08A7C, "SystemColorWindowTextColor");
+            }
+
+            /// <summary>The warmPaper tokens.</summary>
+            public static class WarmPaper
+            {
+                /// <summary>Warm Paper theme accent fill (switches, primary buttons, caret).</summary>
+                public static readonly ThemedColor AccentFill = new(0xA0461E, 0xA0461E, "SystemColorHighlightColor");
+
+                /// <summary>Warm Paper theme pressed accent fill.</summary>
+                public static readonly ThemedColor AccentFillPressed = new(0x873A17, 0x873A17, "SystemColorHighlightColor");
+
+                /// <summary>Warm Paper theme text on the accent fill.</summary>
+                public static readonly ThemedColor AccentOnFill = new(0xFFFDF9, 0xFFFDF9, "SystemColorHighlightTextColor");
+
+                /// <summary>Warm Paper theme link text.</summary>
+                public static readonly ThemedColor AccentText = new(0x8E3E1A, 0x8E3E1A, "SystemColorHotlightColor");
+
+                /// <summary>Warm Paper theme grouped card surface.</summary>
+                public static readonly ThemedColor BgCard = new(0xFFFDF9, 0xFFFDF9, "SystemColorWindowColor");
+
+                /// <summary>Warm Paper theme elevated panel surface.</summary>
+                public static readonly ThemedColor BgElevated = new(0xFFFDF9, 0xFFFDF9, "SystemColorWindowColor");
+
+                /// <summary>Warm Paper theme settings sidebar.</summary>
+                public static readonly ThemedColor BgSidebar = new(0xF4EDE1, 0xF4EDE1, "SystemColorWindowColor");
+
+                /// <summary>Warm Paper theme window surface.</summary>
+                public static readonly ThemedColor BgWindow = new(0xFBF6EE, 0xFBF6EE, "SystemColorWindowColor");
+
+                /// <summary>Warm Paper theme code block fill.</summary>
+                public static readonly ThemedColor FillCode = new(0xF6EFE3, 0xF6EFE3, "SystemColorWindowColor");
+
+                /// <summary>Warm Paper theme control fill.</summary>
+                public static readonly ThemedColor FillControl = new(0xEFE6D8, 0xEFE6D8, "SystemColorButtonFaceColor");
+
+                /// <summary>Warm Paper theme pressed control fill.</summary>
+                public static readonly ThemedColor FillControlPressed = new(0xE4D9C7, 0xE4D9C7, "SystemColorButtonFaceColor");
+
+                /// <summary>Warm Paper theme input field fill.</summary>
+                public static readonly ThemedColor FillField = new(0xFFFFFF, 0xFFFFFF, "SystemColorWindowColor");
+
+                /// <summary>Warm Paper theme hovered row fill.</summary>
+                public static readonly ThemedColor FillHover = new(0xF1E9DC, 0xF1E9DC, "SystemColorHighlightColor");
+
+                /// <summary>Warm Paper theme keycap fill.</summary>
+                public static readonly ThemedColor FillKeycap = new(0xD4C7B0, 0xD4C7B0, "SystemColorButtonFaceColor");
+
+                /// <summary>Warm Paper theme selected row fill.</summary>
+                public static readonly ThemedColor FillSelected = new(0xEAE0D0, 0xEAE0D0, "SystemColorHighlightColor");
+
+                /// <summary>Warm Paper theme selected row in elevated panels.</summary>
+                public static readonly ThemedColor FillSelectedElevated = new(0xE6DCCB, 0xE6DCCB, "SystemColorHighlightColor");
+
+                /// <summary>Warm Paper theme danger status text.</summary>
+                public static readonly ThemedColor StatusDanger = new(0xB3261E, 0xB3261E, "SystemColorWindowTextColor");
+
+                /// <summary>Warm Paper theme success status text.</summary>
+                public static readonly ThemedColor StatusSuccess = new(0x2E6B3A, 0x2E6B3A, "SystemColorWindowTextColor");
+
+                /// <summary>Warm Paper theme warning status text.</summary>
+                public static readonly ThemedColor StatusWarning = new(0x8A4B00, 0x8A4B00, "SystemColorWindowTextColor");
+
+                /// <summary>Warm Paper theme control border stroke.</summary>
+                public static readonly ThemedColor StrokeControl = new(0xDDD1BE, 0xDDD1BE, "SystemColorButtonTextColor");
+
+                /// <summary>Warm Paper theme divider stroke.</summary>
+                public static readonly ThemedColor StrokeDivider = new(0xE6DCCB, 0xE6DCCB, "SystemColorWindowTextColor");
+
+                /// <summary>Warm Paper theme overlay border stroke.</summary>
+                public static readonly ThemedColor StrokeOverlay = new(0xD6C9B3, 0xD6C9B3, "SystemColorWindowTextColor");
+
+                /// <summary>Warm Paper theme disabled text.</summary>
+                public static readonly ThemedColor TextDisabled = new(0xB3A898, 0xB3A898, "SystemColorGrayTextColor");
+
+                /// <summary>Warm Paper theme button text.</summary>
+                public static readonly ThemedColor TextOnControl = new(0x221C16, 0x221C16, "SystemColorButtonTextColor");
+
+                /// <summary>Warm Paper theme keycap text.</summary>
+                public static readonly ThemedColor TextOnControlSecondary = new(0x3A322A, 0x3A322A, "SystemColorButtonTextColor");
+
+                /// <summary>Warm Paper theme text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelection = new(0x221C16, 0x221C16, "SystemColorHighlightTextColor");
+
+                /// <summary>Warm Paper theme secondary text on selected rows.</summary>
+                public static readonly ThemedColor TextOnSelectionSecondary = new(0x4A4137, 0x4A4137, "SystemColorHighlightTextColor");
+
+                /// <summary>Warm Paper theme primary text.</summary>
+                public static readonly ThemedColor TextPrimary = new(0x221C16, 0x221C16, "SystemColorWindowTextColor");
+
+                /// <summary>Warm Paper theme secondary text.</summary>
+                public static readonly ThemedColor TextSecondary = new(0x5E5448, 0x5E5448, "SystemColorWindowTextColor");
+
+                /// <summary>Warm Paper theme placeholder and hint text.</summary>
+                public static readonly ThemedColor TextTertiary = new(0x7A6F62, 0x7A6F62, "SystemColorWindowTextColor");
             }
         }
 
@@ -1474,6 +1772,127 @@ public static class FlashTokens
 
         /// <summary>form.tokenHeight</summary>
         public const double TokenHeight = 22;
+    }
+
+    /// <summary>The glass tokens.</summary>
+    public static class Glass
+    {
+        /// <summary>The dark tokens.</summary>
+        public static class Dark
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.92;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.62;
+
+            /// <summary>Space Black Matte: deep obsidian smoked glass. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.8;
+        }
+
+        /// <summary>The flashClassic tokens.</summary>
+        public static class FlashClassic
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.9;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.66;
+
+            /// <summary>Flash Classic: smoked glass. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.78;
+        }
+
+        /// <summary>The flashLight tokens.</summary>
+        public static class FlashLight
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.86;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.5;
+
+            /// <summary>Flash Light: neutral frost. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.68;
+        }
+
+        /// <summary>The highContrast tokens.</summary>
+        public static class HighContrast
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 1;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 1;
+
+            /// <summary>High Contrast: solid, so nothing behind lowers the contrast. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 1;
+        }
+
+        /// <summary>The light tokens.</summary>
+        public static class Light
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.86;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.5;
+
+            /// <summary>Warm Cream: airy warm frost. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.66;
+        }
+
+        /// <summary>The midnight tokens.</summary>
+        public static class Midnight
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.9;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.72;
+
+            /// <summary>Midnight: deep indigo glass. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.8;
+        }
+
+        /// <summary>The nord tokens.</summary>
+        public static class Nord
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.9;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.72;
+
+            /// <summary>Nord: polar frost. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.76;
+        }
+
+        /// <summary>The sunset tokens.</summary>
+        public static class Sunset
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.9;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.72;
+
+            /// <summary>Sunset: ember-warm glass. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.78;
+        }
+
+        /// <summary>The warmPaper tokens.</summary>
+        public static class WarmPaper
+        {
+            /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
+            public const double LuminosityOpacity = 0.88;
+
+            /// <summary>Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast.</summary>
+            public const double MicaVeil = 0.6;
+
+            /// <summary>Warm Paper: soft parchment frost. The launcher acrylic tint of the theme window colour.</summary>
+            public const double TintOpacity = 0.7;
+        }
     }
 
     /// <summary>The grid tokens.</summary>
@@ -2118,6 +2537,12 @@ public static class FlashTokens
         /// <summary>The floating settings sidebar, concentric with the window corner.</summary>
         public const double Sidebar = 12;
 
+        /// <summary>The Appearance picker accent swatch ring: at least half its side, so the ring is a circle.</summary>
+        public const double SwatchRing = 16;
+
+        /// <summary>The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric.</summary>
+        public const double ThemeTileRing = 11;
+
         /// <summary>Windows 11 rounds top-level windows itself (OverlayCornerRadius).</summary>
         public const double Window = 8;
     }
@@ -2293,6 +2718,51 @@ public static class FlashTokens
 
         /// <summary>Preview card width for a curated theme option in Settings.</summary>
         public const double ThemeChipWidth = 64;
+
+        /// <summary>Gap between theme tiles in the Appearance picker.</summary>
+        public const double ThemeGalleryGap = 12;
+
+        /// <summary>Height of the miniature accent button inside a theme tile.</summary>
+        public const double ThemeTileAccentHeight = 8;
+
+        /// <summary>Width of the miniature accent button inside a theme tile.</summary>
+        public const double ThemeTileAccentWidth = 22;
+
+        /// <summary>Corner radius of the miniature card inside a theme tile.</summary>
+        public const double ThemeTileCardRadius = 4;
+
+        /// <summary>Height of a curated theme preview tile.</summary>
+        public const double ThemeTileHeight = 70;
+
+        /// <summary>Inset of the miniature card inside a theme tile.</summary>
+        public const double ThemeTileInset = 7;
+
+        /// <summary>Height of a miniature text line inside a theme tile.</summary>
+        public const double ThemeTileLineHeight = 5;
+
+        /// <summary>Corner radius of a miniature text line: half its height.</summary>
+        public const double ThemeTileLineRadius = 2.5;
+
+        /// <summary>Width of the miniature subtitle line inside a theme tile.</summary>
+        public const double ThemeTileLineShortWidth = 24;
+
+        /// <summary>Width of the miniature title line inside a theme tile.</summary>
+        public const double ThemeTileLineWidth = 38;
+
+        /// <summary>Corner radius of the miniature accent button: half its height, a pill.</summary>
+        public const double ThemeTilePillRadius = 4;
+
+        /// <summary>Corner radius of a theme preview tile.</summary>
+        public const double ThemeTileRadius = 8;
+
+        /// <summary>Gap between a theme tile and its selection ring.</summary>
+        public const double ThemeTileRingGap = 3;
+
+        /// <summary>Width of the miniature sidebar strip inside a theme tile.</summary>
+        public const double ThemeTileSidebarWidth = 26;
+
+        /// <summary>Width of a curated theme preview tile in the Appearance picker: a miniature window.</summary>
+        public const double ThemeTileWidth = 112;
 
         /// <summary>Width and height of an emoji skin tone button in Settings.</summary>
         public const double TonePillSize = 28;

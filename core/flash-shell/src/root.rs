@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use crate::dock::config::ShellConfig;
 use crate::dock::shell::Dock;
+use crate::dock::tracker::Change;
 use crate::top::Top;
 use crate::ui::{Command, Delivery, Event, Surfaces, Ui};
 
@@ -74,8 +75,14 @@ impl Surfaces for Root {
                 self.dock.event(ui, event);
             }
             None => {
+                if matches!(event, Event::Shell(Change::Foreground)) {
+                    crate::dock::tracker::follow_foreground();
+                }
                 self.top.event(ui, &event);
-                self.dock_busy = true;
+                // A window move only arms the dock's overlap check; nothing on screen moves yet.
+                if !matches!(event, Event::Shell(Change::Moved)) {
+                    self.dock_busy = true;
+                }
                 self.dock.event(ui, event);
             }
         }

@@ -2,7 +2,9 @@
 //! over DDC/CI (each call takes tens of milliseconds), the unread notification count (only when
 //! the user allowed notification access; otherwise the chip stays hidden) and the playing track's
 //! timeline from the system media session, for the island's progress bar. Also the opt-in chips'
-//! reads: the privacy dots, the wireless device levels and the Wi-Fi and Bluetooth radios.
+//! reads: the privacy dots, the wireless device levels and the Wi-Fi and Bluetooth radios. The top
+//! bar's periodic battery, volume and network reads run here too, so a slow driver or a COM call that
+//! blocks never stalls the bar's frame.
 
 use std::sync::mpsc::{self, Sender};
 use std::thread;
@@ -23,6 +25,8 @@ use windows::Win32::Devices::Display::{
 use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
+use crate::chips::sources::{self, Audio, Battery, Link, Sampler, Volume};
+use crate::chips::telemetry::Rates;
 use crate::privacy::{self, Privacy};
 use crate::radios::{self, Access, Radios};
 use crate::ui::{Courier, Delivery};
@@ -47,6 +51,30 @@ pub enum Job {
     Radios,
     /// Switch a radio on or off, then read both again.
     SetRadio(radios::Kind, bool),
+    /// Read the top bar's sensors that are shown.
+    Sensors(SensorAsk),
+}
+
+/// Which of the top bar's sensors one tick reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SensorAsk {
+    /// The battery chip is shown.
+    pub battery: bool,
+    /// The audio chip is shown.
+    pub audio: bool,
+    /// The network or telemetry chip is shown and this tick samples throughput.
+    pub network: bool,
+}
+
+/// The top bar's sensor readings; a sensor not asked for is `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SensorReadings {
+    /// The battery (`Some(None)`: asked, but there is no battery).
+    pub battery: Option<Option<Battery>>,
+    /// The master volume (`Some(None)`: asked, but no output answers).
+    pub volume: Option<Option<Volume>>,
+    /// The link kind and the throughput since the last network read.
+    pub network: Option<(Link, Rates)>,
 }
 
 /// Where the playing track is.
@@ -75,6 +103,16 @@ pub enum Answer {
     Wireless(Vec<Device>),
     /// The radios.
     Radios(Radios),
+    /// The top bar's sensors.
+    Sensors(SensorReadings),
+}
+
+/// What the worker thread keeps between jobs; made on that thread, so its COM objects live there.
+#[derive(Default)]
+struct Held {
+    access: Access,
+    audio: Audio,
+    sampler: Sampler,
 }
 
 /// The worker thread.
@@ -92,13 +130,13 @@ impl Worker {
             .spawn(move || {
                 // SAFETY: once at the start of this thread; WinRT here wants the MTA.
                 let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-                let mut access = Access::default();
+                let mut held = Held::default();
                 while let Ok(first) = rx.recv() {
                     // Settle bursts (a wheel spin queues many sets): only the newest of each kind runs.
                     let mut jobs = vec![first];
                     jobs.extend(rx.try_iter());
                     for job in newest(jobs) {
-                        let answer = run(job, &mut access);
+                        let answer = run(job, &mut held);
                         courier.deliver(Delivery::Chips(answer));
                     }
                 }
@@ -127,7 +165,8 @@ fn newest(jobs: Vec<Job>) -> Vec<Job> {
     out
 }
 
-fn run(job: Job, access: &mut Access) -> Answer {
+fn run(job: Job, held: &mut Held) -> Answer {
+    let access = &mut held.access;
     match job {
         Job::ReadBrightness(monitor) => Answer::Brightness(brightness(monitor, None)),
         Job::SetBrightness(monitor, value) => Answer::Brightness(brightness(monitor, Some(value))),
@@ -137,6 +176,16 @@ fn run(job: Job, access: &mut Access) -> Answer {
         Job::Wireless => Answer::Wireless(wireless_battery::read()),
         Job::Radios => Answer::Radios(radios::read(access)),
         Job::SetRadio(kind, on) => Answer::Radios(radios::set(access, kind, on)),
+        Job::Sensors(ask) => Answer::Sensors(sensors(ask, &mut held.audio, &mut held.sampler)),
+    }
+}
+
+/// Reads the sensors `ask` names.
+fn sensors(ask: SensorAsk, audio: &mut Audio, sampler: &mut Sampler) -> SensorReadings {
+    SensorReadings {
+        battery: ask.battery.then(sources::battery),
+        volume: ask.audio.then(|| audio.read()),
+        network: ask.network.then(|| sampler.network()),
     }
 }
 
@@ -232,3 +281,7 @@ fn timeline() -> Option<Timeline> {
         playing,
     })
 }
+
+#[cfg(test)]
+#[path = "worker_tests.rs"]
+mod tests;

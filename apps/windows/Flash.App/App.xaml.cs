@@ -91,6 +91,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     {
         StartLog();
         StartCore();
+        StartSystemTheme();
         ApplyThemePalette();
         _owner = new OwnerWindow(this);
         _trayIcon = new TrayIcon(_owner.Handle);
@@ -786,6 +787,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         }
         _quitting = true;
         StopUpdater();
+        StopSystemTheme();
         _ = Shutdown.Run(this);
     }
 

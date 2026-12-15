@@ -10,7 +10,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect, IsWindowVisible,
+    GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
+    GetWindowRect, IsWindowVisible, IsZoomed, WS_CAPTION, WS_EX_TOPMOST,
 };
 use windows::core::{BOOL, w};
 
@@ -131,6 +132,14 @@ pub fn foreground() -> isize {
     unsafe { GetForegroundWindow() }.0 as isize
 }
 
+/// Whether the foreground window is topmost (the only kind that can cover the dock's window).
+#[must_use]
+pub fn foreground_topmost() -> bool {
+    // SAFETY: plain queries; a stale or null handle reads as zero style bits.
+    let ex = unsafe { GetWindowLongPtrW(GetForegroundWindow(), GWL_EXSTYLE) };
+    ex & isize::try_from(WS_EX_TOPMOST.0).unwrap_or(0) != 0
+}
+
 /// The monitor handle a fullscreen foreground window covers, if any.
 #[must_use]
 pub fn fullscreen_monitor() -> Option<isize> {
@@ -145,8 +154,15 @@ pub fn fullscreen_monitor() -> Option<isize> {
         let monitor = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
         let m = describe(monitor)?;
         let b = m.bounds;
-        (r.left <= b.left && r.top <= b.top && r.right >= b.right && r.bottom >= b.bottom)
-            .then_some(m.handle)
+        let covers =
+            r.left <= b.left && r.top <= b.top && r.right >= b.right && r.bottom >= b.bottom;
+        // A maximized window with a title bar covers the whole monitor too once the taskbar is
+        // hidden, and its frame reaches past the edges; it is not a fullscreen app.
+        let captioned = GetWindowLongPtrW(fg, GWL_STYLE)
+            & isize::try_from(WS_CAPTION.0).unwrap_or(0)
+            == isize::try_from(WS_CAPTION.0).unwrap_or(0);
+        let maximized = IsZoomed(fg).as_bool() && captioned;
+        (covers && !maximized).then_some(m.handle)
     }
 }
 

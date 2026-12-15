@@ -11,7 +11,7 @@ namespace Flash.App.Look;
 /// </summary>
 internal static class ThemeApplier
 {
-    /// <summary>The theme each window root takes: dark for every theme but Flash Light.</summary>
+    /// <summary>The theme each window root takes: light for the light themes, dark for the others.</summary>
     public static ElementTheme ElementTheme => ActiveTheme.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
 
     /// <summary>Makes <paramref name="resolution"/> current and repaints the token brushes in
@@ -57,8 +57,9 @@ internal static class ThemeApplier
         }
     }
 
-    // The generated token dictionary is a merged dictionary of the app's resources; only dictionaries that hold
-    // the token brushes are repainted, so WinUI's own resources stay as they are.
+    // Every copy of the generated token dictionary: the app merges one, and each style dictionary that names token
+    // brushes (settings, launcher surfaces, plugin metrics, multiline surfaces) merges its own, which its styles
+    // resolve from first. A copy missed here keeps its first colours in every window that uses those styles.
     private static IEnumerable<IDictionary<object, object>> TokenThemeDictionaries(ResourceDictionary root)
     {
         foreach (var merged in root.MergedDictionaries)
@@ -67,6 +68,10 @@ internal static class ThemeApplier
                 && d.ContainsKey($"Flash{ColorRole.BgWindow}Brush"))
             {
                 yield return merged.ThemeDictionaries;
+            }
+            foreach (var nested in TokenThemeDictionaries(merged))
+            {
+                yield return nested;
             }
         }
     }

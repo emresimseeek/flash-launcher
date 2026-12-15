@@ -265,6 +265,26 @@ public sealed class ShellHelperTests
         Assert.Null(s.Configure("third"));
     }
 
+    [Fact]
+    public void AnUnchangedConfigIsNotSentAgain()
+    {
+        var s = new ShellHelperSupervisor("j");
+        Assert.True(s.Start());
+        _ = s.Configure("same");
+        var (_, replies) = s.OnLine("""{"pid":4,"t":"hello","v":1}""");
+        Assert.Equal(["same"], replies);
+        // A timer tick re-syncs the shell with the same settings; the helper must not restyle for it.
+        Assert.Null(s.Configure("same"));
+        Assert.Equal("changed", s.Configure("changed"));
+        Assert.Null(s.Configure("changed"));
+        // A restarted helper hears the config again in its handshake.
+        _ = s.OnExited(DateTimeOffset.UnixEpoch);
+        Assert.True(s.Start());
+        var (_, again) = s.OnLine("""{"pid":5,"t":"hello","v":1}""");
+        Assert.Equal(["changed"], again);
+        Assert.Null(s.Configure("changed"));
+    }
+
     private static DockPin? PinFor(string path) => new(path, DockKeys.Normalize(path), Path.GetFileNameWithoutExtension(path));
 
     [Fact]

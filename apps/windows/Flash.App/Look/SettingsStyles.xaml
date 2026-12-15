@@ -84,7 +84,8 @@
     <!-- The settings window's chrome: the floating sidebar pane over the window canvas, its brand line and
          account card, its group labels, and the detail header's back and forward capsule. -->
     <Style x:Key="SettingsSidebarPane" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource FlashBgSidebarBrush}" />
+        <!-- The pane's colour is the SidebarFill veil drawn under it, so its opacity can follow the theme's glass. -->
+        <Setter Property="Background" Value="{x:Null}" />
         <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
         <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusSidebar}" />
         <Setter Property="Width" Value="{StaticResource FlashSettingsSidebarWidth}" />

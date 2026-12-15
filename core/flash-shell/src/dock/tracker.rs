@@ -3,6 +3,7 @@
 //! their program and a display name. `WinEvent` hooks turn window changes into queued events so
 //! the dock rescans only when something changed. Titles are never read here; nothing is logged.
 
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, PROPERTYKEY, RECT};
@@ -61,44 +62,71 @@ pub enum Change {
     Attention(isize),
 }
 
+thread_local! {
+    // Every tracker on the UI thread shares one set of hooks: the dock and the top bar each hold
+    // a tracker, and two sets would deliver every window event (each window move) twice.
+    static HOOK_USERS: Cell<usize> = const { Cell::new(0) };
+    static HOOKS: RefCell<Vec<HWINEVENTHOOK>> = const { RefCell::new(Vec::new()) };
+    // Moves are heard only from the foreground window's process: a window being dragged is the
+    // one in front, and every other process's moves (and carets) stay out of our queue.
+    static MOVES: Cell<Option<(HWINEVENTHOOK, u32)>> = const { Cell::new(None) };
+}
+
+/// Points the move hook at the foreground window's process (call after each foreground change
+/// and once when the first tracker starts).
+pub fn follow_foreground() {
+    if HOOK_USERS.with(Cell::get) == 0 {
+        return;
+    }
+    let mut pid = 0u32;
+    // SAFETY: plain queries; a null foreground window leaves `pid` at 0.
+    unsafe {
+        let _ = GetWindowThreadProcessId(GetForegroundWindow(), Some(&raw mut pid));
+    }
+    if pid == 0 || MOVES.with(Cell::get).is_some_and(|(_, p)| p == pid) {
+        return;
+    }
+    drop_moves();
+    // SAFETY: an out-of-context hook with a 'static callback, removed by `drop_moves`.
+    let hook = unsafe {
+        SetWinEventHook(
+            EVENT_OBJECT_LOCATIONCHANGE,
+            EVENT_OBJECT_LOCATIONCHANGE,
+            None,
+            Some(on_event),
+            pid,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+    };
+    if !hook.is_invalid() {
+        MOVES.with(|m| m.set(Some((hook, pid))));
+    }
+}
+
+fn drop_moves() {
+    if let Some((hook, _)) = MOVES.with(Cell::take) {
+        // SAFETY: the hook was installed on this thread by `follow_foreground` and is removed once.
+        let _ = unsafe { UnhookWinEvent(hook) };
+    }
+}
+
 /// The window tracker of the UI thread.
 pub struct Tracker {
-    hooks: Vec<HWINEVENTHOOK>,
     own_pid: u32,
     names: HashMap<String, String>,
 }
 
 impl Tracker {
-    /// Installs the hooks (out of context: callbacks run on this thread's message loop).
+    /// Installs the hooks if no tracker on this thread has (out of context: callbacks run on
+    /// this thread's message loop).
     #[must_use]
     pub fn new() -> Self {
-        let ranges = [
-            (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
-            (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE),
-            (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE),
-            (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
-        ];
-        let hooks = ranges
-            .iter()
-            .filter_map(|&(min, max)| {
-                // SAFETY: an out-of-context hook with a 'static callback; removed in Drop.
-                let hook = unsafe {
-                    SetWinEventHook(
-                        min,
-                        max,
-                        None,
-                        Some(on_event),
-                        0,
-                        0,
-                        WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-                    )
-                };
-                (!hook.is_invalid()).then_some(hook)
-            })
-            .collect();
+        if HOOK_USERS.with(|users| users.replace(users.get() + 1)) == 0 {
+            HOOKS.with(|h| *h.borrow_mut() = install_hooks());
+            follow_foreground();
+        }
         Self {
-            hooks,
             own_pid: std::process::id(),
             names: HashMap::new(),
         }
@@ -187,11 +215,47 @@ impl Default for Tracker {
 
 impl Drop for Tracker {
     fn drop(&mut self) {
-        for hook in self.hooks.drain(..) {
-            // SAFETY: each hook was installed by this tracker and is removed once.
-            let _ = unsafe { UnhookWinEvent(hook) };
+        let last = HOOK_USERS.with(|users| {
+            let n = users.get().saturating_sub(1);
+            users.set(n);
+            n == 0
+        });
+        if last {
+            drop_moves();
+            for hook in HOOKS.with(|h| std::mem::take(&mut *h.borrow_mut())) {
+                // SAFETY: each hook was installed once by the first tracker; the last removes it.
+                let _ = unsafe { UnhookWinEvent(hook) };
+            }
         }
     }
+}
+
+fn install_hooks() -> Vec<HWINEVENTHOOK> {
+    let ranges = [
+        (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+        (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+        (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE),
+        (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+    ];
+    ranges
+        .iter()
+        .filter_map(|&(min, max)| {
+            // SAFETY: an out-of-context hook with a 'static callback; removed by the last
+            // tracker's Drop.
+            let hook = unsafe {
+                SetWinEventHook(
+                    min,
+                    max,
+                    None,
+                    Some(on_event),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+                )
+            };
+            (!hook.is_invalid()).then_some(hook)
+        })
+        .collect()
 }
 
 extern "system" fn gather(hwnd: HWND, data: LPARAM) -> BOOL {

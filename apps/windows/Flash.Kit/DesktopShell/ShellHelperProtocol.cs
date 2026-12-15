@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -127,7 +128,12 @@ public static class ShellHelperProtocol
     /// <summary>The <c>settings</c> object of <c>config</c> for every helper surface: the dock (as
     /// <see cref="Settings(DockSettings, bool?, IReadOnlyDictionary{string, string}?)"/>), the island and the top bar
     /// with its chips.</summary>
-    public static string Settings(DesktopShellSettings shell, bool? dark, IReadOnlyDictionary<string, string>? icons)
+    public static string Settings(DesktopShellSettings shell, bool? dark, IReadOnlyDictionary<string, string>? icons) =>
+        Settings(shell, dark, icons, accent: null);
+
+    /// <summary>As <see cref="Settings(DesktopShellSettings, bool?, IReadOnlyDictionary{string, string}?)"/>, with
+    /// Flash's accent (0xRRGGBB) in <c>theme.accent</c> so the shell surfaces match the app's theme.</summary>
+    public static string Settings(DesktopShellSettings shell, bool? dark, IReadOnlyDictionary<string, string>? icons, uint? accent)
     {
         ArgumentNullException.ThrowIfNull(shell);
         var buffer = new ArrayBufferWriter<byte>(768);
@@ -139,6 +145,10 @@ public static class ShellHelperProtocol
             if (dark is { } d)
             {
                 writer.WriteBoolean("dark", d);
+            }
+            if (accent is { } rgb)
+            {
+                writer.WriteString("accent", "#" + (rgb & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture));
             }
             writer.WriteEndObject();
             writer.WriteStartObject("island");

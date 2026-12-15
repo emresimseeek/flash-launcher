@@ -403,15 +403,18 @@ public sealed class LinkRoutingTests
     }
 }
 
-/// <summary>The five curated themes and nine accents, resolved only from the design tokens.</summary>
+/// <summary>The curated themes and accents, resolved only from the design tokens.</summary>
 public sealed class ThemeCatalogTests
 {
     [Theory]
+    [InlineData("system", FlashTheme.System)]
     [InlineData("default", FlashTheme.Default)]
-    [InlineData("flash_classic", FlashTheme.FlashClassic)]
-    [InlineData("midnight", FlashTheme.Midnight)]
-    [InlineData("sunset", FlashTheme.Sunset)]
     [InlineData("light", FlashTheme.Light)]
+    [InlineData("midnight", FlashTheme.Midnight)]
+    [InlineData("nord", FlashTheme.Nord)]
+    [InlineData("warm_paper", FlashTheme.WarmPaper)]
+    [InlineData("high_contrast", FlashTheme.HighContrast)]
+    [InlineData("sunset", FlashTheme.Sunset)]
     public void EveryThemeValueParsesAndRoundTrips(string value, FlashTheme theme)
     {
         Assert.Equal(theme, ThemeCatalog.ParseTheme(value));
@@ -421,14 +424,15 @@ public sealed class ThemeCatalogTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("nord")]
-    [InlineData("warm_paper")]
-    [InlineData("high_contrast")]
+    [InlineData("solarized")]
     [InlineData("Midnight")]
-    public void UnknownAndRetiredThemesAreFlashDark(string? value) => Assert.Equal(FlashTheme.Default, ThemeCatalog.ParseTheme(value));
+    [InlineData("flash_classic")]
+    public void UnknownAndRetiredThemesAreSpaceBlack(string? value) => Assert.Equal(FlashTheme.Default, ThemeCatalog.ParseTheme(value));
 
     [Theory]
     [InlineData("default", FlashAccent.Default)]
+    [InlineData("windows", FlashAccent.Windows)]
+    [InlineData("ember", FlashAccent.Ember)]
     [InlineData("blue", FlashAccent.Blue)]
     [InlineData("purple", FlashAccent.Purple)]
     [InlineData("pink", FlashAccent.Pink)]
@@ -450,27 +454,29 @@ public sealed class ThemeCatalogTests
     public void UnknownAccentsKeepTheThemesOwn(string? value) => Assert.Equal(FlashAccent.Default, ThemeCatalog.ParseAccent(value));
 
     [Fact]
-    public void ThePickersListFiveThemesAndNineAccentsInOrder()
+    public void ThePickersListSystemFirstThenTheCuratedThemesAndElevenAccents()
     {
-        Assert.Equal(["Flash Dark", "Flash Classic", "Midnight", "Sunset", "Flash Light"], ThemeCatalog.Themes.Select(t => t.Label));
-        Assert.Equal(["default", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"], ThemeCatalog.Accents.Select(a => a.Value));
+        Assert.Equal(["System (Windows)", "Space Black", "Warm Cream", "Midnight", "Nord", "Warm Paper", "High Contrast", "Sunset"], ThemeCatalog.Themes.Select(t => t.Label));
+        Assert.Equal(["default", "windows", "ember", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"], ThemeCatalog.Accents.Select(a => a.Value));
     }
 
     [Theory]
     [InlineData(FlashTheme.Default, true)]
-    [InlineData(FlashTheme.FlashClassic, true)]
     [InlineData(FlashTheme.Midnight, true)]
+    [InlineData(FlashTheme.Nord, true)]
+    [InlineData(FlashTheme.HighContrast, true)]
     [InlineData(FlashTheme.Sunset, true)]
     [InlineData(FlashTheme.Light, false)]
-    public void OnlyFlashLightDrawsLight(FlashTheme theme, bool dark)
+    [InlineData(FlashTheme.WarmPaper, false)]
+    public void EachCuratedThemeHasAFixedPolarity(FlashTheme theme, bool dark)
     {
-        var resolved = new ThemeResolution(theme, FlashAccent.Default);
+        var resolved = new ThemeResolution(theme, FlashAccent.Default, null, 0, new SystemLook(!dark, null));
         Assert.Equal(dark, resolved.IsDark);
         Assert.Equal(dark ? resolved.Color(ColorRole.BgWindow).Dark : resolved.Color(ColorRole.BgWindow).Light, resolved.Rgb(ColorRole.BgWindow));
     }
 
     [Fact]
-    public void FlashDarkIsTheBaseTokens()
+    public void SpaceBlackIsTheBaseTokens()
     {
         var resolved = ThemeResolution.Default;
         Assert.Equal(FlashTokens.Color.Bg.Window, resolved.Color(ColorRole.BgWindow));
@@ -482,18 +488,20 @@ public sealed class ThemeCatalogTests
     [Fact]
     public void EachCuratedThemeTakesItsOwnPalette()
     {
-        Assert.Equal(FlashTokens.Color.ThemePalette.FlashClassic.BgWindow, new ThemeResolution(FlashTheme.FlashClassic, FlashAccent.Default).Color(ColorRole.BgWindow));
+        Assert.Equal(FlashTokens.Color.ThemePalette.Nord.BgWindow, new ThemeResolution(FlashTheme.Nord, FlashAccent.Default).Color(ColorRole.BgWindow));
+        Assert.Equal(FlashTokens.Color.ThemePalette.WarmPaper.BgCard.Light, new ThemeResolution(FlashTheme.WarmPaper, FlashAccent.Default).Rgb(ColorRole.BgCard));
+        Assert.Equal(FlashTokens.Color.ThemePalette.HighContrast.TextPrimary.Dark, new ThemeResolution(FlashTheme.HighContrast, FlashAccent.Default).Rgb(ColorRole.TextPrimary));
         Assert.Equal(FlashTokens.Color.ThemePalette.Midnight.TextPrimary, new ThemeResolution(FlashTheme.Midnight, FlashAccent.Default).Color(ColorRole.TextPrimary));
         Assert.Equal(FlashTokens.Color.ThemePalette.Sunset.FillSelected, new ThemeResolution(FlashTheme.Sunset, FlashAccent.Default).Color(ColorRole.FillSelected));
         var light = new ThemeResolution(FlashTheme.Light, FlashAccent.Default);
-        Assert.Equal(FlashTokens.Color.ThemePalette.FlashLight.BgCard, light.Color(ColorRole.BgCard));
-        Assert.Equal(FlashTokens.Color.ThemePalette.FlashLight.BgCard.Light, light.Rgb(ColorRole.BgCard));
+        Assert.Equal(FlashTokens.Color.Bg.Card, light.Color(ColorRole.BgCard));
+        Assert.Equal(FlashTokens.Color.Bg.Card.Light, light.Rgb(ColorRole.BgCard));
     }
 
     [Fact]
     public void AThemesFocusStrokeIsItsAccentFill()
     {
-        foreach (var (theme, _, _) in ThemeCatalog.Themes.Where(t => t.Theme != FlashTheme.Default))
+        foreach (var (theme, _, _) in ThemeCatalog.Themes.Where(t => t.Theme is not (FlashTheme.Default or FlashTheme.System or FlashTheme.Light)))
         {
             var resolved = new ThemeResolution(theme, FlashAccent.Default);
             Assert.Equal(resolved.Color(ColorRole.AccentFill), resolved.Color(ColorRole.StrokeFocus));
@@ -519,7 +527,7 @@ public sealed class ThemeCatalogTests
         {
             foreach (var (accent, _, _) in ThemeCatalog.Accents)
             {
-                var resolved = new ThemeResolution(theme, accent);
+                var resolved = new ThemeResolution(theme, accent, null, 0, SystemLook.Unknown);
                 var expected = accent == FlashAccent.Default
                     ? ThemeCatalog.ThemeToken(theme, ColorRole.AccentFill)
                     : ThemeCatalog.AccentToken(accent, ColorRole.AccentFill)!.Value;
@@ -540,8 +548,8 @@ public sealed class ThemeCatalogTests
     [Fact]
     public void CodePaintedBaseTokensFollowTheTheme()
     {
-        var resolved = new ThemeResolution(FlashTheme.Light, FlashAccent.Purple);
-        Assert.Equal(FlashTokens.Color.ThemePalette.FlashLight.BgWindow, resolved.Remap(FlashTokens.Color.Bg.Window));
+        var resolved = new ThemeResolution(FlashTheme.Nord, FlashAccent.Purple);
+        Assert.Equal(FlashTokens.Color.ThemePalette.Nord.BgWindow, resolved.Remap(FlashTokens.Color.Bg.Window));
         Assert.Equal(FlashTokens.Color.AccentPalette.Purple.Fill, resolved.Remap(FlashTokens.Color.Accent.Fill));
         // Not a role token: left as it is.
         Assert.Equal(FlashTokens.Color.Qr.Module, resolved.Remap(FlashTokens.Color.Qr.Module));
@@ -550,7 +558,10 @@ public sealed class ThemeCatalogTests
     [Fact]
     public void APreviewUsesTheThemesOwnPolarity()
     {
-        Assert.Equal(FlashTokens.Color.ThemePalette.FlashLight.BgWindow.Light, ThemeResolution.Preview(FlashTheme.Light).Window);
+        Assert.Equal(FlashTokens.Color.Bg.Window.Light, ThemeResolution.Preview(FlashTheme.Light).Window);
+        Assert.Equal(FlashTokens.Color.ThemePalette.WarmPaper.BgWindow.Light, ThemeResolution.Preview(FlashTheme.WarmPaper).Window);
+        Assert.Equal(FlashTokens.Color.Bg.Window.Light, ThemeResolution.Preview(FlashTheme.System, systemDark: false).Window);
+        Assert.Equal(FlashTokens.Color.Bg.Window.Dark, ThemeResolution.Preview(FlashTheme.System, systemDark: true).Window);
         Assert.Equal(FlashTokens.Color.Bg.Window.Dark, ThemeResolution.Preview(FlashTheme.Default).Window);
         Assert.Equal(FlashTokens.Color.ThemePalette.Midnight.AccentFill.Dark, ThemeResolution.Preview(FlashTheme.Midnight).Accent);
     }
@@ -592,7 +603,7 @@ public sealed class ThemeCatalogTests
     {
         var resolved = ThemeResolution.FromSettings("sunset", "graphite");
         Assert.Equal((FlashTheme.Sunset, FlashAccent.Graphite), (resolved.Theme, resolved.Accent));
-        var fallback = ThemeResolution.FromSettings("nord", null);
+        var fallback = ThemeResolution.FromSettings("solarized", null);
         Assert.Equal((FlashTheme.Default, FlashAccent.Default), (fallback.Theme, fallback.Accent));
     }
 }
@@ -627,7 +638,7 @@ public sealed class GeneralThemeSettingsTests
         core.Values[ThemeCatalog.AccentKey] = "\"pink\"";
         general.Reload();
         Assert.Equal(("midnight", "pink"), (general.Theme, general.Accent));
-        core.Values[ThemeCatalog.ThemeKey] = "\"nord\"";
+        core.Values[ThemeCatalog.ThemeKey] = "\"flash_classic\"";
         core.Values[ThemeCatalog.AccentKey] = "\"teal\"";
         general.Reload();
         Assert.Equal(("default", "default"), (general.Theme, general.Accent));

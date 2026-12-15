@@ -29,6 +29,10 @@ public static class ShellActivityJson
                 w.WriteStartObject("timer");
                 w.WriteBoolean("running", timer.IsRunning);
                 w.WriteNumber("shown_ms", Math.Max(0L, timer.ShownMs));
+                if (timer.TotalMs > 0)
+                {
+                    w.WriteNumber("total_ms", timer.TotalMs);
+                }
                 w.WriteString("mode", ModeKey(timer.Mode));
                 w.WriteEndObject();
             }

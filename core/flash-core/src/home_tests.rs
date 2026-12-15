@@ -188,6 +188,7 @@ fn ui_values_are_checked() {
     f.core.setting_set("ui.appearance", "\"light\"").unwrap();
     f.core.setting_set("ui.suggestion_count", "12").unwrap();
     for (key, value) in [
+        ("ui.theme", "\"system\""),
         ("ui.theme", "\"flash_classic\""),
         ("ui.theme", "\"midnight\""),
         ("ui.theme", "\"sunset\""),
@@ -197,6 +198,8 @@ fn ui_values_are_checked() {
         ("ui.theme", "\"high_contrast\""),
         ("ui.accent", "\"blue\""),
         ("ui.accent", "\"graphite\""),
+        ("ui.accent", "\"windows\""),
+        ("ui.accent", "\"ember\""),
         ("ui.window_size", "\"compact\""),
         ("ui.window_size", "\"large\""),
     ] {

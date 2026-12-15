@@ -17,7 +17,7 @@ use crate::chips::card::{Card, Outcome};
 use crate::chips::model::{self, Chip};
 use crate::chips::osd::Osd;
 use crate::chips::sources::{self, Audio, Sampler};
-use crate::chips::worker::{Answer, Job, Worker};
+use crate::chips::worker::{Answer, Job, SensorAsk, Worker};
 use crate::dock::menu::{self, Entry, Menu};
 use crate::dock::system::Monitor;
 use crate::gfx::Gfx;
@@ -89,8 +89,6 @@ impl Bar {
     ) -> windows::core::Result<Self> {
         let mut view = View::new(gfx, host, monitor)?;
         view.set_style(host, fill)?;
-        // SAFETY: the sampling timer of our own window.
-        let _ = unsafe { SetTimer(Some(view.hwnd), TIMER_SAMPLE, 1000, None) };
         Ok(Self {
             view,
             readings: Readings::default(),
@@ -160,7 +158,20 @@ impl Bar {
 
     /// Shows or hides the bar and holds or gives back its strip.
     pub fn show(&mut self, ui: &Ui, on: bool, reserve: bool) {
+        let was = self.view.shown();
         self.view.show(on);
+        if on != was {
+            // Nobody reads a hidden bar: its sensors (audio, battery, load, network) rest with it,
+            // and sampling starts again when it comes back.
+            // SAFETY: the sampling timer of our own window.
+            unsafe {
+                if on {
+                    let _ = SetTimer(Some(self.view.hwnd), TIMER_SAMPLE, 1000, None);
+                } else {
+                    let _ = KillTimer(Some(self.view.hwnd), TIMER_SAMPLE);
+                }
+            }
+        }
         if !on {
             self.card = None;
             self.tip = None;
@@ -228,13 +239,26 @@ impl Bar {
         let r = &mut self.readings;
         let before = *r;
         r.clock = sources::clock();
-        if config.shows(Chip::Battery) {
+        let every2 = self.ticks % 2 == 1;
+        let ask = SensorAsk {
+            battery: config.shows(Chip::Battery),
+            audio: config.shows(Chip::Audio),
+            network: (config.shows(Chip::Network) || config.shows(Chip::Telemetry)) && every2,
+        };
+        // The battery, volume and network reads go to the worker when there is one; their answer lands
+        // in `answer`. Without a worker they are read here, as before.
+        let inline = worker.is_none();
+        if let Some(w) = worker
+            && ask != SensorAsk::default()
+        {
+            w.ask(Job::Sensors(ask));
+        }
+        if inline && ask.battery {
             r.battery = sources::battery();
         }
-        if config.shows(Chip::Audio) {
+        if inline && ask.audio {
             r.volume = self.audio.read();
         }
-        let every2 = self.ticks % 2 == 1;
         if config.shows(Chip::Telemetry) && every2 {
             r.cpu = self.sampler.cpu().or(r.cpu);
             r.ram = sources::memory();
@@ -242,7 +266,7 @@ impl Bar {
         } else if !config.shows(Chip::Telemetry) {
             self.sampler.drop_gpu();
         }
-        if (config.shows(Chip::Network) || config.shows(Chip::Telemetry)) && every2 {
+        if inline && ask.network {
             let (link, rates) = self.sampler.network();
             r.link = Some(link);
             r.rates = rates;
@@ -313,6 +337,23 @@ impl Bar {
             Answer::Radios(radios) => {
                 if radios != self.readings.radios {
                     self.readings.radios = radios;
+                    self.dirty = true;
+                }
+            }
+            Answer::Sensors(found) => {
+                let r = &mut self.readings;
+                let before = *r;
+                if let Some(battery) = found.battery {
+                    r.battery = battery;
+                }
+                if let Some(volume) = found.volume {
+                    r.volume = volume;
+                }
+                if let Some((link, rates)) = found.network {
+                    r.link = Some(link);
+                    r.rates = rates;
+                }
+                if *r != before {
                     self.dirty = true;
                 }
             }

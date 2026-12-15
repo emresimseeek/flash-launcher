@@ -4,13 +4,13 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <Color x:Key="FlashAccentFillColor">#FFC92A32</Color>
+            <Color x:Key="FlashAccentFillColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashAccentFillBrush" Color="{StaticResource FlashAccentFillColor}" />
-            <Color x:Key="FlashAccentFillPressedColor">#FFAA1F27</Color>
+            <Color x:Key="FlashAccentFillPressedColor">#FF1D3B70</Color>
             <SolidColorBrush x:Key="FlashAccentFillPressedBrush" Color="{StaticResource FlashAccentFillPressedColor}" />
             <Color x:Key="FlashAccentOnFillColor">#FFFAF7F0</Color>
             <SolidColorBrush x:Key="FlashAccentOnFillBrush" Color="{StaticResource FlashAccentOnFillColor}" />
-            <Color x:Key="FlashAccentTextColor">#FFC42B33</Color>
+            <Color x:Key="FlashAccentTextColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashAccentTextBrush" Color="{StaticResource FlashAccentTextColor}" />
             <Color x:Key="FlashAccentPaletteBlueFillColor">#FF2563EB</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteBlueFillBrush" Color="{StaticResource FlashAccentPaletteBlueFillColor}" />
@@ -76,6 +76,14 @@
             <SolidColorBrush x:Key="FlashAccentPaletteRedOnFillBrush" Color="{StaticResource FlashAccentPaletteRedOnFillColor}" />
             <Color x:Key="FlashAccentPaletteRedTextColor">#FFB91C1C</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteRedTextBrush" Color="{StaticResource FlashAccentPaletteRedTextColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsFillColor">#FF005FB8</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsFillBrush" Color="{StaticResource FlashAccentPaletteWindowsFillColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsFillPressedColor">#FF004C95</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsFillPressedBrush" Color="{StaticResource FlashAccentPaletteWindowsFillPressedColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsOnFillColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsOnFillBrush" Color="{StaticResource FlashAccentPaletteWindowsOnFillColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsTextColor">#FF005FB8</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsTextBrush" Color="{StaticResource FlashAccentPaletteWindowsTextColor}" />
             <Color x:Key="FlashAccentPaletteYellowFillColor">#FF946300</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteYellowFillBrush" Color="{StaticResource FlashAccentPaletteYellowFillColor}" />
             <Color x:Key="FlashAccentPaletteYellowFillPressedColor">#FF7C5200</Color>
@@ -120,15 +128,15 @@
             <SolidColorBrush x:Key="FlashBgSidebarBrush" Color="{StaticResource FlashBgSidebarColor}" />
             <Color x:Key="FlashBgWindowColor">#FFFAF7F0</Color>
             <SolidColorBrush x:Key="FlashBgWindowBrush" Color="{StaticResource FlashBgWindowColor}" />
-            <Color x:Key="FlashCalendarMiniMonthAnchorRingColor">#FFC42B33</Color>
+            <Color x:Key="FlashCalendarMiniMonthAnchorRingColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashCalendarMiniMonthAnchorRingBrush" Color="{StaticResource FlashCalendarMiniMonthAnchorRingColor}" />
-            <Color x:Key="FlashChromeBeamAccentColor">#FFC92A32</Color>
+            <Color x:Key="FlashChromeBeamAccentColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashChromeBeamAccentBrush" Color="{StaticResource FlashChromeBeamAccentColor}" />
             <Color x:Key="FlashChromeBeamGlintColor">#FF1C1917</Color>
             <SolidColorBrush x:Key="FlashChromeBeamGlintBrush" Color="{StaticResource FlashChromeBeamGlintColor}" />
-            <Color x:Key="FlashChromeCardGlowColor">#FFC92A32</Color>
+            <Color x:Key="FlashChromeCardGlowColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashChromeCardGlowBrush" Color="{StaticResource FlashChromeCardGlowColor}" />
-            <Color x:Key="FlashChromeHeroGlowColor">#FFC92A32</Color>
+            <Color x:Key="FlashChromeHeroGlowColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashChromeHeroGlowBrush" Color="{StaticResource FlashChromeHeroGlowColor}" />
             <Color x:Key="FlashChromeHighlightColor">#FFFFFFFF</Color>
             <SolidColorBrush x:Key="FlashChromeHighlightBrush" Color="{StaticResource FlashChromeHighlightColor}" />
@@ -136,7 +144,7 @@
             <SolidColorBrush x:Key="FlashChromeInvertedKeycapBrush" Color="{StaticResource FlashChromeInvertedKeycapColor}" />
             <Color x:Key="FlashChromeShadowColor">#FF1C1917</Color>
             <SolidColorBrush x:Key="FlashChromeShadowBrush" Color="{StaticResource FlashChromeShadowColor}" />
-            <Color x:Key="FlashChromeSheenColor">#FFC92A32</Color>
+            <Color x:Key="FlashChromeSheenColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashChromeSheenBrush" Color="{StaticResource FlashChromeSheenColor}" />
             <Color x:Key="FlashConfettiCoralColor">#FFFB7185</Color>
             <SolidColorBrush x:Key="FlashConfettiCoralBrush" Color="{StaticResource FlashConfettiCoralColor}" />
@@ -212,7 +220,7 @@
             <SolidColorBrush x:Key="FlashStrokeControlBrush" Color="{StaticResource FlashStrokeControlColor}" />
             <Color x:Key="FlashStrokeDividerColor">#FFE0D9CA</Color>
             <SolidColorBrush x:Key="FlashStrokeDividerBrush" Color="{StaticResource FlashStrokeDividerColor}" />
-            <Color x:Key="FlashStrokeFocusColor">#FFC92A32</Color>
+            <Color x:Key="FlashStrokeFocusColor">#FF264B8C</Color>
             <SolidColorBrush x:Key="FlashStrokeFocusBrush" Color="{StaticResource FlashStrokeFocusColor}" />
             <Color x:Key="FlashStrokeOverlayColor">#FFD5CDBB</Color>
             <SolidColorBrush x:Key="FlashStrokeOverlayBrush" Color="{StaticResource FlashStrokeOverlayColor}" />
@@ -352,6 +360,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteFlashLightTextSecondaryBrush" Color="{StaticResource FlashThemePaletteFlashLightTextSecondaryColor}" />
             <Color x:Key="FlashThemePaletteFlashLightTextTertiaryColor">#FF7A7A84</Color>
             <SolidColorBrush x:Key="FlashThemePaletteFlashLightTextTertiaryBrush" Color="{StaticResource FlashThemePaletteFlashLightTextTertiaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentFillColor">#FFFFD60A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentFillBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentFillColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentFillPressedColor">#FFE6C000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentFillPressedBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentFillPressedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentOnFillColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentOnFillBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentOnFillColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentTextColor">#FFFFE066</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentTextBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentTextColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgCardColor">#FF0A0A0A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgCardBrush" Color="{StaticResource FlashThemePaletteHighContrastBgCardColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgElevatedColor">#FF0A0A0A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgElevatedBrush" Color="{StaticResource FlashThemePaletteHighContrastBgElevatedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgSidebarColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgSidebarBrush" Color="{StaticResource FlashThemePaletteHighContrastBgSidebarColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgWindowColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgWindowBrush" Color="{StaticResource FlashThemePaletteHighContrastBgWindowColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillCodeColor">#FF0A0A0A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillCodeBrush" Color="{StaticResource FlashThemePaletteHighContrastFillCodeColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillControlColor">#FF141414</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillControlBrush" Color="{StaticResource FlashThemePaletteHighContrastFillControlColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillControlPressedColor">#FF262626</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillControlPressedBrush" Color="{StaticResource FlashThemePaletteHighContrastFillControlPressedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillFieldColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillFieldBrush" Color="{StaticResource FlashThemePaletteHighContrastFillFieldColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillHoverColor">#FF1A1A1A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillHoverBrush" Color="{StaticResource FlashThemePaletteHighContrastFillHoverColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillKeycapColor">#FF3A3A3A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillKeycapBrush" Color="{StaticResource FlashThemePaletteHighContrastFillKeycapColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillSelectedColor">#FF262626</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillSelectedBrush" Color="{StaticResource FlashThemePaletteHighContrastFillSelectedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillSelectedElevatedColor">#FF303030</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteHighContrastFillSelectedElevatedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStatusDangerColor">#FFFF8080</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusDangerBrush" Color="{StaticResource FlashThemePaletteHighContrastStatusDangerColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStatusSuccessColor">#FF7CFFB2</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusSuccessBrush" Color="{StaticResource FlashThemePaletteHighContrastStatusSuccessColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStatusWarningColor">#FFFFE066</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusWarningBrush" Color="{StaticResource FlashThemePaletteHighContrastStatusWarningColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStrokeControlColor">#FFA0A0A0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeControlBrush" Color="{StaticResource FlashThemePaletteHighContrastStrokeControlColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStrokeDividerColor">#FF6B6B6B</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeDividerBrush" Color="{StaticResource FlashThemePaletteHighContrastStrokeDividerColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStrokeOverlayColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteHighContrastStrokeOverlayColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextDisabledColor">#FF8A8A8A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextDisabledBrush" Color="{StaticResource FlashThemePaletteHighContrastTextDisabledColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnControlColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnControlBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnControlColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnControlSecondaryColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnControlSecondaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnControlSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnSelectionColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnSelectionBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnSelectionColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnSelectionSecondaryColor">#FFF0F0F0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnSelectionSecondaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnSelectionSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextPrimaryColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextPrimaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextPrimaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextSecondaryColor">#FFE0E0E0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextSecondaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextTertiaryColor">#FFC8C8C8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextTertiaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextTertiaryColor}" />
             <Color x:Key="FlashThemePaletteMidnightAccentFillColor">#FF4C8DFF</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightAccentFillBrush" Color="{StaticResource FlashThemePaletteMidnightAccentFillColor}" />
             <Color x:Key="FlashThemePaletteMidnightAccentFillPressedColor">#FF3A78EB</Color>
@@ -360,29 +428,29 @@
             <SolidColorBrush x:Key="FlashThemePaletteMidnightAccentOnFillBrush" Color="{StaticResource FlashThemePaletteMidnightAccentOnFillColor}" />
             <Color x:Key="FlashThemePaletteMidnightAccentTextColor">#FF8AB4FF</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightAccentTextBrush" Color="{StaticResource FlashThemePaletteMidnightAccentTextColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgCardColor">#FF171C2E</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgCardColor">#FF12192B</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgCardBrush" Color="{StaticResource FlashThemePaletteMidnightBgCardColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgElevatedColor">#FF161B2B</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgElevatedColor">#FF111727</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgElevatedBrush" Color="{StaticResource FlashThemePaletteMidnightBgElevatedColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgSidebarColor">#FF0B0E17</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgSidebarColor">#FF090C16</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgSidebarBrush" Color="{StaticResource FlashThemePaletteMidnightBgSidebarColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgWindowColor">#FF0E111C</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgWindowColor">#FF0B0F1A</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgWindowBrush" Color="{StaticResource FlashThemePaletteMidnightBgWindowColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillCodeColor">#FF0B0E17</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillCodeColor">#FF090C16</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillCodeBrush" Color="{StaticResource FlashThemePaletteMidnightFillCodeColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillControlColor">#FF1C2236</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillControlColor">#FF1A2236</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillControlBrush" Color="{StaticResource FlashThemePaletteMidnightFillControlColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillControlPressedColor">#FF262E47</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillControlPressedColor">#FF242D45</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillControlPressedBrush" Color="{StaticResource FlashThemePaletteMidnightFillControlPressedColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillFieldColor">#FF0B0E17</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillFieldColor">#FF090C16</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillFieldBrush" Color="{StaticResource FlashThemePaletteMidnightFillFieldColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillHoverColor">#FF1A2033</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillHoverColor">#FF182034</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillHoverBrush" Color="{StaticResource FlashThemePaletteMidnightFillHoverColor}" />
             <Color x:Key="FlashThemePaletteMidnightFillKeycapColor">#FF323C5C</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillKeycapBrush" Color="{StaticResource FlashThemePaletteMidnightFillKeycapColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillSelectedColor">#FF222A42</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillSelectedColor">#FF202A42</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillSelectedBrush" Color="{StaticResource FlashThemePaletteMidnightFillSelectedColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillSelectedElevatedColor">#FF2A3350</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillSelectedElevatedColor">#FF28334F</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteMidnightFillSelectedElevatedColor}" />
             <Color x:Key="FlashThemePaletteMidnightStatusDangerColor">#FFFF7A85</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStatusDangerBrush" Color="{StaticResource FlashThemePaletteMidnightStatusDangerColor}" />
@@ -392,7 +460,7 @@
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStatusWarningBrush" Color="{StaticResource FlashThemePaletteMidnightStatusWarningColor}" />
             <Color x:Key="FlashThemePaletteMidnightStrokeControlColor">#FF2E3752</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStrokeControlBrush" Color="{StaticResource FlashThemePaletteMidnightStrokeControlColor}" />
-            <Color x:Key="FlashThemePaletteMidnightStrokeDividerColor">#FF1F2539</Color>
+            <Color x:Key="FlashThemePaletteMidnightStrokeDividerColor">#FF1C2337</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStrokeDividerBrush" Color="{StaticResource FlashThemePaletteMidnightStrokeDividerColor}" />
             <Color x:Key="FlashThemePaletteMidnightStrokeOverlayColor">#FF343E5C</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteMidnightStrokeOverlayColor}" />
@@ -412,6 +480,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteMidnightTextSecondaryBrush" Color="{StaticResource FlashThemePaletteMidnightTextSecondaryColor}" />
             <Color x:Key="FlashThemePaletteMidnightTextTertiaryColor">#FF8494B8</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightTextTertiaryBrush" Color="{StaticResource FlashThemePaletteMidnightTextTertiaryColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentFillColor">#FF88C0D0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentFillBrush" Color="{StaticResource FlashThemePaletteNordAccentFillColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentFillPressedColor">#FF74AABB</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentFillPressedBrush" Color="{StaticResource FlashThemePaletteNordAccentFillPressedColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentOnFillColor">#FF242933</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentOnFillBrush" Color="{StaticResource FlashThemePaletteNordAccentOnFillColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentTextColor">#FF88C0D0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentTextBrush" Color="{StaticResource FlashThemePaletteNordAccentTextColor}" />
+            <Color x:Key="FlashThemePaletteNordBgCardColor">#FF373E4D</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgCardBrush" Color="{StaticResource FlashThemePaletteNordBgCardColor}" />
+            <Color x:Key="FlashThemePaletteNordBgElevatedColor">#FF343A47</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgElevatedBrush" Color="{StaticResource FlashThemePaletteNordBgElevatedColor}" />
+            <Color x:Key="FlashThemePaletteNordBgSidebarColor">#FF2A2F3A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgSidebarBrush" Color="{StaticResource FlashThemePaletteNordBgSidebarColor}" />
+            <Color x:Key="FlashThemePaletteNordBgWindowColor">#FF2E3440</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgWindowBrush" Color="{StaticResource FlashThemePaletteNordBgWindowColor}" />
+            <Color x:Key="FlashThemePaletteNordFillCodeColor">#FF292E39</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillCodeBrush" Color="{StaticResource FlashThemePaletteNordFillCodeColor}" />
+            <Color x:Key="FlashThemePaletteNordFillControlColor">#FF3B4252</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillControlBrush" Color="{StaticResource FlashThemePaletteNordFillControlColor}" />
+            <Color x:Key="FlashThemePaletteNordFillControlPressedColor">#FF434C5E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillControlPressedBrush" Color="{StaticResource FlashThemePaletteNordFillControlPressedColor}" />
+            <Color x:Key="FlashThemePaletteNordFillFieldColor">#FF292E39</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillFieldBrush" Color="{StaticResource FlashThemePaletteNordFillFieldColor}" />
+            <Color x:Key="FlashThemePaletteNordFillHoverColor">#FF3B4252</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillHoverBrush" Color="{StaticResource FlashThemePaletteNordFillHoverColor}" />
+            <Color x:Key="FlashThemePaletteNordFillKeycapColor">#FF56607A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillKeycapBrush" Color="{StaticResource FlashThemePaletteNordFillKeycapColor}" />
+            <Color x:Key="FlashThemePaletteNordFillSelectedColor">#FF434C5E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillSelectedBrush" Color="{StaticResource FlashThemePaletteNordFillSelectedColor}" />
+            <Color x:Key="FlashThemePaletteNordFillSelectedElevatedColor">#FF4C566A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteNordFillSelectedElevatedColor}" />
+            <Color x:Key="FlashThemePaletteNordStatusDangerColor">#FFF0A0A8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusDangerBrush" Color="{StaticResource FlashThemePaletteNordStatusDangerColor}" />
+            <Color x:Key="FlashThemePaletteNordStatusSuccessColor">#FFA3BE8C</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusSuccessBrush" Color="{StaticResource FlashThemePaletteNordStatusSuccessColor}" />
+            <Color x:Key="FlashThemePaletteNordStatusWarningColor">#FFEBCB8B</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusWarningBrush" Color="{StaticResource FlashThemePaletteNordStatusWarningColor}" />
+            <Color x:Key="FlashThemePaletteNordStrokeControlColor">#FF4C566A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeControlBrush" Color="{StaticResource FlashThemePaletteNordStrokeControlColor}" />
+            <Color x:Key="FlashThemePaletteNordStrokeDividerColor">#FF3B4252</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeDividerBrush" Color="{StaticResource FlashThemePaletteNordStrokeDividerColor}" />
+            <Color x:Key="FlashThemePaletteNordStrokeOverlayColor">#FF4C566A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteNordStrokeOverlayColor}" />
+            <Color x:Key="FlashThemePaletteNordTextDisabledColor">#FF616E88</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextDisabledBrush" Color="{StaticResource FlashThemePaletteNordTextDisabledColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnControlColor">#FFECEFF4</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnControlBrush" Color="{StaticResource FlashThemePaletteNordTextOnControlColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnControlSecondaryColor">#FFE5E9F0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnControlSecondaryBrush" Color="{StaticResource FlashThemePaletteNordTextOnControlSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnSelectionColor">#FFECEFF4</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnSelectionBrush" Color="{StaticResource FlashThemePaletteNordTextOnSelectionColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnSelectionSecondaryColor">#FFD8DEE9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnSelectionSecondaryBrush" Color="{StaticResource FlashThemePaletteNordTextOnSelectionSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextPrimaryColor">#FFECEFF4</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextPrimaryBrush" Color="{StaticResource FlashThemePaletteNordTextPrimaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextSecondaryColor">#FFC5CCD8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextSecondaryBrush" Color="{StaticResource FlashThemePaletteNordTextSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextTertiaryColor">#FF9BA4B5</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextTertiaryBrush" Color="{StaticResource FlashThemePaletteNordTextTertiaryColor}" />
             <Color x:Key="FlashThemePaletteSunsetAccentFillColor">#FFFF8A5B</Color>
             <SolidColorBrush x:Key="FlashThemePaletteSunsetAccentFillBrush" Color="{StaticResource FlashThemePaletteSunsetAccentFillColor}" />
             <Color x:Key="FlashThemePaletteSunsetAccentFillPressedColor">#FFF2743F</Color>
@@ -472,6 +600,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteSunsetTextSecondaryBrush" Color="{StaticResource FlashThemePaletteSunsetTextSecondaryColor}" />
             <Color x:Key="FlashThemePaletteSunsetTextTertiaryColor">#FFA08A7C</Color>
             <SolidColorBrush x:Key="FlashThemePaletteSunsetTextTertiaryBrush" Color="{StaticResource FlashThemePaletteSunsetTextTertiaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentFillColor">#FFA0461E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentFillBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentFillColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentFillPressedColor">#FF873A17</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentFillPressedBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentFillPressedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentOnFillColor">#FFFFFDF9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentOnFillBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentOnFillColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentTextColor">#FF8E3E1A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentTextBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentTextColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgCardColor">#FFFFFDF9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgCardBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgCardColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgElevatedColor">#FFFFFDF9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgElevatedBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgElevatedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgSidebarColor">#FFF4EDE1</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgSidebarBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgSidebarColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgWindowColor">#FFFBF6EE</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgWindowBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgWindowColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillCodeColor">#FFF6EFE3</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillCodeBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillCodeColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillControlColor">#FFEFE6D8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillControlBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillControlColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillControlPressedColor">#FFE4D9C7</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillControlPressedBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillControlPressedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillFieldColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillFieldBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillFieldColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillHoverColor">#FFF1E9DC</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillHoverBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillHoverColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillKeycapColor">#FFD4C7B0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillKeycapBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillKeycapColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillSelectedColor">#FFEAE0D0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillSelectedBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillSelectedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillSelectedElevatedColor">#FFE6DCCB</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillSelectedElevatedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStatusDangerColor">#FFB3261E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusDangerBrush" Color="{StaticResource FlashThemePaletteWarmPaperStatusDangerColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStatusSuccessColor">#FF2E6B3A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusSuccessBrush" Color="{StaticResource FlashThemePaletteWarmPaperStatusSuccessColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStatusWarningColor">#FF8A4B00</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusWarningBrush" Color="{StaticResource FlashThemePaletteWarmPaperStatusWarningColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStrokeControlColor">#FFDDD1BE</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeControlBrush" Color="{StaticResource FlashThemePaletteWarmPaperStrokeControlColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStrokeDividerColor">#FFE6DCCB</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeDividerBrush" Color="{StaticResource FlashThemePaletteWarmPaperStrokeDividerColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStrokeOverlayColor">#FFD6C9B3</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteWarmPaperStrokeOverlayColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextDisabledColor">#FFB3A898</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextDisabledBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextDisabledColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnControlColor">#FF221C16</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnControlBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnControlColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnControlSecondaryColor">#FF3A322A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnControlSecondaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnControlSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnSelectionColor">#FF221C16</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnSelectionBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnSelectionColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnSelectionSecondaryColor">#FF4A4137</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnSelectionSecondaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnSelectionSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextPrimaryColor">#FF221C16</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextPrimaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextPrimaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextSecondaryColor">#FF5E5448</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextSecondaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextTertiaryColor">#FF7A6F62</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextTertiaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextTertiaryColor}" />
             <Color x:Key="FlashToastBgColor">#FFFFFFFF</Color>
             <SolidColorBrush x:Key="FlashToastBgBrush" Color="{StaticResource FlashToastBgColor}" />
             <Color x:Key="FlashToastBorderColor">#FFD4D4DA</Color>
@@ -494,13 +682,13 @@
             <SolidColorBrush x:Key="FlashVisualUploadVioletBrush" Color="{StaticResource FlashVisualUploadVioletColor}" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-            <Color x:Key="FlashAccentFillColor">#FFFF6363</Color>
+            <Color x:Key="FlashAccentFillColor">#FFD6CFC2</Color>
             <SolidColorBrush x:Key="FlashAccentFillBrush" Color="{StaticResource FlashAccentFillColor}" />
-            <Color x:Key="FlashAccentFillPressedColor">#FFF04D4D</Color>
+            <Color x:Key="FlashAccentFillPressedColor">#FFC2BAAB</Color>
             <SolidColorBrush x:Key="FlashAccentFillPressedBrush" Color="{StaticResource FlashAccentFillPressedColor}" />
-            <Color x:Key="FlashAccentOnFillColor">#FF0D0D10</Color>
+            <Color x:Key="FlashAccentOnFillColor">#FF060606</Color>
             <SolidColorBrush x:Key="FlashAccentOnFillBrush" Color="{StaticResource FlashAccentOnFillColor}" />
-            <Color x:Key="FlashAccentTextColor">#FFFFA8A8</Color>
+            <Color x:Key="FlashAccentTextColor">#FFE5DEC9</Color>
             <SolidColorBrush x:Key="FlashAccentTextBrush" Color="{StaticResource FlashAccentTextColor}" />
             <Color x:Key="FlashAccentPaletteBlueFillColor">#FF60A5FA</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteBlueFillBrush" Color="{StaticResource FlashAccentPaletteBlueFillColor}" />
@@ -566,6 +754,14 @@
             <SolidColorBrush x:Key="FlashAccentPaletteRedOnFillBrush" Color="{StaticResource FlashAccentPaletteRedOnFillColor}" />
             <Color x:Key="FlashAccentPaletteRedTextColor">#FFFFA9A9</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteRedTextBrush" Color="{StaticResource FlashAccentPaletteRedTextColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsFillColor">#FF4CC2FF</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsFillBrush" Color="{StaticResource FlashAccentPaletteWindowsFillColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsFillPressedColor">#FF3AADEA</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsFillPressedBrush" Color="{StaticResource FlashAccentPaletteWindowsFillPressedColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsOnFillColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsOnFillBrush" Color="{StaticResource FlashAccentPaletteWindowsOnFillColor}" />
+            <Color x:Key="FlashAccentPaletteWindowsTextColor">#FF99EBFF</Color>
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsTextBrush" Color="{StaticResource FlashAccentPaletteWindowsTextColor}" />
             <Color x:Key="FlashAccentPaletteYellowFillColor">#FFEAB308</Color>
             <SolidColorBrush x:Key="FlashAccentPaletteYellowFillBrush" Color="{StaticResource FlashAccentPaletteYellowFillColor}" />
             <Color x:Key="FlashAccentPaletteYellowFillPressedColor">#FFCA8A04</Color>
@@ -602,23 +798,23 @@
             <SolidColorBrush x:Key="FlashBadgeWarningBgBrush" Color="{StaticResource FlashBadgeWarningBgColor}" />
             <Color x:Key="FlashBadgeWarningFgColor">#FFFFD166</Color>
             <SolidColorBrush x:Key="FlashBadgeWarningFgBrush" Color="{StaticResource FlashBadgeWarningFgColor}" />
-            <Color x:Key="FlashBgCardColor">#FF1E1E1E</Color>
+            <Color x:Key="FlashBgCardColor">#FF0F0F0F</Color>
             <SolidColorBrush x:Key="FlashBgCardBrush" Color="{StaticResource FlashBgCardColor}" />
-            <Color x:Key="FlashBgElevatedColor">#FF1C1C1C</Color>
+            <Color x:Key="FlashBgElevatedColor">#FF0C0C0C</Color>
             <SolidColorBrush x:Key="FlashBgElevatedBrush" Color="{StaticResource FlashBgElevatedColor}" />
-            <Color x:Key="FlashBgSidebarColor">#FF101010</Color>
+            <Color x:Key="FlashBgSidebarColor">#FF0A0A0A</Color>
             <SolidColorBrush x:Key="FlashBgSidebarBrush" Color="{StaticResource FlashBgSidebarColor}" />
-            <Color x:Key="FlashBgWindowColor">#FF141414</Color>
+            <Color x:Key="FlashBgWindowColor">#FF0B0B0B</Color>
             <SolidColorBrush x:Key="FlashBgWindowBrush" Color="{StaticResource FlashBgWindowColor}" />
-            <Color x:Key="FlashCalendarMiniMonthAnchorRingColor">#FFFFA8A8</Color>
+            <Color x:Key="FlashCalendarMiniMonthAnchorRingColor">#FFE5DEC9</Color>
             <SolidColorBrush x:Key="FlashCalendarMiniMonthAnchorRingBrush" Color="{StaticResource FlashCalendarMiniMonthAnchorRingColor}" />
-            <Color x:Key="FlashChromeBeamAccentColor">#FFFFFFFF</Color>
+            <Color x:Key="FlashChromeBeamAccentColor">#FFD6CFC2</Color>
             <SolidColorBrush x:Key="FlashChromeBeamAccentBrush" Color="{StaticResource FlashChromeBeamAccentColor}" />
-            <Color x:Key="FlashChromeBeamGlintColor">#FFFFFFFF</Color>
+            <Color x:Key="FlashChromeBeamGlintColor">#FFF5EFE4</Color>
             <SolidColorBrush x:Key="FlashChromeBeamGlintBrush" Color="{StaticResource FlashChromeBeamGlintColor}" />
-            <Color x:Key="FlashChromeCardGlowColor">#FFFF6363</Color>
+            <Color x:Key="FlashChromeCardGlowColor">#FFD6CFC2</Color>
             <SolidColorBrush x:Key="FlashChromeCardGlowBrush" Color="{StaticResource FlashChromeCardGlowColor}" />
-            <Color x:Key="FlashChromeHeroGlowColor">#FFFF6363</Color>
+            <Color x:Key="FlashChromeHeroGlowColor">#FFD6CFC2</Color>
             <SolidColorBrush x:Key="FlashChromeHeroGlowBrush" Color="{StaticResource FlashChromeHeroGlowColor}" />
             <Color x:Key="FlashChromeHighlightColor">#FFFFFFFF</Color>
             <SolidColorBrush x:Key="FlashChromeHighlightBrush" Color="{StaticResource FlashChromeHighlightColor}" />
@@ -626,7 +822,7 @@
             <SolidColorBrush x:Key="FlashChromeInvertedKeycapBrush" Color="{StaticResource FlashChromeInvertedKeycapColor}" />
             <Color x:Key="FlashChromeShadowColor">#FF000000</Color>
             <SolidColorBrush x:Key="FlashChromeShadowBrush" Color="{StaticResource FlashChromeShadowColor}" />
-            <Color x:Key="FlashChromeSheenColor">#FFFFFFFF</Color>
+            <Color x:Key="FlashChromeSheenColor">#FFEBE1CD</Color>
             <SolidColorBrush x:Key="FlashChromeSheenBrush" Color="{StaticResource FlashChromeSheenColor}" />
             <Color x:Key="FlashConfettiCoralColor">#FFFB7185</Color>
             <SolidColorBrush x:Key="FlashConfettiCoralBrush" Color="{StaticResource FlashConfettiCoralColor}" />
@@ -642,21 +838,21 @@
             <SolidColorBrush x:Key="FlashConfettiVioletBrush" Color="{StaticResource FlashConfettiVioletColor}" />
             <Color x:Key="FlashConfettiWhiteColor">#FFFFFFFF</Color>
             <SolidColorBrush x:Key="FlashConfettiWhiteBrush" Color="{StaticResource FlashConfettiWhiteColor}" />
-            <Color x:Key="FlashFillCodeColor">#FF121212</Color>
+            <Color x:Key="FlashFillCodeColor">#FF0E0E0E</Color>
             <SolidColorBrush x:Key="FlashFillCodeBrush" Color="{StaticResource FlashFillCodeColor}" />
-            <Color x:Key="FlashFillControlColor">#FF262626</Color>
+            <Color x:Key="FlashFillControlColor">#FF171717</Color>
             <SolidColorBrush x:Key="FlashFillControlBrush" Color="{StaticResource FlashFillControlColor}" />
-            <Color x:Key="FlashFillControlPressedColor">#FF303030</Color>
+            <Color x:Key="FlashFillControlPressedColor">#FF202020</Color>
             <SolidColorBrush x:Key="FlashFillControlPressedBrush" Color="{StaticResource FlashFillControlPressedColor}" />
-            <Color x:Key="FlashFillFieldColor">#FF121212</Color>
+            <Color x:Key="FlashFillFieldColor">#FF0E0E0E</Color>
             <SolidColorBrush x:Key="FlashFillFieldBrush" Color="{StaticResource FlashFillFieldColor}" />
-            <Color x:Key="FlashFillHoverColor">#FF222222</Color>
+            <Color x:Key="FlashFillHoverColor">#FF161616</Color>
             <SolidColorBrush x:Key="FlashFillHoverBrush" Color="{StaticResource FlashFillHoverColor}" />
-            <Color x:Key="FlashFillKeycapColor">#FF3B3B3B</Color>
+            <Color x:Key="FlashFillKeycapColor">#FF2D2D2D</Color>
             <SolidColorBrush x:Key="FlashFillKeycapBrush" Color="{StaticResource FlashFillKeycapColor}" />
-            <Color x:Key="FlashFillSelectedColor">#FF2B2B2B</Color>
+            <Color x:Key="FlashFillSelectedColor">#FF1D1D1D</Color>
             <SolidColorBrush x:Key="FlashFillSelectedBrush" Color="{StaticResource FlashFillSelectedColor}" />
-            <Color x:Key="FlashFillSelectedElevatedColor">#FF333333</Color>
+            <Color x:Key="FlashFillSelectedElevatedColor">#FF232323</Color>
             <SolidColorBrush x:Key="FlashFillSelectedElevatedBrush" Color="{StaticResource FlashFillSelectedElevatedColor}" />
             <Color x:Key="FlashHudBgColor">#FF111113</Color>
             <SolidColorBrush x:Key="FlashHudBgBrush" Color="{StaticResource FlashHudBgColor}" />
@@ -698,13 +894,13 @@
             <SolidColorBrush x:Key="FlashStatusSuccessBrush" Color="{StaticResource FlashStatusSuccessColor}" />
             <Color x:Key="FlashStatusWarningColor">#FFFFC531</Color>
             <SolidColorBrush x:Key="FlashStatusWarningBrush" Color="{StaticResource FlashStatusWarningColor}" />
-            <Color x:Key="FlashStrokeControlColor">#FF333333</Color>
+            <Color x:Key="FlashStrokeControlColor">#FF262626</Color>
             <SolidColorBrush x:Key="FlashStrokeControlBrush" Color="{StaticResource FlashStrokeControlColor}" />
-            <Color x:Key="FlashStrokeDividerColor">#FF262626</Color>
+            <Color x:Key="FlashStrokeDividerColor">#FF1C1C1C</Color>
             <SolidColorBrush x:Key="FlashStrokeDividerBrush" Color="{StaticResource FlashStrokeDividerColor}" />
-            <Color x:Key="FlashStrokeFocusColor">#FFFF6363</Color>
+            <Color x:Key="FlashStrokeFocusColor">#FFD6CFC2</Color>
             <SolidColorBrush x:Key="FlashStrokeFocusBrush" Color="{StaticResource FlashStrokeFocusColor}" />
-            <Color x:Key="FlashStrokeOverlayColor">#FF3A3A3A</Color>
+            <Color x:Key="FlashStrokeOverlayColor">#FF2C2C2C</Color>
             <SolidColorBrush x:Key="FlashStrokeOverlayBrush" Color="{StaticResource FlashStrokeOverlayColor}" />
             <Color x:Key="FlashTextDisabledColor">#FF555555</Color>
             <SolidColorBrush x:Key="FlashTextDisabledBrush" Color="{StaticResource FlashTextDisabledColor}" />
@@ -842,6 +1038,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteFlashLightTextSecondaryBrush" Color="{StaticResource FlashThemePaletteFlashLightTextSecondaryColor}" />
             <Color x:Key="FlashThemePaletteFlashLightTextTertiaryColor">#FF7A7A84</Color>
             <SolidColorBrush x:Key="FlashThemePaletteFlashLightTextTertiaryBrush" Color="{StaticResource FlashThemePaletteFlashLightTextTertiaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentFillColor">#FFFFD60A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentFillBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentFillColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentFillPressedColor">#FFE6C000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentFillPressedBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentFillPressedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentOnFillColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentOnFillBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentOnFillColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastAccentTextColor">#FFFFE066</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentTextBrush" Color="{StaticResource FlashThemePaletteHighContrastAccentTextColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgCardColor">#FF0A0A0A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgCardBrush" Color="{StaticResource FlashThemePaletteHighContrastBgCardColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgElevatedColor">#FF0A0A0A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgElevatedBrush" Color="{StaticResource FlashThemePaletteHighContrastBgElevatedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgSidebarColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgSidebarBrush" Color="{StaticResource FlashThemePaletteHighContrastBgSidebarColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastBgWindowColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgWindowBrush" Color="{StaticResource FlashThemePaletteHighContrastBgWindowColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillCodeColor">#FF0A0A0A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillCodeBrush" Color="{StaticResource FlashThemePaletteHighContrastFillCodeColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillControlColor">#FF141414</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillControlBrush" Color="{StaticResource FlashThemePaletteHighContrastFillControlColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillControlPressedColor">#FF262626</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillControlPressedBrush" Color="{StaticResource FlashThemePaletteHighContrastFillControlPressedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillFieldColor">#FF000000</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillFieldBrush" Color="{StaticResource FlashThemePaletteHighContrastFillFieldColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillHoverColor">#FF1A1A1A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillHoverBrush" Color="{StaticResource FlashThemePaletteHighContrastFillHoverColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillKeycapColor">#FF3A3A3A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillKeycapBrush" Color="{StaticResource FlashThemePaletteHighContrastFillKeycapColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillSelectedColor">#FF262626</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillSelectedBrush" Color="{StaticResource FlashThemePaletteHighContrastFillSelectedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastFillSelectedElevatedColor">#FF303030</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteHighContrastFillSelectedElevatedColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStatusDangerColor">#FFFF8080</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusDangerBrush" Color="{StaticResource FlashThemePaletteHighContrastStatusDangerColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStatusSuccessColor">#FF7CFFB2</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusSuccessBrush" Color="{StaticResource FlashThemePaletteHighContrastStatusSuccessColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStatusWarningColor">#FFFFE066</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusWarningBrush" Color="{StaticResource FlashThemePaletteHighContrastStatusWarningColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStrokeControlColor">#FFA0A0A0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeControlBrush" Color="{StaticResource FlashThemePaletteHighContrastStrokeControlColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStrokeDividerColor">#FF6B6B6B</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeDividerBrush" Color="{StaticResource FlashThemePaletteHighContrastStrokeDividerColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastStrokeOverlayColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteHighContrastStrokeOverlayColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextDisabledColor">#FF8A8A8A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextDisabledBrush" Color="{StaticResource FlashThemePaletteHighContrastTextDisabledColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnControlColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnControlBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnControlColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnControlSecondaryColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnControlSecondaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnControlSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnSelectionColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnSelectionBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnSelectionColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextOnSelectionSecondaryColor">#FFF0F0F0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnSelectionSecondaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextOnSelectionSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextPrimaryColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextPrimaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextPrimaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextSecondaryColor">#FFE0E0E0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextSecondaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteHighContrastTextTertiaryColor">#FFC8C8C8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextTertiaryBrush" Color="{StaticResource FlashThemePaletteHighContrastTextTertiaryColor}" />
             <Color x:Key="FlashThemePaletteMidnightAccentFillColor">#FF4C8DFF</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightAccentFillBrush" Color="{StaticResource FlashThemePaletteMidnightAccentFillColor}" />
             <Color x:Key="FlashThemePaletteMidnightAccentFillPressedColor">#FF3A78EB</Color>
@@ -850,29 +1106,29 @@
             <SolidColorBrush x:Key="FlashThemePaletteMidnightAccentOnFillBrush" Color="{StaticResource FlashThemePaletteMidnightAccentOnFillColor}" />
             <Color x:Key="FlashThemePaletteMidnightAccentTextColor">#FF8AB4FF</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightAccentTextBrush" Color="{StaticResource FlashThemePaletteMidnightAccentTextColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgCardColor">#FF171C2E</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgCardColor">#FF12192B</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgCardBrush" Color="{StaticResource FlashThemePaletteMidnightBgCardColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgElevatedColor">#FF161B2B</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgElevatedColor">#FF111727</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgElevatedBrush" Color="{StaticResource FlashThemePaletteMidnightBgElevatedColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgSidebarColor">#FF0B0E17</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgSidebarColor">#FF090C16</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgSidebarBrush" Color="{StaticResource FlashThemePaletteMidnightBgSidebarColor}" />
-            <Color x:Key="FlashThemePaletteMidnightBgWindowColor">#FF0E111C</Color>
+            <Color x:Key="FlashThemePaletteMidnightBgWindowColor">#FF0B0F1A</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightBgWindowBrush" Color="{StaticResource FlashThemePaletteMidnightBgWindowColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillCodeColor">#FF0B0E17</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillCodeColor">#FF090C16</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillCodeBrush" Color="{StaticResource FlashThemePaletteMidnightFillCodeColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillControlColor">#FF1C2236</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillControlColor">#FF1A2236</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillControlBrush" Color="{StaticResource FlashThemePaletteMidnightFillControlColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillControlPressedColor">#FF262E47</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillControlPressedColor">#FF242D45</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillControlPressedBrush" Color="{StaticResource FlashThemePaletteMidnightFillControlPressedColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillFieldColor">#FF0B0E17</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillFieldColor">#FF090C16</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillFieldBrush" Color="{StaticResource FlashThemePaletteMidnightFillFieldColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillHoverColor">#FF1A2033</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillHoverColor">#FF182034</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillHoverBrush" Color="{StaticResource FlashThemePaletteMidnightFillHoverColor}" />
             <Color x:Key="FlashThemePaletteMidnightFillKeycapColor">#FF323C5C</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillKeycapBrush" Color="{StaticResource FlashThemePaletteMidnightFillKeycapColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillSelectedColor">#FF222A42</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillSelectedColor">#FF202A42</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillSelectedBrush" Color="{StaticResource FlashThemePaletteMidnightFillSelectedColor}" />
-            <Color x:Key="FlashThemePaletteMidnightFillSelectedElevatedColor">#FF2A3350</Color>
+            <Color x:Key="FlashThemePaletteMidnightFillSelectedElevatedColor">#FF28334F</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteMidnightFillSelectedElevatedColor}" />
             <Color x:Key="FlashThemePaletteMidnightStatusDangerColor">#FFFF7A85</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStatusDangerBrush" Color="{StaticResource FlashThemePaletteMidnightStatusDangerColor}" />
@@ -882,7 +1138,7 @@
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStatusWarningBrush" Color="{StaticResource FlashThemePaletteMidnightStatusWarningColor}" />
             <Color x:Key="FlashThemePaletteMidnightStrokeControlColor">#FF2E3752</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStrokeControlBrush" Color="{StaticResource FlashThemePaletteMidnightStrokeControlColor}" />
-            <Color x:Key="FlashThemePaletteMidnightStrokeDividerColor">#FF1F2539</Color>
+            <Color x:Key="FlashThemePaletteMidnightStrokeDividerColor">#FF1C2337</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStrokeDividerBrush" Color="{StaticResource FlashThemePaletteMidnightStrokeDividerColor}" />
             <Color x:Key="FlashThemePaletteMidnightStrokeOverlayColor">#FF343E5C</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteMidnightStrokeOverlayColor}" />
@@ -902,6 +1158,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteMidnightTextSecondaryBrush" Color="{StaticResource FlashThemePaletteMidnightTextSecondaryColor}" />
             <Color x:Key="FlashThemePaletteMidnightTextTertiaryColor">#FF8494B8</Color>
             <SolidColorBrush x:Key="FlashThemePaletteMidnightTextTertiaryBrush" Color="{StaticResource FlashThemePaletteMidnightTextTertiaryColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentFillColor">#FF88C0D0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentFillBrush" Color="{StaticResource FlashThemePaletteNordAccentFillColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentFillPressedColor">#FF74AABB</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentFillPressedBrush" Color="{StaticResource FlashThemePaletteNordAccentFillPressedColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentOnFillColor">#FF242933</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentOnFillBrush" Color="{StaticResource FlashThemePaletteNordAccentOnFillColor}" />
+            <Color x:Key="FlashThemePaletteNordAccentTextColor">#FF88C0D0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentTextBrush" Color="{StaticResource FlashThemePaletteNordAccentTextColor}" />
+            <Color x:Key="FlashThemePaletteNordBgCardColor">#FF373E4D</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgCardBrush" Color="{StaticResource FlashThemePaletteNordBgCardColor}" />
+            <Color x:Key="FlashThemePaletteNordBgElevatedColor">#FF343A47</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgElevatedBrush" Color="{StaticResource FlashThemePaletteNordBgElevatedColor}" />
+            <Color x:Key="FlashThemePaletteNordBgSidebarColor">#FF2A2F3A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgSidebarBrush" Color="{StaticResource FlashThemePaletteNordBgSidebarColor}" />
+            <Color x:Key="FlashThemePaletteNordBgWindowColor">#FF2E3440</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgWindowBrush" Color="{StaticResource FlashThemePaletteNordBgWindowColor}" />
+            <Color x:Key="FlashThemePaletteNordFillCodeColor">#FF292E39</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillCodeBrush" Color="{StaticResource FlashThemePaletteNordFillCodeColor}" />
+            <Color x:Key="FlashThemePaletteNordFillControlColor">#FF3B4252</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillControlBrush" Color="{StaticResource FlashThemePaletteNordFillControlColor}" />
+            <Color x:Key="FlashThemePaletteNordFillControlPressedColor">#FF434C5E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillControlPressedBrush" Color="{StaticResource FlashThemePaletteNordFillControlPressedColor}" />
+            <Color x:Key="FlashThemePaletteNordFillFieldColor">#FF292E39</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillFieldBrush" Color="{StaticResource FlashThemePaletteNordFillFieldColor}" />
+            <Color x:Key="FlashThemePaletteNordFillHoverColor">#FF3B4252</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillHoverBrush" Color="{StaticResource FlashThemePaletteNordFillHoverColor}" />
+            <Color x:Key="FlashThemePaletteNordFillKeycapColor">#FF56607A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillKeycapBrush" Color="{StaticResource FlashThemePaletteNordFillKeycapColor}" />
+            <Color x:Key="FlashThemePaletteNordFillSelectedColor">#FF434C5E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillSelectedBrush" Color="{StaticResource FlashThemePaletteNordFillSelectedColor}" />
+            <Color x:Key="FlashThemePaletteNordFillSelectedElevatedColor">#FF4C566A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteNordFillSelectedElevatedColor}" />
+            <Color x:Key="FlashThemePaletteNordStatusDangerColor">#FFF0A0A8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusDangerBrush" Color="{StaticResource FlashThemePaletteNordStatusDangerColor}" />
+            <Color x:Key="FlashThemePaletteNordStatusSuccessColor">#FFA3BE8C</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusSuccessBrush" Color="{StaticResource FlashThemePaletteNordStatusSuccessColor}" />
+            <Color x:Key="FlashThemePaletteNordStatusWarningColor">#FFEBCB8B</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusWarningBrush" Color="{StaticResource FlashThemePaletteNordStatusWarningColor}" />
+            <Color x:Key="FlashThemePaletteNordStrokeControlColor">#FF4C566A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeControlBrush" Color="{StaticResource FlashThemePaletteNordStrokeControlColor}" />
+            <Color x:Key="FlashThemePaletteNordStrokeDividerColor">#FF3B4252</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeDividerBrush" Color="{StaticResource FlashThemePaletteNordStrokeDividerColor}" />
+            <Color x:Key="FlashThemePaletteNordStrokeOverlayColor">#FF4C566A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteNordStrokeOverlayColor}" />
+            <Color x:Key="FlashThemePaletteNordTextDisabledColor">#FF616E88</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextDisabledBrush" Color="{StaticResource FlashThemePaletteNordTextDisabledColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnControlColor">#FFECEFF4</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnControlBrush" Color="{StaticResource FlashThemePaletteNordTextOnControlColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnControlSecondaryColor">#FFE5E9F0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnControlSecondaryBrush" Color="{StaticResource FlashThemePaletteNordTextOnControlSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnSelectionColor">#FFECEFF4</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnSelectionBrush" Color="{StaticResource FlashThemePaletteNordTextOnSelectionColor}" />
+            <Color x:Key="FlashThemePaletteNordTextOnSelectionSecondaryColor">#FFD8DEE9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnSelectionSecondaryBrush" Color="{StaticResource FlashThemePaletteNordTextOnSelectionSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextPrimaryColor">#FFECEFF4</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextPrimaryBrush" Color="{StaticResource FlashThemePaletteNordTextPrimaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextSecondaryColor">#FFC5CCD8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextSecondaryBrush" Color="{StaticResource FlashThemePaletteNordTextSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteNordTextTertiaryColor">#FF9BA4B5</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextTertiaryBrush" Color="{StaticResource FlashThemePaletteNordTextTertiaryColor}" />
             <Color x:Key="FlashThemePaletteSunsetAccentFillColor">#FFFF8A5B</Color>
             <SolidColorBrush x:Key="FlashThemePaletteSunsetAccentFillBrush" Color="{StaticResource FlashThemePaletteSunsetAccentFillColor}" />
             <Color x:Key="FlashThemePaletteSunsetAccentFillPressedColor">#FFF2743F</Color>
@@ -962,6 +1278,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteSunsetTextSecondaryBrush" Color="{StaticResource FlashThemePaletteSunsetTextSecondaryColor}" />
             <Color x:Key="FlashThemePaletteSunsetTextTertiaryColor">#FFA08A7C</Color>
             <SolidColorBrush x:Key="FlashThemePaletteSunsetTextTertiaryBrush" Color="{StaticResource FlashThemePaletteSunsetTextTertiaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentFillColor">#FFA0461E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentFillBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentFillColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentFillPressedColor">#FF873A17</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentFillPressedBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentFillPressedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentOnFillColor">#FFFFFDF9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentOnFillBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentOnFillColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperAccentTextColor">#FF8E3E1A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentTextBrush" Color="{StaticResource FlashThemePaletteWarmPaperAccentTextColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgCardColor">#FFFFFDF9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgCardBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgCardColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgElevatedColor">#FFFFFDF9</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgElevatedBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgElevatedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgSidebarColor">#FFF4EDE1</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgSidebarBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgSidebarColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperBgWindowColor">#FFFBF6EE</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgWindowBrush" Color="{StaticResource FlashThemePaletteWarmPaperBgWindowColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillCodeColor">#FFF6EFE3</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillCodeBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillCodeColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillControlColor">#FFEFE6D8</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillControlBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillControlColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillControlPressedColor">#FFE4D9C7</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillControlPressedBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillControlPressedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillFieldColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillFieldBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillFieldColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillHoverColor">#FFF1E9DC</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillHoverBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillHoverColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillKeycapColor">#FFD4C7B0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillKeycapBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillKeycapColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillSelectedColor">#FFEAE0D0</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillSelectedBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillSelectedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperFillSelectedElevatedColor">#FFE6DCCB</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillSelectedElevatedBrush" Color="{StaticResource FlashThemePaletteWarmPaperFillSelectedElevatedColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStatusDangerColor">#FFB3261E</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusDangerBrush" Color="{StaticResource FlashThemePaletteWarmPaperStatusDangerColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStatusSuccessColor">#FF2E6B3A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusSuccessBrush" Color="{StaticResource FlashThemePaletteWarmPaperStatusSuccessColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStatusWarningColor">#FF8A4B00</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusWarningBrush" Color="{StaticResource FlashThemePaletteWarmPaperStatusWarningColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStrokeControlColor">#FFDDD1BE</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeControlBrush" Color="{StaticResource FlashThemePaletteWarmPaperStrokeControlColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStrokeDividerColor">#FFE6DCCB</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeDividerBrush" Color="{StaticResource FlashThemePaletteWarmPaperStrokeDividerColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperStrokeOverlayColor">#FFD6C9B3</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeOverlayBrush" Color="{StaticResource FlashThemePaletteWarmPaperStrokeOverlayColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextDisabledColor">#FFB3A898</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextDisabledBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextDisabledColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnControlColor">#FF221C16</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnControlBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnControlColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnControlSecondaryColor">#FF3A322A</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnControlSecondaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnControlSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnSelectionColor">#FF221C16</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnSelectionBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnSelectionColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextOnSelectionSecondaryColor">#FF4A4137</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnSelectionSecondaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextOnSelectionSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextPrimaryColor">#FF221C16</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextPrimaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextPrimaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextSecondaryColor">#FF5E5448</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextSecondaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextSecondaryColor}" />
+            <Color x:Key="FlashThemePaletteWarmPaperTextTertiaryColor">#FF7A6F62</Color>
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextTertiaryBrush" Color="{StaticResource FlashThemePaletteWarmPaperTextTertiaryColor}" />
             <Color x:Key="FlashToastBgColor">#FF17171A</Color>
             <SolidColorBrush x:Key="FlashToastBgBrush" Color="{StaticResource FlashToastBgColor}" />
             <Color x:Key="FlashToastBorderColor">#FF2B2B32</Color>
@@ -1056,6 +1432,14 @@
             <SolidColorBrush x:Key="FlashAccentPaletteRedOnFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <StaticResource x:Key="FlashAccentPaletteRedTextColor" ResourceKey="SystemColorHotlightColor" />
             <SolidColorBrush x:Key="FlashAccentPaletteRedTextBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <StaticResource x:Key="FlashAccentPaletteWindowsFillColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashAccentPaletteWindowsFillPressedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsFillPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashAccentPaletteWindowsOnFillColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsOnFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashAccentPaletteWindowsTextColor" ResourceKey="SystemColorHotlightColor" />
+            <SolidColorBrush x:Key="FlashAccentPaletteWindowsTextBrush" Color="{ThemeResource SystemColorHotlightColor}" />
             <StaticResource x:Key="FlashAccentPaletteYellowFillColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="FlashAccentPaletteYellowFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashAccentPaletteYellowFillPressedColor" ResourceKey="SystemColorHighlightColor" />
@@ -1332,6 +1716,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteFlashLightTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashThemePaletteFlashLightTextTertiaryColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="FlashThemePaletteFlashLightTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastAccentFillColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastAccentFillPressedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentFillPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastAccentOnFillColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentOnFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastAccentTextColor" ResourceKey="SystemColorHotlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastAccentTextBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastBgCardColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastBgElevatedColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgElevatedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastBgSidebarColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgSidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastBgWindowColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastBgWindowBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillCodeColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillCodeBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillControlColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillControlBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillControlPressedColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillControlPressedBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillFieldColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillFieldBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillHoverColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillKeycapColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillKeycapBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillSelectedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastFillSelectedElevatedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastFillSelectedElevatedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastStatusDangerColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastStatusSuccessColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastStatusWarningColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStatusWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastStrokeControlColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeControlBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastStrokeDividerColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastStrokeOverlayColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastStrokeOverlayBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextDisabledColor" ResourceKey="SystemColorGrayTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextDisabledBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextOnControlColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnControlBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextOnControlSecondaryColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnControlSecondaryBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextOnSelectionColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnSelectionBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextOnSelectionSecondaryColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextOnSelectionSecondaryBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextPrimaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextSecondaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteHighContrastTextTertiaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteHighContrastTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashThemePaletteMidnightAccentFillColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="FlashThemePaletteMidnightAccentFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashThemePaletteMidnightAccentFillPressedColor" ResourceKey="SystemColorHighlightColor" />
@@ -1392,6 +1836,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteMidnightTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashThemePaletteMidnightTextTertiaryColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="FlashThemePaletteMidnightTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordAccentFillColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordAccentFillPressedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentFillPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordAccentOnFillColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentOnFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordAccentTextColor" ResourceKey="SystemColorHotlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordAccentTextBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordBgCardColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordBgElevatedColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgElevatedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordBgSidebarColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgSidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordBgWindowColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordBgWindowBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillCodeColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillCodeBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillControlColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillControlBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillControlPressedColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillControlPressedBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillFieldColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillFieldBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillHoverColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillKeycapColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillKeycapBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillSelectedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordFillSelectedElevatedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordFillSelectedElevatedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordStatusDangerColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordStatusSuccessColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordStatusWarningColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordStatusWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordStrokeControlColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeControlBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordStrokeDividerColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordStrokeOverlayColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordStrokeOverlayBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextDisabledColor" ResourceKey="SystemColorGrayTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextDisabledBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextOnControlColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnControlBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextOnControlSecondaryColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnControlSecondaryBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextOnSelectionColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnSelectionBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextOnSelectionSecondaryColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextOnSelectionSecondaryBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextPrimaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextSecondaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteNordTextTertiaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteNordTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashThemePaletteSunsetAccentFillColor" ResourceKey="SystemColorHighlightColor" />
             <SolidColorBrush x:Key="FlashThemePaletteSunsetAccentFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashThemePaletteSunsetAccentFillPressedColor" ResourceKey="SystemColorHighlightColor" />
@@ -1452,6 +1956,66 @@
             <SolidColorBrush x:Key="FlashThemePaletteSunsetTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashThemePaletteSunsetTextTertiaryColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="FlashThemePaletteSunsetTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperAccentFillColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperAccentFillPressedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentFillPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperAccentOnFillColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentOnFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperAccentTextColor" ResourceKey="SystemColorHotlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperAccentTextBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperBgCardColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperBgElevatedColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgElevatedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperBgSidebarColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgSidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperBgWindowColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperBgWindowBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillCodeColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillCodeBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillControlColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillControlBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillControlPressedColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillControlPressedBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillFieldColor" ResourceKey="SystemColorWindowColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillFieldBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillHoverColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillKeycapColor" ResourceKey="SystemColorButtonFaceColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillKeycapBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillSelectedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperFillSelectedElevatedColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperFillSelectedElevatedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperStatusDangerColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperStatusSuccessColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperStatusWarningColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStatusWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperStrokeControlColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeControlBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperStrokeDividerColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperStrokeOverlayColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperStrokeOverlayBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextDisabledColor" ResourceKey="SystemColorGrayTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextDisabledBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextOnControlColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnControlBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextOnControlSecondaryColor" ResourceKey="SystemColorButtonTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnControlSecondaryBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextOnSelectionColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnSelectionBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextOnSelectionSecondaryColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextOnSelectionSecondaryBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextPrimaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextSecondaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashThemePaletteWarmPaperTextTertiaryColor" ResourceKey="SystemColorWindowTextColor" />
+            <SolidColorBrush x:Key="FlashThemePaletteWarmPaperTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashToastBgColor" ResourceKey="SystemColorWindowColor" />
             <SolidColorBrush x:Key="FlashToastBgBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <StaticResource x:Key="FlashToastBorderColor" ResourceKey="SystemColorWindowTextColor" />
@@ -1895,6 +2459,21 @@
     <x:Double x:Key="FlashSettingsThemeChipHeight">42</x:Double>
     <x:Double x:Key="FlashSettingsThemeChipRadius">8</x:Double>
     <x:Double x:Key="FlashSettingsThemeChipWidth">64</x:Double>
+    <x:Double x:Key="FlashSettingsThemeGalleryGap">12</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileAccentHeight">8</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileAccentWidth">22</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileCardRadius">4</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileHeight">70</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileInset">7</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileLineHeight">5</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileLineRadius">2.5</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileLineShortWidth">24</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileLineWidth">38</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTilePillRadius">4</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileRadius">8</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileRingGap">3</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileSidebarWidth">26</x:Double>
+    <x:Double x:Key="FlashSettingsThemeTileWidth">112</x:Double>
     <x:Double x:Key="FlashSettingsTonePillSize">28</x:Double>
     <x:Double x:Key="FlashSettingsWelcomeHeight">540</x:Double>
     <x:Double x:Key="FlashSettingsWelcomeWidth">820</x:Double>
@@ -1931,6 +2510,33 @@
     <x:Double x:Key="FlashWidgetsStripPadTop">4</x:Double>
     <FontFamily x:Key="FlashFontFamilyMono">Cascadia Mono, Consolas</FontFamily>
     <FontFamily x:Key="FlashFontFamilyUi">Segoe UI Variable, Segoe UI</FontFamily>
+    <x:Double x:Key="FlashGlassDarkLuminosityOpacity">0.92</x:Double>
+    <x:Double x:Key="FlashGlassDarkMicaVeil">0.62</x:Double>
+    <x:Double x:Key="FlashGlassDarkTintOpacity">0.8</x:Double>
+    <x:Double x:Key="FlashGlassFlashClassicLuminosityOpacity">0.9</x:Double>
+    <x:Double x:Key="FlashGlassFlashClassicMicaVeil">0.66</x:Double>
+    <x:Double x:Key="FlashGlassFlashClassicTintOpacity">0.78</x:Double>
+    <x:Double x:Key="FlashGlassFlashLightLuminosityOpacity">0.86</x:Double>
+    <x:Double x:Key="FlashGlassFlashLightMicaVeil">0.5</x:Double>
+    <x:Double x:Key="FlashGlassFlashLightTintOpacity">0.68</x:Double>
+    <x:Double x:Key="FlashGlassHighContrastLuminosityOpacity">1</x:Double>
+    <x:Double x:Key="FlashGlassHighContrastMicaVeil">1</x:Double>
+    <x:Double x:Key="FlashGlassHighContrastTintOpacity">1</x:Double>
+    <x:Double x:Key="FlashGlassLightLuminosityOpacity">0.86</x:Double>
+    <x:Double x:Key="FlashGlassLightMicaVeil">0.5</x:Double>
+    <x:Double x:Key="FlashGlassLightTintOpacity">0.66</x:Double>
+    <x:Double x:Key="FlashGlassMidnightLuminosityOpacity">0.9</x:Double>
+    <x:Double x:Key="FlashGlassMidnightMicaVeil">0.72</x:Double>
+    <x:Double x:Key="FlashGlassMidnightTintOpacity">0.8</x:Double>
+    <x:Double x:Key="FlashGlassNordLuminosityOpacity">0.9</x:Double>
+    <x:Double x:Key="FlashGlassNordMicaVeil">0.72</x:Double>
+    <x:Double x:Key="FlashGlassNordTintOpacity">0.76</x:Double>
+    <x:Double x:Key="FlashGlassSunsetLuminosityOpacity">0.9</x:Double>
+    <x:Double x:Key="FlashGlassSunsetMicaVeil">0.72</x:Double>
+    <x:Double x:Key="FlashGlassSunsetTintOpacity">0.78</x:Double>
+    <x:Double x:Key="FlashGlassWarmPaperLuminosityOpacity">0.88</x:Double>
+    <x:Double x:Key="FlashGlassWarmPaperMicaVeil">0.6</x:Double>
+    <x:Double x:Key="FlashGlassWarmPaperTintOpacity">0.7</x:Double>
     <x:Double x:Key="FlashIconRasterSize">48</x:Double>
     <x:Double x:Key="FlashLauncherLuminosityOpacity">0.9</x:Double>
     <x:Double x:Key="FlashLauncherRowKeycapWidth">40</x:Double>
@@ -1941,5 +2547,7 @@
     <CornerRadius x:Key="FlashRadiusPopover">8</CornerRadius>
     <CornerRadius x:Key="FlashRadiusRow">6</CornerRadius>
     <CornerRadius x:Key="FlashRadiusSidebar">12</CornerRadius>
+    <CornerRadius x:Key="FlashRadiusSwatchRing">16</CornerRadius>
+    <CornerRadius x:Key="FlashRadiusThemeTileRing">11</CornerRadius>
     <CornerRadius x:Key="FlashRadiusWindow">8</CornerRadius>
 </ResourceDictionary>

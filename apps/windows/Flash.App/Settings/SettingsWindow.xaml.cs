@@ -22,6 +22,7 @@ internal sealed partial class SettingsWindow : Window
     private readonly SettingsPageHost _host;
     private readonly List<(SettingsPageEntry Entry, ListViewItem Item)> _items = [];
     private readonly SettingsHistory _history = new();
+    private readonly Microsoft.UI.System.ThemeSettings _contrast;
     private bool _building;
     private bool _quitting;
 
@@ -41,6 +42,10 @@ internal sealed partial class SettingsWindow : Window
         InitializeComponent();
         _host = new SettingsPageHost(sheets, coreMissing, OpenSheet, CloseSheet, announcer.Announce, id => ShowPage(id));
         _ = WindowGlue.Apply(this, TitleBarArea, SettingsLayout.Width, SettingsLayout.Height, resizable: true);
+        SystemBackdrop = NewMica();
+        _contrast = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
+        _contrast.Changed += OnContrastChanged;
+        ApplyGlass();
         LayOutChrome();
         Sheet.Padding = new Thickness(SettingsLayout.SheetPadding);
         Sheet.BorderThickness = new Thickness(SettingsLayout.Border);
@@ -86,6 +91,7 @@ internal sealed partial class SettingsWindow : Window
         };
         Closed += (_, _) =>
         {
+            _contrast.Changed -= OnContrastChanged;
             CancelRecording?.Invoke();
             CloseSheet();
             _model.Close();
@@ -113,6 +119,8 @@ internal sealed partial class SettingsWindow : Window
         // A reopen starts where the last page was, with no steps behind or ahead of it.
         _history.Reset();
         AppWindow.Hide();
+        // The Mica controller keeps its composition surfaces while the window is only hidden; a reopen makes a new one.
+        SystemBackdrop = null;
         // Dropped XAML page RCWs are small on the managed heap (~30 KB) so the GC does not notice the
         // native WinUI visual-tree memory they pin; trigger a non-blocking collection after hiding.
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false);
@@ -126,6 +134,7 @@ internal sealed partial class SettingsWindow : Window
         {
             ShowPage(_model.Initial.Id);
         }
+        SystemBackdrop ??= NewMica();
         AppWindow.Show();
         // A window closed from its taskbar button while minimized would come back minimized.
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
@@ -139,6 +148,23 @@ internal sealed partial class SettingsWindow : Window
             _ = selected.Focus(FocusState.Programmatic);
         }
     }
+
+    /// <summary>Sets the Mica veils from the active theme's glass tokens; opaque in high contrast, where the system
+    /// colours must win, and when the theme asks for a solid surface.</summary>
+    public void ApplyGlass()
+    {
+        var veil = _contrast.HighContrast ? 1.0 : Flash.Kit.Look.ActiveTheme.Current.Glass.MicaVeil;
+        Veil.Opacity = veil;
+        SidebarFill.Opacity = veil;
+    }
+
+    // Mica Alt tints more strongly from the wallpaper, which suits a window whose content sits on one canvas.
+    private static Microsoft.UI.Xaml.Media.MicaBackdrop NewMica() =>
+        new() { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
+
+    // ThemeSettings raises Changed off the UI thread.
+    private void OnContrastChanged(Microsoft.UI.System.ThemeSettings sender, object args) =>
+        _ = DispatcherQueue.TryEnqueue(ApplyGlass);
 
     /// <summary>Destroys the window for quitting; the close is not turned into a hide.</summary>
     public void CloseForQuit()

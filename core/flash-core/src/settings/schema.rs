@@ -180,7 +180,7 @@ pub const UI_SCHEMA: Schema = Schema {
             key: "theme",
             kind: SettingKind::String,
             default: "\"default\"",
-            doc: "Curated look: \"default\" (Flash Dark), \"flash_classic\", \"midnight\", \"sunset\" or \"light\"; the older \"nord\", \"warm_paper\" and \"high_contrast\" are still accepted and show as \"default\".",
+            doc: "Curated look: \"system\" (follows the system light or dark mode), \"default\" (Space Black, dark), \"light\" (Warm Cream), \"midnight\", \"nord\", \"warm_paper\", \"high_contrast\", \"sunset\" or \"flash_classic\"; an app that lacks a theme shows its default.",
             check: Some(check_theme),
             sync: SyncRule::PLAIN,
         },
@@ -188,7 +188,7 @@ pub const UI_SCHEMA: Schema = Schema {
             key: "accent",
             kind: SettingKind::String,
             default: "\"default\"",
-            doc: "Accent colour: \"default\", \"blue\", \"purple\", \"pink\", \"red\", \"orange\", \"yellow\", \"green\" or \"graphite\".",
+            doc: "Accent colour: \"default\", \"windows\" (the live system accent), \"ember\", \"blue\", \"purple\", \"pink\", \"red\", \"orange\", \"yellow\", \"green\" or \"graphite\".",
             check: Some(check_accent),
             sync: SyncRule::PLAIN,
         },
@@ -351,6 +351,7 @@ fn check_theme(value: &Value) -> Result<(), &'static str> {
     one_of(
         value,
         &[
+            "system",
             "default",
             "flash_classic",
             "midnight",
@@ -360,7 +361,7 @@ fn check_theme(value: &Value) -> Result<(), &'static str> {
             "warm_paper",
             "high_contrast",
         ],
-        "must be \"default\", \"flash_classic\", \"midnight\", \"sunset\" or \"light\"",
+        "must be \"system\", \"default\", \"light\", \"midnight\", \"nord\", \"warm_paper\", \"high_contrast\", \"sunset\" or \"flash_classic\"",
     )
 }
 
@@ -368,9 +369,10 @@ fn check_accent(value: &Value) -> Result<(), &'static str> {
     one_of(
         value,
         &[
-            "default", "blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite",
+            "default", "windows", "ember", "blue", "purple", "pink", "red", "orange", "yellow",
+            "green", "graphite",
         ],
-        "must be \"default\", \"blue\", \"purple\", \"pink\", \"red\", \"orange\", \"yellow\", \"green\" or \"graphite\"",
+        "must be \"default\", \"windows\", \"ember\", \"blue\", \"purple\", \"pink\", \"red\", \"orange\", \"yellow\", \"green\" or \"graphite\"",
     )
 }
 

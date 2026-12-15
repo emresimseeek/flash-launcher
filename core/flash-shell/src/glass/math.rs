@@ -47,11 +47,11 @@ impl Default for Style {
 pub const DEFAULT_OPACITY: f32 = 0.5;
 
 /// Gaussian blur standard deviation in DIPs for the frosted look.
-pub const BLUR_SIGMA: f32 = 18.0;
+pub const BLUR_SIGMA: f32 = 9.0;
 
-/// Saturation after the blur: a touch under neutral, so a loud wallpaper reads as smoked
-/// obsidian behind the glass instead of a coloured wash.
-pub const SATURATION: f32 = 0.9;
+/// Saturation after the blur: a light blur keeps the backdrop's shapes, and a lift over neutral
+/// keeps its colour clear instead of a grey haze.
+pub const SATURATION: f32 = 1.32;
 
 /// The default strength of the readability curve.
 pub const READABILITY: f32 = 0.5;
@@ -149,6 +149,29 @@ pub fn readability(strength: f32, dark: bool) -> [f32; 4] {
 #[must_use]
 pub fn curve_at(c: [f32; 4], x: f32) -> f32 {
     c[0] * x * x + (c[1] + c[2]) * x + c[3]
+}
+
+/// The one colour matrix after the blur: a saturation change by `saturation` around Rec. 709
+/// luminance (any value, where the stand-alone saturation effect only takes 0..1), then the
+/// straight line through `c`'s end points (`curve_at(c, 0)` and `curve_at(c, 1)`), and an opaque
+/// result. Row-major 5x4: rows are the input channels and the offset, columns the outputs.
+#[must_use]
+pub fn body_matrix(c: [f32; 4], saturation: f32) -> [f32; 20] {
+    const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
+    let offset = curve_at(c, 0.0);
+    let gain = curve_at(c, 1.0) - offset;
+    let mut m = [0.0; 20];
+    for (input, weight) in LUMA.iter().enumerate() {
+        for output in 0..3 {
+            let own = if input == output { saturation } else { 0.0 };
+            m[input * 4 + output] = gain * ((1.0 - saturation) * weight + own);
+        }
+    }
+    m[16] = offset;
+    m[17] = offset;
+    m[18] = offset;
+    m[19] = 1.0;
+    m
 }
 
 /// How much tint covers the backdrop for a user opacity in 0..1.
