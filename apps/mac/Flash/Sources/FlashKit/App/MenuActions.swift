@@ -100,8 +100,6 @@ public struct MenuActions {
     public var toggleMenuBarOrganizerHud: @MainActor () -> Void
     public var toggleMenuBarOrganizerEnabled: @MainActor () -> Void
     public var toggleMenuBarOrganizerCollapsed: @MainActor () -> Void
-    public var toggleScrollStitcher: @MainActor () -> Void
-    public var pasteFrameIntoScrollStitcher: @MainActor () -> Void
     public var toggleScreenRecorderHud: @MainActor () -> Void
     public var toggleScreenRecorderCapture: @MainActor () -> Void
     public var toggleVoiceNoteHud: @MainActor () -> Void
@@ -209,8 +207,6 @@ public struct MenuActions {
         toggleMenuBarOrganizerHud: @escaping @MainActor () -> Void = {},
         toggleMenuBarOrganizerEnabled: @escaping @MainActor () -> Void = {},
         toggleMenuBarOrganizerCollapsed: @escaping @MainActor () -> Void = {},
-        toggleScrollStitcher: @escaping @MainActor () -> Void = {},
-        pasteFrameIntoScrollStitcher: @escaping @MainActor () -> Void = {},
         toggleScreenRecorderHud: @escaping @MainActor () -> Void = {},
         toggleScreenRecorderCapture: @escaping @MainActor () -> Void = {},
         toggleVoiceNoteHud: @escaping @MainActor () -> Void = {},
@@ -318,8 +314,6 @@ public struct MenuActions {
         self.toggleMenuBarOrganizerHud = toggleMenuBarOrganizerHud
         self.toggleMenuBarOrganizerEnabled = toggleMenuBarOrganizerEnabled
         self.toggleMenuBarOrganizerCollapsed = toggleMenuBarOrganizerCollapsed
-        self.toggleScrollStitcher = toggleScrollStitcher
-        self.pasteFrameIntoScrollStitcher = pasteFrameIntoScrollStitcher
         self.toggleScreenRecorderHud = toggleScreenRecorderHud
         self.toggleScreenRecorderCapture = toggleScreenRecorderCapture
         self.toggleVoiceNoteHud = toggleVoiceNoteHud

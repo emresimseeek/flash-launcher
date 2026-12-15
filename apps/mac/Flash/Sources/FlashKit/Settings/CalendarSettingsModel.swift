@@ -130,7 +130,7 @@ public final class CalendarSettingsModel {
     }
 
     public func addOAuthAccount(provider: CalendarProvider) {
-        guard provider == .google || provider == .microsoft else { return }
+        guard provider == .google else { return }
         guard ensureEnabled() else { return }
         do {
             try core.calendarAccountAdd(provider: provider, user: "", password: "")

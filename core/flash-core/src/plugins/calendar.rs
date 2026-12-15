@@ -56,8 +56,6 @@ const OPEN_WEB_GOOGLE: RowAction = RowAction::activate_unkeyed(
     "Open in Google Calendar",
     "Open in Google Calendar",
 );
-const OPEN_WEB_OUTLOOK: RowAction =
-    RowAction::activate_unkeyed(Pick::Action3, "Open in Outlook", "Open in Outlook");
 const COPY_JOIN_LINK: RowAction =
     RowAction::activate_unkeyed(Pick::Action4, "Copy Meeting Link", "Copy Meeting Link");
 const COPY_DETAILS: RowAction =
@@ -240,7 +238,7 @@ impl CalendarView {
             items.push(ViewItem::Notice {
                 id: format!("{NOTICE_PREFIX}connect"),
                 title: "Connect a Calendar Account".to_owned(),
-                subtitle: "Open Settings > Calendar to sign in with Google, Outlook, or iCloud"
+                subtitle: "Open Settings > Calendar to sign in with Google Calendar or iCloud"
                     .to_owned(),
             });
         } else {
@@ -543,14 +541,8 @@ impl Plugin for CalendarPlugin {
         } else {
             out.push(OPEN_WINDOW_PRIMARY);
         }
-        if !ev.web_url.is_empty()
-            && let Some(label) = ev.provider.open_web_label()
-        {
-            if label.contains("Google") {
-                out.push(OPEN_WEB_GOOGLE);
-            } else {
-                out.push(OPEN_WEB_OUTLOOK);
-            }
+        if !ev.web_url.is_empty() && ev.provider.open_web_label().is_some() {
+            out.push(OPEN_WEB_GOOGLE);
         }
         if !ev.join_url.is_empty() {
             out.push(COPY_JOIN_LINK);

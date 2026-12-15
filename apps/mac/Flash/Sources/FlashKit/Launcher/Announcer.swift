@@ -57,7 +57,6 @@ public enum SettingsTarget: Equatable, Sendable {
     case dictation
     case ai
     case mcpHub
-    case browserExtension
     case themeStudio
     case importExport
 }

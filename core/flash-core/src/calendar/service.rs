@@ -428,7 +428,7 @@ impl CalendarService {
         }
     }
 
-    /// Validates arguments and queues adding a Google, Microsoft, or iCloud account.
+    /// Validates arguments and queues adding a Google or iCloud account.
     pub fn add_account(
         self: &Arc<Self>,
         provider: CalendarProvider,
@@ -439,13 +439,18 @@ impl CalendarService {
             return Err(Error::NotFound { what: "calendar" });
         }
         let (clean_user, clean_pass) = match provider {
-            CalendarProvider::Google | CalendarProvider::Microsoft => {
+            CalendarProvider::Google => {
                 if user.is_some() || password.is_some() {
                     return Err(Error::InvalidArgument {
                         what: "oauth account takes no credentials",
                     });
                 }
                 (String::new(), String::new())
+            }
+            CalendarProvider::Microsoft => {
+                return Err(Error::InvalidArgument {
+                    what: "unsupported calendar provider",
+                });
             }
             CalendarProvider::Icloud => {
                 let u = user.map_or("", str::trim);

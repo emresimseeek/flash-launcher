@@ -191,12 +191,6 @@ struct QuicklinkSheet: View {
                 }
             }
             .accessibilityIdentifier("flash.settings.quicklink.opensIn")
-            Toggle("Prefer Existing Tab", isOn: $draft.preferExistingTab)
-                .disabled(draft.opensInFlash)
-                .accessibilityIdentifier("flash.settings.quicklink.preferExistingTab")
-            Text("Focuses an already-open matching tab via the Flash Browser Extension when connected.")
-                .font(FlashTextStyle.note)
-                .foregroundStyle(FlashStyle.textSecondary)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { cancel() }

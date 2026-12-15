@@ -657,3 +657,43 @@ fn browser_tab_placeholders_quicklink_prefer_existing_tab_and_at_browser_ai_cont
     core.browser_bridge.set_cached_tabs_for_test(Vec::new());
     core.shutdown();
 }
+
+#[test]
+fn core_startup_never_autostarts_native_messaging_bridge_even_with_installed_launcher() {
+    let tmp = flash_testkit::Scratch::new("flash-core", "browser_bridge_no_autostart");
+    let data_dir = tmp.path().join("data");
+    let fake_home = tmp.path().join("home");
+    let launcher = launcher_path(&data_dir);
+    if let Some(parent) = launcher.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(&launcher, "#!/bin/sh\nexit 0\n").unwrap();
+
+    let core = crate::Core::new(crate::CoreConfig {
+        data_dir: data_dir.clone(),
+        home_dir: Some(fake_home),
+        random_key: Some([9u8; 32]),
+        ..crate::CoreConfig::default()
+    })
+    .unwrap();
+
+    let state = core.browser_bridge.state_payload();
+    assert!(
+        !state.running,
+        "native messaging bridge must not auto-start on startup"
+    );
+    assert_eq!(state.port, 0);
+    assert!(
+        !data_dir.join("browser").join("bridge.json").exists(),
+        "bridge.json discovery file must not be written on startup"
+    );
+
+    // Toggling the legacy `[browser].enabled` setting must also never auto-start the bridge.
+    core.setting_set("browser.enabled", "false").unwrap();
+    core.setting_set("browser.enabled", "true").unwrap();
+    let after_toggle = core.browser_bridge.state_payload();
+    assert!(!after_toggle.running);
+    assert_eq!(after_toggle.port, 0);
+
+    core.shutdown();
+}

@@ -72,7 +72,7 @@ pub static CALENDAR_SCHEMA: Schema = Schema {
             key: "enabled",
             kind: SettingKind::Bool,
             default: "false",
-            doc: "Google Calendar, Outlook and iCloud in Flash: your next meeting, My Schedule, and calendar views.",
+            doc: "Google Calendar and iCloud in Flash: your next meeting, My Schedule, and calendar views.",
             check: None,
             sync: SyncRule::Never,
         },

@@ -149,7 +149,6 @@ extension AppDelegate {
         wireAudioMixer(controller: controller)
         wireMonitorBrightness(controller: controller)
         wireMenuBarOrganizer(controller: controller)
-        wireScrollStitcher(controller: controller)
         wireScreenRecorder(controller: controller)
         wireVoiceNote(controller: controller)
 

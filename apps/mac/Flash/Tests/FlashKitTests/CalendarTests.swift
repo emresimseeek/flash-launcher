@@ -705,17 +705,26 @@ struct CalendarMacTests {
             #expect(model.errorMessage == nil)
         }
 
-        // 4. Add Google Calendar & Add Outlook auto-enable and start OAuth add.
-        for provider in [CalendarProvider.google, CalendarProvider.microsoft] {
+        // 4. Add Google Calendar auto-enables and starts OAuth add; Outlook (.microsoft) is ignored.
+        do {
             let core = CalendarFakeCore()
             core.settings["calendar.enabled"] = "false"
             let model = CalendarSettingsModel(core: core)
             #expect(!model.isEnabled)
-            model.addOAuthAccount(provider: provider)
+            model.addOAuthAccount(provider: .google)
             #expect(model.isEnabled)
             #expect(core.settings["calendar.enabled"] == "true")
             #expect(core.addedAccounts.count == 1)
-            #expect(core.addedAccounts[0].0 == provider)
+            #expect(core.addedAccounts[0].0 == .google)
+        }
+        do {
+            let core = CalendarFakeCore()
+            core.settings["calendar.enabled"] = "false"
+            let model = CalendarSettingsModel(core: core)
+            #expect(!model.isEnabled)
+            model.addOAuthAccount(provider: .microsoft)
+            #expect(!model.isEnabled)
+            #expect(core.addedAccounts.isEmpty)
         }
 
         // 5. Add iCloud opens sheet and auto-enables.

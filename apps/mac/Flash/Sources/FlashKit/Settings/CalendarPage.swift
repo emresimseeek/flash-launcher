@@ -60,7 +60,7 @@ struct CalendarPage: View {
 
             StitchSectionCard("Accounts") {
                 if model.accounts.isEmpty {
-                    Text("Connect Google Calendar, Outlook, or iCloud to see your schedule and join meetings.")
+                    Text("Connect Apple Calendar, Google Calendar, or iCloud to see your schedule and join meetings.")
                         .font(FlashTextStyle.note)
                         .foregroundStyle(FlashStyle.textSecondary)
                 } else {
@@ -90,11 +90,6 @@ struct CalendarPage: View {
                             model.addOAuthAccount(provider: .google)
                         }
                         .accessibilityIdentifier("flash.settings.calendar.add-google")
-
-                        Button("Add Outlook") {
-                            model.addOAuthAccount(provider: .microsoft)
-                        }
-                        .accessibilityIdentifier("flash.settings.calendar.add-microsoft")
 
                         Button("Add iCloud…") {
                             model.openIcloudSheet()
@@ -153,7 +148,7 @@ struct CalendarPage: View {
                     )
             }
             Spacer(minLength: 0)
-            if account.state == .needsSignIn {
+            if account.state == .needsSignIn && account.provider == .google {
                 Button("Sign In") {
                     model.addOAuthAccount(provider: account.provider)
                 }

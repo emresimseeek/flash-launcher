@@ -44,15 +44,6 @@ pub(super) const TOOL_PIN_OVERLAY: Command = grouped(
     CommandGroup::HostTools,
 );
 
-pub(super) const TOOL_SCROLL_STITCHER: Command = grouped(
-    "tool.scroll_stitcher",
-    "Scroll Capture",
-    &["Scroll Stitcher", "Scrolling Screenshot", "Long Screenshot"],
-    CommandAction::Flash("scroll_stitcher"),
-    OPEN_TOOL,
-    CommandGroup::HostTools,
-);
-
 pub(super) const TOOL_CAMERA_MIRROR: Command = grouped(
     "tool.camera_mirror",
     "Webcam Mirror",

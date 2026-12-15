@@ -389,12 +389,6 @@ public final class AppModel {
     public var isMenuBarOrganizerCollapsed = false
     /// Concise Menu Bar Organizer summary (`Menu Bar Organizer · Disabled/Expanded/Collapsed`).
     public var menuBarOrganizerSummary = "Menu Bar Organizer \u{00B7} Disabled"
-    /// Scrolling Capture Stitcher HUD controller; zero panels/timers while hidden.
-    @ObservationIgnored public var scrollStitcher: ScrollStitcherController?
-    /// Whether the Scrolling Capture Stitcher HUD panel is currently visible.
-    public var isScrollStitcherVisible = false
-    /// Concise Scrolling Capture Stitcher summary without file paths or clipboard text.
-    public var scrollStitcherSummary = "Scroll Stitcher"
     /// Quick Animated GIF Screen Recorder HUD controller; zero timers/panels while idle.
     @ObservationIgnored public var screenRecorder: ScreenRecorderController?
     /// Whether the Quick GIF Screen Recorder HUD panel is currently visible.

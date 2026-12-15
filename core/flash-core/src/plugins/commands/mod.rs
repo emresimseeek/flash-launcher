@@ -7,7 +7,6 @@ mod groups;
 mod m3_defs;
 mod m4_defs;
 mod m5_defs;
-mod m6_defs;
 mod m7_defs;
 mod m8_defs;
 mod pack16_a_defs;

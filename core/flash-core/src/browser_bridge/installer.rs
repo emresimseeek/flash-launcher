@@ -11,7 +11,7 @@ use serde::Serialize;
 
 /// Native Messaging host identifier shared across Chromium & Mozilla manifests.
 pub const NATIVE_HOST_ID: &str = "app.flashlauncher.browser";
-/// Official Gecko extension ID declared in `extensions/browser/manifest.firefox.json`.
+/// Legacy Gecko extension ID for Native Messaging manifests.
 pub const FIREFOX_EXTENSION_ID: &str = "browser@flashlauncher.app";
 /// Default published Chromium extension ID (users loading unpacked can also pass a custom ID).
 pub const DEFAULT_CHROMIUM_EXTENSION_ID: &str = "flashlauncherbrowserextension000";

@@ -124,13 +124,12 @@ impl CalendarProvider {
         }
     }
 
-    /// Provider web action label ("Open in Google Calendar" / "Open in Outlook").
+    /// Provider web action label ("Open in Google Calendar").
     #[must_use]
     pub const fn open_web_label(self) -> Option<&'static str> {
         match self {
             Self::Google => Some("Open in Google Calendar"),
-            Self::Microsoft => Some("Open in Outlook"),
-            Self::Icloud => None,
+            Self::Microsoft | Self::Icloud => None,
         }
     }
 }

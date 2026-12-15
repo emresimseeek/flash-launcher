@@ -137,8 +137,6 @@ extension AppDelegate {
             toggleMenuBarOrganizerHud: { [weak self] in self?.toggleMenuBarOrganizerHud() },
             toggleMenuBarOrganizerEnabled: { [weak self] in self?.toggleMenuBarOrganizerEnabled() },
             toggleMenuBarOrganizerCollapsed: { [weak self] in self?.toggleMenuBarOrganizerCollapsed() },
-            toggleScrollStitcher: { [weak self] in self?.toggleScrollStitcher() },
-            pasteFrameIntoScrollStitcher: { [weak self] in self?.pasteFrameIntoScrollStitcher() },
             toggleScreenRecorderHud: { [weak self] in self?.toggleScreenRecorderHud() },
             toggleScreenRecorderCapture: { [weak self] in self?.toggleScreenRecorderCapture() },
             toggleVoiceNoteHud: { [weak self] in self?.toggleVoiceNoteHud() },

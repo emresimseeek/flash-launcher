@@ -277,16 +277,6 @@ extension MainMenuBarController {
                 "Screen Draw Annotation", symbol: "pencil.tip.crop.circle", isOn: model.isScreenDrawActive,
                 action: actions.toggleScreenDraw))
         menu.addItem(
-            submenuItem("Scrolling Capture Stitcher", symbol: "rectangle.stack.badge.plus") { sub in
-                sub.addItem(infoItem(model.scrollStitcherSummary))
-                sub.addItem(.separator())
-                sub.addItem(
-                    toggleItem(
-                        "Scrolling Capture Stitcher", isOn: model.isScrollStitcherVisible,
-                        action: actions.toggleScrollStitcher))
-                sub.addItem(actionItem("Add Clipboard Frame", action: actions.pasteFrameIntoScrollStitcher))
-            })
-        menu.addItem(
             submenuItem("Quick GIF Screen Recorder", symbol: "record.circle") { sub in
                 sub.addItem(infoItem(model.screenRecorderSummary))
                 sub.addItem(.separator())

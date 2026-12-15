@@ -427,7 +427,6 @@ fn host_tools_commands_require_bit_and_dispatch_flash_command() {
         ("tool.screen_ruler", "screen_ruler"),
         ("tool.screen_draw", "screen_draw"),
         ("tool.pin_overlay", "pin_overlay"),
-        ("tool.scroll_stitcher", "scroll_stitcher"),
         ("tool.camera_mirror", "camera_mirror"),
         ("tool.file_shelf", "file_shelf"),
         ("tool.audio_mixer", "audio_mixer"),
@@ -494,4 +493,56 @@ fn hidden_integration_commands_are_discoverable_when_bit_is_on_and_route_to_inte
         p.activate("calendar.window", "", Pick::Primary).unwrap(),
         Action::OpenCalendarWindow(String::new())
     );
+}
+
+#[test]
+fn retired_scroll_capture_browser_extension_and_outlook_commands_are_absent() {
+    let removed_ids = [
+        "tool.scroll_stitcher",
+        "browser.extension_settings",
+        "browser.copy_active_tab_url",
+        "browser.copy_active_tab_markdown",
+        "browser.ask_ai_about_tab",
+        "browser.install_native_host",
+    ];
+    for table in [MAC_COMMANDS.as_slice(), WINDOWS_COMMANDS.as_slice()] {
+        for cmd in table {
+            assert!(
+                !removed_ids.contains(&cmd.stable_id),
+                "retired command still in table: {}",
+                cmd.stable_id
+            );
+            let lower_title = cmd.title.to_ascii_lowercase();
+            assert!(
+                !lower_title.contains("scroll capture")
+                    && !lower_title.contains("scroll stitcher")
+                    && !lower_title.contains("browser extension")
+                    && !lower_title.contains("outlook"),
+                "retired feature title still in table: {} ({})",
+                cmd.stable_id,
+                cmd.title
+            );
+        }
+    }
+
+    let plugin = CommandsPlugin::with_groups(CommandGroups {
+        host_tools: true,
+        small_wins: true,
+        calendar: true,
+        ..CommandGroups::default()
+    });
+    let view = plugin.view();
+    for id in removed_ids {
+        assert!(
+            view.slot_of(id).is_none(),
+            "retired command visible in view: {id}"
+        );
+        assert!(
+            matches!(
+                plugin.activate(id, "", Pick::Primary),
+                Err(Error::NotFound { .. })
+            ),
+            "retired command activated: {id}"
+        );
+    }
 }

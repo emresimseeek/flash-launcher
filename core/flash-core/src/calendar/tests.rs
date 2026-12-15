@@ -980,3 +980,31 @@ fn core_calendar_idle_zero_cost_and_offline_fixture_end_to_end() {
     );
     core.panel_shown().unwrap();
 }
+
+#[test]
+fn outlook_calendar_provider_is_rejected_and_hidden_from_actions_and_notices() {
+    let dir = flash_testkit::Scratch::new("calendar-no-outlook", "reject");
+    let data_dir = dir.path().join("data");
+    std::fs::create_dir_all(&data_dir).unwrap();
+    let core = crate::Core::new(crate::CoreConfig {
+        data_dir,
+        calendar: true,
+        ..crate::CoreConfig::default()
+    })
+    .unwrap();
+    core.setting_set("calendar.enabled", "true").unwrap();
+
+    let err = core
+        .calendar_account_add(CalendarProvider::Microsoft, None, None)
+        .unwrap_err();
+    assert_eq!(err.kind(), crate::ErrorKind::InvalidArgument);
+    assert!(core.calendar_service().accounts().is_empty());
+    assert!(CalendarProvider::Microsoft.open_web_label().is_none());
+    assert!(
+        !super::CALENDAR_SCHEMA.settings[0]
+            .doc
+            .to_ascii_lowercase()
+            .contains("outlook")
+    );
+    core.shutdown();
+}

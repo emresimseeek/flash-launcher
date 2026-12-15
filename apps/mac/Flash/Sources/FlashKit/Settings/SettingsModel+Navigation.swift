@@ -93,8 +93,6 @@ extension SettingsModel {
             page = .ai
         case .mcpHub:
             page = .mcpHub
-        case .browserExtension:
-            page = .browserExtension
         case .themeStudio:
             page = .themeStudio
             themeStudio.reload()
