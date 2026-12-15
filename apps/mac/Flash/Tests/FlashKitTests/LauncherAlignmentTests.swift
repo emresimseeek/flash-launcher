@@ -244,7 +244,7 @@ import Testing
     }
 
     @Test func iconRasterComesFromTheToken() {
-        #expect(FlashTokens.Icon.rasterSize == 64 && iconFileFormat == 2, "a token change is a cache format change")
+        #expect(FlashTokens.Icon.rasterSize == 64 && iconFileFormat == 3, "a token change is a cache format change")
         #expect(PanelMetrics.iconRasterPixels == Int(FlashTokens.Icon.rasterSize))
         #expect(PanelMetrics.iconRasterPoints * 2 == CGFloat(FlashTokens.Icon.rasterSize))
     }

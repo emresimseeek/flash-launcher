@@ -55,7 +55,7 @@ private func appRow(_ id: String) -> ResultRow {
         #expect(escapedIconID("%") == "%25")
         #expect(
             iconFileName(id: "com.apple.Safari", modifiedMs: 42, appearance: .darkAqua)
-                == "com.apple.safari@42@darkAqua@v2.png")
+                == "com.apple.safari@42@darkAqua@v3.png")
     }
 
     @Test func iconCacheWritesOneVersionPerAppearanceAndDropsOlder() async throws {
@@ -64,27 +64,29 @@ private func appRow(_ id: String) -> ResultRow {
         let cache = IconCache(folder: folder, drawer: CountingDrawer())
         await cache.update(
             all: [entry("com.a", 1), entry("com.ab", 1)], changed: [entry("com.a", 1), entry("com.ab", 1)])
-        #expect(cache.fileNames(forID: "com.a") == ["com.a@1@aqua@v2.png", "com.a@1@darkAqua@v2.png"])
+        #expect(cache.fileNames(forID: "com.a") == ["com.a@1@aqua@v3.png", "com.a@1@darkAqua@v3.png"])
         await cache.update(all: [entry("com.a", 2), entry("com.ab", 1)], changed: [entry("com.a", 2)])
-        #expect(cache.fileNames(forID: "com.a") == ["com.a@2@aqua@v2.png", "com.a@2@darkAqua@v2.png"])
+        #expect(cache.fileNames(forID: "com.a") == ["com.a@2@aqua@v3.png", "com.a@2@darkAqua@v3.png"])
         let onDisk = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)))
         // The id sharing a prefix keeps its files; the old version is gone by exact name.
         #expect(
             onDisk == [
-                "com.a@2@aqua@v2.png", "com.a@2@darkAqua@v2.png", "com.ab@1@aqua@v2.png", "com.ab@1@darkAqua@v2.png",
+                "com.a@2@aqua@v3.png", "com.a@2@darkAqua@v3.png", "com.ab@1@aqua@v3.png", "com.ab@1@darkAqua@v3.png",
             ])
         // A new cache lists the folder once at start.
         let reopened = IconCache(folder: folder, drawer: CountingDrawer())
-        #expect(reopened.fileNames(forID: "com.ab") == ["com.ab@1@aqua@v2.png", "com.ab@1@darkAqua@v2.png"])
+        #expect(reopened.fileNames(forID: "com.ab") == ["com.ab@1@aqua@v3.png", "com.ab@1@darkAqua@v3.png"])
     }
 
-    // Files of the quarter-size drawing carry the old name format: they must be drawn again and
-    // never shown, then dropped like any older version.
+    // Files of older cache formats (unversioned or v2) must be drawn again under v3 and never
+    // shown, then dropped like any older version.
     @Test func iconFilesOfAnOlderFormatAreRedrawnAndDropped() async throws {
         let scratch = Scratch("icons-format")
         let folder = scratch.url.appending(path: "icons")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let stale = ["com.a@1@aqua.png", "com.a@1@darkAqua.png"]
+        let stale = [
+            "com.a@1@aqua.png", "com.a@1@darkAqua.png", "com.a@1@aqua@v2.png", "com.a@1@darkAqua@v2.png",
+        ]
         for name in stale {
             try Data().write(to: folder.appending(path: name))
         }
@@ -94,8 +96,8 @@ private func appRow(_ id: String) -> ResultRow {
         #expect(drawer.count == 2)
         let onDisk = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)))
         #expect(onDisk.isDisjoint(with: stale))
+        #expect(onDisk == ["com.a@1@aqua@v3.png", "com.a@1@darkAqua@v3.png"])
         #expect(onDisk == cache.fileNames(forID: "com.a"))
-        #expect(onDisk.count == 2)
     }
 
     @Test func existingIconVersionIsNotRedrawn() async {

@@ -13,6 +13,8 @@ struct BundleFixture {
     var bundleName: String? = nil
     var isUIElement: Bool = false
     var isBackgroundOnly: Bool = false
+    var executable: String? = nil
+    var executableData: Data? = nil
 }
 
 /// Writes `<folder>/<name>.app/Contents/Info.plist` and returns the bundle path.
@@ -29,8 +31,14 @@ func writeBundle(
     if let bundleName = options.bundleName { plist["CFBundleName"] = bundleName }
     if options.isUIElement { plist["LSUIElement"] = true }
     if options.isBackgroundOnly { plist["LSBackgroundOnly"] = true }
+    if let executable = options.executable { plist["CFBundleExecutable"] = executable }
     if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
         try? data.write(to: URL(filePath: contents + "/Info.plist"))
+    }
+    if let executable = options.executable, let executableData = options.executableData {
+        let macOS = contents + "/MacOS"
+        try? FileManager.default.createDirectory(atPath: macOS, withIntermediateDirectories: true)
+        try? executableData.write(to: URL(filePath: macOS + "/" + executable))
     }
     return bundle
 }
@@ -67,6 +75,11 @@ final class CountingFileSystem: BundleFileSystem {
     func plistModifiedMs(_ bundle: String) -> Int64? {
         counts.withLock { $0.stats.append(bundle) }
         return inner.plistModifiedMs(bundle)
+    }
+
+    func bundleModifiedMs(_ bundle: String, executable: String?) -> Int64? {
+        counts.withLock { $0.stats.append(bundle) }
+        return inner.bundleModifiedMs(bundle, executable: executable)
     }
 
     func read(_ bundle: String) -> Result<BundleRecord, BundleSkip> {

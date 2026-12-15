@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import FlashCore
 import Foundation
 import Testing
@@ -109,6 +110,84 @@ private func catalog(
         let core = FakeCore()
         await catalog([root], core: core).fullScan()
         #expect(core.syncs.last?.map(\.stableID) == ["com.example.other"])
+    }
+
+    @Test func finderCopyInProgressDetectsPlaceholderAndBusyFlag() {
+        var brok = Data(repeating: 0, count: 32)
+        brok.replaceSubrange(0..<8, with: Array("brokMACS".utf8))
+        #expect(isFinderCopyInProgress(finderInfo: brok))
+        // Non-zero slice startIndex is handled safely.
+        let padded = Data([0xAA, 0xBB]) + brok
+        #expect(isFinderCopyInProgress(finderInfo: padded[2...]))
+
+        var busy = Data(repeating: 0, count: 32)
+        busy[25] = 0x80  // kExtendedFlagObjectIsBusy (0x0080)
+        #expect(isFinderCopyInProgress(finderInfo: busy))
+
+        var invalidBusy = busy
+        invalidBusy[24] = 0x80  // kExtendedFlagsAreInvalid (0x8000)
+        #expect(!isFinderCopyInProgress(finderInfo: invalidBusy))
+
+        var normal = Data(repeating: 0, count: 32)
+        normal[10] = 0xFF
+        normal[11] = 0xFF
+        #expect(!isFinderCopyInProgress(finderInfo: normal))
+        #expect(!isFinderCopyInProgress(finderInfo: Data([0x62, 0x72, 0x6F, 0x6B])))
+    }
+
+    @Test func incompleteBundleWithMissingOrEmptyExecutableIsSkippedUntilReady() throws {
+        let scratch = Scratch("incomplete-exe")
+        let root = scratch.sub("Applications")
+        let fs = fixtureFileSystem()
+
+        let bundle = writeBundle(
+            in: root, name: "Sample", id: "com.example.sample",
+            options: BundleFixture(executable: "Sample"))
+        #expect(fs.read(bundle) == .failure(.incompleteBundle))
+
+        let macOS = bundle + "/Contents/MacOS"
+        try FileManager.default.createDirectory(atPath: macOS, withIntermediateDirectories: true)
+        let exePath = macOS + "/Sample"
+        try Data().write(to: URL(filePath: exePath))
+        #expect(fs.read(bundle) == .failure(.incompleteBundle))
+
+        try FileManager.default.removeItem(atPath: exePath)
+        try FileManager.default.createDirectory(atPath: exePath, withIntermediateDirectories: true)
+        #expect(fs.read(bundle) == .failure(.incompleteBundle))
+
+        try FileManager.default.removeItem(atPath: exePath)
+        try Data("mach-o".utf8).write(to: URL(filePath: exePath))
+        let ready = try fs.read(bundle).get()
+        #expect(ready.record.stableID == "com.example.sample")
+        #expect(ready.executableName == "Sample")
+
+        // A symlink to a non-empty regular file also counts as ready.
+        let target = scratch.path + "/SampleBinary"
+        try Data("mach-o".utf8).write(to: URL(filePath: target))
+        try FileManager.default.removeItem(atPath: exePath)
+        try FileManager.default.createSymbolicLink(atPath: exePath, withDestinationPath: target)
+        #expect(try fs.read(bundle).get().record.stableID == "com.example.sample")
+    }
+
+    @Test func bundleWithFinderCopyXattrIsSkippedUntilCleared() throws {
+        let scratch = Scratch("finder-copy-xattr")
+        let root = scratch.sub("Applications")
+        let fs = fixtureFileSystem()
+        let bundle = writeBundle(
+            in: root, name: "Copying", id: "com.example.copying",
+            options: BundleFixture(executable: "Copying", executableData: Data("bin".utf8)))
+
+        var finderInfo = [UInt8](repeating: 0, count: 32)
+        for (index, byte) in Array("brokMACS".utf8).enumerated() {
+            finderInfo[index] = byte
+        }
+        let setResult = setxattr(bundle, "com.apple.FinderInfo", finderInfo, finderInfo.count, 0, 0)
+        #expect(setResult == 0)
+        #expect(fs.read(bundle) == .failure(.incompleteBundle))
+
+        let removeResult = removexattr(bundle, "com.apple.FinderInfo", 0)
+        #expect(removeResult == 0)
+        #expect(try fs.read(bundle).get().record.stableID == "com.example.copying")
     }
 }
 
@@ -528,6 +607,74 @@ extension Result where Success == BundleRecord, Failure == BundleSkip {
         let median = samples.sorted()[2]
         #expect(core.changes.isEmpty)
         #expect(median <= 30_000_000, "median rescan CPU \(median / 1000) us")
+    }
+
+    @Test func midCopyBundleWaitsForExecutableAndRefreshesIconWhenCopyFinishes() async throws {
+        let scratch = Scratch("midcopy-refresh")
+        let root = scratch.sub("Applications")
+        let iconFolder = scratch.url.appending(path: "icons")
+        let drawer = CountingDrawer()
+        let cache = await IconCache(folder: iconFolder, drawer: drawer)
+        let core = FakeCore()
+        let fs = CountingFileSystem()
+        let apps = catalog([root], core: core, fs: fs)
+
+        let archiveDate = Date(timeIntervalSince1970: 1_577_836_800)  // 2020-01-01
+        let bundle = writeBundle(
+            in: root, name: "MidCopy", id: "com.example.midcopy",
+            options: BundleFixture(executable: "MidCopy"))
+        try FileManager.default.setAttributes(
+            [.modificationDate: archiveDate], ofItemAtPath: bundle + "/Contents/Info.plist")
+
+        await apps.fullScan()
+        #expect(core.syncs.last?.isEmpty == true)
+        await cache.update(all: await apps.iconEntries, changed: await apps.iconEntries)
+        #expect(drawer.count == 0)
+
+        // Executable lands with preserved archive mtime: bundle becomes ready and icons are drawn.
+        let macOS = bundle + "/Contents/MacOS"
+        let exePath = macOS + "/MidCopy"
+        try FileManager.default.createDirectory(atPath: macOS, withIntermediateDirectories: true)
+        try Data("v1".utf8).write(to: URL(filePath: exePath))
+        try FileManager.default.setAttributes([.modificationDate: archiveDate], ofItemAtPath: exePath)
+
+        await apps.apply([FolderEvent(path: macOS)])
+        let firstRecord = try #require(core.changes.last?.added.first)
+        #expect(firstRecord.stableID == "com.example.midcopy")
+        let firstEntries = await apps.iconEntries
+        await cache.update(all: firstEntries, changed: firstEntries)
+        #expect(drawer.count == 2)
+        let firstFiles = await cache.fileNames(forID: "com.example.midcopy")
+        #expect(
+            firstFiles == [
+                "com.example.midcopy@\(firstRecord.modifiedMs)@aqua@v3.png",
+                "com.example.midcopy@\(firstRecord.modifiedMs)@darkAqua@v3.png",
+            ])
+
+        // An unchanged rescan reads nothing even when CFBundleExecutable is declared.
+        fs.reset()
+        let quietStats = await apps.rescan()
+        #expect(quietStats.reads == 0)
+
+        // Advancing executable ctime while keeping Info.plist mtime fixed in the past advances
+        // modifiedMs, so AppCatalog emits an update and IconCache refreshes cleanly.
+        try await Task.sleep(for: .milliseconds(15))
+        try Data("v2-updated".utf8).write(to: URL(filePath: exePath))
+        try FileManager.default.setAttributes([.modificationDate: archiveDate], ofItemAtPath: exePath)
+
+        await apps.apply([FolderEvent(path: macOS)])
+        let updatedRecord = try #require(core.changes.last?.added.first)
+        #expect(updatedRecord.modifiedMs > firstRecord.modifiedMs)
+        let updatedEntries = await apps.iconEntries
+        await cache.update(all: updatedEntries, changed: updatedEntries)
+        #expect(drawer.count == 4)
+        let updatedFiles = await cache.fileNames(forID: "com.example.midcopy")
+        #expect(
+            updatedFiles == [
+                "com.example.midcopy@\(updatedRecord.modifiedMs)@aqua@v3.png",
+                "com.example.midcopy@\(updatedRecord.modifiedMs)@darkAqua@v3.png",
+            ])
+        #expect(updatedFiles.isDisjoint(with: firstFiles))
     }
 }
 
