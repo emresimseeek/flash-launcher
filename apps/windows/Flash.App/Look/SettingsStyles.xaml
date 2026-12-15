@@ -284,8 +284,8 @@
     </Style>
     <Style x:Key="SettingsHeaderTitle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
-        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSettingsTitle}" />
-        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSettingsHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
         <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
@@ -303,6 +303,7 @@
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
         <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
         <Setter Property="MinWidth" Value="{StaticResource FlashSettingsControlMinWidth}" />
+        <Setter Property="MinHeight" Value="{StaticResource FlashSettingsControlHeight}" />
         <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource FlashTextOnControlBrush}" />
@@ -357,7 +358,7 @@
     <Style x:Key="SettingsCard" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
-        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusRow}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
     </Style>
     <Style x:Key="SettingsDivider" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource FlashStrokeDividerBrush}" />
@@ -405,9 +406,9 @@
          border, and a disabled one has no fill and the disabled brush for border and label. -->
     <Style x:Key="SettingsSecondaryButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
-        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
-        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
-        <Setter Property="Height" Value="{StaticResource FlashLauncherFooterButtonHeight}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsControlHeight}" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
@@ -529,9 +530,9 @@
         </Setter>
     </Style>
 
-    <!-- On and off: the accent track with its on-fill knob when on, the control fill with the secondary
-         knob when off. The track and knob take existing sizes (the filter height and the keycap height for
-         the track, the footer mark for the knob); the inset is the template's padding, set in code. -->
+    <!-- On and off, as the Windows 11 toggle switch draws it with no On or Off label: an outlined track with
+         the secondary knob when off, the accent track with its on-fill knob when on. The inset is the
+         template's padding, set in code. -->
     <Style x:Key="SettingsSwitch" TargetType="ToggleButton">
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="MinWidth" Value="0" />
@@ -545,7 +546,8 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Track.Background" Value="{ThemeResource FlashFillControlPressedBrush}" />
+                                        <Setter Target="Track.Background" Value="{ThemeResource FlashFillHoverBrush}" />
+                                        <Setter Target="Knob.Fill" Value="{ThemeResource FlashTextPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed" />
@@ -559,13 +561,15 @@
                                 <VisualState x:Name="Checked">
                                     <VisualState.Setters>
                                         <Setter Target="Track.Background" Value="{ThemeResource FlashAccentFillBrush}" />
+                                        <Setter Target="Track.BorderBrush" Value="{ThemeResource FlashAccentFillBrush}" />
                                         <Setter Target="Knob.Fill" Value="{ThemeResource FlashAccentOnFillBrush}" />
                                         <Setter Target="Knob.HorizontalAlignment" Value="Right" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Track.Background" Value="{ThemeResource FlashAccentFillBrush}" />
+                                        <Setter Target="Track.Background" Value="{ThemeResource FlashAccentFillPressedBrush}" />
+                                        <Setter Target="Track.BorderBrush" Value="{ThemeResource FlashAccentFillPressedBrush}" />
                                         <Setter Target="Knob.Fill" Value="{ThemeResource FlashAccentOnFillBrush}" />
                                         <Setter Target="Knob.HorizontalAlignment" Value="Right" />
                                     </VisualState.Setters>
@@ -573,6 +577,7 @@
                                 <VisualState x:Name="CheckedPressed">
                                     <VisualState.Setters>
                                         <Setter Target="Track.Background" Value="{ThemeResource FlashAccentFillPressedBrush}" />
+                                        <Setter Target="Track.BorderBrush" Value="{ThemeResource FlashAccentFillPressedBrush}" />
                                         <Setter Target="Knob.Fill" Value="{ThemeResource FlashAccentOnFillBrush}" />
                                         <Setter Target="Knob.HorizontalAlignment" Value="Right" />
                                     </VisualState.Setters>
@@ -596,22 +601,30 @@
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
+                        <!-- Hidden but hit-testable: an off track has no fill, so without it only the knob and the
+                             outline would take a click. -->
+                        <Border
+                            Width="{StaticResource FlashSettingsSwitchWidth}"
+                            Height="{StaticResource FlashSettingsSwitchHeight}"
+                            Background="{ThemeResource FlashFillHoverBrush}"
+                            CornerRadius="{StaticResource FlashRadiusToggle}"
+                            Opacity="0" />
                         <Border
                             x:Name="Track"
-                            Width="{StaticResource FlashActionsFilterHeight}"
-                            Height="{StaticResource FlashLauncherKeycapHeight}"
+                            Width="{StaticResource FlashSettingsSwitchWidth}"
+                            Height="{StaticResource FlashSettingsSwitchHeight}"
                             Padding="{TemplateBinding Padding}"
-                            Background="{ThemeResource FlashFillControlBrush}"
-                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                            Background="{x:Null}"
+                            BorderBrush="{ThemeResource FlashTextSecondaryBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{StaticResource FlashRadiusPopover}">
+                            CornerRadius="{StaticResource FlashRadiusToggle}">
                             <Ellipse
                                 x:Name="Knob"
-                                Width="{StaticResource FlashLauncherFooterMarkSize}"
-                                Height="{StaticResource FlashLauncherFooterMarkSize}"
+                                Width="{StaticResource FlashSettingsSwitchKnobSize}"
+                                Height="{StaticResource FlashSettingsSwitchKnobSize}"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
-                                Fill="{ThemeResource FlashTextOnControlSecondaryBrush}" />
+                                Fill="{ThemeResource FlashTextSecondaryBrush}" />
                         </Border>
                     </Grid>
                 </ControlTemplate>
@@ -619,12 +632,13 @@
         </Setter>
     </Style>
 
-    <!-- One choice of a few (appearance, window mode, separator): selected reads as a selected row. -->
+    <!-- One choice of a few (window mode, separator): a segment of the segmented control around it; the chosen
+         one is lifted onto the card fill. -->
     <Style x:Key="SettingsChoice" TargetType="RadioButton">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
         <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
-        <Setter Property="Height" Value="{StaticResource FlashLauncherFooterButtonHeight}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsFilterPillHeight}" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
@@ -635,16 +649,16 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
+                                <!-- Hover lights its own layer: a hover setter on the face's fill would undo the checked
+                                     fill when the pointer leaves. -->
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillControlPressedBrush}" />
+                                        <Setter Target="Hover.Visibility" Value="Visible" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed" />
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Face.Background" Value="{x:Null}" />
-                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashTextDisabledBrush}" />
                                         <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextDisabledBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
@@ -654,8 +668,9 @@
                                 <VisualState x:Name="Indeterminate" />
                                 <VisualState x:Name="Checked">
                                     <VisualState.Setters>
-                                        <Setter Target="Face.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
-                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
+                                        <Setter Target="Face.Background" Value="{ThemeResource FlashBgElevatedBrush}" />
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
@@ -669,15 +684,22 @@
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
+                        <Border Background="{ThemeResource FlashFillHoverBrush}" Opacity="0" />
+                        <Border
+                            x:Name="Hover"
+                            Background="{ThemeResource FlashFillHoverBrush}"
+                            CornerRadius="{StaticResource FlashRadiusControl}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
                         <Border
                             x:Name="Face"
-                            Background="{ThemeResource FlashFillControlBrush}"
-                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                            Background="{x:Null}"
+                            BorderBrush="{x:Null}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource FlashRadiusControl}">
                             <ContentPresenter
                                 x:Name="Label"
-                                Foreground="{ThemeResource FlashTextOnControlBrush}"
+                                Foreground="{ThemeResource FlashTextSecondaryBrush}"
                                 Content="{TemplateBinding Content}"
                                 Padding="{TemplateBinding Padding}"
                                 VerticalAlignment="Center" />
@@ -693,7 +715,7 @@
     <Style x:Key="SettingsTextBox" TargetType="TextBox">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
-        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinHeight" Value="{StaticResource FlashSettingsControlHeight}" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="SelectionHighlightColor" Value="{ThemeResource FlashFillSelectedBrush}" />
         <!-- The default flyouts draw WinUI's own menu surfaces, which no token covers. -->
@@ -738,12 +760,14 @@
                             VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
                             IsTabStop="False"
                             ZoomMode="Disabled"
+                            VerticalAlignment="Center"
                             AutomationProperties.AccessibilityView="Raw" />
                         <TextBlock
                             x:Name="PlaceholderTextContentPresenter"
                             Padding="{TemplateBinding Padding}"
                             Foreground="{ThemeResource FlashTextTertiaryBrush}"
                             Text="{TemplateBinding PlaceholderText}"
+                            VerticalAlignment="Center"
                             IsHitTestVisible="False" />
                     </Grid>
                 </ControlTemplate>

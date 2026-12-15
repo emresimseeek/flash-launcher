@@ -341,6 +341,8 @@ public sealed class PluginSlice1Tests
         public int FilesChanged(IReadOnlyList<FileChange> changes, ulong cursor) => 0;
         public IndexStatus GetIndexStatus() => default;
         public void DisableItem(string itemKey) { }
+        public void EnableItem(string itemKey) { }
+        public IReadOnlyList<DisabledItem> DisabledItems() => [];
         public void ForgetRanking(string itemKey) { }
         public void SetClipPinned(string id, bool pinned) { }
         public void DeleteCalcHistoryEntry(string itemKey) { }

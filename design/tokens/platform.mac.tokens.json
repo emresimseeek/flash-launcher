@@ -10,7 +10,10 @@
     "sidebar": { "$value": "18px", "$description": "The floating settings sidebar, concentric with the window corner." },
     "capsule": { "$value": "17px", "$description": "The settings back and forward capsule: half its height." },
     "themeTileRing": { "$value": "11px", "$description": "The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric." },
-    "swatchRing": { "$value": "16px", "$description": "The Appearance picker accent swatch ring: at least half its side, so the ring is a circle." }
+    "swatchRing": { "$value": "16px", "$description": "The Appearance picker accent swatch ring: at least half its side, so the ring is a circle." },
+    "card": { "$value": "12px", "$description": "A settings card and its grouped rows. Not drawn on the Mac; defined because the platforms pair." },
+    "pill": { "$value": "14px", "$description": "A filter pill and an alias or hotkey pill: half settings.filterPillHeight. Not drawn on the Mac; defined because the platforms pair." },
+    "toggle": { "$value": "10px", "$description": "The on and off switch track and knob: half settings.switchHeight. Not drawn on the Mac; defined because the platforms pair." }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "26px", "$description": "A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs." },
@@ -23,47 +26,56 @@
     "dark": {
       "tintOpacity": { "$value": 0.82, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.92 },
-      "micaVeil": { "$value": 0.62 }
+      "micaVeil": { "$value": 0.62 },
+      "cardVeil": { "$value": 0.8, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "light": {
       "tintOpacity": { "$value": 0.66, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.86 },
-      "micaVeil": { "$value": 0.5 }
+      "micaVeil": { "$value": 0.5 },
+      "cardVeil": { "$value": 0.84, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "midnight": {
       "tintOpacity": { "$value": 0.8, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.9 },
-      "micaVeil": { "$value": 0.72 }
+      "micaVeil": { "$value": 0.72 },
+      "cardVeil": { "$value": 0.82, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "nord": {
       "tintOpacity": { "$value": 0.76, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.9 },
-      "micaVeil": { "$value": 0.72 }
+      "micaVeil": { "$value": 0.72 },
+      "cardVeil": { "$value": 0.82, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "warmPaper": {
       "tintOpacity": { "$value": 0.7, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.88 },
-      "micaVeil": { "$value": 0.6 }
+      "micaVeil": { "$value": 0.6 },
+      "cardVeil": { "$value": 0.74, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "highContrast": {
       "tintOpacity": { "$value": 1.0, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 1.0 },
-      "micaVeil": { "$value": 1.0 }
+      "micaVeil": { "$value": 1.0 },
+      "cardVeil": { "$value": 1.0, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "sunset": {
       "tintOpacity": { "$value": 0.78, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.9 },
-      "micaVeil": { "$value": 0.72 }
+      "micaVeil": { "$value": 0.72 },
+      "cardVeil": { "$value": 0.82, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "flashClassic": {
       "tintOpacity": { "$value": 0.78, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.9 },
-      "micaVeil": { "$value": 0.66 }
+      "micaVeil": { "$value": 0.66 },
+      "cardVeil": { "$value": 0.8, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     },
     "flashLight": {
       "tintOpacity": { "$value": 0.68, "$description": "Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair." },
       "luminosityOpacity": { "$value": 0.86 },
-      "micaVeil": { "$value": 0.5 }
+      "micaVeil": { "$value": 0.5 },
+      "cardVeil": { "$value": 0.84, "$description": "Not drawn on the Mac; defined because the platforms pair." }
     }
   },
   "icon": {

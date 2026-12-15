@@ -36,14 +36,29 @@ public static class SettingsLayout
     /// <summary>The page content's inset from the content area's edges.</summary>
     public const double PageInset = S.Xl;
 
-    /// <summary>Space between groups.</summary>
-    public const double GroupGap = S.L;
+    /// <summary>Space between groups: the generous section gap of Windows 11 Settings.</summary>
+    public const double GroupGap = S.Xl;
 
     /// <summary>Space between a heading and its group.</summary>
     public const double HeadingGap = S.S;
 
     /// <summary>A row's inner padding.</summary>
     public const double RowPadding = S.L;
+
+    /// <summary>A card row's top and bottom padding, around its title and description.</summary>
+    public const double RowPaddingVertical = S.M;
+
+    /// <summary>The gap between a segmented control's frame and its pills.</summary>
+    public const double SegmentInset = FlashTokens.Settings.SegmentInset;
+
+    /// <summary>Space between a filter pill's label and its count.</summary>
+    public const double PillGap = S.Xs;
+
+    /// <summary>Space between the Commands page's columns: icon, text, alias, hotkey and switch.</summary>
+    public const double ColumnGap = S.M;
+
+    /// <summary>The inset of a list's rows inside its card, so a row's hover fill keeps clear of the card's corners.</summary>
+    public const double ListInset = S.Xs;
 
     /// <summary>Space between controls in a row.</summary>
     public const double ControlGap = S.S;
@@ -63,9 +78,8 @@ public static class SettingsLayout
     /// <summary>The border width of cards, controls and sheets.</summary>
     public const double Border = FlashTokens.Launcher.DividerWidth;
 
-    /// <summary>The switch knob's inset in its track: the focus ring's width, which centres the footer-mark
-    /// knob in a keycap-high track.</summary>
-    public const double SwitchInset = FlashTokens.Launcher.FocusRingWidth;
+    /// <summary>The switch knob's inset from its track's outer edge, inside the track's border.</summary>
+    public const double SwitchInset = S.Xs - Border;
 
     /// <summary>The keycap's horizontal padding.</summary>
     public const double KeycapPadding = S.Xs;

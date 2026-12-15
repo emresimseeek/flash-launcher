@@ -142,6 +142,12 @@ public partial interface ICoreClient
     /// <summary>Disables an item so root search and home omit it.</summary>
     void DisableItem(string itemKey);
 
+    /// <summary>Enables a disabled item again; an item not in the list is NotFound.</summary>
+    void EnableItem(string itemKey);
+
+    /// <summary>Every entry of <c>[root] disabled</c> in config order.</summary>
+    IReadOnlyList<DisabledItem> DisabledItems();
+
     /// <summary>Resets learned ranking for one item.</summary>
     void ForgetRanking(string itemKey);
 
@@ -504,6 +510,12 @@ public sealed partial class CoreClient(Core.Core core) : ICoreClient
     public void DisableItem(string itemKey) => core.DisableItem(itemKey);
 
     /// <inheritdoc />
+    public void EnableItem(string itemKey) => core.EnableItem(itemKey);
+
+    /// <inheritdoc />
+    public IReadOnlyList<DisabledItem> DisabledItems() => core.DisabledItems();
+
+    /// <inheritdoc />
     public void ForgetRanking(string itemKey) => core.ForgetRanking(itemKey);
 
     /// <inheritdoc />
@@ -836,6 +848,12 @@ public sealed partial class NoCoreClient : ICoreClient
 
     /// <inheritdoc />
     public void DisableItem(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public void EnableItem(string itemKey) => throw Missing();
+
+    /// <inheritdoc />
+    public IReadOnlyList<DisabledItem> DisabledItems() => throw Missing();
 
     /// <inheritdoc />
     public void ForgetRanking(string itemKey) => throw Missing();

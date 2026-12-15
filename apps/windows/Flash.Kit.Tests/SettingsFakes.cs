@@ -323,7 +323,21 @@ internal sealed class SettingsCore : ICoreClient
 
     public IndexStatus GetIndexStatus() => Status;
 
-    public void DisableItem(string itemKey) => Writes.Add($"disable {itemKey}");
+    public HashSet<string> Disabled { get; } = [];
+
+    public void DisableItem(string itemKey)
+    {
+        Writes.Add($"disable {itemKey}");
+        Disabled.Add(itemKey);
+    }
+
+    public void EnableItem(string itemKey)
+    {
+        Writes.Add($"enable {itemKey}");
+        Disabled.Remove(itemKey);
+    }
+
+    public IReadOnlyList<DisabledItem> DisabledItems() => Disabled.Select(k => new DisabledItem(k, k, 0, false)).ToList();
 
     public void ForgetRanking(string itemKey) => Writes.Add($"forget-ranking {itemKey}");
 

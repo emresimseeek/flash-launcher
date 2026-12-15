@@ -1065,6 +1065,8 @@ enum FlashTokens {
             static let output: Double = 13
             static let search: Double = 19.5
             static let sectionHeader: Double = 12
+            /// The settings window's page title in the detail header, as Windows 11 Settings draws it.
+            static let settingsHeader: Double = 24
             static let settingsTitle: Double = 20
         }
         enum Weight {
@@ -1085,54 +1087,72 @@ enum FlashTokens {
     }
     enum Glass {
         enum Dark {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.8
             static let luminosityOpacity: Double = 0.92
             static let micaVeil: Double = 0.62
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 0.82
         }
         enum FlashClassic {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.8
             static let luminosityOpacity: Double = 0.9
             static let micaVeil: Double = 0.66
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 0.78
         }
         enum FlashLight {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.84
             static let luminosityOpacity: Double = 0.86
             static let micaVeil: Double = 0.5
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 0.68
         }
         enum HighContrast {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 1
             static let luminosityOpacity: Double = 1
             static let micaVeil: Double = 1
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 1
         }
         enum Light {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.84
             static let luminosityOpacity: Double = 0.86
             static let micaVeil: Double = 0.5
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 0.66
         }
         enum Midnight {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.82
             static let luminosityOpacity: Double = 0.9
             static let micaVeil: Double = 0.72
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 0.8
         }
         enum Nord {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.82
             static let luminosityOpacity: Double = 0.9
             static let micaVeil: Double = 0.72
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 0.76
         }
         enum Sunset {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.82
             static let luminosityOpacity: Double = 0.9
             static let micaVeil: Double = 0.72
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
             static let tintOpacity: Double = 0.78
         }
         enum WarmPaper {
+            /// Not drawn on the Mac; defined because the platforms pair.
+            static let cardVeil: Double = 0.74
             static let luminosityOpacity: Double = 0.88
             static let micaVeil: Double = 0.6
             /// Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair.
@@ -1468,8 +1488,12 @@ enum FlashTokens {
     enum Radius {
         /// The settings back and forward capsule: half its height.
         static let capsule: Double = 17
+        /// A settings card and its grouped rows. Not drawn on the Mac; defined because the platforms pair.
+        static let card: Double = 12
         static let control: Double = 7
         static let keycap: Double = 5
+        /// A filter pill and an alias or hotkey pill: half settings.filterPillHeight. Not drawn on the Mac; defined because the platforms pair.
+        static let pill: Double = 14
         static let popover: Double = 12
         /// Selected and hovered row fill, continuous.
         static let row: Double = 12
@@ -1479,6 +1503,8 @@ enum FlashTokens {
         static let swatchRing: Double = 16
         /// The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric.
         static let themeTileRing: Double = 11
+        /// The on and off switch track and knob: half settings.switchHeight. Not drawn on the Mac; defined because the platforms pair.
+        static let toggle: Double = 10
         /// The launcher panel's outer corner: the macOS 26 window radius, drawn continuous on its glass and clip.
         static let window: Double = 26
     }
@@ -1522,16 +1548,30 @@ enum FlashTokens {
         static let accountHeight: Double = 48
         /// The Flash mark beside the settings window's title.
         static let brandMarkSize: Double = 18
+        /// The alias column of the Commands page, so every row's alias pill lines up.
+        static let commandAliasColumn: Double = 112
+        /// The glyph inside a command row's icon box.
+        static let commandGlyphSize: Double = 14
+        /// The hotkey column of the Commands page, so every row's keycaps line up.
+        static let commandHotkeyColumn: Double = 172
+        /// The rounded icon box at the left of a command row.
+        static let commandIconBox: Double = 28
+        /// One command row on the Commands page.
+        static let commandRowHeight: Double = 52
         /// The widest a settings page's cards run; a wider pane centres them.
-        static let contentMaxWidth: Double = 720
+        static let contentMaxWidth: Double = 800
+        /// A settings button, choice, drop-down or text field: the Windows 11 standard control height.
+        static let controlHeight: Double = 32
         /// Narrowest shortcut recorder button, so the label does not jump while recording.
         static let controlMinWidth: Double = 110
         /// The detail pane's header holding the back and forward capsule and the page title.
-        static let detailHeaderHeight: Double = 52
+        static let detailHeaderHeight: Double = 68
         /// The snippet text editor: about twelve lines of body text.
         static let editorMaxHeight: Double = 220
         /// The snippet text editor: about six lines of body text.
         static let editorMinHeight: Double = 110
+        /// A category filter pill above the commands list.
+        static let filterPillHeight: Double = 28
         static let height: Double = 560
         /// Smallest height of a list inside a settings page.
         static let listMinHeight: Double = 240
@@ -1553,21 +1593,38 @@ enum FlashTokens {
         /// Fixed width of the installed plugins list column on the Plugins page.
         static let pluginsListWidth: Double = 232
         static let rowHeight: Double = 47
+        /// The narrowest a settings row's title and description run; a wider control moves under them.
+        static let rowTextMinWidth: Double = 220
+        /// The gap between a segmented control's frame and its pills: the control height less the pill height, halved.
+        static let segmentInset: Double = 2
         /// Add and edit sheets of the settings pages.
         static let sheetWidth: Double = 380
+        /// A sidebar page's glyph: the Windows 11 navigation icon size.
+        static let sidebarGlyphSize: Double = 16
         /// A group label of the settings sidebar.
         static let sidebarHeaderHeight: Double = 28
         /// The icon tile of a sidebar entry.
         static let sidebarIconSize: Double = 20
         /// The floating sidebar's distance from the window's top, left and bottom edges.
         static let sidebarInset: Double = 8
-        /// One page row of the settings sidebar.
-        static let sidebarRowHeight: Double = 32
-        static let sidebarWidth: Double = 230
+        /// The selected sidebar page's accent pill height.
+        static let sidebarPillHeight: Double = 16
+        /// The accent pill at the left edge of the selected sidebar page.
+        static let sidebarPillWidth: Double = 3
+        /// One page row of the settings sidebar: the Windows 11 navigation item height.
+        static let sidebarRowHeight: Double = 36
+        /// The floating settings sidebar, in the Windows 11 Settings navigation width.
+        static let sidebarWidth: Double = 248
         /// Diameter of an accent colour swatch circle in Settings.
         static let swatchSize: Double = 22
         /// Selection ring width around the chosen accent swatch or theme chip.
         static let swatchStrokeWidth: Double = 2
+        /// The on and off switch track height.
+        static let switchHeight: Double = 20
+        /// The on and off switch knob.
+        static let switchKnobSize: Double = 12
+        /// The on and off switch track: the Windows 11 toggle switch width.
+        static let switchWidth: Double = 40
         /// Accent bar height inside a curated theme preview card.
         static let themeChipBarHeight: Double = 8
         /// Preview card height for a curated theme option in Settings.

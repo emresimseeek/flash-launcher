@@ -52,14 +52,17 @@ internal sealed partial class SettingsWindow
         _building = false;
     }
 
-    // A page's row: its tile and title, selected as a pill with an inner rim (the launcher row's states).
+    // A page's row as the Windows 11 Settings navigation draws it: a 16 px glyph and the title, with the accent
+    // pill at the left edge when selected.
     private static ListViewItem PageItem(SettingsPageEntry entry, Func<string, Symbol?> symbolOf)
     {
-        var glyph = new SymbolIcon { Symbol = symbolOf(entry.SymbolName) ?? Symbol.Setting, Style = SettingsUi.StyleOf("SettingsTileGlyph") };
-        var tile = new Border
+        var glyph = new SymbolIcon { Symbol = symbolOf(entry.SymbolName) ?? Symbol.Setting, Style = SettingsUi.StyleOf("SettingsNavGlyph") };
+        var tile = new Viewbox
         {
-            Style = SettingsUi.StyleOf("SettingsTile"),
-            Child = new Viewbox { Width = Flash.Design.FlashTokens.Font.Size.Keycap, Height = Flash.Design.FlashTokens.Font.Size.Keycap, Child = glyph },
+            Width = Flash.Design.FlashTokens.Settings.SidebarGlyphSize,
+            Height = Flash.Design.FlashTokens.Settings.SidebarGlyphSize,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = glyph,
         };
         AutomationProperties.SetAccessibilityView(tile, AccessibilityView.Raw);
         var title = new TextBlock
@@ -72,16 +75,16 @@ internal sealed partial class SettingsWindow
         var content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = SettingsLayout.SidebarPadding,
-            Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0),
+            Spacing = SettingsLayout.ColumnGap,
+            Padding = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.SidebarPadding, 0),
         };
         content.Children.Add(tile);
         content.Children.Add(title);
         var item = new ListViewItem
         {
-            Style = SettingsUi.StyleOf("SettingsSidebarItem"),
+            Style = SettingsUi.StyleOf("SettingsNavItem"),
             Content = content,
-            // The selected pill's inner rim.
+            // The keyboard focus ring's width.
             BorderThickness = new Thickness(SettingsLayout.Border),
         };
         AutomationProperties.SetAutomationId(item, "flash.settings.sidebar." + entry.Id);

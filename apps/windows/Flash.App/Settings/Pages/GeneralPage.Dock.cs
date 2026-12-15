@@ -53,7 +53,7 @@ internal sealed partial class GeneralPage
     // A radio group that reports every pick, a pick back to the first value included.
     private static StackPanel Pick<T>(string group, IReadOnlyList<(T Value, string Label)> options, T selected, Action<T> picked, string automationId)
     {
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SettingsLayout.ControlGap };
+        var stack = Segmented();
         AutomationProperties.SetAutomationId(stack, automationId);
         foreach (var (value, label) in options)
         {

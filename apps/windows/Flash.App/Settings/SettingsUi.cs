@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Flash.Kit.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -12,6 +13,14 @@ namespace Flash.App.Settings;
 /// </summary>
 internal static class SettingsUi
 {
+    // The card veil each window asked for, by its XAML root; a card in any other window draws opaque.
+    private static readonly ConditionalWeakTable<XamlRoot, StrongBox<double>> _cardVeils = new();
+
+    // Marks a card's fill, so a veil change can find the fills already on screen.
+    private const string CardFillTag = "flash.settings.card-fill";
+
+    // More choices than this read as a drop-down, as Windows 11 Settings shows a long list of options.
+    private const int SegmentLimit = 5;
     /// <summary>A style of the app's resources. A pattern check, never a cast: explicit casts of objects
     /// read back from WinUI threw under NativeAOT.</summary>
     internal static Style StyleOf(string key) =>
@@ -144,7 +153,8 @@ internal static class SettingsUi
     /// <summary>A note under a control or a group.</summary>
     public static TextBlock Note(string? text) => Text(text, "SettingsNote");
 
-    /// <summary>A card of rows with dividers between them.</summary>
+    /// <summary>A card of rows with hairline dividers between them, as Windows 11 Settings groups its rows: the
+    /// stroke and the rows sit over a fill whose opacity is the window's card veil, so Mica breathes through.</summary>
     public static Border Card(params UIElement[] rows)
     {
         var stack = new StackPanel();
@@ -156,35 +166,113 @@ internal static class SettingsUi
             }
             stack.Children.Add(rows[i]);
         }
-        return new Border { Style = StyleOf("SettingsCard"), BorderThickness = new Thickness(SettingsLayout.Border), Child = stack };
+        var body = new Grid();
+        body.Children.Add(CardFill());
+        body.Children.Add(stack);
+        return new Border { Style = StyleOf("SettingsCardFrame"), BorderThickness = new Thickness(SettingsLayout.Border), Child = body };
     }
 
-    /// <summary>One row: a label at the left, a control at the right, an optional line under both.</summary>
+    /// <summary>A card's fill: its opacity is the card veil of the window it lands in, read each time it is loaded,
+    /// since pages rebuild their cards.</summary>
+    public static Border CardFill()
+    {
+        var fill = new Border { Style = StyleOf("SettingsCardFill"), Tag = CardFillTag };
+        fill.Loaded += (_, _) => fill.Opacity = CardVeilOf(fill.XamlRoot);
+        return fill;
+    }
+
+    /// <summary>Sets the card veil of the window whose root is <paramref name="xamlRoot"/> and repaints the card
+    /// fills already under <paramref name="tree"/>.</summary>
+    public static void ApplyCardVeil(XamlRoot? xamlRoot, double veil, DependencyObject? tree)
+    {
+        if (xamlRoot is null)
+        {
+            return;
+        }
+        _cardVeils.AddOrUpdate(xamlRoot, new StrongBox<double>(veil));
+        if (tree is not null)
+        {
+            Repaint(tree, veil);
+        }
+    }
+
+    private static double CardVeilOf(XamlRoot? root) =>
+        root is not null && _cardVeils.TryGetValue(root, out var veil) ? veil.Value : 1.0;
+
+    private static void Repaint(DependencyObject node, double veil)
+    {
+        if (node is Border { Tag: CardFillTag } fill)
+        {
+            fill.Opacity = veil;
+        }
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++)
+        {
+            Repaint(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i), veil);
+        }
+    }
+
+    /// <summary>One row as Windows 11 Settings lays it out: the title with its description under it at the left,
+    /// the control at the right, centred on them. A text line under the row (a note, an error, a warning) becomes
+    /// the description; any other element under it spans the row below both.</summary>
     public static Grid Row(string label, UIElement? control, UIElement? under = null)
     {
-        var grid = new Grid { MinHeight = Flash.Design.FlashTokens.Settings.RowHeight, Padding = new Thickness(SettingsLayout.RowPadding, 0, SettingsLayout.RowPadding, 0) };
+        var grid = new Grid
+        {
+            MinHeight = Flash.Design.FlashTokens.Settings.RowHeight,
+            Padding = new Thickness(SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical, SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical),
+            ColumnSpacing = SettingsLayout.ColumnGap,
+        };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Flash.Design.FlashTokens.Settings.RowHeight) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var text = Text(label);
-        text.VerticalAlignment = VerticalAlignment.Center;
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Text(label));
         grid.Children.Add(text);
         if (control is FrameworkElement c)
         {
             c.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(c, 1);
             grid.Children.Add(c);
+            grid.SizeChanged += (_, _) => FitControl(grid, c);
         }
-        if (under is FrameworkElement u)
+        if (under is TextBlock line)
         {
-            u.Margin = new Thickness(0, 0, 0, SettingsLayout.ControlGap);
-            Grid.SetRow(u, 1);
+            text.Children.Add(line);
+        }
+        else if (under is FrameworkElement u)
+        {
+            u.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
+            Grid.SetRow(u, 2);
             Grid.SetColumnSpan(u, 2);
             grid.Children.Add(u);
         }
         return grid;
     }
+
+    // A control too wide to leave the title its room moves under the title, left-aligned, as Windows 11 Settings
+    // wraps a row in a narrow window; it moves back when the row widens.
+    private static void FitControl(Grid row, FrameworkElement control)
+    {
+        control.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var room = row.ActualWidth - row.Padding.Left - row.Padding.Right - row.ColumnSpacing;
+        var under = control.DesiredSize.Width + Flash.Design.FlashTokens.Settings.RowTextMinWidth > room;
+        if (under == (Grid.GetRow(control) == 1))
+        {
+            return;
+        }
+        Grid.SetRow(control, under ? 1 : 0);
+        Grid.SetColumn(control, under ? 0 : 1);
+        Grid.SetColumnSpan(control, under ? 2 : 1);
+        control.HorizontalAlignment = under ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        control.Margin = under ? new Thickness(0, SettingsLayout.ControlGap, 0, 0) : new Thickness(0);
+    }
+
+    /// <summary>A row's title, for a page that greys a row out.</summary>
+    public static TextBlock? RowTitle(Grid row) =>
+        row.Children.Count > 0 && row.Children[0] is StackPanel { Children.Count: > 0 } text ? text.Children[0] as TextBlock : null;
 
     /// <summary>An on/off switch.</summary>
     public static ToggleButton Switch(bool on, string label, Action<bool> toggled, string? automationId = null)
@@ -193,7 +281,7 @@ internal static class SettingsUi
         {
             Style = StyleOf("SettingsSwitch"),
             IsChecked = on,
-            Padding = new Thickness(SettingsLayout.SwitchInset),
+            Padding = new Thickness(SettingsLayout.SwitchInset, 0, SettingsLayout.SwitchInset, 0),
             BorderThickness = new Thickness(SettingsLayout.Border),
         };
         AutomationProperties.SetName(button, label);
@@ -245,7 +333,11 @@ internal static class SettingsUi
     /// <summary>One choice of a few; <paramref name="picked"/> runs when the user picks another.</summary>
     public static StackPanel Choices(string group, IReadOnlyList<(string Value, string Label)> options, string selected, Action<string> picked, string? automationId = null)
     {
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SettingsLayout.ControlGap };
+        if (options.Count > SegmentLimit)
+        {
+            return ChoiceList(options, selected, picked, automationId);
+        }
+        var stack = Segmented();
         if (automationId is not null)
         {
             AutomationProperties.SetAutomationId(stack, automationId);
@@ -273,12 +365,48 @@ internal static class SettingsUi
         return stack;
     }
 
+    // A long list of choices as a drop-down, in a panel so callers keep one return type.
+    private static StackPanel ChoiceList(IReadOnlyList<(string Value, string Label)> options, string selected, Action<string> picked, string? automationId)
+    {
+        var box = Combo();
+        foreach (var (_, label) in options)
+        {
+            box.Items.Add(label);
+        }
+        var index = options.ToList().FindIndex(o => o.Value == selected);
+        box.SelectedIndex = index;
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedIndex >= 0 && box.SelectedIndex < options.Count && options[box.SelectedIndex].Value != selected)
+            {
+                picked(options[box.SelectedIndex].Value);
+            }
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(box);
+        if (automationId is not null)
+        {
+            AutomationProperties.SetAutomationId(stack, automationId);
+            AutomationProperties.SetAutomationId(box, automationId + ".list");
+        }
+        return stack;
+    }
+
+    /// <summary>The frame of a segmented control: its choices sit inside it as segments.</summary>
+    public static StackPanel Segmented() => new()
+    {
+        Style = StyleOf("SettingsSegmented"),
+        Spacing = SettingsLayout.SegmentInset,
+        Padding = new Thickness(SettingsLayout.SegmentInset - SettingsLayout.Border),
+        BorderThickness = new Thickness(SettingsLayout.Border),
+    };
+
     /// <summary>The value of the radio checked now in a <see cref="Choices"/> group, or <paramref name="fallback"/>: read at
     /// save time, since a pick back to the first value does not call the group's callback.</summary>
     public static string CheckedValue(StackPanel choices, IReadOnlyList<(string Value, string Label)> options, string fallback)
     {
         var radios = choices.Children.OfType<RadioButton>().ToList();
-        var index = radios.FindIndex(r => r.IsChecked == true);
+        var index = choices.Children.Count > 0 && choices.Children[0] is ComboBox box ? box.SelectedIndex : radios.FindIndex(r => r.IsChecked == true);
         return index >= 0 && index < options.Count ? options[index].Value : fallback;
     }
 
@@ -297,7 +425,7 @@ internal static class SettingsUi
             Style = StyleOf("SettingsTextBox"),
             Text = text,
             PlaceholderText = placeholder,
-            Padding = new Thickness(SettingsLayout.FieldPadding),
+            Padding = new Thickness(SettingsLayout.FieldPadding, SettingsLayout.KeycapPadding, SettingsLayout.FieldPadding, SettingsLayout.KeycapPadding),
             BorderThickness = new Thickness(SettingsLayout.Border),
             MinWidth = Flash.Design.FlashTokens.Settings.ControlMinWidth,
         };

@@ -159,6 +159,19 @@ public static class ThemeCatalog
         _ => (FlashTokens.Glass.Light.TintOpacity, FlashTokens.Glass.Light.LuminosityOpacity, FlashTokens.Glass.Light.MicaVeil),
     };
 
+    /// <summary>The opacity of the card colour over the settings Mica veil for <paramref name="theme"/> drawn in
+    /// <paramref name="dark"/> polarity: below one so Mica breathes through the cards, one in high contrast.</summary>
+    public static double CardVeil(FlashTheme theme, bool dark) => theme switch
+    {
+        FlashTheme.Midnight => FlashTokens.Glass.Midnight.CardVeil,
+        FlashTheme.Nord => FlashTokens.Glass.Nord.CardVeil,
+        FlashTheme.WarmPaper => FlashTokens.Glass.WarmPaper.CardVeil,
+        FlashTheme.HighContrast => FlashTokens.Glass.HighContrast.CardVeil,
+        FlashTheme.Sunset => FlashTokens.Glass.Sunset.CardVeil,
+        _ when dark => FlashTokens.Glass.Dark.CardVeil,
+        _ => FlashTokens.Glass.Light.CardVeil,
+    };
+
     /// <summary>The token a chosen accent gives <paramref name="role"/>, or null for a role accents leave alone
     /// and for <see cref="FlashAccent.Default"/>. <see cref="FlashAccent.Windows"/> gives its token fallback here;
     /// <see cref="ThemeResolution"/> replaces it with the live accent.</summary>
@@ -281,6 +294,16 @@ public sealed class ThemeResolution
         {
             var glass = ThemeCatalog.Glass(EffectiveTheme, IsDark);
             return Custom is { } custom ? (custom.GlassOpacity, glass.LuminosityOpacity, Math.Max(glass.MicaVeil, custom.GlassOpacity)) : glass;
+        }
+    }
+
+    /// <summary>The settings card veil of this theme; a custom theme keeps its cards at least as solid as its glass.</summary>
+    public double CardVeil
+    {
+        get
+        {
+            var veil = ThemeCatalog.CardVeil(EffectiveTheme, IsDark);
+            return Custom is { } custom ? Math.Max(veil, custom.GlassOpacity) : veil;
         }
     }
 

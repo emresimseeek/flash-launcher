@@ -10,7 +10,10 @@
     "sidebar": { "$value": "12px", "$description": "The floating settings sidebar, concentric with the window corner." },
     "capsule": { "$value": "16px", "$description": "The settings back and forward capsule: half its height." },
     "themeTileRing": { "$value": "11px", "$description": "The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric." },
-    "swatchRing": { "$value": "16px", "$description": "The Appearance picker accent swatch ring: at least half its side, so the ring is a circle." }
+    "swatchRing": { "$value": "16px", "$description": "The Appearance picker accent swatch ring: at least half its side, so the ring is a circle." },
+    "card": { "$value": "8px", "$description": "A settings card and its grouped rows." },
+    "pill": { "$value": "14px", "$description": "A filter pill and an alias or hotkey pill: half settings.filterPillHeight." },
+    "toggle": { "$value": "10px", "$description": "The on and off switch track and knob: half settings.switchHeight." }
   },
   "launcher": {
     "rowKeycapWidth": { "$type": "dimension", "$value": "40px", "$description": "A result row's Ctrl+digit keycap (Ctrl+1-Ctrl+9) and the column it keeps on every row, so the kind labels line up: the widest of the nine (Ctrl+9, 31 px in Segoe UI Variable Medium at font.size.keycap) plus space.xs on each side." },
@@ -23,47 +26,56 @@
     "dark": {
       "tintOpacity": { "$value": 0.8, "$description": "Space Black Matte: deep obsidian smoked glass. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.92, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.62, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.62, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.8, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "light": {
       "tintOpacity": { "$value": 0.66, "$description": "Warm Cream: airy warm frost. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.86, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.5, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.5, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.84, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "midnight": {
       "tintOpacity": { "$value": 0.8, "$description": "Midnight: deep indigo glass. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.82, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "nord": {
       "tintOpacity": { "$value": 0.76, "$description": "Nord: polar frost. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.82, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "warmPaper": {
       "tintOpacity": { "$value": 0.7, "$description": "Warm Paper: soft parchment frost. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.88, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.6, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.6, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.74, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "highContrast": {
       "tintOpacity": { "$value": 1.0, "$description": "High Contrast: solid, so nothing behind lowers the contrast. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 1.0, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 1.0, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 1.0, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 1.0, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "sunset": {
       "tintOpacity": { "$value": 0.78, "$description": "Sunset: ember-warm glass. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.72, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.82, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "flashClassic": {
       "tintOpacity": { "$value": 0.78, "$description": "Flash Classic: smoked glass. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.66, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.66, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.8, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "flashLight": {
       "tintOpacity": { "$value": 0.68, "$description": "Flash Light: neutral frost. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.86, "$description": "The launcher acrylic luminosity layer for this theme." },
-      "micaVeil": { "$value": 0.5, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." }
+      "micaVeil": { "$value": 0.5, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
+      "cardVeil": { "$value": 0.84, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     }
   },
   "icon": {

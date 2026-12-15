@@ -914,6 +914,7 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `font.size.output` | 13 | Shell command output lines in the output scope. |
 | `font.size.search` | 19.5 |  |
 | `font.size.sectionHeader` | 12 |  |
+| `font.size.settingsHeader` | 24 | The settings window's page title in the detail header, as Windows 11 Settings draws it. |
 | `font.size.settingsTitle` | 20 |  |
 | `font.weight.bold` | 700 | Strong emphasis in rendered Markdown. |
 | `font.weight.match` | 600 | Matched letters in a row title. |
@@ -1137,11 +1138,18 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `settings.accountAvatarSize` | 32 | The account card's round avatar. |
 | `settings.accountHeight` | 48 | The account card at the top of the settings sidebar. |
 | `settings.brandMarkSize` | 18 | The Flash mark beside the settings window's title. |
-| `settings.contentMaxWidth` | 720 | The widest a settings page's cards run; a wider pane centres them. |
+| `settings.commandAliasColumn` | 112 | The alias column of the Commands page, so every row's alias pill lines up. |
+| `settings.commandGlyphSize` | 14 | The glyph inside a command row's icon box. |
+| `settings.commandHotkeyColumn` | 172 | The hotkey column of the Commands page, so every row's keycaps line up. |
+| `settings.commandIconBox` | 28 | The rounded icon box at the left of a command row. |
+| `settings.commandRowHeight` | 52 | One command row on the Commands page. |
+| `settings.contentMaxWidth` | 800 | The widest a settings page's cards run; a wider pane centres them. |
+| `settings.controlHeight` | 32 | A settings button, choice, drop-down or text field: the Windows 11 standard control height. |
 | `settings.controlMinWidth` | 110 | Narrowest shortcut recorder button, so the label does not jump while recording. |
-| `settings.detailHeaderHeight` | 52 | The detail pane's header holding the back and forward capsule and the page title. |
+| `settings.detailHeaderHeight` | 68 | The detail pane's header holding the back and forward capsule and the page title. |
 | `settings.editorMaxHeight` | 220 | The snippet text editor: about twelve lines of body text. |
 | `settings.editorMinHeight` | 110 | The snippet text editor: about six lines of body text. |
+| `settings.filterPillHeight` | 28 | A category filter pill above the commands list. |
 | `settings.height` | 560 |  |
 | `settings.listMinHeight` | 240 | Smallest height of a list inside a settings page. |
 | `settings.navButtonWidth` | 32 | One button of the back and forward capsule. |
@@ -1154,14 +1162,22 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `settings.openWidth` | 920 | The settings window's opening width; settings.width stays its smallest. |
 | `settings.pluginsListWidth` | 232 | Fixed width of the installed plugins list column on the Plugins page. |
 | `settings.rowHeight` | 47 |  |
+| `settings.rowTextMinWidth` | 220 | The narrowest a settings row's title and description run; a wider control moves under them. |
+| `settings.segmentInset` | 2 | The gap between a segmented control's frame and its pills: the control height less the pill height, halved. |
 | `settings.sheetWidth` | 380 | Add and edit sheets of the settings pages. |
+| `settings.sidebarGlyphSize` | 16 | A sidebar page's glyph: the Windows 11 navigation icon size. |
 | `settings.sidebarHeaderHeight` | 28 | A group label of the settings sidebar. |
 | `settings.sidebarIconSize` | 20 | The icon tile of a sidebar entry. |
 | `settings.sidebarInset` | 8 | The floating sidebar's distance from the window's top, left and bottom edges. |
-| `settings.sidebarRowHeight` | 32 | One page row of the settings sidebar. |
-| `settings.sidebarWidth` | 230 |  |
+| `settings.sidebarPillHeight` | 16 | The selected sidebar page's accent pill height. |
+| `settings.sidebarPillWidth` | 3 | The accent pill at the left edge of the selected sidebar page. |
+| `settings.sidebarRowHeight` | 36 | One page row of the settings sidebar: the Windows 11 navigation item height. |
+| `settings.sidebarWidth` | 248 | The floating settings sidebar, in the Windows 11 Settings navigation width. |
 | `settings.swatchSize` | 22 | Diameter of an accent colour swatch circle in Settings. |
 | `settings.swatchStrokeWidth` | 2 | Selection ring width around the chosen accent swatch or theme chip. |
+| `settings.switchHeight` | 20 | The on and off switch track height. |
+| `settings.switchKnobSize` | 12 | The on and off switch knob. |
+| `settings.switchWidth` | 40 | The on and off switch track: the Windows 11 toggle switch width. |
 | `settings.themeChipBarHeight` | 8 | Accent bar height inside a curated theme preview card. |
 | `settings.themeChipHeight` | 42 | Preview card height for a curated theme option in Settings. |
 | `settings.themeChipRadius` | 8 | Corner radius of a curated theme preview card in Settings. |
@@ -1222,30 +1238,39 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 |---|---|---|---|
 | `font.family.mono` | system-mono | Cascadia Mono, Consolas | mac: Monospaced system font (NSFont.monospacedSystemFont); nothing is bundled. windows: Monospaced font for shell command output lines. |
 | `font.family.ui` | system | Segoe UI Variable, Segoe UI | mac: The system font (NSFont.systemFont); never looked up by name, nothing is bundled. windows: The system font; nothing is bundled. |
+| `glass.dark.cardVeil` | 0.8 | 0.8 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.dark.luminosityOpacity` | 0.92 | 0.92 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.dark.micaVeil` | 0.62 | 0.62 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.dark.tintOpacity` | 0.82 | 0.8 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Space Black Matte: deep obsidian smoked glass. The launcher acrylic tint of the theme window colour. |
+| `glass.flashClassic.cardVeil` | 0.8 | 0.8 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.flashClassic.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.flashClassic.micaVeil` | 0.66 | 0.66 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.flashClassic.tintOpacity` | 0.78 | 0.78 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Flash Classic: smoked glass. The launcher acrylic tint of the theme window colour. |
+| `glass.flashLight.cardVeil` | 0.84 | 0.84 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.flashLight.luminosityOpacity` | 0.86 | 0.86 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.flashLight.micaVeil` | 0.5 | 0.5 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.flashLight.tintOpacity` | 0.68 | 0.68 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Flash Light: neutral frost. The launcher acrylic tint of the theme window colour. |
+| `glass.highContrast.cardVeil` | 1 | 1 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.highContrast.luminosityOpacity` | 1 | 1 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.highContrast.micaVeil` | 1 | 1 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.highContrast.tintOpacity` | 1 | 1 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: High Contrast: solid, so nothing behind lowers the contrast. The launcher acrylic tint of the theme window colour. |
+| `glass.light.cardVeil` | 0.84 | 0.84 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.light.luminosityOpacity` | 0.86 | 0.86 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.light.micaVeil` | 0.5 | 0.5 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.light.tintOpacity` | 0.66 | 0.66 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Warm Cream: airy warm frost. The launcher acrylic tint of the theme window colour. |
+| `glass.midnight.cardVeil` | 0.82 | 0.82 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.midnight.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.midnight.micaVeil` | 0.72 | 0.72 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.midnight.tintOpacity` | 0.8 | 0.8 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Midnight: deep indigo glass. The launcher acrylic tint of the theme window colour. |
+| `glass.nord.cardVeil` | 0.82 | 0.82 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.nord.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.nord.micaVeil` | 0.72 | 0.72 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.nord.tintOpacity` | 0.76 | 0.76 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Nord: polar frost. The launcher acrylic tint of the theme window colour. |
+| `glass.sunset.cardVeil` | 0.82 | 0.82 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.sunset.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.sunset.micaVeil` | 0.72 | 0.72 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.sunset.tintOpacity` | 0.78 | 0.78 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Sunset: ember-warm glass. The launcher acrylic tint of the theme window colour. |
+| `glass.warmPaper.cardVeil` | 0.74 | 0.74 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.warmPaper.luminosityOpacity` | 0.88 | 0.88 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.warmPaper.micaVeil` | 0.6 | 0.6 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.warmPaper.tintOpacity` | 0.7 | 0.7 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Warm Paper: soft parchment frost. The launcher acrylic tint of the theme window colour. |
@@ -1254,11 +1279,14 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `launcher.rowKeycapWidth` | 26 | 40 | mac: A result row's ⌘ digit keycap (⌘1-⌘9) and the column it keeps on every row, so the kind labels line up: the widest of the nine, measured from font.size.keycap and space.xs. windows: A result row's Ctrl+digit keycap (Ctrl+1-Ctrl+9) and the column it keeps on every row, so the kind labels line up: the widest of the nine (Ctrl+9, 31 px in Segoe UI Variable Medium at font.size.keycap) plus space.xs on each side. |
 | `launcher.tintOpacity` | 0.42 | 0.78 | mac: The window colour at the top of the panel's Liquid Glass, at this opacity: the search bar lets the desktop glow through, as measured against the reference over a swirled wallpaper; the fill deepens toward the bottom so the rows keep their contrast. windows: The acrylic controller's tint of color.bg.window: deep enough that the panel reads as smoked obsidian glass, not the controller's default grey. |
 | `radius.capsule` | 17 | 16 | mac: The settings back and forward capsule: half its height. windows: The settings back and forward capsule: half its height. |
+| `radius.card` | 12 | 8 | mac: A settings card and its grouped rows. Not drawn on the Mac; defined because the platforms pair. windows: A settings card and its grouped rows. |
 | `radius.control` | 7 | 4 | windows: ControlCornerRadius. |
 | `radius.keycap` | 5 | 4 |  |
+| `radius.pill` | 14 | 14 | mac: A filter pill and an alias or hotkey pill: half settings.filterPillHeight. Not drawn on the Mac; defined because the platforms pair. windows: A filter pill and an alias or hotkey pill: half settings.filterPillHeight. |
 | `radius.popover` | 12 | 8 | windows: OverlayCornerRadius. |
 | `radius.row` | 12 | 6 | mac: Selected and hovered row fill, continuous. windows: Selected and hovered row fill. |
 | `radius.sidebar` | 18 | 12 | mac: The floating settings sidebar, concentric with the window corner. windows: The floating settings sidebar, concentric with the window corner. |
 | `radius.swatchRing` | 16 | 16 | mac: The Appearance picker accent swatch ring: at least half its side, so the ring is a circle. windows: The Appearance picker accent swatch ring: at least half its side, so the ring is a circle. |
 | `radius.themeTileRing` | 11 | 11 | mac: The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric. windows: The Appearance picker theme tile selection ring: the tile radius (settings.themeTileRadius) plus the ring gap, concentric. |
+| `radius.toggle` | 10 | 10 | mac: The on and off switch track and knob: half settings.switchHeight. Not drawn on the Mac; defined because the platforms pair. windows: The on and off switch track and knob: half settings.switchHeight. |
 | `radius.window` | 26 | 8 | mac: The launcher panel's outer corner: the macOS 26 window radius, drawn continuous on its glass and clip. windows: Windows 11 rounds top-level windows itself (OverlayCornerRadius). |
