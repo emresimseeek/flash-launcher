@@ -198,6 +198,20 @@ extension Result where Success == BundleRecord, Failure == BundleSkip {
         #expect(!spotlightPathAllowed("/Opt/Tools/NotABundle", home: fakeHome))
     }
 
+    @Test func spotlightCoreServicesApplicationsAreAllowedWhileInternalHelpersAreDropped() {
+        #expect(spotlightPathAllowed("/System/Library/CoreServices/Applications/Keychain Access.app", home: fakeHome))
+        #expect(spotlightPathAllowed("/System/Library/CoreServices/Applications/Screen Sharing.app", home: fakeHome))
+        #expect(spotlightPathAllowed("/System/Library/CoreServices/Finder.app", home: fakeHome))
+        for path in [
+            "/System/Library/CoreServices/Dock.app",
+            "/System/Library/CoreServices/SomeAgent.app",
+            "/System/Library/CoreServices/Applications/Nested/Hidden.app",
+            "/System/Library/CoreServices/Applications/Keychain Access.app/Contents/Helpers/Inner.app",
+        ] {
+            #expect(!spotlightPathAllowed(path, home: fakeHome), "\(path)")
+        }
+    }
+
     @Test func spotlightAgentAndHelperBundlesAreDropped() async {
         let fs = MemoryFileSystem([
             "/Opt/Agent.app": bundleRecord("com.example.agent", "Agent", at: "/Opt/Agent.app", isAgent: true),
@@ -564,7 +578,13 @@ extension Result where Success == BundleRecord, Failure == BundleSkip {
     @Test func standardRootsHaveNoDoubleSlash() {
         // The home URL's path ends in "/" (FileManager.homeDirectoryForCurrentUser).
         let roots = AppRoots.standard(home: "/Users/x/")
-        #expect(roots.paths == ["/Applications", "/System/Applications", "/Users/x/Applications"])
+        #expect(
+            roots.paths == [
+                "/Applications",
+                "/System/Applications",
+                "/System/Library/CoreServices/Applications",
+                "/Users/x/Applications",
+            ])
         #expect(roots.home == "/Users/x")
         #expect(!AppRoots.standard().paths.contains { $0.contains("//") })
     }

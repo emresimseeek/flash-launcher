@@ -1,7 +1,8 @@
 import Foundation
 
 /// The app folders in preference order: `/Applications`, `/System/Applications`,
-/// `~/Applications`. A bundle counts at depth 1 or 2; the walk never enters a `.app`.
+/// `/System/Library/CoreServices/Applications`, `~/Applications`. A bundle counts at depth 1 or 2;
+/// the walk never enters a `.app`.
 public struct AppRoots: Sendable, Equatable {
     public var paths: [String]
     /// The user's home folder, for the Spotlight path rules.
@@ -19,7 +20,13 @@ public struct AppRoots: Sendable, Equatable {
     {
         // The home URL's path ends in "/", so the root is built from the normalized form.
         AppRoots(
-            paths: ["/Applications", "/System/Applications", normalizedPath(home) + "/Applications"], home: home)
+            paths: [
+                "/Applications",
+                "/System/Applications",
+                "/System/Library/CoreServices/Applications",
+                normalizedPath(home) + "/Applications",
+            ],
+            home: home)
     }
 
     /// The index of the root `path` lies under (depth 1 or 2), or nil.
@@ -79,9 +86,9 @@ public func enclosingBundle(of path: String) -> String? {
 }
 
 /// The Spotlight drop rules that need no read. A hit is dropped when it lies
-/// inside another bundle, under `/System/Library` or `/Library` (Finder excepted), in the Trash or
-/// a build folder, or in a TCC-protected or removable place, so a Spotlight hit never triggers a
-/// privacy prompt.
+/// inside another bundle, under `/System/Library` or `/Library` (Finder and direct apps in
+/// `/System/Library/CoreServices/Applications` excepted), in the Trash or a build folder, or in a
+/// TCC-protected or removable place, so a Spotlight hit never triggers a privacy prompt.
 public func spotlightPathAllowed(_ rawPath: String, home rawHome: String) -> Bool {
     let path = normalizedPath(rawPath)
     let home = normalizedPath(rawHome)
@@ -91,7 +98,11 @@ public func spotlightPathAllowed(_ rawPath: String, home rawHome: String) -> Boo
     if components.dropLast().contains(where: { $0.hasSuffix(".app") }) {
         return false
     }
-    if path == "/System/Library/CoreServices/Finder.app" {
+    let coreServicesApplicationsPrefix = "/System/Library/CoreServices/Applications/"
+    if path == "/System/Library/CoreServices/Finder.app"
+        || (path.hasPrefix(coreServicesApplicationsPrefix)
+            && !path.dropFirst(coreServicesApplicationsPrefix.count).contains("/"))
+    {
         return true
     }
     let blockedPrefixes = [
