@@ -334,101 +334,6 @@ public sealed record ThemeGetResult
     public ThemeSummary? Theme { get; set; }
 }
 
-/// <summary>One compact live widget card rendered in the opt-in Root Search widget strip.</summary>
-public sealed record WidgetCard
-{
-    /// <summary>Widget id (<c>"next_event"</c>, <c>"now_playing"</c>, <c>"pinned_notes"</c>, <c>"ai_sessions"</c>, or <c>"plugin:&lt;id&gt;"</c>).</summary>
-    [JsonPropertyName("id")]
-    public string Id { get; set; } = "";
-
-    /// <summary>Kind category.</summary>
-    [JsonPropertyName("kind")]
-    public string Kind { get; set; } = "";
-
-    /// <summary>1-based quick-access slot (<c>1..=9</c>).</summary>
-    [JsonPropertyName("slot")]
-    public byte Slot { get; set; }
-
-    /// <summary>Primary label.</summary>
-    [JsonPropertyName("title")]
-    public string Title { get; set; } = "";
-
-    /// <summary>Secondary detail line.</summary>
-    [JsonPropertyName("subtitle")]
-    public string Subtitle { get; set; } = "";
-
-    /// <summary>Compact status badge.</summary>
-    [JsonPropertyName("badge")]
-    public string Badge { get; set; } = "";
-
-    /// <summary>Semantic icon token (<c>"calendar"</c>, <c>"music"</c>, <c>"note"</c>, <c>"sparkles"</c>, <c>"puzzle"</c>).</summary>
-    [JsonPropertyName("icon")]
-    public string Icon { get; set; } = "";
-
-    /// <summary>Highlights active live state.</summary>
-    [JsonPropertyName("active")]
-    public bool Active { get; set; }
-
-    /// <summary>Primary click/shortcut action id.</summary>
-    [JsonPropertyName("action_id")]
-    public string ActionId { get; set; } = "";
-
-    /// <summary>Optional target argument for <see cref="ActionId"/>.</summary>
-    [JsonPropertyName("action_target")]
-    public string ActionTarget { get; set; } = "";
-
-    /// <summary>Optional secondary quick action id.</summary>
-    [JsonPropertyName("secondary_action_id")]
-    public string? SecondaryActionId { get; set; }
-}
-
-/// <summary>Complete snapshot of the opt-in Root Search widget strip (<c>[widgets] enabled = false</c> by default).</summary>
-public sealed record WidgetsSnapshot
-{
-    /// <summary>Empty disabled default snapshot.</summary>
-    public static WidgetsSnapshot Empty { get; } = new();
-
-    /// <summary>Mirrors <c>[widgets] enabled</c> (<c>false</c> by default).</summary>
-    [JsonPropertyName("enabled")]
-    public bool Enabled { get; set; }
-
-    /// <summary>Mirrors <c>[widgets] compact</c>.</summary>
-    [JsonPropertyName("compact")]
-    public bool Compact { get; set; } = true;
-
-    /// <summary>Mirrors <c>[widgets] show_shortcuts</c>.</summary>
-    [JsonPropertyName("show_shortcuts")]
-    public bool ShowShortcuts { get; set; } = true;
-
-    /// <summary>Ordered enabled built-in widget ids.</summary>
-    [JsonPropertyName("order")]
-    public IReadOnlyList<string> Order { get; set; } = StudioValues.DefaultWidgetOrder;
-
-    /// <summary>Optional plugin widget ids.</summary>
-    [JsonPropertyName("plugin_slots")]
-    public IReadOnlyList<string> PluginSlots { get; set; } = [];
-
-    /// <summary>Live widget cards in display order (always empty when <see cref="Enabled"/> is false).</summary>
-    [JsonPropertyName("cards")]
-    public IReadOnlyList<WidgetCard> Cards { get; set; } = [];
-}
-
-/// <summary>Result of dispatching a widget click or <c>Ctrl+Alt+1..9</c> / <c>Alt+1..9</c> shortcut.</summary>
-public sealed record WidgetActionOutcome
-{
-    /// <summary>Native dispatch kind: <c>"open_url"</c>, <c>"flash_command"</c>, <c>"show_scope"</c>, <c>"system"</c>, or <c>"none"</c>.</summary>
-    [JsonPropertyName("dispatch")]
-    public string Dispatch { get; set; } = "none";
-
-    /// <summary>Target command, scope, or URL.</summary>
-    [JsonPropertyName("target")]
-    public string Target { get; set; } = "";
-
-    /// <summary>Optional secondary argument.</summary>
-    [JsonPropertyName("arg")]
-    public string Arg { get; set; } = "";
-}
-
 /// <summary>Redacted Milestone M7 Studio state snapshot returned by <c>StudioStateJson()</c> (never holds passphrases or recovery keys).</summary>
 public sealed record StudioState
 {
@@ -459,9 +364,7 @@ public sealed record StudioState
     public string ConfigFingerprint() => string.Join('\u001f',
         Themes.ActiveThemeId, Themes.LivePreview,
         string.Join(',', Themes.Themes.Select(t => $"{t.Id}:{t.Name}:{t.Appearance}:{(t.PassesAa ? 1 : 0)}")),
-        Widgets.Enabled, Widgets.Compact, Widgets.ShowShortcuts,
-        string.Join(',', Widgets.Order), string.Join(',', Widgets.PluginSlots),
-        string.Join('|', Widgets.Cards.Select(c => $"{c.Id}:{c.Slot}:{c.Title}:{c.Badge}:{(c.Active ? 1 : 0)}")),
+        WidgetValues.Fingerprint(Widgets),
         Backup.Enabled, Backup.Schedule, Backup.KeepLastN, Backup.SkipOnBattery, Backup.OnBattery,
         Backup.HasSavedPassphrase, Backup.LastBackupMs, Backup.LastStatus, Backup.BackupCount,
         ByoSync.Enabled, ByoSync.AutoWatch, ByoSync.Watching,
@@ -507,22 +410,11 @@ public static class StudioValues
     public const int MaxWidgetSlots = 9;
 
     /// <summary>Default built-in widget order matching <c>m7_schema.rs</c>.</summary>
-    public static IReadOnlyList<string> DefaultWidgetOrder { get; } =
-    [
-        "next_event",
-        "now_playing",
-        "pinned_notes",
-        "ai_sessions",
-    ];
+    public static IReadOnlyList<string> DefaultWidgetOrder => WidgetValues.DefaultOrder;
 
     /// <summary>All built-in widgets with display labels.</summary>
     public static IReadOnlyList<(string Id, string Label)> BuiltinWidgets { get; } =
-    [
-        ("next_event", "Next Calendar Event"),
-        ("now_playing", "Now Playing"),
-        ("pinned_notes", "Pinned Notes"),
-        ("ai_sessions", "Flash AI Sessions"),
-    ];
+        [.. WidgetValues.Builtins.Select(w => (w.Id, w.Label))];
 
     /// <summary>Theme appearance choices.</summary>
     public static IReadOnlyList<(string Value, string Label)> Appearances { get; } =
@@ -581,17 +473,7 @@ public static class StudioValues
         schedule is ScheduleOff or ScheduleDaily or ScheduleWeekly or ScheduleMonthly;
 
     /// <summary>Human-readable label for a built-in widget id.</summary>
-    public static string WidgetLabel(string id)
-    {
-        foreach (var (wid, label) in BuiltinWidgets)
-        {
-            if (string.Equals(wid, id, StringComparison.Ordinal))
-            {
-                return label;
-            }
-        }
-        return id.StartsWith("plugin:", StringComparison.Ordinal) ? $"Plugin: {id["plugin:".Length..]}" : id;
-    }
+    public static string WidgetLabel(string id) => WidgetValues.Label(id);
 
     /// <summary>Human-readable summary for Cloud Sync E2EE state (never contains recovery keys).</summary>
     public static string E2eeSummary(CloudE2eeState state)
@@ -612,17 +494,6 @@ public static class StudioValues
     /// <summary>Human-readable summary of backup counts.</summary>
     public static string CountsSummary(BackupMetaCounts counts) =>
         $"{counts.Snippets} snippets, {counts.Quicklinks} quicklinks, {counts.Notes} notes, {counts.Tasks} tasks, {counts.Themes} themes, {counts.AiCommands} AI commands";
-
-    /// <summary>Maps a widget card semantic icon token to a <c>SymbolNames</c> key.</summary>
-    public static string WidgetSymbolName(string icon) => icon switch
-    {
-        "calendar" => "Calendar",
-        "music" => "Audio",
-        "note" => "Document",
-        "sparkles" => "Comment",
-        "puzzle" => "AllApps",
-        _ => "ViewAll",
-    };
 }
 
 /// <summary>Source-generated serializer for Milestone M7 Studio JSON payloads (zero reflection under NativeAOT).</summary>
@@ -641,6 +512,7 @@ public static class StudioValues
 [JsonSerializable(typeof(ThemeGetResult))]
 [JsonSerializable(typeof(WidgetsSnapshot))]
 [JsonSerializable(typeof(WidgetActionOutcome))]
+[JsonSerializable(typeof(WidgetToggleTaskResult))]
 [JsonSerializable(typeof(BackupNowResult))]
 [JsonSerializable(typeof(BackupListResult))]
 [JsonSerializable(typeof(BackupPreviewResult))]

@@ -182,7 +182,8 @@ public partial class App
     // The tray player keeps its own reason to watch; the shell adds one while a surface could show a track.
     private bool MediaBackgroundWanted()
     {
-        var tray = MediaSettings.IsTrayEnabled;
+        // The Root Search Now Playing card watches the sessions only while it is on screen.
+        var tray = MediaSettings.IsTrayEnabled || _widgetMediaWatch;
         if (_desktopShell is not { } shell || _appBars is null)
         {
             return tray;

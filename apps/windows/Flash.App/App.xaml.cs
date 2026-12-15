@@ -181,6 +181,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             _window.UpdateWidgets(_studio.Current.Widgets);
         }
         StartNowPlaying();
+        StartWidgets();
         StartDesktopShell();
         StartPluginConnect(client);
         StartActionsPanel();
@@ -812,6 +813,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     void IQuitSteps.StopWatchers()
     {
         StopErgonomics();
+        StopWidgets();
         DisposeStudio();
         _watchers?.Stop();
         _scheduler?.Stop();

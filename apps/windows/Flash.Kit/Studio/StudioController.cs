@@ -276,6 +276,43 @@ public sealed class StudioController
         return snap;
     }
 
+    /// <summary>Sets the layout (<c>"strip"</c>/<c>"grid"</c>) and/or the shortcut badge mode; null leaves one as it is.</summary>
+    public WidgetsSnapshot? SetWidgetsLayout(string? layout, string? shortcutDisplay) =>
+        ApplyWidgets(StudioJson.WidgetsSetLayoutCommand(layout, shortcutDisplay));
+
+    /// <summary>Sets one widget's size tier; null clears the override so the core's default applies.</summary>
+    public WidgetsSnapshot? SetWidgetSize(string id, string? size) =>
+        ApplyWidgets(StudioJson.WidgetsSetSizeCommand(id, size));
+
+    /// <summary>Sets one field of a widget's configuration, keeping its other fields.</summary>
+    public WidgetsSnapshot? SetWidgetConfig(string id, string key, object value) =>
+        ApplyWidgets(StudioJson.WidgetsSetConfigCommand(id, Current.Widgets.ConfigOf(id), key, value));
+
+    /// <summary>Checks or unchecks one open task from the Notes &amp; Tasks widget.</summary>
+    public WidgetToggleTaskResult? ToggleWidgetTask(string taskId)
+    {
+        if (string.IsNullOrWhiteSpace(taskId) || Send(StudioJson.WidgetsToggleTaskCommand(taskId)) is not { } json)
+        {
+            return null;
+        }
+        var result = StudioJson.WidgetToggleTask(json);
+        Current = Current with { Widgets = result.Widgets };
+        _host.OnWidgetsChanged(result.Widgets);
+        return result;
+    }
+
+    private WidgetsSnapshot? ApplyWidgets(string command)
+    {
+        if (Send(command) is not { } json)
+        {
+            return null;
+        }
+        var snap = StudioJson.Widgets(json);
+        Current = Current with { Widgets = snap };
+        _host.OnWidgetsChanged(snap);
+        return snap;
+    }
+
     /// <summary>Routes a widget click or quick shortcut through the core and dispatches the outcome on the desktop host.</summary>
     public WidgetActionOutcome? RunWidgetAction(string id, string? actionId = null, string? actionTarget = null)
     {

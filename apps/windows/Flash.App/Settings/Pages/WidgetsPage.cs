@@ -4,65 +4,141 @@ using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
 using Flash.Kit.Studio;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using static Flash.App.Settings.SettingsUi;
 
 namespace Flash.App.Settings.Pages;
 
 /// <summary>
-/// Dedicated Settings → Widgets page: live preview strip of enabled Root Search widgets, master opt-in
-/// toggle (off by default), compact and shortcut keycap toggles, built-in widget enable/reorder rows
-/// (Next Event, Now Playing, Pinned Notes, AI Sessions — zero Focus widget), and plugin widget slots.
+/// Settings → Widgets: a live launcher canvas (a faux search field over the real Bento surface), the layout
+/// and keycap pickers, the active board (order, S/M/W size, configure, remove) and a two-column gallery of
+/// the built-in widgets and installed plugins. The canvas is one persistent control re-rendered in place,
+/// and while a Configure flyout is open the board is not rebuilt, so edits never close it or steal focus.
 /// </summary>
 internal sealed partial class WidgetsPage : UserControl
 {
     private readonly WidgetsPageModel _model;
     private readonly StackPanel _body = new();
-    private string? _pluginSlotsDraft;
+    private readonly WidgetStripControl _preview = new(interactive: false, inset: 0);
+    private readonly Border _canvas;
+    private readonly Border _disabledPill;
+    private readonly StackPanel _sections = new();
+    private string _fingerprint = "";
+    private bool _flyoutOpen;
+    private bool _rebuildPending;
 
     public WidgetsPage(SettingsPageHost host, WidgetsPageModel model)
     {
         _ = host;
         _model = model;
+        _disabledPill = EnablePill();
+        _canvas = Canvas();
+        _body.Children.Add(_canvas);
+        _body.Children.Add(_sections);
         Content = _body;
-        model.Changed += () => DispatcherQueue.TryEnqueue(Build);
-        Build();
+        model.Changed += () => DispatcherQueue.TryEnqueue(Refresh);
+        Refresh();
     }
 
-    private void Build()
+    private void Refresh()
     {
         var w = _model.Widgets;
-        _body.Children.Clear();
-
-        _body.Children.Add(PreviewCard(w));
-
-        _body.Children.Add(Heading("Display"));
-        _body.Children.Add(DisplayCard(w));
-
-        _body.Children.Add(Heading("Built-in Widgets"));
-        _body.Children.Add(BuiltinsCard(w));
-
-        _body.Children.Add(Heading("Plugin Slots"));
-        _body.Children.Add(PluginSlotsCard());
+        RenderCanvas(w);
+        var fingerprint = $"{WidgetValues.Fingerprint(w)}\u001d{string.Join(',', _model.InstalledPlugins.Select(p => p.Value))}\u001d{_model.ErrorOf("widgets")}";
+        if (fingerprint == _fingerprint)
+        {
+            return;
+        }
+        if (_flyoutOpen)
+        {
+            _rebuildPending = true;
+            return;
+        }
+        _fingerprint = fingerprint;
+        Build(w);
     }
 
-    private UIElement PreviewCard(WidgetsSnapshot w)
+    private void Build(WidgetsSnapshot w)
     {
-        var previewStrip = new WidgetStripControl();
-        var shown = previewStrip.Render(w, showOnEmptyRoot: true);
-        if (!shown)
+        _sections.Children.Clear();
+        _sections.Children.Add(Heading("Display"));
+        _sections.Children.Add(DisplayCard(w));
+        _sections.Children.Add(Heading("Active Widgets"));
+        _sections.Children.Add(BoardCard(w));
+        _sections.Children.Add(Heading("Widget Gallery"));
+        _sections.Children.Add(Gallery(w, WidgetValues.Builtins.Select(b => (b.Id, b.Label, b.Description)).ToList(), "flash.settings.widgets.gallery"));
+        _sections.Children.Add(Heading("Installed Plugins"));
+        var plugins = _model.InstalledPlugins
+            .Select(p => (WidgetValues.PluginPrefix + p.Value, p.Label, "Pin this plugin's live summary as a widget"))
+            .ToList();
+        _sections.Children.Add(plugins.Count == 0
+            ? Card(Row("No plugins installed", null, Note("Install a plugin from the Store to pin it here as a widget.")))
+            : Gallery(w, plugins, "flash.settings.widgets.plugins"));
+    }
+
+    // The launcher as it will look: a faux search field over the live widgets, or the opt-in pill when off.
+    private Border Canvas()
+    {
+        var field = new Border
         {
-            return Card(Row(
-                "Live Preview",
-                Note(w.Enabled ? "No widgets enabled" : "Hidden while off"),
-                Note("Turn on Root Search Widgets below to preview your live widget strip above empty Root Search.")));
-        }
-        var container = new Border
-        {
-            Padding = new Thickness(0, FlashTokens.Widgets.StripPadTop, 0, FlashTokens.Widgets.StripPadBottom),
-            Child = previewStrip.Root,
+            Height = FlashTokens.Settings.ControlHeight,
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Control),
+            Background = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashFillFieldBrush"),
+            BorderBrush = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashStrokeControlBrush"),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            Padding = new Thickness(FlashTokens.Space.M, 0, FlashTokens.Space.M, 0),
+            Child = Flash.App.Launcher.Widgets.WidgetLook.Line("Search Flash", FlashTokens.Font.Size.Body, "FlashTextTertiaryBrush"),
         };
-        return Card(container);
+        var stack = new StackPanel { Spacing = FlashTokens.Space.S };
+        stack.Children.Add(field);
+        stack.Children.Add(_preview.Root);
+        stack.Children.Add(_disabledPill);
+        var frame = new Border
+        {
+            Padding = new Thickness(FlashTokens.Space.L),
+            Margin = new Thickness(0, 0, 0, FlashTokens.Space.L),
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Window),
+            Background = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashBgWindowBrush"),
+            BorderBrush = Flash.App.Launcher.Widgets.WidgetLook.BrushOf("FlashStrokeControlBrush"),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            Child = stack,
+        };
+        AutomationProperties.SetAutomationId(frame, "flash.settings.widgets.canvas");
+        AutomationProperties.SetName(frame, "Live launcher preview");
+        return frame;
+    }
+
+    private void RenderCanvas(WidgetsSnapshot w)
+    {
+        var shown = _preview.Render(w, showOnEmptyRoot: true);
+        _disabledPill.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        if (_disabledPill.Child is Button { Content: TextBlock text })
+        {
+            text.Text = w.Enabled ? "Add a widget from the gallery below" : "Enable Root Search Widgets";
+        }
+    }
+
+    private Border EnablePill()
+    {
+        var label = Flash.App.Launcher.Widgets.WidgetLook.Line("", FlashTokens.Font.Size.Body, "FlashAccentOnFillBrush", strong: true);
+        var button = new Button
+        {
+            Style = StyleOf("SettingsPrimaryButton"),
+            Content = label,
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Capsule),
+            Padding = new Thickness(FlashTokens.Space.L, 0, FlashTokens.Space.L, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        AutomationProperties.SetAutomationId(button, "flash.settings.widgets.enable-pill");
+        button.Click += (_, _) =>
+        {
+            if (!_model.Widgets.Enabled)
+            {
+                _ = _model.SetWidgetsEnabled(true);
+            }
+        };
+        return new Border { Padding = new Thickness(0, FlashTokens.Space.L, 0, FlashTokens.Space.L), Child = button };
     }
 
     private UIElement DisplayCard(WidgetsSnapshot w) => Card(
@@ -70,76 +146,27 @@ internal sealed partial class WidgetsPage : UserControl
             Switch(w.Enabled, "Show Root Search Widgets", on => _ = _model.SetWidgetsEnabled(on), "flash.settings.widgets.enabled"),
             _model.ErrorOf("widgets") is { } err
                 ? Error(err)
-                : Note("Off by default for a calm launcher. When on, shows translucent live cards above empty Root Search (Alt+1..9).")),
-        Row("Compact single-row strip",
-            Switch(w.Compact, "Compact single-row strip", _model.SetWidgetsCompact, "flash.settings.widgets.compact"),
-            Note("Keeps widgets in one sleek horizontal row above search results.")),
-        Row("Show shortcut keycaps",
-            Switch(w.ShowShortcuts, "Show shortcut keycaps", _model.SetWidgetsShowShortcuts, "flash.settings.widgets.shortcuts"),
-            Note("Displays subtle Alt+1..9 keycaps in the top-right corner of each widget card.")));
+                : Note("Off by default for a calm launcher. When on, live cards sit above the empty search.")),
+        Row("Layout style",
+            Choices("widgetsLayout", Options(WidgetValues.Layouts), w.Layout, v => _ = _model.SetLayout(v), "flash.settings.widgets.layout"),
+            Note("Compact Strip keeps one row; Bento Grid stacks two rows of mixed sizes.")),
+        Row("Shortcut keycaps",
+            Choices("widgetsKeycaps", Options(WidgetValues.ShortcutModes), w.ShortcutDisplay, v => _ = _model.SetShortcutDisplay(v), "flash.settings.widgets.shortcuts"),
+            Note("Alt+1 to Alt+9 open a widget. Hold Alt shows the keycaps only while Alt is down.")));
 
-    private UIElement BuiltinsCard(WidgetsSnapshot w)
+    private static IReadOnlyList<(string Value, string Label)> Options(IReadOnlyList<WidgetChoice> choices) =>
+        choices.Select(c => (c.Value, c.Label)).ToArray();
+
+    private void FlyoutOpened() => _flyoutOpen = true;
+
+    private void FlyoutClosed()
     {
-        var enabledOrder = w.Order.ToList();
-        var orderedDisplay = new List<string>(enabledOrder);
-        foreach (var (id, _) in StudioValues.BuiltinWidgets)
+        _flyoutOpen = false;
+        if (_rebuildPending)
         {
-            if (!orderedDisplay.Contains(id, StringComparer.Ordinal))
-            {
-                orderedDisplay.Add(id);
-            }
+            _rebuildPending = false;
+            _fingerprint = "";
+            Refresh();
         }
-
-        var rows = new List<UIElement>();
-        foreach (var id in orderedDisplay)
-        {
-            var widgetId = id;
-            var isEnabled = enabledOrder.Contains(widgetId, StringComparer.Ordinal);
-            var index = enabledOrder.IndexOf(widgetId);
-            var controls = new List<UIElement>
-            {
-                Switch(isEnabled, StudioValues.WidgetLabel(widgetId), _ => _ = _model.ToggleWidget(widgetId), $"flash.settings.widgets.toggle.{widgetId}"),
-            };
-            if (isEnabled)
-            {
-                var up = Button("Up", () => _ = _model.MoveWidget(widgetId, -1), automationId: $"flash.settings.widgets.up.{widgetId}");
-                up.IsEnabled = index > 0;
-                var down = Button("Down", () => _ = _model.MoveWidget(widgetId, 1), automationId: $"flash.settings.widgets.down.{widgetId}");
-                down.IsEnabled = index < enabledOrder.Count - 1;
-                controls.Add(up);
-                controls.Add(down);
-            }
-            var caption = isEnabled ? $"Slot {index + 1} · {WidgetDescription(widgetId)}" : $"Hidden · {WidgetDescription(widgetId)}";
-            rows.Add(Row(StudioValues.WidgetLabel(widgetId), Buttons(controls.ToArray()), Note(caption)));
-        }
-
-        return Card(rows.ToArray());
     }
-
-    private UIElement PluginSlotsCard()
-    {
-        var pluginField = Field(_pluginSlotsDraft ?? _model.PluginSlotsText, "Optional plugin IDs (comma-separated)", "flash.settings.widgets.plugin-slots");
-        pluginField.TextChanged += (_, _) => _pluginSlotsDraft = pluginField.Text;
-        return Card(Row(
-            "Plugin widget slots",
-            Buttons(
-                pluginField,
-                Button("Save Slots", () =>
-                {
-                    if (_model.SetPluginSlots(_pluginSlotsDraft ?? pluginField.Text))
-                    {
-                        _pluginSlotsDraft = null;
-                    }
-                }, automationId: "flash.settings.widgets.plugin-slots-save")),
-            Note("Pin installed plugin IDs into extra widget slots (up to 9 total widgets).")));
-    }
-
-    private static string WidgetDescription(string id) => id switch
-    {
-        "next_event" => "Upcoming calendar meeting with one-click join",
-        "now_playing" => "Current media playback with quick play/pause",
-        "pinned_notes" => "Jump straight to pinned Flash Notes",
-        "ai_sessions" => "Resume your latest Flash AI chat session",
-        _ => "Pinned plugin quick-access slot",
-    };
 }

@@ -43,6 +43,10 @@ public static class StudioJson
     public static WidgetsSnapshot Widgets(string json) =>
         JsonSerializer.Deserialize(json, StudioJsonContext.Default.WidgetsSnapshot) ?? WidgetsSnapshot.Empty;
 
+    /// <summary>Parses <c>widgets_toggle_task</c>.</summary>
+    public static WidgetToggleTaskResult WidgetToggleTask(string json) =>
+        JsonSerializer.Deserialize(json, StudioJsonContext.Default.WidgetToggleTaskResult) ?? new WidgetToggleTaskResult();
+
     /// <summary>Parses <c>widgets_action</c>.</summary>
     public static WidgetActionOutcome WidgetAction(string json) =>
         JsonSerializer.Deserialize(json, StudioJsonContext.Default.WidgetActionOutcome) ?? new WidgetActionOutcome();
@@ -137,6 +141,67 @@ public static class StudioJson
             WriteStringArray(w, "plugin_slots", pluginSlots);
         }
     });
+
+    /// <summary>Builds a <c>widgets_set_layout</c> command; a null argument leaves that setting as it is.</summary>
+    public static string WidgetsSetLayoutCommand(string? layout, string? shortcutDisplay) => Command("widgets_set_layout", w =>
+    {
+        WriteIfAny(w, "layout", layout);
+        WriteIfAny(w, "shortcut_display", shortcutDisplay);
+    });
+
+    /// <summary>Builds a <c>widgets_set_size</c> command; a null size clears the override.</summary>
+    public static string WidgetsSetSizeCommand(string id, string? size) => Command("widgets_set_size", w =>
+    {
+        w.WriteString("id", id);
+        if (string.IsNullOrWhiteSpace(size))
+        {
+            w.WriteNull("size");
+        }
+        else
+        {
+            w.WriteString("size", size.Trim());
+        }
+    });
+
+    /// <summary>
+    /// Builds a <c>widgets_set_config</c> command that keeps every field of <paramref name="current"/> and sets
+    /// <paramref name="key"/> to <paramref name="value"/> (a string, bool or whole number).
+    /// </summary>
+    public static string WidgetsSetConfigCommand(string id, JsonElement current, string key, object value) => Command("widgets_set_config", w =>
+    {
+        w.WriteString("id", id);
+        w.WriteStartObject("config");
+        if (current.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var field in current.EnumerateObject())
+            {
+                if (!string.Equals(field.Name, key, StringComparison.Ordinal))
+                {
+                    field.WriteTo(w);
+                }
+            }
+        }
+        switch (value)
+        {
+            case bool b:
+                w.WriteBoolean(key, b);
+                break;
+            case int n:
+                w.WriteNumber(key, n);
+                break;
+            case long n:
+                w.WriteNumber(key, n);
+                break;
+            default:
+                w.WriteString(key, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim() ?? "");
+                break;
+        }
+        w.WriteEndObject();
+    });
+
+    /// <summary>Builds a <c>widgets_toggle_task</c> command.</summary>
+    public static string WidgetsToggleTaskCommand(string taskId) => Command("widgets_toggle_task", w =>
+        w.WriteString("task_id", taskId));
 
     /// <summary>Builds a <c>widgets_action</c> command.</summary>
     public static string WidgetsActionCommand(string id, string? actionId = null, string? actionTarget = null) => Command("widgets_action", w =>
