@@ -42,7 +42,7 @@
 
 ## Download
 
-- **macOS (Apple Silicon, macOS 26+):** Download the latest Developer ID-signed and Apple-notarized DMG from [GitHub Releases](https://github.com/emresimseeek/flash-launcher/releases/latest), or try the [Nightly pre-release channel](https://github.com/emresimseeek/flash-launcher/releases/tag/nightly).
+- **macOS (Apple Silicon, macOS 26+):** Download the latest Developer ID-signed and Apple-notarized DMG from [GitHub Releases](https://github.com/emresimseeek/flash-launcher/releases/latest), or try the [Nightly pre-release channel](https://github.com/emresimseeek/flash-launcher/releases).
 - **Windows 11:** Native WinUI 3 MSIX builds are in development; you can build from source today using the steps below.
 
 Verify any release download against `SHA256SUMS.txt`:

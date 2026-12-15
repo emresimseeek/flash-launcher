@@ -5,12 +5,12 @@ on:
     tags:
       - "v*"
   schedule:
-    # Nightly build from main at 03:00 UTC (only updates the nightly pre-release channel; never touches stable).
+    # Nightly build from main at 03:00 UTC (publishes a dated SemVer pre-release; never touches stable).
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       channel:
-        description: "Release channel: stable (production tag) or nightly (pre-release channel)"
+        description: "Release channel: stable (production tag) or nightly (dated SemVer pre-release)"
         required: true
         default: "nightly"
         type: choice
@@ -18,7 +18,7 @@ on:
           - stable
           - nightly
       tag:
-        description: "Release tag (required for stable, e.g. v0.1.0; defaults to 'nightly' for nightly channel)"
+        description: "Release tag (required for stable, e.g. v0.3.2; leave empty for dated nightly v<next>-nightly.YYYYMMDD.<run>)"
         required: false
         default: ""
         type: string
@@ -35,48 +35,56 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - name: Determine release tag and channel
-        id: meta
+      - name: Resolve checkout ref and release channel
+        id: resolve
         env:
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
+          set -euo pipefail
+          NEEDS_DATED_NIGHTLY="false"
+          EXPLICIT_TAG=""
           if [ "${GITHUB_EVENT_NAME}" = "schedule" ]; then
-            TAG="nightly"
             CHANNEL="nightly"
             IS_PRE="true"
             CHECKOUT_REF="main"
+            NEEDS_DATED_NIGHTLY="true"
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             CHANNEL="${INPUT_CHANNEL:-nightly}"
             if [ "$CHANNEL" = "stable" ]; then
-              TAG="${INPUT_TAG}"
-              case "$TAG" in
+              EXPLICIT_TAG="${INPUT_TAG}"
+              case "$EXPLICIT_TAG" in
                 v[0-9]*.[0-9]*.[0-9]*)
-                  case "$TAG" in
-                    *-*) echo "Stable channel tag must not contain a prerelease suffix: $TAG" >&2; exit 1 ;;
+                  case "$EXPLICIT_TAG" in
+                    *-*) echo "Stable channel tag must not contain a prerelease suffix: $EXPLICIT_TAG" >&2; exit 1 ;;
                   esac
                   ;;
-                *) echo "Stable channel requires a vMAJOR.MINOR.PATCH tag (got: '$TAG')" >&2; exit 1 ;;
+                *) echo "Stable channel requires a vMAJOR.MINOR.PATCH tag (got: '$EXPLICIT_TAG')" >&2; exit 1 ;;
               esac
               IS_PRE="false"
-              CHECKOUT_REF="$TAG"
+              CHECKOUT_REF="$EXPLICIT_TAG"
             else
-              TAG="${INPUT_TAG:-nightly}"
               IS_PRE="true"
-              if [ "$TAG" = "nightly" ]; then
+              if [ -z "$INPUT_TAG" ] || [ "$INPUT_TAG" = "nightly" ]; then
                 CHECKOUT_REF="main"
+                NEEDS_DATED_NIGHTLY="true"
               else
-                CHECKOUT_REF="$TAG"
+                case "$INPUT_TAG" in
+                  v[0-9]*.[0-9]*.[0-9]*-*) ;;
+                  *) echo "Nightly channel custom tag must be a SemVer prerelease vMAJOR.MINOR.PATCH-<pre> (got: '$INPUT_TAG')" >&2; exit 1 ;;
+                esac
+                EXPLICIT_TAG="$INPUT_TAG"
+                CHECKOUT_REF="$INPUT_TAG"
               fi
             fi
           else
-            TAG="${GITHUB_REF_NAME}"
-            CHECKOUT_REF="$TAG"
-            case "$TAG" in
+            EXPLICIT_TAG="${GITHUB_REF_NAME}"
+            CHECKOUT_REF="$EXPLICIT_TAG"
+            case "$EXPLICIT_TAG" in
               v[0-9]*.[0-9]*.[0-9]*) ;;
-              *) echo "Invalid release tag: $TAG" >&2; exit 1 ;;
+              *) echo "Invalid release tag: $EXPLICIT_TAG" >&2; exit 1 ;;
             esac
-            case "$TAG" in
+            case "$EXPLICIT_TAG" in
               *-*)
                 CHANNEL="nightly"
                 IS_PRE="true"
@@ -87,17 +95,94 @@ jobs:
                 ;;
             esac
           fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
           echo "ref=${CHECKOUT_REF}" >> "$GITHUB_OUTPUT"
-          echo "Release plan: tag=${TAG} channel=${CHANNEL} prerelease=${IS_PRE} ref=${CHECKOUT_REF}"
+          echo "needs_dated_nightly=${NEEDS_DATED_NIGHTLY}" >> "$GITHUB_OUTPUT"
+          echo "explicit_tag=${EXPLICIT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Checkout target: channel=${CHANNEL} prerelease=${IS_PRE} ref=${CHECKOUT_REF} dated_nightly=${NEEDS_DATED_NIGHTLY}"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.meta.outputs.ref }}
+          ref: ${{ steps.resolve.outputs.ref }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Determine release tag and title
+        id: meta
+        env:
+          RESOLVED_CHANNEL: ${{ steps.resolve.outputs.channel }}
+          RESOLVED_PRERELEASE: ${{ steps.resolve.outputs.prerelease }}
+          NEEDS_DATED_NIGHTLY: ${{ steps.resolve.outputs.needs_dated_nightly }}
+          EXPLICIT_TAG: ${{ steps.resolve.outputs.explicit_tag }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          CHANNEL="${RESOLVED_CHANNEL}"
+          IS_PRE="${RESOLVED_PRERELEASE}"
+          FULL_SHA="$(git rev-parse HEAD)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+
+          if [ "${NEEDS_DATED_NIGHTLY}" = "true" ]; then
+            NEXT_VER="$(python3 - <<'PY'
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          cargo_toml = Path("core/Cargo.toml").read_text(encoding="utf-8")
+          in_pkg = False
+          cargo_ver = None
+          for line in cargo_toml.splitlines():
+              stripped = line.strip()
+              if stripped.startswith("["):
+                  in_pkg = stripped == "[workspace.package]"
+                  continue
+              if in_pkg:
+                  m = re.match(r'^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"', stripped)
+                  if m:
+                      cargo_ver = tuple(int(g) for g in m.groups())
+                      break
+
+          if cargo_ver is None:
+              sys.exit("Could not read [workspace.package] version from core/Cargo.toml")
+
+          tags_out = subprocess.check_output(["git", "tag", "-l", "v*"], text=True)
+          stable_versions = []
+          for raw in tags_out.splitlines():
+              m = re.match(r"^v(\d+)\.(\d+)\.(\d+)$", raw.strip())
+              if m:
+                  stable_versions.append(tuple(int(g) for g in m.groups()))
+
+          latest_stable = max(stable_versions) if stable_versions else None
+          if latest_stable is not None and cargo_ver <= latest_stable:
+              base = (latest_stable[0], latest_stable[1], latest_stable[2] + 1)
+          else:
+              base = cargo_ver
+
+          print(f"{base[0]}.{base[1]}.{base[2]}")
+          PY
+          )"
+            DATE_UTC="$(date -u +%Y%m%d)"
+            TAG="v${NEXT_VER}-nightly.${DATE_UTC}.${RUN_NUMBER}"
+          else
+            TAG="${EXPLICIT_TAG}"
+          fi
+
+          VER_NO_V="${TAG#v}"
+          if [ "$CHANNEL" = "nightly" ]; then
+            TITLE="Flash Nightly ${VER_NO_V} (${SHORT_SHA})"
+          else
+            TITLE="Flash ${TAG}"
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
+          echo "full_sha=${FULL_SHA}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Release plan: tag=${TAG} title='${TITLE}' channel=${CHANNEL} prerelease=${IS_PRE} sha=${SHORT_SHA}"
 
       - name: Select newest installed Xcode
         run: |
@@ -160,6 +245,7 @@ jobs:
           FLASH_OAUTH_NOTION_CLIENT_ID: ${{ vars.FLASH_OAUTH_NOTION_CLIENT_ID }}
           FLASH_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           FLASH_RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
+          FLASH_BUILD_COMMIT: ${{ steps.meta.outputs.short_sha }}
           FLASH_SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}
           FLASH_SIGN_TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
@@ -190,8 +276,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.title }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
           IS_PRE: ${{ steps.meta.outputs.prerelease }}
+          FULL_SHA: ${{ steps.meta.outputs.full_sha }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -199,13 +288,56 @@ jobs:
           SUMS="core/target/dist/SHA256SUMS.txt"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
 
-          if [ "$RELEASE_TAG" = "nightly" ]; then
+          if [ "$CHANNEL" = "nightly" ]; then
+            PREV_TAG="$(python3 - "$FULL_SHA" "$RELEASE_TAG" <<'PY'
+          import re
+          import subprocess
+          import sys
+
+          full_sha, cur_tag = sys.argv[1], sys.argv[2]
+          out = subprocess.check_output(["git", "tag", "--merged", full_sha, "-l", "v*"], text=True)
+
+          def semver_key(tag: str):
+              m = re.match(r"^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$", tag)
+              if not m:
+                  return None
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              pre_raw = m.group(4)
+              if pre_raw is None:
+                  return (major, minor, patch, 1, ())
+              parts = []
+              for ident in pre_raw.split("."):
+                  if ident.isdigit():
+                      parts.append((0, int(ident), ""))
+                  else:
+                      parts.append((1, 0, ident))
+              return (major, minor, patch, 0, tuple(parts))
+
+          candidates = []
+          for raw in out.splitlines():
+              tag = raw.strip()
+              if not tag or tag == cur_tag:
+                  continue
+              key = semver_key(tag)
+              if key is None:
+                  continue
+              tag_sha = subprocess.check_output(["git", "rev-list", "-n", "1", tag], text=True).strip()
+              if tag_sha == full_sha:
+                  continue
+              candidates.append((key, tag))
+
+          if candidates:
+              candidates.sort(key=lambda item: item[0])
+              print(candidates[-1][1])
+          PY
+          )"
+
             cat > "$NOTES_FILE" <<EOF
-          Automated nightly pre-release build from \`main\`.
+          Automated nightly pre-release build from \`main\` (\`${SHORT_SHA}\`).
 
           ### Download & Verify
 
-          Download \`Flash-nightly-macos-arm64.dmg\` (Apple Silicon, Developer ID signed & notarized) and verify its checksum:
+          Download \`Flash-${RELEASE_TAG}-macos-arm64.dmg\` (Apple Silicon, Developer ID signed & notarized) and verify its checksum:
 
           \`\`\`sh
           shasum -a 256 -c SHA256SUMS.txt
@@ -213,15 +345,25 @@ jobs:
 
           **Web Changelog:** https://flashlauncher.app/changelog/
           EOF
+
+            NOTES_ARGS=(--generate-notes --notes "$(cat "$NOTES_FILE")")
+            if [ -n "$PREV_TAG" ]; then
+              NOTES_ARGS+=(--notes-start-tag "$PREV_TAG")
+            fi
+
             if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-              gh release edit "$RELEASE_TAG" --target main --title "Flash Nightly" --notes-file "$NOTES_FILE" --prerelease
+              gh release edit "$RELEASE_TAG" \
+                --title "$RELEASE_TITLE" \
+                --prerelease \
+                --latest=false
               gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
             else
               gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-                --target main \
-                --title "Flash Nightly" \
-                --notes-file "$NOTES_FILE" \
-                --prerelease
+                --target "$FULL_SHA" \
+                --title "$RELEASE_TITLE" \
+                "${NOTES_ARGS[@]}" \
+                --prerelease \
+                --latest=false
             fi
           else
             VER="${RELEASE_TAG#v}"
@@ -248,22 +390,22 @@ jobs:
 
             EXTRA_FLAGS="--latest"
             if [ "$IS_PRE" = "true" ]; then
-              EXTRA_FLAGS="--prerelease"
+              EXTRA_FLAGS="--prerelease --latest=false"
             fi
 
             if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
               if [ -s "$NOTES_FILE" ]; then
-                gh release edit "$RELEASE_TAG" --title "Flash ${RELEASE_TAG}" --notes-file "$NOTES_FILE"
+                gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE"
               fi
               gh release upload "$RELEASE_TAG" "$DMG" "$SUMS" --clobber
             elif [ -s "$NOTES_FILE" ]; then
               gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-                --title "Flash ${RELEASE_TAG}" \
+                --title "$RELEASE_TITLE" \
                 --notes-file "$NOTES_FILE" \
                 $EXTRA_FLAGS
             else
               gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
-                --title "Flash ${RELEASE_TAG}" \
+                --title "$RELEASE_TITLE" \
                 --generate-notes \
                 $EXTRA_FLAGS
             fi

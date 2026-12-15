@@ -26,7 +26,8 @@ public interface IUpdateInstaller
 /// every update must be signed too. Only an unsigned developer registration takes unsigned packages, as a Mac
 /// dev build does.</param>
 /// <param name="StagingRoot">The folder downloads are staged under.</param>
-public sealed record UpdateEnvironment(ReleaseChannel Channel, PackageIdentity Running, bool RequireSignature, string StagingRoot)
+/// <param name="RunningTag">Optional full release version or tag (e.g. <c>0.3.3-nightly.20261215.41</c> or <c>nightly</c>) when running a pre-release build.</param>
+public sealed record UpdateEnvironment(ReleaseChannel Channel, PackageIdentity Running, bool RequireSignature, string StagingRoot, string? RunningTag = null)
 {
     /// <summary>The running version as a release tag compares it.</summary>
     public SemVer RunningVersion => new(Running.Version.Major, Running.Version.Minor, Math.Max(0, Running.Version.Build));
@@ -217,14 +218,34 @@ public sealed class UpdateService
                 AppLog.Info($"update feed status={response.Status}");
                 return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.HttpFailed(response.Status)));
             }
-            release = JsonSerializer.Deserialize(response.Body, UpdateJsonContext.Default.GitHubRelease);
-            if (release is null)
+            if (_env.Channel == ReleaseChannel.Nightly)
             {
-                return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.CheckFailed));
+                var releases = JsonSerializer.Deserialize(response.Body, UpdateJsonContext.Default.ListGitHubRelease);
+                if (releases is null)
+                {
+                    return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.CheckFailed));
+                }
+                if (response.ETag is { Length: > 0 } listEtag)
+                {
+                    _store.Set(ETagKey, listEtag);
+                }
+                release = SelectNightlyRelease(releases);
+                if (release is null)
+                {
+                    return Quiet(new UpdateState(UpdatePhase.UpToDate));
+                }
             }
-            if (response.ETag is { Length: > 0 } etag)
+            else
             {
-                _store.Set(ETagKey, etag);
+                release = JsonSerializer.Deserialize(response.Body, UpdateJsonContext.Default.GitHubRelease);
+                if (release is null)
+                {
+                    return Quiet(new UpdateState(UpdatePhase.Failed, Error: UpdateText.CheckFailed));
+                }
+                if (response.ETag is { Length: > 0 } etag)
+                {
+                    _store.Set(ETagKey, etag);
+                }
             }
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or UpdateUrlRefusedException or TaskCanceledException)
@@ -280,7 +301,47 @@ public sealed class UpdateService
         return await DownloadAsync(release, version, asset.Name, assetUrl, expected, kind, userInitiated);
     }
 
-    // Stable takes only a newer plain vX.Y.Z that is not a pre-release; Nightly only the nightly pre-release.
+    // Picks the newest eligible nightly pre-release carrying Windows assets (preferring the highest SemVer pre-release,
+    // falling back to a legacy "nightly" tag when no SemVer pre-releases exist).
+    internal static GitHubRelease? SelectNightlyRelease(IReadOnlyList<GitHubRelease> releases)
+    {
+        GitHubRelease? bestSemVer = null;
+        ReleaseVersion? bestVersion = null;
+        GitHubRelease? legacyNightly = null;
+        GitHubRelease? fallback = null;
+        foreach (var candidate in releases)
+        {
+            if (candidate.Draft || (!candidate.Prerelease && candidate.TagName != "nightly"))
+            {
+                continue;
+            }
+            var hasPackage = candidate.Assets.Any(a =>
+                a.Name.EndsWith(MsixSuffix, StringComparison.OrdinalIgnoreCase)
+                || a.Name.EndsWith(ZipSuffix, StringComparison.OrdinalIgnoreCase));
+            var hasSums = candidate.Assets.Any(a => a.Name == ChecksumsName);
+            if (!hasPackage || !hasSums)
+            {
+                continue;
+            }
+            if (ReleaseVersion.Parse(candidate.TagName) is { IsPrerelease: true } parsed)
+            {
+                if (bestVersion is null || parsed > bestVersion)
+                {
+                    bestVersion = parsed;
+                    bestSemVer = candidate;
+                }
+                continue;
+            }
+            if (candidate.TagName == "nightly" && legacyNightly is null)
+            {
+                legacyNightly = candidate;
+            }
+            fallback ??= candidate;
+        }
+        return bestSemVer ?? legacyNightly ?? fallback;
+    }
+
+    // Stable takes only a newer plain vX.Y.Z that is not a pre-release; Nightly only takes pre-releases.
     private string? TargetVersion(GitHubRelease release)
     {
         if (release.Draft)
@@ -291,7 +352,22 @@ public sealed class UpdateService
         {
             return !release.Prerelease && SemVer.Parse(release.TagName) is { } remote && remote > _env.RunningVersion ? remote.ToString() : null;
         }
-        return release.TagName == "nightly" || release.Prerelease ? release.TagName : null;
+        if (release.TagName != "nightly" && !release.Prerelease)
+        {
+            return null;
+        }
+        if (ReleaseVersion.Parse(release.TagName) is { } remoteRelease)
+        {
+            var localRelease = _env.RunningTag is not null
+                ? ReleaseVersion.Parse(_env.RunningTag)
+                : new ReleaseVersion(_env.RunningVersion.Major, _env.RunningVersion.Minor, _env.RunningVersion.Patch);
+            if (localRelease is not null && remoteRelease <= localRelease)
+            {
+                return null;
+            }
+            return remoteRelease.ToString();
+        }
+        return release.TagName;
     }
 
     private async Task<UpdateState?> DownloadAsync(GitHubRelease release, string version, string name, Uri url, string expected, UpdateAssetKind kind, bool userInitiated)

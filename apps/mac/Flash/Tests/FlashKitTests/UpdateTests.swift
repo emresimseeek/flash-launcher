@@ -69,7 +69,34 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         #expect(SemVer(parsing: "v0.2.0")! > SemVer(parsing: "v0.1.9")!)
         #expect(SemVer(parsing: "v0.1.1")! > SemVer(parsing: "v0.1.0")!)
         #expect(SemVer(parsing: "v0.2.0-nightly.1") == nil)
+        #expect(SemVer(parsing: "v0.3.3-nightly.20261215.42") == nil)
         #expect(SemVer(parsing: "nightly") == nil)
+    }
+
+    @Test func releaseVersionOrdersDatedNightliesAndStableReleases() throws {
+        let stable032 = try #require(ReleaseVersion(parsing: "0.3.2"))
+        let nightly41 = try #require(ReleaseVersion(parsing: "0.3.3-nightly.20261215.41"))
+        let nightly42 = try #require(ReleaseVersion(parsing: "v0.3.3-nightly.20261215.42"))
+        let stable033 = try #require(ReleaseVersion(parsing: "v0.3.3"))
+
+        #expect(stable032 < nightly41)
+        #expect(nightly41 < nightly42)
+        #expect(nightly41 < stable033)
+        #expect(nightly42 < stable033)
+        #expect(nightly42.text == "0.3.3-nightly.20261215.42")
+        #expect(nightly42.isPrerelease)
+        #expect(!stable033.isPrerelease)
+
+        let run9 = try #require(ReleaseVersion(parsing: "v0.3.3-nightly.20261215.9"))
+        let run10 = try #require(ReleaseVersion(parsing: "v0.3.3-nightly.20261215.10"))
+        let nextDay = try #require(ReleaseVersion(parsing: "v0.3.3-nightly.20261216.1"))
+        #expect(run9 < run10)
+        #expect(run10 < nextDay)
+
+        #expect(ReleaseVersion(parsing: "nightly") == nil)
+        #expect(ReleaseVersion(parsing: "v0.3.3-") == nil)
+        #expect(ReleaseVersion(parsing: "v0.3.3-nightly..1") == nil)
+        #expect(ReleaseVersion(parsing: "v0.3.3+build.1") == nil)
     }
 
     @Test func checksumsParserHandlesStandardAndBinaryLines() {
@@ -245,15 +272,17 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         let dmgURL = URL(string: "\(base)/Flash-nightly-macos-arm64.dmg")!
         let sumsURL = URL(string: "\(base)/SHA256SUMS.txt")!
         let releaseJSON = """
-            {
-              "tag_name": "nightly",
-              "prerelease": true,
-              "target_commitish": "9dc8943a00000000000000000000000000000000",
-              "assets": [
-                {"name": "Flash-nightly-macos-arm64.dmg", "browser_download_url": "\(dmgURL.absoluteString)"},
-                {"name": "SHA256SUMS.txt", "browser_download_url": "\(sumsURL.absoluteString)"}
-              ]
-            }
+            [
+              {
+                "tag_name": "nightly",
+                "prerelease": true,
+                "target_commitish": "9dc8943a00000000000000000000000000000000",
+                "assets": [
+                  {"name": "Flash-nightly-macos-arm64.dmg", "browser_download_url": "\(dmgURL.absoluteString)"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "\(sumsURL.absoluteString)"}
+                ]
+              }
+            ]
             """
         transport.getHandler = { url, _ in
             if url == sumsURL {
@@ -275,6 +304,203 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         await service.performCheck(userInitiated: true)
         #expect(service.state == .upToDate)
         #expect(transport.downloadedURLs.isEmpty)
+    }
+
+    @Test func stable032IgnoresDatedNightlyPrerelease() async {
+        for prereleaseFlag in [true, false] {
+            let store = MemoryStore()
+            let transport = FakeUpdateTransport()
+            let tag = "v0.3.3-nightly.20261215.42"
+            let base = "https://github.com/emresimseeek/flash-launcher/releases/download/\(tag)"
+            let dmgURL = URL(string: "\(base)/Flash-\(tag)-macos-arm64.dmg")!
+            let sumsURL = URL(string: "\(base)/SHA256SUMS.txt")!
+            let releaseJSON = """
+                {
+                  "tag_name": "\(tag)",
+                  "prerelease": \(prereleaseFlag ? "true" : "false"),
+                  "assets": [
+                    {"name": "Flash-\(tag)-macos-arm64.dmg", "browser_download_url": "\(dmgURL.absoluteString)"},
+                    {"name": "SHA256SUMS.txt", "browser_download_url": "\(sumsURL.absoluteString)"}
+                  ]
+                }
+                """
+            transport.getHandler = { _, _ in
+                UpdateHTTPResponse(statusCode: 200, etag: nil, data: Data(releaseJSON.utf8))
+            }
+            let service = UpdateService(
+                channel: .stable,
+                currentVersion: "0.3.2",
+                store: store,
+                timers: ManualTimers(),
+                transport: transport,
+                verifier: FakeUpdateVerifier(),
+                installer: FakeUpdateInstaller())
+            await service.performCheck(userInitiated: true)
+            #expect(service.state == .upToDate)
+            #expect(transport.downloadedURLs.isEmpty)
+        }
+    }
+
+    @Test func nightlyDatedInstallUpgradesToNewerDatedNightlyAndPreservesChannelIsolation() async throws {
+        let tag42 = "v0.3.3-nightly.20261215.42"
+        let base42 = "https://github.com/emresimseeek/flash-launcher/releases/download/\(tag42)"
+        let dmg42URL = URL(string: "\(base42)/Flash-\(tag42)-macos-arm64.dmg")!
+        let sums42URL = URL(string: "\(base42)/SHA256SUMS.txt")!
+
+        let releasesJSON = """
+            [
+              {
+                "tag_name": "v0.3.4-nightly.20261216.99",
+                "prerelease": true,
+                "draft": true,
+                "assets": [
+                  {"name": "Flash-v0.3.4-nightly.20261216.99-macos-arm64.dmg", "browser_download_url": "\(base42)/draft.dmg"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "\(sums42URL.absoluteString)"}
+                ]
+              },
+              {
+                "tag_name": "v0.3.3",
+                "prerelease": false,
+                "draft": false,
+                "assets": [
+                  {"name": "Flash-v0.3.3-macos-arm64.dmg", "browser_download_url": "https://github.com/emresimseeek/flash-launcher/releases/download/v0.3.3/Flash-v0.3.3-macos-arm64.dmg"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/emresimseeek/flash-launcher/releases/download/v0.3.3/SHA256SUMS.txt"}
+                ]
+              },
+              {
+                "tag_name": "\(tag42)",
+                "prerelease": true,
+                "draft": false,
+                "target_commitish": "9efc221000000000000000000000000000000000",
+                "body": "## What's Changed\\n- New nightly build",
+                "assets": [
+                  {"name": "Flash-\(tag42)-macos-arm64.dmg", "browser_download_url": "\(dmg42URL.absoluteString)"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "\(sums42URL.absoluteString)"}
+                ]
+              },
+              {
+                "tag_name": "v0.3.3-nightly.20261215.41",
+                "prerelease": true,
+                "draft": false,
+                "assets": [
+                  {"name": "Flash-v0.3.3-nightly.20261215.41-macos-arm64.dmg", "browser_download_url": "\(base42)/old.dmg"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "\(sums42URL.absoluteString)"}
+                ]
+              },
+              {
+                "tag_name": "nightly",
+                "prerelease": true,
+                "draft": false,
+                "assets": [
+                  {"name": "Flash-nightly-macos-arm64.dmg", "browser_download_url": "https://github.com/emresimseeek/flash-launcher/releases/download/nightly/Flash-nightly-macos-arm64.dmg"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/emresimseeek/flash-launcher/releases/download/nightly/SHA256SUMS.txt"}
+                ]
+              }
+            ]
+            """
+
+        // 0.3.3-nightly.20261215.41 upgrades to v0.3.3-nightly.20261215.42 (ignoring draft, stable v0.3.3, older .41, and legacy nightly).
+        let transport = FakeUpdateTransport()
+        transport.getHandler = { url, _ in
+            if url == sums42URL {
+                return UpdateHTTPResponse(
+                    statusCode: 200, etag: nil,
+                    data: Data("\(Self.sampleSHA)  Flash-\(tag42)-macos-arm64.dmg\n".utf8))
+            }
+            #expect(url == AppReleaseChannel.nightly.releaseEndpoint)
+            return UpdateHTTPResponse(statusCode: 200, etag: "\"etag-n42\"", data: Data(releasesJSON.utf8))
+        }
+        let service = UpdateService(
+            channel: .nightly,
+            currentVersion: "0.3.3-nightly.20261215.41",
+            currentCommit: "1111111",
+            store: MemoryStore(),
+            timers: ManualTimers(),
+            transport: transport,
+            verifier: FakeUpdateVerifier(appName: "Flash Nightly.app"),
+            installer: FakeUpdateInstaller())
+        await service.performCheck(userInitiated: true)
+        let ready = try #require(service.state.readyUpdate)
+        #expect(ready.tag == tag42)
+        #expect(ready.version == "0.3.3-nightly.20261215.42")
+        #expect(ready.channel == .nightly)
+        #expect(transport.downloadedURLs == [dmg42URL])
+
+        // Already on 0.3.3-nightly.20261215.42 stays up to date and never downgrades or cross-installs stable v0.3.3.
+        let sameTransport = FakeUpdateTransport()
+        sameTransport.getHandler = { _, _ in
+            UpdateHTTPResponse(statusCode: 200, etag: nil, data: Data(releasesJSON.utf8))
+        }
+        let currentService = UpdateService(
+            channel: .nightly,
+            currentVersion: "0.3.3-nightly.20261215.42",
+            currentCommit: "2222222",
+            store: MemoryStore(),
+            timers: ManualTimers(),
+            transport: sameTransport,
+            verifier: FakeUpdateVerifier(appName: "Flash Nightly.app"),
+            installer: FakeUpdateInstaller())
+        await currentService.performCheck(userInitiated: true)
+        #expect(currentService.state == .upToDate)
+        #expect(sameTransport.downloadedURLs.isEmpty)
+    }
+
+    @Test func legacyNightlyInstallsUpgradeCleanlyToDatedNightly() async throws {
+        let tag42 = "v0.3.3-nightly.20261215.42"
+        let base42 = "https://github.com/emresimseeek/flash-launcher/releases/download/\(tag42)"
+        let dmg42URL = URL(string: "\(base42)/Flash-\(tag42)-macos-arm64.dmg")!
+        let sums42URL = URL(string: "\(base42)/SHA256SUMS.txt")!
+        let releasesJSON = """
+            [
+              {
+                "tag_name": "\(tag42)",
+                "prerelease": true,
+                "draft": false,
+                "target_commitish": "9efc221000000000000000000000000000000000",
+                "assets": [
+                  {"name": "Flash-\(tag42)-macos-arm64.dmg", "browser_download_url": "\(dmg42URL.absoluteString)"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "\(sums42URL.absoluteString)"}
+                ]
+              },
+              {
+                "tag_name": "nightly",
+                "prerelease": true,
+                "draft": false,
+                "assets": [
+                  {"name": "Flash-nightly-macos-arm64.dmg", "browser_download_url": "https://github.com/emresimseeek/flash-launcher/releases/download/nightly/Flash-nightly-macos-arm64.dmg"},
+                  {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/emresimseeek/flash-launcher/releases/download/nightly/SHA256SUMS.txt"}
+                ]
+              }
+            ]
+            """
+
+        // Covers both existing legacy nightly bundles stamped with Cargo.toml version ("0.3.2")
+        // and any build carrying a literal "nightly" version string.
+        for legacyVersion in ["0.3.2", "nightly"] {
+            let transport = FakeUpdateTransport()
+            transport.getHandler = { url, _ in
+                if url == sums42URL {
+                    return UpdateHTTPResponse(
+                        statusCode: 200, etag: nil,
+                        data: Data("\(Self.sampleSHA)  Flash-\(tag42)-macos-arm64.dmg\n".utf8))
+                }
+                return UpdateHTTPResponse(statusCode: 200, etag: nil, data: Data(releasesJSON.utf8))
+            }
+            let service = UpdateService(
+                channel: .nightly,
+                currentVersion: legacyVersion,
+                currentCommit: "old1234",
+                store: MemoryStore(),
+                timers: ManualTimers(),
+                transport: transport,
+                verifier: FakeUpdateVerifier(appName: "Flash Nightly.app"),
+                installer: FakeUpdateInstaller())
+            await service.performCheck(userInitiated: true)
+            let ready = try #require(service.state.readyUpdate)
+            #expect(ready.tag == tag42)
+            #expect(ready.version == "0.3.3-nightly.20261215.42")
+            #expect(transport.downloadedURLs == [dmg42URL])
+        }
     }
 
     @Test func nightlyFooterPillAndTopHomeUpdateRowBehaveCleanly() {

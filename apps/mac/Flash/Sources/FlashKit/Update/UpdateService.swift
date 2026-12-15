@@ -202,9 +202,20 @@ public final class UpdateService {
                 if userInitiated { state = .failed("Release server returned HTTP \(response.statusCode).") }
                 return
             }
-            let release = try JSONDecoder().decode(GitHubReleasePayload.self, from: response.data)
+            let release: GitHubReleasePayload?
+            switch channel {
+            case .stable:
+                release = try JSONDecoder().decode(GitHubReleasePayload.self, from: response.data)
+            case .nightly:
+                let releases = try JSONDecoder().decode([GitHubReleasePayload].self, from: response.data)
+                release = Self.selectNightlyRelease(from: releases)
+            }
             if let etag = response.etag, !etag.isEmpty {
                 store.set(etag, forKey: etagKey)
+            }
+            guard let release else {
+                if userInitiated { state = .upToDate }
+                return
             }
             try await handleRelease(release, userInitiated: userInitiated)
         } catch is CancellationError {
@@ -243,7 +254,41 @@ public final class UpdateService {
         }
     }
 
+    /// Selects the newest eligible nightly pre-release carrying macOS installer assets.
+    /// Prefers the highest dated SemVer pre-release (e.g. `v0.3.3-nightly.20261215.42`) and
+    /// falls back to a legacy `nightly` tag release when no SemVer pre-releases exist.
+    static func selectNightlyRelease(from releases: [GitHubReleasePayload]) -> GitHubReleasePayload? {
+        let eligible = releases.filter { release in
+            guard !release.isDraft, release.prerelease || release.tagName == "nightly" else {
+                return false
+            }
+            return release.assets.contains(where: { $0.name.hasSuffix("-macos-arm64.dmg") })
+                && release.assets.contains(where: { $0.name == "SHA256SUMS.txt" })
+        }
+        var bestSemVer: (release: GitHubReleasePayload, version: ReleaseVersion)?
+        for candidate in eligible {
+            guard let parsed = ReleaseVersion(parsing: candidate.tagName), parsed.isPrerelease else {
+                continue
+            }
+            if let current = bestSemVer {
+                if parsed > current.version {
+                    bestSemVer = (candidate, parsed)
+                }
+            } else {
+                bestSemVer = (candidate, parsed)
+            }
+        }
+        if let bestSemVer {
+            return bestSemVer.release
+        }
+        return eligible.first(where: { $0.tagName == "nightly" }) ?? eligible.first
+    }
+
     private func handleRelease(_ release: GitHubReleasePayload, userInitiated: Bool) async throws {
+        guard !release.isDraft else {
+            if userInitiated { state = .upToDate }
+            return
+        }
         // Strict channel gate before even touching assets.
         let targetVersion: String
         switch channel {
@@ -262,7 +307,15 @@ public final class UpdateService {
                 if userInitiated { state = .upToDate }
                 return
             }
-            targetVersion = release.tagName
+            if let remoteVer = ReleaseVersion(parsing: release.tagName) {
+                if let localVer = ReleaseVersion(parsing: currentVersion), remoteVer <= localVer {
+                    if userInitiated { state = .upToDate }
+                    return
+                }
+                targetVersion = remoteVer.text
+            } else {
+                targetVersion = release.tagName
+            }
         }
 
         guard let dmgAsset = release.assets.first(where: { $0.name.hasSuffix("-macos-arm64.dmg") }),

@@ -25,14 +25,14 @@ public static class ReleaseChannels
     /// <summary>The channel's name as the User-Agent and the stored keys spell it.</summary>
     public static string Name(ReleaseChannel channel) => channel == ReleaseChannel.Nightly ? "nightly" : "stable";
 
-    /// <summary>The GitHub API address of the channel's release.</summary>
+    /// <summary>The GitHub API address of the channel's release feed.</summary>
     public static Uri Endpoint(ReleaseChannel channel) => new(channel == ReleaseChannel.Nightly
-        ? $"https://api.github.com/repos/{Repository}/releases/tags/nightly"
+        ? $"https://api.github.com/repos/{Repository}/releases?per_page=20"
         : $"https://api.github.com/repos/{Repository}/releases/latest");
 
     /// <summary>The release page the settings link opens.</summary>
     public static Uri ReleasesPage(ReleaseChannel channel) => new(channel == ReleaseChannel.Nightly
-        ? $"https://github.com/{Repository}/releases/tag/nightly"
+        ? $"https://github.com/{Repository}/releases"
         : $"https://github.com/{Repository}/releases/latest");
 }
 
@@ -81,6 +81,163 @@ public readonly record struct SemVer(int Major, int Minor, int Patch) : ICompara
 
     /// <inheritdoc />
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Major}.{Minor}.{Patch}");
+}
+
+/// <summary>A SemVer 2.0.0 version supporting optional dot-separated pre-release identifiers
+/// (e.g. <c>v0.3.3-nightly.20261215.42</c>, <c>v0.3.3</c>), used to order nightly pre-releases.</summary>
+public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<ReleaseVersion>
+{
+    private readonly string[] _prerelease;
+
+    /// <summary>Major version number.</summary>
+    public int Major { get; }
+
+    /// <summary>Minor version number.</summary>
+    public int Minor { get; }
+
+    /// <summary>Patch version number.</summary>
+    public int Patch { get; }
+
+    /// <summary>Whether the version carries a pre-release suffix.</summary>
+    public bool IsPrerelease => _prerelease.Length > 0;
+
+    /// <summary>Creates a release version from its core components and optional pre-release identifiers.</summary>
+    public ReleaseVersion(int major, int minor, int patch, IReadOnlyList<string>? prerelease = null)
+    {
+        Major = major;
+        Minor = minor;
+        Patch = patch;
+        _prerelease = prerelease is { Count: > 0 } ? [.. prerelease] : [];
+    }
+
+    /// <summary>Parses <paramref name="raw"/> (with optional leading <c>v</c> and pre-release suffix), or returns null.</summary>
+    public static ReleaseVersion? Parse(string? raw)
+    {
+        var text = raw?.Trim() ?? "";
+        if (text.StartsWith('v') || text.StartsWith('V'))
+        {
+            text = text[1..];
+        }
+        if (text.Length == 0 || text.Contains('+', StringComparison.Ordinal))
+        {
+            return null;
+        }
+        var dash = text.IndexOf('-', StringComparison.Ordinal);
+        var coreText = dash >= 0 ? text[..dash] : text;
+        var coreParts = coreText.Split('.');
+        if (coreParts.Length != 3
+            || !int.TryParse(coreParts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major)
+            || !int.TryParse(coreParts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minor)
+            || !int.TryParse(coreParts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var patch))
+        {
+            return null;
+        }
+        if (dash < 0)
+        {
+            return new ReleaseVersion(major, minor, patch);
+        }
+        var preText = text[(dash + 1)..];
+        if (preText.Length == 0)
+        {
+            return null;
+        }
+        var preParts = preText.Split('.');
+        foreach (var part in preParts)
+        {
+            if (part.Length == 0 || !part.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            {
+                return null;
+            }
+        }
+        return new ReleaseVersion(major, minor, patch, preParts);
+    }
+
+    /// <inheritdoc />
+    public int CompareTo(ReleaseVersion? other)
+    {
+        if (other is null)
+        {
+            return 1;
+        }
+        if (Major != other.Major)
+        {
+            return Major.CompareTo(other.Major);
+        }
+        if (Minor != other.Minor)
+        {
+            return Minor.CompareTo(other.Minor);
+        }
+        if (Patch != other.Patch)
+        {
+            return Patch.CompareTo(other.Patch);
+        }
+        // SemVer 2.0.0 rule 11.3: a pre-release version has lower precedence than a normal version.
+        if (_prerelease.Length == 0 && other._prerelease.Length == 0)
+        {
+            return 0;
+        }
+        if (_prerelease.Length == 0)
+        {
+            return 1;
+        }
+        if (other._prerelease.Length == 0)
+        {
+            return -1;
+        }
+        var shared = Math.Min(_prerelease.Length, other._prerelease.Length);
+        for (var i = 0; i < shared; i++)
+        {
+            var cmp = CompareIdentifier(_prerelease[i], other._prerelease[i]);
+            if (cmp != 0)
+            {
+                return cmp;
+            }
+        }
+        return _prerelease.Length.CompareTo(other._prerelease.Length);
+    }
+
+    /// <inheritdoc />
+    public bool Equals(ReleaseVersion? other) => other is not null && CompareTo(other) == 0 && string.Equals(ToString(), other.ToString(), StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ReleaseVersion other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(ToString());
+
+    /// <summary>Whether <paramref name="a"/> is newer than <paramref name="b"/>.</summary>
+    public static bool operator >(ReleaseVersion a, ReleaseVersion b) => a.CompareTo(b) > 0;
+
+    /// <summary>Whether <paramref name="a"/> is older than <paramref name="b"/>.</summary>
+    public static bool operator <(ReleaseVersion a, ReleaseVersion b) => a.CompareTo(b) < 0;
+
+    /// <summary>Whether <paramref name="a"/> is the same as or newer than <paramref name="b"/>.</summary>
+    public static bool operator >=(ReleaseVersion a, ReleaseVersion b) => a.CompareTo(b) >= 0;
+
+    /// <summary>Whether <paramref name="a"/> is the same as or older than <paramref name="b"/>.</summary>
+    public static bool operator <=(ReleaseVersion a, ReleaseVersion b) => a.CompareTo(b) <= 0;
+
+    /// <inheritdoc />
+    public override string ToString()
+    {
+        var core = string.Create(CultureInfo.InvariantCulture, $"{Major}.{Minor}.{Patch}");
+        return _prerelease.Length == 0 ? core : $"{core}-{string.Join('.', _prerelease)}";
+    }
+
+    private static int CompareIdentifier(string a, string b)
+    {
+        var aNum = int.TryParse(a, NumberStyles.None, CultureInfo.InvariantCulture, out var aVal);
+        var bNum = int.TryParse(b, NumberStyles.None, CultureInfo.InvariantCulture, out var bVal);
+        if (aNum && bNum)
+        {
+            return aVal.CompareTo(bVal);
+        }
+        if (aNum != bNum)
+        {
+            return aNum ? -1 : 1;
+        }
+        return string.CompareOrdinal(a, b);
+    }
 }
 
 /// <summary>Reads <c>SHA256SUMS.txt</c> (<c>&lt;64 hex&gt;  [*]&lt;file name&gt;</c> per line) into file name to lower-case digest.</summary>
@@ -189,6 +346,7 @@ public sealed class GitHubAsset
 
 /// <summary>The source-generated serializer for the release feed (no reflection under NativeAOT).</summary>
 [JsonSerializable(typeof(GitHubRelease))]
+[JsonSerializable(typeof(List<GitHubRelease>))]
 internal sealed partial class UpdateJsonContext : JsonSerializerContext;
 
 /// <summary>What kind of file a Windows release ships.</summary>

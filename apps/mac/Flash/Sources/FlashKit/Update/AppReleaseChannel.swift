@@ -64,7 +64,7 @@ public enum AppReleaseChannel: String, Equatable, Sendable {
         case .stable:
             URL(string: "https://api.github.com/repos/emresimseeek/flash-launcher/releases/latest")!
         case .nightly:
-            URL(string: "https://api.github.com/repos/emresimseeek/flash-launcher/releases/tags/nightly")!
+            URL(string: "https://api.github.com/repos/emresimseeek/flash-launcher/releases?per_page=20")!
         }
     }
 
@@ -73,7 +73,7 @@ public enum AppReleaseChannel: String, Equatable, Sendable {
         case .stable:
             URL(string: "https://github.com/emresimseeek/flash-launcher/releases/latest")!
         case .nightly:
-            URL(string: "https://github.com/emresimseeek/flash-launcher/releases/tag/nightly")!
+            URL(string: "https://github.com/emresimseeek/flash-launcher/releases")!
         }
     }
 }
