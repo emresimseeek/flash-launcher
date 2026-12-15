@@ -419,7 +419,7 @@ struct StitchExtensionsTab: View {
         case .calendar: CalendarPage(model: model.calendar)
         case .widgets: WidgetsSettingsPage(model: model.themeStudio)
         case .dictation: DictationSettingsPage(model: model.dictationSettings)
-        case .ai: AiSettingsPage(model: model.aiSettings)
+        case .ai: AiSettingsPage(model: model.aiSettings, settings: model)
         case .mcpHub: McpSettingsPage(model: model.mcpSettings)
         case .browserExtension: BrowserExtensionSettingsPage(model: model.browserExtension)
         case .themeStudio: ThemeStudioPage(model: model.themeStudio)
@@ -446,7 +446,7 @@ struct StitchExtensionsTab: View {
         case .calendar: "Calendar accounts and upcoming meeting reminders"
         case .widgets: "Opt-in Liquid Glass mini-cards above empty Root Search"
         case .dictation: "Offline dictation into any app, vocabulary, and history"
-        case .ai: "Local agent CLIs, local models, API keys, AI Commands, and memory"
+        case .ai: "Providers, model routing, presets, shortcuts, and personalization"
         case .mcpHub: "Local MCP gateway, client sync, access control, and Flash AI tools"
         case .browserExtension: "Native Messaging bridge, active tab context, and direct Root Search tab switching"
         case .themeStudio: "Custom .flashtheme editor and live WCAG 2.1 AA contrast"

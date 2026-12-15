@@ -41,6 +41,9 @@ public static class FlashTokens
         /// <summary>ai.actionCircleSize</summary>
         public const double ActionCircleSize = 30;
 
+        /// <summary>Square thumbnail size for attached images in the AI composer.</summary>
+        public const double AttachmentThumbSize = 48;
+
         /// <summary>ai.avatarSize</summary>
         public const double AvatarSize = 22;
 
@@ -62,14 +65,44 @@ public static class FlashTokens
         /// <summary>ai.contentMaxWidth</summary>
         public const double ContentMaxWidth = 760;
 
+        /// <summary>Maximum height of the inline Quick AI surface inside the Launcher panel.</summary>
+        public const double InlineMaxHeight = 360;
+
+        /// <summary>Width of the AI Preset modal editor sheet in Settings.</summary>
+        public const double PresetSheetWidth = 480;
+
+        /// <summary>Inner padding of an AI provider configuration card.</summary>
+        public const double ProviderCardPad = 12;
+
+        /// <summary>Corner radius of AI provider configuration cards in Settings.</summary>
+        public const double ProviderCardRadius = 12;
+
+        /// <summary>Square icon container size inside an AI provider card.</summary>
+        public const double ProviderIconSize = 32;
+
         /// <summary>ai.pulseDotSize</summary>
         public const double PulseDotSize = 6;
+
+        /// <summary>Maximum height of the compact floating Selection AI palette.</summary>
+        public const double SelectionPaletteMaxHeight = 360;
+
+        /// <summary>Width of the compact floating Selection AI palette.</summary>
+        public const double SelectionPaletteWidth = 460;
 
         /// <summary>ai.sidebarWidth</summary>
         public const double SidebarWidth = 236;
 
         /// <summary>ai.starterCardRadius</summary>
         public const double StarterCardRadius = 12;
+
+        /// <summary>Horizontal padding of Markdown table cells in AI replies.</summary>
+        public const double TableCellPadH = 10;
+
+        /// <summary>Vertical padding of Markdown table cells in AI replies.</summary>
+        public const double TableCellPadV = 6;
+
+        /// <summary>Corner radius of MCP tool status pills in AI replies.</summary>
+        public const double ToolPillRadius = 8;
     }
 
     /// <summary>The calc tokens.</summary>
@@ -361,6 +394,13 @@ public static class FlashTokens
             }
         }
 
+        /// <summary>The ai tokens.</summary>
+        public static class Ai
+        {
+            /// <summary>Ambient magenta studio glow behind Flash AI hero icons.</summary>
+            public static readonly ThemedColor HeroGlow = new(0xE16BA6, 0xE16BA6, "SystemColorHighlightColor");
+        }
+
         /// <summary>The badge tokens.</summary>
         public static class Badge
         {
@@ -456,6 +496,28 @@ public static class FlashTokens
 
             /// <summary>Warm champagne top glass sheen on the launcher and onboarding.</summary>
             public static readonly ThemedColor Sheen = new(0x264B8C, 0xEBE1CD, "SystemColorHighlightColor");
+        }
+
+        /// <summary>The code tokens.</summary>
+        public static class Code
+        {
+            /// <summary>Syntax highlighting attribute and decorator colour on code surfaces.</summary>
+            public static readonly ThemedColor Attribute = new(0x6B47DC, 0xC49BFF, "SystemColorWindowTextColor");
+
+            /// <summary>Syntax highlighting comment colour on code surfaces.</summary>
+            public static readonly ThemedColor Comment = new(0x635E56, 0x8A8A8A, "SystemColorGrayTextColor");
+
+            /// <summary>Syntax highlighting keyword colour on code surfaces.</summary>
+            public static readonly ThemedColor Keyword = new(0x9B2393, 0xF071A8, "SystemColorWindowTextColor");
+
+            /// <summary>Syntax highlighting numeric literal colour on code surfaces.</summary>
+            public static readonly ThemedColor Number = new(0x9C4B0E, 0xF5B971, "SystemColorWindowTextColor");
+
+            /// <summary>Syntax highlighting string literal colour on code surfaces.</summary>
+            public static readonly ThemedColor StringLiteral = new(0x176B41, 0x7CE38B, "SystemColorWindowTextColor");
+
+            /// <summary>Syntax highlighting type identifier colour on code surfaces.</summary>
+            public static readonly ThemedColor TypeName = new(0x1C464A, 0x67D4F5, "SystemColorWindowTextColor");
         }
 
         /// <summary>The confetti tokens.</summary>

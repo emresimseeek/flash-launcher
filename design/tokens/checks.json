@@ -71,6 +71,12 @@
       ["color.fill.selected", "color.bg.window", 1.15, "fill"],
       ["color.fill.keycap", "color.fill.selected", 1.2, "fill"],
       ["color.qr.module", "color.qr.background", 7.0],
+      ["color.code.keyword", "color.fill.code", 4.5],
+      ["color.code.typeName", "color.fill.code", 4.5],
+      ["color.code.stringLiteral", "color.fill.code", 4.5],
+      ["color.code.number", "color.fill.code", 4.5],
+      ["color.code.attribute", "color.fill.code", 4.5],
+      ["color.code.comment", "color.fill.code", 4.5],
 
       ["color.themePalette.midnight.textPrimary", "color.themePalette.midnight.bgWindow", 4.5],
       ["color.themePalette.midnight.textPrimary", "color.themePalette.midnight.bgCard", 4.5],
@@ -776,7 +782,14 @@
       "color.toast.bg": "SystemColorWindowColor",
       "color.toast.border": "SystemColorWindowTextColor",
       "color.toast.title": "SystemColorWindowTextColor",
-      "color.toast.message": "SystemColorWindowTextColor"
+      "color.toast.message": "SystemColorWindowTextColor",
+      "color.code.keyword": "SystemColorWindowTextColor",
+      "color.code.typeName": "SystemColorWindowTextColor",
+      "color.code.stringLiteral": "SystemColorWindowTextColor",
+      "color.code.number": "SystemColorWindowTextColor",
+      "color.code.attribute": "SystemColorWindowTextColor",
+      "color.code.comment": "SystemColorGrayTextColor",
+      "color.ai.heroGlow": "SystemColorHighlightColor"
     }
   }
 }

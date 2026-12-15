@@ -465,7 +465,7 @@
   },
   "ai": {
     "$type": "dimension",
-    "$description": "Liquid Glass AI Chat and Quick AI window layout metrics.",
+    "$description": "Liquid Glass AI Chat, Quick AI, Selection AI, and Settings AI layout metrics.",
     "sidebarWidth": { "$value": "236px" },
     "contentMaxWidth": { "$value": "760px" },
     "bubbleMaxWidth": { "$value": "560px" },
@@ -476,7 +476,18 @@
     "codeHeaderHeight": { "$value": "30px" },
     "actionCircleSize": { "$value": "30px" },
     "pulseDotSize": { "$value": "6px" },
-    "starterCardRadius": { "$value": "12px" }
+    "starterCardRadius": { "$value": "12px" },
+    "inlineMaxHeight": { "$value": "360px", "$description": "Maximum height of the inline Quick AI surface inside the Launcher panel." },
+    "attachmentThumbSize": { "$value": "48px", "$description": "Square thumbnail size for attached images in the AI composer." },
+    "providerCardRadius": { "$value": "12px", "$description": "Corner radius of AI provider configuration cards in Settings." },
+    "providerIconSize": { "$value": "32px", "$description": "Square icon container size inside an AI provider card." },
+    "providerCardPad": { "$value": "12px", "$description": "Inner padding of an AI provider configuration card." },
+    "selectionPaletteWidth": { "$value": "460px", "$description": "Width of the compact floating Selection AI palette." },
+    "selectionPaletteMaxHeight": { "$value": "360px", "$description": "Maximum height of the compact floating Selection AI palette." },
+    "toolPillRadius": { "$value": "8px", "$description": "Corner radius of MCP tool status pills in AI replies." },
+    "tableCellPadH": { "$value": "10px", "$description": "Horizontal padding of Markdown table cells in AI replies." },
+    "tableCellPadV": { "$value": "6px", "$description": "Vertical padding of Markdown table cells in AI replies." },
+    "presetSheetWidth": { "$value": "480px", "$description": "Width of the AI Preset modal editor sheet in Settings." }
   },
   "mcp": {
     "$type": "dimension",

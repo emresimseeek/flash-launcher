@@ -22,6 +22,8 @@ enum FlashTokens {
     }
     enum Ai {
         static let actionCircleSize: Double = 30
+        /// Square thumbnail size for attached images in the AI composer.
+        static let attachmentThumbSize: Double = 48
         static let avatarSize: Double = 22
         static let bubbleMaxWidth: Double = 560
         static let bubbleRadius: Double = 16
@@ -29,9 +31,29 @@ enum FlashTokens {
         static let codeHeaderHeight: Double = 30
         static let composerRadius: Double = 16
         static let contentMaxWidth: Double = 760
+        /// Maximum height of the inline Quick AI surface inside the Launcher panel.
+        static let inlineMaxHeight: Double = 360
+        /// Width of the AI Preset modal editor sheet in Settings.
+        static let presetSheetWidth: Double = 480
+        /// Inner padding of an AI provider configuration card.
+        static let providerCardPad: Double = 12
+        /// Corner radius of AI provider configuration cards in Settings.
+        static let providerCardRadius: Double = 12
+        /// Square icon container size inside an AI provider card.
+        static let providerIconSize: Double = 32
         static let pulseDotSize: Double = 6
+        /// Maximum height of the compact floating Selection AI palette.
+        static let selectionPaletteMaxHeight: Double = 360
+        /// Width of the compact floating Selection AI palette.
+        static let selectionPaletteWidth: Double = 460
         static let sidebarWidth: Double = 236
         static let starterCardRadius: Double = 12
+        /// Horizontal padding of Markdown table cells in AI replies.
+        static let tableCellPadH: Double = 10
+        /// Vertical padding of Markdown table cells in AI replies.
+        static let tableCellPadV: Double = 6
+        /// Corner radius of MCP tool status pills in AI replies.
+        static let toolPillRadius: Double = 8
     }
     enum Calc {
         /// Corner radius of the arrow circle.
@@ -196,6 +218,10 @@ enum FlashTokens {
                 static let text = FlashThemedColor(light: 0x7A5200, dark: 0xF5D042)
             }
         }
+        enum Ai {
+            /// Ambient magenta studio glow behind Flash AI hero icons.
+            static let heroGlow = FlashThemedColor(light: 0xE16BA6, dark: 0xE16BA6)
+        }
         enum Badge {
             /// Accent plugin row badge fill.
             static let accentBg = FlashThemedColor(light: 0xF7EFE0, dark: 0x2E1618)
@@ -257,6 +283,20 @@ enum FlashTokens {
             static let shadow = FlashThemedColor(light: 0x1C1917, dark: 0x000000)
             /// Warm champagne top glass sheen on the launcher and onboarding.
             static let sheen = FlashThemedColor(light: 0x264B8C, dark: 0xEBE1CD)
+        }
+        enum Code {
+            /// Syntax highlighting attribute and decorator colour on code surfaces.
+            static let attribute = FlashThemedColor(light: 0x6B47DC, dark: 0xC49BFF)
+            /// Syntax highlighting comment colour on code surfaces.
+            static let comment = FlashThemedColor(light: 0x635E56, dark: 0x8A8A8A)
+            /// Syntax highlighting keyword colour on code surfaces.
+            static let keyword = FlashThemedColor(light: 0x9B2393, dark: 0xF071A8)
+            /// Syntax highlighting numeric literal colour on code surfaces.
+            static let number = FlashThemedColor(light: 0x9C4B0E, dark: 0xF5B971)
+            /// Syntax highlighting string literal colour on code surfaces.
+            static let stringLiteral = FlashThemedColor(light: 0x176B41, dark: 0x7CE38B)
+            /// Syntax highlighting type identifier colour on code surfaces.
+            static let typeName = FlashThemedColor(light: 0x1C464A, dark: 0x67D4F5)
         }
         enum Confetti {
             /// Onboarding confetti coral particle colour.
