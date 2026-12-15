@@ -246,7 +246,7 @@ public sealed class AiTests
         {
             var (ai, _, lines) = Controller(new CoreAi(client));
             var builtins = ai.Commands();
-            Assert.Equal(8, builtins.Count);
+            Assert.Equal(9, builtins.Count);
             Assert.All(builtins, c => Assert.True(c.IsBuiltin));
             foreach (var name in new[] { "ai_improve_writing", "ai_summarize", "ai_explain", "ai_find_bugs", "ai_quick_fix" })
             {
@@ -593,7 +593,8 @@ public sealed class AiTests
     // The row symbols.
 
     public static TheoryData<string> AiIconKeys => new(
-        "ai.quick", "ai.chat", "ai.commands", "ai.quick_fix", "ai.models", "ai.dictate", "ai.improve_writing", "ai.summarize", "ai.explain", "ai.find_bugs");
+        "ai.quick", "ai.chat", "ai.commands", "ai.quick_fix", "ai.models", "ai.dictate", "ai.improve_writing", "ai.summarize", "ai.explain", "ai.find_bugs",
+        "ai.translate", "ai.professional_tone", "ai.friendly_tone", "ai.make_concise", "ai.selection_palette");
 
     [Theory]
     [MemberData(nameof(AiIconKeys))]
@@ -641,7 +642,7 @@ public sealed class AiTests
     }
 
     [Fact]
-    public void TheCoreListsTheTenAiCommandsWithThoseIcons()
+    public void TheCoreListsEveryAiCommandWithThoseIcons()
     {
         using var scratch = new Scratch("ai-icons");
         var (core, _) = RealCore(scratch);
@@ -664,7 +665,7 @@ public sealed class AiTests
         {
             page.Reload();
             Assert.Equal(["ai"], AiPageModel.Sections);
-            Assert.Equal(8, page.BuiltinCommands.Count);
+            Assert.Equal(9, page.BuiltinCommands.Count);
             Assert.Equal(3, page.LocalProviders.Count);
             Assert.NotEmpty(page.CloudProviders);
 

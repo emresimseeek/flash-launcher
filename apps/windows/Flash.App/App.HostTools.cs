@@ -27,9 +27,6 @@ public partial class App
             case "pin_overlay":
                 ((IActionHost)this).ShowScope(Flash.Core.SearchScope.Screenshots, openPanel: true);
                 break;
-            case "scroll_stitcher":
-                RunScrollStitcherAction(ScrollStitcherActionKind.ToggleHud);
-                break;
             case "camera_mirror":
                 RunCameraMirrorAction(CameraMirrorActionKind.ToggleHud);
                 break;

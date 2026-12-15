@@ -52,7 +52,6 @@ public partial class App
         ApplyAudioMixerAppearance(appearance);
         ApplyMonitorBrightnessAppearance(appearance);
         ApplyTrayOrganizerAppearance(appearance);
-        ApplyScrollStitcherAppearance(appearance);
         ApplyScreenRecorderAppearance(appearance);
         ApplyVoiceNoteAppearance(appearance);
         ApplyNotesAppearance(appearance);
@@ -104,7 +103,6 @@ public partial class App
         EndMenuItems();
         CancelWindowLayoutRestore();
         DisposeTrayOrganizer();
-        DisposeScrollStitcher();
         DisposeScreenRecorder();
         DisposeVoiceNote();
         DisposeNotes();
@@ -143,7 +141,6 @@ public partial class App
         || TryRunAudioMixerShortcut(shortcut)
         || TryRunMonitorBrightnessShortcut(shortcut)
         || TryRunTrayOrganizerShortcut(shortcut)
-        || TryRunScrollStitcherShortcut(shortcut)
         || TryRunScreenRecorderShortcut(shortcut)
         || TryRunVoiceNoteShortcut(shortcut)
         || TryRunMediaControllerShortcut(shortcut);
@@ -184,7 +181,6 @@ public partial class App
         AppendAudioMixerActions(row, ref extended, actions);
         AppendMonitorBrightnessActions(row, ref extended, actions);
         AppendTrayOrganizerActions(row, ref extended, actions);
-        AppendScrollStitcherActions(row, ref extended, actions);
         AppendScreenRecorderActions(row, ref extended, actions);
         AppendVoiceNoteActions(row, ref extended, actions);
         AppendMediaControllerActions(ref extended);
@@ -222,7 +218,6 @@ public partial class App
         || TryRunAudioMixerAction(action)
         || TryRunMonitorBrightnessAction(action)
         || TryRunTrayOrganizerAction(action)
-        || TryRunScrollStitcherAction(action)
         || TryRunScreenRecorderAction(action)
         || TryRunVoiceNoteAction(action)
         || TryRunMediaControllerAction(action);

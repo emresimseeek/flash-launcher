@@ -784,9 +784,10 @@ mod limit_text_pins {
         );
         assert_eq!(
             hotkey::canonical("KeyK"),
-            Err(
-                format!("a shortcut needs a modifier unless it is F1-F{MAX_FUNCTION_KEY}").as_str()
+            Err(format!(
+                "a shortcut needs a modifier unless it is F1-F{MAX_FUNCTION_KEY} or PrintScreen"
             )
+            .as_str())
         );
 
         let check_threshold = SNIPPETS_SCHEMA.settings[0].check.unwrap();

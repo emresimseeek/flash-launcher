@@ -144,7 +144,12 @@ public partial class App
         }
     }
 
-    private void OnCalendarChanged() => _calendarState?.Reload();
+    // An account the Calendar page added reports its sign-in page and its state here, so the page reloads too.
+    private void OnCalendarChanged()
+    {
+        _calendarState?.Reload();
+        _settings?.OnSettingsChanged("calendar");
+    }
 
     // Built each time the tray menu opens, so its countdown is current without a timer.
     private CalendarTrayUpNext? CalendarUpNextSection()

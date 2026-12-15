@@ -66,6 +66,19 @@ public sealed class RecorderTests
     }
 
     [Fact]
+    public void PrintScreenAloneIsAShortcutWithAWarningAboutWindowsOwnCapture()
+    {
+        var bare = new Combo(HotKeyModifiers.None, ComboRules.PrintScreenCode);
+        Assert.Null(Refuse(bare));
+        Assert.Equal("PrtSc", bare.Display);
+        Assert.Equal("PrintScreen", bare.Canonical);
+        Assert.Equal(new KeyTarget.Virtual(KeyCodes.Vk.Snapshot), KeyCodes.For("PrintScreen"));
+        Assert.Equal("PrintScreen", KeyCodes.CodeFor(KeyCodes.Vk.Snapshot, 0x37));
+        Assert.Equal(ShortcutCheck.PrintScreenText, ShortcutCheck.SystemOverlap(bare));
+        Assert.Null(ShortcutCheck.SystemOverlap(new Combo(HotKeyModifiers.Control, ComboRules.PrintScreenCode)));
+    }
+
+    [Fact]
     public void WinKeyCombosAreRefused() => Assert.Equal(ComboRules.WinText, Refuse(new Combo(HotKeyModifiers.Win, "KeyE")));
 
     [Fact]

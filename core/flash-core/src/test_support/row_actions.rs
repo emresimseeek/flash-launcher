@@ -422,6 +422,7 @@ pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
                     "capture.window"
                         | "capture.screen"
                         | "capture.text"
+                        | "tool.scroll_stitcher"
                         | "contacts.search"
                         | "reminders.search"
                         | "reminders.add"

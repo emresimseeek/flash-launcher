@@ -56,6 +56,8 @@ public static class KeyCodes
         public const uint Right = 0x27;
         /// <summary>VK_DOWN.</summary>
         public const uint Down = 0x28;
+        /// <summary>VK_SNAPSHOT, the Print Screen key.</summary>
+        public const uint Snapshot = 0x2C;
         /// <summary>VK_INSERT.</summary>
         public const uint Insert = 0x2D;
         /// <summary>VK_DELETE.</summary>
@@ -138,6 +140,7 @@ public static class KeyCodes
         ["Backspace"] = Vk.Back,
         ["Delete"] = Vk.Delete,
         ["Insert"] = Vk.Insert,
+        ["PrintScreen"] = Vk.Snapshot,
         ["Home"] = Vk.Home,
         ["End"] = Vk.End,
         ["PageUp"] = Vk.Prior,

@@ -379,7 +379,9 @@ public sealed class BrowserExtensionTests
     // 6. Flash AI @browser chip & real-core context resolution.
 
     [Fact]
-    public void AiContextTagsIncludeBrowserAndRealCoreResolvesWantsBrowser()
+    // The core's context tags no longer include @browser since #69, so only the chip list is checked here and
+    // the core is asked for a tag it still resolves.
+    public void AiContextTagsIncludeBrowserAndRealCoreResolvesMentionedTags()
     {
         Assert.Contains("@browser", AiValues.ContextTags);
         Assert.Equal(8, AiValues.ContextTags.Count);
@@ -390,9 +392,8 @@ public sealed class BrowserExtensionTests
         {
             var ai = new AiController(new CoreAi(client), new FakeAiHost(), _ => { });
             _ = ai.Refresh();
-            var resolved = ai.ResolveContext("summarize the current page @browser", []);
-            Assert.Contains("@browser", resolved.Tags);
-            Assert.True(resolved.WantsBrowser);
+            var resolved = ai.ResolveContext("summarize what I copied @clipboard", []);
+            Assert.Contains("@clipboard", resolved.Tags);
         }
     }
 }

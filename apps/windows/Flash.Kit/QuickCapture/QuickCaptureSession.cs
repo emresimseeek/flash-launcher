@@ -346,6 +346,32 @@ public sealed class QuickCaptureSession(IQuickCaptureDriver driver, TimeSpan cli
         }
     }
 
+    /// <summary>
+    /// Moves the open capture onto <paramref name="frame"/>, another frozen monitor the user pressed on: the
+    /// selection and annotations start over there, while the mode, ink and thickness stay. Ignored mid-drag,
+    /// mid-export or for the frame already in use.
+    /// </summary>
+    public void Retarget(QuickCaptureFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        if (!_model.IsActive || _isBusy || _drag != Drag.None || ReferenceEquals(frame, _frame))
+        {
+            return;
+        }
+        var mode = _model.IsInstantText ? QuickCaptureMode.InstantText
+            : _model.IsInstantCopy ? QuickCaptureMode.InstantCopy
+            : QuickCaptureMode.Editor;
+        _frame = frame;
+        _committedPreview = frame.Image;
+        _composedMarks = [];
+        _model.Start(frame.Screen.CanvasWidth, frame.Screen.CanvasHeight, mode);
+        driver.Show(frame, _model.Snapshot());
+        AppLog.Info($"quick_capture action=retargeted w={frame.Image.Width} h={frame.Image.Height}");
+    }
+
+    /// <summary>The frozen monitor the capture works on, or null when none is open.</summary>
+    public QuickCaptureFrame? Frame => _frame;
+
     /// <summary>Cancels the capture and lets go of the frozen frame.</summary>
     public void Stop()
     {

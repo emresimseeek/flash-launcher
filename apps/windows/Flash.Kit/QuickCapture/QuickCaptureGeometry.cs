@@ -45,6 +45,29 @@ public sealed record QuickCaptureScreen(PixelRect Bounds, double Scale)
     /// <summary>The canvas height in effective pixels.</summary>
     public double CanvasHeight => Bounds.Height / Scale;
 
+    /// <summary>The part of the monitor the taskbar and docked bars leave free, in virtual-screen physical pixels;
+    /// empty when it is not known, which counts as the whole monitor.</summary>
+    public PixelRect WorkArea { get; init; }
+
+    /// <summary>The work area on the canvas in effective pixels, inside the canvas; the whole canvas when no work
+    /// area is known or it does not overlap the monitor.</summary>
+    public CaptureRect CanvasWorkArea
+    {
+        get
+        {
+            var whole = new CaptureRect(0, 0, CanvasWidth, CanvasHeight);
+            if (WorkArea.IsEmpty)
+            {
+                return whole;
+            }
+            var left = Math.Max(0, (WorkArea.X - Bounds.X) / Scale);
+            var top = Math.Max(0, (WorkArea.Y - Bounds.Y) / Scale);
+            var right = Math.Min(CanvasWidth, (WorkArea.Right - Bounds.X) / Scale);
+            var bottom = Math.Min(CanvasHeight, (WorkArea.Bottom - Bounds.Y) / Scale);
+            return right > left && bottom > top ? new CaptureRect(left, top, right - left, bottom - top) : whole;
+        }
+    }
+
     /// <summary>The screen for <paramref name="bounds"/> at <paramref name="dpi"/>; a DPI of 0 (the query failed) reads as 96.</summary>
     public static QuickCaptureScreen ForDpi(PixelRect bounds, uint dpi) => new(bounds, dpi == 0 ? 1 : dpi / DefaultDpi);
 

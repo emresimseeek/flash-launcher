@@ -354,8 +354,8 @@ internal sealed class StoreSurfaceHost
     {
         var fallback = new Viewbox
         {
-            Width = FlashTokens.Font.Size.Subtitle,
-            Height = FlashTokens.Font.Size.Subtitle,
+            Width = FlashTokens.Font.Size.Heading1,
+            Height = FlashTokens.Font.Size.Heading1,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Child = new SymbolIcon(FallbackSymbol(item))
