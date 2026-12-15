@@ -42,10 +42,13 @@ pub use self::m4_schema::{
 };
 pub use self::m5_schema::{ALLOWED_MCP_CAPTURE_MODES, MCP_SCHEMA};
 pub use self::m6_schema::BROWSER_EXTENSION_SCHEMA;
+pub(crate) use self::m7_schema::is_valid_widget_id;
 pub use self::m7_schema::{
-    ALLOWED_BACKUP_SCHEDULES, ALLOWED_WIDGET_IDS, BACKUP_SCHEMA, BYO_SYNC_SCHEMA, BackupSettings,
-    ByoSyncSettings, SYNC_E2EE_SCHEMA, SyncE2eeSettings, THEME_STUDIO_SCHEMA, ThemeStudioSettings,
-    WIDGETS_SCHEMA, WidgetsSettings,
+    ALLOWED_BACKUP_SCHEDULES, ALLOWED_SHORTCUT_DISPLAY_MODES, ALLOWED_WIDGET_IDS,
+    ALLOWED_WIDGET_LAYOUTS, ALLOWED_WIDGET_SIZES, BACKUP_SCHEMA, BYO_SYNC_SCHEMA, BackupSettings,
+    ByoSyncSettings, DEFAULT_WIDGET_ORDER, SYNC_E2EE_SCHEMA, SyncE2eeSettings, THEME_STUDIO_SCHEMA,
+    ThemeStudioSettings, WIDGETS_LAYOUT_SCHEMA, WIDGETS_SCHEMA, WidgetsLayoutSettings,
+    WidgetsSettings,
 };
 pub use self::parse::{
     CoreSettings, SettingsSnapshot, UiSettings, Warning, default_file, is_default_value, parse,

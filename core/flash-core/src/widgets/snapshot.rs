@@ -1,23 +1,44 @@
-//! Live widget card aggregation and click/shortcut action routing.
+//! Live widget card aggregation, Bento layout resolution, and click/shortcut action routing.
+
+use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value as JsonValue;
 
-use crate::abi::TRACK_FLAG_PLAYING;
 use crate::calendar::model::CalendarSnapshot;
-use crate::notes::FlashNote;
+use crate::notes::{FlashNote, FlashTask};
 use crate::plugins::now_playing::NowPlayingRecord;
 use crate::settings::WidgetsSettings;
 
-const MAX_WIDGET_CARDS: usize = 9;
-const MAX_TITLE_CHARS: usize = 64;
-const MAX_SUBTITLE_CHARS: usize = 84;
-const NEXT_EVENT_HORIZON_S: i64 = 24 * 3600;
+use super::cards::build_card;
+use super::layout::{ShortcutDisplayMode, WidgetLayoutMode, WidgetSize, compute_bento_layout};
 
-/// One live compact widget card rendered in the opt-in Root Search widget strip.
+const MAX_WIDGET_CARDS: usize = 9;
+
+/// One inline interactive control rendered directly inside a widget card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetInlineAction {
+    /// Action identifier routed through [`route_widget_action`].
+    pub id: String,
+    /// Short display label (e.g. `"Join"`, `"25m"`, `"+ New"`, `"Copy"`).
+    pub label: String,
+    /// Semantic icon token (e.g. `"video"`, `"play"`, `"pause"`, `"plus"`, `"copy"`).
+    pub icon: String,
+    /// Optional target argument passed to [`route_widget_action`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target: String,
+    /// Visual presentation hint: `"primary"`, `"secondary"`, `"icon"`, `"chip"`, or `"checkbox"`.
+    #[serde(default)]
+    pub style: String,
+}
+
+/// One live widget card rendered in the opt-in Root Search widget strip or Bento grid.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetCard {
-    /// Widget identifier (`"next_event"`, `"now_playing"`, `"pinned_notes"`,
-    /// `"ai_sessions"`, or `"plugin:<id>"`).
+    /// Widget identifier (`"now_playing"`, `"next_event"`, `"weather"`, `"system_monitor"`,
+    /// `"focus_timer"`, `"world_clock"`, `"pinned_notes"`, `"clipboard_quick"`, `"ai_sessions"`,
+    /// or `"plugin:<id>"`).
     pub id: String,
     /// Kind category for native iconography and styling.
     pub kind: String,
@@ -27,11 +48,11 @@ pub struct WidgetCard {
     pub title: String,
     /// Secondary detail line (capped cleanly).
     pub subtitle: String,
-    /// Compact status badge (`"In 12m"`, `"Playing"`, `"18:40"`, `"3 pinned"`, `"2 chats"`).
+    /// Compact status badge (`"In 12m"`, `"Playing"`, `"25:00"`, `"3 pinned"`, `"2 chats"`).
     pub badge: String,
     /// Semantic icon token name.
     pub icon: String,
-    /// Highlights live active state (e.g., playing media, active focus session, imminent meeting).
+    /// Highlights live active state (e.g., playing media, running timer, imminent meeting).
     pub active: bool,
     /// Primary click/shortcut action identifier.
     pub action_id: String,
@@ -40,16 +61,38 @@ pub struct WidgetCard {
     /// Optional secondary quick action identifier (e.g. `"media_next"`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secondary_action_id: Option<String>,
+    /// Resolved size tier (`"compact"`, `"medium"`, or `"wide"`).
+    #[serde(default)]
+    pub size: String,
+    /// 12-column grid span computed by [`compute_bento_layout`] (`1..=12`).
+    #[serde(default)]
+    pub col_span: u8,
+    /// 0-based Bento row index (`0` in strip mode; `0` or `1` in grid mode).
+    #[serde(default)]
+    pub row_index: u8,
+    /// Semantic jewel-gradient accent tone (`"indigo"`, `"rose"`, `"sky"`, `"emerald"`,
+    /// `"coral"`, `"azure"`, `"amber"`, `"teal"`, `"violet"`, `"slate"`).
+    #[serde(default)]
+    pub accent_tone: String,
+    /// Lifecycle status (`"idle"`, `"live"`, `"urgent"`, `"paused"`, or `"done"`).
+    #[serde(default)]
+    pub status_kind: String,
+    /// Ordered inline interactive controls rendered inside the card.
+    #[serde(default)]
+    pub actions: Vec<WidgetInlineAction>,
+    /// Typed per-kind structured payload (strictly free of secrets and sensitive clips).
+    #[serde(default)]
+    pub payload: JsonValue,
 }
 
-/// Complete snapshot of the opt-in Root Search widget strip.
+/// Complete snapshot of the opt-in Root Search widget strip or Bento grid.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetsSnapshot {
     /// Mirrors `[widgets] enabled` (`false` by default).
     pub enabled: bool,
-    /// Mirrors `[widgets] compact`.
+    /// Mirrors `[widgets] compact` (kept in sync with `layout == "strip"`).
     pub compact: bool,
-    /// Mirrors `[widgets] show_shortcuts`.
+    /// Mirrors `[widgets] show_shortcuts` (kept in sync with `shortcut_display != "off"`).
     pub show_shortcuts: bool,
     /// Ordered enabled built-in widget ids.
     pub order: Vec<String>,
@@ -57,18 +100,120 @@ pub struct WidgetsSnapshot {
     pub plugin_slots: Vec<String>,
     /// Live widget cards in display order (always empty when `enabled == false`).
     pub cards: Vec<WidgetCard>,
+    /// Layout mode (`"strip"` or `"grid"`).
+    #[serde(default)]
+    pub layout: String,
+    /// Shortcut badge display mode (`"on_modifier"`, `"always"`, or `"off"`).
+    #[serde(default)]
+    pub shortcut_display: String,
+    /// Number of active Bento rows (`0`, `1`, or `2`).
+    #[serde(default)]
+    pub row_count: u8,
+    /// Explicit per-widget size overrides (`widget_id -> "compact"|"medium"|"wide"`).
+    #[serde(default)]
+    pub sizes: BTreeMap<String, String>,
+    /// Per-widget JSON configuration object.
+    #[serde(default)]
+    pub config: JsonValue,
 }
 
-/// Result of dispatching a widget click or `Option+Cmd+1..9` / `Ctrl+Alt+1..9` action.
+/// Result of dispatching a widget click, inline control, or `Option+Cmd+1..9` / `Ctrl+Alt+1..9`
+/// shortcut action.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WidgetActionOutcome {
-    /// Native dispatch kind: `"open_url"`, `"flash_command"`, `"show_scope"`, `"system"`, or `"none"`.
+    /// Native dispatch kind: `"open_url"`, `"flash_command"`, `"show_scope"`, `"system"`,
+    /// `"widget_inline"`, or `"none"`.
     pub dispatch: String,
-    /// Target command/scope/URL string.
+    /// Target command/scope/URL/inline-op string.
     pub target: String,
-    /// Optional secondary argument (e.g., note id or chat id).
+    /// Optional secondary argument (e.g., note id, task id, clip id, preset seconds, chat id).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub arg: String,
+}
+
+/// One clipboard history entry passed into the `clipboard_quick` card builder.
+///
+/// Implements a redacted [`fmt::Debug`] so clipboard previews never reach logs.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct WidgetClipItem {
+    /// 64-char hex clip identifier.
+    pub id: String,
+    /// Clip kind: `"text"`, `"image"`, or `"files"`.
+    pub kind: String,
+    /// Single-line trimmed preview text (redacted in `Debug`).
+    pub preview: String,
+    /// Source application id (bundle id or AUMID), empty when unknown.
+    pub source_app: String,
+    /// Clip tags (auto or user tags).
+    pub tags: Vec<String>,
+    /// Last copied or pasted timestamp in Unix ms.
+    pub last_used_ms: i64,
+    /// True when the clip is pinned.
+    pub pinned: bool,
+    /// True when marked concealed/sensitive by the clipboard capture pipeline.
+    pub concealed: bool,
+}
+
+impl fmt::Debug for WidgetClipItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WidgetClipItem")
+            .field("id_len", &self.id.len())
+            .field("kind", &self.kind)
+            .field("preview", &"***")
+            .field("pinned", &self.pinned)
+            .field("concealed", &self.concealed)
+            .field("last_used_ms", &self.last_used_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One hourly forecast entry for [`WidgetWeatherInput`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WidgetHourlyPoint {
+    /// Local hour label (e.g. `"18h"`).
+    pub hour: String,
+    /// Temperature in whole degrees Celsius.
+    pub temp_c: i32,
+    /// WMO weather code.
+    pub weather_code: u16,
+    /// True for daytime icon rendering.
+    pub is_day: bool,
+}
+
+/// Optional live weather reading supplied to the `weather` widget builder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WidgetWeatherInput {
+    /// Configured display city name.
+    pub city: String,
+    /// Current temperature in whole degrees Celsius.
+    pub temp_c: i32,
+    /// Daily high in whole degrees Celsius.
+    pub high_c: i32,
+    /// Daily low in whole degrees Celsius.
+    pub low_c: i32,
+    /// Short human-readable condition label (e.g. `"Partly Cloudy"`).
+    pub condition: String,
+    /// WMO weather code.
+    pub weather_code: u16,
+    /// True when daytime.
+    pub is_day: bool,
+    /// Upcoming hourly forecast points (up to 5).
+    pub hourly: Vec<WidgetHourlyPoint>,
+}
+
+/// Optional live system monitor sample supplied to the `system_monitor` widget builder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WidgetSystemInput {
+    /// CPU usage percentage (`0..=100`).
+    pub cpu_percent: u8,
+    /// Memory usage percentage (`0..=100`).
+    pub ram_percent: u8,
+    /// Root disk usage percentage (`0..=100`).
+    pub disk_percent: u8,
+    /// Optional battery charge percentage (`0..=100`) on laptops.
+    pub battery_percent: Option<u8>,
+    /// True when plugged in and charging.
+    pub battery_charging: bool,
 }
 
 /// Borrowed live subsystem inputs for [`build_widgets_snapshot`].
@@ -80,32 +225,66 @@ pub struct WidgetInputs<'a> {
     pub calendar: Option<&'a CalendarSnapshot>,
     /// Optional primary Now Playing track.
     pub now_playing: Option<&'a NowPlayingRecord>,
-    /// Optional active Focus session `(name, remaining_secs, is_paused)`.
+    /// Optional active Focus / Timer session `(name, remaining_secs, is_paused)`.
     pub focus: Option<(&'a str, i64, bool)>,
     /// Optional pinned notes slice.
     pub pinned_notes: &'a [FlashNote],
+    /// Optional open tasks slice for the Notes & Tasks widget.
+    pub open_tasks: &'a [FlashTask],
+    /// Optional recent clipboard entries (concealed/sensitive entries are strictly filtered out).
+    pub recent_clips: &'a [WidgetClipItem],
+    /// Optional live weather reading.
+    pub weather: Option<&'a WidgetWeatherInput>,
+    /// Optional live system monitor sample.
+    pub system: Option<WidgetSystemInput>,
     /// Active AI chats summary `(active_count, latest (id, title, model))`.
     pub ai_chats: (usize, Option<(&'a str, &'a str, &'a str)>),
-    /// Optional plugin menu-bar / status summaries `(plugin_id, title, subtitle)`.
+    /// Active/installed plugin summaries `(plugin_id, title, subtitle)`.
     pub plugin_summaries: &'a [(String, String, String)],
 }
 
-/// Aggregates ordered live widget cards from core subsystems.
+/// Aggregates ordered live widget cards from core subsystems and solves their 12-column Bento
+/// layout.
 ///
-/// Guarantees zero work and zero allocations for cards when `settings.enabled == false`.
+/// Guarantees zero card work and zero card allocations when `settings.enabled == false`.
 #[must_use]
 pub fn build_widgets_snapshot(
     settings: &WidgetsSettings,
     inputs: &WidgetInputs<'_>,
 ) -> WidgetsSnapshot {
+    let layout_mode = WidgetLayoutMode::parse(&settings.layout).unwrap_or(if settings.compact {
+        WidgetLayoutMode::Strip
+    } else {
+        WidgetLayoutMode::Grid
+    });
+    let shortcut_mode = ShortcutDisplayMode::parse(&settings.shortcut_display).unwrap_or(
+        if settings.show_shortcuts {
+            ShortcutDisplayMode::OnModifier
+        } else {
+            ShortcutDisplayMode::Off
+        },
+    );
+    let compact = layout_mode == WidgetLayoutMode::Strip;
+    let show_shortcuts = shortcut_mode != ShortcutDisplayMode::Off;
+    let config_obj = if settings.config.is_object() {
+        settings.config.clone()
+    } else {
+        JsonValue::Object(serde_json::Map::new())
+    };
+
     if !settings.enabled {
         return WidgetsSnapshot {
             enabled: false,
-            compact: settings.compact,
-            show_shortcuts: settings.show_shortcuts,
+            compact,
+            show_shortcuts,
             order: settings.order.clone(),
             plugin_slots: settings.plugin_slots.clone(),
             cards: Vec::new(),
+            layout: layout_mode.as_str().to_owned(),
+            shortcut_display: shortcut_mode.as_str().to_owned(),
+            row_count: 0,
+            sizes: settings.sizes.clone(),
+            config: config_obj,
         };
     }
 
@@ -129,29 +308,49 @@ pub fn build_widgets_snapshot(
     }
 
     let mut cards = Vec::with_capacity(ordered_ids.len());
+    let mut resolved_sizes = Vec::with_capacity(ordered_ids.len());
     for id in &ordered_ids {
-        let Some(mut card) = build_card(id, inputs) else {
+        let per_widget_cfg = config_obj.get(id.as_str());
+        let Some(mut card) = build_card(id, inputs, per_widget_cfg) else {
             continue;
         };
         let slot = u8::try_from(cards.len() + 1).unwrap_or(9);
         card.slot = slot;
+        let size = settings
+            .sizes
+            .get(&card.id)
+            .and_then(|raw| WidgetSize::parse(raw))
+            .unwrap_or_else(|| WidgetSize::default_for_kind(&card.kind));
+        resolved_sizes.push(size);
         cards.push(card);
         if cards.len() >= MAX_WIDGET_CARDS {
             break;
         }
     }
 
+    let bento = compute_bento_layout(&resolved_sizes, layout_mode);
+    for (card, placement) in cards.iter_mut().zip(&bento.slots) {
+        placement.size.as_str().clone_into(&mut card.size);
+        card.col_span = placement.col_span;
+        card.row_index = placement.row_index;
+    }
+
     WidgetsSnapshot {
         enabled: true,
-        compact: settings.compact,
-        show_shortcuts: settings.show_shortcuts,
+        compact,
+        show_shortcuts,
         order: settings.order.clone(),
         plugin_slots: settings.plugin_slots.clone(),
         cards,
+        layout: layout_mode.as_str().to_owned(),
+        shortcut_display: shortcut_mode.as_str().to_owned(),
+        row_count: bento.row_count,
+        sizes: settings.sizes.clone(),
+        config: config_obj,
     }
 }
 
-/// Maps a widget click or shortcut invocation to a native shell dispatch action.
+/// Maps a widget click, inline control, or shortcut invocation to a native shell dispatch action.
 #[must_use]
 pub fn route_widget_action(
     widget_id: &str,
@@ -160,325 +359,70 @@ pub fn route_widget_action(
 ) -> WidgetActionOutcome {
     let target = action_target.unwrap_or_default().trim();
     let act = action_id.unwrap_or_default().trim();
-    match (widget_id, act) {
-        (_, "join_meeting") if !target.is_empty() => WidgetActionOutcome {
-            dispatch: "open_url".to_owned(),
-            target: target.to_owned(),
-            arg: String::new(),
-        },
-        ("next_event", _) | (_, "open_calendar") => WidgetActionOutcome {
-            dispatch: "flash_command".to_owned(),
-            target: "calendar".to_owned(),
-            arg: String::new(),
-        },
-        (_, "media_next") => WidgetActionOutcome {
-            dispatch: "system".to_owned(),
-            target: "next_track".to_owned(),
-            arg: String::new(),
-        },
-        ("now_playing", _) | (_, "media_toggle") => WidgetActionOutcome {
-            dispatch: "system".to_owned(),
-            target: "play_pause".to_owned(),
-            arg: String::new(),
-        },
-        ("pinned_notes", _) | (_, "open_note") => WidgetActionOutcome {
-            dispatch: "flash_command".to_owned(),
-            target: "notes".to_owned(),
-            arg: target.to_owned(),
-        },
-        ("ai_sessions", _) | (_, "open_ai_chat") => WidgetActionOutcome {
-            dispatch: "flash_command".to_owned(),
-            target: "ai_chat".to_owned(),
-            arg: target.to_owned(),
-        },
-        (id, _) if id.starts_with("plugin:") => {
+
+    // Match explicit inline action ids first so per-button controls never fall through to card defaults.
+    match act {
+        "join_meeting" if !target.is_empty() => outcome("open_url", target, ""),
+        "open_calendar" => outcome("flash_command", "calendar", target),
+        "new_calendar_event" => outcome("flash_command", "new_calendar_event", target),
+        "media_prev" => outcome("system", "previous_track", target),
+        "media_toggle" => outcome("system", "play_pause", ""),
+        "media_next" => outcome("system", "next_track", ""),
+        "media_seek" => outcome("system", "media_seek", target),
+        "timer_preset" => outcome("widget_inline", "timer_preset", target),
+        "timer_toggle" => outcome("widget_inline", "timer_toggle", target),
+        "timer_extend" => outcome(
+            "widget_inline",
+            "timer_extend",
+            if target.is_empty() { "300" } else { target },
+        ),
+        "timer_reset" => outcome("widget_inline", "timer_reset", target),
+        "toggle_task" => outcome("widget_inline", "toggle_task", target),
+        "quick_add_note" => outcome("flash_command", "quick_note", target),
+        "open_note" => outcome("flash_command", "notes", target),
+        "copy_clip" => outcome("widget_inline", "copy_clip", target),
+        "open_clipboard" => outcome("show_scope", "clipboard", target),
+        "new_ai_chat" => outcome("flash_command", "new_ai_chat", target),
+        "open_ai_chat" => outcome("flash_command", "ai_chat", target),
+        "open_monitor" => outcome("flash_command", "system_monitor", target),
+        "open_battery" => outcome("flash_command", "battery_health", target),
+        "open_world_clock" => outcome("flash_command", "world_clock", target),
+        "open_widget_config" => outcome(
+            "flash_command",
+            "widget_config",
+            if target.is_empty() { widget_id } else { target },
+        ),
+        _ => route_widget_default(widget_id, target),
+    }
+}
+
+fn route_widget_default(widget_id: &str, target: &str) -> WidgetActionOutcome {
+    match widget_id {
+        "next_event" => outcome("flash_command", "calendar", ""),
+        "now_playing" => outcome("system", "play_pause", ""),
+        "weather" => outcome(
+            "flash_command",
+            "widget_config",
+            if target.is_empty() { "weather" } else { target },
+        ),
+        "system_monitor" => outcome("flash_command", "system_monitor", target),
+        "focus_timer" => outcome("widget_inline", "timer_toggle", target),
+        "world_clock" => outcome("flash_command", "world_clock", target),
+        "pinned_notes" => outcome("flash_command", "notes", target),
+        "clipboard_quick" => outcome("show_scope", "clipboard", target),
+        "ai_sessions" => outcome("flash_command", "ai_chat", target),
+        id if id.starts_with("plugin:") => {
             let plugin_id = id.strip_prefix("plugin:").unwrap_or_default();
-            WidgetActionOutcome {
-                dispatch: "show_scope".to_owned(),
-                target: format!("plugin:{plugin_id}"),
-                arg: target.to_owned(),
-            }
+            outcome("show_scope", &format!("plugin:{plugin_id}"), target)
         }
-        _ => WidgetActionOutcome {
-            dispatch: "none".to_owned(),
-            target: String::new(),
-            arg: String::new(),
-        },
+        _ => outcome("none", "", ""),
     }
 }
 
-fn build_card(id: &str, inputs: &WidgetInputs<'_>) -> Option<WidgetCard> {
-    match id {
-        "next_event" => Some(build_next_event_card(inputs)),
-        "now_playing" => Some(build_now_playing_card(inputs)),
-        "pinned_notes" => Some(build_pinned_notes_card(inputs)),
-        "ai_sessions" => Some(build_ai_sessions_card(inputs)),
-        other => other
-            .strip_prefix("plugin:")
-            .map(|plugin_id| build_plugin_card(plugin_id, inputs)),
+fn outcome(dispatch: &str, target: &str, arg: &str) -> WidgetActionOutcome {
+    WidgetActionOutcome {
+        dispatch: dispatch.to_owned(),
+        target: target.to_owned(),
+        arg: arg.to_owned(),
     }
-}
-
-fn build_next_event_card(inputs: &WidgetInputs<'_>) -> WidgetCard {
-    let horizon = inputs.now_s.saturating_add(NEXT_EVENT_HORIZON_S);
-    let next = inputs.calendar.and_then(|snap| {
-        snap.events
-            .iter()
-            .filter(|ev| !ev.all_day && ev.end_s > inputs.now_s && ev.start_s <= horizon)
-            .min_by_key(|ev| ev.start_s)
-    });
-    if let Some(ev) = next {
-        let delta_s = ev.start_s.saturating_sub(inputs.now_s);
-        let badge = format_countdown(delta_s);
-        let active = delta_s <= 15 * 60;
-        let cal_label = if ev.calendar_name.trim().is_empty() {
-            "Calendar"
-        } else {
-            ev.calendar_name.trim()
-        };
-        let (action_id, action_target, subtitle) = if ev.join_url.is_empty() {
-            (
-                "open_calendar".to_owned(),
-                String::new(),
-                cal_label.to_owned(),
-            )
-        } else {
-            (
-                "join_meeting".to_owned(),
-                ev.join_url.clone(),
-                format!("{cal_label} · Join"),
-            )
-        };
-        WidgetCard {
-            id: "next_event".to_owned(),
-            kind: "next_event".to_owned(),
-            slot: 0,
-            title: clip_text(&ev.title, MAX_TITLE_CHARS),
-            subtitle: clip_text(&subtitle, MAX_SUBTITLE_CHARS),
-            badge,
-            icon: "calendar".to_owned(),
-            active,
-            action_id,
-            action_target,
-            secondary_action_id: None,
-        }
-    } else {
-        WidgetCard {
-            id: "next_event".to_owned(),
-            kind: "next_event".to_owned(),
-            slot: 0,
-            title: "No Upcoming Events".to_owned(),
-            subtitle: "Clear for the next 24h".to_owned(),
-            badge: "Free".to_owned(),
-            icon: "calendar".to_owned(),
-            active: false,
-            action_id: "open_calendar".to_owned(),
-            action_target: String::new(),
-            secondary_action_id: None,
-        }
-    }
-}
-
-fn build_now_playing_card(inputs: &WidgetInputs<'_>) -> WidgetCard {
-    if let Some(track) = inputs.now_playing {
-        let playing = (track.flags & TRACK_FLAG_PLAYING) != 0;
-        let title = if track.title.trim().is_empty() {
-            "Unknown Track"
-        } else {
-            track.title.trim()
-        };
-        let subtitle = if track.artist.trim().is_empty() {
-            track.app_name.clone()
-        } else {
-            track.artist.trim().to_owned()
-        };
-        WidgetCard {
-            id: "now_playing".to_owned(),
-            kind: "now_playing".to_owned(),
-            slot: 0,
-            title: clip_text(title, MAX_TITLE_CHARS),
-            subtitle: clip_text(&subtitle, MAX_SUBTITLE_CHARS),
-            badge: if playing { "Playing" } else { "Paused" }.to_owned(),
-            icon: "music".to_owned(),
-            active: playing,
-            action_id: "media_toggle".to_owned(),
-            action_target: track.token.clone(),
-            secondary_action_id: Some("media_next".to_owned()),
-        }
-    } else {
-        WidgetCard {
-            id: "now_playing".to_owned(),
-            kind: "now_playing".to_owned(),
-            slot: 0,
-            title: "Nothing Playing".to_owned(),
-            subtitle: "Press to Play / Pause".to_owned(),
-            badge: "Idle".to_owned(),
-            icon: "music".to_owned(),
-            active: false,
-            action_id: "media_toggle".to_owned(),
-            action_target: String::new(),
-            secondary_action_id: Some("media_next".to_owned()),
-        }
-    }
-}
-
-fn build_pinned_notes_card(inputs: &WidgetInputs<'_>) -> WidgetCard {
-    let count = inputs.pinned_notes.len();
-    if let Some(first) = inputs.pinned_notes.first() {
-        let title = if first.title.trim().is_empty() {
-            "Untitled Note"
-        } else {
-            first.title.trim()
-        };
-        let excerpt = first
-            .body
-            .lines()
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .unwrap_or("Pinned note");
-        let badge = if count == 1 {
-            "1 pinned".to_owned()
-        } else {
-            format!("{count} pinned")
-        };
-        WidgetCard {
-            id: "pinned_notes".to_owned(),
-            kind: "pinned_notes".to_owned(),
-            slot: 0,
-            title: clip_text(title, MAX_TITLE_CHARS),
-            subtitle: clip_text(excerpt, MAX_SUBTITLE_CHARS),
-            badge,
-            icon: "note".to_owned(),
-            active: true,
-            action_id: "open_note".to_owned(),
-            action_target: first.id.clone(),
-            secondary_action_id: None,
-        }
-    } else {
-        WidgetCard {
-            id: "pinned_notes".to_owned(),
-            kind: "pinned_notes".to_owned(),
-            slot: 0,
-            title: "Pinned Notes".to_owned(),
-            subtitle: "Pin a note to surface it here".to_owned(),
-            badge: "0 pinned".to_owned(),
-            icon: "note".to_owned(),
-            active: false,
-            action_id: "open_note".to_owned(),
-            action_target: String::new(),
-            secondary_action_id: None,
-        }
-    }
-}
-
-fn build_ai_sessions_card(inputs: &WidgetInputs<'_>) -> WidgetCard {
-    let (count, latest) = inputs.ai_chats;
-    if let Some((chat_id, title, model)) = latest {
-        let badge = if count == 1 {
-            "1 chat".to_owned()
-        } else {
-            format!("{count} chats")
-        };
-        WidgetCard {
-            id: "ai_sessions".to_owned(),
-            kind: "ai_sessions".to_owned(),
-            slot: 0,
-            title: clip_text(
-                if title.is_empty() { "AI Chat" } else { title },
-                MAX_TITLE_CHARS,
-            ),
-            subtitle: clip_text(
-                if model.is_empty() {
-                    "Resume Flash AI"
-                } else {
-                    model
-                },
-                MAX_SUBTITLE_CHARS,
-            ),
-            badge,
-            icon: "sparkles".to_owned(),
-            active: count > 0,
-            action_id: "open_ai_chat".to_owned(),
-            action_target: chat_id.to_owned(),
-            secondary_action_id: None,
-        }
-    } else {
-        WidgetCard {
-            id: "ai_sessions".to_owned(),
-            kind: "ai_sessions".to_owned(),
-            slot: 0,
-            title: "Flash AI".to_owned(),
-            subtitle: "Start a local or BYOK chat".to_owned(),
-            badge: "Ready".to_owned(),
-            icon: "sparkles".to_owned(),
-            active: false,
-            action_id: "open_ai_chat".to_owned(),
-            action_target: String::new(),
-            secondary_action_id: None,
-        }
-    }
-}
-
-fn build_plugin_card(plugin_id: &str, inputs: &WidgetInputs<'_>) -> WidgetCard {
-    if let Some((_, title, subtitle)) = inputs
-        .plugin_summaries
-        .iter()
-        .find(|(id, _, _)| id == plugin_id)
-    {
-        WidgetCard {
-            id: format!("plugin:{plugin_id}"),
-            kind: "plugin".to_owned(),
-            slot: 0,
-            title: clip_text(title, MAX_TITLE_CHARS),
-            subtitle: clip_text(subtitle, MAX_SUBTITLE_CHARS),
-            badge: "Plugin".to_owned(),
-            icon: "puzzle".to_owned(),
-            active: true,
-            action_id: "open_plugin".to_owned(),
-            action_target: plugin_id.to_owned(),
-            secondary_action_id: None,
-        }
-    } else {
-        WidgetCard {
-            id: format!("plugin:{plugin_id}"),
-            kind: "plugin".to_owned(),
-            slot: 0,
-            title: clip_text(plugin_id, MAX_TITLE_CHARS),
-            subtitle: "Open plugin".to_owned(),
-            badge: "Plugin".to_owned(),
-            icon: "puzzle".to_owned(),
-            active: false,
-            action_id: "open_plugin".to_owned(),
-            action_target: plugin_id.to_owned(),
-            secondary_action_id: None,
-        }
-    }
-}
-
-fn format_countdown(delta_s: i64) -> String {
-    if delta_s <= 0 {
-        return "Now".to_owned();
-    }
-    let mins = (delta_s + 59) / 60;
-    if mins < 60 {
-        format!("In {mins}m")
-    } else {
-        let hrs = mins / 60;
-        let rem = mins % 60;
-        if rem == 0 {
-            format!("In {hrs}h")
-        } else {
-            format!("In {hrs}h {rem}m")
-        }
-    }
-}
-
-fn clip_text(text: &str, max_chars: usize) -> String {
-    let trimmed = text.trim();
-    if trimmed.chars().count() <= max_chars {
-        return trimmed.to_owned();
-    }
-    let mut out: String = trimmed.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('\u{2026}');
-    out
 }

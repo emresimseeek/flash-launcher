@@ -191,7 +191,11 @@
     {"op": "setting_describe", "index": 185, "expect": {"key": "ai_routing.chat_send_on_enter", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 186, "expect": {"key": "ai_routing.auto_mcp_tools", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 187, "expect": {"key": "ai_routing.mcp_allow_readonly_session", "kind": "bool", "default": "false"}},
-    {"op": "setting_describe", "index": 188, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 188, "expect": {"key": "widgets_layout.layout", "kind": "string", "default": "\"strip\""}},
+    {"op": "setting_describe", "index": 189, "expect": {"key": "widgets_layout.shortcut_display", "kind": "string", "default": "\"on_modifier\""}},
+    {"op": "setting_describe", "index": 190, "expect": {"key": "widgets_layout.sizes", "kind": "string", "default": "\"{}\""}},
+    {"op": "setting_describe", "index": 191, "expect": {"key": "widgets_layout.config", "kind": "string", "default": "\"{}\""}},
+    {"op": "setting_describe", "index": 192, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",

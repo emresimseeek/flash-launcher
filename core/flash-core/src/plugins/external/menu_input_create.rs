@@ -43,6 +43,56 @@ impl ExternalPlugins {
         self.create_plugin_enabled.load(Ordering::Acquire)
     }
 
+    /// Returns `(plugin_id, title, subtitle)` summaries for all installed non-script plugins,
+    /// preferring live menu-bar status snapshots when available.
+    #[must_use]
+    pub fn widget_summaries(&self) -> Vec<(String, String, String)> {
+        let view = self.view();
+        let mut out = Vec::with_capacity(view.entries.len());
+        for entry in &view.entries {
+            if entry.is_scripts
+                || entry.id.is_empty()
+                || matches!(entry.state, PluginState::Duplicate | PluginState::OtherOs)
+            {
+                continue;
+            }
+            let display_name = if entry.name.trim().is_empty() {
+                entry.id.as_str()
+            } else {
+                entry.name.trim()
+            };
+            if let Some((head, detail)) = self.menus.latest_summary(&entry.id) {
+                let title = if head.is_empty() {
+                    display_name.to_owned()
+                } else {
+                    format!("{display_name} \u{00b7} {head}")
+                };
+                let subtitle = if !detail.is_empty() {
+                    detail
+                } else if !entry.description.trim().is_empty() {
+                    entry.description.trim().to_owned()
+                } else {
+                    "Live plugin".to_owned()
+                };
+                out.push((entry.id.clone(), title, subtitle));
+                continue;
+            }
+            let subtitle = if entry.state == PluginState::Ready {
+                if entry.description.trim().is_empty() {
+                    "Ready".to_owned()
+                } else {
+                    entry.description.trim().to_owned()
+                }
+            } else if !entry.detail.trim().is_empty() {
+                entry.detail.trim().to_owned()
+            } else {
+                "Installed plugin".to_owned()
+            };
+            out.push((entry.id.clone(), display_name.to_owned(), subtitle));
+        }
+        out
+    }
+
     /// True when developer mode (plugin output) is currently on.
     #[must_use]
     pub fn is_developer_mode(&self) -> bool {

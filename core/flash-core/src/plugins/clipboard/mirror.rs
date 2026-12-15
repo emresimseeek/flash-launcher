@@ -266,7 +266,7 @@ pub(super) struct SlotFields {
     // Arena ranges (start, end).
     pub(super) title: (u32, u32),
     user_title: (u32, u32),
-    icon_key: (u32, u32),
+    pub(super) icon_key: (u32, u32),
     pub(super) hex: (u32, u32),
     pub(super) tags: (u32, u32),
 }

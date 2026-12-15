@@ -16,6 +16,9 @@ impl Core {
         })?;
         if plugin.set_tracks(tracks)? {
             self.search.mark_stale();
+            if crate::settings::WidgetsSettings::from_snapshot(&self.settings.snapshot()).enabled {
+                self.studio.emit_changed();
+            }
         }
         Ok(())
     }

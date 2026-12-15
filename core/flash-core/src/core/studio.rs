@@ -11,7 +11,9 @@ use crate::error::Error;
 use crate::notice::Notice;
 use crate::search::Shared;
 use crate::settings::{
-    ByoSyncSettings, SettingsSnapshot, SyncE2eeSettings, ThemeStudioSettings, WidgetsSettings,
+    ALLOWED_SHORTCUT_DISPLAY_MODES, ALLOWED_WIDGET_LAYOUTS, ALLOWED_WIDGET_SIZES, ByoSyncSettings,
+    SettingsSnapshot, SyncE2eeSettings, ThemeStudioSettings, WidgetsLayoutSettings,
+    WidgetsSettings, is_valid_widget_id,
 };
 use crate::sync::lock;
 use crate::sync_engine::e2ee::{
@@ -166,6 +168,10 @@ impl Core {
             "widgets_snapshot" => self.op_widgets_snapshot(),
             "widgets_set_enabled" => self.op_widgets_set_enabled(&val),
             "widgets_set_order" => self.op_widgets_set_order(&val),
+            "widgets_set_layout" => self.op_widgets_set_layout(&val),
+            "widgets_set_size" => self.op_widgets_set_size(&val),
+            "widgets_set_config" => self.op_widgets_set_config(&val),
+            "widgets_toggle_task" => self.op_widgets_toggle_task(&val),
             "widgets_action" | "widget_action" => op_widgets_action(&val),
 
             "backup_set_passphrase"
@@ -212,20 +218,46 @@ impl Core {
         let now_s = self.clock.now_ms() / 1000;
         let cal_snap = self.calendar.snapshot();
         let track = self.now_playing.as_ref().and_then(|p| p.primary_track());
-        let pinned_notes = self
-            .personal
-            .notes
+        let live_timer = self.timer_state.as_ref().and_then(|ts| {
+            ts.snapshot_items().into_iter().find(|item| {
+                item.kind == crate::plugins::timers::state::TIMER_KIND_POMODORO
+                    || item.kind == crate::plugins::timers::state::TIMER_KIND_TIMER
+            })
+        });
+        let focus = live_timer.as_ref().map(|item| {
+            (
+                item.title.as_str(),
+                item.remaining_ms / 1000,
+                item.state == crate::plugins::timers::state::TIMER_STATE_PAUSED,
+            )
+        });
+        let (pinned_notes, open_tasks) = self.personal.notes.as_ref().map_or_else(
+            || (Vec::new(), Vec::new()),
+            |notes| {
+                let pinned = notes
+                    .list_notes()
+                    .ok()
+                    .map_or_default(|all| all.into_iter().filter(|n| n.pinned).collect());
+                let tasks = notes.list_tasks(false).unwrap_or_default();
+                (pinned, tasks)
+            },
+        );
+        let recent_clips = self
+            .clipboard
             .as_ref()
-            .and_then(|n| n.list_notes().ok())
-            .map_or_default(|notes| notes.into_iter().filter(|n| n.pinned).collect::<Vec<_>>());
+            .map_or_default(|cb| cb.widget_recent_clips(8));
         let (ai_count, ai_latest) = self.ai.recent_chats_summary();
-        let plugin_summaries: Vec<(String, String, String)> = Vec::new();
+        let plugin_summaries = self.collect_plugin_widget_summaries();
         let inputs = WidgetInputs {
             now_s,
             calendar: Some(&cal_snap),
             now_playing: track.as_ref(),
-            focus: None,
+            focus,
             pinned_notes: &pinned_notes,
+            open_tasks: &open_tasks,
+            recent_clips: &recent_clips,
+            weather: None,
+            system: None,
             ai_chats: (
                 ai_count,
                 ai_latest
@@ -235,6 +267,28 @@ impl Core {
             plugin_summaries: &plugin_summaries,
         };
         build_widgets_snapshot(cfg, &inputs)
+    }
+
+    fn collect_plugin_widget_summaries(&self) -> Vec<(String, String, String)> {
+        let mut summaries = self
+            .external
+            .as_ref()
+            .map_or_default(|ext| ext.widget_summaries());
+        for plugin in self.plugins.iter() {
+            let id = plugin.name();
+            if id.is_empty()
+                || matches!(id, "plugins" | "external_rows")
+                || summaries.iter().any(|(existing, _, _)| existing == id)
+            {
+                continue;
+            }
+            summaries.push((
+                id.to_owned(),
+                humanize_plugin_id(id),
+                "Active plugin".to_owned(),
+            ));
+        }
+        summaries
     }
 
     fn op_theme_list(&self) -> Result<String, Error> {
@@ -368,6 +422,139 @@ impl Core {
         }
         self.studio.emit_changed();
         self.op_widgets_snapshot()
+    }
+
+    fn op_widgets_set_layout(&self, val: &JsonValue) -> Result<String, Error> {
+        let layout_opt = val.get("layout").and_then(JsonValue::as_str);
+        let shortcut_opt = val.get("shortcut_display").and_then(JsonValue::as_str);
+        if layout_opt.is_none() && shortcut_opt.is_none() {
+            return Err(Error::InvalidArgument {
+                what: "widgets layout or shortcut_display",
+            });
+        }
+        if let Some(layout) = layout_opt {
+            if !ALLOWED_WIDGET_LAYOUTS.contains(&layout) {
+                return Err(Error::InvalidArgument {
+                    what: "widgets layout",
+                });
+            }
+            let frag = serde_json::to_string(layout).map_err(|_| Error::InvalidArgument {
+                what: "widgets layout",
+            })?;
+            self.settings.set("widgets_layout.layout", &frag)?;
+            self.settings.set(
+                "widgets.compact",
+                if layout == "strip" { "true" } else { "false" },
+            )?;
+        }
+        if let Some(mode) = shortcut_opt {
+            if !ALLOWED_SHORTCUT_DISPLAY_MODES.contains(&mode) {
+                return Err(Error::InvalidArgument {
+                    what: "widgets shortcut_display",
+                });
+            }
+            let frag = serde_json::to_string(mode).map_err(|_| Error::InvalidArgument {
+                what: "widgets shortcut_display",
+            })?;
+            self.settings
+                .set("widgets_layout.shortcut_display", &frag)?;
+            self.settings.set(
+                "widgets.show_shortcuts",
+                if mode == "off" { "false" } else { "true" },
+            )?;
+        }
+        self.studio.emit_changed();
+        self.op_widgets_snapshot()
+    }
+
+    fn op_widgets_set_size(&self, val: &JsonValue) -> Result<String, Error> {
+        let id = require_str(val, "id")?.trim();
+        if !is_valid_widget_id(id) {
+            return Err(Error::InvalidArgument { what: "widget id" });
+        }
+        let mut layout_cfg = WidgetsLayoutSettings::from_snapshot(&self.settings.snapshot());
+        match val.get("size") {
+            Some(JsonValue::Null) => {
+                layout_cfg.sizes.remove(id);
+            }
+            Some(JsonValue::String(raw)) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    layout_cfg.sizes.remove(id);
+                } else if ALLOWED_WIDGET_SIZES.contains(&trimmed) {
+                    layout_cfg.sizes.insert(id.to_owned(), trimmed.to_owned());
+                } else {
+                    return Err(Error::InvalidArgument {
+                        what: "widget size",
+                    });
+                }
+            }
+            _ => {
+                return Err(Error::InvalidArgument {
+                    what: "widget size",
+                });
+            }
+        }
+        let encoded = serde_json::to_string(&layout_cfg.sizes).map_err(|_| Error::Internal {
+            message: "serializing widget sizes".to_owned(),
+        })?;
+        let frag = serde_json::to_string(&encoded).map_err(|_| Error::Internal {
+            message: "encoding widget sizes fragment".to_owned(),
+        })?;
+        self.settings.set("widgets_layout.sizes", &frag)?;
+        self.studio.emit_changed();
+        self.op_widgets_snapshot()
+    }
+
+    fn op_widgets_set_config(&self, val: &JsonValue) -> Result<String, Error> {
+        let id = require_str(val, "id")?.trim();
+        if !is_valid_widget_id(id) {
+            return Err(Error::InvalidArgument { what: "widget id" });
+        }
+        let cfg_obj = val.get("config").ok_or(Error::InvalidArgument {
+            what: "widget config",
+        })?;
+        if !cfg_obj.is_object() {
+            return Err(Error::InvalidArgument {
+                what: "widget config object",
+            });
+        }
+        let layout_cfg = WidgetsLayoutSettings::from_snapshot(&self.settings.snapshot());
+        let mut root = match layout_cfg.config {
+            JsonValue::Object(map) => map,
+            _ => serde_json::Map::new(),
+        };
+        root.insert(id.to_owned(), cfg_obj.clone());
+        let encoded =
+            serde_json::to_string(&JsonValue::Object(root)).map_err(|_| Error::Internal {
+                message: "serializing widget config".to_owned(),
+            })?;
+        let frag = serde_json::to_string(&encoded).map_err(|_| Error::Internal {
+            message: "encoding widget config fragment".to_owned(),
+        })?;
+        self.settings.set("widgets_layout.config", &frag)?;
+        self.studio.emit_changed();
+        self.op_widgets_snapshot()
+    }
+
+    fn op_widgets_toggle_task(&self, val: &JsonValue) -> Result<String, Error> {
+        let task_id = require_str(val, "task_id")?.trim();
+        if task_id.is_empty() {
+            return Err(Error::InvalidArgument { what: "task_id" });
+        }
+        let notes = self.personal.notes.as_ref().ok_or(Error::NotFound {
+            what: "notes service",
+        })?;
+        let completed = notes.toggle_task(task_id)?;
+        self.studio.emit_changed();
+        let cfg = WidgetsSettings::from_snapshot(&self.settings.snapshot());
+        let snap = self.build_widgets_snapshot_live(&cfg);
+        to_json(&json!({
+            "ok": true,
+            "task_id": task_id,
+            "completed": completed,
+            "widgets": snap,
+        }))
     }
 
     fn build_e2ee_status_json(&self, cfg: &SyncE2eeSettings) -> JsonValue {
@@ -552,6 +739,24 @@ pub(super) fn to_json<T: serde::Serialize>(value: &T) -> Result<String, Error> {
     serde_json::to_string(value).map_err(|e| Error::Internal {
         message: format!("serializing studio json: {e}"),
     })
+}
+
+fn humanize_plugin_id(id: &str) -> String {
+    id.split(['_', '-', '.'])
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => {
+                    let mut word = first.to_uppercase().to_string();
+                    word.push_str(chars.as_str());
+                    word
+                }
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn toml_string_array(items: &[String]) -> Result<String, Error> {

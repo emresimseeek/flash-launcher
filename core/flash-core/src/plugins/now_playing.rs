@@ -135,6 +135,8 @@ fn validate_tracks(records: &[NowPlayingRecord]) -> Result<(), Error> {
 struct TrackEntry {
     token: String,
     display_title: String,
+    artist: String,
+    album: String,
     subtitle: String,
     app_name: String,
     icon_key: String,
@@ -182,6 +184,8 @@ impl NowPlayingView {
             entries.push(TrackEntry {
                 token: record.token,
                 display_title,
+                artist: record.artist,
+                album: record.album,
                 subtitle,
                 app_name: record.app_name,
                 icon_key: record.icon_key,
@@ -200,6 +204,9 @@ impl NowPlayingView {
 /// Built-in plugin serving [`Scope::NowPlaying`] from the RAM-only snapshot fed by the app.
 pub struct NowPlayingPlugin {
     view: ArcSwap<NowPlayingView>,
+    /// RAM-only cached primary track retained across Now Playing scope exit so the opt-in
+    /// `now_playing` widget stays populated while music plays. Never written to disk or logs.
+    cached_primary: ArcSwap<Option<NowPlayingRecord>>,
     write_lock: Mutex<()>,
     enabled: bool,
 }
@@ -210,14 +217,19 @@ impl NowPlayingPlugin {
     pub fn new(enabled: bool) -> Self {
         NowPlayingPlugin {
             view: ArcSwap::from_pointee(NowPlayingView::default()),
+            cached_primary: ArcSwap::from_pointee(None),
             write_lock: Mutex::new(()),
             enabled,
         }
     }
 
-    /// Replaces or clears the held tracks. Returns `true` when the snapshot changed (so the caller
-    /// should post `ResultsStale`). Invalid records return an error and leave the held tracks
-    /// intact.
+    /// Replaces or clears the held tracks for [`Scope::NowPlaying`]. Returns `true` when the
+    /// scope snapshot changed (so the caller should post `ResultsStale`). Invalid records return
+    /// an error and leave the held tracks intact.
+    ///
+    /// Clearing the scope with an empty list clears [`Scope::NowPlaying`] search rows while
+    /// preserving the RAM-only widget primary track cache so closing the Now Playing scope does
+    /// not wipe the `now_playing` widget while playback continues.
     ///
     /// # Errors
     /// Returns [`Error::InvalidArgument`] when any record fails validation.
@@ -227,38 +239,57 @@ impl NowPlayingPlugin {
         if records.is_empty() && self.view.load().entries.is_empty() {
             return Ok(false);
         }
+        if !records.is_empty() {
+            let primary = records
+                .iter()
+                .find(|r| r.is_playing())
+                .or_else(|| records.first())
+                .cloned();
+            self.cached_primary.store(Arc::new(primary));
+        }
         self.view.store(Arc::new(NowPlayingView::build(records)));
         Ok(true)
     }
 
-    /// Returns the primary currently playing track (or first paused track) for the opt-in widget strip.
+    /// Explicitly clears the RAM-only cached primary track used by the `now_playing` widget.
+    pub fn clear_cached_primary(&self) {
+        let _guard = crate::sync::lock(&self.write_lock);
+        self.cached_primary.store(Arc::new(None));
+    }
+
+    /// Returns the primary currently playing track (or first paused track) for the opt-in widget
+    /// strip, falling back to the RAM-only cached primary track when the Now Playing scope has
+    /// closed.
     #[must_use]
     pub(crate) fn primary_track(&self) -> Option<NowPlayingRecord> {
         let view = self.view.load();
-        let entry = view
+        if let Some(entry) = view
             .entries
             .iter()
             .find(|e| e.playing)
-            .or_else(|| view.entries.first())?;
-        let mut flags = 0_u32;
-        if entry.playing {
-            flags |= TRACK_FLAG_PLAYING;
+            .or_else(|| view.entries.first())
+        {
+            let mut flags = 0_u32;
+            if entry.playing {
+                flags |= TRACK_FLAG_PLAYING;
+            }
+            if entry.can_favorite {
+                flags |= TRACK_FLAG_CAN_FAVORITE;
+            }
+            if entry.favorited {
+                flags |= TRACK_FLAG_FAVORITED;
+            }
+            return Some(NowPlayingRecord {
+                token: entry.token.clone(),
+                title: entry.display_title.clone(),
+                artist: entry.artist.clone(),
+                album: entry.album.clone(),
+                app_name: entry.app_name.clone(),
+                icon_key: entry.icon_key.clone(),
+                flags,
+            });
         }
-        if entry.can_favorite {
-            flags |= TRACK_FLAG_CAN_FAVORITE;
-        }
-        if entry.favorited {
-            flags |= TRACK_FLAG_FAVORITED;
-        }
-        Some(NowPlayingRecord {
-            token: entry.token.clone(),
-            title: entry.display_title.clone(),
-            artist: entry.subtitle.clone(),
-            album: String::new(),
-            app_name: entry.app_name.clone(),
-            icon_key: entry.icon_key.clone(),
-            flags,
-        })
+        (**self.cached_primary.load()).clone()
     }
 }
 
@@ -694,5 +725,35 @@ mod tests {
         assert_eq!(run_search(&plugin, "").len(), 1);
         assert!(plugin.set_tracks(Vec::new()).unwrap());
         assert!(!plugin.set_tracks(Vec::new()).unwrap());
+    }
+
+    #[test]
+    fn primary_track_survives_scope_clear_and_preserves_artist_and_album() {
+        let plugin = NowPlayingPlugin::new(true);
+        plugin
+            .set_tracks(vec![
+                sample_spotify(0),
+                sample_music(TRACK_FLAG_PLAYING | TRACK_FLAG_CAN_FAVORITE),
+            ])
+            .unwrap();
+
+        let live = plugin.primary_track().unwrap();
+        assert_eq!(live.token, "music");
+        assert_eq!(live.title, "Midnight City");
+        assert_eq!(live.artist, "M83");
+        assert_eq!(live.album, "Hurry Up, We're Dreaming");
+
+        // Closing the Now Playing scope clears search rows while keeping widget metadata alive.
+        assert!(plugin.set_tracks(Vec::new()).unwrap());
+        assert_eq!(run_search(&plugin, "").len(), 0);
+        let cached = plugin.primary_track().unwrap();
+        assert_eq!(cached.token, "music");
+        assert_eq!(cached.title, "Midnight City");
+        assert_eq!(cached.artist, "M83");
+        assert_eq!(cached.album, "Hurry Up, We're Dreaming");
+
+        // Explicit cache clear empties the widget fallback cleanly.
+        plugin.clear_cached_primary();
+        assert!(plugin.primary_track().is_none());
     }
 }
