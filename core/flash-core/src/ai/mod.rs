@@ -1,28 +1,30 @@
-//! Flash AI service: 100% free local Ollama/LM Studio/MLX + BYOK cloud streaming workspace.
+//! Flash AI service: 100% free local Ollama/LM Studio/MLX + local CLI agents + BYOK cloud
+//! streaming workspace.
 //!
 //! - API keys live strictly in OS Keychain / Credential Manager via `HostServices`.
-//! - Prompts, responses, `@context` snippets, and keys are never logged.
-//! - Zero background threads when idle; streaming threads spawn per request and cancel cleanly.
+//! - Prompts, responses, `@context` snippets, file contents, and keys are never logged.
+//! - Zero background threads when idle; streaming threads spawn per request and run concurrently
+//!   across independent stream slots with clean cancellation.
 
+mod attachments;
 mod chats;
 pub mod commands;
 pub mod context;
 mod mcp_tools;
+mod providers;
 mod stream;
 #[cfg(test)]
 mod tests;
 mod types;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use flash_ai::{
-    AiMessageInput, AiProviderKind, AiRole, detect_cli_provider, detect_cli_providers,
-    discover_local_models,
-};
+use flash_ai::{AiMessageInput, AiModel, AiProviderKind, AiRole};
 use flash_store::{
-    AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiQuickHistoryRow, MAX_AI_MEMORIES, WriteOp,
+    AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
+    MAX_AI_MEMORIES, WriteOp,
 };
 use serde_json::{Value as JsonValue, json};
 
@@ -33,15 +35,19 @@ use crate::search::Shared;
 use crate::settings::SettingsSnapshot;
 use crate::writer::WriterHandle;
 
-use self::commands::{AiCommandItem, AiCommandsExport, builtin_ai_commands, render_command_prompt};
-use self::context::{AiContextInputs, assemble_context};
+use self::attachments::{op_clean_replacement, op_read_attachment_file, parse_attachments};
+use self::commands::{
+    AiCommandItem, AiCommandsExport, builtin_ai_commands, normalize_command_slug,
+    normalize_output_mode, render_command_prompt_with_app,
+};
+use self::context::{AiContextInputs, assemble_context, build_attachments_preamble};
 use self::stream::{StreamLaunch, spawn_stream};
 use self::types::{
-    AiInner, MemoryWire, QuickHistoryWire, ToolApprovalDecision, commit_op, commit_ops,
-    emit_ai_changed, lock, merged_models, parse_cloud_provider, parse_image_attachment,
-    parse_string_array, provider_statuses, require_str, to_json,
+    AiInner, CommandsObserver, MemoryWire, QuickHistoryWire, ToolApprovalDecision, commit_op,
+    commit_ops, emit_ai_changed, lock, merged_models, parse_image_attachment, parse_string_array,
+    provider_statuses, require_str, resolve_effective_provider_model, to_json,
 };
-pub use self::types::{AiSettings, AiStreamSnapshot};
+pub use self::types::{AiRoutingSettings, AiSettings, AiStreamSnapshot};
 
 /// Core-owned Flash AI workspace service.
 pub struct AiService {
@@ -68,12 +74,14 @@ impl AiService {
                 memories: Vec::new(),
                 quick_history: Vec::new(),
                 discovered_models: Vec::new(),
-                stream: AiStreamSnapshot::default(),
-                active_cancel: None,
-                approval_gate: None,
+                streams: HashMap::new(),
+                latest_stream_id: 0,
                 mcp: None,
                 key_cache: HashMap::new(),
                 cli_cache: HashMap::new(),
+                provider_probes: HashMap::new(),
+                readonly_mcp_chats: HashSet::new(),
+                commands_observer: None,
             })),
             next_id: AtomicU64::new(1),
         }
@@ -95,34 +103,69 @@ impl AiService {
         messages: Vec<(String, Vec<AiMessageRow>)>,
         memories: Vec<AiMemoryRow>,
         quick_history: Vec<AiQuickHistoryRow>,
+        cached_models: Vec<AiModelCacheRow>,
     ) {
-        let mut g = lock(&self.inner);
-        g.writer = Some(writer);
-        g.shared = Some(shared);
-        g.host = host;
-        g.settings = settings;
-        g.custom_commands = commands
-            .into_iter()
-            .map(|r| AiCommandItem {
-                id: r.id,
-                title: r.title,
-                prompt: r.prompt,
-                icon: r.icon,
-                provider: r.provider,
-                model: r.model,
-                temperature: r.temperature,
-                is_builtin: false,
-                updated_at: r.updated_at,
-            })
-            .collect();
-        g.chats = chats;
-        g.messages_by_chat = messages.into_iter().collect();
-        g.memories = memories;
-        g.quick_history = quick_history;
-        g.key_cache.clear();
+        let (observer, custom_snapshot) = {
+            let mut g = lock(&self.inner);
+            g.writer = Some(writer);
+            g.shared = Some(shared);
+            g.host = host;
+            g.settings = settings;
+            g.custom_commands = commands
+                .into_iter()
+                .map(|r| AiCommandItem {
+                    id: r.id,
+                    title: r.title,
+                    prompt: r.prompt,
+                    icon: r.icon,
+                    provider: r.provider,
+                    model: r.model,
+                    temperature: r.temperature,
+                    slug: normalize_command_slug(&r.slug),
+                    output_mode: normalize_output_mode(&r.output_mode),
+                    is_builtin: false,
+                    updated_at: r.updated_at,
+                })
+                .collect();
+            g.chats = chats;
+            g.messages_by_chat = messages.into_iter().collect();
+            g.memories = memories;
+            g.quick_history = quick_history;
+            g.discovered_models = cached_models
+                .into_iter()
+                .filter_map(|row| {
+                    let provider = AiProviderKind::parse(&row.provider)?;
+                    Some(AiModel {
+                        id: row.model_id,
+                        name: row.display_name,
+                        provider,
+                        supports_vision: row.supports_vision,
+                        supports_tools: row.supports_tools,
+                        local_discovered: true,
+                    })
+                })
+                .collect();
+            g.key_cache.clear();
+            (g.commands_observer.clone(), g.custom_commands.clone())
+        };
+        if let Some(cb) = observer {
+            cb(custom_snapshot);
+        }
     }
 
-    /// Attaches the Flash MCP Hub service so `@mcp` prompts can discover and invoke tools.
+    /// Registers an observer invoked whenever custom AI commands are saved, imported, or deleted
+    /// (used to keep Root Search `CommandsPlugin` in sync without posting startup stale notices).
+    pub(crate) fn set_commands_observer(&self, observer: CommandsObserver) {
+        lock(&self.inner).commands_observer = Some(observer);
+    }
+
+    /// Returns a snapshot of currently loaded custom AI commands.
+    #[must_use]
+    pub(crate) fn custom_commands_snapshot(&self) -> Vec<AiCommandItem> {
+        lock(&self.inner).custom_commands.clone()
+    }
+
+    /// Attaches the Flash MCP Hub service so prompts can discover and invoke tools.
     pub(crate) fn attach_mcp(&self, mcp: Arc<crate::core::mcp::McpService>) {
         lock(&self.inner).mcp = Some(mcp);
     }
@@ -132,7 +175,7 @@ impl AiService {
         lock(&self.inner).settings = settings;
     }
 
-    /// Updates live settings when `[ai]` changes.
+    /// Updates live settings when `[ai]` or `[ai_routing]` changes.
     pub fn on_settings_changed(&self, snap: &SettingsSnapshot) {
         let shared = {
             let mut g = lock(&self.inner);
@@ -142,26 +185,40 @@ impl AiService {
         emit_ai_changed(shared.as_ref());
     }
 
-    /// Cancels any active stream during shutdown.
+    /// Cancels all active streams during shutdown.
     pub fn shutdown(&self) {
-        let (cancel, gate) = {
+        let to_cancel: Vec<_> = {
             let mut g = lock(&self.inner);
-            (g.active_cancel.take(), g.approval_gate.take())
+            g.streams
+                .values_mut()
+                .filter_map(|slot| {
+                    let c = slot.cancel.take();
+                    let gate = slot.gate.take();
+                    if c.is_some() || gate.is_some() {
+                        Some((c, gate))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
         };
-        if let Some(flag) = cancel {
-            flag.store(true, Ordering::Release);
-        }
-        if let Some(g) = gate {
-            g.cancel();
+        for (cancel, gate) in to_cancel {
+            if let Some(flag) = cancel {
+                flag.store(true, Ordering::Release);
+            }
+            if let Some(g) = gate {
+                g.cancel();
+            }
         }
     }
 
     /// Serializes the top-level Flash AI state snapshot as JSON (never contains raw API keys).
     pub fn state_json(&self) -> Result<String, Error> {
-        let (settings, providers, models, stream, counts) = {
+        let (settings, providers, models, stream, active_streams, effective, counts) = {
             let mut g = lock(&self.inner);
             let providers = provider_statuses(&mut g);
             let models = merged_models(&g);
+            let effective = resolve_effective_provider_model(&mut g, false);
             let counts = (
                 g.chats.iter().filter(|c| !c.archived).count(),
                 g.custom_commands.len(),
@@ -172,7 +229,9 @@ impl AiService {
                 g.settings.clone(),
                 providers,
                 models,
-                g.stream.clone(),
+                g.latest_stream(),
+                g.active_streams(),
+                effective,
                 counts,
             )
         };
@@ -180,15 +239,19 @@ impl AiService {
             "enabled": settings.enabled,
             "default_provider": settings.default_provider.id(),
             "default_model": settings.default_model,
+            "effective_default_provider": effective.0.id(),
+            "effective_default_model": effective.1,
             "quick_ai_tab": settings.quick_ai_tab,
             "temperature": format!("{:.1}", settings.temperature),
             "reasoning_effort": settings.reasoning_effort.as_str(),
             "profile": settings.profile,
             "memory_enabled": settings.memory_enabled,
             "system_prompt": settings.system_prompt,
+            "routing": settings.routing,
             "providers": providers,
             "models": models,
             "stream": stream,
+            "active_streams": active_streams,
             "counts": {
                 "chats": counts.0,
                 "custom_commands": counts.1,
@@ -214,23 +277,30 @@ impl AiService {
 
         match op {
             "state" => self.state_json(),
-            "stream_snapshot" => to_json(&lock(&self.inner).stream.clone()),
+            "stream_snapshot" => self.op_stream_snapshot(&v),
             "list_models" => self.op_list_models(),
             "discover_local_models" => self.op_discover_local_models(&v),
+            "test_provider" => self.op_test_provider(&v),
+            "fetch_models" => self.op_fetch_models(&v),
             "set_api_key" => self.op_set_api_key(&v),
             "delete_api_key" => self.op_delete_api_key(&v),
             "ask" => self.op_ask(&v, context_inputs),
-            "cancel" => self.op_cancel(),
+            "cancel" => self.op_cancel(&v),
             "tool_approve" => self.op_tool_approve(&v),
             "chat_list" => self.op_chat_list(&v),
             "chat_get" => self.op_chat_get(&v),
             "chat_create" => self.op_chat_create(&v),
             "chat_send" => self.op_chat_send(&v, context_inputs),
+            "chat_regenerate" => self.op_chat_regenerate(&v),
+            "chat_edit_message" => self.op_chat_edit_message(&v),
+            "chat_delete_message" => self.op_chat_delete_message(&v),
+            "chat_export" => self.op_chat_export(&v),
+            "chat_allow_readonly_tools" => self.op_chat_allow_readonly_tools(&v),
             "chat_rename" => self.op_chat_rename(&v),
             "chat_pin" => self.op_chat_pin(&v),
             "chat_archive" => self.op_chat_archive(&v),
             "chat_delete" => self.op_chat_delete(&v),
-            "promote_quick_to_chat" => self.op_promote_quick_to_chat(),
+            "promote_quick_to_chat" => self.op_promote_quick_to_chat(&v),
             "command_list" => self.op_command_list(),
             "command_save" => self.op_command_save(&v),
             "command_delete" => self.op_command_delete(&v),
@@ -243,136 +313,29 @@ impl AiService {
             "quick_history_list" => self.op_quick_history_list(),
             "quick_history_clear" => self.op_quick_history_clear(),
             "resolve_context" => Self::op_resolve_context(&v, context_inputs),
+            "read_attachment_file" => op_read_attachment_file(&v),
+            "clean_replacement" => op_clean_replacement(&v),
             _ => Err(Error::InvalidArgument { what: "op" }),
         }
     }
 
-    fn op_list_models(&self) -> Result<String, Error> {
-        let mut g = lock(&self.inner);
-        let providers = provider_statuses(&mut g);
-        let models = merged_models(&g);
-        to_json(&json!({ "providers": providers, "models": models }))
-    }
-
-    fn op_discover_local_models(&self, v: &JsonValue) -> Result<String, Error> {
-        let requested = v
-            .get("provider")
-            .and_then(JsonValue::as_str)
-            .and_then(AiProviderKind::parse);
-        let (http_targets, probe_clis, version) = {
-            let g = lock(&self.inner);
-            match requested {
-                Some(p) if p.is_local() => (
-                    vec![(p, g.settings.base_url_for(p))],
-                    Vec::new(),
-                    g.flash_version.clone(),
-                ),
-                Some(p) if p.is_cli() => (Vec::new(), vec![p], g.flash_version.clone()),
-                _ => (
-                    vec![
-                        (AiProviderKind::Ollama, g.settings.ollama_url.clone()),
-                        (AiProviderKind::LmStudio, g.settings.lmstudio_url.clone()),
-                        (AiProviderKind::Mlx, g.settings.mlx_url.clone()),
-                    ],
-                    vec![
-                        AiProviderKind::ClaudeCli,
-                        AiProviderKind::CodexCli,
-                        AiProviderKind::AgyCli,
-                    ],
-                    g.flash_version.clone(),
-                ),
-            }
-        };
-
-        let mut discovered = Vec::new();
-        let mut reachable = Vec::new();
-        for (provider, url) in http_targets {
-            if let Ok(found) = discover_local_models(provider, &url, &version) {
-                if !found.is_empty() {
-                    reachable.push(provider.id());
-                }
-                discovered.extend(found);
-            }
-        }
-
-        let cli_infos = if probe_clis.len() == 3 {
-            detect_cli_providers()
+    fn op_stream_snapshot(&self, v: &JsonValue) -> Result<String, Error> {
+        let g = lock(&self.inner);
+        let snap = if let Some(id) = v.get("stream_id").and_then(JsonValue::as_u64) {
+            g.streams
+                .get(&id)
+                .map(|slot| slot.snapshot.clone())
+                .ok_or(Error::NotFound { what: "ai stream" })?
         } else {
-            probe_clis.into_iter().map(detect_cli_provider).collect()
+            g.latest_stream()
         };
-        for info in &cli_infos {
-            if info.installed {
-                reachable.push(info.provider.id());
-            }
-        }
-
-        let (providers, models, shared) = {
-            let mut g = lock(&self.inner);
-            if requested.is_none_or(AiProviderKind::is_local) {
-                g.discovered_models = discovered;
-            }
-            for info in cli_infos {
-                g.cli_cache.insert(info.provider, info);
-            }
-            let providers = provider_statuses(&mut g);
-            (providers, merged_models(&g), g.shared.clone())
-        };
-        emit_ai_changed(shared.as_ref());
-        to_json(&json!({
-            "reachable": reachable,
-            "providers": providers,
-            "models": models
-        }))
+        to_json(&snap)
     }
 
-    fn op_set_api_key(&self, v: &JsonValue) -> Result<String, Error> {
-        let provider = parse_cloud_provider(v)?;
-        let api_key = v
-            .get("api_key")
-            .and_then(JsonValue::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or(Error::InvalidArgument { what: "api_key" })?;
-        if api_key.len() > 2048 || api_key.chars().any(char::is_control) {
-            return Err(Error::InvalidArgument { what: "api_key" });
-        }
-        let secret_name = provider
-            .secret_key()
-            .ok_or(Error::InvalidArgument { what: "provider" })?;
-        let (host, shared) = {
-            let g = lock(&self.inner);
-            (g.host.clone(), g.shared.clone())
-        };
-        let host = host.ok_or(Error::NotFound {
-            what: "keychain secret store",
-        })?;
-        host.secret_write(secret_name, api_key.as_bytes())
-            .map_err(|(status, code)| Error::Internal {
-                message: format!("storing api key: {status:?} ({code})"),
-            })?;
-        lock(&self.inner).key_cache.insert(provider, true);
-        emit_ai_changed(shared.as_ref());
-        to_json(&json!({ "ok": true, "provider": provider.id(), "has_key": true }))
-    }
-
-    fn op_delete_api_key(&self, v: &JsonValue) -> Result<String, Error> {
-        let provider = parse_cloud_provider(v)?;
-        let secret_name = provider
-            .secret_key()
-            .ok_or(Error::InvalidArgument { what: "provider" })?;
-        let (host, shared) = {
-            let g = lock(&self.inner);
-            (g.host.clone(), g.shared.clone())
-        };
-        let host = host.ok_or(Error::NotFound {
-            what: "keychain secret store",
-        })?;
-        let _ = host.secret_delete(secret_name);
-        lock(&self.inner).key_cache.insert(provider, false);
-        emit_ai_changed(shared.as_ref());
-        to_json(&json!({ "ok": true, "provider": provider.id(), "has_key": false }))
-    }
-
+    #[expect(
+        clippy::too_many_lines,
+        reason = "resolves command template, attachments, context preamble, overrides, and spawns stream"
+    )]
     fn op_ask(&self, v: &JsonValue, context_inputs: &AiContextInputs) -> Result<String, Error> {
         let command_id = v
             .get("command_id")
@@ -382,13 +345,25 @@ impl AiService {
         let selection_override = v.get("selection").and_then(JsonValue::as_str).unwrap_or("");
         let argument = v.get("argument").and_then(JsonValue::as_str).unwrap_or("");
         let explicit_tags = parse_string_array(v.get("context_tags"));
-        let image = parse_image_attachment(v);
+        let legacy_image = parse_image_attachment(v);
+        let attachments_in = parse_attachments(v);
+        let (att_preamble, att_images, _) = build_attachments_preamble(&attachments_in);
 
         let mut merged_ctx = context_inputs.clone();
         if !selection_override.trim().is_empty() {
             selection_override.clone_into(&mut merged_ctx.selection);
         }
-        if image.is_some() {
+        if let Some(app) = v.get("front_app").and_then(JsonValue::as_str)
+            && !app.trim().is_empty()
+        {
+            app.trim().clone_into(&mut merged_ctx.front_app);
+        }
+        if let Some(title) = v.get("window_title").and_then(JsonValue::as_str)
+            && !title.trim().is_empty()
+        {
+            title.trim().clone_into(&mut merged_ctx.window_title);
+        }
+        if legacy_image.is_some() || !att_images.is_empty() {
             merged_ctx.has_screen_image = true;
         }
 
@@ -402,20 +377,27 @@ impl AiService {
             let cmd = self
                 .find_command(command_id)
                 .ok_or(Error::NotFound { what: "ai command" })?;
-            let rendered = render_command_prompt(
+            let rendered = render_command_prompt_with_app(
                 &cmd.prompt,
                 &merged_ctx.selection,
                 &merged_ctx.clipboard,
                 argument,
+                &merged_ctx.front_app,
             );
             (rendered, "command".to_owned(), Some(cmd))
         };
 
         let resolved = assemble_context(&prompt_text, &explicit_tags, &merged_ctx);
-        let final_user_content = if resolved.preamble.is_empty() {
+        let combined_preamble = match (resolved.preamble.is_empty(), att_preamble.is_empty()) {
+            (true, true) => String::new(),
+            (false, true) => resolved.preamble,
+            (true, false) => att_preamble,
+            (false, false) => format!("{}\n\n{}", resolved.preamble, att_preamble),
+        };
+        let final_user_content = if combined_preamble.is_empty() {
             prompt_text.clone()
         } else {
-            format!("{}\n\n{}", resolved.preamble, prompt_text)
+            format!("{combined_preamble}\n\n{prompt_text}")
         };
 
         let provider_override = v
@@ -443,6 +425,11 @@ impl AiService {
             .as_ref()
             .and_then(|c| c.temperature.trim().parse::<f32>().ok())
             .filter(|t| t.is_finite());
+        let mcp_servers = parse_string_array(v.get("mcp_servers"));
+        let wants_mcp = v
+            .get("use_mcp")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(resolved.wants_mcp);
 
         let snap = spawn_stream(
             &self.inner,
@@ -453,12 +440,14 @@ impl AiService {
                 chat_id: String::new(),
                 display_prompt: prompt_text,
                 context_tags: resolved.tags,
-                wants_mcp: resolved.wants_mcp,
+                wants_mcp,
                 mcp_server_filter: resolved.mcp_server_filter,
+                mcp_servers,
                 messages: vec![AiMessageInput {
                     role: AiRole::User,
                     content: final_user_content,
-                    image,
+                    image: legacy_image,
+                    images: att_images,
                     tool_calls: Vec::new(),
                     tool_call_id: None,
                     tool_name: None,
@@ -473,16 +462,25 @@ impl AiService {
         to_json(&snap)
     }
 
-    fn op_cancel(&self) -> Result<String, Error> {
+    fn op_cancel(&self, v: &JsonValue) -> Result<String, Error> {
+        let target_id = v.get("stream_id").and_then(JsonValue::as_u64);
         let (cancel, gate, shared, snap) = {
             let mut g = lock(&self.inner);
-            let cancel = g.active_cancel.take();
-            let gate = g.approval_gate.take();
-            if g.stream.status == "streaming" || g.stream.status == "awaiting_tool_approval" {
-                g.stream.status = "cancelled".into();
-                g.stream.pending_tool_calls.clear();
-            }
-            (cancel, gate, g.shared.clone(), g.stream.clone())
+            let id = target_id.unwrap_or(g.latest_stream_id);
+            let (cancel, gate, snap) = if let Some(slot) = g.streams.get_mut(&id) {
+                let c = slot.cancel.take();
+                let gt = slot.gate.take();
+                if slot.snapshot.status == "streaming"
+                    || slot.snapshot.status == "awaiting_tool_approval"
+                {
+                    slot.snapshot.status = "cancelled".into();
+                    slot.snapshot.pending_tool_calls.clear();
+                }
+                (c, gt, slot.snapshot.clone())
+            } else {
+                (None, None, AiStreamSnapshot::default())
+            };
+            (cancel, gate, g.shared.clone(), snap)
         };
         if let Some(flag) = cancel {
             flag.store(true, Ordering::Release);
@@ -509,15 +507,19 @@ impl AiService {
             .as_str()
         {
             "allow" | "approve" => ToolApprovalDecision::Allow,
+            "allow_readonly_session" | "allow_readonly" => {
+                ToolApprovalDecision::AllowReadOnlySession
+            }
             "deny" | "reject" => ToolApprovalDecision::Deny,
             _ => return Err(Error::InvalidArgument { what: "decision" }),
         };
         let gate = {
             let g = lock(&self.inner);
-            if g.stream.stream_id != stream_id {
-                return Err(Error::NotFound { what: "ai stream" });
-            }
-            g.approval_gate.clone()
+            let slot = g
+                .streams
+                .get(&stream_id)
+                .ok_or(Error::NotFound { what: "ai stream" })?;
+            slot.gate.clone()
         };
         let gate = gate.ok_or(Error::NotFound {
             what: "pending tool approval",
@@ -547,6 +549,12 @@ impl AiService {
             .filter(|s| !s.is_empty() && !s.starts_with("builtin."))
             .map_or_else(|| self.gen_id("cmd"), str::to_owned);
         let now = self.clock.now_ms();
+        let slug = normalize_command_slug(v.get("slug").and_then(JsonValue::as_str).unwrap_or(""));
+        let output_mode = normalize_output_mode(
+            v.get("output_mode")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("inline"),
+        );
         let item = AiCommandItem {
             id: id.clone(),
             title: title.to_owned(),
@@ -574,6 +582,8 @@ impl AiService {
                 .unwrap_or("")
                 .trim()
                 .to_owned(),
+            slug,
+            output_mode,
             is_builtin: false,
             updated_at: now,
         };
@@ -585,18 +595,28 @@ impl AiService {
             provider: item.provider.clone(),
             model: item.model.clone(),
             temperature: item.temperature.clone(),
+            slug: item.slug.clone(),
+            output_mode: item.output_mode.clone(),
             updated_at: now,
         };
-        let (writer, shared) = {
+        let (writer, shared, observer, custom_snapshot) = {
             let mut g = lock(&self.inner);
             if let Some(slot) = g.custom_commands.iter_mut().find(|c| c.id == id) {
                 *slot = item.clone();
             } else {
                 g.custom_commands.push(item.clone());
             }
-            (g.writer.clone(), g.shared.clone())
+            (
+                g.writer.clone(),
+                g.shared.clone(),
+                g.commands_observer.clone(),
+                g.custom_commands.clone(),
+            )
         };
         commit_op(writer, WriteOp::AiCommandPut(row))?;
+        if let Some(cb) = observer {
+            cb(custom_snapshot);
+        }
         emit_ai_changed(shared.as_ref());
         to_json(&json!({ "command": item }))
     }
@@ -608,12 +628,20 @@ impl AiService {
                 what: "cannot delete built-in ai command",
             });
         }
-        let (writer, shared) = {
+        let (writer, shared, observer, custom_snapshot) = {
             let mut g = lock(&self.inner);
             g.custom_commands.retain(|c| c.id != id);
-            (g.writer.clone(), g.shared.clone())
+            (
+                g.writer.clone(),
+                g.shared.clone(),
+                g.commands_observer.clone(),
+                g.custom_commands.clone(),
+            )
         };
         commit_op(writer, WriteOp::AiCommandDelete { id: id.to_owned() })?;
+        if let Some(cb) = observer {
+            cb(custom_snapshot);
+        }
         emit_ai_changed(shared.as_ref());
         to_json(&json!({ "ok": true }))
     }
@@ -635,7 +663,7 @@ impl AiService {
         let now = self.clock.now_ms();
         let mut ops = Vec::new();
         let mut imported = 0_usize;
-        let (writer, shared) = {
+        let (writer, shared, observer, custom_snapshot) = {
             let mut g = lock(&self.inner);
             for mut cmd in parsed.commands {
                 if cmd.title.trim().is_empty() || cmd.prompt.trim().is_empty() {
@@ -644,6 +672,8 @@ impl AiService {
                 if cmd.id.trim().is_empty() || cmd.id.starts_with("builtin.") {
                     cmd.id = self.gen_id("cmd");
                 }
+                cmd.slug = normalize_command_slug(&cmd.slug);
+                cmd.output_mode = normalize_output_mode(&cmd.output_mode);
                 cmd.is_builtin = false;
                 cmd.updated_at = now;
                 ops.push(WriteOp::AiCommandPut(AiCommandRow {
@@ -654,6 +684,8 @@ impl AiService {
                     provider: cmd.provider.clone(),
                     model: cmd.model.clone(),
                     temperature: cmd.temperature.clone(),
+                    slug: cmd.slug.clone(),
+                    output_mode: cmd.output_mode.clone(),
                     updated_at: now,
                 }));
                 if let Some(slot) = g.custom_commands.iter_mut().find(|c| c.id == cmd.id) {
@@ -663,9 +695,17 @@ impl AiService {
                 }
                 imported += 1;
             }
-            (g.writer.clone(), g.shared.clone())
+            (
+                g.writer.clone(),
+                g.shared.clone(),
+                g.commands_observer.clone(),
+                g.custom_commands.clone(),
+            )
         };
         commit_ops(writer, ops)?;
+        if let Some(cb) = observer {
+            cb(custom_snapshot);
+        }
         emit_ai_changed(shared.as_ref());
         to_json(&json!({ "imported": imported }))
     }
@@ -767,7 +807,18 @@ impl AiService {
     ) -> Result<String, Error> {
         let prompt = v.get("prompt").and_then(JsonValue::as_str).unwrap_or("");
         let explicit = parse_string_array(v.get("context_tags"));
-        let resolved = assemble_context(prompt, &explicit, context_inputs);
+        let mut merged = context_inputs.clone();
+        if let Some(app) = v.get("front_app").and_then(JsonValue::as_str)
+            && !app.trim().is_empty()
+        {
+            app.trim().clone_into(&mut merged.front_app);
+        }
+        if let Some(title) = v.get("window_title").and_then(JsonValue::as_str)
+            && !title.trim().is_empty()
+        {
+            title.trim().clone_into(&mut merged.window_title);
+        }
+        let resolved = assemble_context(prompt, &explicit, &merged);
         to_json(&resolved)
     }
 

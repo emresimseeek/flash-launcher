@@ -404,6 +404,11 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("studio.widgets", "Open Widgets Settings"),
     ("studio.e2ee_settings", "Open Encryption Settings"),
     ("migrator.open", "Open Migrator"),
+    ("ai.translate", "Run Command"),
+    ("ai.professional_tone", "Run Command"),
+    ("ai.friendly_tone", "Run Command"),
+    ("ai.make_concise", "Run Command"),
+    ("ai.selection_palette", "Open Selection AI"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
@@ -433,7 +438,12 @@ pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
         verbs.insert(insert_at, area);
     }
     if !is_mac {
-        verbs.extend(WINDOWS_ONLY_VERBS);
+        if let Some(at) = verbs.iter().position(|(id, _)| *id == "migrator.open") {
+            let pos = at + 1;
+            verbs.splice(pos..pos, WINDOWS_ONLY_VERBS);
+        } else {
+            verbs.extend(WINDOWS_ONLY_VERBS);
+        }
     }
     verbs
 }

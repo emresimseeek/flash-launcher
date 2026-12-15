@@ -10,6 +10,7 @@
 
 pub mod cli;
 pub mod client;
+pub mod discover;
 pub mod sse;
 pub mod tools;
 
@@ -20,6 +21,10 @@ pub use cli::{
     CliProviderInfo, detect_cli_provider, detect_cli_providers, resolve_cli_binary, stream_cli_chat,
 };
 pub use client::{discover_local_models, stream_chat, stream_chat_with_tools};
+pub use discover::{
+    custom_openai_endpoint, discover_cloud_models, parse_custom_openai_base,
+    test_provider_connection,
+};
 pub use tools::{AiToolCall, AiToolDefinition, StreamTurnResult};
 
 /// Supported local HTTP, local CLI agent, and BYOK cloud AI providers.
@@ -46,11 +51,13 @@ pub enum AiProviderKind {
     Gemini,
     /// `OpenRouter` API (`https://openrouter.ai`).
     OpenRouter,
+    /// Custom `OpenAI`-compatible HTTPS endpoint (Groq, `DeepSeek`, Together, Mistral, `LiteLLM`, etc.).
+    CustomOpenAi,
 }
 
 impl AiProviderKind {
     /// All providers in display order (local HTTP, local CLI agents, then BYOK cloud).
-    pub const ALL: [AiProviderKind; 10] = [
+    pub const ALL: [AiProviderKind; 11] = [
         AiProviderKind::Ollama,
         AiProviderKind::LmStudio,
         AiProviderKind::Mlx,
@@ -61,6 +68,7 @@ impl AiProviderKind {
         AiProviderKind::Anthropic,
         AiProviderKind::Gemini,
         AiProviderKind::OpenRouter,
+        AiProviderKind::CustomOpenAi,
     ];
 
     /// Stable machine identifier stored in settings and JSON APIs.
@@ -77,6 +85,7 @@ impl AiProviderKind {
             AiProviderKind::Anthropic => "anthropic",
             AiProviderKind::Gemini => "gemini",
             AiProviderKind::OpenRouter => "openrouter",
+            AiProviderKind::CustomOpenAi => "custom_openai",
         }
     }
 
@@ -94,6 +103,7 @@ impl AiProviderKind {
             AiProviderKind::Anthropic => "Anthropic",
             AiProviderKind::Gemini => "Google Gemini",
             AiProviderKind::OpenRouter => "OpenRouter",
+            AiProviderKind::CustomOpenAi => "Custom OpenAI",
         }
     }
 
@@ -113,6 +123,7 @@ impl AiProviderKind {
             "anthropic" | "claude" => Some(AiProviderKind::Anthropic),
             "gemini" | "google" | "google_gemini" => Some(AiProviderKind::Gemini),
             "openrouter" | "open_router" => Some(AiProviderKind::OpenRouter),
+            "custom_openai" | "custom-openai" | "custom" => Some(AiProviderKind::CustomOpenAi),
             _ => None,
         }
     }
@@ -138,7 +149,19 @@ impl AiProviderKind {
     /// True when the provider requires a user-configured API key in OS Keychain / Credential Manager.
     #[must_use]
     pub const fn requires_api_key(self) -> bool {
-        !self.is_local() && !self.is_cli()
+        !self.is_local() && !self.is_cli() && !matches!(self, AiProviderKind::CustomOpenAi)
+    }
+
+    /// True when the provider supports MCP/function tool calling over HTTP.
+    #[must_use]
+    pub const fn supports_tools(self) -> bool {
+        !self.is_cli()
+    }
+
+    /// True when the provider supports multimodal image inputs.
+    #[must_use]
+    pub const fn supports_vision(self) -> bool {
+        !self.is_cli()
     }
 
     /// Allowlisted binary name for CLI agent providers.
@@ -160,6 +183,7 @@ impl AiProviderKind {
             AiProviderKind::Anthropic => Some("ai.key.anthropic"),
             AiProviderKind::Gemini => Some("ai.key.gemini"),
             AiProviderKind::OpenRouter => Some("ai.key.openrouter"),
+            AiProviderKind::CustomOpenAi => Some("ai.key.custom_openai"),
             AiProviderKind::Ollama
             | AiProviderKind::LmStudio
             | AiProviderKind::Mlx
@@ -169,14 +193,17 @@ impl AiProviderKind {
         }
     }
 
-    /// Default base URL for this provider (`""` for local CLI agent providers).
+    /// Default base URL for this provider (`""` for local CLI agent and custom providers).
     #[must_use]
     pub const fn default_base_url(self) -> &'static str {
         match self {
             AiProviderKind::Ollama => "http://127.0.0.1:11434",
             AiProviderKind::LmStudio => "http://127.0.0.1:1234",
             AiProviderKind::Mlx => "http://127.0.0.1:8080",
-            AiProviderKind::ClaudeCli | AiProviderKind::CodexCli | AiProviderKind::AgyCli => "",
+            AiProviderKind::ClaudeCli
+            | AiProviderKind::CodexCli
+            | AiProviderKind::AgyCli
+            | AiProviderKind::CustomOpenAi => "",
             AiProviderKind::OpenAi => "https://api.openai.com",
             AiProviderKind::Anthropic => "https://api.anthropic.com",
             AiProviderKind::Gemini => "https://generativelanguage.googleapis.com",
@@ -192,7 +219,8 @@ impl AiProviderKind {
             AiProviderKind::Anthropic => Some("api.anthropic.com"),
             AiProviderKind::Gemini => Some("generativelanguage.googleapis.com"),
             AiProviderKind::OpenRouter => Some("openrouter.ai"),
-            AiProviderKind::Ollama
+            AiProviderKind::CustomOpenAi
+            | AiProviderKind::Ollama
             | AiProviderKind::LmStudio
             | AiProviderKind::Mlx
             | AiProviderKind::ClaudeCli
@@ -200,6 +228,25 @@ impl AiProviderKind {
             | AiProviderKind::AgyCli => None,
         }
     }
+}
+
+/// Structured result of a live connection/auth/reachability probe for one AI provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderTestResult {
+    /// True when the provider responded successfully.
+    pub ok: bool,
+    /// Measured round-trip latency in milliseconds.
+    pub latency_ms: u64,
+    /// Number of usable models reported (`0` when unavailable).
+    pub model_count: usize,
+    /// Structured error category: `"ok"`, `"auth"`, `"quota"`, `"network"`, or `"config"`.
+    pub error_kind: String,
+    /// Sanitized human-readable status message (never contains API keys or raw bodies).
+    pub message: String,
+}
+
+const fn default_supports_tools() -> bool {
+    true
 }
 
 /// One selectable model exposed in Quick AI, AI Chat, and Settings.
@@ -213,7 +260,10 @@ pub struct AiModel {
     pub provider: AiProviderKind,
     /// True when the model accepts vision image inputs (`@screen`).
     pub supports_vision: bool,
-    /// True when discovered dynamically from a local server.
+    /// True when the model supports tool/function calling (e.g. MCP tools).
+    #[serde(default = "default_supports_tools")]
+    pub supports_tools: bool,
+    /// True when discovered dynamically from a local or cloud provider.
     pub local_discovered: bool,
 }
 
@@ -335,6 +385,7 @@ pub fn default_model_catalog() -> Vec<AiModel> {
             name: name.into(),
             provider,
             supports_vision,
+            supports_tools: provider.supports_tools(),
             local_discovered: false,
         })
         .collect()
@@ -370,9 +421,12 @@ pub struct AiMessageInput {
     pub role: AiRole,
     /// Plain text or Markdown content.
     pub content: String,
-    /// Optional multimodal image attachment on user turns.
+    /// Legacy optional single multimodal image attachment on user turns.
     #[serde(default)]
     pub image: Option<AiImageAttachment>,
+    /// Multi-image attachments on user turns (combined with `image` when present).
+    #[serde(default)]
+    pub images: Vec<AiImageAttachment>,
     /// Optional tool invocations requested by an assistant turn.
     #[serde(default)]
     pub tool_calls: Vec<AiToolCall>,
@@ -382,6 +436,70 @@ pub struct AiMessageInput {
     /// Tool name referenced by an [`AiRole::Tool`] result turn (required by Gemini).
     #[serde(default)]
     pub tool_name: Option<String>,
+}
+
+impl AiMessageInput {
+    /// Returns all attached images in order (legacy `image` followed by `images`).
+    #[must_use]
+    pub fn all_images(&self) -> Vec<&AiImageAttachment> {
+        let mut out = Vec::with_capacity(usize::from(self.image.is_some()) + self.images.len());
+        if let Some(img) = &self.image {
+            out.push(img);
+        }
+        for img in &self.images {
+            out.push(img);
+        }
+        out
+    }
+}
+
+/// Sanitizes an AI replacement reply for pasting over highlighted text.
+///
+/// Strips a single outer Markdown code fence (```` ```lang\n...\n``` ````) and accidental
+/// matching surrounding quotes (`"..."` / `“...”`) while leaving multi-block content and
+/// normal prose untouched.
+#[must_use]
+pub fn clean_replacement_text(raw: &str) -> String {
+    let mut text = raw.trim();
+    if text.is_empty() {
+        return String::new();
+    }
+
+    // Strip a single wrapping Markdown code fence if the entire reply is fenced.
+    if let Some(after_open) = text.strip_prefix("```")
+        && let Some(nl) = after_open.find('\n')
+    {
+        let lang = after_open[..nl].trim();
+        let lang_ok = lang
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | '#'));
+        let body_and_close = &after_open[nl + 1..];
+        if lang_ok
+            && let Some(inner) = body_and_close.strip_suffix("```")
+            && !inner.contains("```")
+        {
+            text = inner.trim_matches(|c| c == '\r' || c == '\n');
+        }
+    }
+
+    let trimmed = text.trim();
+    if trimmed.len() >= 2 {
+        if let Some(inner) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
+            && !inner.is_empty()
+            && !inner.contains('"')
+        {
+            return inner.trim().to_owned();
+        }
+        if let Some(inner) = trimmed.strip_prefix('“').and_then(|s| s.strip_suffix('”'))
+            && !inner.is_empty()
+            && !inner.contains('“')
+            && !inner.contains('”')
+        {
+            return inner.trim().to_owned();
+        }
+    }
+
+    trimmed.to_owned()
 }
 
 /// Reasoning effort preference for models that support it.

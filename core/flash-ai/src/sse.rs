@@ -30,6 +30,7 @@ pub fn parse_stream_deltas(
         AiProviderKind::Ollama => parse_ollama_line(trimmed),
         AiProviderKind::OpenAi
         | AiProviderKind::OpenRouter
+        | AiProviderKind::CustomOpenAi
         | AiProviderKind::LmStudio
         | AiProviderKind::Mlx => parse_openai_sse_line(trimmed),
         AiProviderKind::Anthropic => parse_anthropic_sse_line(trimmed),

@@ -34,8 +34,8 @@ mod windows;
 mod write;
 
 pub use crate::ai::{
-    AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiQuickHistoryRow, MAX_AI_MEMORIES,
-    MAX_AI_QUICK_HISTORY,
+    AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
+    MAX_AI_MEMORIES, MAX_AI_QUICK_HISTORY,
 };
 pub use crate::calc_history::{CalcHistoryPut, CalcHistoryRow};
 pub use crate::calendar::{

@@ -35,7 +35,7 @@ mod tools_defs;
 
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use arc_swap::ArcSwap;
 use flash_search::{Hit, KeySet, KeySource, Query, Sink, push_alias_hits, search_source};
@@ -63,6 +63,7 @@ use crate::row_actions::{
 
 use groups::CommandGroup;
 pub(crate) use groups::{CommandGroups, command_groups};
+pub(crate) use m4_defs::CustomAiCommandEntry;
 
 use table::{COMMANDS, EMPTY_TRASH, RUN_COMMAND, command};
 #[cfg(test)]
@@ -315,9 +316,18 @@ impl IntegrationSwitches {
     }
 }
 
+struct CustomAiCommandRow {
+    id: String,
+    stable_id: String,
+    title: String,
+    subtitle: String,
+    icon_key: String,
+}
+
 /// A view of the commands enabled for this core. Rebuilt only when dynamic switches flip.
 pub struct CommandsView {
     enabled: Vec<Command>,
+    custom_ai: Vec<CustomAiCommandRow>,
     keys: KeySet,
     front_app: Arc<FrontApp>,
     calendar: Option<Arc<CalendarService>>,
@@ -331,19 +341,46 @@ impl CommandsView {
         front_app: Arc<FrontApp>,
         calendar: Option<Arc<CalendarService>>,
         switches: IntegrationSwitches,
+        custom_entries: &[CustomAiCommandEntry],
     ) -> CommandsView {
         let enabled: Vec<Command> = COMMANDS
             .iter()
             .copied()
             .filter(|c| groups.allows(c.group, presence))
             .collect();
+        let custom_ai: Vec<CustomAiCommandRow> = custom_entries
+            .iter()
+            .map(|e| CustomAiCommandRow {
+                id: e.id.clone(),
+                stable_id: e.stable_id(),
+                title: e.title.clone(),
+                subtitle: if e.slug.is_empty() {
+                    String::new()
+                } else {
+                    format!("/{}", e.slug)
+                },
+                icon_key: e.icon_key().to_owned(),
+            })
+            .collect();
         let mut builder = KeySet::builder();
         builder.short_queries_match_contiguously();
         for command in &enabled {
             builder.push_item(command.title, command.alt_names);
         }
+        for (entry, row) in custom_entries.iter().zip(&custom_ai) {
+            if entry.slug.is_empty() {
+                builder.push_item(&row.title, &["AI Command"]);
+            } else {
+                let slash = format!("/{}", entry.slug);
+                builder.push_item(
+                    &row.title,
+                    &[entry.slug.as_str(), slash.as_str(), "AI Command"],
+                );
+            }
+        }
         CommandsView {
             enabled,
+            custom_ai,
             keys: builder.build(),
             front_app,
             calendar,
@@ -410,11 +447,33 @@ impl CommandsView {
             .zip(&self.enabled)
             .find(|(_, c)| c.stable_id == stable_id)
     }
+
+    fn find_custom_ai(&self, stable_id: &str) -> Option<(u32, &CustomAiCommandRow)> {
+        let base = u32::try_from(self.enabled.len()).unwrap_or(u32::MAX);
+        (0_u32..)
+            .zip(&self.custom_ai)
+            .find(|(_, c)| c.stable_id == stable_id)
+            .map(|(i, c)| (base.saturating_add(i), c))
+    }
+
+    fn custom_row_of(item: &CustomAiCommandRow, title_is_key: bool) -> Row<'_> {
+        Row {
+            kind: RecordKind::Command,
+            title: item.title.as_str(),
+            subtitle: item.subtitle.as_str(),
+            icon_key: item.icon_key.as_str(),
+            accessory: "AI Command",
+            stable_id: item.stable_id.as_str(),
+            title_is_key,
+            arg: "",
+        }
+    }
 }
 
 struct CommandsKeySource<'v> {
     keys: &'v KeySet,
     enabled: &'v [Command],
+    custom_len: usize,
     front_kind: FrontAppKind,
 }
 
@@ -460,9 +519,12 @@ impl<'v> KeySource<'v> for CommandsKeySource<'v> {
 
     #[inline]
     fn admits(&self, slot: u32) -> bool {
-        self.enabled
-            .get(slot as usize)
-            .is_some_and(|cmd| cmd.needs.matches(self.front_kind))
+        let idx = slot as usize;
+        if let Some(cmd) = self.enabled.get(idx) {
+            cmd.needs.matches(self.front_kind)
+        } else {
+            idx < self.enabled.len() + self.custom_len
+        }
     }
 }
 
@@ -471,6 +533,7 @@ impl PluginView for CommandsView {
         let source = CommandsKeySource {
             keys: &self.keys,
             enabled: &self.enabled,
+            custom_len: self.custom_ai.len(),
             front_kind: self.front_app.get(),
         };
         let end = u32::try_from(source.len_keys()).unwrap_or(u32::MAX);
@@ -484,22 +547,28 @@ impl PluginView for CommandsView {
         _input: &RowInput<'a>,
         scratch: &'a mut RowScratch,
     ) -> Option<Row<'a>> {
-        let command = self.enabled.get(hit.slot as usize)?;
-        Some(self.row_of(
-            command,
-            hit.key_index == self.keys.title_key(hit.slot),
-            scratch,
-        ))
+        let idx = hit.slot as usize;
+        let title_is_key = hit.key_index == self.keys.title_key(hit.slot);
+        if let Some(command) = self.enabled.get(idx) {
+            return Some(self.row_of(command, title_is_key, scratch));
+        }
+        let custom = self.custom_ai.get(idx.checked_sub(self.enabled.len())?)?;
+        Some(Self::custom_row_of(custom, title_is_key))
     }
 
     fn item_row<'a>(&'a self, slot: u32, scratch: &'a mut RowScratch) -> Option<Row<'a>> {
-        self.enabled
-            .get(slot as usize)
-            .map(|command| self.row_of(command, false, scratch))
+        let idx = slot as usize;
+        if let Some(command) = self.enabled.get(idx) {
+            return Some(self.row_of(command, false, scratch));
+        }
+        let custom = self.custom_ai.get(idx.checked_sub(self.enabled.len())?)?;
+        Some(Self::custom_row_of(custom, false))
     }
 
     fn slot_of(&self, stable_id: &str) -> Option<u32> {
-        self.find(stable_id).map(|(slot, _)| slot)
+        self.find(stable_id)
+            .map(|(slot, _)| slot)
+            .or_else(|| self.find_custom_ai(stable_id).map(|(slot, _)| slot))
     }
 }
 
@@ -523,6 +592,7 @@ pub struct CommandsPlugin {
     paste_stack: OnceLock<Arc<PasteStackState>>,
     calendar: OnceLock<Arc<CalendarService>>,
     front_app: Arc<FrontApp>,
+    custom_ai_commands: Mutex<Vec<CustomAiCommandEntry>>,
 }
 
 impl Default for CommandsPlugin {
@@ -590,6 +660,7 @@ impl CommandsPlugin {
             Arc::clone(&front_app),
             None,
             IntegrationSwitches::default(),
+            &[],
         );
         Self {
             base_groups: groups,
@@ -610,7 +681,20 @@ impl CommandsPlugin {
             paste_stack: OnceLock::new(),
             calendar: OnceLock::new(),
             front_app,
+            custom_ai_commands: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Replaces the dynamically indexed custom AI commands surfaced in Root Search.
+    pub(crate) fn set_custom_ai_commands(&self, entries: Vec<CustomAiCommandEntry>) {
+        {
+            let mut g = self
+                .custom_ai_commands
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *g = entries;
+        }
+        self.rebuild_view();
     }
 
     /// Attaches the clipboard plugin so Paste Sequentially and Reset Paste Sequence reach it.
@@ -632,6 +716,9 @@ impl CommandsPlugin {
     /// Returns the argument specifications of command `stable_id`, or `NotFound` if disabled/unknown.
     pub(crate) fn item_arguments(&self, stable_id: &str) -> Result<Vec<ArgumentSpec>, Error> {
         let view = self.view.load();
+        if view.find_custom_ai(stable_id).is_some() {
+            return Ok(Vec::new());
+        }
         let (_, cmd) = view
             .find(stable_id)
             .ok_or(Error::NotFound { what: "command" })?;
@@ -773,12 +860,18 @@ impl CommandsPlugin {
 
     /// Rebuilds the enabled-commands view when dynamic integration presence changes.
     pub(crate) fn rebuild_view(&self) {
+        let custom = self
+            .custom_ai_commands
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let next = CommandsView::build(
             self.effective_groups(),
             self.presence.as_deref(),
             Arc::clone(&self.front_app),
             self.calendar.get().cloned(),
             self.current_switches(),
+            &custom,
         );
         self.view.store(Arc::new(next));
     }
@@ -825,6 +918,9 @@ impl Plugin for CommandsPlugin {
             return Err(Error::InvalidArgument { what: "pick" });
         }
         let view = self.view.load();
+        if let Some((_, custom)) = view.find_custom_ai(stable_id) {
+            return Ok(Action::FlashCommand(format!("ai_command:{}", custom.id)));
+        }
         let (_, cmd) = view
             .find(stable_id)
             .ok_or(Error::NotFound { what: "command" })?;

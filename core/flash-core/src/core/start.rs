@@ -438,6 +438,7 @@ impl Core {
         }
         let memories = reader.load_ai_memories()?;
         let quick_history = reader.load_ai_quick_history()?;
+        let cached_models = reader.load_ai_model_cache()?;
         let snap = self.settings.snapshot();
         self.ai.attach(
             writer,
@@ -449,7 +450,39 @@ impl Core {
             messages,
             memories,
             quick_history,
+            cached_models,
         );
+        if let Some(cmds_plugin) = &self.commands {
+            let initial: Vec<_> = self
+                .ai
+                .custom_commands_snapshot()
+                .into_iter()
+                .map(|c| crate::plugins::commands::CustomAiCommandEntry {
+                    id: c.id,
+                    title: c.title,
+                    slug: c.slug,
+                    icon: c.icon,
+                })
+                .collect();
+            if !initial.is_empty() {
+                cmds_plugin.set_custom_ai_commands(initial);
+            }
+            let cmds_for_obs = Arc::clone(cmds_plugin);
+            let search_for_obs = Arc::clone(&self.search);
+            self.ai.set_commands_observer(Arc::new(move |custom_cmds| {
+                let entries = custom_cmds
+                    .into_iter()
+                    .map(|c| crate::plugins::commands::CustomAiCommandEntry {
+                        id: c.id,
+                        title: c.title,
+                        slug: c.slug,
+                        icon: c.icon,
+                    })
+                    .collect();
+                cmds_for_obs.set_custom_ai_commands(entries);
+                search_for_obs.mark_stale();
+            }));
+        }
         let ai_for_hook = Arc::clone(&self.ai);
         self.settings.set_ai_hook(Arc::new(move |next_snap| {
             ai_for_hook.on_settings_changed(next_snap);

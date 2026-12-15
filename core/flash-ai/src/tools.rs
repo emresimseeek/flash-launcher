@@ -205,16 +205,16 @@ pub fn openai_message_json(m: &AiMessageInput) -> Value {
             "tool_calls": calls,
         });
     }
-    if let Some(img) = &m.image
-        && m.role == AiRole::User
-    {
-        let data_url = format!("data:{};base64,{}", img.mime_type, img.base64_data);
+    let images = m.all_images();
+    if !images.is_empty() && m.role == AiRole::User {
+        let mut content = vec![json!({ "type": "text", "text": m.content })];
+        for img in images {
+            let data_url = format!("data:{};base64,{}", img.mime_type, img.base64_data);
+            content.push(json!({ "type": "image_url", "image_url": { "url": data_url } }));
+        }
         return json!({
             "role": "user",
-            "content": [
-                { "type": "text", "text": m.content },
-                { "type": "image_url", "image_url": { "url": data_url } }
-            ]
+            "content": content
         });
     }
     json!({
@@ -237,8 +237,10 @@ pub fn ollama_message_json(m: &AiMessageInput) -> Value {
         "content": m.content,
     });
     if let Some(map) = obj.as_object_mut() {
-        if let Some(img) = &m.image {
-            map.insert("images".into(), json!([img.base64_data]));
+        let images = m.all_images();
+        if !images.is_empty() {
+            let encoded: Vec<&str> = images.iter().map(|img| img.base64_data.as_str()).collect();
+            map.insert("images".into(), json!(encoded));
         }
         if m.role == AiRole::Assistant && !m.tool_calls.is_empty() {
             let calls: Vec<Value> = m
@@ -297,22 +299,23 @@ pub fn anthropic_message_json(m: &AiMessageInput) -> Option<Value> {
             "content": blocks,
         }));
     }
-    if let Some(img) = &m.image
-        && m.role == AiRole::User
-    {
+    let images = m.all_images();
+    if !images.is_empty() && m.role == AiRole::User {
+        let mut content = Vec::with_capacity(images.len() + 1);
+        for img in images {
+            content.push(json!({
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": img.mime_type,
+                    "data": img.base64_data,
+                }
+            }));
+        }
+        content.push(json!({ "type": "text", "text": m.content }));
         return Some(json!({
             "role": "user",
-            "content": [
-                {
-                    "type": "image",
-                    "source": {
-                        "type": "base64",
-                        "media_type": img.mime_type,
-                        "data": img.base64_data,
-                    }
-                },
-                { "type": "text", "text": m.content }
-            ]
+            "content": content
         }));
     }
     Some(json!({
@@ -366,15 +369,15 @@ pub fn gemini_message_json(m: &AiMessageInput) -> Option<Value> {
         "user"
     };
     let mut parts = vec![json!({ "text": m.content })];
-    if let Some(img) = &m.image
-        && m.role == AiRole::User
-    {
-        parts.push(json!({
-            "inline_data": {
-                "mime_type": img.mime_type,
-                "data": img.base64_data,
-            }
-        }));
+    if m.role == AiRole::User {
+        for img in m.all_images() {
+            parts.push(json!({
+                "inline_data": {
+                    "mime_type": img.mime_type,
+                    "data": img.base64_data,
+                }
+            }));
+        }
     }
     Some(json!({ "role": role, "parts": parts }))
 }

@@ -717,7 +717,7 @@ impl Core {
             || raw.contains("\"chat_send\"")
             || raw.contains("\"resolve_context\"");
         let ctx = if needs_context {
-            self.gather_ai_context(raw.to_ascii_lowercase().contains("@browser"))
+            self.gather_ai_context()
         } else {
             crate::ai::context::AiContextInputs::default()
         };
@@ -737,7 +737,7 @@ impl Core {
         self.mcp.handle_command_json(raw)
     }
 
-    fn gather_ai_context(&self, wants_browser: bool) -> crate::ai::context::AiContextInputs {
+    fn gather_ai_context(&self) -> crate::ai::context::AiContextInputs {
         let clipboard = self
             .clipboard
             .as_ref()
@@ -763,6 +763,7 @@ impl Core {
             .collect();
         let now_s = self.clock.now_ms() / 1000;
         let cal_snap = self.calendar.snapshot();
+        let (zone, hour_12) = self.calendar.locale_parts();
         let calendar_events = cal_snap
             .events
             .iter()
@@ -772,7 +773,15 @@ impl Core {
                 if e.all_day && !e.start_date.is_empty() {
                     format!("{} (all-day): {}", e.start_date, e.title)
                 } else {
-                    e.title.clone()
+                    let (sy, sm, sd, sh, smin) =
+                        crate::calendar::model::unix_to_local_parts(e.start_s, zone.as_ref());
+                    let (_, _, _, eh, emin) = crate::calendar::model::unix_to_local_parts(
+                        e.end_s.max(e.start_s),
+                        zone.as_ref(),
+                    );
+                    let start_t = crate::calendar::model::format_clock_hm(sh, smin, hour_12);
+                    let end_t = crate::calendar::model::format_clock_hm(eh, emin, hour_12);
+                    format!("{sy:04}-{sm:02}-{sd:02} {start_t}–{end_t}: {}", e.title)
                 }
             })
             .collect();
@@ -782,27 +791,15 @@ impl Core {
                 .map(|info| info.path)
                 .collect()
         });
-        let browser_tab = if wants_browser {
-            self.browser_bridge
-                .active_tab(true)
-                .map(|tab| crate::ai::context::BrowserTabContext {
-                    browser: tab.browser,
-                    url: tab.url,
-                    title: tab.title,
-                    markdown: tab.markdown,
-                })
-        } else {
-            None
-        };
         crate::ai::context::AiContextInputs {
             clipboard,
             selection,
             front_app,
+            window_title: String::new(),
             notes,
             calendar_events,
             files,
             has_screen_image: false,
-            browser_tab,
         }
     }
 }
