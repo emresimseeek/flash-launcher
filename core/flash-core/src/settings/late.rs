@@ -9,7 +9,8 @@ use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
-    BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_SCHEMA,
+    BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_LAYOUT_SCHEMA,
+    WIDGETS_SCHEMA,
 };
 use super::schema::{
     CLOUD_SCHEMA, LAUNCHER_SCHEMA, NETWORK_SCHEMA, ROOT_SCHEMA, SYNC_SCHEMA, Schema,
@@ -65,6 +66,7 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "sync_e2ee",
     "dictation_locale",
     "ai_routing",
+    "widgets_layout",
 ];
 
 pub(super) fn late_section_entry(
@@ -135,6 +137,8 @@ pub(super) fn late_section_entry(
         Some((&DICTATION_LOCALE_SCHEMA, None))
     } else if section == AI_ROUTING_SCHEMA.section {
         Some((&AI_ROUTING_SCHEMA, None))
+    } else if section == WIDGETS_LAYOUT_SCHEMA.section {
+        Some((&WIDGETS_LAYOUT_SCHEMA, None))
     } else {
         plugin_schemas
             .iter()

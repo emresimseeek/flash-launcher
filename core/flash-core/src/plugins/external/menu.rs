@@ -170,6 +170,38 @@ impl PluginMenus {
             .is_some_and(|s| !s.ring.is_empty())
     }
 
+    /// Returns a compact `(head_title, detail)` summary from the newest non-hidden menu snapshot
+    /// for `plugin_id`, used by Root Search plugin widget slots.
+    #[must_use]
+    pub fn latest_summary(&self, plugin_id: &str) -> Option<(String, String)> {
+        let latest = lock(&self.slots)
+            .get(plugin_id)
+            .and_then(|s| s.ring.back().cloned())?;
+        if latest.menu.hidden {
+            return None;
+        }
+        let head = latest.menu.title.trim().to_owned();
+        let detail = if latest.menu.tooltip.trim().is_empty() {
+            latest
+                .menu
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    CheckedMenuItem::Item { title, .. } if !title.trim().is_empty() => {
+                        Some(title.trim().to_owned())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default()
+        } else {
+            latest.menu.tooltip.trim().to_owned()
+        };
+        if head.is_empty() && detail.is_empty() {
+            return None;
+        }
+        Some((head, detail))
+    }
+
     /// Checks and records the 10-second open-refresh throttle; returns true if a refresh should
     /// be requested now.
     pub fn allow_open_refresh(&self, plugin_id: &str, now: Duration) -> bool {

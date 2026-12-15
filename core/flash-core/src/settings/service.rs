@@ -13,7 +13,8 @@ use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
-    BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_SCHEMA,
+    BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_LAYOUT_SCHEMA,
+    WIDGETS_SCHEMA,
 };
 use super::parse::{
     SettingsSnapshot, Warning, default_file, not_utf8, parse, read, syntax_error, validate,
@@ -766,6 +767,7 @@ impl SettingsService {
             let s = self.schemas[i].section;
             s == THEME_STUDIO_SCHEMA.section
                 || s == WIDGETS_SCHEMA.section
+                || s == WIDGETS_LAYOUT_SCHEMA.section
                 || s == BACKUP_SCHEMA.section
                 || s == BYO_SYNC_SCHEMA.section
                 || s == SYNC_E2EE_SCHEMA.section

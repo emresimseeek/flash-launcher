@@ -1,9 +1,11 @@
 //! Core-owned Milestone M7 settings schemas: Theme Studio (`[theme_studio]`), Opt-In Root Search
-//! Widgets (`[widgets]`), Scheduled Encrypted Backups (`[backup]`), BYO-Folder Sync (`[byo_sync]`),
-//! and Cloud Sync Client-Side E2EE (`[sync_e2ee]`).
+//! Widgets (`[widgets]` and late-appended `[widgets_layout]`), Scheduled Encrypted Backups
+//! (`[backup]`), BYO-Folder Sync (`[byo_sync]`), and Cloud Sync Client-Side E2EE (`[sync_e2ee]`).
 //!
-//! All five sections append at the end of `LATE_SECTIONS` after `[browser]` so no earlier setting
+//! All sections append at the end of `LATE_SECTIONS` in merge order so no earlier setting
 //! descriptor index shifts.
+
+use std::collections::BTreeMap;
 
 use crate::abi::SettingKind;
 
@@ -15,10 +17,34 @@ use super::value::Value;
 pub const ALLOWED_BACKUP_SCHEDULES: &[&str] = &["off", "daily", "weekly", "monthly"];
 
 /// Built-in widget ids supported in `[widgets] order`.
-pub const ALLOWED_WIDGET_IDS: &[&str] =
+pub const ALLOWED_WIDGET_IDS: &[&str] = &[
+    "now_playing",
+    "next_event",
+    "weather",
+    "system_monitor",
+    "focus_timer",
+    "world_clock",
+    "pinned_notes",
+    "clipboard_quick",
+    "ai_sessions",
+];
+
+/// Default built-in widget ids enabled when opting into Root Search Widgets.
+pub const DEFAULT_WIDGET_ORDER: &[&str] =
     &["next_event", "now_playing", "pinned_notes", "ai_sessions"];
 
+/// Allowed values for `[widgets_layout] layout`.
+pub const ALLOWED_WIDGET_LAYOUTS: &[&str] = &["strip", "grid"];
+
+/// Allowed values for `[widgets_layout] shortcut_display`.
+pub const ALLOWED_SHORTCUT_DISPLAY_MODES: &[&str] = &["on_modifier", "always", "off"];
+
+/// Allowed per-widget sizes in `[widgets_layout] sizes`.
+pub const ALLOWED_WIDGET_SIZES: &[&str] = &["compact", "medium", "wide"];
+
 const MAX_WIDGET_SLOTS: usize = 9;
+const MAX_WIDGET_SIZES_JSON_BYTES: usize = 4096;
+const MAX_WIDGET_CONFIG_JSON_BYTES: usize = 16_384;
 const MAX_THEME_ID_BYTES: usize = 48;
 const MAX_PATH_BYTES: usize = 1024;
 const MAX_FINGERPRINT_BYTES: usize = 64;
@@ -65,7 +91,7 @@ pub const WIDGETS_SCHEMA: Schema = Schema {
             key: "order",
             kind: SettingKind::StringList,
             default: "[\"next_event\", \"now_playing\", \"pinned_notes\", \"ai_sessions\"]",
-            doc: "Ordered list of enabled root widget ids (next_event, now_playing, pinned_notes, ai_sessions).",
+            doc: "Ordered list of enabled root widget ids (now_playing, next_event, weather, system_monitor, focus_timer, world_clock, pinned_notes, clipboard_quick, ai_sessions, or plugin:<id>).",
             check: Some(check_widget_order),
             sync: SyncRule::PLAIN,
         },
@@ -249,6 +275,48 @@ pub const SYNC_E2EE_SCHEMA: Schema = Schema {
     check: None,
 };
 
+/// Late-appended `[widgets_layout]` section (appended after `[ai_routing]` so earlier descriptor
+/// indices never shift). Holds responsive Bento layout mode, shortcut display mode, per-widget
+/// size overrides, and per-widget configuration JSON.
+pub const WIDGETS_LAYOUT_SCHEMA: Schema = Schema {
+    section: "widgets_layout",
+    settings: &[
+        SettingDescriptor {
+            key: "layout",
+            kind: SettingKind::String,
+            default: "\"strip\"",
+            doc: "Root Search widget layout mode: \"strip\" (single row) or \"grid\" (up to 2 rows).",
+            check: Some(check_widget_layout),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "shortcut_display",
+            kind: SettingKind::String,
+            default: "\"on_modifier\"",
+            doc: "Shortcut badge display mode on widget cards: \"on_modifier\", \"always\", or \"off\".",
+            check: Some(check_shortcut_display),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "sizes",
+            kind: SettingKind::String,
+            default: "\"{}\"",
+            doc: "JSON object mapping widget ids to explicit card sizes (\"compact\", \"medium\", or \"wide\").",
+            check: Some(check_widget_sizes_json),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "config",
+            kind: SettingKind::String,
+            default: "\"{}\"",
+            doc: "JSON object mapping widget ids to per-widget configuration dictionaries.",
+            check: Some(check_widget_config_json),
+            sync: SyncRule::PLAIN,
+        },
+    ],
+    check: None,
+};
+
 /// Typed snapshot of `[theme_studio]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeStudioSettings {
@@ -288,39 +356,124 @@ impl ThemeStudioSettings {
     }
 }
 
-/// Typed snapshot of `[widgets]`.
+/// Typed snapshot of `[widgets_layout]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WidgetsLayoutSettings {
+    /// Layout mode: `"strip"` or `"grid"`.
+    pub layout: String,
+    /// Shortcut badge display mode: `"on_modifier"`, `"always"`, or `"off"`.
+    pub shortcut_display: String,
+    /// Per-widget size overrides (`widget_id -> "compact"|"medium"|"wide"`).
+    pub sizes: BTreeMap<String, String>,
+    /// Per-widget configuration JSON object.
+    pub config: serde_json::Value,
+}
+
+impl Default for WidgetsLayoutSettings {
+    fn default() -> Self {
+        Self {
+            layout: "strip".to_owned(),
+            shortcut_display: "on_modifier".to_owned(),
+            sizes: BTreeMap::new(),
+            config: serde_json::Value::Object(serde_json::Map::new()),
+        }
+    }
+}
+
+impl WidgetsLayoutSettings {
+    /// Reads `[widgets_layout]` from a settings snapshot.
+    #[must_use]
+    pub fn from_snapshot(snap: &SettingsSnapshot) -> Self {
+        let Some(table) = snap.section(WIDGETS_LAYOUT_SCHEMA.section) else {
+            return Self::default();
+        };
+        let layout = table
+            .get("layout")
+            .and_then(Value::as_str)
+            .filter(|s| ALLOWED_WIDGET_LAYOUTS.contains(s))
+            .unwrap_or("strip")
+            .to_owned();
+        let shortcut_display = table
+            .get("shortcut_display")
+            .and_then(Value::as_str)
+            .filter(|s| ALLOWED_SHORTCUT_DISPLAY_MODES.contains(s))
+            .unwrap_or("on_modifier")
+            .to_owned();
+        let sizes = table
+            .get("sizes")
+            .and_then(Value::as_str)
+            .map_or_default(parse_widget_sizes_map);
+        let config = table.get("config").and_then(Value::as_str).map_or_else(
+            || serde_json::Value::Object(serde_json::Map::new()),
+            parse_widget_config_object,
+        );
+        Self {
+            layout,
+            shortcut_display,
+            sizes,
+            config,
+        }
+    }
+}
+
+/// Typed snapshot of `[widgets]` merged with `[widgets_layout]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidgetsSettings {
     /// Master opt-in switch (false by default).
     pub enabled: bool,
     /// Ordered enabled built-in widget ids.
     pub order: Vec<String>,
-    /// Compact single-row layout flag.
+    /// Compact single-row layout flag (kept in sync with `layout == "strip"`).
     pub compact: bool,
-    /// Show shortcut badges (`1..=9`).
+    /// Show shortcut badges (`1..=9`; kept in sync with `shortcut_display != "off"`).
     pub show_shortcuts: bool,
     /// Optional plugin widget ids.
     pub plugin_slots: Vec<String>,
+    /// Layout mode: `"strip"` or `"grid"`.
+    pub layout: String,
+    /// Shortcut display mode: `"on_modifier"`, `"always"`, or `"off"`.
+    pub shortcut_display: String,
+    /// Per-widget size overrides (`widget_id -> "compact"|"medium"|"wide"`).
+    pub sizes: BTreeMap<String, String>,
+    /// Per-widget JSON configuration object.
+    pub config: serde_json::Value,
 }
 
 impl Default for WidgetsSettings {
     fn default() -> Self {
         Self {
             enabled: false,
-            order: ALLOWED_WIDGET_IDS.iter().map(|s| (*s).to_owned()).collect(),
+            order: DEFAULT_WIDGET_ORDER
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect(),
             compact: true,
             show_shortcuts: true,
             plugin_slots: Vec::new(),
+            layout: "strip".to_owned(),
+            shortcut_display: "on_modifier".to_owned(),
+            sizes: BTreeMap::new(),
+            config: serde_json::Value::Object(serde_json::Map::new()),
         }
     }
 }
 
 impl WidgetsSettings {
-    /// Reads `[widgets]` from a settings snapshot.
+    /// Reads `[widgets]` and `[widgets_layout]` from a settings snapshot, keeping legacy
+    /// `[widgets].compact` and `[widgets].show_shortcuts` cleanly synchronized.
     #[must_use]
     pub fn from_snapshot(snap: &SettingsSnapshot) -> Self {
+        let layout_cfg = WidgetsLayoutSettings::from_snapshot(snap);
         let Some(table) = snap.section(WIDGETS_SCHEMA.section) else {
-            return Self::default();
+            return Self {
+                compact: layout_cfg.layout == "strip",
+                show_shortcuts: layout_cfg.shortcut_display != "off",
+                layout: layout_cfg.layout,
+                shortcut_display: layout_cfg.shortcut_display,
+                sizes: layout_cfg.sizes,
+                config: layout_cfg.config,
+                ..Self::default()
+            };
         };
         let order = table.get("order").and_then(Value::as_array).map_or_else(
             || Self::default().order,
@@ -341,21 +494,43 @@ impl WidgetsSettings {
                     .map(str::to_owned)
                     .collect()
             });
+        let raw_compact = table
+            .get("compact")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let raw_show_shortcuts = table
+            .get("show_shortcuts")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+
+        // Sync [widgets_layout].layout with legacy [widgets].compact.
+        let (layout, compact) = if layout_cfg.layout == "grid" || !raw_compact {
+            ("grid".to_owned(), false)
+        } else {
+            ("strip".to_owned(), true)
+        };
+
+        // Sync [widgets_layout].shortcut_display with legacy [widgets].show_shortcuts.
+        let (shortcut_display, show_shortcuts) = match layout_cfg.shortcut_display.as_str() {
+            "off" => ("off".to_owned(), false),
+            "always" => ("always".to_owned(), true),
+            _ if !raw_show_shortcuts => ("off".to_owned(), false),
+            _ => ("on_modifier".to_owned(), true),
+        };
+
         Self {
             enabled: table
                 .get("enabled")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             order,
-            compact: table
-                .get("compact")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
-            show_shortcuts: table
-                .get("show_shortcuts")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
+            compact,
+            show_shortcuts,
             plugin_slots,
+            layout,
+            shortcut_display,
+            sizes: layout_cfg.sizes,
+            config: layout_cfg.config,
         }
     }
 }
@@ -540,6 +715,23 @@ fn check_theme_id(val: &Value) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Returns `true` when `id` is a valid built-in widget id or `plugin:<slug>` widget slot id.
+#[must_use]
+pub(crate) fn is_valid_widget_id(id: &str) -> bool {
+    ALLOWED_WIDGET_IDS.contains(&id)
+        || id
+            .strip_prefix("plugin:")
+            .is_some_and(is_valid_plugin_slot_id)
+}
+
+fn is_valid_plugin_slot_id(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 64
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
 fn check_widget_order(val: &Value) -> Result<(), &'static str> {
     let Some(list) = val.as_array() else {
         return Err("widgets.order must be a list of widget ids");
@@ -553,15 +745,8 @@ fn check_widget_order(val: &Value) -> Result<(), &'static str> {
             return Err("each widget id must be a string");
         };
         // Silently accept legacy "focus" entries so existing config.toml files still validate.
-        let valid_builtin = ALLOWED_WIDGET_IDS.contains(&id) || id == "focus";
-        let valid_plugin = id.strip_prefix("plugin:").is_some_and(|slug| {
-            !slug.is_empty()
-                && slug.len() <= 64
-                && slug
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
-        });
-        if (!valid_builtin && !valid_plugin) || !seen.insert(id) {
+        let valid = is_valid_widget_id(id) || id == "focus";
+        if !valid || !seen.insert(id) {
             return Err("widgets.order entries must be unique valid widget ids");
         }
     }
@@ -579,16 +764,96 @@ fn check_plugin_slots(val: &Value) -> Result<(), &'static str> {
         let Some(id) = item.as_str() else {
             return Err("each plugin slot must be a plugin id string");
         };
-        if id.is_empty()
-            || id.len() > 64
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
-        {
+        if !is_valid_plugin_slot_id(id) {
             return Err("each plugin slot must be a valid plugin id");
         }
     }
     Ok(())
+}
+
+fn check_widget_layout(val: &Value) -> Result<(), &'static str> {
+    match val.as_str() {
+        Some(s) if ALLOWED_WIDGET_LAYOUTS.contains(&s) => Ok(()),
+        _ => Err("widgets_layout.layout must be \"strip\" or \"grid\""),
+    }
+}
+
+fn check_shortcut_display(val: &Value) -> Result<(), &'static str> {
+    match val.as_str() {
+        Some(s) if ALLOWED_SHORTCUT_DISPLAY_MODES.contains(&s) => Ok(()),
+        _ => Err("widgets_layout.shortcut_display must be \"on_modifier\", \"always\", or \"off\""),
+    }
+}
+
+fn check_widget_sizes_json(val: &Value) -> Result<(), &'static str> {
+    let Some(raw) = val.as_str() else {
+        return Err("widgets_layout.sizes must be a JSON object string");
+    };
+    if raw.len() > MAX_WIDGET_SIZES_JSON_BYTES {
+        return Err("widgets_layout.sizes exceeds 4096 bytes");
+    }
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Err("widgets_layout.sizes must be a valid JSON object");
+    };
+    for (k, v) in &map {
+        if !is_valid_widget_id(k) {
+            return Err("widgets_layout.sizes keys must be valid widget ids");
+        }
+        let Some(sz) = v.as_str() else {
+            return Err("widgets_layout.sizes values must be \"compact\", \"medium\", or \"wide\"");
+        };
+        if !ALLOWED_WIDGET_SIZES.contains(&sz) {
+            return Err("widgets_layout.sizes values must be \"compact\", \"medium\", or \"wide\"");
+        }
+    }
+    Ok(())
+}
+
+fn check_widget_config_json(val: &Value) -> Result<(), &'static str> {
+    let Some(raw) = val.as_str() else {
+        return Err("widgets_layout.config must be a JSON object string");
+    };
+    if raw.len() > MAX_WIDGET_CONFIG_JSON_BYTES {
+        return Err("widgets_layout.config exceeds 16384 bytes");
+    }
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Err("widgets_layout.config must be a valid JSON object");
+    };
+    for (k, v) in &map {
+        if !is_valid_widget_id(k) || !v.is_object() {
+            return Err("widgets_layout.config must map valid widget ids to JSON objects");
+        }
+    }
+    Ok(())
+}
+
+fn parse_widget_sizes_map(raw: &str) -> BTreeMap<String, String> {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return BTreeMap::new();
+    };
+    let mut out = BTreeMap::new();
+    for (k, v) in map {
+        if is_valid_widget_id(&k)
+            && let Some(sz) = v.as_str()
+            && ALLOWED_WIDGET_SIZES.contains(&sz)
+        {
+            out.insert(k, sz.to_owned());
+        }
+    }
+    out
+}
+
+fn parse_widget_config_object(raw: &str) -> serde_json::Value {
+    match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(serde_json::Value::Object(map)) => {
+            let clean = map
+                .into_iter()
+                .filter(|(k, v)| is_valid_widget_id(k) && v.is_object())
+                .collect();
+            serde_json::Value::Object(clean)
+        }
+        _ => serde_json::Value::Object(serde_json::Map::new()),
+    }
 }
 
 fn check_backup_schedule(val: &Value) -> Result<(), &'static str> {

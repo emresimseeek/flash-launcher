@@ -22,7 +22,8 @@ use crate::settings::{
     DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA,
     LAUNCHER_SCHEMA, MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
     ROOT_SCHEMA, SYNC_E2EE_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule,
-    THEME_STUDIO_SCHEMA, UI_SCHEMA, Value, WIDGETS_SCHEMA, Warning, default_file, parse,
+    THEME_STUDIO_SCHEMA, UI_SCHEMA, Value, WIDGETS_LAYOUT_SCHEMA, WIDGETS_SCHEMA, Warning,
+    default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -170,6 +171,7 @@ const SCHEMAS: &[&Schema] = &[
     &SYNC_E2EE_SCHEMA,
     &DICTATION_LOCALE_SCHEMA,
     &AI_ROUTING_SCHEMA,
+    &WIDGETS_LAYOUT_SCHEMA,
 ];
 
 struct Fixture {
@@ -484,6 +486,10 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "ai_routing.chat_send_on_enter",
             "ai_routing.auto_mcp_tools",
             "ai_routing.mcp_allow_readonly_session",
+            "widgets_layout.layout",
+            "widgets_layout.shortcut_display",
+            "widgets_layout.sizes",
+            "widgets_layout.config",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -996,6 +1002,10 @@ fn describe_order_keeps_existing_indexes() {
             "ai_routing.chat_send_on_enter",
             "ai_routing.auto_mcp_tools",
             "ai_routing.mcp_allow_readonly_session",
+            "widgets_layout.layout",
+            "widgets_layout.shortcut_display",
+            "widgets_layout.sizes",
+            "widgets_layout.config",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

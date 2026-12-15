@@ -22,6 +22,53 @@ impl ClipboardPlugin {
         let dir = self.attached.get().map(|a| a.data_dir.as_path());
         snapshot_view(&self.current.load(), query, limit, dir)
     }
+
+    /// Returns recent RAM-mirror clip metadata for the opt-in `clipboard_quick` widget.
+    /// Never reads disk and never logs clip contents; callers filter sensitive entries.
+    pub(crate) fn widget_recent_clips(&self, limit: usize) -> Vec<crate::widgets::WidgetClipItem> {
+        let view = self.current.load();
+        let settings = self.settings.load();
+        let mut out = Vec::with_capacity(limit.min(16));
+        for &slot in &view.order {
+            let Some(m) = view.slots.get(slot as usize) else {
+                continue;
+            };
+            let kind_enum = ClipKind::from_u8(m.kind).unwrap_or(ClipKind::Text);
+            let kind = match kind_enum {
+                ClipKind::Text => "text",
+                ClipKind::Image => "image",
+                ClipKind::Files => "files",
+            };
+            let preview = view.text(m.title).to_owned();
+            let source_app = if kind_enum == ClipKind::Image {
+                String::new()
+            } else {
+                view.text(m.icon_key).to_owned()
+            };
+            let tags: Vec<String> = view
+                .text(m.tags)
+                .split('\n')
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+                .collect();
+            let concealed = settings.ignores(&source_app);
+            out.push(crate::widgets::WidgetClipItem {
+                id: view.text(m.hex).to_owned(),
+                kind: kind.to_owned(),
+                preview,
+                source_app,
+                tags,
+                last_used_ms: m.last_used_at,
+                pinned: m.pinned,
+                concealed,
+            });
+            if out.len() >= limit {
+                break;
+            }
+        }
+        out
+    }
 }
 
 fn snapshot_view(
