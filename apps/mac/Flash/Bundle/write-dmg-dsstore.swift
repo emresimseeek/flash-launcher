@@ -1,4 +1,5 @@
 #!/usr/bin/env swift
+import Darwin
 import Foundation
 
 // Deterministic, headless macOS .DS_Store writer for Flash DMG volumes.
@@ -12,7 +13,8 @@ guard CommandLine.arguments.count >= 3 else {
 
 let mountDir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let appBundleName = CommandLine.arguments[2]
-let bgFileURL = mountDir.appendingPathComponent(".background/background.tiff")
+let bgDirURL = mountDir.appendingPathComponent(".background", isDirectory: true)
+let bgFileURL = bgDirURL.appendingPathComponent("background.tiff")
 let dsStoreURL = mountDir.appendingPathComponent(".DS_Store")
 
 struct DSRecord {
@@ -23,12 +25,22 @@ struct DSRecord {
 }
 
 extension Data {
+    mutating func appendBE(_ value: UInt64) {
+        var big = value.bigEndian
+        Swift.withUnsafeBytes(of: &big) { append(contentsOf: $0) }
+    }
+
     mutating func appendBE(_ value: UInt32) {
         var big = value.bigEndian
         Swift.withUnsafeBytes(of: &big) { append(contentsOf: $0) }
     }
 
     mutating func appendBE(_ value: UInt16) {
+        var big = value.bigEndian
+        Swift.withUnsafeBytes(of: &big) { append(contentsOf: $0) }
+    }
+
+    mutating func appendBE(_ value: Int16) {
         var big = value.bigEndian
         Swift.withUnsafeBytes(of: &big) { append(contentsOf: $0) }
     }
@@ -57,7 +69,119 @@ func makeU32(_ value: UInt32) -> Data {
     return data
 }
 
-// 1. Build Finder window settings (`bwsp`) and icon view options (`icvp`) with native macOS bookmark
+func hfsTimestamp(from date: Date?) -> UInt32 {
+    // HFS+ epoch is 1904-01-01 00:00:00 UTC (2,082,844,800 s before Unix epoch).
+    let unix = Int64((date ?? Date()).timeIntervalSince1970)
+    let mac = unix + 2_082_844_800
+    return UInt32(clamping: max(0, mac))
+}
+
+func statInode(_ url: URL) -> UInt32 {
+    var st = stat()
+    guard lstat(url.path, &st) == 0 else { return 0 }
+    return UInt32(truncatingIfNeeded: st.st_ino)
+}
+
+// Encodes a Carbon Alias Record v2 (`alis`) pointing to `.background/background.tiff` on the DMG
+// volume. Finder's `icvp.backgroundImageAlias` requires a legacy Alias v2 record (NOT `URL.bookmarkData`
+// `book` blobs) and intentionally omits tag 20 so no build-machine disk/path metadata leaks into the DMG.
+func makeCarbonAliasV2(mountDir: URL, bgDirURL: URL, bgFileURL: URL) throws -> Data {
+    let volVals = try mountDir.resourceValues(forKeys: [.volumeNameKey, .volumeCreationDateKey])
+    let fileVals = try bgFileURL.resourceValues(forKeys: [.creationDateKey])
+
+    let volName = volVals.volumeName ?? mountDir.lastPathComponent
+    let volCreated = hfsTimestamp(from: volVals.volumeCreationDate)
+    let fileCreated = hfsTimestamp(from: fileVals.creationDate)
+    let parentDirName = bgDirURL.lastPathComponent
+    let fileName = bgFileURL.lastPathComponent
+    let parentCNID = statInode(bgDirURL)
+    let fileCNID = statInode(bgFileURL)
+
+    var data = Data()
+    data.appendBE(UInt32(0))  // app info
+    data.appendBE(UInt16(0))  // record size placeholder (patched once encoded)
+    data.appendBE(UInt16(2))  // alias version 2
+    data.appendBE(UInt16(0))  // kind = file (0)
+
+    // Volume name (Pascal string in 28-byte fixed slot: 1 length byte + 27 payload bytes)
+    let volNameBytes = Array(volName.utf8.prefix(27))
+    data.append(UInt8(volNameBytes.count))
+    data.append(contentsOf: volNameBytes)
+    data.append(Data(count: 27 - volNameBytes.count))
+
+    data.appendBE(volCreated)
+    data.appendASCII("H+")  // HFS+ filesystem signature
+    data.appendBE(UInt16(5))  // disk type = other / disk image
+    data.appendBE(parentCNID)
+
+    // Filename (Pascal string in 64-byte fixed slot: 1 length byte + 63 payload bytes)
+    let fileNameBytes = Array(fileName.utf8.prefix(63))
+    data.append(UInt8(fileNameBytes.count))
+    data.append(contentsOf: fileNameBytes)
+    data.append(Data(count: 63 - fileNameBytes.count))
+
+    data.appendBE(fileCNID)
+    data.appendBE(fileCreated)
+    data.appendBE(UInt32(0))  // file type
+    data.appendBE(UInt32(0))  // file creator
+    data.appendBE(Int16(-1))  // nlvlFrom
+    data.appendBE(Int16(-1))  // nlvlTo
+    data.appendBE(UInt32(0x0000_0D02))  // volume attributes
+    data.appendBE(UInt16(0))  // volume filesystem ID
+    data.append(Data(count: 10))  // reserved
+
+    func appendTag(_ tag: Int16, _ payload: Data) {
+        data.appendBE(tag)
+        data.appendBE(UInt16(payload.count))
+        data.append(payload)
+        if payload.count % 2 == 1 {
+            data.append(UInt8(0))
+        }
+    }
+
+    // Tag 0: parent directory name
+    appendTag(0, Data(parentDirName.utf8))
+    // Tag 16: volume creation date (1/65536 s since 1904)
+    var volDate64 = Data(capacity: 8)
+    volDate64.appendBE(UInt64(volCreated) << 16)
+    appendTag(16, volDate64)
+    // Tag 17: file creation date (1/65536 s since 1904)
+    var fileDate64 = Data(capacity: 8)
+    fileDate64.appendBE(UInt64(fileCreated) << 16)
+    appendTag(17, fileDate64)
+    // Tag 1: CNID path from parent up to (excluding) volume root
+    appendTag(1, makeU32(parentCNID))
+    // Tag 2: Carbon colon-delimited path
+    appendTag(2, Data("\(volName):\(parentDirName):\(fileName)".utf8))
+    // Tag 14: UTF-16BE filename
+    var utf16File = Data()
+    let fileUnits = Array(fileName.utf16)
+    utf16File.appendBE(UInt16(fileUnits.count))
+    for unit in fileUnits {
+        utf16File.appendBE(unit)
+    }
+    appendTag(14, utf16File)
+    // Tag 15: UTF-16BE volume name
+    var utf16Vol = Data()
+    let volUnits = Array(volName.utf16)
+    utf16Vol.appendBE(UInt16(volUnits.count))
+    for unit in volUnits {
+        utf16Vol.appendBE(unit)
+    }
+    appendTag(15, utf16Vol)
+    // Tag 18: POSIX path relative to volume root
+    appendTag(18, Data("/\(parentDirName)/\(fileName)".utf8))
+    // Tag 19: Volume mount path
+    appendTag(19, Data("/Volumes/\(volName)".utf8))
+    // End-of-record marker
+    appendTag(-1, Data())
+
+    var totalLen = UInt16(data.count).bigEndian
+    Swift.withUnsafeBytes(of: &totalLen) { data.replaceSubrange(4..<6, with: $0) }
+    return data
+}
+
+// 1. Build Finder window settings (`bwsp`) and icon view options (`icvp`) with Carbon Alias v2
 let bwspPlist = try makeBinaryPlist([
     "ContainerShowSidebar": false,
     "ShowPathbar": false,
@@ -85,13 +209,9 @@ var icvpDict: [String: Any] = [
 ]
 
 if FileManager.default.fileExists(atPath: bgFileURL.path) {
-    let bookmark = try bgFileURL.bookmarkData(
-        options: .suitableForBookmarkFile,
-        includingResourceValuesForKeys: nil,
-        relativeTo: nil
-    )
+    let alias = try makeCarbonAliasV2(mountDir: mountDir, bgDirURL: bgDirURL, bgFileURL: bgFileURL)
     icvpDict["backgroundType"] = 2
-    icvpDict["backgroundImageAlias"] = bookmark
+    icvpDict["backgroundImageAlias"] = alias
 } else {
     icvpDict["backgroundType"] = 1
 }
