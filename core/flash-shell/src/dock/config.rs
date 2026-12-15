@@ -7,7 +7,8 @@
 //! "pins": [{"target", "match", "label", "icon"}], "stacks": [path], "start_button",
 //! "search_button", "task_view_button", "show_desktop_button", "search_opens", "icon_animation",
 //! "effects": {"mouseover", "launch", "restore", "attention"}, "genie"},
-//! "theme": {"dark", "transparency"}}`.
+//! "theme": {"dark", "transparency"}, "island": {..}, "top_bar": {..}}` (the last two are read by
+//! `island::config` and `topbar::config`).
 
 use serde_json::Value;
 
@@ -215,6 +216,10 @@ pub struct Theme {
 /// Everything the shell surfaces need from one `config`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ShellConfig {
+    /// The island's settings.
+    pub island: crate::island::config::IslandConfig,
+    /// The top bar's settings.
+    pub top_bar: crate::topbar::config::TopBarConfig,
     /// The dock.
     pub dock: DockConfig,
     /// The appearance.
@@ -226,6 +231,14 @@ impl ShellConfig {
     #[must_use]
     pub fn read(settings: &Value) -> Self {
         Self {
+            island: settings.get("island").map_or_else(
+                crate::island::config::IslandConfig::default,
+                crate::island::config::IslandConfig::read,
+            ),
+            top_bar: settings.get("top_bar").map_or_else(
+                crate::topbar::config::TopBarConfig::default,
+                crate::topbar::config::TopBarConfig::read,
+            ),
             dock: settings
                 .get("dock")
                 .map_or_else(DockConfig::default, read_dock),
@@ -378,11 +391,11 @@ pub fn normalize(value: &str) -> String {
     value.trim().to_lowercase()
 }
 
-fn text<'a>(v: &'a Value, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(v: &'a Value, name: &str) -> Option<&'a str> {
     v.get(name).and_then(Value::as_str)
 }
 
-fn flag(v: &Value, name: &str) -> Option<bool> {
+pub(crate) fn flag(v: &Value, name: &str) -> Option<bool> {
     v.get(name).and_then(Value::as_bool)
 }
 
@@ -390,7 +403,7 @@ fn flag(v: &Value, name: &str) -> Option<bool> {
     clippy::cast_possible_truncation,
     reason = "settings numbers are small; f32 is the drawing precision"
 )]
-fn number(v: &Value, name: &str, fallback: f32) -> f32 {
+pub(crate) fn number(v: &Value, name: &str, fallback: f32) -> f32 {
     v.get(name)
         .and_then(Value::as_f64)
         .filter(|n| n.is_finite())

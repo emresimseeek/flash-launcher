@@ -4,6 +4,8 @@
 
 use serde::Deserialize;
 
+use crate::theme;
+
 /// How a glass surface is filled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,14 +49,16 @@ pub const DEFAULT_OPACITY: f32 = 0.5;
 /// Gaussian blur standard deviation in DIPs for the frosted look.
 pub const BLUR_SIGMA: f32 = 18.0;
 
-/// Saturation lift after the blur, so colours behind the glass stay alive rather than grey.
-pub const SATURATION: f32 = 1.38;
+/// Saturation after the blur: a touch under neutral, so a loud wallpaper reads as smoked
+/// obsidian behind the glass instead of a coloured wash.
+pub const SATURATION: f32 = 0.9;
 
 /// The default strength of the readability curve.
 pub const READABILITY: f32 = 0.5;
 
-/// How bright the cursor glint on the rim may get, 0..1 (its opacity at full strength).
-pub const EDGE_GLOW: f32 = 0.85;
+/// How bright the cursor glint on the rim may get, 0..1 (its opacity at full strength): low, like
+/// brushed obsidian catching the light.
+pub const EDGE_GLOW: f32 = 0.4;
 
 /// The resolved fill of a surface.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,14 +86,14 @@ pub struct Recipe {
     pub edge_glow: f32,
 }
 
-/// The tint under a dark theme: a cool, deep graphite.
-pub const DARK_TINT: [u8; 3] = [20, 23, 31];
-/// The tint under a light theme: a cool paper white.
-pub const LIGHT_TINT: [u8; 3] = [244, 246, 250];
+/// The tint under a dark theme: obsidian.
+pub const DARK_TINT: [u8; 3] = theme::OBSIDIAN;
+/// The tint under a light theme: warm paper.
+pub const LIGHT_TINT: [u8; 3] = theme::PAPER;
 /// The solid fill under a dark theme.
-pub const DARK_SOLID: [u8; 3] = [32, 34, 40];
+pub const DARK_SOLID: [u8; 3] = theme::CARD;
 /// The solid fill under a light theme.
-pub const LIGHT_SOLID: [u8; 3] = [236, 238, 242];
+pub const LIGHT_SOLID: [u8; 3] = theme::PAPER_CARD;
 
 /// Resolves what the surface shows for `style` at `scale` (DPI / 96).
 #[must_use]
@@ -100,7 +104,7 @@ pub fn resolve(style: Style, scale: f32) -> Fill {
         1.0
     };
     match style.mode {
-        SurfaceMode::TrueBlack => Fill::Solid([0, 0, 0]),
+        SurfaceMode::TrueBlack => Fill::Solid(theme::SHADOW),
         SurfaceMode::Solid => Fill::Solid(solid(style.dark)),
         // Without Windows' transparency the host backdrop renders flat, so the glass is honest
         // about it and becomes the theme's solid fill.
@@ -149,9 +153,10 @@ pub fn curve_at(c: [f32; 4], x: f32) -> f32 {
 
 /// How much tint covers the backdrop for a user opacity in 0..1.
 ///
-/// Low opacities stay airy (the backdrop dominates); high ones turn rich enough for text to read
-/// over any wallpaper. A smoothstep joins the two so the slider never jumps, and light glass needs
-/// more cover than dark because a bright backdrop shows through a pale tint more.
+/// Low opacities stay airy (the backdrop shows more); high ones turn rich enough for text to read
+/// over any wallpaper. A smoothstep joins the two so the slider never jumps. Dark glass starts
+/// heavier: it is smoked obsidian, so a loud wallpaper reads as a dim, blurred hint behind it
+/// rather than a coloured wash.
 #[must_use]
 pub fn tint_weight(opacity: f32, dark: bool) -> f32 {
     let n = if opacity.is_finite() {
@@ -159,9 +164,9 @@ pub fn tint_weight(opacity: f32, dark: bool) -> f32 {
     } else {
         DEFAULT_OPACITY
     };
-    let airy = n.min(0.24) + if dark { 0.0 } else { 0.08 };
+    let airy = n.min(0.24) + if dark { 0.50 } else { 0.08 };
     let rich = if dark {
-        (0.36 + 0.62 * n).clamp(0.30, 0.88)
+        (0.70 + 0.20 * n).clamp(0.70, 0.90)
     } else {
         (0.40 + 0.52 * n).clamp(0.40, 0.90)
     };

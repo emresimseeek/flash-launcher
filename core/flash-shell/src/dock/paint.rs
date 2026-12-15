@@ -25,13 +25,8 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::core::{Interface, Result, w};
 use windows_numerics::Vector2;
 
-use crate::gfx;
-
-/// Straight-alpha colour.
-#[must_use]
-pub fn color(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
-    gfx::rgba(r, g, b, a)
-}
+pub use crate::gfx::of;
+use crate::theme;
 
 pub(crate) fn solid(dc: &ID2D1DeviceContext, c: D2D1_COLOR_F) -> Result<ID2D1Brush> {
     // SAFETY: plain brush creation on a live context.
@@ -125,7 +120,8 @@ pub fn rounded(l: f32, t: f32, r: f32, b: f32, radius: f32) -> D2D1_ROUNDED_RECT
 /// specular line along the top-left, and a one-pixel translucent rim. `w` x `h` pixels with
 /// corner radius `r`; light and dark themes differ only in strength.
 pub fn pill(dc: &ID2D1DeviceContext, w: f32, h: f32, r: f32, dark: bool) -> Result<()> {
-    let sheen_top = if dark { 0.075 } else { 0.30 };
+    let p = theme::palette(dark);
+    let sheen_top = if dark { 0.06 } else { 0.30 };
     let sheen_bottom = if dark { 0.0 } else { 0.06 };
     let body = rounded(0.0, 0.0, w, h, r);
     let sheen = linear(
@@ -133,9 +129,9 @@ pub fn pill(dc: &ID2D1DeviceContext, w: f32, h: f32, r: f32, dark: bool) -> Resu
         (0.0_f32, 0.0),
         (0.0, h),
         &[
-            (0.0, color(255, 255, 255, sheen_top)),
-            (0.55, color(255, 255, 255, sheen_bottom)),
-            (1.0, color(0, 0, 0, if dark { 0.10 } else { 0.03 })),
+            (0.0, of(p.sheen, sheen_top)),
+            (0.55, of(p.sheen, sheen_bottom)),
+            (1.0, of(theme::SHADOW, if dark { 0.10 } else { 0.03 })),
         ],
     )?;
     let rim = linear(
@@ -143,27 +139,20 @@ pub fn pill(dc: &ID2D1DeviceContext, w: f32, h: f32, r: f32, dark: bool) -> Resu
         (0.0_f32, 0.0),
         (w.min(h * 3.0), h),
         &[
-            (0.0, color(255, 255, 255, if dark { 0.34 } else { 0.85 })),
-            (0.45, color(255, 255, 255, if dark { 0.12 } else { 0.45 })),
-            (1.0, color(255, 255, 255, if dark { 0.06 } else { 0.25 })),
+            (0.0, of(theme::PEARL, if dark { 0.22 } else { 0.85 })),
+            (0.45, of(theme::PEARL, if dark { 0.08 } else { 0.45 })),
+            (1.0, of(theme::PEARL, if dark { 0.04 } else { 0.25 })),
         ],
     )?;
-    let outline = solid(
-        dc,
-        if dark {
-            color(0, 0, 0, 0.28)
-        } else {
-            color(30, 40, 60, 0.12)
-        },
-    )?;
+    let outline = solid(dc, of(p.overlay, 0.9))?;
     let highlight = linear(
         dc,
         (r, 0.0),
         (w - r, 0.0),
         &[
-            (0.0, color(255, 255, 255, if dark { 0.42 } else { 0.9 })),
-            (0.5, color(255, 255, 255, if dark { 0.16 } else { 0.55 })),
-            (1.0, color(255, 255, 255, if dark { 0.05 } else { 0.3 })),
+            (0.0, of(theme::GLINT, if dark { 0.30 } else { 0.9 })),
+            (0.5, of(theme::GLINT, if dark { 0.10 } else { 0.55 })),
+            (1.0, of(theme::GLINT, if dark { 0.03 } else { 0.3 })),
         ],
     )?;
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
@@ -193,17 +182,29 @@ pub fn pill(dc: &ID2D1DeviceContext, w: f32, h: f32, r: f32, dark: bool) -> Resu
     Ok(())
 }
 
-/// A running dot (`active` = the app is in front: a brighter, wider capsule).
+/// A running dot (`active` = the app is in front: a brighter, wider capsule). Monochrome: primary
+/// text for the app in front, champagne for the rest, with only a faint sheen around it.
 pub fn indicator(dc: &ID2D1DeviceContext, w: f32, h: f32, active: bool, dark: bool) -> Result<()> {
-    let (r, g, b) = if dark { (240, 244, 250) } else { (40, 44, 52) };
-    let fill = solid(dc, color(r, g, b, if active { 0.95 } else { 0.55 }))?;
+    let p = theme::palette(dark);
+    let tone = if active { p.text } else { p.accent };
+    let fill = solid(dc, of(tone, if active { 0.95 } else { 0.7 }))?;
     let glow = radial(
         dc,
         (w / 2.0, h / 2.0),
         w / 2.0,
         &[
-            (0.0, color(r, g, b, if active { 0.35 } else { 0.18 })),
-            (1.0, color(r, g, b, 0.0)),
+            (
+                0.0,
+                of(
+                    tone,
+                    if active {
+                        theme::GLOW_MAX
+                    } else {
+                        theme::GLOW_MAX / 2.0
+                    },
+                ),
+            ),
+            (1.0, of(tone, 0.0)),
         ],
     )?;
     let core_h = h * 0.4;
@@ -228,7 +229,7 @@ pub fn indicator(dc: &ID2D1DeviceContext, w: f32, h: f32, active: bool, dark: bo
 
 /// A divider line, `w` x `h`, drawn along the long side.
 pub fn divider(dc: &ID2D1DeviceContext, w: f32, h: f32, dark: bool) -> Result<()> {
-    let (r, g, b) = if dark { (255, 255, 255) } else { (20, 24, 32) };
+    let line_c = theme::palette(dark).overlay;
     let vertical = h >= w;
     let (from, to) = if vertical {
         ((0.0, 0.0), (0.0, h))
@@ -240,9 +241,9 @@ pub fn divider(dc: &ID2D1DeviceContext, w: f32, h: f32, dark: bool) -> Result<()
         from,
         to,
         &[
-            (0.0, color(r, g, b, 0.0)),
-            (0.5, color(r, g, b, if dark { 0.26 } else { 0.22 })),
-            (1.0, color(r, g, b, 0.0)),
+            (0.0, of(line_c, 0.0)),
+            (0.5, of(line_c, 1.0)),
+            (1.0, of(line_c, 0.0)),
         ],
     )?;
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
@@ -308,19 +309,9 @@ pub fn label(dwrite: &IDWriteFactory, text: &str, scale: f32) -> Result<Label> {
 pub fn tag(dc: &ID2D1DeviceContext, text: &Label, w: f32, h: f32, dark: bool) -> Result<()> {
     let r = h / 2.0;
     let inset = 1.0;
-    let (fill, ink, rim) = if dark {
-        (
-            color(28, 30, 38, 0.88),
-            color(245, 247, 250, 1.0),
-            color(255, 255, 255, 0.16),
-        )
-    } else {
-        (
-            color(250, 251, 253, 0.94),
-            color(20, 22, 28, 1.0),
-            color(0, 0, 0, 0.10),
-        )
-    };
+    let p = theme::palette(dark);
+    let rim_c = if dark { theme::HUD_BORDER } else { p.overlay };
+    let (fill, ink, rim) = (of(p.card, 0.94), of(p.text, 1.0), of(rim_c, 1.0));
     let body = solid(dc, fill)?;
     let edge = solid(dc, rim)?;
     let pen = solid(dc, ink)?;
@@ -375,9 +366,9 @@ pub fn icon(
             (x + size / 2.0, y + size / 2.0),
             size * 0.56,
             &[
-                (0.0, color(255, 255, 255, 0.55)),
-                (0.7, color(255, 255, 255, 0.22)),
-                (1.0, color(255, 255, 255, 0.0)),
+                (0.0, of(theme::PEARL, 0.30)),
+                (0.7, of(theme::PEARL, 0.12)),
+                (1.0, of(theme::PEARL, 0.0)),
             ],
         )?;
         // SAFETY: drawing on a context inside BeginDraw/EndDraw.
@@ -438,7 +429,7 @@ pub fn icon(
     Ok(())
 }
 
-/// Flash's folder stack glyph: a soft blue folder with two sheets peeking out.
+/// Flash's folder stack glyph: a matte obsidian folder with two champagne sheets peeking out.
 pub fn stack_glyph(dc: &ID2D1DeviceContext, x: f32, y: f32, size: f32) -> Result<()> {
     let s = size;
     let back = linear(
@@ -446,8 +437,8 @@ pub fn stack_glyph(dc: &ID2D1DeviceContext, x: f32, y: f32, size: f32) -> Result
         (x, y + s * 0.2),
         (x, y + s * 0.85),
         &[
-            (0.0, color(92, 156, 246, 1.0)),
-            (1.0, color(48, 104, 214, 1.0)),
+            (0.0, of(theme::STROKE_OVERLAY, 1.0)),
+            (1.0, of(theme::CONTROL, 1.0)),
         ],
     )?;
     let front = linear(
@@ -455,14 +446,14 @@ pub fn stack_glyph(dc: &ID2D1DeviceContext, x: f32, y: f32, size: f32) -> Result
         (x, y + s * 0.38),
         (x, y + s * 0.9),
         &[
-            (0.0, color(126, 182, 255, 1.0)),
-            (1.0, color(66, 128, 236, 1.0)),
+            (0.0, of(theme::HUD_BORDER, 1.0)),
+            (1.0, of(theme::STROKE_CONTROL, 1.0)),
         ],
     )?;
-    let paper = solid(dc, color(250, 251, 253, 1.0))?;
-    let paper2 = solid(dc, color(226, 232, 242, 1.0))?;
-    let shine = solid(dc, color(255, 255, 255, 0.35))?;
-    let shade = solid(dc, color(0, 0, 0, 0.18))?;
+    let paper = solid(dc, of(theme::CHAMPAGNE_TEXT, 1.0))?;
+    let paper2 = solid(dc, of(theme::CHAMPAGNE, 1.0))?;
+    let shine = solid(dc, of(theme::GLINT, 0.22))?;
+    let shade = solid(dc, of(theme::SHADOW, 0.18))?;
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
     unsafe {
         dc.FillRoundedRectangle(
@@ -536,7 +527,8 @@ pub fn stack_glyph(dc: &ID2D1DeviceContext, x: f32, y: f32, size: f32) -> Result
     Ok(())
 }
 
-/// Flash's Recycle Bin glyph: a frosted bin with ribs, crumpled paper on top when `full`.
+/// Flash's Recycle Bin glyph: a brushed champagne-silver bin with ribs, crumpled paper on top
+/// when `full`.
 pub fn recycle_glyph(dc: &ID2D1DeviceContext, x: f32, y: f32, size: f32, full: bool) -> Result<()> {
     let s = size;
     let body = linear(
@@ -544,25 +536,25 @@ pub fn recycle_glyph(dc: &ID2D1DeviceContext, x: f32, y: f32, size: f32, full: b
         (x + s * 0.2, y),
         (x + s * 0.8, y),
         &[
-            (0.0, color(214, 222, 234, 0.96)),
-            (0.5, color(246, 248, 252, 0.98)),
-            (1.0, color(196, 206, 222, 0.96)),
+            (0.0, of(theme::CHAMPAGNE, 0.96)),
+            (0.5, of(theme::GLINT, 0.98)),
+            (1.0, of(theme::CHAMPAGNE, 0.96)),
         ],
     )?;
-    let rib = solid(dc, color(120, 134, 156, 0.55))?;
-    let rim = solid(dc, color(150, 162, 182, 1.0))?;
+    let rib = solid(dc, of(theme::TEXT_DISABLED, 0.55))?;
+    let rim = solid(dc, of(theme::TEXT_DISABLED, 1.0))?;
     let lid = linear(
         dc,
         (x, y + s * 0.16),
         (x, y + s * 0.26),
         &[
-            (0.0, color(236, 240, 246, 1.0)),
-            (1.0, color(180, 192, 210, 1.0)),
+            (0.0, of(theme::GLINT, 1.0)),
+            (1.0, of(theme::CHAMPAGNE, 1.0)),
         ],
     )?;
-    let paper = solid(dc, color(255, 255, 255, 1.0))?;
-    let paper_edge = solid(dc, color(170, 180, 196, 1.0))?;
-    let shade = solid(dc, color(0, 0, 0, 0.18))?;
+    let paper = solid(dc, of(theme::GLINT, 1.0))?;
+    let paper_edge = solid(dc, of(theme::TEXT_DISABLED, 1.0))?;
+    let shade = solid(dc, of(theme::SHADOW, 0.18))?;
     let l = x + s * 0.24;
     let r = x + s * 0.76;
     let top = y + s * 0.24;
@@ -625,7 +617,8 @@ pub fn recycle_glyph(dc: &ID2D1DeviceContext, x: f32, y: f32, size: f32, full: b
     Ok(())
 }
 
-/// The stand-in for an app whose icon could not be read: a soft graphite tile with its initial.
+/// The stand-in for an app whose icon could not be read: a matte obsidian tile with a hairline rim
+/// and its initial in champagne.
 pub fn app_glyph(
     dwrite: &IDWriteFactory,
     dc: &ID2D1DeviceContext,
@@ -640,12 +633,12 @@ pub fn app_glyph(
         (x, y),
         (x, y + s),
         &[
-            (0.0, color(120, 132, 156, 1.0)),
-            (1.0, color(70, 80, 102, 1.0)),
+            (0.0, of(theme::STROKE_CONTROL, 1.0)),
+            (1.0, of(theme::CONTROL, 1.0)),
         ],
     )?;
-    let rim = solid(dc, color(255, 255, 255, 0.22))?;
-    let ink = solid(dc, color(255, 255, 255, 0.95))?;
+    let rim = solid(dc, of(theme::PEARL, 0.16))?;
+    let ink = solid(dc, of(theme::CHAMPAGNE_TEXT, 0.95))?;
     let text = letter.to_uppercase().collect::<String>();
     let wide: Vec<u16> = text.encode_utf16().collect();
     // SAFETY: drawing on a context inside BeginDraw/EndDraw; the text outlives the calls.

@@ -124,6 +124,13 @@ pub fn system_dark() -> bool {
     ) != Some(1)
 }
 
+/// The foreground window's handle (0: none).
+#[must_use]
+pub fn foreground() -> isize {
+    // SAFETY: a plain query.
+    unsafe { GetForegroundWindow() }.0 as isize
+}
+
 /// The monitor handle a fullscreen foreground window covers, if any.
 #[must_use]
 pub fn fullscreen_monitor() -> Option<isize> {

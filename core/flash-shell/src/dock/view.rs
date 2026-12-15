@@ -283,7 +283,7 @@ impl View {
             dots: None,
             divider_art: None,
             region: None,
-            style: (true, Fill::Solid([0, 0, 0])),
+            style: (true, Fill::Solid(crate::theme::SHADOW)),
             badge_art: None,
             done,
             done_art: None,

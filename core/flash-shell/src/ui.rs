@@ -77,6 +77,8 @@ pub enum Command {
     Config(Box<ShellConfig>),
     /// Game mode on or off.
     GameMode(bool),
+    /// An island activity update (see `island::activity`).
+    Activity(serde_json::Value),
     /// Tear everything down and end the thread.
     Quit,
 }
@@ -90,6 +92,8 @@ pub enum Report {
     AppBar(u32),
     /// Whether the dock is on screen (the taskbar is only hidden while it is).
     DockShown(bool),
+    /// The top surfaces on screen and how far below the top of the primary monitor they reach.
+    Top(Vec<String>, u32),
 }
 
 /// How the protocol thread reaches the UI thread.
@@ -236,6 +240,8 @@ pub enum Delivery {
     Recycle(Option<bool>),
     /// A jump list read for an app id.
     Jump(String, Vec<crate::dock::jump::Entry>),
+    /// A slow chip reading (brightness, notifications, the track's timeline).
+    Chips(crate::chips::worker::Answer),
 }
 
 /// A worker's way back to the UI thread.

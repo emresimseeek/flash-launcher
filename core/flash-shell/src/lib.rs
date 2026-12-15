@@ -11,6 +11,7 @@
 #![deny(unsafe_code)]
 
 pub mod appbar;
+pub mod chips;
 pub mod cli;
 pub mod dock;
 #[cfg(windows)]
@@ -26,7 +27,11 @@ pub mod glass;
     reason = "WIC decoding, shell images and GDI bitmap reads"
 )]
 pub mod icons;
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "DirectWrite layouts and Direct2D shapes")]
+pub mod ink;
 pub mod ipc;
+pub mod island;
 pub mod journal;
 #[cfg(windows)]
 #[expect(
@@ -34,7 +39,12 @@ pub mod journal;
     reason = "COM calls of the shell's documented jump list interfaces"
 )]
 pub mod jumplist;
+pub mod keep_awake;
+pub mod privacy;
+pub mod radios;
 pub mod recovery;
+#[cfg(windows)]
+pub mod root;
 pub mod session;
 #[cfg(windows)]
 #[expect(
@@ -42,6 +52,10 @@ pub mod session;
     reason = "Win32 calls for the taskbar windows, SHAppBarMessage and the shell watcher window"
 )]
 pub mod taskbar;
+pub mod theme;
+#[cfg(windows)]
+pub mod top;
+pub mod topbar;
 #[cfg(windows)]
 #[expect(
     unsafe_code,
@@ -55,3 +69,4 @@ pub mod units;
     reason = "the heartbeat event, the process wait and their handles"
 )]
 pub mod watchdog;
+pub mod wireless_battery;

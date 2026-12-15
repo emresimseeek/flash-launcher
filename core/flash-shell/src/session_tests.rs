@@ -73,6 +73,7 @@ fn idle_state() -> HelperMessage {
         taskbar_hidden: false,
         appbar_px: 0,
         surfaces: Vec::new(),
+        top_px: 0,
     }
 }
 
@@ -85,7 +86,7 @@ fn handshake_then_ping_then_quit() {
         s.on_message(scratch.config()),
         (
             vec![HelperMessage::Ready {
-                surfaces: Vec::new()
+                surfaces: Vec::new(),
             }],
             Flow::Continue
         )
@@ -230,7 +231,8 @@ fn taskbar_created_reapplies_a_held_hide() {
         vec![HelperMessage::State {
             taskbar_hidden: true,
             appbar_px: 0,
-            surfaces: Vec::new()
+            surfaces: Vec::new(),
+            top_px: 0,
         }]
     );
     assert_eq!(s.controller().map(|c| c.ops().hidden), Some(true));
@@ -296,6 +298,7 @@ fn state_reports_the_dock_and_its_strip() {
         taskbar_hidden: false,
         appbar_px: 0,
         surfaces: vec!["dock".to_owned()],
+        top_px: 0,
     }));
     assert_eq!(session.on_dock_shown(true), Vec::new());
     assert_eq!(
@@ -304,7 +307,27 @@ fn state_reports_the_dock_and_its_strip() {
             taskbar_hidden: false,
             appbar_px: 84,
             surfaces: vec!["dock".to_owned()],
+            top_px: 0,
         }]
     );
     assert_eq!(session.on_appbar(84), Vec::new());
+}
+
+#[test]
+fn top_surfaces_join_the_state_once_per_change() {
+    let mut session = Session::new(7, Fake::default());
+    let changed = session.on_top(vec!["island".to_owned(), "top_bar".to_owned()], 44);
+    assert_eq!(
+        changed,
+        vec![HelperMessage::State {
+            taskbar_hidden: false,
+            appbar_px: 0,
+            surfaces: vec!["island".to_owned(), "top_bar".to_owned()],
+            top_px: 44,
+        }]
+    );
+    assert_eq!(
+        session.on_top(vec!["island".to_owned(), "top_bar".to_owned()], 44),
+        Vec::new()
+    );
 }

@@ -26,11 +26,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{Interface, Result};
 use windows_numerics::Vector2;
 
-use super::paint::{self, color, rounded};
+use super::paint::{self, of, rounded};
 use super::view::prepare;
 use crate::gfx::{self, Gfx};
 use crate::glass::engine::{Host, Layer, Pane};
 use crate::glass::math::Fill;
+use crate::theme;
 use crate::ui::{self, ACTIVATES, Mouse};
 use crate::units::{f, fu, px, size};
 
@@ -165,34 +166,16 @@ impl Preview {
         gfx::draw(&surface, pw, ph, |dc| {
             // SAFETY: drawing on a context inside BeginDraw/EndDraw.
             unsafe {
-                let ink = dc.CreateSolidColorBrush(
-                    &(if dark {
-                        color(240, 242, 246, 1.0)
-                    } else {
-                        color(24, 26, 32, 1.0)
-                    }),
+                let p = theme::palette(dark);
+                let ink = dc.CreateSolidColorBrush(&of(p.text, 1.0), None)?;
+                let rim =
+                    dc.CreateSolidColorBrush(&of(p.sheen, if dark { 0.10 } else { 0.8 }), None)?;
+                let edge = dc.CreateSolidColorBrush(&of(p.overlay, 1.0), None)?;
+                let well = dc.CreateSolidColorBrush(
+                    &of(theme::SHADOW, if dark { 0.22 } else { 0.06 }),
                     None,
                 )?;
-                let rim = dc.CreateSolidColorBrush(
-                    &(if dark {
-                        color(255, 255, 255, 0.18)
-                    } else {
-                        color(255, 255, 255, 0.8)
-                    }),
-                    None,
-                )?;
-                let edge = dc
-                    .CreateSolidColorBrush(&color(0, 0, 0, if dark { 0.35 } else { 0.14 }), None)?;
-                let well = dc
-                    .CreateSolidColorBrush(&color(0, 0, 0, if dark { 0.22 } else { 0.06 }), None)?;
-                let mark = dc.CreateSolidColorBrush(
-                    &(if dark {
-                        color(255, 255, 255, 0.7)
-                    } else {
-                        color(0, 0, 0, 0.6)
-                    }),
-                    None,
-                )?;
+                let mark = dc.CreateSolidColorBrush(&of(p.text_secondary, 0.8), None)?;
                 dc.DrawRoundedRectangle(
                     &rounded(0.5, 0.5, width - 0.5, height - 0.5, radius - 0.5),
                     &edge,
@@ -249,11 +232,7 @@ impl Preview {
             // SAFETY: drawing on a context inside BeginDraw/EndDraw.
             unsafe {
                 let b = dc.CreateSolidColorBrush(
-                    &(if dark {
-                        color(255, 255, 255, 0.12)
-                    } else {
-                        color(0, 0, 0, 0.07)
-                    }),
+                    &of(theme::palette(dark).sheen, if dark { 0.10 } else { 0.5 }),
                     None,
                 )?;
                 dc.FillRoundedRectangle(

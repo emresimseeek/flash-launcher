@@ -39,6 +39,8 @@ pub struct Session<T> {
     watchdog: bool,
     dock_shown: bool,
     appbar_px: u32,
+    top: Vec<String>,
+    top_px: u32,
 }
 
 impl<T: TaskbarOps> Session<T> {
@@ -54,6 +56,8 @@ impl<T: TaskbarOps> Session<T> {
             watchdog: false,
             dock_shown: false,
             appbar_px: 0,
+            top: Vec::new(),
+            top_px: 0,
         }
     }
 
@@ -172,6 +176,16 @@ impl<T: TaskbarOps> Session<T> {
         vec![self.state()]
     }
 
+    /// The top surfaces on screen (`island`, `top_bar`) or how far down they reach changed.
+    pub fn on_top(&mut self, surfaces: Vec<String>, top_px: u32) -> Vec<HelperMessage> {
+        if self.top == surfaces && self.top_px == top_px {
+            return Vec::new();
+        }
+        self.top = surfaces;
+        self.top_px = top_px;
+        vec![self.state()]
+    }
+
     /// Whether the native taskbar should be hidden now: the dock asks for it, is on screen, the
     /// watchdog is up (fail closed) and no game runs.
     #[must_use]
@@ -203,11 +217,12 @@ impl<T: TaskbarOps> Session<T> {
     }
 
     fn surfaces(&self) -> Vec<String> {
+        let mut out = Vec::new();
         if self.dock_shown {
-            vec!["dock".to_owned()]
-        } else {
-            Vec::new()
+            out.push("dock".to_owned());
         }
+        out.extend(self.top.iter().cloned());
+        out
     }
 
     /// What the helper holds now.
@@ -217,6 +232,7 @@ impl<T: TaskbarOps> Session<T> {
             taskbar_hidden: self.controller.as_ref().is_some_and(Controller::is_hidden),
             appbar_px: self.appbar_px,
             surfaces: self.surfaces(),
+            top_px: self.top_px,
         }
     }
 

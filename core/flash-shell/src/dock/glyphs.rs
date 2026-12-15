@@ -15,8 +15,9 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::core::Result;
 use windows_numerics::Vector2;
 
-use super::paint::{color, linear, rounded, solid};
+use super::paint::{linear, of, rounded, solid};
 use super::shell_buttons::ShellButton;
+use crate::theme;
 
 struct Look {
     top: D2D1_COLOR_F,
@@ -28,17 +29,17 @@ struct Look {
 fn look(dark: bool) -> Look {
     if dark {
         Look {
-            top: color(255, 255, 255, 0.16),
-            bottom: color(255, 255, 255, 0.06),
-            rim: color(255, 255, 255, 0.22),
-            ink: color(246, 248, 252, 0.95),
+            top: of(theme::PEARL, 0.10),
+            bottom: of(theme::PEARL, 0.03),
+            rim: of(theme::PEARL, 0.14),
+            ink: of(theme::TEXT, 0.95),
         }
     } else {
         Look {
-            top: color(255, 255, 255, 0.78),
-            bottom: color(255, 255, 255, 0.46),
-            rim: color(0, 0, 0, 0.10),
-            ink: color(24, 28, 36, 0.92),
+            top: of(theme::GLINT, 0.78),
+            bottom: of(theme::GLINT, 0.46),
+            rim: of(theme::INK, 0.10),
+            ink: of(theme::INK, 0.92),
         }
     }
 }
@@ -182,19 +183,8 @@ pub fn shell_button(
 
 /// The customize-mode remove badge: a small round glass button with a cross, `d` pixels across.
 pub fn badge(dc: &ID2D1DeviceContext, d: f32, dark: bool) -> Result<()> {
-    let (fill, ink, rim) = if dark {
-        (
-            color(64, 68, 80, 0.96),
-            color(250, 250, 252, 1.0),
-            color(255, 255, 255, 0.28),
-        )
-    } else {
-        (
-            color(236, 238, 242, 0.98),
-            color(30, 32, 38, 1.0),
-            color(0, 0, 0, 0.16),
-        )
-    };
+    let p = theme::palette(dark);
+    let (fill, ink, rim) = (of(p.control, 0.98), of(p.text, 1.0), of(p.overlay, 1.0));
     let body = solid(dc, fill)?;
     let edge = solid(dc, rim)?;
     let pen = solid(dc, ink)?;

@@ -50,15 +50,15 @@ public partial class App
     // Part of SyncDesktopShell: the dock follows its switches and Game Mode, the taskbar the hide switch. The dock
     // runs in helpers\flash-shell.exe when it is there (it then owns the taskbar too); the in-process dock is the
     // fallback for a build without the helper or a helper that kept crashing.
-    private void SyncDock(DesktopShellSettings settings, bool game)
+    private void SyncDock(DesktopShellSettings settings, bool game, string? helper)
     {
         if (_appBars is null)
         {
             return;
         }
-        if (settings.Dock.Enabled && !_shellHelperGaveUp && CoreStart.ResolveShellHelper(AppContext.BaseDirectory) is { } helper)
+        if (helper is not null)
         {
-            SyncShellHelper(helper, settings.Dock, game);
+            SyncShellHelper(helper, settings, game);
             return;
         }
         StopShellHelper();
@@ -127,7 +127,13 @@ public partial class App
         RestoreNativeTaskbar();
     }
 
-    private void SyncShellHelper(string helper, DockSettings dock, bool game)
+    // The helper runs while any of its surfaces is on (and it has not given up).
+    private string? ShellHelperFor(DesktopShellSettings settings) =>
+        (settings.Dock.Enabled || settings.IslandEnabled || settings.TopBarEnabled) && !_shellHelperGaveUp
+            ? CoreStart.ResolveShellHelper(AppContext.BaseDirectory)
+            : null;
+
+    private void SyncShellHelper(string helper, DesktopShellSettings settings, bool game)
     {
         // One owner at a time: the in-process dock goes, and a taskbar it hid is given back before the helper decides.
         if (_dock is { } old)
@@ -145,12 +151,12 @@ public partial class App
             _shellHost = new FlashShellHost(helper, Path.Combine(_paths.Data, TaskbarSentinelFile));
             _shellHost.Message += m => _ = _shellQueue?.TryEnqueue(() => OnShellHelperMessage(m));
             _shellHost.GaveUp += () => _ = _shellQueue?.TryEnqueue(OnShellHelperGaveUp);
-            _shellHost.Configure(ShellHelperSettings(dock));
+            _shellHost.Configure(ShellHelperSettings(settings));
             _shellHost.SetGameMode(game);
             _ = _shellHost.Start();
             return;
         }
-        _shellHost.Configure(ShellHelperSettings(dock));
+        _shellHost.Configure(ShellHelperSettings(settings));
         _shellHost.SetGameMode(game);
     }
 
@@ -158,10 +164,12 @@ public partial class App
     {
         _shellHost?.Dispose();
         _shellHost = null;
+        _shellTopPx = 0;
     }
 
-    private string ShellHelperSettings(DockSettings dock)
+    private string ShellHelperSettings(DesktopShellSettings settings)
     {
+        var dock = settings.Dock;
         bool? dark = Appearance() switch
         {
             "dark" => true,
@@ -177,7 +185,7 @@ public partial class App
                 icons[pin.MatchKey] = file;
             }
         }
-        return ShellHelperProtocol.Settings(dock, dark, icons);
+        return ShellHelperProtocol.Settings(settings, dark, icons);
     }
 
     // Helper lines arrive on its reader thread; this runs on the UI thread. Codes only are logged.
@@ -198,6 +206,27 @@ public partial class App
             case ShellHelperMessageKind.Action when message.Code == "reveal_path" && PayloadText(message.Payload, "path") is { Length: > 0 } path:
                 _launcher?.Reveal(path, _ => { });
                 break;
+            case ShellHelperMessageKind.Action when message.Code == "media_prev":
+                SendShellMedia(-1);
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "media_toggle":
+                SendShellMedia(0);
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "media_next":
+                SendShellMedia(1);
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "timer_toggle":
+                _floatingTimer?.TogglePlayPause();
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "timer_cancel":
+                _floatingTimer?.Stop();
+                break;
+            case ShellHelperMessageKind.Action when message.Code == "hide_top_bar":
+                _desktopShell?.SetTopBar(false);
+                break;
+            case ShellHelperMessageKind.State:
+                _shellTopPx = message.TopPx;
+                break;
             case ShellHelperMessageKind.Action when message.Code == "dock_fault":
                 AppLog.Warn($"shell dock fault code={PayloadText(message.Payload, "code") ?? "unknown"}");
                 break;
@@ -208,7 +237,6 @@ public partial class App
             case ShellHelperMessageKind.Ready:
             case ShellHelperMessageKind.Pong:
             case ShellHelperMessageKind.Action:
-            case ShellHelperMessageKind.State:
             default:
                 break;
         }

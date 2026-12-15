@@ -58,6 +58,21 @@ pub fn size(value: f32) -> u32 {
     }
 }
 
+/// A 0..1 fraction as a colour channel byte.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped into 0..=255 first"
+)]
+pub fn byte(fraction: f32) -> u8 {
+    if fraction.is_finite() {
+        (fraction * 255.0).round().clamp(0.0, 255.0) as u8
+    } else {
+        0
+    }
+}
+
 /// A DPI as a scale factor (96 = 1.0); anything unusable is 1.0.
 #[must_use]
 pub fn scale(dpi: u32) -> f32 {

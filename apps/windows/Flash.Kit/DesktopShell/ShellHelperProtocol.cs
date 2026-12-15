@@ -44,6 +44,10 @@ public sealed record ShellHelperMessage(ShellHelperMessageKind Kind)
     /// <summary>The reserved work-area strip in physical pixels (<see cref="ShellHelperMessageKind.State"/>).</summary>
     public int AppBarPx { get; init; }
 
+    /// <summary>How far below the primary monitor's top the helper's top bar and resting island reach, in physical
+    /// pixels (<see cref="ShellHelperMessageKind.State"/>; 0 when neither shows).</summary>
+    public int TopPx { get; init; }
+
     /// <summary>The fault code or the action name.</summary>
     public string? Code { get; init; }
 
@@ -80,7 +84,7 @@ public static class ShellHelperProtocol
     public static string Config(string? journalPath) => Config(journalPath, null, watchdog: false);
 
     /// <summary><c>{"t":"config","v":1,"journal":P,"settings":{..},"watchdog":true}</c>: the journal, the shell
-    /// settings (<see cref="Settings"/>) and whether the watchdog runs (only then may the helper hide the
+    /// settings (<see cref="Settings(DesktopShellSettings, bool?, IReadOnlyDictionary{string, string}?)"/>) and whether the watchdog runs (only then may the helper hide the
     /// taskbar).</summary>
     public static string Config(string? journalPath, string? settingsJson, bool watchdog) => Write("config", w =>
     {
@@ -120,6 +124,61 @@ public static class ShellHelperProtocol
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
+    /// <summary>The <c>settings</c> object of <c>config</c> for every helper surface: the dock (as
+    /// <see cref="Settings(DockSettings, bool?, IReadOnlyDictionary{string, string}?)"/>), the island and the top bar
+    /// with its chips.</summary>
+    public static string Settings(DesktopShellSettings shell, bool? dark, IReadOnlyDictionary<string, string>? icons)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        var buffer = new ArrayBufferWriter<byte>(768);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            DockSettingsJson.Write(writer, "dock", shell.Dock, icons);
+            writer.WriteStartObject("theme");
+            if (dark is { } d)
+            {
+                writer.WriteBoolean("dark", d);
+            }
+            writer.WriteEndObject();
+            writer.WriteStartObject("island");
+            writer.WriteBoolean("enabled", shell.IslandEnabled);
+            writer.WriteBoolean("hide_idle", shell.IslandAutoHide);
+            writer.WriteBoolean("hover_expand", shell.IslandHoverExpand);
+            writer.WriteBoolean("ambient", shell.IslandAmbient);
+            writer.WriteEndObject();
+            writer.WriteStartObject("top_bar");
+            writer.WriteBoolean("enabled", shell.TopBarEnabled);
+            writer.WriteBoolean("reserve", shell.TopBarReserveSpace);
+            writer.WriteBoolean("app_name", shell.TopBarAppName);
+            writer.WriteStartObject("chips");
+            writer.WriteBoolean("clock", shell.ShowClockChip);
+            writer.WriteBoolean("calendar", shell.ShowCalendarChip);
+            writer.WriteBoolean("audio", shell.ShowAudioChip);
+            writer.WriteBoolean("brightness", shell.ShowBrightnessChip);
+            writer.WriteBoolean("battery", shell.ShowBatteryChip);
+            writer.WriteBoolean("network", shell.ShowNetworkChip);
+            writer.WriteBoolean("telemetry", shell.ShowStatsChip);
+            writer.WriteBoolean("weather", shell.ShowWeatherChip);
+            writer.WriteBoolean("notifications", shell.ShowNotificationsChip);
+            writer.WriteBoolean("privacy", shell.ShowPrivacyDots);
+            writer.WriteBoolean("keep_awake", shell.ShowKeepAwakeChip);
+            writer.WriteBoolean("wireless_battery", shell.ShowWirelessBatteryChip);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary><c>{"t":"activity","v":1,"activity":{..}}</c> carrying <paramref name="activityJson"/> (see
+    /// <see cref="ShellActivityJson"/>).</summary>
+    public static string Activity(string activityJson) => Write("activity", w =>
+    {
+        w.WritePropertyName("activity");
+        w.WriteRawValue(activityJson);
+    });
+
     /// <summary>The message in <paramref name="line"/>, or null when it is not one this host can use.</summary>
     public static ShellHelperMessage? Parse(string line)
     {
@@ -149,6 +208,7 @@ public static class ShellHelperProtocol
                 {
                     TaskbarHidden = root.TryGetProperty("taskbar_hidden", out var h) && h.ValueKind == JsonValueKind.True,
                     AppBarPx = Int(root, "appbar_px"),
+                    TopPx = Int(root, "top_px"),
                 },
                 "fault" => new ShellHelperMessage(ShellHelperMessageKind.Fault) { Code = Str(root, "code") },
                 _ => null,

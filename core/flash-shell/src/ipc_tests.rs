@@ -60,6 +60,7 @@ fn every_helper_message_round_trips() {
             taskbar_hidden: false,
             appbar_px: 0,
             surfaces: Vec::new(),
+            top_px: 0,
         },
         HelperMessage::Fault {
             code: FaultCode::RestoreIncomplete,
@@ -86,12 +87,13 @@ fn the_wire_form_is_snake_case_with_type_and_version() {
         taskbar_hidden: true,
         appbar_px: 48,
         surfaces: vec!["dock".to_owned()],
+        top_px: 0,
     })
     .unwrap_or_default();
     let value: Value = serde_json::from_slice(&line).unwrap_or(Value::Null);
     assert_eq!(
         value,
-        json!({"t": "state", "v": 1, "taskbar_hidden": true, "appbar_px": 48, "surfaces": ["dock"]})
+        json!({"t": "state", "v": 1, "taskbar_hidden": true, "appbar_px": 48, "surfaces": ["dock"], "top_px": 0})
     );
 
     let line = encode(&HelperMessage::Fault {
