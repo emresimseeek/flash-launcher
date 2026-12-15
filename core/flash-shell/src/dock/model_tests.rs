@@ -1,5 +1,26 @@
 use super::*;
 
+#[test]
+fn a_hidden_dock_slides_at_least_72_dip_and_clears_itself() {
+    assert!((hidden_offset(40.0, 10.0, 1.0) - 72.0).abs() < 1e-6);
+    assert!((hidden_offset(40.0, 10.0, 1.5) - 108.0).abs() < 1e-6);
+    // A tall dock slides past its own extent plus 16 DIP, or its shadow if that reaches further.
+    assert!((hidden_offset(90.0, 10.0, 1.0) - 106.0).abs() < 1e-6);
+    assert!((hidden_offset(90.0, 30.0, 1.0) - 120.0).abs() < 1e-6);
+    assert!((edge_band(1.0) - 7.0).abs() < 1e-6);
+    assert!((edge_band(1.5) - 10.0).abs() < 1e-6);
+    assert!((edge_band(0.5) - 6.0).abs() < 1e-6);
+}
+
+#[test]
+fn only_the_frontmost_window_per_monitor_decides_fullscreen() {
+    // Monitor 1: a fullscreen game in front. Monitor 2: a browser in front of a fullscreen video.
+    let z = [(1, true), (2, false), (2, true), (1, false)];
+    assert_eq!(fullscreen_monitors(&z), vec![1]);
+    assert_eq!(fullscreen_monitors(&[]), Vec::<isize>::new());
+    assert_eq!(fullscreen_monitors(&[(2, true), (1, true)]), vec![2, 1]);
+}
+
 fn pin(target: &str, key: &str) -> Pin {
     Pin {
         target: target.to_owned(),

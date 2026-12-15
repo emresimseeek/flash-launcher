@@ -66,6 +66,7 @@ fn bad_values_keep_defaults_or_clamp() {
     assert!(d.spacing.abs() < 1e-6);
     assert!((d.magnification - MAGNIFICATION.1).abs() < 1e-6);
     assert_eq!(d.auto_hide, AutoHide::Never);
+    assert_eq!(d.monitors, MonitorMode::All);
     assert!(d.glass_opacity.abs() < 1e-6);
     // Duplicate keys collapse; empty targets are skipped.
     assert_eq!(d.pins.len(), 1);

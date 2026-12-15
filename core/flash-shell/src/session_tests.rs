@@ -261,9 +261,9 @@ fn the_taskbar_hides_only_with_the_dock_shown_and_the_watchdog_up() {
     let _ = session.on_message(dock_config(&scratch, true, true, true));
     assert!(hidden(&mut session));
     assert!(journal::read(&scratch.journal()).is_some());
-    // Game mode gives the taskbar back and takes it again afterwards.
+    // Game mode leaves the taskbar hidden: the docks on other monitors still stand in for it.
     let _ = session.on_message(HostMessage::GameMode { on: true });
-    assert!(!hidden(&mut session));
+    assert!(hidden(&mut session));
     let _ = session.on_message(HostMessage::GameMode { on: false });
     assert!(hidden(&mut session));
     // The dock leaving the screen restores it, verified, and the journal goes.

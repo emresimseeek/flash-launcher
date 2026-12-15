@@ -38,7 +38,7 @@ public static class DockPresets
 
     /// <summary>The monitor modes.</summary>
     public static IReadOnlyList<(DockMonitorMode Value, string Label)> MonitorModes { get; } =
-        [(DockMonitorMode.Primary, "Primary"), (DockMonitorMode.All, "All monitors"), (DockMonitorMode.Cursor, "Follow pointer")];
+        [(DockMonitorMode.All, "All Monitors"), (DockMonitorMode.Primary, "Primary Monitor"), (DockMonitorMode.Cursor, "Active Monitor")];
 
     /// <summary>The auto-hide modes.</summary>
     public static IReadOnlyList<(DockAutoHideMode Value, string Label)> AutoHideModes { get; } =

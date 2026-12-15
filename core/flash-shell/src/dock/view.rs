@@ -533,8 +533,10 @@ impl View {
         let o = self.origin(layout.rest_length);
         let start = o + layout.start;
         // Slide toward the edge while hiding.
+        let shadow_above =
+            (math::DOCK_LIFT_SHADOW.blur - math::DOCK_LIFT_SHADOW.offset_y) * self.scale;
         let away = scene.slide.clamp(0.0, 1.0)
-            * (m.margin + m.thickness + 12.0 * self.scale + math::shadow_reach() * self.scale);
+            * super::model::hidden_offset(m.margin + m.thickness, shadow_above, self.scale);
         let (sx, sy) = match self.edge {
             Edge::Bottom => (0.0, away),
             Edge::Left => (-away, 0.0),

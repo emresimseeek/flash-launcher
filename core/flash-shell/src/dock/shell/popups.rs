@@ -15,7 +15,6 @@ use super::super::effects::Trigger;
 use super::super::layout;
 use super::super::menu::{Entry, Menu};
 use super::super::model::{self, ItemKind};
-use super::super::preview::Preview;
 use super::super::system;
 use super::{Dock, Drag, Popup};
 use crate::ipc::HelperMessage;
@@ -172,37 +171,6 @@ impl Dock {
             fill,
         ) {
             self.popup = Some(Popup::Menu(menu, vi, index));
-        }
-    }
-    pub(super) fn open_preview(&mut self, vi: usize, index: usize) {
-        let (Some(gfx), Some(host)) = (&self.gfx, &self.host) else {
-            return;
-        };
-        let Some(item) = self.items.get(index) else {
-            return;
-        };
-        if let Some(Popup::Preview(p)) = &self.popup
-            && p.key == item.key
-        {
-            self.popup = None;
-            return;
-        }
-        let (anchor, work, _) = self.anchor(vi, index);
-        let scale = self.views[vi].view.scale;
-        let fill = self.fill(scale);
-        self.popup = None;
-        if let Ok(p) = Preview::open(
-            gfx,
-            host,
-            &item.key,
-            &item.windows,
-            anchor,
-            work,
-            scale,
-            self.dark(),
-            fill,
-        ) {
-            self.popup = Some(Popup::Preview(p));
         }
     }
     pub(super) fn run_menu(&mut self, ui: &Ui, _vi: usize, index: Option<usize>, id: u32) {

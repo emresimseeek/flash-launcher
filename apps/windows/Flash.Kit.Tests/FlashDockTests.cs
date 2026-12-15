@@ -52,7 +52,7 @@ public sealed class FlashDockTests : IDisposable
         var d = DesktopShellSettings.Default.Dock;
         Assert.False(d.Enabled);
         Assert.Equal(DockEdge.Bottom, d.Edge);
-        Assert.Equal(DockMonitorMode.Primary, d.Monitors);
+        Assert.Equal(DockMonitorMode.All, d.Monitors);
         Assert.Equal(DockAutoHideMode.AlwaysVisible, d.AutoHide);
         Assert.True(d.ReserveSpace);
         Assert.True(d.HideNativeTaskbar);
@@ -117,7 +117,7 @@ public sealed class FlashDockTests : IDisposable
             "{\"dock\":{\"enabled\":true,\"edge\":\"Top\",\"monitors\":\"7\",\"icon_size\":500,\"spacing\":-3,\"magnification\":9,\"auto_hide\":3,\"pins\":[{\"target\":\"\"},{\"target\":\"a.exe\",\"match\":\"A.EXE\"},{\"target\":\"b.exe\",\"match\":\"a.exe\"}],\"stacks\":[\"C:\\\\X\",\"c:\\\\x\",5]}}"u8).Dock;
         Assert.True(odd.Enabled);
         Assert.Equal(DockEdge.Bottom, odd.Edge);
-        Assert.Equal(DockMonitorMode.Primary, odd.Monitors);
+        Assert.Equal(DockMonitorMode.All, odd.Monitors);
         Assert.Equal(FlashTokens.Dock.IconSizeMax, odd.IconSize);
         Assert.Equal(0, odd.Spacing);
         Assert.Equal(FlashTokens.Dock.MagnificationMax, odd.Magnification);

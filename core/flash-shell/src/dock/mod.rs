@@ -35,8 +35,6 @@ pub mod menu;
 #[cfg(windows)]
 #[expect(unsafe_code, reason = "Direct2D and DirectWrite drawing")]
 pub mod paint;
-#[cfg(windows)]
-#[expect(unsafe_code, reason = "DWM thumbnails and the preview window")]
 pub mod preview;
 #[cfg(windows)]
 #[expect(unsafe_code, reason = "window order and timers of the dock windows")]

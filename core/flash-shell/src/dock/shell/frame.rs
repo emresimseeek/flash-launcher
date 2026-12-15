@@ -25,6 +25,7 @@ impl Surfaces for Dock {
             Command::Config(next) => self.apply(ui, *next),
             Command::GameMode(on) => {
                 self.game = on;
+                self.check_overlap();
                 self.sync_reserve(ui);
             }
             Command::Activity(_) => {}
@@ -87,6 +88,7 @@ impl Surfaces for Dock {
                         menu::Outcome::Stay => {}
                     }
                 } else if vk == 0x1B {
+                    self.close_preview(ui);
                     self.popup = None;
                     self.anim.edit = None;
                 }
@@ -189,16 +191,26 @@ impl Surfaces for Dock {
         let mut broken = false;
         let mut drew = self.genie.is_some();
         for (vi, l) in self.views.iter_mut().enumerate() {
+            // Game Mode clears the dock off the game's monitor only: the one in front or held
+            // by a fullscreen window. Docks on other monitors stay.
+            let game = self.game && (l.fullscreen || l.foreground_here);
             let vis = Visibility {
                 mode: self.config.dock.auto_hide,
-                game: self.game,
+                game,
                 fullscreen: l.fullscreen,
                 overlapped: l.overlapped,
                 pointer_inside: l.inside,
                 pointer_at_edge: l.at_edge,
                 holding,
             };
-            l.slide.target = if model::shows(vis) { 0.0 } else { 1.0 };
+            let reveal = model::shows(vis);
+            l.slide.target = if reveal { 0.0 } else { 1.0 };
+            // It comes in on a lively spring and tucks away on a calm one.
+            l.slide.set_feel(if reveal {
+                super::super::motion::FLUID
+            } else {
+                super::super::motion::GENTLE
+            });
             let dragging_here = self.drag.as_ref().is_some_and(|d| d.view == vi);
             l.glint.target = if l.inside { 1.0 } else { 0.0 };
             l.tag.target = if l.tag_item.is_some() && !holding {
@@ -211,7 +223,7 @@ impl Surfaces for Dock {
             }
             // A game or a fullscreen app gets the screen: once the dock has slid away its window
             // is hidden outright, and it comes back before it slides in again.
-            let away = (self.game || l.fullscreen) && l.slide.value > 0.98;
+            let away = (game || l.fullscreen) && l.slide.value > 0.98;
             l.view.set_away(away);
             if away {
                 continue;

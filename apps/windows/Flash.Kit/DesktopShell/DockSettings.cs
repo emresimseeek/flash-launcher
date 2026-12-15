@@ -102,7 +102,7 @@ public sealed record DockSettings
     public DockEdge Edge { get; init; } = DockEdge.Bottom;
 
     /// <summary>The monitors it shows on.</summary>
-    public DockMonitorMode Monitors { get; init; } = DockMonitorMode.Primary;
+    public DockMonitorMode Monitors { get; init; } = DockMonitorMode.All;
 
     /// <summary>The icon size in DIPs.</summary>
     public double IconSize { get; init; } = FlashTokens.Dock.IconSize;

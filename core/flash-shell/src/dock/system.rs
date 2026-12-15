@@ -11,7 +11,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegG
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowRect, IsWindowVisible, IsZoomed, WS_CAPTION, WS_EX_TOPMOST,
+    GetWindowRect, IsIconic, IsWindowVisible, IsZoomed, WS_CAPTION, WS_EX_TOPMOST,
 };
 use windows::core::{BOOL, w};
 
@@ -140,30 +140,72 @@ pub fn foreground_topmost() -> bool {
     ex & isize::try_from(WS_EX_TOPMOST.0).unwrap_or(0) != 0
 }
 
-/// The monitor handle a fullscreen foreground window covers, if any.
-#[must_use]
-pub fn fullscreen_monitor() -> Option<isize> {
-    // SAFETY: plain queries on the foreground window; a stale handle just fails.
+/// The monitor `window` is on and whether it covers that monitor like a fullscreen app;
+/// `None` for a hidden, cloaked, minimized or shell window.
+fn covering(window: HWND) -> Option<(isize, bool)> {
+    // SAFETY: plain queries on another window; a stale handle just fails.
     unsafe {
-        let fg = GetForegroundWindow();
-        if fg.is_invalid() || !IsWindowVisible(fg).as_bool() || is_shell(fg) || cloaked(fg) {
+        if window.is_invalid()
+            || !IsWindowVisible(window).as_bool()
+            || IsIconic(window).as_bool()
+            || is_shell(window)
+            || cloaked(window)
+        {
             return None;
         }
         let mut r = RECT::default();
-        GetWindowRect(fg, &raw mut r).ok()?;
-        let monitor = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+        GetWindowRect(window, &raw mut r).ok()?;
+        let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
         let m = describe(monitor)?;
         let b = m.bounds;
         let covers =
             r.left <= b.left && r.top <= b.top && r.right >= b.right && r.bottom >= b.bottom;
         // A maximized window with a title bar covers the whole monitor too once the taskbar is
         // hidden, and its frame reaches past the edges; it is not a fullscreen app.
-        let captioned = GetWindowLongPtrW(fg, GWL_STYLE)
+        let captioned = GetWindowLongPtrW(window, GWL_STYLE)
             & isize::try_from(WS_CAPTION.0).unwrap_or(0)
             == isize::try_from(WS_CAPTION.0).unwrap_or(0);
-        let maximized = IsZoomed(fg).as_bool() && captioned;
-        (covers && !maximized).then_some(m.handle)
+        let maximized = IsZoomed(window).as_bool() && captioned;
+        Some((m.handle, covers && !maximized))
     }
+}
+
+/// The monitor handle a fullscreen foreground window covers, if any.
+#[must_use]
+pub fn fullscreen_monitor() -> Option<isize> {
+    // SAFETY: plain query.
+    let fg = unsafe { GetForegroundWindow() };
+    covering(fg).and_then(|(m, full)| full.then_some(m))
+}
+
+/// The monitor the foreground window is on (0 when there is none).
+#[must_use]
+pub fn foreground_monitor() -> isize {
+    // SAFETY: plain queries; a null window maps to the nearest monitor or 0.
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() {
+            return 0;
+        }
+        MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST).0 as isize
+    }
+}
+
+/// Every monitor held by a fullscreen window: the foreground's, and each monitor whose frontmost
+/// app window (`front_to_back`, in z-order) covers it.
+#[must_use]
+pub fn fullscreen_monitors(front_to_back: &[isize]) -> Vec<isize> {
+    let z: Vec<(isize, bool)> = front_to_back
+        .iter()
+        .filter_map(|&h| covering(HWND(h as *mut _)))
+        .collect();
+    let mut full = super::model::fullscreen_monitors(&z);
+    if let Some(m) = fullscreen_monitor()
+        && !full.contains(&m)
+    {
+        full.push(m);
+    }
+    full
 }
 
 /// Whether DWM cloaks `hwnd` (other virtual desktop, suspended app).
