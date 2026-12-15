@@ -59,6 +59,89 @@ private struct FakeDownloader: WhisperDownloading {
 }
 
 @MainActor
+private final class FakeEscapeMonitor: DictationEscapeMonitoring {
+    private(set) var starts = 0
+    private(set) var stops = 0
+    private(set) var isRunning = false
+    private var handler: (@MainActor () -> Void)?
+
+    func start(onEscape: @escaping @MainActor () -> Void) {
+        starts += 1
+        isRunning = true
+        handler = onEscape
+    }
+
+    func stop() {
+        stops += 1
+        isRunning = false
+        handler = nil
+    }
+
+    func fireEscape() {
+        handler?()
+    }
+}
+
+@MainActor
+private final class RecordingLiveTyper: LiveDictationTyping {
+    struct Edit: Equatable {
+        let eraseCount: Int
+        let insertText: String
+    }
+
+    var canPostEvents = true
+    var isSecureEventInputEnabled = false
+    var isSecureTextFieldFocused = false
+    var frontApp: (pid: pid_t, bundleID: String?)? = (pid: 500, bundleID: "com.apple.TextEdit")
+    var ownProcess: (pid: pid_t, bundleID: String?) = (pid: 100, bundleID: "com.flash.launcher")
+    var appsByBundleID: [String: pid_t] = ["com.apple.TextEdit": 500, "com.apple.mail": 600]
+    private(set) var activatedBundles: [String] = []
+    private(set) var edits: [Edit] = []
+    private(set) var buffer = ""
+    private(set) var monitorActive = false
+    private var onForeignKeyDown: (@MainActor () -> Void)?
+
+    func probeSecureTextField(pid: pid_t, done: @escaping @MainActor (Bool) -> Void) {
+        done(isSecureTextFieldFocused)
+    }
+
+    func frontmostApplication() -> (pid: pid_t, bundleID: String?)? {
+        frontApp
+    }
+
+    func activateApplication(bundleID: String) -> pid_t? {
+        activatedBundles.append(bundleID)
+        guard let pid = appsByBundleID[bundleID] else { return nil }
+        frontApp = (pid: pid, bundleID: bundleID)
+        return pid
+    }
+
+    func applyEdit(eraseCount: Int, insertText: String) {
+        edits.append(Edit(eraseCount: eraseCount, insertText: insertText))
+        if eraseCount > 0 {
+            let remove = min(eraseCount, buffer.count)
+            buffer.removeLast(remove)
+        }
+        buffer.append(insertText)
+    }
+
+    func startForeignKeyMonitor(_ onForeignKeyDown: @escaping @MainActor () -> Void) -> AnyObject? {
+        monitorActive = true
+        self.onForeignKeyDown = onForeignKeyDown
+        return NSObject()
+    }
+
+    func stopForeignKeyMonitor(_ token: AnyObject) {
+        monitorActive = false
+        onForeignKeyDown = nil
+    }
+
+    func simulateForeignKeyDown() {
+        onForeignKeyDown?()
+    }
+}
+
+@MainActor
 private struct DictationFixture {
     let core: CoreClient
     let engine = RecordingDictationEngine()
@@ -66,6 +149,9 @@ private struct DictationFixture {
     let pill = FakePill()
     let inserter = RecordingDictationInserter()
     let timers = ManualTimers()
+    let scheduler = ManualScheduler()
+    let typer = RecordingLiveTyper()
+    let liveStreamer: LiveDictationStreamer?
     let clock = Clock()
     let statuses = Lines()
     let dictation: DictationController
@@ -73,14 +159,17 @@ private struct DictationFixture {
     final class Clock { var ms: Int64 = 1_000 }
     final class Lines { var all: [String] = [] }
 
-    init(core: CoreClient = FakeCore()) {
+    init(core: CoreClient = FakeCore(), withLiveStreamer: Bool = false) {
         self.core = core
         let engine = self.engine
         let clock = self.clock
+        let streamer = withLiveStreamer ? LiveDictationStreamer(typer: typer, scheduler: scheduler) : nil
+        self.liveStreamer = streamer
         dictation = DictationController(
             core: core, engineFor: { _ in engine },
             ducker: DictationAudioDucker(volume: AudioVolumeController(output: output)), pill: pill,
-            inserter: inserter, timers: timers, log: RecordingLogSink(), now: { clock.ms })
+            inserter: inserter, timers: timers, log: RecordingLogSink(), liveStreamer: streamer,
+            now: { clock.ms })
         let lines = statuses
         dictation.onStatus = { lines.all.append($0) }
     }
@@ -498,9 +587,275 @@ private struct DictationFixture {
         panel.present()
         #expect(panel.isShown)
         #expect(panel.hasMountedContent)
+        #expect(panel.hostingViewAcceptsFirstMouse)
+        #expect(!panel.isMovableByWindowBackground)
 
         panel.dismiss()
         #expect(!panel.isShown)
         #expect(!panel.hasMountedContent)
+    }
+
+    @Test func overlayPanelInstallsAndRemovesEscapeMonitorAcrossSession() {
+        let model = DictationPillModel()
+        var cancelled = 0
+        model.onCancel = { cancelled += 1 }
+        let escape = FakeEscapeMonitor()
+        let panel = DictationOverlayPanel(model: model, ordersOnScreen: false, escapeMonitor: escape) {
+            NSRect(x: 0, y: 0, width: 1440, height: 900)
+        }
+        #expect(!escape.isRunning)
+
+        panel.present()
+        #expect(escape.isRunning)
+        #expect(escape.starts == 1)
+        escape.fireEscape()
+        #expect(cancelled == 1)
+
+        panel.dismiss()
+        #expect(!escape.isRunning)
+        #expect(escape.stops >= 1)
+    }
+
+    // MARK: Live streaming dictation
+
+    @Test func liveDictationDiffHandlesUnicodeGraphemesAndTurkishDiacritics() {
+        #expect(LiveDictationDiff.compute(from: "", to: "") == LiveDictationDiff(eraseCount: 0, insertText: ""))
+        #expect(LiveDictationDiff.compute(from: "hello", to: "hello").isEmpty)
+        #expect(
+            LiveDictationDiff.compute(from: "", to: "hello")
+                == LiveDictationDiff(eraseCount: 0, insertText: "hello"))
+        #expect(
+            LiveDictationDiff.compute(from: "hello", to: "hello world")
+                == LiveDictationDiff(eraseCount: 0, insertText: " world"))
+        #expect(
+            LiveDictationDiff.compute(from: "hello wold", to: "hello world")
+                == LiveDictationDiff(eraseCount: 2, insertText: "rld"))
+        #expect(
+            LiveDictationDiff.compute(from: "hello", to: "")
+                == LiveDictationDiff(eraseCount: 5, insertText: ""))
+        #expect(
+            LiveDictationDiff.compute(from: "merhaba dunya", to: "merhaba d\u{00FC}nya")
+                == LiveDictationDiff(eraseCount: 4, insertText: "\u{00FC}nya"))
+        #expect(
+            LiveDictationDiff.compute(from: "istanbul", to: "\u{0130}stanbul")
+                == LiveDictationDiff(eraseCount: 8, insertText: "\u{0130}stanbul"))
+        #expect(
+            LiveDictationDiff.compute(from: "merhaba du\u{0308}nya", to: "merhaba d\u{00FC}nya").isEmpty,
+            "canonically equivalent NFD and NFC Turkish graphemes produce a no-op diff")
+        let turkishBefore = "\u{00E7}\u{011F}\u{0131}\u{0130}\u{00F6}\u{015F}u"
+        let turkishAfter = "\u{00E7}\u{011F}\u{0131}\u{0130}\u{00F6}\u{015F}\u{00FC}"
+        #expect(
+            LiveDictationDiff.compute(from: turkishBefore, to: turkishAfter)
+                == LiveDictationDiff(eraseCount: 1, insertText: "\u{00FC}"))
+    }
+
+    @Test func liveStreamingTypesIncrementallyAndAppliesOnlyMinimalFinalDiffWithZeroDuplication() {
+        let core = FakeCore()
+        core.state.withLock {
+            $0.dictationReplies["format_text"] = "{\"text\":\"Hello world.\",\"style\":\"formal\"}"
+        }
+        let f = DictationFixture(core: core, withLiveStreamer: true)
+        f.engine.transcript = .success("Hello world")
+
+        f.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        #expect(f.typer.monitorActive)
+
+        // Sub-word partials coalesce during the 75 ms debounce window.
+        f.engine.emit(level: 0.4, partial: "Hel")
+        f.engine.emit(level: 0.5, partial: "Hello")
+        #expect(f.typer.edits.isEmpty, "sub-word partials wait for debounce")
+
+        f.scheduler.advance(by: DictationMetrics.liveDebounceInterval)
+        #expect(f.typer.buffer == "Hello")
+        #expect(f.typer.edits == [.init(eraseCount: 0, insertText: "Hello")])
+
+        // Crossing a word boundary flushes immediately without waiting for debounce.
+        f.engine.emit(level: 0.6, partial: "Hello world")
+        #expect(f.typer.buffer == "Hello world")
+        #expect(f.typer.edits.last == .init(eraseCount: 0, insertText: " world"))
+
+        // Stopping formats to "Hello world." and emits ONLY the trailing "." with zero batch paste.
+        f.dictation.stop()
+        #expect(f.typer.buffer == "Hello world.")
+        #expect(f.typer.edits.last == .init(eraseCount: 0, insertText: "."))
+        #expect(f.inserter.inserted.isEmpty, "zero duplicate batch paste after live streaming")
+        #expect(!f.typer.monitorActive)
+        let history = core.state.withLock { $0.dictationCommands.filter { FakeCore.op(of: $0) == "history_add" } }
+        #expect(history.count == 1)
+    }
+
+    @Test func liveStreamingDisabledUsesBatchPasteOnlyOnStop() {
+        let core = FakeCore()
+        core.state.withLock {
+            $0.settings["dictation.live_typing"] = "false"
+        }
+        let f = DictationFixture(core: core, withLiveStreamer: true)
+        f.engine.transcript = .success("batch only text")
+
+        f.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        f.engine.emit(level: 0.5, partial: "batch only ")
+        f.scheduler.advance(by: .milliseconds(200))
+        #expect(f.typer.edits.isEmpty)
+        #expect(!f.typer.monitorActive)
+
+        f.dictation.stop()
+        #expect(f.typer.edits.isEmpty)
+        #expect(f.inserter.inserted.map(\.text) == ["batch only text"])
+    }
+
+    @Test func whisperLocalNeverLiveStreamsAndBatchPastesOnStop() {
+        let core = FakeCore()
+        core.state.withLock {
+            $0.settings["dictation.engine"] = "\"whisper_local\""
+            $0.settings["dictation.live_typing"] = "true"
+        }
+        let f = DictationFixture(core: core, withLiveStreamer: true)
+        f.engine.transcript = .success("whisper batch transcript")
+
+        f.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        f.engine.emit(level: 0.5, partial: "whisper ")
+        f.scheduler.advance(by: .milliseconds(200))
+        #expect(f.typer.edits.isEmpty)
+        #expect(!f.typer.monitorActive)
+
+        f.dictation.stop()
+        #expect(f.typer.edits.isEmpty)
+        #expect(f.inserter.inserted.map(\.text) == ["whisper batch transcript"])
+    }
+
+    @Test func focusPIDChangeMidSessionDetachesWithoutBackspacingNewApp() {
+        let core = FakeCore()
+        core.state.withLock {
+            $0.dictationReplies["format_text"] = "{\"text\":\"Merhaba d\u{00FC}nya.\",\"style\":\"formal\"}"
+        }
+        let f = DictationFixture(core: core, withLiveStreamer: true)
+        var copied: [String] = []
+        f.dictation.onClipboardFallback = { copied.append($0) }
+        f.engine.transcript = .success("merhaba dunya")
+
+        f.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        f.engine.emit(level: 0.5, partial: "merhaba ")
+        #expect(f.typer.buffer == "merhaba ")
+        let editCountBeforeSwitch = f.typer.edits.count
+
+        // User switches to another application mid-session.
+        f.typer.frontApp = (pid: 999, bundleID: "com.apple.Safari")
+        f.engine.emit(level: 0.5, partial: "merhaba d\u{00FC}nya")
+        f.scheduler.advance(by: .milliseconds(200))
+        #expect(f.typer.edits.count == editCountBeforeSwitch, "no backspaces or typing into the newly focused app")
+        #expect(f.liveStreamer?.isDetached == true)
+
+        f.dictation.stop()
+        #expect(f.typer.edits.count == editCountBeforeSwitch, "stop must not backspace or type into the new app")
+        #expect(f.inserter.inserted.isEmpty)
+        #expect(copied == ["Merhaba d\u{00FC}nya."])
+    }
+
+    @Test func foreignUserKeyDownDetachesLiveStreamingCleanly() {
+        let f = DictationFixture(withLiveStreamer: true)
+        f.engine.transcript = .success("hello world")
+
+        f.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        f.engine.emit(level: 0.5, partial: "hello ")
+        #expect(f.typer.buffer == "hello ")
+        let editCountBeforeUserKey = f.typer.edits.count
+
+        f.typer.simulateForeignKeyDown()
+        #expect(f.liveStreamer?.isDetached == true)
+        #expect(!f.typer.monitorActive)
+
+        f.engine.emit(level: 0.5, partial: "hello there")
+        f.scheduler.advance(by: .milliseconds(200))
+        f.dictation.stop()
+        #expect(f.typer.edits.count == editCountBeforeUserKey, "never overwrites manual user typing")
+        #expect(f.inserter.inserted.isEmpty)
+    }
+
+    @Test func noteTargetNeverInjectsLiveKeystrokes() throws {
+        let scratch = Scratch("dictation-live-note")
+        let core = try Core(
+            dataDirectory: scratch.url.appending(path: "data"), features: [.notes],
+            randomKey: Array(repeating: 0x43, count: 32)
+        ) { _ in }
+        let f = DictationFixture(core: core, withLiveStreamer: true)
+        f.engine.transcript = .success("note body text")
+
+        f.dictation.commandInvoked(.note, fromHotkey: false)
+        f.engine.emit(level: 0.5, partial: "note body ")
+        f.scheduler.advance(by: .milliseconds(200))
+        #expect(f.typer.edits.isEmpty)
+        #expect(!f.typer.monitorActive)
+
+        f.dictation.stop()
+        #expect(f.typer.edits.isEmpty)
+        #expect(f.inserter.inserted.isEmpty)
+        #expect(f.statuses.all.last == "Saved to Flash Notes")
+    }
+
+    @Test func accessibilityDeniedFallsBackToClipboardWithoutLiveTyping() {
+        let f = DictationFixture(withLiveStreamer: true)
+        f.typer.canPostEvents = false
+        f.inserter.allowsPaste = false
+        var copied: [String] = []
+        f.dictation.onClipboardFallback = { copied.append($0) }
+        f.engine.transcript = .success("no accessibility text")
+
+        f.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        f.engine.emit(level: 0.5, partial: "no accessibility ")
+        f.scheduler.advance(by: .milliseconds(200))
+        #expect(f.typer.edits.isEmpty)
+
+        f.dictation.stop()
+        #expect(f.typer.edits.isEmpty)
+        #expect(f.inserter.inserted.isEmpty)
+        #expect(copied == ["no accessibility text"])
+        #expect(f.statuses.all.last?.contains("Accessibility") == true)
+    }
+
+    @Test func secureInputBlocksLiveStreamingAndFlashFrontmostActivatesTargetBeforeEmitting() {
+        // 1) Secure text field blocks live emission.
+        let secureFixture = DictationFixture(withLiveStreamer: true)
+        secureFixture.typer.isSecureTextFieldFocused = true
+        secureFixture.engine.transcript = .success("secret")
+        secureFixture.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        secureFixture.engine.emit(level: 0.5, partial: "secret ")
+        #expect(secureFixture.typer.edits.isEmpty)
+
+        // 2) When Flash is frontmost at start, streamer activates target bundleID and waits pasteDelay.
+        let f = DictationFixture(withLiveStreamer: true)
+        f.typer.frontApp = f.typer.ownProcess
+        f.engine.transcript = .success("hello from launcher")
+        f.dictation.commandInvoked(.cursor(bundleID: "com.apple.mail"), fromHotkey: false)
+        #expect(f.typer.activatedBundles == ["com.apple.mail"])
+
+        f.engine.emit(level: 0.5, partial: "hello ")
+        #expect(f.typer.edits.isEmpty, "waits pasteDelay before first live emit")
+
+        f.scheduler.advance(by: DictationMetrics.pasteDelay)
+        #expect(f.typer.buffer == "hello ")
+
+        f.dictation.stop()
+        #expect(f.typer.buffer == "hello from launcher")
+        #expect(f.inserter.inserted.isEmpty)
+    }
+
+    @Test func liveTypingSettingDefaultsTrueAndRoundTripsThroughRealCore() throws {
+        let scratch = Scratch("dictation-live-typing-setting")
+        let core = try Core(
+            dataDirectory: scratch.url.appending(path: "data"), features: [],
+            randomKey: Array(repeating: 0x35, count: 32)
+        ) { _ in }
+        let model = DictationSettingsModel(core: core)
+        defer { model.detach() }
+        #expect(model.liveTyping == true)
+
+        model.setLiveTyping(false)
+        #expect(model.liveTyping == false)
+        model.reload()
+        #expect(model.liveTyping == false)
+
+        model.setLiveTyping(true)
+        model.reload()
+        #expect(model.liveTyping == true)
     }
 }

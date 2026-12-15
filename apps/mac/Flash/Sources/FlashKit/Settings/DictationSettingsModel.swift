@@ -46,6 +46,7 @@ public final class DictationSettingsModel {
     public var duckMode: DictationDuckMode = .duck
     public var keepHistory = true
     public var autoStyling = true
+    public var liveTyping = true
     public var vocabulary: [String] = []
     public var defaultVocabulary: [String] = []
     public var vocabularyInput = ""
@@ -90,6 +91,7 @@ public final class DictationSettingsModel {
         duckMode = DictationDuckMode(rawValue: core.stringSetting("dictation.duck_audio") ?? "") ?? .duck
         keepHistory = core.boolSetting("dictation.keep_history") ?? true
         autoStyling = core.boolSetting("dictation.auto_styling") ?? true
+        liveTyping = core.boolSetting("dictation.live_typing") ?? true
         vocabulary = core.stringListSetting("dictation.vocabulary")
         styleRules = core.stringMapSetting("dictation.app_styles")
             .map { DictationStyleRule(bundleID: $0.key, style: DictationStyle(rawValue: $0.value) ?? .raw) }
@@ -180,6 +182,10 @@ public final class DictationSettingsModel {
 
     public func setAutoStyling(_ on: Bool) {
         if write("dictation.auto_styling", TomlList.encodeBool(on)) { autoStyling = on }
+    }
+
+    public func setLiveTyping(_ on: Bool) {
+        if write("dictation.live_typing", TomlList.encodeBool(on)) { liveTyping = on }
     }
 
     // MARK: Vocabulary

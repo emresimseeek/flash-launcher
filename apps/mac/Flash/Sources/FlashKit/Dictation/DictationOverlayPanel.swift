@@ -1,6 +1,64 @@
 import AppKit
+import Carbon.HIToolbox
 import Observation
 import SwiftUI
+
+/// Hosting view for the non-activating dictation pill: accepts first-click events without
+/// activating Flash and prevents window-background dragging from swallowing SwiftUI button clicks.
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
+/// Watches for the Escape key (`keyCode == 53`) only while dictation is active; faked in tests.
+@MainActor
+public protocol DictationEscapeMonitoring: AnyObject {
+    func start(onEscape: @escaping @MainActor () -> Void)
+    func stop()
+}
+
+/// Global + local `NSEvent` keyDown monitors for Escape (`kVK_Escape`, keyCode `53`).
+/// Installed only while the dictation pill is active and removed immediately on `stop()` / `deinit`.
+@MainActor
+public final class SystemDictationEscapeMonitor: DictationEscapeMonitoring {
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+
+    public init() {}
+
+    isolated deinit {
+        stop()
+    }
+
+    public func start(onEscape: @escaping @MainActor () -> Void) {
+        stop()
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+            guard Self.isPlainEscape(event) else { return }
+            MainActor.assumeIsolated { onEscape() }
+        }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard Self.isPlainEscape(event) else { return event }
+            MainActor.assumeIsolated { onEscape() }
+            return nil
+        }
+    }
+
+    public func stop() {
+        if let global = globalMonitor {
+            globalMonitor = nil
+            NSEvent.removeMonitor(global)
+        }
+        if let local = localMonitor {
+            localMonitor = nil
+            NSEvent.removeMonitor(local)
+        }
+    }
+
+    static func isPlainEscape(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.keyCode == UInt16(kVK_Escape) else { return false }
+        return event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+    }
+}
 
 /// What the pill draws; the controller updates it, SwiftUI follows.
 @MainActor
@@ -38,12 +96,18 @@ public final class DictationOverlayPanel: NSPanel {
     private let screenFrame: @MainActor () -> NSRect
     private let glass: GlassBackdropView
     private let container: NSView
-    private var hostingView: NSHostingView<DictationPillView>?
+    private let escapeMonitor: DictationEscapeMonitoring?
+    private var hostingView: FirstClickHostingView<DictationPillView>?
     public private(set) var isShown = false
 
-    public init(model: DictationPillModel, ordersOnScreen: Bool = true, screenFrame: (@MainActor () -> NSRect)? = nil) {
+    public init(
+        model: DictationPillModel, ordersOnScreen: Bool = true,
+        escapeMonitor: DictationEscapeMonitoring? = nil,
+        screenFrame: (@MainActor () -> NSRect)? = nil
+    ) {
         self.model = model
         self.ordersOnScreen = ordersOnScreen
+        self.escapeMonitor = escapeMonitor ?? (ordersOnScreen ? SystemDictationEscapeMonitor() : nil)
         self.screenFrame = screenFrame ?? { NSScreen.main?.visibleFrame ?? .zero }
         let rect = NSRect(x: 0, y: 0, width: DictationMetrics.pillWidth, height: DictationMetrics.pillHeight)
         let glass = GlassBackdropView(
@@ -61,7 +125,7 @@ public final class DictationOverlayPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         isReleasedWhenClosed = false
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = false
         animationBehavior = .none
         setAccessibilityIdentifier("flash.dictation.pill")
         setAccessibilityLabel("Dictation")
@@ -75,11 +139,18 @@ public final class DictationOverlayPanel: NSPanel {
         contentView = container
     }
 
+    isolated deinit {
+        escapeMonitor?.stop()
+    }
+
     public override var canBecomeKey: Bool { false }
     public override var canBecomeMain: Bool { false }
 
     /// Whether the SwiftUI pill view is currently mounted inside the panel.
     public var hasMountedContent: Bool { hostingView != nil }
+
+    /// Whether the mounted SwiftUI host accepts first-click events without activating Flash.
+    public var hostingViewAcceptsFirstMouse: Bool { hostingView?.acceptsFirstMouse(for: nil) ?? false }
 
     /// Centred near the bottom of the screen, above the Dock.
     public static func frame(in visible: NSRect) -> NSRect {
@@ -91,7 +162,7 @@ public final class DictationOverlayPanel: NSPanel {
     public func present() {
         glass.applyColors()
         if hostingView == nil {
-            let host = NSHostingView(rootView: DictationPillView(model: model))
+            let host = FirstClickHostingView(rootView: DictationPillView(model: model))
             host.frame = container.bounds
             host.autoresizingMask = [.width, .height]
             container.addSubview(host)
@@ -100,11 +171,15 @@ public final class DictationOverlayPanel: NSPanel {
         setFrame(Self.frame(in: screenFrame()), display: false)
         guard !isShown else { return }
         isShown = true
+        escapeMonitor?.start { [weak self] in
+            self?.model.onCancel?()
+        }
         // `orderFrontRegardless` shows the pill without activating Flash or taking key status.
         if ordersOnScreen { orderFrontRegardless() }
     }
 
     public func dismiss() {
+        escapeMonitor?.stop()
         isShown = false
         if ordersOnScreen { orderOut(nil) }
         hostingView?.removeFromSuperview()
@@ -255,6 +330,7 @@ struct DictationPillView: View {
                 .foregroundStyle(FlashStyle.accentText)
                 .frame(width: DictationMetrics.buttonSize, height: DictationMetrics.buttonSize)
                 .background(Circle().fill(DictationMetrics.doneButtonFill(hovered: hoveredDone, dark: isDark)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { hoveredDone = $0 }
@@ -271,6 +347,7 @@ struct DictationPillView: View {
                 .foregroundStyle(FlashStyle.textSecondary)
                 .frame(width: DictationMetrics.buttonSize, height: DictationMetrics.buttonSize)
                 .background(Circle().fill(DictationMetrics.cancelButtonFill(hovered: hoveredCancel, dark: isDark)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { hoveredCancel = $0 }
