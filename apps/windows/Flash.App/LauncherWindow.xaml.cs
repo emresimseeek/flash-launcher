@@ -345,6 +345,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         // With a prefetched home this builds nothing: the rows were laid out while the panel was hidden.
         _session?.BeforeShow();
         ShowWebPanel();
+        WidgetsOnScreen(true);
         Place(ContentNow());
         Render();
         _backdrop.SetInputActive(true);
@@ -393,6 +394,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         _metricAnnouncer?.Reset();
         // The panel stays alive while cloaked, so a countdown on it would keep ticking unseen.
         _gridHost.Pause();
+        WidgetsOnScreen(false);
         Cloak(true);
         // SW_HIDE lets Windows choose the next foreground window; shown again while cloaked so XAML
         // keeps rendering it and the next show has no stale frame.

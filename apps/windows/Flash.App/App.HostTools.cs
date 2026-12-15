@@ -144,10 +144,6 @@ public partial class App
                 or "mcp_acl" or "mcp_doctor" or "mcp_add_server" or "mcp_settings":
                 RunMcpCommand(name);
                 break;
-            case "browser_settings" or "browser_copy_url" or "browser_copy_markdown"
-                or "browser_ask_ai" or "browser_install_host":
-                RunBrowserCommand(name);
-                break;
             case "studio_themes" or "studio_widgets" or "studio_e2ee_settings":
                 RunStudioCommand(name);
                 break;

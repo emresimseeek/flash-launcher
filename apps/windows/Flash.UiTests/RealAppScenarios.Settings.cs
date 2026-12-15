@@ -16,7 +16,7 @@ public sealed partial class RealAppScenarios
     private const double SettingsCyclesGrowthBudgetMiB = 2;
 
     // The sidebar as the page registry orders it.
-    private static readonly string[] _settingsPages = ["General", "Commands", "Theme Studio", "Widgets", "AI", "MCP Hub", "Dictation", "Clipboard", "Snippets", "Quicklinks", "Files", "Plugins", "Browser Extension", "Advanced"];
+    private static readonly string[] _settingsPages = ["General", "Commands", "Theme Studio", "Widgets", "AI", "MCP Hub", "Dictation", "Clipboard", "Snippets", "Quicklinks", "Files", "Plugins", "Advanced"];
 
     private const string SnippetKeyword = ";fl1";
     private const string SnippetFirstLine = "flash snippet";

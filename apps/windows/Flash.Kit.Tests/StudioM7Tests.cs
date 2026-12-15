@@ -173,7 +173,7 @@ public sealed class StudioM7Tests
             using var page = new WidgetsPageModel(client, services);
             page.Reload();
 
-            Assert.Equal(["widgets"], WidgetsPageModel.Sections);
+            Assert.Equal(["widgets", "widgets_layout"], WidgetsPageModel.Sections);
             Assert.Equal("widgets", SettingsTarget.WidgetsPage);
             Assert.Equal(["theme_studio"], ThemeStudioPageModel.Sections);
             Assert.Equal("theme_studio", SettingsTarget.ThemeStudioPage);

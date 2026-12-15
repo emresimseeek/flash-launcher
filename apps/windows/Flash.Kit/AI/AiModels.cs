@@ -564,7 +564,7 @@ public static class AiValues
     public const double MaxTemperature = 2.0;
 
     /// <summary>The <c>@context</c> chips, in the core's order.</summary>
-    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@notes", "@calendar", "@files", "@screen", "@mcp", "@browser"];
+    public static IReadOnlyList<string> ContextTags { get; } = ["@clipboard", "@selection", "@notes", "@calendar", "@files", "@screen", "@mcp"];
 
     /// <summary>The reasoning efforts in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> ReasoningEfforts { get; } = [("low", "Low"), ("medium", "Medium"), ("high", "High")];

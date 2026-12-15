@@ -43,7 +43,7 @@ internal static class SettingsPages
             (host, model) => new WidgetsPage(host, (WidgetsPageModel)model))
         {
             Group = SettingsGroups.General,
-            Description = "Desktop widgets and what they show.",
+            Description = "Live cards above the empty Root Search.",
         });
         registry.Register(new("ai", "AI", "Comment", core => new AiPageModel(core), AiPageModel.Sections,
             (host, model) => new AiPage(host, (AiPageModel)model))
@@ -100,12 +100,6 @@ internal static class SettingsPages
             IsSelfScrolling = true,
             Group = SettingsGroups.Ecosystem,
             Description = "Installed plugins, their settings and their commands.",
-        });
-        registry.Register(new(SettingsTarget.BrowserExtensionPage, "Browser Extension", "Globe", core => new BrowserExtensionPageModel(core, services), BrowserExtensionPageModel.Sections,
-            (host, model) => new BrowserExtensionPage(host, (BrowserExtensionPageModel)model))
-        {
-            Group = SettingsGroups.Ecosystem,
-            Description = "Connect the Flash browser extension.",
         });
         registry.Register(new(SettingsTarget.AdvancedPage, "Advanced", "Repair", core => new AdvancedPageModel(core, services),
             new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes", "sync_e2ee" },

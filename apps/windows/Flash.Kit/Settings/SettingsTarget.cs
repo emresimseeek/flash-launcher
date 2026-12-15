@@ -34,9 +34,6 @@ public sealed record SettingsTarget(string PageId, string ItemKey, SettingsFocus
     /// <summary>The MCP Hub settings page.</summary>
     public const string McpPage = "mcp";
 
-    /// <summary>The Browser Extension settings page.</summary>
-    public const string BrowserExtensionPage = "browser_extension";
-
     /// <summary>The dedicated Root Search Widgets settings page.</summary>
     public const string WidgetsPage = "widgets";
 

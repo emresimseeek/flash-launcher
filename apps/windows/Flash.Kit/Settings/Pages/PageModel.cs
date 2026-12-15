@@ -122,12 +122,6 @@ public sealed class SettingsServices
     /// <summary>Opens the Calendar window from Settings.</summary>
     public Action? OpenCalendarWindow { get; init; }
 
-    /// <summary>The shared Flash Browser Extension controller; null lets the settings page create one directly over the core.</summary>
-    public Flash.Kit.Browser.BrowserExtensionController? BrowserExtension { get; init; }
-
-    /// <summary>Resolves the packaged <c>helpers\flash.exe</c> path for Native Messaging host install; null uses core fallback.</summary>
-    public Func<string?> ResolveCliHelper { get; init; } = () => null;
-
     /// <summary>The shared Milestone M7 Studio controller; null lets the settings pages create one directly over the core.</summary>
     public Flash.Kit.Studio.StudioController? Studio { get; init; }
 }

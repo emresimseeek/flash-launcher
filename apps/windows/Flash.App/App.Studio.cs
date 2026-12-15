@@ -37,6 +37,7 @@ public partial class App
         _ = _studio.OnCoreChanged();
         _settings?.OnSettingsChanged("theme_studio");
         _settings?.OnSettingsChanged("widgets");
+        _settings?.OnSettingsChanged("widgets_layout");
         _settings?.OnSettingsChanged("sync_e2ee");
     }
 
@@ -55,7 +56,7 @@ public partial class App
     }
 
     private static bool IsStudioSection(string section) =>
-        section is "theme_studio" or "widgets" or "sync_e2ee";
+        section is "theme_studio" or "widgets" or "widgets_layout" or "sync_e2ee";
 
     private void DisposeStudio() => _studio = null;
 
@@ -103,8 +104,15 @@ public partial class App
                 }
                 break;
             case "system":
-                _systemRunner?.Run(outcome.Target, _ => { });
+                // The widget's seek has no position control on this PC; transport keys go to the current session.
+                if (outcome.Target != "media_seek")
+                {
+                    _systemRunner?.Run(outcome.Target, _ => { });
+                }
                 _ = _studio?.RefreshWidgets();
+                break;
+            case "widget_inline":
+                RunWidgetInline(outcome.Target, outcome.Arg);
                 break;
             default:
                 break;
@@ -123,8 +131,22 @@ public partial class App
                 ((IActionHost)this).HideForAction();
                 ((IActionPerformers)this).OpenNotesWindow(arg);
                 break;
-            case "ai_chat":
+            case "ai_chat" or "new_ai_chat":
                 RunAiCommand("ai_chat");
+                break;
+            case "quick_note":
+                ((IActionHost)this).HideForAction();
+                ((IActionPerformers)this).OpenNotesWindow(arg);
+                break;
+            case "new_calendar_event":
+                ((IActionHost)this).HideForAction();
+                OpenCalendarWindow(arg);
+                break;
+            case "system_monitor":
+                ((IActionPerformers)this).RunHostTool("menubar_monitor");
+                break;
+            case "widget_config":
+                OpenWidgetSettings(arg);
                 break;
             default:
                 ((IActionPerformers)this).RunHostTool(target);
@@ -144,7 +166,7 @@ public partial class App
             app.ApplyAppearance();
         }
 
-        public void OnWidgetsChanged(WidgetsSnapshot snapshot) => app._window?.UpdateWidgets(snapshot);
+        public void OnWidgetsChanged(WidgetsSnapshot snapshot) => app.OnWidgetsSnapshot(snapshot);
 
         public void DispatchWidgetOutcome(WidgetActionOutcome outcome) => app.DispatchWidgetOutcome(outcome);
     }

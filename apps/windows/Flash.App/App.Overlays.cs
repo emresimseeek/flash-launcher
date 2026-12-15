@@ -63,7 +63,6 @@ public partial class App
     private void DisposeAllOverlays()
     {
         DisposeMcp();
-        DisposeBrowserExtension();
         DisposeAi();
         DisposeDictation();
         RestoreWindowPinOpacity();

@@ -243,8 +243,6 @@ public partial class App : IAnnouncerHost, IRowActionHost
         Mcp = _mcp,
         OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
         OpenCalendarWindow = () => OpenCalendarWindow(""),
-        BrowserExtension = _browser,
-        ResolveCliHelper = () => Flash.Kit.App.CoreStart.ResolveCliHelper(AppContext.BaseDirectory),
         Studio = _studio,
         Updates = _updater,
     };

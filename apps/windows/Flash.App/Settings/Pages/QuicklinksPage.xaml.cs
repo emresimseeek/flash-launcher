@@ -79,29 +79,15 @@ internal sealed partial class QuicklinksPage : UserControl
         // The Mac sheet's Open in choice; a quicklink tied to an app keeps opening in that app.
         var opensInFlash = link?.OpensInFlash ?? draft?.OpensInFlash ?? false;
         var canOpenInFlash = QuicklinksPageModel.CanOpenInFlash(link);
-        var preferExistingTab = (link?.PreferExistingTab ?? false) && !(opensInFlash && canOpenInFlash);
-        var preferTab = Switch(preferExistingTab, "Prefer Existing Tab", on => preferExistingTab = on, "flash.settings.quicklink.preferExistingTab");
-        preferTab.IsEnabled = !(opensInFlash && canOpenInFlash);
-        var openIn = Switch(opensInFlash && canOpenInFlash, "Open in Flash", on =>
-        {
-            opensInFlash = on;
-            preferTab.IsEnabled = !on;
-            if (on)
-            {
-                preferExistingTab = false;
-                preferTab.IsChecked = false;
-            }
-        }, "flash.settings.quicklink.opensIn");
+        var openIn = Switch(opensInFlash && canOpenInFlash, "Open in Flash", on => opensInFlash = on, "flash.settings.quicklink.opensIn");
         openIn.IsEnabled = canOpenInFlash;
         sheet.Children.Add(Row("Open in Flash", openIn));
-        sheet.Children.Add(Row("Prefer Existing Tab", preferTab,
-            Note("Focus an already-open matching browser tab via the Flash Browser Extension instead of opening a duplicate.")));
         _sheetError = Error(null, "flash.settings.quicklink.error");
         sheet.Children.Add(_sheetError);
         sheet.Children.Add(Buttons(
             Button("Save", () =>
             {
-                var saved = _model.Save(link, name.Text, url.Text, opensInFlash, preferExistingTab);
+                var saved = _model.Save(link, name.Text, url.Text, opensInFlash, preferExistingTab: false);
                 if (saved)
                 {
                     _sheetError = null;
