@@ -1,11 +1,12 @@
 import AppKit
 import Foundation
 
-/// Owns the live macOS top-right menu bar Now Playing pill (`StatusItemHost` key `"media.nowplaying"`).
+/// Owns the live macOS top-right menu bar Now Playing pill (`StatusItemHost` key `"media.nowplaying"`)
+/// and its animated floating `NowPlayingMenuPanel`.
 /// Uses zero background polling: reacts instantaneously to Spotify (`com.spotify.client.PlaybackStateChanged`)
 /// and Apple Music (`com.apple.Music.playerInfo`) `DistributedNotificationCenter` events, plus one initial read.
 @MainActor
-public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
+public final class NowPlayingMenuBarController: NSObject {
     public static let statusItemKey = "media.nowplaying"
     private nonisolated static let maxMenuBarChars = 34
     private static let spotifyNotification = Notification.Name("com.spotify.client.PlaybackStateChanged")
@@ -16,10 +17,17 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
     private let channel: AppleEventChannel?
     private let playerActions: PlayerActionPerformer
     private let openMediaController: @MainActor () -> Void
+    private let hideGraceDelay: TimeInterval
+    private let refreshDelay: Duration
+
     private var observers: [NSObjectProtocol] = []
     private var prefObserver: NSObjectProtocol?
     private var menuWidget: NowPlayingMenuWidgetView?
-    private var attachedMenu: NSMenu?
+    private var panel: NowPlayingMenuPanel?
+    private var readGeneration: UInt64 = 0
+    private var hideGraceTimer: Timer?
+    private var delayedRefreshTask: Task<Void, Never>?
+
     public private(set) var activeTrack: NowPlayingTrackItem?
 
     /// Fired whenever playback changes externally so an open `mc` panel refreshes immediately.
@@ -30,15 +38,22 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
         reader: AppObjectReading,
         channel: AppleEventChannel? = nil,
         playerActions: PlayerActionPerformer,
-        openMediaController: @escaping @MainActor () -> Void
+        openMediaController: @escaping @MainActor () -> Void,
+        hideGraceDelay: TimeInterval = SurfaceCraftMetrics.mediaMenuHideGraceDelay,
+        refreshDelay: Duration = SurfaceCraftMetrics.mediaRefreshDelay
     ) {
         self.host = host
         self.reader = reader
         self.channel = channel
         self.playerActions = playerActions
         self.openMediaController = openMediaController
+        self.hideGraceDelay = hideGraceDelay
+        self.refreshDelay = refreshDelay
         super.init()
     }
+
+    /// True while a transient `Stopped`/empty hide grace timer is pending.
+    public var isHideGracePending: Bool { hideGraceTimer != nil }
 
     /// Starts observing Spotify & Apple Music distributed playback notifications and reads current state once.
     public func start() {
@@ -71,7 +86,7 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
         if NowPlayingPreferences.isMenuBarEnabled {
             refreshFromPlayers()
         } else {
-            host.hide(key: Self.statusItemKey)
+            hideImmediately()
         }
     }
 
@@ -85,8 +100,10 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
             NotificationCenter.default.removeObserver(prefObserver)
             self.prefObserver = nil
         }
-        activeTrack = nil
-        host.hide(key: Self.statusItemKey)
+        delayedRefreshTask?.cancel()
+        delayedRefreshTask = nil
+        readGeneration &+= 1
+        hideImmediately()
     }
 
     private func reconcilePreference() {
@@ -97,24 +114,27 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
                 refreshFromPlayers()
             }
         } else {
-            host.hide(key: Self.statusItemKey)
+            hideImmediately()
         }
     }
 
     /// Reads currently active players once and updates the menu bar pill and widget.
+    /// Uses a monotonic `readGeneration` so stale async callbacks never clobber a newer track.
     public func refreshFromPlayers() {
+        readGeneration &+= 1
+        let generation = readGeneration
         reader.readPlayers { [weak self] result in
-            guard let self else { return }
+            guard let self, self.readGeneration == generation else { return }
             switch result {
             case .tracks(let tracks, _):
                 guard let first = tracks.first else {
-                    self.update(with: nil)
+                    self.scheduleGracefulHide()
                     return
                 }
-                self.update(with: first)
+                self.applyTrack(first)
                 self.enrichTrack(first)
             case .denied, .timedOut, .failed:
-                self.update(with: nil)
+                self.scheduleGracefulHide()
             }
         }
     }
@@ -122,51 +142,143 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
     private func enrichTrack(_ track: NowPlayingTrackItem) {
         guard let channel else { return }
         NowPlayingReader.readTrackExtras(for: track, channel: channel) { [weak self] enriched in
-            guard let self, self.activeTrack?.token == enriched.token,
-                self.activeTrack?.title == enriched.title
-            else { return }
-            self.activeTrack = enriched
-            self.menuWidget?.configure(track: enriched)
+            self?.applyEnrichedExtras(enriched)
         }
+    }
+
+    /// Merges asynchronously fetched extras onto `activeTrack` without clobbering a newer `isPlaying` state.
+    internal func applyEnrichedExtras(_ enriched: NowPlayingTrackItem) {
+        guard var current = activeTrack,
+            current.token == enriched.token,
+            current.title == enriched.title
+        else { return }
+        if let artworkURL = enriched.artworkURL, !artworkURL.isEmpty {
+            current.artworkURL = artworkURL
+        }
+        if let duration = enriched.durationSeconds {
+            current.durationSeconds = duration
+        }
+        if let position = enriched.positionSeconds {
+            current.positionSeconds = position
+        }
+        if let lyrics = enriched.embeddedLyrics, !lyrics.isEmpty {
+            current.embeddedLyrics = lyrics
+        }
+        if let trackURL = enriched.trackURL, !trackURL.isEmpty {
+            current.trackURL = trackURL
+        }
+        activeTrack = current
+        menuWidget?.configure(track: current)
     }
 
     /// Updates the menu bar pill directly from a known track (e.g. when `mc` reads players).
     public func update(with track: NowPlayingTrackItem?) {
-        activeTrack = track
-        guard NowPlayingPreferences.isMenuBarEnabled, let track else {
-            host.hide(key: Self.statusItemKey)
+        readGeneration &+= 1
+        guard NowPlayingPreferences.isMenuBarEnabled else {
+            hideImmediately()
             return
         }
-        let pillTitle = Self.formatMenuBarTitle(title: track.title, artist: track.artist)
-        let symbol = track.isPlaying ? "music.note" : "pause.circle"
-        let image = CommandSymbols.image(symbol: symbol, description: "Now Playing")
-        let tooltip = [track.title, track.artist, track.appName].filter { !$0.isEmpty }.joined(separator: " · ")
-        let menu = ensureWidgetMenu(for: track)
-        host.show(key: Self.statusItemKey, title: pillTitle, image: image, toolTip: tooltip, menu: menu)
+        guard let track else {
+            scheduleGracefulHide()
+            return
+        }
+        applyTrack(track)
     }
 
-    public func menuWillOpen(_ menu: NSMenu) {
+    private func applyTrack(_ incoming: NowPlayingTrackItem) {
+        cancelHideGraceTimer()
+        let merged = Self.mergeIncoming(incoming, onto: activeTrack)
+        activeTrack = merged
+        guard NowPlayingPreferences.isMenuBarEnabled else {
+            hideImmediately()
+            return
+        }
+        let pillTitle = Self.formatMenuBarTitle(title: merged.title, artist: merged.artist)
+        let symbol = merged.isPlaying ? "music.note" : "pause.circle"
+        let image = CommandSymbols.image(symbol: symbol, description: "Now Playing")
+        let tooltip = [merged.title, merged.artist, merged.appName].filter { !$0.isEmpty }.joined(separator: " · ")
+        _ = host.showButton(
+            key: Self.statusItemKey,
+            title: pillTitle,
+            image: image,
+            toolTip: tooltip,
+            target: self,
+            action: #selector(handleStatusButtonClick)
+        )
+        menuWidget?.configure(track: merged)
+    }
+
+    private static func mergeIncoming(
+        _ incoming: NowPlayingTrackItem,
+        onto existing: NowPlayingTrackItem?
+    ) -> NowPlayingTrackItem {
+        guard let existing,
+            existing.token == incoming.token,
+            existing.title == incoming.title,
+            existing.artist == incoming.artist
+        else {
+            return incoming
+        }
+        var merged = incoming
+        if merged.artworkURL == nil { merged.artworkURL = existing.artworkURL }
+        if merged.durationSeconds == nil { merged.durationSeconds = existing.durationSeconds }
+        if merged.positionSeconds == nil { merged.positionSeconds = existing.positionSeconds }
+        if merged.trackURL == nil { merged.trackURL = existing.trackURL }
+        if merged.embeddedLyrics == nil { merged.embeddedLyrics = existing.embeddedLyrics }
+        if merged.album.isEmpty { merged.album = existing.album }
+        return merged
+    }
+
+    private func scheduleGracefulHide() {
+        let isCurrentlyShown = activeTrack != nil || host.isShown(key: Self.statusItemKey) || panel?.isPresented == true
+        guard isCurrentlyShown else {
+            hideImmediately()
+            return
+        }
+        guard hideGraceTimer == nil else { return }
+        let timer = Timer(timeInterval: hideGraceDelay, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.hideGraceTimer = nil
+                self?.hideImmediately()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        hideGraceTimer = timer
+    }
+
+    private func cancelHideGraceTimer() {
+        hideGraceTimer?.invalidate()
+        hideGraceTimer = nil
+    }
+
+    private func hideImmediately() {
+        cancelHideGraceTimer()
+        activeTrack = nil
+        panel?.dismiss(animated: false)
+        host.hide(key: Self.statusItemKey)
+    }
+
+    @objc private func handleStatusButtonClick() {
+        if let existing = panel, existing.isPresented {
+            existing.dismiss(animated: true)
+            return
+        }
+        guard let button = host.anchorButton(key: Self.statusItemKey) else { return }
+        let widget = menuWidget ?? makeWidget()
+        let activePanel = panel ?? makePanel(widget: widget)
         if let track = activeTrack {
-            menuWidget?.configure(track: track)
+            widget.configure(track: track)
             enrichTrack(track)
         } else {
             refreshFromPlayers()
         }
+        activePanel.present(anchoredTo: button)
     }
 
-    private func ensureWidgetMenu(for track: NowPlayingTrackItem) -> NSMenu {
-        let widget = menuWidget ?? makeWidget()
-        widget.configure(track: track)
-        if let existing = attachedMenu {
-            return existing
-        }
-        let menu = NSMenu()
-        menu.delegate = self
-        let item = NSMenuItem()
-        item.view = widget
-        menu.addItem(item)
-        attachedMenu = menu
-        return menu
+    private func makePanel(widget: NowPlayingMenuWidgetView) -> NowPlayingMenuPanel {
+        let created = NowPlayingMenuPanel(widget: widget)
+        panel = created
+        return created
     }
 
     private func makeWidget() -> NowPlayingMenuWidgetView {
@@ -175,8 +287,14 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
         widget.onTogglePlayPause = { [weak self] in self?.handleTogglePlayPause() }
         widget.onNext = { [weak self] in self?.handleNext() }
         widget.onSeek = { [weak self] seconds in self?.handleSeek(seconds) }
-        widget.onOpenStudio = { [weak self] in self?.openMediaController() }
-        widget.onHideMenuBar = { NowPlayingPreferences.isMenuBarEnabled = false }
+        widget.onOpenStudio = { [weak self] in
+            self?.panel?.dismiss(animated: false)
+            self?.openMediaController()
+        }
+        widget.onHideMenuBar = { [weak self] in
+            self?.panel?.dismiss(animated: false)
+            NowPlayingPreferences.isMenuBarEnabled = false
+        }
         menuWidget = widget
         return widget
     }
@@ -214,9 +332,23 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
         return DistributedInfo(state: state, name: name, artist: artist, album: album)
     }
 
+    internal func handleDistributedPlayback(
+        source: String,
+        state: String,
+        name: String,
+        artist: String = "",
+        album: String = ""
+    ) {
+        handleDistributedPlayback(
+            source: source,
+            info: DistributedInfo(state: state, name: name, artist: artist, album: album)
+        )
+    }
+
     private func handleDistributedPlayback(source: String, info: DistributedInfo) {
         let lower = info.state.lowercased()
         if lower == "stopped" || info.name.isEmpty {
+            scheduleGracefulHide()
             refreshFromPlayers()
             onPlaybackChanged?()
             return
@@ -234,9 +366,20 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
             canFavorite: !isSpotify,
             isFavorited: false
         )
-        update(with: quickTrack)
+        readGeneration &+= 1
+        applyTrack(quickTrack)
         enrichTrack(quickTrack)
         onPlaybackChanged?()
+    }
+
+    private func scheduleDelayedRefresh() {
+        delayedRefreshTask?.cancel()
+        let delay = refreshDelay
+        delayedRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.refreshFromPlayers()
+        }
     }
 
     private func handleTogglePlayPause() {
@@ -249,14 +392,14 @@ public final class NowPlayingMenuBarController: NSObject, NSMenuDelegate {
     private func handleNext() {
         guard let token = activeTrack?.token else { return }
         playerActions.nextTrack(token: token, keepPanelOpen: true) { [weak self] _ in
-            self?.refreshFromPlayers()
+            self?.scheduleDelayedRefresh()
         }
     }
 
     private func handlePrevious() {
         guard let token = activeTrack?.token else { return }
         playerActions.previousTrack(token: token, keepPanelOpen: true) { [weak self] _ in
-            self?.refreshFromPlayers()
+            self?.scheduleDelayedRefresh()
         }
     }
 

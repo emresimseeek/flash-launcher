@@ -392,6 +392,7 @@ struct StitchSearchField: View {
 }
 
 /// Stitch-styled hotkey recorder pill rendering split mono keycaps (`⌥` `Space`) or `"Press keys…"`.
+/// When assigned to a `.hotkey(key)` target, displays an inline clear (`×`) button to remove the shortcut.
 struct StitchRecorderPill: View {
     @Bindable var model: SettingsModel
     let control: SettingsControl
@@ -401,57 +402,89 @@ struct StitchRecorderPill: View {
 
     private var isRecording: Bool { model.recordingTarget == control }
 
+    private var clearableHotkeyKey: String? {
+        Self.clearableHotkeyKey(control: control, combo: combo, isRecording: isRecording)
+    }
+
+    static func clearableHotkeyKey(control: SettingsControl, combo: String?, isRecording: Bool) -> String? {
+        guard case .hotkey(let key) = control, !isRecording, let combo, !combo.isEmpty else {
+            return nil
+        }
+        return key
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.pillButtonRadius, style: .continuous)
-        Button {
-            if isRecording {
-                model.cancelRecording()
-            } else {
-                model.startRecording(control)
-            }
-        } label: {
-            HStack(spacing: OnboardingMetrics.tinyGap) {
+        HStack(spacing: OnboardingMetrics.tinyGap) {
+            Button {
                 if isRecording {
-                    Text("Press keys\u{2026}")
-                        .font(FlashTextStyle.onboardingBadge)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .padding(.horizontal, OnboardingMetrics.smallGap)
-                } else if let tokens = keycapTokens {
-                    ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
-                        Text(token)
-                            .font(FlashTextStyle.keycap)
-                            .foregroundStyle(FlashStyle.textPrimary)
-                            .padding(.horizontal, SettingsMetrics.keycapPadH)
-                            .padding(.vertical, OnboardingMetrics.capsuleKeycapPadV)
-                            .background(
-                                RoundedRectangle(cornerRadius: OnboardingMetrics.capsuleKeycapRadius)
-                                    .fill(FlashStyle.onboardingSecondaryKeycapFill(dark: isDark))
-                            )
-                    }
+                    model.cancelRecording()
                 } else {
-                    Text("Record")
+                    model.startRecording(control)
+                }
+            } label: {
+                HStack(spacing: OnboardingMetrics.tinyGap) {
+                    if isRecording {
+                        Text("Press keys\u{2026}")
+                            .font(FlashTextStyle.onboardingBadge)
+                            .foregroundStyle(FlashStyle.textPrimary)
+                            .padding(.horizontal, OnboardingMetrics.smallGap)
+                    } else if let tokens = keycapTokens {
+                        ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
+                            Text(token)
+                                .font(FlashTextStyle.keycap)
+                                .foregroundStyle(FlashStyle.textPrimary)
+                                .padding(.horizontal, SettingsMetrics.keycapPadH)
+                                .padding(.vertical, OnboardingMetrics.capsuleKeycapPadV)
+                                .background(
+                                    RoundedRectangle(cornerRadius: OnboardingMetrics.capsuleKeycapRadius)
+                                        .fill(FlashStyle.onboardingSecondaryKeycapFill(dark: isDark))
+                                )
+                        }
+                    } else {
+                        Text("Record")
+                            .font(FlashTextStyle.onboardingBadge)
+                            .foregroundStyle(FlashStyle.textSecondary)
+                            .padding(.horizontal, OnboardingMetrics.smallGap)
+                    }
+                }
+                .padding(.leading, OnboardingMetrics.smallGap)
+                .padding(.trailing, clearableHotkeyKey == nil ? OnboardingMetrics.smallGap : OnboardingMetrics.tinyGap)
+                .padding(.vertical, OnboardingMetrics.tinyGap)
+                .contentShape(shape)
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .help(isRecording ? "Press keys to assign, Backspace to clear, Esc to cancel" : "Record shortcut")
+            .accessibilityIdentifier(identifier)
+
+            if let key = clearableHotkeyKey {
+                Button {
+                    model.clearHotkey(for: key)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
                         .font(FlashTextStyle.onboardingBadge)
                         .foregroundStyle(FlashStyle.textSecondary)
-                        .padding(.horizontal, OnboardingMetrics.smallGap)
+                        .padding(.trailing, OnboardingMetrics.smallGap)
+                        .padding(.vertical, OnboardingMetrics.tinyGap)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(StitchPlainButtonStyle())
+                .help("Clear shortcut")
+                .accessibilityLabel("Clear shortcut")
+                .accessibilityIdentifier("\(identifier).clear")
             }
-            .padding(.horizontal, OnboardingMetrics.smallGap)
-            .padding(.vertical, OnboardingMetrics.tinyGap)
-            .background(
-                shape
-                    .fill(FlashStyle.onboardingCardFill(dark: isDark, selected: true))
-                    .overlay(
-                        shape.strokeBorder(
-                            isRecording
-                                ? FlashStyle.accentFill
-                                : FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
-                            lineWidth: PageMetrics.dividerWidth)
-                    )
-            )
-            .contentShape(shape)
         }
-        .buttonStyle(StitchPlainButtonStyle())
-        .accessibilityIdentifier(identifier)
+        .background(
+            shape
+                .fill(FlashStyle.onboardingCardFill(dark: isDark, selected: true))
+                .overlay(
+                    shape.strokeBorder(
+                        isRecording
+                            ? FlashStyle.accentFill
+                            : FlashStyle.onboardingCardBorder(dark: isDark, selected: false),
+                        lineWidth: PageMetrics.dividerWidth)
+                )
+        )
     }
 
     private var keycapTokens: [String]? {
@@ -599,6 +632,7 @@ struct StitchPrimaryButtonStyle: ButtonStyle {
 }
 
 private struct StitchPrimaryButtonBody: View {
+    @Environment(\.isEnabled) private var isEnabled
     let configuration: ButtonStyle.Configuration
 
     private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
@@ -618,6 +652,7 @@ private struct StitchPrimaryButtonBody: View {
                                 ? StitchLookupCalcMetrics.dimAlpha : StitchLookupCalcMetrics.fullAlpha)
                 )
             )
+            .opacity(isEnabled ? StudioMetrics.fullOpacity : StudioMetrics.mutedPreviewOpacity)
             .contentShape(shape)
     }
 }
@@ -628,11 +663,24 @@ struct StitchSecondaryButtonStyle: ButtonStyle {
     let isDark: Bool
 
     func makeBody(configuration: Configuration) -> some View {
+        StitchSecondaryButtonBody(isDark: isDark, configuration: configuration)
+    }
+}
+
+private struct StitchSecondaryButtonBody: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let isDark: Bool
+    let configuration: ButtonStyle.Configuration
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.pillButtonRadius, style: .continuous)
         let isDestructive = configuration.role == .destructive
         configuration.label
             .font(FlashTextStyle.onboardingCaption)
-            .foregroundStyle(isDestructive ? FlashStyle.statusDanger : FlashStyle.textPrimary)
+            .foregroundStyle(
+                !isEnabled
+                    ? FlashStyle.textTertiary : (isDestructive ? FlashStyle.statusDanger : FlashStyle.textPrimary)
+            )
             .padding(.horizontal, SettingsMetrics.pillButtonPadH)
             .padding(.vertical, SettingsMetrics.pillButtonPadV)
             .background(
@@ -644,6 +692,7 @@ struct StitchSecondaryButtonStyle: ButtonStyle {
                             lineWidth: PageMetrics.dividerWidth)
                     )
             )
+            .opacity(isEnabled ? StudioMetrics.fullOpacity : StudioMetrics.mutedPreviewOpacity)
             .contentShape(shape)
     }
 }

@@ -594,7 +594,7 @@ public final class LiveAmbientNoiseDriver: AmbientNoiseDriver {
         let node = Self.makeSourceNode(format: format, gainBridge: gainBridge)
         newEngine.attach(node)
         do {
-            #if compiler(>=6.4)
+            #if compiler(>=6.4) && canImport(MediaIntents)
                 if #available(macOS 27.0, *) {
                     try newEngine.connectNode(node, to: newEngine.mainMixerNode, format: format)
                 } else {
