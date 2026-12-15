@@ -353,17 +353,24 @@
                         Foreground="{ThemeResource FlashTextSecondaryBrush}"
                         Visibility="Collapsed"
                         VerticalAlignment="Center" />
-                    <!-- A row without an app icon draws a system symbol in the icon's box; a symbol has no
-                         size of its own, so the box scales it. -->
-                    <Viewbox
+                    <!-- A row without an app icon draws a white system symbol on its tone's coloured badge in
+                         the icon's box; a symbol has no size of its own, so the inner box scales it. -->
+                    <Border
                         Grid.Column="1"
                         AutomationProperties.AccessibilityView="Raw"
                         Width="{StaticResource FlashLauncherRowIconSize}"
                         Height="{StaticResource FlashLauncherRowIconSize}"
+                        CornerRadius="{StaticResource FlashRadiusBadge}"
                         Visibility="Collapsed"
                         VerticalAlignment="Center">
-                        <SymbolIcon Style="{ThemeResource RowGlyph}" />
-                    </Viewbox>
+                        <Viewbox
+                            Width="{StaticResource FlashLauncherRowBadgeGlyph}"
+                            Height="{StaticResource FlashLauncherRowBadgeGlyph}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                            <SymbolIcon Style="{StaticResource IconBadgeGlyph}" />
+                        </Viewbox>
+                    </Border>
                     <!-- Last, so the indexes the fill code finds the other parts by stay as they were. -->
                     <StackPanel
                         Grid.Column="7"

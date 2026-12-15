@@ -43,8 +43,9 @@ internal sealed partial class GeneralPage
             Row("Genie effect", Switch(d.GenieMinimize, "Minimize into the dock with the genie effect", v => shell.UpdateDock(s => s with { GenieMinimize = v }), "flash.settings.dock-genie"),
                 Note("Windows minimized from the dock pour into their icon and flow back out when restored.")),
             Row("Recycle Bin", Switch(d.ShowRecycleBin, "Show the Recycle Bin on the dock", v => shell.UpdateDock(s => s with { ShowRecycleBin = v }), "flash.settings.dock-recycle-bin")),
+            // Non-breaking hyphens keep the --restore-taskbar switch whole instead of breaking it after its dashes.
             Row("Hide Windows taskbar", Switch(d.HideNativeTaskbar, "Hide the Windows taskbar while the dock shows", v => shell.UpdateDock(s => s with { HideNativeTaskbar = v }), "flash.settings.dock-hide-taskbar"),
-                Warning("The taskbar comes back when the dock or this switch is turned off and when Flash quits. If it ever stays hidden, run Flash with --restore-taskbar.", "flash.settings.dock-hide-taskbar-warning")));
+                Warning("The taskbar comes back when the dock or this switch is turned off and when Flash quits. If it ever stays hidden, run Flash with \u2011\u2011restore\u2011taskbar.", "flash.settings.dock-hide-taskbar-warning")));
     }
 
     private static List<(int Value, string Label)> Indexed(IReadOnlyList<(double Value, string Label)> presets) =>

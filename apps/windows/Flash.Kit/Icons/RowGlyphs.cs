@@ -210,7 +210,9 @@ public static class RowGlyphs
 
     /// <summary>Every symbol name this map can return, so the app can prove it maps each one.</summary>
     public static IEnumerable<string> AllNames =>
-        ByIconKey.Values.Concat([CommandFallback, "Link", "Calculator", "Font", "Paste", "Document", "Folder", "Globe"]).Distinct(StringComparer.Ordinal);
+        ByIconKey.Values.Concat([CommandFallback, "Link", "Calculator", "Font", "Paste", "Document", "Folder", "Globe", "Setting", "SwitchApps",
+            "Clock", "View", "Calendar", "Memo", "Accept", "Bookmarks", "Volume", "Contact", "Camera", "Audio", "Go", "Edit", "Target",
+            "Download", "Permissions", "Find"]).Distinct(StringComparer.Ordinal);
 
     /// <summary>The symbol for a row, or null for an app row (its icon comes from the icon cache) and a
     /// record kind this app does not know.</summary>
@@ -224,6 +226,28 @@ public static class RowGlyphs
         RecordKinds.File => "Document",
         RecordKinds.Folder => "Folder",
         RecordKinds.Tab => "Globe",
+        // A row the core sends without an icon file still draws its family's glyph, so no row has an empty icon
+        // box beside its title.
+        RecordKinds.SettingsPane => "Setting",
+        RecordKinds.Window or RecordKinds.MenuItem => "SwitchApps",
+        RecordKinds.Timer => "Clock",
+        RecordKinds.Process or RecordKinds.SystemStat => "View",
+        RecordKinds.CalendarEvent or RecordKinds.Reminder => "Calendar",
+        RecordKinds.Note or RecordKinds.AppNote or RecordKinds.FlashNote => "Memo",
+        RecordKinds.FlashTask => "Accept",
+        RecordKinds.Bookmark => "Bookmarks",
+        RecordKinds.WebPage or RecordKinds.IpAddress or RecordKinds.WifiNetwork or RecordKinds.SpeedResult => "Globe",
+        RecordKinds.BluetoothDevice or RecordKinds.AudioDevice => "Volume",
+        RecordKinds.Contact => "Contact",
+        RecordKinds.Screenshot => "Camera",
+        RecordKinds.Track => "Audio",
+        RecordKinds.Project or RecordKinds.GitRepo or RecordKinds.FileSelection => "Folder",
+        RecordKinds.Script or RecordKinds.SshHost => "Go",
+        RecordKinds.TextAction or RecordKinds.Generator => "Edit",
+        RecordKinds.DevTester => "Target",
+        RecordKinds.Package => "Download",
+        RecordKinds.PasswordItem => "Permissions",
+        RecordKinds.Lookup or RecordKinds.Bang => "Find",
         _ => null,
     };
 }

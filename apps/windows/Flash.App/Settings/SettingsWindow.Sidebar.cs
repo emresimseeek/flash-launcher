@@ -1,3 +1,5 @@
+using Flash.App.Look;
+using Flash.Kit.Icons;
 using Flash.Kit.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -30,7 +32,8 @@ internal sealed partial class SettingsWindow
         NavCapsule.Margin = new Thickness(SettingsLayout.HeaderGap, 0, SettingsLayout.HeaderGap, 0);
         BackButton.BorderThickness = border;
         ForwardButton.BorderThickness = border;
-        HeaderText.Margin = new Thickness(SettingsLayout.ControlGap, 0, SettingsLayout.ControlGap, 0);
+        HeroBadge.Margin = new Thickness(SettingsLayout.ControlGap, 0, 0, 0);
+        HeaderText.Margin = new Thickness(Flash.Design.FlashTokens.Settings.HeroBadgeGap, 0, SettingsLayout.ControlGap, 0);
     }
 
     private void BuildSidebar(Func<string, Symbol?> symbolOf)
@@ -52,19 +55,13 @@ internal sealed partial class SettingsWindow
         _building = false;
     }
 
-    // A page's row as the Windows 11 Settings navigation draws it: a 16 px glyph and the title, with the accent
-    // pill at the left edge when selected.
+    // A page's row as the Windows 11 Settings navigation lays it out, with the page's coloured icon badge in place
+    // of the plain glyph, and the accent pill at the left edge when selected.
     private static ListViewItem PageItem(SettingsPageEntry entry, Func<string, Symbol?> symbolOf)
     {
-        var glyph = new SymbolIcon { Symbol = symbolOf(entry.SymbolName) ?? Symbol.Setting, Style = SettingsUi.StyleOf("SettingsNavGlyph") };
-        var tile = new Viewbox
-        {
-            Width = Flash.Design.FlashTokens.Settings.SidebarGlyphSize,
-            Height = Flash.Design.FlashTokens.Settings.SidebarGlyphSize,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = glyph,
-        };
-        AutomationProperties.SetAccessibilityView(tile, AccessibilityView.Raw);
+        var tile = IconBadge.Create(Flash.Design.FlashTokens.Settings.SidebarIconSize, Flash.Design.FlashTokens.Radius.BadgeSmall,
+            Flash.Design.FlashTokens.Settings.SidebarBadgeGlyph);
+        IconBadge.Paint(tile, BadgeTones.ForSettingsPage(entry.Id), symbolOf(entry.SymbolName) ?? Symbol.Setting);
         var title = new TextBlock
         {
             Text = entry.Title,

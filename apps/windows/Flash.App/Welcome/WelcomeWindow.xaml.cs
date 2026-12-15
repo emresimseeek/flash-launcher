@@ -71,6 +71,9 @@ internal sealed partial class WelcomeWindow : Window
         Hover(PrimaryButton, PrimaryFace, "WelcomePrimaryFace", "WelcomePrimaryFaceHover");
         _model.StepChanged += _ => Show();
         Show();
+        // The first focus goes to the primary action Enter runs, not to the first control in tab order, so a
+        // keyboard start rings Get Started rather than Skip setup.
+        Root.Loaded += (_, _) => PrimaryButton.Focus(FocusState.Programmatic);
     }
 
     /// <summary>The window root, whose theme follows the appearance setting.</summary>
@@ -96,6 +99,15 @@ internal sealed partial class WelcomeWindow : Window
             {
                 content.Spacing = O.CapsuleButtonGap;
             }
+        }
+        // The system focus ring follows a control's corner radius: a bare button around a pill face takes the pill's,
+        // so the ring is a rounded accent pill just outside the face, never a sharp rectangle.
+        foreach (var button in new[] { BackButton, PrimaryButton, SkipButton })
+        {
+            button.CornerRadius = pill;
+            button.FocusVisualMargin = new Thickness(-T.Launcher.FocusRingWidth);
+            button.FocusVisualPrimaryThickness = new Thickness(T.Launcher.FocusRingWidth);
+            button.FocusVisualSecondaryThickness = new Thickness(0);
         }
         if (SkipFace.Child is FrameworkElement skipText)
         {

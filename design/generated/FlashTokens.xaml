@@ -182,6 +182,56 @@
             <SolidColorBrush x:Key="FlashHudBorderBrush" Color="{StaticResource FlashHudBorderColor}" />
             <Color x:Key="FlashHudTextColor">#FFFAFAFA</Color>
             <SolidColorBrush x:Key="FlashHudTextBrush" Color="{StaticResource FlashHudTextColor}" />
+            <Color x:Key="FlashIconToneAmberBottomColor">#FFB0632A</Color>
+            <SolidColorBrush x:Key="FlashIconToneAmberBottomBrush" Color="{StaticResource FlashIconToneAmberBottomColor}" />
+            <Color x:Key="FlashIconToneAmberTopColor">#FFD38010</Color>
+            <SolidColorBrush x:Key="FlashIconToneAmberTopBrush" Color="{StaticResource FlashIconToneAmberTopColor}" />
+            <Color x:Key="FlashIconToneAzureBottomColor">#FF3067C4</Color>
+            <SolidColorBrush x:Key="FlashIconToneAzureBottomBrush" Color="{StaticResource FlashIconToneAzureBottomColor}" />
+            <Color x:Key="FlashIconToneAzureTopColor">#FF5396ED</Color>
+            <SolidColorBrush x:Key="FlashIconToneAzureTopBrush" Color="{StaticResource FlashIconToneAzureTopColor}" />
+            <Color x:Key="FlashIconToneCoralBottomColor">#FFC8444C</Color>
+            <SolidColorBrush x:Key="FlashIconToneCoralBottomBrush" Color="{StaticResource FlashIconToneCoralBottomColor}" />
+            <Color x:Key="FlashIconToneCoralTopColor">#FFEF6A65</Color>
+            <SolidColorBrush x:Key="FlashIconToneCoralTopBrush" Color="{StaticResource FlashIconToneCoralTopColor}" />
+            <Color x:Key="FlashIconToneEmeraldBottomColor">#FF1E8C66</Color>
+            <SolidColorBrush x:Key="FlashIconToneEmeraldBottomBrush" Color="{StaticResource FlashIconToneEmeraldBottomColor}" />
+            <Color x:Key="FlashIconToneEmeraldTopColor">#FF36A67C</Color>
+            <SolidColorBrush x:Key="FlashIconToneEmeraldTopBrush" Color="{StaticResource FlashIconToneEmeraldTopColor}" />
+            <Color x:Key="FlashIconToneGlyphColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashIconToneGlyphBrush" Color="{StaticResource FlashIconToneGlyphColor}" />
+            <Color x:Key="FlashIconToneGoldBottomColor">#FFA16B22</Color>
+            <SolidColorBrush x:Key="FlashIconToneGoldBottomBrush" Color="{StaticResource FlashIconToneGoldBottomColor}" />
+            <Color x:Key="FlashIconToneGoldTopColor">#FFBF8B12</Color>
+            <SolidColorBrush x:Key="FlashIconToneGoldTopBrush" Color="{StaticResource FlashIconToneGoldTopColor}" />
+            <Color x:Key="FlashIconToneIndigoBottomColor">#FF4A50BE</Color>
+            <SolidColorBrush x:Key="FlashIconToneIndigoBottomBrush" Color="{StaticResource FlashIconToneIndigoBottomColor}" />
+            <Color x:Key="FlashIconToneIndigoTopColor">#FF7382EE</Color>
+            <SolidColorBrush x:Key="FlashIconToneIndigoTopBrush" Color="{StaticResource FlashIconToneIndigoTopColor}" />
+            <Color x:Key="FlashIconToneMagentaBottomColor">#FFAF3672</Color>
+            <SolidColorBrush x:Key="FlashIconToneMagentaBottomBrush" Color="{StaticResource FlashIconToneMagentaBottomColor}" />
+            <Color x:Key="FlashIconToneMagentaTopColor">#FFE16BA6</Color>
+            <SolidColorBrush x:Key="FlashIconToneMagentaTopBrush" Color="{StaticResource FlashIconToneMagentaTopColor}" />
+            <Color x:Key="FlashIconToneRoseBottomColor">#FFC53F5E</Color>
+            <SolidColorBrush x:Key="FlashIconToneRoseBottomBrush" Color="{StaticResource FlashIconToneRoseBottomColor}" />
+            <Color x:Key="FlashIconToneRoseTopColor">#FFED6785</Color>
+            <SolidColorBrush x:Key="FlashIconToneRoseTopBrush" Color="{StaticResource FlashIconToneRoseTopColor}" />
+            <Color x:Key="FlashIconToneSkyBottomColor">#FF237DBA</Color>
+            <SolidColorBrush x:Key="FlashIconToneSkyBottomBrush" Color="{StaticResource FlashIconToneSkyBottomColor}" />
+            <Color x:Key="FlashIconToneSkyTopColor">#FF1A9DDF</Color>
+            <SolidColorBrush x:Key="FlashIconToneSkyTopBrush" Color="{StaticResource FlashIconToneSkyTopColor}" />
+            <Color x:Key="FlashIconToneSlateBottomColor">#FF434750</Color>
+            <SolidColorBrush x:Key="FlashIconToneSlateBottomBrush" Color="{StaticResource FlashIconToneSlateBottomColor}" />
+            <Color x:Key="FlashIconToneSlateTopColor">#FF6F747F</Color>
+            <SolidColorBrush x:Key="FlashIconToneSlateTopBrush" Color="{StaticResource FlashIconToneSlateTopColor}" />
+            <Color x:Key="FlashIconToneTealBottomColor">#FF198A7E</Color>
+            <SolidColorBrush x:Key="FlashIconToneTealBottomBrush" Color="{StaticResource FlashIconToneTealBottomColor}" />
+            <Color x:Key="FlashIconToneTealTopColor">#FF31A494</Color>
+            <SolidColorBrush x:Key="FlashIconToneTealTopBrush" Color="{StaticResource FlashIconToneTealTopColor}" />
+            <Color x:Key="FlashIconToneVioletBottomColor">#FF6D44C2</Color>
+            <SolidColorBrush x:Key="FlashIconToneVioletBottomBrush" Color="{StaticResource FlashIconToneVioletBottomColor}" />
+            <Color x:Key="FlashIconToneVioletTopColor">#FFA675EC</Color>
+            <SolidColorBrush x:Key="FlashIconToneVioletTopBrush" Color="{StaticResource FlashIconToneVioletTopColor}" />
             <Color x:Key="FlashOnboardingAuraStep1MidColor">#FFC92A32</Color>
             <SolidColorBrush x:Key="FlashOnboardingAuraStep1MidBrush" Color="{StaticResource FlashOnboardingAuraStep1MidColor}" />
             <Color x:Key="FlashOnboardingAuraStep1PrimaryColor">#FFC92A32</Color>
@@ -860,6 +910,56 @@
             <SolidColorBrush x:Key="FlashHudBorderBrush" Color="{StaticResource FlashHudBorderColor}" />
             <Color x:Key="FlashHudTextColor">#FFFFFFFF</Color>
             <SolidColorBrush x:Key="FlashHudTextBrush" Color="{StaticResource FlashHudTextColor}" />
+            <Color x:Key="FlashIconToneAmberBottomColor">#FFB0632A</Color>
+            <SolidColorBrush x:Key="FlashIconToneAmberBottomBrush" Color="{StaticResource FlashIconToneAmberBottomColor}" />
+            <Color x:Key="FlashIconToneAmberTopColor">#FFD38010</Color>
+            <SolidColorBrush x:Key="FlashIconToneAmberTopBrush" Color="{StaticResource FlashIconToneAmberTopColor}" />
+            <Color x:Key="FlashIconToneAzureBottomColor">#FF3067C4</Color>
+            <SolidColorBrush x:Key="FlashIconToneAzureBottomBrush" Color="{StaticResource FlashIconToneAzureBottomColor}" />
+            <Color x:Key="FlashIconToneAzureTopColor">#FF5396ED</Color>
+            <SolidColorBrush x:Key="FlashIconToneAzureTopBrush" Color="{StaticResource FlashIconToneAzureTopColor}" />
+            <Color x:Key="FlashIconToneCoralBottomColor">#FFC8444C</Color>
+            <SolidColorBrush x:Key="FlashIconToneCoralBottomBrush" Color="{StaticResource FlashIconToneCoralBottomColor}" />
+            <Color x:Key="FlashIconToneCoralTopColor">#FFEF6A65</Color>
+            <SolidColorBrush x:Key="FlashIconToneCoralTopBrush" Color="{StaticResource FlashIconToneCoralTopColor}" />
+            <Color x:Key="FlashIconToneEmeraldBottomColor">#FF1E8C66</Color>
+            <SolidColorBrush x:Key="FlashIconToneEmeraldBottomBrush" Color="{StaticResource FlashIconToneEmeraldBottomColor}" />
+            <Color x:Key="FlashIconToneEmeraldTopColor">#FF36A67C</Color>
+            <SolidColorBrush x:Key="FlashIconToneEmeraldTopBrush" Color="{StaticResource FlashIconToneEmeraldTopColor}" />
+            <Color x:Key="FlashIconToneGlyphColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="FlashIconToneGlyphBrush" Color="{StaticResource FlashIconToneGlyphColor}" />
+            <Color x:Key="FlashIconToneGoldBottomColor">#FFA16B22</Color>
+            <SolidColorBrush x:Key="FlashIconToneGoldBottomBrush" Color="{StaticResource FlashIconToneGoldBottomColor}" />
+            <Color x:Key="FlashIconToneGoldTopColor">#FFBF8B12</Color>
+            <SolidColorBrush x:Key="FlashIconToneGoldTopBrush" Color="{StaticResource FlashIconToneGoldTopColor}" />
+            <Color x:Key="FlashIconToneIndigoBottomColor">#FF4A50BE</Color>
+            <SolidColorBrush x:Key="FlashIconToneIndigoBottomBrush" Color="{StaticResource FlashIconToneIndigoBottomColor}" />
+            <Color x:Key="FlashIconToneIndigoTopColor">#FF7382EE</Color>
+            <SolidColorBrush x:Key="FlashIconToneIndigoTopBrush" Color="{StaticResource FlashIconToneIndigoTopColor}" />
+            <Color x:Key="FlashIconToneMagentaBottomColor">#FFAF3672</Color>
+            <SolidColorBrush x:Key="FlashIconToneMagentaBottomBrush" Color="{StaticResource FlashIconToneMagentaBottomColor}" />
+            <Color x:Key="FlashIconToneMagentaTopColor">#FFE16BA6</Color>
+            <SolidColorBrush x:Key="FlashIconToneMagentaTopBrush" Color="{StaticResource FlashIconToneMagentaTopColor}" />
+            <Color x:Key="FlashIconToneRoseBottomColor">#FFC53F5E</Color>
+            <SolidColorBrush x:Key="FlashIconToneRoseBottomBrush" Color="{StaticResource FlashIconToneRoseBottomColor}" />
+            <Color x:Key="FlashIconToneRoseTopColor">#FFED6785</Color>
+            <SolidColorBrush x:Key="FlashIconToneRoseTopBrush" Color="{StaticResource FlashIconToneRoseTopColor}" />
+            <Color x:Key="FlashIconToneSkyBottomColor">#FF237DBA</Color>
+            <SolidColorBrush x:Key="FlashIconToneSkyBottomBrush" Color="{StaticResource FlashIconToneSkyBottomColor}" />
+            <Color x:Key="FlashIconToneSkyTopColor">#FF1A9DDF</Color>
+            <SolidColorBrush x:Key="FlashIconToneSkyTopBrush" Color="{StaticResource FlashIconToneSkyTopColor}" />
+            <Color x:Key="FlashIconToneSlateBottomColor">#FF434750</Color>
+            <SolidColorBrush x:Key="FlashIconToneSlateBottomBrush" Color="{StaticResource FlashIconToneSlateBottomColor}" />
+            <Color x:Key="FlashIconToneSlateTopColor">#FF6F747F</Color>
+            <SolidColorBrush x:Key="FlashIconToneSlateTopBrush" Color="{StaticResource FlashIconToneSlateTopColor}" />
+            <Color x:Key="FlashIconToneTealBottomColor">#FF198A7E</Color>
+            <SolidColorBrush x:Key="FlashIconToneTealBottomBrush" Color="{StaticResource FlashIconToneTealBottomColor}" />
+            <Color x:Key="FlashIconToneTealTopColor">#FF31A494</Color>
+            <SolidColorBrush x:Key="FlashIconToneTealTopBrush" Color="{StaticResource FlashIconToneTealTopColor}" />
+            <Color x:Key="FlashIconToneVioletBottomColor">#FF6D44C2</Color>
+            <SolidColorBrush x:Key="FlashIconToneVioletBottomBrush" Color="{StaticResource FlashIconToneVioletBottomColor}" />
+            <Color x:Key="FlashIconToneVioletTopColor">#FFA675EC</Color>
+            <SolidColorBrush x:Key="FlashIconToneVioletTopBrush" Color="{StaticResource FlashIconToneVioletTopColor}" />
             <Color x:Key="FlashOnboardingAuraStep1MidColor">#FFFF8585</Color>
             <SolidColorBrush x:Key="FlashOnboardingAuraStep1MidBrush" Color="{StaticResource FlashOnboardingAuraStep1MidColor}" />
             <Color x:Key="FlashOnboardingAuraStep1PrimaryColor">#FFFF6363</Color>
@@ -1538,6 +1638,56 @@
             <SolidColorBrush x:Key="FlashHudBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <StaticResource x:Key="FlashHudTextColor" ResourceKey="SystemColorWindowTextColor" />
             <SolidColorBrush x:Key="FlashHudTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <StaticResource x:Key="FlashIconToneAmberBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneAmberBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneAmberTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneAmberTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneAzureBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneAzureBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneAzureTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneAzureTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneCoralBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneCoralBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneCoralTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneCoralTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneEmeraldBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneEmeraldBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneEmeraldTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneEmeraldTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneGlyphColor" ResourceKey="SystemColorHighlightTextColor" />
+            <SolidColorBrush x:Key="FlashIconToneGlyphBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <StaticResource x:Key="FlashIconToneGoldBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneGoldBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneGoldTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneGoldTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneIndigoBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneIndigoBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneIndigoTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneIndigoTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneMagentaBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneMagentaBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneMagentaTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneMagentaTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneRoseBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneRoseBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneRoseTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneRoseTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneSkyBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneSkyBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneSkyTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneSkyTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneSlateBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneSlateBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneSlateTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneSlateTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneTealBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneTealBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneTealTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneTealTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneVioletBottomColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneVioletBottomBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <StaticResource x:Key="FlashIconToneVioletTopColor" ResourceKey="SystemColorHighlightColor" />
+            <SolidColorBrush x:Key="FlashIconToneVioletTopBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <StaticResource x:Key="FlashOnboardingAuraStep1MidColor" ResourceKey="SystemColorWindowColor" />
             <SolidColorBrush x:Key="FlashOnboardingAuraStep1MidBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <StaticResource x:Key="FlashOnboardingAuraStep1PrimaryColor" ResourceKey="SystemColorWindowColor" />
@@ -2241,6 +2391,7 @@
     <x:Double x:Key="FlashLauncherKeycapMinWidth">20</x:Double>
     <x:Double x:Key="FlashLauncherListTopPadding">4</x:Double>
     <x:Double x:Key="FlashLauncherMaxVisibleRows">7</x:Double>
+    <x:Double x:Key="FlashLauncherRowBadgeGlyph">14</x:Double>
     <x:Double x:Key="FlashLauncherRowHeight">44</x:Double>
     <x:Double x:Key="FlashLauncherRowHeightTwoLine">58</x:Double>
     <x:Double x:Key="FlashLauncherRowIconSize">26</x:Double>
@@ -2446,6 +2597,9 @@
     <x:Double x:Key="FlashSettingsEditorMinHeight">110</x:Double>
     <x:Double x:Key="FlashSettingsFilterPillHeight">28</x:Double>
     <x:Double x:Key="FlashSettingsHeight">560</x:Double>
+    <x:Double x:Key="FlashSettingsHeroBadgeGap">12</x:Double>
+    <x:Double x:Key="FlashSettingsHeroBadgeGlyph">18</x:Double>
+    <x:Double x:Key="FlashSettingsHeroBadgeSize">36</x:Double>
     <x:Double x:Key="FlashSettingsListMinHeight">240</x:Double>
     <x:Double x:Key="FlashSettingsNavButtonWidth">32</x:Double>
     <x:Double x:Key="FlashSettingsNavCapsuleHeight">32</x:Double>
@@ -2460,6 +2614,7 @@
     <x:Double x:Key="FlashSettingsRowTextMinWidth">220</x:Double>
     <x:Double x:Key="FlashSettingsSegmentInset">2</x:Double>
     <x:Double x:Key="FlashSettingsSheetWidth">380</x:Double>
+    <x:Double x:Key="FlashSettingsSidebarBadgeGlyph">12</x:Double>
     <x:Double x:Key="FlashSettingsSidebarGlyphSize">16</x:Double>
     <x:Double x:Key="FlashSettingsSidebarHeaderHeight">28</x:Double>
     <x:Double x:Key="FlashSettingsSidebarIconSize">20</x:Double>
@@ -2568,6 +2723,9 @@
     <x:Double x:Key="FlashLauncherLuminosityOpacity">0.9</x:Double>
     <x:Double x:Key="FlashLauncherRowKeycapWidth">40</x:Double>
     <x:Double x:Key="FlashLauncherTintOpacity">0.78</x:Double>
+    <CornerRadius x:Key="FlashRadiusBadge">7</CornerRadius>
+    <CornerRadius x:Key="FlashRadiusBadgeLarge">9</CornerRadius>
+    <CornerRadius x:Key="FlashRadiusBadgeSmall">5</CornerRadius>
     <CornerRadius x:Key="FlashRadiusCapsule">16</CornerRadius>
     <CornerRadius x:Key="FlashRadiusCard">8</CornerRadius>
     <CornerRadius x:Key="FlashRadiusControl">4</CornerRadius>

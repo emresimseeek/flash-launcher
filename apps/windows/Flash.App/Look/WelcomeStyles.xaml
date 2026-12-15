@@ -167,6 +167,9 @@
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <!-- One accent ring, as the launcher and settings draw focus, instead of the default white and black pair;
+             the inner ring's width is zeroed in code. -->
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FlashStrokeFocusBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Stretch" />
         <Setter Property="Template">

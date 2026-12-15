@@ -35,6 +35,7 @@ internal static class SymbolNames
         "Cancel" => Symbol.Cancel,
         "Sync" => Symbol.Sync,
         "Go" => Symbol.Go,
+        "Share" => Symbol.Share,
         "Volume" => Symbol.Volume,
         "Mute" => Symbol.Mute,
         "Play" => Symbol.Play,

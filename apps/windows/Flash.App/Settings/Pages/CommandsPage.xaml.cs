@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using Flash.App.Look;
+using Flash.Kit.Icons;
 using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
 using Microsoft.UI.Xaml;
@@ -250,18 +252,10 @@ internal sealed partial class CommandsPage : UserControl
         root.Padding = new Thickness(SettingsLayout.RowPadding, 0, SettingsLayout.RowPadding, 0);
         Columns(root);
 
-        var icon = new Border
-        {
-            Style = StyleOf("SettingsCommandIconBox"),
-            BorderThickness = new Thickness(SettingsLayout.Border),
-            Child = new Viewbox
-            {
-                Width = Flash.Design.FlashTokens.Settings.CommandGlyphSize,
-                Height = Flash.Design.FlashTokens.Settings.CommandGlyphSize,
-                Child = new SymbolIcon { Symbol = SymbolOf(row), Style = StyleOf("SettingsCommandGlyph") },
-            },
-        };
-        AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        // The coloured badge the launcher draws for the same item, so a command keeps its colour across both.
+        var icon = IconBadge.Create(Flash.Design.FlashTokens.Settings.CommandIconBox, Flash.Design.FlashTokens.Radius.Badge,
+            Flash.Design.FlashTokens.Settings.CommandGlyphSize);
+        IconBadge.Paint(icon, BadgeTones.ForCommandItem(row.ItemKey, SourceTone(row.Source)), SymbolOf(row));
         root.Children.Add(icon);
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -385,6 +379,14 @@ internal sealed partial class CommandsPage : UserControl
         };
         return (name is null ? null : SymbolNames.Of(name)) ?? SourceSymbol(row.Source);
     }
+
+    private static BadgeTone SourceTone(CommandSource source) => source switch
+    {
+        CommandSource.BuiltIn => BadgeTone.Violet,
+        CommandSource.Apps => BadgeTone.Slate,
+        CommandSource.Plugins => BadgeTone.Magenta,
+        _ => BadgeTone.Sky,
+    };
 
     private static Symbol SourceSymbol(CommandSource source) => source switch
     {

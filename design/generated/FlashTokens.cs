@@ -524,6 +524,85 @@ public static class FlashTokens
             public static readonly ThemedColor Text = new(0xFAFAFA, 0xFFFFFF, "SystemColorWindowTextColor");
         }
 
+        /// <summary>The iconTone tokens.</summary>
+        public static class IconTone
+        {
+            /// <summary>Bottom gradient stop of the amber icon badge.</summary>
+            public static readonly ThemedColor AmberBottom = new(0xB0632A, 0xB0632A, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the amber icon badge (Notes, calculator and packages).</summary>
+            public static readonly ThemedColor AmberTop = new(0xD38010, 0xD38010, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the azure icon badge.</summary>
+            public static readonly ThemedColor AzureBottom = new(0x3067C4, 0x3067C4, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the azure icon badge (Files, folders and contacts).</summary>
+            public static readonly ThemedColor AzureTop = new(0x5396ED, 0x5396ED, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the coral icon badge.</summary>
+            public static readonly ThemedColor CoralBottom = new(0xC8444C, 0xC8444C, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the coral icon badge (Calendar, capture and search).</summary>
+            public static readonly ThemedColor CoralTop = new(0xEF6A65, 0xEF6A65, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the emerald icon badge.</summary>
+            public static readonly ThemedColor EmeraldBottom = new(0x1E8C66, 0x1E8C66, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the emerald icon badge (Snippets, monitors and updates).</summary>
+            public static readonly ThemedColor EmeraldTop = new(0x36A67C, 0x36A67C, "SystemColorHighlightColor");
+
+            /// <summary>The white glyph on a coloured icon badge, the same in both themes.</summary>
+            public static readonly ThemedColor Glyph = new(0xFFFFFF, 0xFFFFFF, "SystemColorHighlightTextColor");
+
+            /// <summary>Bottom gradient stop of the gold icon badge.</summary>
+            public static readonly ThemedColor GoldBottom = new(0xA16B22, 0xA16B22, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the gold icon badge (Emoji, bookmarks and tasks).</summary>
+            public static readonly ThemedColor GoldTop = new(0xBF8B12, 0xBF8B12, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the indigo icon badge.</summary>
+            public static readonly ThemedColor IndigoBottom = new(0x4A50BE, 0x4A50BE, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the indigo icon badge (Clipboard, account and security).</summary>
+            public static readonly ThemedColor IndigoTop = new(0x7382EE, 0x7382EE, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the magenta icon badge.</summary>
+            public static readonly ThemedColor MagentaBottom = new(0xAF3672, 0xAF3672, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the magenta icon badge (AI, plugins and the store).</summary>
+            public static readonly ThemedColor MagentaTop = new(0xE16BA6, 0xE16BA6, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the rose icon badge.</summary>
+            public static readonly ThemedColor RoseBottom = new(0xC53F5E, 0xC53F5E, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the rose icon badge (Timers, media and colour).</summary>
+            public static readonly ThemedColor RoseTop = new(0xED6785, 0xED6785, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the sky icon badge.</summary>
+            public static readonly ThemedColor SkyBottom = new(0x237DBA, 0x237DBA, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the sky icon badge (Quicklinks, web and network).</summary>
+            public static readonly ThemedColor SkyTop = new(0x1A9DDF, 0x1A9DDF, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the slate icon badge.</summary>
+            public static readonly ThemedColor SlateBottom = new(0x434750, 0x434750, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the slate icon badge (General, system and advanced settings).</summary>
+            public static readonly ThemedColor SlateTop = new(0x6F747F, 0x6F747F, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the teal icon badge.</summary>
+            public static readonly ThemedColor TealBottom = new(0x198A7E, 0x198A7E, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the teal icon badge (Dictation, MCP and developer tools).</summary>
+            public static readonly ThemedColor TealTop = new(0x31A494, 0x31A494, "SystemColorHighlightColor");
+
+            /// <summary>Bottom gradient stop of the violet icon badge.</summary>
+            public static readonly ThemedColor VioletBottom = new(0x6D44C2, 0x6D44C2, "SystemColorHighlightColor");
+
+            /// <summary>Top gradient stop of the violet icon badge (Commands, windows and theming).</summary>
+            public static readonly ThemedColor VioletTop = new(0xA675EC, 0xA675EC, "SystemColorHighlightColor");
+        }
+
         /// <summary>The onboardingAura tokens.</summary>
         public static class OnboardingAura
         {
@@ -2015,6 +2094,9 @@ public static class FlashTokens
         /// <summary>Full rows one screen of the list shows; equals floor((height - searchHeight - dividerWidth - listTopPadding - sectionHeaderHeight - the list's bottom padding - footerHeight) / rowHeight); a Mac logic test holds it to launcher.height.</summary>
         public const double MaxVisibleRows = 7;
 
+        /// <summary>The white glyph inside a built-in row's icon badge.</summary>
+        public const double RowBadgeGlyph = 14;
+
         /// <summary>launcher.rowHeight</summary>
         public const double RowHeight = 44;
 
@@ -2555,6 +2637,15 @@ public static class FlashTokens
     /// <summary>The radius tokens.</summary>
     public static class Radius
     {
+        /// <summary>A launcher row's or command row's coloured icon badge: about a quarter of its side.</summary>
+        public const double Badge = 7;
+
+        /// <summary>The settings detail header's coloured icon badge: a quarter of settings.heroBadgeSize.</summary>
+        public const double BadgeLarge = 9;
+
+        /// <summary>A sidebar page's coloured icon badge: a quarter of settings.sidebarIconSize, a rounded square.</summary>
+        public const double BadgeSmall = 5;
+
         /// <summary>The settings back and forward capsule: half its height.</summary>
         public const double Capsule = 16;
 
@@ -2716,6 +2807,15 @@ public static class FlashTokens
         /// <summary>settings.height</summary>
         public const double Height = 560;
 
+        /// <summary>Gap between the detail header's icon badge and the page title.</summary>
+        public const double HeroBadgeGap = 12;
+
+        /// <summary>The white glyph inside the detail header's icon badge.</summary>
+        public const double HeroBadgeGlyph = 18;
+
+        /// <summary>The page's coloured icon badge left of the title in the detail header.</summary>
+        public const double HeroBadgeSize = 36;
+
         /// <summary>Smallest height of a list inside a settings page.</summary>
         public const double ListMinHeight = 240;
 
@@ -2757,6 +2857,9 @@ public static class FlashTokens
 
         /// <summary>Add and edit sheets of the settings pages.</summary>
         public const double SheetWidth = 380;
+
+        /// <summary>The white glyph inside a sidebar page's icon badge.</summary>
+        public const double SidebarBadgeGlyph = 12;
 
         /// <summary>A sidebar page's glyph: the Windows 11 navigation icon size.</summary>
         public const double SidebarGlyphSize = 16;
