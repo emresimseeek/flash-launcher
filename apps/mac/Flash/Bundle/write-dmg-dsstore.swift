@@ -65,18 +65,18 @@ let bwspPlist = try makeBinaryPlist([
     "ShowStatusBar": false,
     "ShowTabView": false,
     "ShowToolbar": false,
-    "WindowBounds": "{{220, 260}, {660, 448}}",
+    "WindowBounds": "{{220, 260}, {600, 408}}",
 ])
 
 var icvpDict: [String: Any] = [
     "arrangeBy": "none",
-    "backgroundColorRed": 0.043,
-    "backgroundColorGreen": 0.043,
-    "backgroundColorBlue": 0.043,
+    "backgroundColorRed": 0.0431,
+    "backgroundColorGreen": 0.0431,
+    "backgroundColorBlue": 0.0431,
     "gridOffsetX": 0.0,
     "gridOffsetY": 0.0,
     "gridSpacing": 100.0,
-    "iconSize": 104.0,
+    "iconSize": 128.0,
     "labelOnBottom": true,
     "showIconPreview": true,
     "showItemInfo": false,
@@ -103,8 +103,8 @@ var records: [DSRecord] = [
     DSRecord(filename: ".", structID: "icvp", dataType: "blob", payload: icvpPlist),
     DSRecord(filename: ".", structID: "vSrn", dataType: "long", payload: makeU32(1)),
     DSRecord(filename: ".", structID: "vstl", dataType: "type", payload: Data("icnv".utf8)),
-    DSRecord(filename: "Applications", structID: "Iloc", dataType: "blob", payload: makeIloc(x: 480, y: 206)),
-    DSRecord(filename: appBundleName, structID: "Iloc", dataType: "blob", payload: makeIloc(x: 180, y: 206)),
+    DSRecord(filename: "Applications", structID: "Iloc", dataType: "blob", payload: makeIloc(x: 428, y: 224)),
+    DSRecord(filename: appBundleName, structID: "Iloc", dataType: "blob", payload: makeIloc(x: 172, y: 224)),
 ]
 
 records.sort { lhs, rhs in
