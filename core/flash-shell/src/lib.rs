@@ -41,7 +41,10 @@ pub mod journal;
 )]
 pub mod jumplist;
 pub mod keep_awake;
-#[expect(unsafe_code, reason = "package queries through the app model API")]
+#[cfg_attr(
+    windows,
+    expect(unsafe_code, reason = "package queries through the app model API")
+)]
 pub mod package_icon;
 pub mod privacy;
 pub mod radios;

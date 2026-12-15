@@ -4,12 +4,17 @@
 //! (`PackageFamilyName!AppId`); the package folder comes from `GetPackagesByPackageFamily` and
 //! `GetPackagePathByFullName`, and the asset is picked from the files next to the logo.
 
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 
+#[cfg(windows)]
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
+#[cfg(windows)]
 use windows::Win32::Storage::Packaging::Appx::{
     GetPackagePathByFullName, GetPackagesByPackageFamily,
 };
+#[cfg(windows)]
 use windows::core::{HSTRING, PWSTR};
 
 /// The best unplated logo file of the app `aumid` for `px` pixels, if the app is packaged and
@@ -86,6 +91,13 @@ pub fn pick(names: &[String], stem: &str, ext: &str, px: u32) -> Option<String> 
         .map(|(_, name)| (*name).clone())
 }
 
+// Package folders exist only on Windows; elsewhere no app is packaged, so there is no logo.
+#[cfg(not(windows))]
+const fn package_root(_family: &str) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(windows)]
 fn package_root(family: &str) -> Option<PathBuf> {
     let family = HSTRING::from(family);
     let (mut count, mut chars) = (0u32, 0u32);
@@ -115,6 +127,7 @@ fn package_root(family: &str) -> Option<PathBuf> {
     path_of(&full)
 }
 
+#[cfg(windows)]
 fn path_of(full_name: &str) -> Option<PathBuf> {
     let name = HSTRING::from(full_name);
     let mut len = 0u32;
