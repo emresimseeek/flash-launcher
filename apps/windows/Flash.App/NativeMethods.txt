@@ -308,6 +308,8 @@ CreateCompatibleBitmap
 SelectObject
 BitBlt
 GetDIBits
+CreateDIBSection
+GdiFlush
 DeleteDC
 ReleaseDC
 BITMAPINFO

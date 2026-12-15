@@ -49,10 +49,6 @@ struct QuickAiView: View {
         .background(shortcuts)
         .onAppear { focus = model.showsCommands ? .commandSearch : .prompt }
         .onChange(of: model.showsCommands) { _, shows in focus = shows ? .commandSearch : .prompt }
-        .onChange(of: model.reply?.status) { _, status in
-            // A finished reply takes the keys, so ↩ pastes and ⌘C copies it.
-            if status == "done" { focus = nil }
-        }
         .accessibilityIdentifier("flash.ai.quick")
     }
 
@@ -98,7 +94,7 @@ struct QuickAiView: View {
             AiModelPicker(
                 models: model.ai.usableModels,
                 defaultLabel: model.defaultModelLabel,
-                defaultProvider: model.ai.defaultProvider,
+                defaultProvider: model.ai.effectiveQuickProvider,
                 selection: $model.model)
             AiPillButton(
                 title: "", symbol: "mic", help: "Dictate to AI", identifier: "flash.ai.quick.dictate"
@@ -137,8 +133,9 @@ struct QuickAiView: View {
                                 streamId: reply.streamId,
                                 pendingCalls: reply.pendingToolCalls,
                                 toolEvents: reply.toolEvents
-                            ) { callId, allow in
-                                _ = model.approveToolCall(callId: callId, allow: allow)
+                            ) { callId, allow, allowReadOnly in
+                                _ = model.approveToolCall(
+                                    callId: callId, allow: allow, allowReadOnlySession: allowReadOnly)
                             }
                         }
                         if !reply.text.isEmpty {
@@ -162,11 +159,7 @@ struct QuickAiView: View {
                             }
                         }
                     } else {
-                        Text(
-                            "Local CLI agents (claude, codex, agy) and local models answer with zero API key. Add your own cloud key in Settings > AI."
-                        )
-                        .font(FlashTextStyle.note)
-                        .foregroundStyle(FlashStyle.textTertiary)
+                        quickEmptyState
                     }
                     FlashStyle.clear.frame(height: AiMetrics.dividerWidth).id(ReplyAnchor.bottom)
                 }
@@ -179,6 +172,62 @@ struct QuickAiView: View {
     }
 
     private enum ReplyAnchor: Hashable { case bottom }
+
+    private static let quickStarters: [(title: String, symbol: String, prompt: String)] = [
+        ("Summarize @clipboard", "doc.on.clipboard", "Summarize @clipboard in 3 bullet points"),
+        ("Review @selection", "selection.pin.in.out", "Review @selection for clarity and bugs"),
+        ("Explain @window", "macwindow", "What am I looking at in @window?"),
+        ("Search @notes", "note.text", "Find relevant info from @notes"),
+    ]
+
+    private var quickEmptyState: some View {
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: AiMetrics.spaceSmall),
+            count: AiMetrics.quickStarterColumns)
+        return VStack(alignment: .leading, spacing: AiMetrics.spaceMedium) {
+            VStack(alignment: .leading, spacing: AiMetrics.spaceExtraSmall) {
+                Text("Ask Quick AI")
+                    .font(FlashTextStyle.subheading)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                Text(
+                    "Type a prompt, pick a quick starter below, or press \u{2318}K for presets. Typing a follow-up keeps focus ready."
+                )
+                .font(FlashTextStyle.note)
+                .foregroundStyle(FlashStyle.textTertiary)
+            }
+            LazyVGrid(columns: columns, spacing: AiMetrics.spaceSmall) {
+                ForEach(Self.quickStarters, id: \.title) { starter in
+                    let shape = RoundedRectangle(cornerRadius: AiMetrics.starterCardRadius, style: .continuous)
+                    Button {
+                        model.prompt = starter.prompt
+                        focus = .prompt
+                    } label: {
+                        HStack(spacing: AiMetrics.spaceSmall) {
+                            Image(systemName: starter.symbol)
+                                .font(FlashTextStyle.badge)
+                                .foregroundStyle(FlashStyle.accentText)
+                            Text(starter.title)
+                                .font(FlashTextStyle.settingsRow)
+                                .foregroundStyle(FlashStyle.textPrimary)
+                                .lineLimit(AiMetrics.singleLine)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, AiMetrics.starterCardPadH)
+                        .padding(.vertical, AiMetrics.starterCardPadV)
+                        .background(
+                            shape.fill(AiMetrics.starterCardFill(hovered: false, dark: isDark))
+                                .overlay(
+                                    shape.strokeBorder(
+                                        AiMetrics.starterCardBorder(hovered: false, dark: isDark),
+                                        lineWidth: AiMetrics.dividerWidth))
+                        )
+                        .contentShape(shape)
+                    }
+                    .buttonStyle(StitchPlainButtonStyle())
+                }
+            }
+        }
+    }
 
     private var historyList: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -309,6 +358,9 @@ struct QuickAiView: View {
             Button("") { model.pasteReply() }
                 .keyboardShortcut(.return, modifiers: [])
                 .disabled(focus != nil || !model.hasReply || model.isActiveStream)
+            Button("") { model.copyReply() }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(!model.hasReply)
             Button("") { model.copyReply() }
                 .keyboardShortcut("c", modifiers: .command)
                 .disabled(focus != nil || !model.hasReply)

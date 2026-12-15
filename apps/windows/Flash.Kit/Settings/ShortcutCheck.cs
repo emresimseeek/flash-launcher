@@ -78,5 +78,17 @@ public static class ShortcutCheck
     };
 
     /// <summary>The amber line when Windows answers <paramref name="combo"/> itself, else null.</summary>
-    public static string? SystemOverlap(Combo combo) => Array.IndexOf(_system, combo) >= 0 ? SystemText : null;
+    public static string? SystemOverlap(Combo combo)
+    {
+        ArgumentNullException.ThrowIfNull(combo);
+        if (combo.Code == ComboRules.PrintScreenCode && (combo.Modifiers & ~HotKeyModifiers.NoRepeat) == HotKeyModifiers.None)
+        {
+            return PrintScreenText;
+        }
+        return Array.IndexOf(_system, combo) >= 0 ? SystemText : null;
+    }
+
+    /// <summary>The amber line under a bare Print Screen: Windows may open its own capture on that key first.</summary>
+    public const string PrintScreenText =
+        "Windows may take Print Screen first: turn off \u201CUse the Print screen key to open screen capture\u201D in Settings \u203A Accessibility \u203A Keyboard.";
 }

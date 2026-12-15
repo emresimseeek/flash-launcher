@@ -1,214 +1,228 @@
 import SwiftUI
 
-/// Settings > Widgets: dedicated configuration page for the opt-in Liquid Glass Root Search Widget
-/// Strip, complete with a live visual preview, master & layout toggles, and per-widget ordering.
+/// Settings > Widgets: studio-grade configuration for the opt-in Liquid Glass Root Search Bento
+/// Widgets with a Live Launcher Canvas Preview, Layout & Shortcut controls, drag-and-drop Active
+/// Widgets Board, and 2-column Visual Widget Gallery.
 struct WidgetsSettingsPage: View {
     @Bindable var model: ThemeStudioModel
+    @State private var previewPage: Int = 0
+    @State private var draggedWidgetId: String?
+
     private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
-    private var previewDescriptors: [WidgetOptionDescriptor] {
-        let enabled = model.orderedWidgetDescriptors.filter { model.isWidgetEnabled($0.id) }
-        return enabled.isEmpty ? ThemeStudioModel.allWidgetDescriptors : enabled
+    private var previewCards: [WidgetCardDTO] {
+        if model.widgetsEnabled && !model.widgetCards.isEmpty {
+            return model.widgetCards
+        }
+        return Self.syntheticPreviewCards(for: model)
     }
 
     var body: some View {
         SettingsPageLayout(title: SettingsPage.widgets.rawValue) {
-            previewCard
-            displayCard
-            builtInWidgetsCard
+            liveCanvasCard
+            displayControlsCard
+            WidgetsActiveBoardCard(model: model, draggedWidgetId: $draggedWidgetId)
+            WidgetsVisualGallerySection(model: model)
             StitchSettingsNote(error: model.errorText, warning: nil)
         }
         .accessibilityIdentifier("flash.settings.widgets")
         .onAppear { model.reload() }
     }
 
-    // MARK: Live Preview
+    // MARK: - Live Launcher Canvas Preview
 
-    private var previewCard: some View {
+    private var liveCanvasCard: some View {
         StitchSectionCard(
-            "Preview",
+            "Live Launcher Canvas",
             footer: model.widgetsEnabled
-                ? "Shown above the empty Root Search list when you open Flash."
-                : "Root Search Widgets are currently off (0 px layout overhead)."
+                ? "Changes to layout, widget order, sizes, and configuration reflect instantaneously."
+                : "Strictly opt-in: 0 px layout overhead and 0 background CPU while disabled."
         ) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: WidgetMetrics.cardGap) {
-                    ForEach(Array(previewDescriptors.enumerated()), id: \.element.id) { index, desc in
-                        previewMiniCard(desc: desc, slot: index + 1)
-                    }
+            let shellShape = RoundedRectangle(cornerRadius: WidgetMetrics.canvasCornerRadius, style: .continuous)
+            ZStack {
+                VStack(spacing: 0) {
+                    fauxSearchBar
+                    Rectangle()
+                        .fill(WidgetMetrics.hairlineDivider(dark: isDark))
+                        .frame(height: WidgetMetrics.borderWidth)
+                    WidgetBentoSurfaceView(
+                        cards: previewCards,
+                        layoutMode: model.widgetsLayout,
+                        shortcutDisplay: model.widgetsShortcutDisplay,
+                        isModifierHeld: false,
+                        liveCoordinator: nil,
+                        isInteractive: false,
+                        themeRevision: 0,
+                        currentPage: $previewPage,
+                        onEvent: { _ in }
+                    )
+                    .padding(.horizontal, WidgetMetrics.cardPaddingH)
+                    .padding(.top, WidgetMetrics.stripPadTop)
+                    .padding(.bottom, WidgetMetrics.cardPaddingV)
                 }
-                .padding(.trailing, AiMetrics.chipFadeTrailingInset)
+                .background(shellShape.fill(WidgetMetrics.canvasShellFill(dark: isDark)))
+                .clipShape(shellShape)
+                .overlay(
+                    shellShape.strokeBorder(
+                        WidgetMetrics.canvasBorder(dark: isDark),
+                        lineWidth: WidgetMetrics.borderWidth)
+                )
+                .opacity(model.widgetsEnabled ? WidgetMetrics.fullOpacity : WidgetMetrics.dimOpacity)
+
+                if !model.widgetsEnabled {
+                    enableOverlayPill
+                }
             }
-            .mask(AiMetrics.chipTrailingFadeMask)
-            .opacity(model.widgetsEnabled ? StudioMetrics.fullOpacity : StudioMetrics.mutedPreviewOpacity)
             .accessibilityIdentifier("flash.settings.widgets.preview")
         }
     }
 
-    private func previewMiniCard(desc: WidgetOptionDescriptor, slot: Int) -> some View {
-        let cardShape = RoundedRectangle(cornerRadius: WidgetMetrics.cardRadius, style: .continuous)
-        let iconShape = RoundedRectangle(cornerRadius: WidgetMetrics.iconBoxRadius, style: .continuous)
-        let keyShape = RoundedRectangle(cornerRadius: WidgetMetrics.shortcutRadius, style: .continuous)
-        return HStack(spacing: WidgetMetrics.innerGap) {
-            ZStack {
-                iconShape.fill(WidgetMetrics.previewIconBoxFill(widgetID: desc.id, dark: isDark))
-                Image(systemName: desc.symbol)
-                    .font(WidgetMetrics.previewIconFont)
-                    .foregroundStyle(WidgetMetrics.previewIconColor(widgetID: desc.id, dark: isDark))
-            }
-            .frame(width: WidgetMetrics.iconBoxSize, height: WidgetMetrics.iconBoxSize)
-
-            VStack(alignment: .leading, spacing: WidgetMetrics.titleSubtitleGap) {
-                Text(desc.title)
-                    .font(WidgetMetrics.previewTitleFont)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .lineLimit(1)
-                HStack(spacing: WidgetMetrics.trailingGap) {
-                    Text(previewSubtitle(for: desc.id))
-                        .font(WidgetMetrics.previewSubtitleFont)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if model.widgetsShowShortcuts {
-                        Text("\u{2325}\u{2318}\(slot)")
-                            .font(WidgetMetrics.previewShortcutFont)
-                            .foregroundStyle(FlashStyle.textTertiary)
-                            .fixedSize()
-                            .padding(.horizontal, WidgetMetrics.shortcutPadH)
-                            .padding(.vertical, WidgetMetrics.shortcutPadV)
-                            .background(
-                                keyShape
-                                    .fill(WidgetMetrics.previewShortcutFill(dark: isDark))
-                                    .overlay(
-                                        keyShape.strokeBorder(
-                                            WidgetMetrics.previewShortcutBorder(dark: isDark),
-                                            lineWidth: PageMetrics.dividerWidth))
-                            )
-                    }
-                }
-            }
+    private var fauxSearchBar: some View {
+        HStack(spacing: WidgetMetrics.innerGap) {
+            Image(systemName: "magnifyingglass")
+                .font(WidgetMetrics.cardTitleFont)
+                .foregroundStyle(FlashStyle.textTertiary)
+            Text("Search Flash\u{2026}")
+                .font(WidgetMetrics.cardTitleFont)
+                .foregroundStyle(FlashStyle.textTertiary)
+            Spacer(minLength: 0)
+            Text("Clipboard \u{21E5}")
+                .font(WidgetMetrics.microFont)
+                .foregroundStyle(FlashStyle.textTertiary)
         }
         .padding(.horizontal, WidgetMetrics.cardPaddingH)
-        .padding(.vertical, WidgetMetrics.cardPaddingV)
-        .frame(minWidth: WidgetMetrics.cardMinWidth, maxWidth: WidgetMetrics.cardMaxWidth)
-        .frame(height: WidgetMetrics.cardHeight)
-        .background(
-            cardShape
-                .fill(WidgetMetrics.previewCardFill(dark: isDark))
-                .overlay(
-                    cardShape.strokeBorder(
-                        WidgetMetrics.previewCardBorder(dark: isDark),
-                        lineWidth: PageMetrics.dividerWidth))
-        )
+        .frame(height: WidgetMetrics.canvasSearchHeight)
     }
 
-    private func previewSubtitle(for id: String) -> String {
-        if let live = model.widgetCards.first(where: { $0.id == id }), !live.subtitle.isEmpty {
-            return live.subtitle
+    private var enableOverlayPill: some View {
+        let pillShape = Capsule()
+        return Button {
+            model.setWidgetsEnabled(true)
+        } label: {
+            HStack(spacing: WidgetMetrics.tightGap) {
+                Image(systemName: "square.grid.2x2.fill")
+                    .font(WidgetMetrics.secondaryGlyphFont)
+                Text("Enable Root Search Widgets")
+                    .font(WidgetMetrics.cardTitleFont)
+            }
+            .foregroundStyle(FlashStyle.textPrimary)
+            .padding(.horizontal, WidgetMetrics.canvasOverlayPadH)
+            .padding(.vertical, WidgetMetrics.canvasOverlayPadV)
+            .background(
+                pillShape
+                    .fill(WidgetMetrics.canvasOverlayGlassFill(dark: isDark))
+                    .overlay(
+                        pillShape.strokeBorder(
+                            WidgetMetrics.canvasBorder(dark: isDark),
+                            lineWidth: WidgetMetrics.borderWidth))
+            )
+            .contentShape(pillShape)
         }
-        switch id {
-        case "next_event": return "Design Sync \u{00B7} In 12m"
-        case "now_playing": return "Playing in Music"
-        case "pinned_notes": return "Quick scratchpad"
-        case "ai_sessions": return "Resume latest chat"
-        default: return "Ready"
-        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .accessibilityIdentifier("flash.settings.widgets.enableOverlay")
     }
 
-    // MARK: Display Settings
+    // MARK: - Display & Shortcut Controls
 
-    private var displayCard: some View {
+    private var displayControlsCard: some View {
         StitchSectionCard(
-            "Root Search Strip",
+            "Display & Shortcuts",
             footer:
-                "Strictly opt-in (off by default). Press \u{2325}\u{2318}1\u{2013}9 while Root Search is empty to trigger any widget directly."
+                "Press \u{2325}\u{2318}1\u{2013}9 while Root Search is empty to trigger any widget directly. Hold \u{2325}\u{2318} keeps live badges clean at rest."
         ) {
             StitchToggleRow(
                 "Show Root Search Widgets",
-                subtitle: "Display Liquid Glass mini-cards above empty Root Search results",
+                subtitle: "Display live Liquid Glass Bento cards above empty Root Search results",
                 isOn: Binding(get: { model.widgetsEnabled }, set: { model.setWidgetsEnabled($0) }),
                 identifier: "flash.settings.widgets.enabled")
 
-            if model.widgetsEnabled {
-                StitchToggleRow(
-                    "Compact Single-Row Strip",
-                    subtitle: "Keep cards sleek so launcher rows remain immediately visible",
-                    isOn: Binding(get: { model.widgetsCompact }, set: { model.setWidgetsCompact($0) }),
-                    identifier: "flash.settings.widgets.compact")
+            StitchSettingRow(
+                "Layout Style",
+                subtitle: "Single horizontal strip or balanced 2-row Bento grid"
+            ) {
+                StitchSegmentedControl(
+                    options: [
+                        (value: "strip", title: "Compact Strip"),
+                        (value: "grid", title: "Bento Grid"),
+                    ],
+                    selection: Binding(
+                        get: { model.widgetsLayout },
+                        set: { model.setWidgetsLayout($0) }),
+                    isDark: isDark,
+                    identifier: "flash.settings.widgets.layout"
+                )
+            }
 
-                StitchToggleRow(
-                    "Show Shortcut Badges (\u{2325}\u{2318}1\u{2013}9)",
-                    subtitle: "Display subtle slot keycaps on each widget card",
-                    isOn: Binding(
-                        get: { model.widgetsShowShortcuts },
-                        set: { model.setWidgetsShowShortcuts($0) }),
-                    identifier: "flash.settings.widgets.showShortcuts")
+            StitchSettingRow(
+                "Shortcut Keycaps",
+                subtitle: "Show 1\u{2013}9 slot overlays only while holding \u{2325}\u{2318}, always, or off"
+            ) {
+                StitchSegmentedControl(
+                    options: [
+                        (value: "on_modifier", title: "Hold \u{2325}\u{2318}"),
+                        (value: "always", title: "Always"),
+                        (value: "off", title: "Off"),
+                    ],
+                    selection: Binding(
+                        get: { model.widgetsShortcutDisplay },
+                        set: { model.setWidgetsShortcutDisplay($0) }),
+                    isDark: isDark,
+                    identifier: "flash.settings.widgets.shortcutDisplay"
+                )
             }
         }
     }
 
-    // MARK: Built-In Widgets
+    // MARK: - Preview Fallback Synthesis (when widgets are disabled)
 
-    private var builtInWidgetsCard: some View {
-        StitchSectionCard(
-            "Built-in Widgets",
-            footer: "Toggle widgets on or off and arrange the left-to-right slot order."
-        ) {
-            ForEach(model.orderedWidgetDescriptors) { desc in
-                let enabled = model.isWidgetEnabled(desc.id)
-                let idx = model.widgetOrder.firstIndex(of: desc.id)
-                HStack(spacing: SettingsMetrics.rowSpacing) {
-                    FlashSquircleIcon(
-                        systemName: desc.symbol,
-                        tone: WidgetMetrics.iconTone(for: desc.id),
-                        size: SettingsMetrics.rowIconBox,
-                        cornerRadius: SettingsMetrics.keycapRadius)
-                    VStack(alignment: .leading, spacing: OnboardingMetrics.tinyGap) {
-                        Text(desc.title)
-                            .font(FlashTextStyle.settingsRow)
-                            .foregroundStyle(FlashStyle.textPrimary)
-                        Text(desc.subtitle)
-                            .font(FlashTextStyle.settingsCaption)
-                            .foregroundStyle(FlashStyle.textSecondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    HStack(spacing: StudioMetrics.compactGap) {
-                        if let idx {
-                            reorderButton("chevron.up", label: "Move \(desc.title) Up", disabled: idx == 0) {
-                                model.moveWidget(desc.id, up: true)
-                            }
-                            reorderButton(
-                                "chevron.down", label: "Move \(desc.title) Down",
-                                disabled: idx + 1 >= model.widgetOrder.count
-                            ) {
-                                model.moveWidget(desc.id, up: false)
-                            }
-                        }
-                        StitchToggle(
-                            isOn: Binding(
-                                get: { enabled },
-                                set: { model.toggleWidget(desc.id, enabled: $0) }),
-                            isDark: isDark,
-                            identifier: "flash.settings.widgets.toggle.\(desc.id)")
-                    }
-                }
-            }
+    private static func syntheticPreviewCards(for model: ThemeStudioModel) -> [WidgetCardDTO] {
+        let ids =
+            model.activeWidgetSlotIds.isEmpty
+            ? ["now_playing", "next_event", "weather", "system_monitor"]
+            : model.activeWidgetSlotIds
+        let count = min(ids.count, 4)
+        let span: UInt8 = count <= 1 ? 12 : (count == 2 ? 6 : (count == 3 ? 4 : 3))
+        return ids.prefix(4).enumerated().map { idx, id in
+            syntheticCard(id: id, slot: UInt8(idx + 1), span: span, size: model.resolvedWidgetSize(for: id))
         }
     }
 
-    private func reorderButton(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void)
-        -> some View
-    {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(FlashTextStyle.settingsCaption)
-                .foregroundStyle(disabled ? FlashStyle.textTertiary : FlashStyle.textSecondary)
-                .frame(width: StudioMetrics.reorderButtonSize, height: StudioMetrics.reorderButtonSize)
-                .contentShape(Rectangle())
+    private static func syntheticCard(id: String, slot: UInt8, span: UInt8, size: String) -> WidgetCardDTO {
+        switch id {
+        case "now_playing":
+            return WidgetCardDTO(
+                id: id, kind: id, slot: slot, title: "Midnight City", subtitle: "M83", badge: "Playing",
+                icon: "music", active: true, actionId: "media_toggle", actionTarget: "spotify",
+                size: size, colSpan: span, rowIndex: 0, accentTone: "rose", statusKind: "live",
+                payload: .object(["playing": .bool(true), "app_name": .string("Spotify")]))
+        case "next_event":
+            return WidgetCardDTO(
+                id: id, kind: id, slot: slot, title: "Design Sync", subtitle: "15:00 \u{00B7} Work",
+                badge: "In 12m", icon: "calendar", active: true, actionId: "join_meeting", actionTarget: "",
+                size: size, colSpan: span, rowIndex: 0, accentTone: "indigo", statusKind: "live",
+                payload: .object([
+                    "upcoming_count": .int(2), "calendar_name": .string("Work"),
+                    "join_url": .string("https://meet.google.com/abc"), "video_provider": .string("Meet"),
+                ]))
+        case "weather":
+            return WidgetCardDTO(
+                id: id, kind: id, slot: slot, title: "Istanbul", subtitle: "Partly Cloudy", badge: "22\u{00B0}C",
+                icon: "cloud.sun", active: false, actionId: "open_widget_config", actionTarget: "weather",
+                size: size, colSpan: span, rowIndex: 0, accentTone: "sky", statusKind: "idle",
+                payload: .object(["city": .string("Istanbul"), "unit": .string("c")]))
+        case "system_monitor":
+            return WidgetCardDTO(
+                id: id, kind: id, slot: slot, title: "CPU 18%", subtitle: "RAM 62% \u{00B7} BAT 88%",
+                badge: "18%", icon: "cpu", active: false, actionId: "open_monitor", actionTarget: "",
+                size: size, colSpan: span, rowIndex: 0, accentTone: "emerald", statusKind: "live",
+                payload: .object(["cpu_percent": .int(18), "ram_percent": .int(62), "battery_percent": .int(88)]))
+        default:
+            let desc = ThemeStudioModel.allWidgetDescriptors.first(where: { $0.id == id })
+            return WidgetCardDTO(
+                id: id, kind: id.hasPrefix("plugin:") ? "plugin" : id, slot: slot,
+                title: desc?.title ?? id, subtitle: desc?.subtitle ?? "Ready", badge: "Ready",
+                icon: desc?.symbol ?? "puzzle", active: false, actionId: "", actionTarget: "",
+                size: size, colSpan: span, rowIndex: 0, accentTone: id, statusKind: "idle")
         }
-        .buttonStyle(StitchPlainButtonStyle())
-        .disabled(disabled)
-        .accessibilityLabel(label)
     }
 }

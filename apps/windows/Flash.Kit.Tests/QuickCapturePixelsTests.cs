@@ -154,6 +154,18 @@ public sealed class QuickCapturePixelsTests
         QuickCapturePixels.MakeOpaque(image);
         Assert.Equal(new byte[] { 1, 2, 3, 255, 1, 2, 3, 255 }, image.Pixels);
     }
+
+    [Fact]
+    public void MakeOpaqueCoversTheVectorRunAndTheTail()
+    {
+        // 37 pixels: whole vectors on every SIMD width, then a remainder the scalar tail takes.
+        var image = Solid(37, 1, 9, 8, 7, 0);
+        QuickCapturePixels.MakeOpaque(image);
+        for (var i = 0; i < image.Pixels.Length; i += CaptureImage.BytesPerPixel)
+        {
+            Assert.Equal(new byte[] { 9, 8, 7, 255 }, image.Pixels[i..(i + CaptureImage.BytesPerPixel)]);
+        }
+    }
 }
 
 // Synthetic in-memory frames, so no test ever reads the real screen.

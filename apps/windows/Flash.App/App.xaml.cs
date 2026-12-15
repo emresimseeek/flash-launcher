@@ -390,6 +390,10 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     {
         // An app the action opens may take the foreground while Flash still holds it.
         _ = PInvoke.AllowSetForegroundWindow(PInvoke.ASFW_ANY);
+        if (_controller?.IsVisible == true)
+        {
+            _surfaceLeftAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
         _controller?.Hide(HideReason.Action);
     }
 
@@ -741,6 +745,8 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
                 ShowWelcome();
                 break;
             case TrayCommand.QuickCapture:
+                // The menu that sent this may still be fading out in the next composed frame.
+                _surfaceLeftAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 StartQuickCapture(isInstantCopy: false);
                 break;
             case TrayCommand.OpenSettingsFolder:

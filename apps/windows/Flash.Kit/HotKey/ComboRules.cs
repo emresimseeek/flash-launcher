@@ -70,16 +70,19 @@ public static class ComboRules
         return null;
     }
 
-    /// <summary>The recorder's own first check: a key alone is only a shortcut when it is F1-F24.</summary>
+    /// <summary>The recorder's own first check: a key alone is only a shortcut when it is F1-F24 or Print Screen.</summary>
     public static string? RecorderRefusal(Combo combo, IEnumerable<Combo> actionShortcuts, IComboCharacters? characters, HotKeyModifiers hyperMask = HotKeyModifiers.None)
     {
         var modifiers = combo.Modifiers & (HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift | HotKeyModifiers.Win);
-        if (modifiers == HotKeyModifiers.None && !IsFunctionKey(combo.Code))
+        if (modifiers == HotKeyModifiers.None && !IsFunctionKey(combo.Code) && combo.Code != PrintScreenCode)
         {
             return NeedsModifierText;
         }
         return Refusal(combo, actionShortcuts, characters, hyperMask);
     }
+
+    /// <summary>The Print Screen key's code; it may stand alone, so a screen capture can take it over.</summary>
+    public const string PrintScreenCode = "PrintScreen";
 
     private static bool IsFunctionKey(string code) =>
         code.Length is 2 or 3 && code[0] == 'F' && int.TryParse(code.AsSpan(1), out var n) && n is >= 1 and <= 24;

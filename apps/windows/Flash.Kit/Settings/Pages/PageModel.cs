@@ -119,6 +119,9 @@ public sealed class SettingsServices
     /// <summary>Opens the floating Flash MCP Hub window from Settings.</summary>
     public Action? OpenMcpHub { get; init; }
 
+    /// <summary>Opens the Calendar window from Settings.</summary>
+    public Action? OpenCalendarWindow { get; init; }
+
     /// <summary>The shared Flash Browser Extension controller; null lets the settings page create one directly over the core.</summary>
     public Flash.Kit.Browser.BrowserExtensionController? BrowserExtension { get; init; }
 

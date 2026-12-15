@@ -1807,19 +1807,42 @@ enum FlashTokens {
         static let width: Double = 520
     }
     enum Widgets {
-        static let cardGap: Double = 8
-        static let cardHeight: Double = 60
-        static let cardMaxWidth: Double = 210
-        static let cardMinWidth: Double = 156
-        static let cardPaddingH: Double = 12
-        static let cardPaddingV: Double = 9
-        static let cardRadius: Double = 12
-        static let iconBoxRadius: Double = 8
-        static let iconBoxSize: Double = 32
-        static let iconGlyphSize: Double = 15
-        static let secondaryButtonSize: Double = 20
-        static let stripHeight: Double = 68
+        static let artworkCompactSize: Double = 34
+        static let artworkRadius: Double = 9
+        static let artworkSize: Double = 48
+        static let cardGap: Double = 10
+        static let cardHeight: Double = 86
+        static let cardMaxWidth: Double = 718
+        static let cardMinWidth: Double = 152
+        static let cardPaddingH: Double = 14
+        static let cardPaddingV: Double = 12
+        static let cardRadius: Double = 14
+        static let cornerAuraOpacity: Double = 0.12
+        static let eqBarGap: Double = 2
+        static let eqBarWidth: Double = 2.5
+        static let eyebrowFontSize: Double = 10
+        static let galleryPreviewHeight: Double = 92
+        static let gridHeight: Double = 190
+        static let heroFontSize: Double = 21
+        static let iconBoxRadius: Double = 6
+        static let iconBoxSize: Double = 22
+        static let iconGlyphSize: Double = 11
+        static let inlinePillHeight: Double = 22
+        static let inlinePillPadH: Double = 8
+        static let inlinePillRadius: Double = 7
+        static let keycapFontSize: Double = 9.5
+        static let microFontSize: Double = 10
+        static let progressBarHeight: Double = 3
+        static let ringGaugeSize: Double = 34
+        static let ringStrokeWidth: Double = 3
+        static let secondaryButtonSize: Double = 24
+        static let sparklineHeight: Double = 24
+        static let specularOpacityDark: Double = 0.16
+        static let specularOpacityLight: Double = 0.72
+        static let stripHeight: Double = 94
         static let stripPadBottom: Double = 8
-        static let stripPadTop: Double = 4
+        static let stripPadTop: Double = 6
+        static let subtitleFontSize: Double = 11.5
+        static let titleFontSize: Double = 13
     }
 }

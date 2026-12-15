@@ -247,7 +247,6 @@ public sealed class ScreenRecorderTests
 
         var otherShortcuts = new Shortcut?[]
         {
-            ScrollStitcherAction.ToggleShortcut,
             TrayOrganizerAction.ToggleShortcut,
             new Shortcut('R', Primary: true, Shift: true, Alt: true),
             MonitorBrightnessAction.ToggleShortcut,

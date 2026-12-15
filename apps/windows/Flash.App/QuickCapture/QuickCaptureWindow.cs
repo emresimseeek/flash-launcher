@@ -17,33 +17,40 @@ using Windows.UI.Core;
 namespace Flash.App.QuickCapture;
 
 /// <summary>
-/// The full-screen editor over one frozen monitor: the frozen frame, the annotations, the selection chrome and
-/// the floating bars. It only shows what the session's snapshot says and forwards input to the session.
+/// The full-screen overlay over one frozen monitor: the frozen frame, the annotations, the selection chrome and
+/// the floating bars. It only shows what the session's snapshot says and forwards input to the session. The
+/// editor overlay sits on the monitor the session works on; every other monitor gets a passive one that shows
+/// its frozen frame and hands the capture over when pressed. A window is kept hidden between captures and
+/// loaded with the next frame, so a capture does not pay for building a window.
 /// </summary>
 internal sealed partial class QuickCaptureWindow : Window
 {
-    private readonly QuickCaptureFrame _frame;
     private readonly QuickCaptureSession _session;
+    private readonly Action<QuickCaptureWindow> _passivePressed;
     // Kept, never read back and cast: under NativeAOT the window's own presenter did not cast.
     private readonly OverlappedPresenter _presenter;
     private readonly QuickCaptureSurface _surface;
     private readonly Canvas _stage;
+    private readonly Image _frameImage;
     private readonly QuickCaptureBrushes _brushes = new();
+    private QuickCaptureFrame _frame = null!;
+    private WriteableBitmap? _frameBitmap;
     private bool _isClosed;
+    private bool _isForceClosing;
+    private bool _isShown;
+    private bool _wasShown;
     private bool _hasBeenPressed;
 
-    public QuickCaptureWindow(QuickCaptureFrame frame, QuickCaptureSession session)
+    public QuickCaptureWindow(QuickCaptureSession session, Action<QuickCaptureWindow> passivePressed)
     {
-        _frame = frame;
         _session = session;
+        _passivePressed = passivePressed;
         Title = "Quick Capture";
-        var canvas = CanvasSize();
-        var bitmap = new WriteableBitmap(frame.Image.Width, frame.Image.Height);
-        frame.Image.Pixels.CopyTo(bitmap.PixelBuffer);
-        _stage = new Canvas { Width = canvas.Width, Height = canvas.Height, Background = _brushes.HudBg };
-        _stage.Children.Add(FrameImage(bitmap, canvas));
-        BuildScrim(canvas);
-        BuildShapeLayers(canvas);
+        _stage = new Canvas { Background = _brushes.HudBg };
+        _frameImage = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false };
+        _stage.Children.Add(_frameImage);
+        BuildScrim();
+        BuildShapeLayers();
         BuildChrome();
         BuildBars();
         BuildTextEditor();
@@ -59,7 +66,7 @@ internal sealed partial class QuickCaptureWindow : Window
         _presenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false);
         AppWindow.SetPresenter(_presenter);
         AppWindow.IsShownInSwitchers = false;
-        PlaceOnMonitor();
+        AppWindow.Closing += OnClosing;
 
         _surface.PointerPressed += OnPointerPressed;
         _surface.PointerMoved += OnPointerMoved;
@@ -71,27 +78,113 @@ internal sealed partial class QuickCaptureWindow : Window
         _surface.CharacterReceived += OnCharacterReceived;
         // Esc is the only way out of a full-screen topmost window, so the keyboard is taken again once the
         // content is loaded: a focus call before that does nothing.
-        _surface.Loaded += (_, _) => _ = _surface.Focus(FocusState.Programmatic);
+        _surface.Loaded += (_, _) =>
+        {
+            if (IsEditor)
+            {
+                _ = _surface.Focus(FocusState.Programmatic);
+            }
+        };
         Closed += OnClosed;
     }
 
-    /// <summary>Shows the window over its monitor with the keyboard, drawing <paramref name="snapshot"/>.</summary>
+    /// <summary>Raised once per <see cref="Present"/>, when its first frame has been composed and is on screen.</summary>
+    public event Action? FirstFrame;
+
+    /// <summary>The frozen monitor this window shows.</summary>
+    public QuickCaptureFrame Frame => _frame;
+
+    /// <summary>Whether the session works on this window's frame, rather than this being a passive overlay.</summary>
+    public bool IsEditor { get; set; }
+
+    /// <summary>Whether the window is on screen.</summary>
+    public bool IsShown => _isShown && !_isClosed;
+
+    /// <summary>Whether the window was closed for good and cannot be loaded again.</summary>
+    public bool IsClosed => _isClosed;
+
+    /// <summary>Puts <paramref name="frame"/> on the window and clears whatever the last capture left on it.</summary>
+    public void Load(QuickCaptureFrame frame)
+    {
+        _frame = frame;
+        var canvas = CanvasSize();
+        if (_frameBitmap is not { } bitmap || bitmap.PixelWidth != frame.Image.Width || bitmap.PixelHeight != frame.Image.Height)
+        {
+            bitmap = new WriteableBitmap(frame.Image.Width, frame.Image.Height);
+            _frameBitmap = bitmap;
+            _frameImage.Source = bitmap;
+        }
+        frame.Image.Pixels.CopyTo(bitmap.PixelBuffer);
+        bitmap.Invalidate();
+        _stage.Width = canvas.Width;
+        _stage.Height = canvas.Height;
+        _frameImage.Width = canvas.Width;
+        _frameImage.Height = canvas.Height;
+        ResetLayers(canvas);
+        CancelTextEditor();
+        _hasBeenPressed = false;
+        PlaceOnMonitor();
+    }
+
+    /// <summary>
+    /// Shows the window over its monitor drawing <paramref name="snapshot"/>; the editor also takes the keyboard.
+    /// A window shown before stays cloaked until its new frame is composed, so the last capture never flashes.
+    /// </summary>
     public void Present(QuickCaptureSnapshot snapshot)
     {
+        var isReuse = _wasShown;
+        _wasShown = true;
+        _isShown = true;
         Render(snapshot, null);
-        if (!WindowGlue.Activate(this))
+        if (isReuse)
         {
-            AppLog.Warn("quick_capture action=activate_failed at=present");
+            WindowCloak.Set(this, true);
+        }
+        CompositionTarget.Rendered += OnFirstRendered;
+        if (IsEditor)
+        {
+            if (!WindowGlue.Activate(this))
+            {
+                AppLog.Warn("quick_capture action=activate_failed at=present");
+            }
+        }
+        else
+        {
+            AppWindow.Show(activateWindow: false);
         }
         // Moving onto a monitor of another DPI resizes the window to the size Windows suggests; place it again.
         PlaceOnMonitor();
+        if (IsEditor)
+        {
+            _ = _surface.Focus(FocusState.Programmatic);
+        }
+    }
+
+    /// <summary>Clears the marks, shapes and text field the last selection left on a shown window, when the
+    /// capture moves to or from it.</summary>
+    public void ClearWork()
+    {
+        if (IsShown)
+        {
+            ResetLayers(CanvasSize());
+            CancelTextEditor();
+        }
+    }
+
+    /// <summary>Gives a shown window the foreground and the keyboard, once it became the editor.</summary>
+    public void TakeKeyboard()
+    {
+        if (!WindowGlue.IsForeground(this) && !WindowGlue.Activate(this))
+        {
+            AppLog.Warn("quick_capture action=activate_failed at=retarget");
+        }
         _ = _surface.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Redraws for <paramref name="snapshot"/>; <paramref name="preview"/> replaces the frame under the shapes.</summary>
     public void Render(QuickCaptureSnapshot snapshot, CaptureImage? preview)
     {
-        if (_isClosed)
+        if (_isClosed || !_isShown)
         {
             return;
         }
@@ -104,25 +197,42 @@ internal sealed partial class QuickCaptureWindow : Window
         RenderChrome(snapshot);
     }
 
-    /// <summary>Closes the window unless it is already gone.</summary>
-    public void Dismiss()
+    /// <summary>Hides the window for the next capture and lets go of the frozen pixels.</summary>
+    public void Conceal()
+    {
+        if (_isClosed || !_isShown)
+        {
+            return;
+        }
+        _isShown = false;
+        IsEditor = false;
+        CompositionTarget.Rendered -= OnFirstRendered;
+        AppWindow.Hide();
+        _frameImage.Source = null;
+        _frameBitmap = null;
+        ReleaseMarked();
+        // A hidden window keeps no screen pixels: the next capture loads its own frame.
+        _frame = null!;
+    }
+
+    /// <summary>Closes the window for good, when Flash quits.</summary>
+    public void ForceClose()
     {
         if (!_isClosed)
         {
+            _isForceClosing = true;
             Close();
         }
     }
 
-    private CaptureSize CanvasSize() => new(_frame.Screen.CanvasWidth, _frame.Screen.CanvasHeight);
-
-    private static Image FrameImage(WriteableBitmap bitmap, CaptureSize canvas) => new()
+    private void OnFirstRendered(object? sender, RenderedEventArgs e)
     {
-        Source = bitmap,
-        Stretch = Stretch.Fill,
-        Width = canvas.Width,
-        Height = canvas.Height,
-        IsHitTestVisible = false,
-    };
+        CompositionTarget.Rendered -= OnFirstRendered;
+        WindowCloak.Set(this, false);
+        FirstFrame?.Invoke();
+    }
+
+    private CaptureSize CanvasSize() => new(_frame.Screen.CanvasWidth, _frame.Screen.CanvasHeight);
 
     private void PlaceOnMonitor()
     {
@@ -143,6 +253,15 @@ internal sealed partial class QuickCaptureWindow : Window
             return;
         }
         e.Handled = true;
+        if (!IsEditor)
+        {
+            // The press moves the capture onto this monitor, which makes this window the editor.
+            _passivePressed(this);
+            if (!IsEditor)
+            {
+                return;
+            }
+        }
         ActivateOnFirstPress();
         CommitTextEditor();
         _ = _surface.Focus(FocusState.Pointer);
@@ -156,6 +275,11 @@ internal sealed partial class QuickCaptureWindow : Window
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (!IsEditor)
+        {
+            _surface.ShowCursor(InputSystemCursorShape.Cross);
+            return;
+        }
         var at = At(e);
         if (e.Pointer.IsInContact)
         {
@@ -165,9 +289,13 @@ internal sealed partial class QuickCaptureWindow : Window
     }
 
     // The release ends the drag here; releasing the capture then raises PointerCaptureLost, which finds no
-    // drag left, so a drag never ends twice. An instant copy has closed the window by then; nothing is held.
+    // drag left, so a drag never ends twice. An instant copy has hidden the window by then; nothing is held.
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        if (!IsEditor)
+        {
+            return;
+        }
         Forget(_session.PointerUpAsync());
         if (!_isClosed)
         {
@@ -178,7 +306,7 @@ internal sealed partial class QuickCaptureWindow : Window
     // A drag the system takes away (a toast, a lock) ends where it was.
     private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
-        if (_session.IsDragging)
+        if (IsEditor && _session.IsDragging)
         {
             Forget(_session.PointerUpAsync());
         }
@@ -201,6 +329,10 @@ internal sealed partial class QuickCaptureWindow : Window
 
     private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
+        if (!IsEditor)
+        {
+            return;
+        }
         var position = e.GetPosition(_stage);
         Forget(_session.DoubleTapAsync(new CapturePoint(position.X, position.Y)));
     }
@@ -208,7 +340,10 @@ internal sealed partial class QuickCaptureWindow : Window
     private void OnPointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
         e.Handled = true;
-        _session.Wheel(e.GetCurrentPoint(_stage).Properties.MouseWheelDelta);
+        if (IsEditor)
+        {
+            _session.Wheel(e.GetCurrentPoint(_stage).Properties.MouseWheelDelta);
+        }
     }
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
@@ -223,6 +358,11 @@ internal sealed partial class QuickCaptureWindow : Window
             }
             return;
         }
+        // A passive overlay only answers Esc: every other key acts on the editor's selection.
+        if (!IsEditor && e.Key != VirtualKey.Escape)
+        {
+            return;
+        }
         var modifiers = new QuickCaptureModifiers(IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift), IsDown(VirtualKey.Menu));
         if (QuickCaptureKeys.ForKey((uint)e.Key, modifiers) is { } intent)
         {
@@ -235,7 +375,7 @@ internal sealed partial class QuickCaptureWindow : Window
     // from the key, and AltGr (Ctrl+Alt) still types its character here.
     private void OnCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
     {
-        if (IsEditingText || (IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Menu)))
+        if (!IsEditor || IsEditingText || (IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Menu)))
         {
             return;
         }
@@ -295,11 +435,26 @@ internal sealed partial class QuickCaptureWindow : Window
         }
     }
 
+    // Alt+F4 and the system close end the capture but keep the window for the next one; only Flash quitting
+    // closes it for good.
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_isForceClosing)
+        {
+            return;
+        }
+        args.Cancel = true;
+        if (_session.IsActive)
+        {
+            _session.Stop();
+        }
+    }
+
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
-        // Closed from outside (Alt+F4): the capture ends with it.
-        if (_session.IsActive)
+        CompositionTarget.Rendered -= OnFirstRendered;
+        if (!_isForceClosing && _session.IsActive)
         {
             _session.Stop();
         }
@@ -319,5 +474,18 @@ internal sealed partial class QuickCaptureSurface : UserControl
             _shape = shape;
             ProtectedCursor = InputSystemCursor.Create(shape);
         }
+    }
+}
+
+/// <summary>DWM cloaking: a cloaked window is still composed by DWM but not shown, so a reused window can draw
+/// its new content before anyone sees it.</summary>
+internal static class WindowCloak
+{
+    /// <summary>Cloaks or uncloaks <paramref name="window"/>.</summary>
+    public static unsafe void Set(Window window, bool cloaked)
+    {
+        var hwnd = new Windows.Win32.Foundation.HWND(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        Windows.Win32.Foundation.BOOL value = cloaked;
+        _ = Windows.Win32.PInvoke.DwmSetWindowAttribute(hwnd, Windows.Win32.Graphics.Dwm.DWMWINDOWATTRIBUTE.DWMWA_CLOAK, &value, (uint)sizeof(Windows.Win32.Foundation.BOOL));
     }
 }

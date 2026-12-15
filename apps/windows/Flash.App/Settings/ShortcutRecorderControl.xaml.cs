@@ -83,6 +83,14 @@ internal sealed partial class ShortcutRecorderControl : UserControl
             }
         };
         Face.PreviewKeyDown += OnKey;
+        // Print Screen reaches a window only as a key release, so that one key is also taken from the release.
+        Face.PreviewKeyUp += (sender, e) =>
+        {
+            if (e.Key == VirtualKey.Snapshot)
+            {
+                OnKey(sender, e);
+            }
+        };
         Face.LostFocus += (_, _) => Cancel();
     }
 

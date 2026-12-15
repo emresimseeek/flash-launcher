@@ -117,6 +117,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         {
             return;
         }
+        _commandHotkeyAt = System.Diagnostics.Stopwatch.GetTimestamp();
         FlashAction action;
         try
         {
@@ -241,6 +242,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         PasteText = text => ((IActionPerformers)this).PasteText(text, line => ((IActionHost)this).SetActionStatus(line)),
         Mcp = _mcp,
         OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
+        OpenCalendarWindow = () => OpenCalendarWindow(""),
         BrowserExtension = _browser,
         ResolveCliHelper = () => Flash.Kit.App.CoreStart.ResolveCliHelper(AppContext.BaseDirectory),
         Studio = _studio,

@@ -357,6 +357,31 @@ fn a_non_canonical_combo_in_the_file_is_listed_canonically_and_never_rewritten()
     assert_eq!(f.file(), text);
 }
 
+// A command one platform's table lacks (Scroll Capture on Windows) keeps a hotkey and an alias
+// synced from the other platform: the file still loads, and firing the hotkey finds nothing.
+#[test]
+fn a_hotkey_and_alias_on_a_command_this_table_lacks_still_load() {
+    let dir = temp_dir("absent-command");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "[commands]\nhotkeys = { \"commands:tool.scroll_stitcher\" = \"ctrl+alt+KeyS\" }\naliases = { \"commands:tool.scroll_stitcher\" = [\"longshot\"] }\n";
+    std::fs::write(dir.join("config.toml"), text).unwrap();
+    let f = start_in(&dir);
+    assert_eq!(
+        f.core.hotkeys().unwrap(),
+        [(
+            "ctrl+alt+KeyS".to_owned(),
+            "commands:tool.scroll_stitcher".to_owned()
+        )]
+    );
+    if cfg!(target_os = "windows") {
+        assert_eq!(
+            kind(f.core.hotkey_fired("ctrl+alt+KeyS")),
+            Err(ErrorKind::NotFound)
+        );
+    }
+    assert_eq!(f.file(), text);
+}
+
 #[test]
 fn re_setting_a_non_canonical_combo_in_the_file_writes_nothing_and_sends_no_notice() {
     let dir = temp_dir("non-canonical-reset");

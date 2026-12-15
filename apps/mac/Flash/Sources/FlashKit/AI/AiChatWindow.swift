@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Flash AI Chat — shadcn AI Elements–inspired minimal obsidian interface:
-/// seamless 1px-divided sidebar on the left, centered reading column with compact neutral
-/// hug-content user bubbles & cardless Markdown replies, and a clean distraction-free prompt
-/// composer with a `+` context attachment menu.
+/// Flash AI Chat — calm native workspace with collapsible date-grouped sidebar, opt-in Pin on Top
+/// toggle, smart auto-scroll, hover message actions, collapsible persisted MCP tool pills, and
+/// modular composer (`AiComposerView`).
 ///
-/// `⌘N` new thread, `⌘F` search threads, `↩` send, `Esc` stops a running reply or closes.
+/// `⌘N` new thread, `⌘F` search threads, `⌘\` toggle sidebar, `⌘⇧P` pin on top, `⌘E` export `.md`,
+/// `↩` or `⌘↩` send, `Esc` stops a running reply or closes.
 struct AiChatView: View {
     enum Field: Hashable {
         case search
@@ -39,10 +39,8 @@ struct AiChatView: View {
 
     @Bindable var model: AiChatModel
     @FocusState private var focus: Field?
-    @State private var hoveredChatID: String?
-    @State private var hoveredReplyID: String?
-    @State private var copiedReplyID: String?
     @State private var hoveredStarterID: String?
+    @State private var isPinnedToBottom = true
 
     private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
@@ -53,11 +51,13 @@ struct AiChatView: View {
                 .allowsHitTesting(false)
 
             HStack(spacing: 0) {
-                sidebar
-                Rectangle()
-                    .fill(FlashStyle.strokeDivider)
-                    .frame(width: AiMetrics.dividerWidth)
-                    .ignoresSafeArea()
+                if model.isSidebarVisible {
+                    AiChatSidebarView(model: model, focus: $focus)
+                    Rectangle()
+                        .fill(FlashStyle.strokeDivider)
+                        .frame(width: AiMetrics.dividerWidth)
+                        .ignoresSafeArea()
+                }
                 conversation
             }
             .ignoresSafeArea()
@@ -69,175 +69,6 @@ struct AiChatView: View {
         .accessibilityIdentifier("flash.ai.chat")
     }
 
-    // MARK: Seamless Flat Sidebar
-
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
-            FlashStyle.clear.frame(height: SettingsSidebarMetrics.trafficLightClearance)
-
-            HStack(spacing: AiMetrics.spaceExtraSmall) {
-                AiPillButton(
-                    title: "New Thread", symbol: "square.and.pencil",
-                    help: "New Thread (\u{2318}N)",
-                    identifier: "flash.ai.chat.new"
-                ) {
-                    model.newChat()
-                    focus = .composer
-                }
-                Spacer(minLength: 0)
-                AiPillButton(
-                    title: "", symbol: "archivebox", active: model.showsArchived, help: "Show Archived",
-                    identifier: "flash.ai.chat.archived"
-                ) { model.showsArchived.toggle() }
-            }
-            .padding(.horizontal, SettingsSidebarMetrics.padH)
-
-            searchField
-                .padding(.horizontal, SettingsSidebarMetrics.padH)
-
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: SettingsSidebarMetrics.rowGap) {
-                    if !model.pinnedChats.isEmpty {
-                        sectionLabel("Pinned")
-                        ForEach(model.pinnedChats) { chatRow($0) }
-                    }
-                    if !model.recentChats.isEmpty {
-                        sectionLabel(model.showsArchived ? "Archived" : "Recent")
-                        ForEach(model.recentChats) { chatRow($0) }
-                    }
-                    if model.chats.isEmpty {
-                        Text(model.query.isEmpty ? "No threads yet" : "No matching threads")
-                            .font(FlashTextStyle.note)
-                            .foregroundStyle(FlashStyle.textTertiary)
-                            .padding(.horizontal, AiMetrics.spaceSmall)
-                            .padding(.top, AiMetrics.spaceSmall)
-                    }
-                }
-                .padding(.horizontal, SettingsSidebarMetrics.padH)
-                .padding(.bottom, SettingsSidebarMetrics.bottomPad)
-            }
-        }
-        .frame(width: AiMetrics.sidebarWidth)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(AiMetrics.sidebarSurfaceFill(dark: isDark))
-    }
-
-    private var searchField: some View {
-        let shape = RoundedRectangle(cornerRadius: AiMetrics.controlRadius, style: .continuous)
-        return HStack(spacing: AiMetrics.spaceSmall) {
-            Image(systemName: "magnifyingglass")
-                .font(FlashTextStyle.badge)
-                .foregroundStyle(FlashStyle.textTertiary)
-            TextField("Search threads", text: $model.query)
-                .textFieldStyle(.plain)
-                .font(FlashTextStyle.settingsRow)
-                .focused($focus, equals: .search)
-                .accessibilityIdentifier("flash.ai.chat.search")
-            if !model.query.isEmpty {
-                Button {
-                    model.query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(FlashTextStyle.badge)
-                        .foregroundStyle(FlashStyle.textTertiary)
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-                .accessibilityLabel("Clear Search")
-            }
-        }
-        .padding(.horizontal, AiMetrics.spaceSmall)
-        .frame(height: AiMetrics.searchFieldHeight)
-        .background(shape.fill(AiMetrics.quietSurfaceFill(dark: isDark)))
-        .overlay(shape.strokeBorder(FlashStyle.strokeDivider, lineWidth: AiMetrics.dividerWidth))
-    }
-
-    private func sectionLabel(_ title: String) -> some View {
-        Text(title)
-            .font(FlashTextStyle.settingsCaption)
-            .foregroundStyle(FlashStyle.textTertiary)
-            .padding(.horizontal, AiMetrics.spaceSmall)
-            .padding(.top, AiMetrics.spaceSmall)
-    }
-
-    @ViewBuilder
-    private func chatRow(_ chat: AiChat) -> some View {
-        let selected = model.selectedChatID == chat.id
-        let hovered = hoveredChatID == chat.id
-        let shape = RoundedRectangle(cornerRadius: SettingsSidebarMetrics.rowRadius, style: .continuous)
-        if model.renamingChatID == chat.id {
-            TextField("Thread title", text: $model.renameText)
-                .textFieldStyle(StitchInputFieldStyle(isDark: isDark))
-                .focused($focus, equals: .rename)
-                .onSubmit { model.commitRename() }
-                .onAppear { focus = .rename }
-                .accessibilityIdentifier("flash.ai.chat.rename")
-        } else {
-            HStack(spacing: AiMetrics.spaceExtraSmall) {
-                Button {
-                    model.select(chat.id)
-                    focus = .composer
-                } label: {
-                    HStack(spacing: AiMetrics.spaceSmall) {
-                        if selected {
-                            Capsule()
-                                .fill(FlashStyle.accentFill)
-                                .frame(width: AiMetrics.activeBarWidth, height: AiMetrics.activeBarHeight)
-                        }
-                        if chat.pinned {
-                            Image(systemName: "pin.fill")
-                                .font(FlashTextStyle.badge)
-                                .foregroundStyle(FlashStyle.accentText)
-                        }
-                        Text(chat.title)
-                            .font(FlashTextStyle.settingsRow)
-                            .foregroundStyle(selected ? FlashStyle.textPrimary : FlashStyle.textSecondary)
-                            .lineLimit(AiMetrics.rowTitleLines)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-
-                if hovered || selected {
-                    Menu {
-                        Button("Rename") { model.beginRename(chat) }
-                        Button(chat.pinned ? "Unpin" : "Pin") { model.togglePin(chat) }
-                        Button(chat.archived ? "Unarchive" : "Archive") { model.toggleArchive(chat) }
-                        Divider()
-                        Button("Delete", role: .destructive) { model.delete(chat) }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(FlashTextStyle.badge)
-                            .foregroundStyle(FlashStyle.textSecondary)
-                            .frame(width: AiMetrics.sidebarRowActionSize, height: AiMetrics.sidebarRowActionSize)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                }
-            }
-            .padding(.horizontal, SettingsSidebarMetrics.rowPadH)
-            .frame(height: AiMetrics.sidebarRowHeight)
-            .background(
-                shape.fill(
-                    selected
-                        ? AiMetrics.selectedThreadFill(dark: isDark)
-                        : (hovered ? FlashStyle.settingsSidebarHover(dark: isDark) : FlashStyle.clear))
-            )
-            .contentShape(shape)
-            .onHover { isInside in
-                hoveredChatID = isInside ? chat.id : (hoveredChatID == chat.id ? nil : hoveredChatID)
-            }
-            .contextMenu {
-                Button("Rename") { model.beginRename(chat) }
-                Button(chat.pinned ? "Unpin" : "Pin") { model.togglePin(chat) }
-                Button(chat.archived ? "Unarchive" : "Archive") { model.toggleArchive(chat) }
-                Divider()
-                Button("Delete", role: .destructive) { model.delete(chat) }
-            }
-            .accessibilityIdentifier("flash.ai.chat.row.\(chat.id)")
-        }
-    }
-
     // MARK: Conversation Pane
 
     private var conversation: some View {
@@ -247,7 +78,7 @@ struct AiChatView: View {
                 .fill(FlashStyle.strokeDivider)
                 .frame(height: AiMetrics.dividerWidth)
             messageList
-            floatingComposer
+            AiComposerView(model: model, focus: $focus)
                 .padding(.horizontal, AiMetrics.spaceLarge)
                 .padding(.bottom, AiMetrics.spaceLarge)
                 .padding(.top, AiMetrics.spaceSmall)
@@ -257,102 +88,171 @@ struct AiChatView: View {
 
     private var header: some View {
         HStack(spacing: AiMetrics.spaceSmall) {
-            Text(model.chat?.title ?? "New Thread")
-                .font(FlashTextStyle.settingsRow)
-                .foregroundStyle(FlashStyle.textPrimary)
-                .lineLimit(AiMetrics.singleLine)
+            if !model.isSidebarVisible {
+                FlashStyle.clear.frame(width: SettingsSidebarMetrics.trafficLightClearance)
+            }
+            headerIconButton(
+                symbol: "sidebar.left", active: model.isSidebarVisible,
+                help: "Toggle Sidebar (\u{2318}\\)", identifier: "flash.ai.chat.toggleSidebar"
+            ) { model.isSidebarVisible.toggle() }
+
+            if let chat = model.chat {
+                Button {
+                    model.beginRename(chat)
+                } label: {
+                    Text(chat.title)
+                        .font(FlashTextStyle.settingsRow)
+                        .foregroundStyle(FlashStyle.textPrimary)
+                        .lineLimit(AiMetrics.singleLine)
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+                .help("Click to rename thread")
+            } else {
+                Text("New Thread")
+                    .font(FlashTextStyle.settingsRow)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                    .lineLimit(AiMetrics.singleLine)
+            }
+
             if model.liveReply != nil {
                 AiStreamingPulseView()
             }
+
             Spacer(minLength: 0)
-            if let chat = model.chat, !chat.model.isEmpty {
-                HStack(spacing: AiMetrics.spaceExtraSmall) {
-                    Image(systemName: AiProviderID.symbolName(chat.provider))
-                        .font(FlashTextStyle.badge)
-                        .foregroundStyle(FlashStyle.accentText)
-                    Text(chat.model)
-                        .font(AiMetrics.microPillFont)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                }
-                .padding(.horizontal, AiMetrics.microPillPadH)
-                .padding(.vertical, AiMetrics.microPillPadV)
-                .background(
-                    Capsule()
-                        .fill(AiMetrics.neutralBadgeFill(dark: isDark))
-                        .overlay(
-                            Capsule().strokeBorder(
-                                AiMetrics.neutralBadgeBorder(dark: isDark),
-                                lineWidth: AiMetrics.dividerWidth))
-                )
+
+            headerIconButton(
+                symbol: model.isPinned ? "pin.fill" : "pin",
+                active: model.isPinned,
+                help: model.isPinned ? "Unpin Window (\u{2318}\u{21E7}P)" : "Pin Above Windows (\u{2318}\u{21E7}P)",
+                identifier: "flash.ai.chat.pinWindow"
+            ) { model.togglePinWindow() }
+
+            headerIconButton(
+                symbol: "square.and.arrow.up", active: false,
+                help: "Export Markdown (\u{2318}E)", identifier: "flash.ai.chat.export"
+            ) { _ = model.exportChat() }
+            .disabled(model.selectedChatID == nil)
+
+            if let onOpenSettings = model.onOpenSettings {
+                headerIconButton(
+                    symbol: "gearshape", active: false,
+                    help: "AI Settings", identifier: "flash.ai.chat.settings"
+                ) { onOpenSettings() }
             }
-            Button {
-                model.newChat()
-                focus = .composer
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(FlashTextStyle.badge)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
-                    .background(Circle().fill(AiMetrics.quietSurfaceFill(dark: isDark)))
-            }
-            .buttonStyle(StitchPlainButtonStyle())
-            .help("New Thread (\u{2318}N)")
         }
         .padding(.horizontal, AiMetrics.spaceLarge)
         .frame(height: SettingsSidebarMetrics.detailHeaderHeight)
     }
 
+    private func headerIconButton(
+        symbol: String, active: Bool, help: String, identifier: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(FlashTextStyle.badge)
+                .foregroundStyle(active ? FlashStyle.accentText : FlashStyle.textSecondary)
+                .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
+                .background(Circle().fill(AiMetrics.chipFill(active: active, dark: isDark)))
+                .overlay(
+                    Circle().strokeBorder(
+                        AiMetrics.chipBorder(active: active, dark: isDark), lineWidth: AiMetrics.dividerWidth))
+        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .help(help)
+        .accessibilityIdentifier(identifier)
+    }
+
+    // MARK: Message List with Smart Auto-Scroll
+
     private var messageList: some View {
         ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: AiMetrics.messageSpacing) {
-                    if model.messages.isEmpty, model.liveReply == nil {
-                        emptyStateView
-                    }
-                    ForEach(model.messages) { message in
-                        if message.isUser {
-                            userBubble(text: message.content, tags: message.contextTags)
-                        } else {
-                            assistantReply(
-                                id: message.id,
-                                text: message.content,
-                                modelName: message.model.isEmpty ? model.defaultModelLabel : message.model,
-                                isStreaming: false)
+            ZStack(alignment: .bottom) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: AiMetrics.messageSpacing) {
+                        if model.messages.isEmpty, model.liveReply == nil {
+                            emptyStateView
                         }
-                    }
-                    if let live = model.liveReply {
-                        if !live.pendingToolCalls.isEmpty || !live.toolEvents.isEmpty {
-                            AiToolApprovalView(
-                                streamId: live.streamId,
-                                pendingCalls: live.pendingToolCalls,
-                                toolEvents: live.toolEvents
-                            ) { callId, allow in
-                                _ = model.approveToolCall(callId: callId, allow: allow)
+                        ForEach(model.messages) { message in
+                            if message.isUser {
+                                AiChatUserMessageView(model: model, message: message)
+                            } else {
+                                AiChatAssistantMessageView(
+                                    model: model,
+                                    id: message.id,
+                                    message: message,
+                                    text: message.content,
+                                    modelName: message.model.isEmpty ? model.defaultModelLabel : message.model,
+                                    toolEvents: message.toolEvents,
+                                    isStreaming: false)
                             }
                         }
-                        if !live.text.isEmpty || live.isStreaming {
-                            assistantReply(
-                                id: "live-\(live.streamId)",
-                                text: live.text,
-                                modelName: live.model.isEmpty ? model.defaultModelLabel : live.model,
-                                isStreaming: live.isStreaming)
+                        if let live = model.liveReply {
+                            if !live.pendingToolCalls.isEmpty || !live.toolEvents.isEmpty {
+                                AiToolApprovalView(
+                                    streamId: live.streamId,
+                                    pendingCalls: live.pendingToolCalls,
+                                    toolEvents: live.toolEvents,
+                                    allowsReadOnlySession: true
+                                ) { callId, allow, allowReadOnly in
+                                    _ = model.approveToolCall(
+                                        callId: callId, allow: allow, allowReadOnlySession: allowReadOnly)
+                                }
+                            }
+                            if !live.text.isEmpty || live.isStreaming {
+                                AiChatAssistantMessageView(
+                                    model: model,
+                                    id: "live-\(live.streamId)",
+                                    message: nil,
+                                    text: live.text,
+                                    modelName: live.model.isEmpty ? model.defaultModelLabel : live.model,
+                                    toolEvents: [],
+                                    isStreaming: live.isStreaming)
+                            }
                         }
+                        if let failed = failedReply {
+                            Text(failed).font(FlashTextStyle.note).foregroundStyle(FlashStyle.statusDanger)
+                        }
+                        FlashStyle.clear
+                            .frame(height: AiMetrics.dividerWidth)
+                            .id(BottomAnchor.bottom)
+                            .onAppear { isPinnedToBottom = true }
+                            .onDisappear { isPinnedToBottom = false }
                     }
-                    if let failed = failedReply {
-                        Text(failed).font(FlashTextStyle.note).foregroundStyle(FlashStyle.statusDanger)
-                    }
-                    FlashStyle.clear.frame(height: AiMetrics.dividerWidth).id(BottomAnchor.bottom)
+                    .frame(maxWidth: AiMetrics.contentMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, AiMetrics.spaceLarge)
+                    .padding(.vertical, AiMetrics.spaceLarge)
                 }
-                .frame(maxWidth: AiMetrics.contentMaxWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, AiMetrics.spaceLarge)
-                .padding(.vertical, AiMetrics.spaceLarge)
+                .onChange(of: model.liveReply?.text) { _, _ in
+                    if isPinnedToBottom {
+                        proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom)
+                    }
+                }
+                .onChange(of: model.liveReply?.pendingToolCalls.count) { _, _ in
+                    if isPinnedToBottom {
+                        proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom)
+                    }
+                }
+                .onChange(of: model.messages.count) { _, _ in
+                    isPinnedToBottom = true
+                    proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom)
+                }
+                .onChange(of: model.selectedChatID) { _, _ in
+                    isPinnedToBottom = true
+                    proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom)
+                }
+
+                if !isPinnedToBottom, !model.messages.isEmpty || model.liveReply != nil {
+                    AiPillButton(
+                        title: "Jump to bottom", symbol: "arrow.down",
+                        help: "Scroll to latest message", identifier: "flash.ai.chat.jumpBottom"
+                    ) {
+                        isPinnedToBottom = true
+                        proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom)
+                    }
+                    .padding(.bottom, AiMetrics.scrollJumpBottomPad)
+                }
             }
-            .onChange(of: model.liveReply?.text) { _, _ in proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom) }
-            .onChange(of: model.liveReply?.pendingToolCalls.count) { _, _ in
-                proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom)
-            }
-            .onChange(of: model.messages.count) { _, _ in proxy.scrollTo(BottomAnchor.bottom, anchor: .bottom) }
         }
         .clipped()
         .accessibilityIdentifier("flash.ai.chat.messages")
@@ -384,7 +284,7 @@ struct AiChatView: View {
                 Text("What should we work on?")
                     .font(FlashTextStyle.heading)
                     .foregroundStyle(FlashStyle.textPrimary)
-                Text("Ask your local CLI agents, local models, or cloud keys. Press + to attach context.")
+                Text("Ask your local CLI agents, local models, or cloud keys. Type / for presets or drop files below.")
                     .font(FlashTextStyle.note)
                     .foregroundStyle(FlashStyle.textSecondary)
             }
@@ -450,299 +350,15 @@ struct AiChatView: View {
     }
 
     private var failedReply: String? {
+        guard let selectedChatID = model.selectedChatID else { return nil }
+        if let failed = model.ai.streamsByID.values.first(where: {
+            $0.mode == "chat" && $0.chatId == selectedChatID && $0.isFailed
+        }) {
+            return failed.error.isEmpty ? "The model could not answer" : failed.error
+        }
         let stream = model.ai.stream
-        guard stream.mode == "chat", stream.chatId == model.selectedChatID, stream.isFailed else { return nil }
+        guard stream.mode == "chat", stream.chatId == selectedChatID, stream.isFailed else { return nil }
         return stream.error.isEmpty ? "The model could not answer" : stream.error
-    }
-
-    // MARK: Message Views
-
-    private func userBubble(text: String, tags: [String]) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AiMetrics.bubbleRadius, style: .continuous)
-        return HStack(spacing: 0) {
-            Spacer(minLength: AiMetrics.bubbleInset)
-            VStack(alignment: .trailing, spacing: AiMetrics.spaceExtraSmall) {
-                if !tags.isEmpty {
-                    HStack(spacing: AiMetrics.spaceExtraSmall) {
-                        ForEach(tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(AiMetrics.microPillFont)
-                                .foregroundStyle(FlashStyle.accentText)
-                                .padding(.horizontal, AiMetrics.microPillPadH)
-                                .padding(.vertical, AiMetrics.microPillPadV)
-                                .background(
-                                    RoundedRectangle(cornerRadius: AiMetrics.microPillRadius, style: .continuous)
-                                        .fill(AiMetrics.accentBadgeFill(dark: isDark))
-                                        .overlay(
-                                            RoundedRectangle(
-                                                cornerRadius: AiMetrics.microPillRadius, style: .continuous
-                                            )
-                                            .strokeBorder(
-                                                AiMetrics.accentBadgeBorder(dark: isDark),
-                                                lineWidth: AiMetrics.dividerWidth))
-                                )
-                        }
-                    }
-                }
-                Text(text)
-                    .font(FlashTextStyle.body)
-                    .foregroundStyle(FlashStyle.textPrimary)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, AiMetrics.bubblePadH)
-                    .padding(.vertical, AiMetrics.bubblePadV)
-                    .background(
-                        shape
-                            .fill(AiMetrics.userBubbleFill(dark: isDark))
-                            .overlay(
-                                shape.strokeBorder(
-                                    AiMetrics.userBubbleBorder(dark: isDark),
-                                    lineWidth: AiMetrics.dividerWidth))
-                    )
-                    .frame(maxWidth: AiMetrics.bubbleMaxWidth, alignment: .trailing)
-            }
-        }
-    }
-
-    private func assistantReply(id: String, text: String, modelName: String, isStreaming: Bool) -> some View {
-        let hovered = hoveredReplyID == id
-        let isCopied = copiedReplyID == id
-        return VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
-            HStack(spacing: AiMetrics.spaceSmall) {
-                ZStack {
-                    Circle()
-                        .fill(FlashIconTone.magenta.swiftUIGradient)
-                        .overlay(
-                            Circle().strokeBorder(
-                                AiMetrics.jewelRimBorder,
-                                lineWidth: AiMetrics.dividerWidth))
-                    Image(systemName: "sparkles")
-                        .font(FlashTextStyle.badge)
-                        .foregroundStyle(FlashIconTone.glyphSwiftUIColor)
-                }
-                .frame(width: AiMetrics.avatarSize, height: AiMetrics.avatarSize)
-
-                Text(modelName.isEmpty ? "Flash AI" : modelName)
-                    .font(FlashTextStyle.captionMedium)
-                    .foregroundStyle(FlashStyle.textSecondary)
-
-                if isStreaming {
-                    AiStreamingPulseView()
-                }
-                Spacer(minLength: 0)
-
-                if !text.isEmpty, !isStreaming {
-                    Button {
-                        AiMarkdownView.copy(text)
-                        copiedReplyID = id
-                        Task { @MainActor in
-                            try? await Task.sleep(for: AiMetrics.copyResetDelay)
-                            if copiedReplyID == id { copiedReplyID = nil }
-                        }
-                    } label: {
-                        HStack(spacing: AiMetrics.spaceExtraSmall) {
-                            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                                .font(FlashTextStyle.badge)
-                            Text(isCopied ? "Copied" : "Copy")
-                                .font(FlashTextStyle.badge)
-                        }
-                        .foregroundStyle(isCopied ? FlashStyle.statusSuccess : FlashStyle.textSecondary)
-                        .padding(.horizontal, AiMetrics.microPillPadH)
-                        .padding(.vertical, AiMetrics.microPillPadV)
-                        .background(Capsule().fill(AiMetrics.quietSurfaceFill(dark: isDark)))
-                    }
-                    .buttonStyle(StitchPlainButtonStyle())
-                    .opacity(hovered || isCopied ? AiMetrics.visible : AiMetrics.hidden)
-                }
-            }
-
-            if text.isEmpty && isStreaming {
-                AiStreamingPulseView(label: "Thinking\u{2026}")
-                    .padding(.leading, AiMetrics.avatarSize + AiMetrics.spaceSmall)
-            } else {
-                AiMarkdownView(text: text)
-                    .padding(.leading, AiMetrics.avatarSize + AiMetrics.spaceSmall)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onHover { inside in
-            hoveredReplyID = inside ? id : (hoveredReplyID == id ? nil : hoveredReplyID)
-        }
-    }
-
-    // MARK: Shadcn Prompt Input Composer
-
-    private var activeContextTags: [AiContextTag] {
-        var tags = AiContextTag.mentioned(in: model.composer)
-        if model.image != nil, !tags.contains(.screen) {
-            tags.append(.screen)
-        }
-        return tags
-    }
-
-    private var floatingComposer: some View {
-        let shape = RoundedRectangle(cornerRadius: AiMetrics.composerRadius, style: .continuous)
-        let canSend = !model.composer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let attached = activeContextTags
-        return VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
-            if !attached.isEmpty {
-                HStack(spacing: AiMetrics.spaceExtraSmall) {
-                    ForEach(attached) { tag in
-                        Button {
-                            if tag == .screen, model.image != nil {
-                                model.image = nil
-                            }
-                            if AiContextTag.mentioned(in: model.composer).contains(tag) {
-                                model.toggle(tag)
-                            }
-                        } label: {
-                            HStack(spacing: AiMetrics.spaceExtraSmall) {
-                                Image(systemName: tag.symbol).font(FlashTextStyle.badge)
-                                Text(tag.rawValue).font(AiMetrics.microPillFont)
-                                Image(systemName: "xmark").font(FlashTextStyle.badge)
-                            }
-                            .foregroundStyle(FlashStyle.accentText)
-                            .padding(.horizontal, AiMetrics.microPillPadH)
-                            .padding(.vertical, AiMetrics.microPillPadV)
-                            .background(
-                                Capsule()
-                                    .fill(AiMetrics.accentBadgeFill(dark: isDark))
-                                    .overlay(
-                                        Capsule().strokeBorder(
-                                            AiMetrics.accentBadgeBorder(dark: isDark),
-                                            lineWidth: AiMetrics.dividerWidth))
-                            )
-                        }
-                        .buttonStyle(StitchPlainButtonStyle())
-                        .accessibilityIdentifier("flash.ai.tag.\(tag.rawValue.dropFirst())")
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-
-            TextField("Ask anything\u{2026}", text: $model.composer, axis: .vertical)
-                .lineLimit(AiMetrics.promptMinLines...AiMetrics.composerMaxLines)
-                .textFieldStyle(.plain)
-                .font(FlashTextStyle.body)
-                .frame(minHeight: AiMetrics.composerInputMinHeight, alignment: .topLeading)
-                .focused($focus, equals: .composer)
-                .onSubmit { model.send() }
-                .onChange(of: model.composer) { _, _ in model.composerChanged() }
-                .accessibilityIdentifier("flash.ai.chat.composer")
-
-            HStack(spacing: AiMetrics.spaceSmall) {
-                contextAttachMenu
-
-                AiModelPicker(
-                    models: model.ai.usableModels,
-                    defaultLabel: model.defaultModelLabel,
-                    defaultProvider: model.chat?.provider ?? model.ai.defaultProvider,
-                    selection: $model.model)
-
-                Spacer(minLength: 0)
-
-                if let status = model.statusText ?? model.ai.errorText {
-                    Text(status)
-                        .font(FlashTextStyle.note)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .lineLimit(AiMetrics.singleLine)
-                }
-
-                Button {
-                    model.onDictate?()
-                } label: {
-                    Image(systemName: "mic")
-                        .font(FlashTextStyle.captionMedium)
-                        .foregroundStyle(FlashStyle.textSecondary)
-                        .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
-                        .background(Circle().fill(AiMetrics.quietSurfaceFill(dark: isDark)))
-                }
-                .buttonStyle(StitchPlainButtonStyle())
-                .help("Dictate")
-                .accessibilityIdentifier("flash.ai.chat.dictate")
-
-                if model.liveReply != nil {
-                    Button {
-                        model.stop()
-                    } label: {
-                        Image(systemName: "stop.fill")
-                            .font(FlashTextStyle.captionMedium)
-                            .foregroundStyle(FlashStyle.accentOnFill)
-                            .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
-                            .background(Circle().fill(FlashStyle.statusDanger))
-                    }
-                    .buttonStyle(StitchPlainButtonStyle())
-                    .help("Stop (Esc)")
-                    .accessibilityIdentifier("flash.ai.chat.stop")
-                } else {
-                    Button {
-                        model.send()
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(FlashTextStyle.captionMedium)
-                            .foregroundStyle(canSend ? FlashStyle.accentOnFill : FlashStyle.textTertiary)
-                            .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
-                            .background(
-                                Circle().fill(
-                                    canSend ? FlashStyle.accentFill : AiMetrics.sendButtonIdleFill(dark: isDark))
-                            )
-                    }
-                    .buttonStyle(StitchPlainButtonStyle())
-                    .disabled(!canSend)
-                    .help("Send (\u{21A9})")
-                    .accessibilityIdentifier("flash.ai.chat.send")
-                }
-            }
-        }
-        .padding(.horizontal, AiMetrics.composerPadH)
-        .padding(.vertical, AiMetrics.composerPadV)
-        .frame(maxWidth: AiMetrics.contentMaxWidth)
-        .background(shape.fill(AiMetrics.composerSurfaceFill(dark: isDark)))
-        .clipShape(shape)
-        .overlay(
-            shape.strokeBorder(
-                AiMetrics.composerBorder(focused: focus == .composer, dark: isDark),
-                lineWidth: AiMetrics.dividerWidth)
-        )
-        .shadow(
-            color: AiMetrics.composerShadow(dark: isDark),
-            radius: AiMetrics.composerShadowRadius,
-            y: AiMetrics.composerShadowY)
-    }
-
-    private var contextAttachMenu: some View {
-        let active = Set(activeContextTags)
-        return Menu {
-            ForEach(AiContextTag.allCases) { tag in
-                Button {
-                    model.toggle(tag)
-                    focus = .composer
-                } label: {
-                    if active.contains(tag) {
-                        Label("\(tag.rawValue) (Attached)", systemImage: "checkmark")
-                    } else {
-                        Label(tag.rawValue, systemImage: tag.symbol)
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "plus")
-                .font(FlashTextStyle.captionMedium)
-                .foregroundStyle(FlashStyle.textSecondary)
-                .frame(width: AiMetrics.actionCircleSize, height: AiMetrics.actionCircleSize)
-                .background(
-                    Circle()
-                        .fill(AiMetrics.quietSurfaceFill(dark: isDark))
-                        .overlay(
-                            Circle().strokeBorder(
-                                AiMetrics.neutralBadgeBorder(dark: isDark),
-                                lineWidth: AiMetrics.dividerWidth))
-                )
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Attach @context")
-        .accessibilityIdentifier("flash.ai.chat.attach")
     }
 
     // MARK: Keys
@@ -754,8 +370,20 @@ struct AiChatView: View {
                 focus = .composer
             }
             .keyboardShortcut("n", modifiers: .command)
-            Button("") { focus = .search }
-                .keyboardShortcut("f", modifiers: .command)
+            Button("") {
+                if !model.isSidebarVisible { model.isSidebarVisible = true }
+                focus = .search
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            Button("") { model.isSidebarVisible.toggle() }
+                .keyboardShortcut("\\", modifiers: .command)
+            Button("") { model.togglePinWindow() }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("") { _ = model.exportChat() }
+                .keyboardShortcut("e", modifiers: .command)
+                .disabled(model.selectedChatID == nil)
+            Button("") { model.send() }
+                .keyboardShortcut(.return, modifiers: .command)
         }
         .opacity(AiMetrics.hidden)
         .allowsHitTesting(false)

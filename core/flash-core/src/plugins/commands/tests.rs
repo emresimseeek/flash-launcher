@@ -444,6 +444,16 @@ fn host_tools_commands_require_bit_and_dispatch_flash_command() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn windows_has_no_scroll_capture() {
+    let with = CommandsPlugin::with_groups(CommandGroups {
+        host_tools: true,
+        ..CommandGroups::default()
+    });
+    assert!(with.view().slot_of("tool.scroll_stitcher").is_none());
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn windows_only_host_tools_dispatch_flash_command() {
     let with = CommandsPlugin::with_groups(CommandGroups {
         host_tools: true,

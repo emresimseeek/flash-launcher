@@ -75,7 +75,14 @@ struct AiCommandsView: View {
                 }
                 Spacer(minLength: 0)
                 if command.takesArgument {
-                    Text("{argument}").font(FlashTextStyle.note).foregroundStyle(FlashStyle.textTertiary)
+                    Text("Takes input")
+                        .font(AiMetrics.microPillFont)
+                        .foregroundStyle(FlashStyle.accentText)
+                        .padding(.horizontal, AiMetrics.microPillPadH)
+                        .padding(.vertical, AiMetrics.microPillPadV)
+                        .background(
+                            Capsule().fill(AiMetrics.accentBadgeFill(dark: FlashThemeStore.shared.isDarkTheme))
+                        )
                 }
             }
             .padding(AiMetrics.spaceSmall)
