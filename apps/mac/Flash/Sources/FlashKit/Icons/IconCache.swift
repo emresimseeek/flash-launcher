@@ -41,10 +41,11 @@ public func escapedIconID(_ id: String) -> String {
     return out.isEmpty ? "%00" : out
 }
 
-/// Bumped whenever the drawing changes, so files drawn by an older build never match a lookup:
-/// they are drawn again and the old ones dropped like any older app version. 2: the drawing filled
-/// only the lower-left quarter of the bitmap before.
-let iconFileFormat = 2
+/// Bumped whenever the drawing or bundle freshness rules change, so files drawn by an older build
+/// never match a lookup: they are drawn again and the old ones dropped like any older app version.
+/// 2: the drawing filled only the lower-left quarter of the bitmap before.
+/// 3: drop icons that could have been cached while an app bundle was still mid-copy.
+let iconFileFormat = 3
 
 /// `<escapedID>@<modifiedMs>@<appearance>@v<format>.png`; the id stays first, as the folder
 /// listing splits a name at its first `@`.

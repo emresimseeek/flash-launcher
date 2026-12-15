@@ -330,13 +330,14 @@ public actor AppCatalog {
     }
 
     /// Drops the copies `matching` selects that the listing no longer has, keeps unchanged ones
-    /// without reading them, and reads only new bundles or ones whose Info.plist changed.
+    /// without reading them, and reads only new bundles or ones whose metadata or binary changed.
     private func replace(where matching: (Copy) -> Bool, with found: [String], origin: Int) -> Int {
         let existing = takeMatching(matching, found: Set(found))
         var reads = 0
         for path in found {
-            let modified = fileSystem.plistModifiedMs(path)
-            if let old = existing[path], let modified, old.bundle.record.modifiedMs == modified {
+            let existingCopy = existing[path]
+            let modified = fileSystem.bundleModifiedMs(path, executable: existingCopy?.bundle.executableName)
+            if let old = existingCopy, let modified, old.bundle.record.modifiedMs == modified {
                 insert(old)
                 continue
             }

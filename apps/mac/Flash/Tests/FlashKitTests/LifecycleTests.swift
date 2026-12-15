@@ -49,6 +49,9 @@ final class GatedFileSystem: BundleFileSystem {
 
     func isDirectory(_ path: String) -> Bool { inner.isDirectory(path) }
     func plistModifiedMs(_ bundle: String) -> Int64? { inner.plistModifiedMs(bundle) }
+    func bundleModifiedMs(_ bundle: String, executable: String?) -> Int64? {
+        inner.bundleModifiedMs(bundle, executable: executable)
+    }
     func read(_ bundle: String) -> Result<BundleRecord, BundleSkip> { inner.read(bundle) }
 }
 
