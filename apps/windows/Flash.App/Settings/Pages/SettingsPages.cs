@@ -101,12 +101,6 @@ internal static class SettingsPages
             Group = SettingsGroups.Ecosystem,
             Description = "Installed plugins, their settings and their commands.",
         });
-        registry.Register(new(SettingsTarget.BrowserExtensionPage, "Browser Extension", "Globe", core => new BrowserExtensionPageModel(core, services), BrowserExtensionPageModel.Sections,
-            (host, model) => new BrowserExtensionPage(host, (BrowserExtensionPageModel)model))
-        {
-            Group = SettingsGroups.Ecosystem,
-            Description = "Connect the Flash browser extension.",
-        });
         registry.Register(new(SettingsTarget.AdvancedPage, "Advanced", "Repair", core => new AdvancedPageModel(core, services),
             new[] { "core", "calculator", "hyperkey", "auto_quit", "paste", "windows", "notes", "sync_e2ee" },
             (host, model) => new AdvancedPage(host, (AdvancedPageModel)model, pickFolder, pickFile))

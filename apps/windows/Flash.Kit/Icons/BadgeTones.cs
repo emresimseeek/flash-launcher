@@ -65,7 +65,6 @@ public static class BadgeTones
         "quicklinks" => BadgeTone.Sky,
         "files" => BadgeTone.Azure,
         "plugins" => BadgeTone.Magenta,
-        "browser_extension" => BadgeTone.Sky,
         "advanced" => BadgeTone.Slate,
         "calendar" => BadgeTone.Coral,
         "timers" => BadgeTone.Rose,

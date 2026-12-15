@@ -137,7 +137,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartSpaceQuickLook();
         StartAi();
         StartMcp();
-        StartBrowserExtension();
         StartStudio();
         ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
@@ -609,10 +608,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
             if (rendered.Kind == QuicklinkLinkKind.Path)
             {
                 return ((IActionPerformers)this).OpenFile(rendered.Link);
-            }
-            if (rendered.PreferExistingTab && TryFocusOrOpenQuicklinkTab(rendered))
-            {
-                return null;
             }
             return Uri.TryCreate(rendered.Link, UriKind.Absolute, out var url) && ((IActionPerformers)this).OpenUrl(url)
                 ? null

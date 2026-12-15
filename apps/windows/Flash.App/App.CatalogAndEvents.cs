@@ -518,10 +518,6 @@ public partial class App
                 OnMcpSettingsChanged();
                 _settings?.OnSettingsChanged("mcp");
                 break;
-            case SettingsChangedEvent { Section: "browser" }:
-                OnBrowserSettingsChanged();
-                _settings?.OnSettingsChanged("browser");
-                break;
             case SettingsChangedEvent studio when IsStudioSection(studio.Section):
                 OnStudioSettingsChanged(studio.Section);
                 break;
@@ -603,9 +599,6 @@ public partial class App
                 break;
             case McpChangedEvent:
                 OnMcpChangedEvent();
-                break;
-            case BrowserBridgeChangedEvent:
-                OnBrowserBridgeChangedEvent();
                 break;
             case StudioChangedEvent:
                 OnStudioChangedEvent();
