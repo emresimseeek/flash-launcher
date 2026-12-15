@@ -504,6 +504,24 @@ CREATE INDEX idx_ai_quick_history_created ON ai_quick_history(created_at DESC);"
         owner: "quicklinks",
         sql: "ALTER TABLE quicklink ADD COLUMN prefer_existing_tab INTEGER NOT NULL DEFAULT 0;",
     },
+    // Step 30: AI model discovery cache, command slug/output_mode, and message tool_events/attachments.
+    Step {
+        owner: "ai",
+        sql: "CREATE TABLE ai_model_cache (
+    provider        TEXT    NOT NULL,
+    model_id        TEXT    NOT NULL,
+    display_name    TEXT    NOT NULL,
+    supports_vision INTEGER NOT NULL DEFAULT 0,
+    supports_tools  INTEGER NOT NULL DEFAULT 1,
+    fetched_at      INTEGER NOT NULL,
+    PRIMARY KEY (provider, model_id)
+) STRICT, WITHOUT ROWID;
+
+ALTER TABLE ai_commands ADD COLUMN slug TEXT NOT NULL DEFAULT '';
+ALTER TABLE ai_commands ADD COLUMN output_mode TEXT NOT NULL DEFAULT 'inline';
+ALTER TABLE ai_messages ADD COLUMN tool_events_json TEXT NOT NULL DEFAULT '';
+ALTER TABLE ai_messages ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '';",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -564,6 +582,7 @@ mod tests {
         (27, 0x2bda_6b04_c8fd_262a),
         (28, 0x78ba_56de_88f4_4cb1),
         (29, 0xfd70_77e1_44ba_a423),
+        (30, 0x6958_86cf_d851_17e7),
     ];
 
     #[test]
@@ -634,6 +653,6 @@ mod tests {
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 29);
+        assert_eq!(super::known(), 30);
     }
 }

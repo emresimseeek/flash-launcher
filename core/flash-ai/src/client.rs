@@ -6,6 +6,7 @@ use std::time::Duration;
 use flash_http::{HttpClient, HttpRequest, HttpTimeouts, LocalHttpClient, LocalScope};
 use serde_json::{Value, json};
 
+use crate::discover::{custom_openai_endpoint, parse_custom_openai_base};
 use crate::sse::{extract_error_message, parse_stream_deltas};
 use crate::tools::{
     ToolCallAssembler, anthropic_message_json, anthropic_tools_json, gemini_message_json,
@@ -101,6 +102,9 @@ pub fn build_chat_request(
     if req.provider.is_local() {
         return build_local_chat_request(req, cfg);
     }
+    if req.provider == AiProviderKind::CustomOpenAi {
+        return build_custom_openai_chat_request(req, cfg);
+    }
     let key = cfg
         .api_key
         .as_deref()
@@ -109,6 +113,37 @@ pub fn build_chat_request(
         .ok_or_else(|| AiError::MissingApiKey(req.provider.display_name()))?
         .to_owned();
     build_cloud_chat_request(req, key)
+}
+
+fn build_custom_openai_chat_request(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+) -> Result<(HttpRequest, String), AiError> {
+    let (base, host) = parse_custom_openai_base(&cfg.base_url)?;
+    let lower = req.model.trim().to_ascii_lowercase();
+    let is_reasoning = lower.starts_with("o1")
+        || lower.starts_with("o3")
+        || lower.starts_with("o4")
+        || lower.starts_with("gpt-5");
+    let body = build_openai_body(req, is_reasoning);
+    let mut headers = vec![["content-type".into(), "application/json".into()]];
+    if let Some(key) = cfg
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        headers.push(["authorization".into(), format!("Bearer {key}")]);
+    }
+    Ok((
+        HttpRequest {
+            method: "POST".into(),
+            url: custom_openai_endpoint(&base, "/chat/completions"),
+            headers,
+            body: Some(body),
+        },
+        host,
+    ))
 }
 
 fn build_local_chat_request(
@@ -143,9 +178,11 @@ fn build_cloud_chat_request(
     match req.provider {
         AiProviderKind::OpenAi => {
             let host = req.provider.cloud_host().unwrap_or("api.openai.com");
-            let is_reasoning = req.model.starts_with("o1")
-                || req.model.starts_with("o3")
-                || req.model.starts_with("o4");
+            let lower = req.model.trim().to_ascii_lowercase();
+            let is_reasoning = lower.starts_with("o1")
+                || lower.starts_with("o3")
+                || lower.starts_with("o4")
+                || lower.starts_with("gpt-5");
             let body = build_openai_body(req, is_reasoning);
             Ok((
                 HttpRequest {
@@ -225,7 +262,8 @@ fn build_cloud_chat_request(
                 host.to_owned(),
             ))
         }
-        AiProviderKind::Ollama
+        AiProviderKind::CustomOpenAi
+        | AiProviderKind::Ollama
         | AiProviderKind::LmStudio
         | AiProviderKind::Mlx
         | AiProviderKind::ClaudeCli
@@ -302,7 +340,7 @@ fn build_anthropic_body(req: &AiRequest) -> Vec<u8> {
     }
     let mut payload = json!({
         "model": req.model,
-        "max_tokens": 4096,
+        "max_tokens": 8192,
         "stream": true,
         "temperature": req.temperature,
         "messages": messages,
@@ -507,6 +545,7 @@ pub fn discover_local_models(
                             name: format!("{id} (Ollama)"),
                             provider,
                             supports_vision: vision,
+                            supports_tools: true,
                             local_discovered: true,
                         });
                     }
@@ -524,6 +563,7 @@ pub fn discover_local_models(
                             name: format!("{id} ({})", provider.display_name()),
                             provider,
                             supports_vision: vision,
+                            supports_tools: true,
                             local_discovered: true,
                         });
                     }
@@ -557,6 +597,7 @@ mod tests {
                     mime_type: "image/png".into(),
                     base64_data: "iVBORw0KGgo=".into(),
                 }),
+                images: Vec::new(),
                 tool_calls: Vec::new(),
                 tool_call_id: None,
                 tool_name: None,
@@ -673,5 +714,122 @@ mod tests {
         assert!(!models[0].supports_vision);
         assert_eq!(models[1].id, "llava:7b");
         assert!(models[1].supports_vision);
+        assert!(models[1].supports_tools);
+    }
+
+    #[test]
+    fn custom_openai_gpt5_anthropic_8192_and_multi_image_serialization() {
+        let mut req = sample_req(AiProviderKind::CustomOpenAi, "llama-3.3-70b-versatile");
+        req.messages[0].images.push(AiImageAttachment {
+            mime_type: "image/jpeg".into(),
+            base64_data: "/9j/4AAQ".into(),
+        });
+
+        let custom_cfg = AiProviderConfig {
+            base_url: "https://api.groq.com/openai/v1".into(),
+            api_key: None,
+            flash_version: "0.3.1".into(),
+            proxy_choice: flash_http::ProxyChoice::default(),
+        };
+        let (http_req, host) = build_chat_request(&req, &custom_cfg).unwrap();
+        assert_eq!(host, "api.groq.com");
+        assert_eq!(
+            http_req.url,
+            "https://api.groq.com/openai/v1/chat/completions"
+        );
+        assert!(
+            !http_req.headers.iter().any(|[k, _]| k == "authorization"),
+            "optional key omits authorization header"
+        );
+        let body: Value = serde_json::from_slice(http_req.body.as_deref().unwrap()).unwrap();
+        let parts = body["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(parts.len(), 3, "text + 2 image_url parts");
+
+        let gpt5_req = sample_req(AiProviderKind::OpenAi, "gpt-5-mini");
+        let openai_cfg = AiProviderConfig {
+            base_url: String::new(),
+            api_key: Some("sk-test".into()),
+            flash_version: "0.3.1".into(),
+            proxy_choice: flash_http::ProxyChoice::default(),
+        };
+        let (gpt5_http, _) = build_chat_request(&gpt5_req, &openai_cfg).unwrap();
+        let gpt5_body: Value = serde_json::from_slice(gpt5_http.body.as_deref().unwrap()).unwrap();
+        assert_eq!(gpt5_body["reasoning_effort"], "medium");
+        assert!(gpt5_body.get("temperature").is_none());
+        assert_eq!(gpt5_body["messages"][0]["role"], "developer");
+
+        let mut anth_req = sample_req(AiProviderKind::Anthropic, "claude-sonnet-4-5");
+        anth_req.messages[0].images.push(AiImageAttachment {
+            mime_type: "image/jpeg".into(),
+            base64_data: "/9j/4AAQ".into(),
+        });
+        let (anth_http, _) = build_chat_request(&anth_req, &openai_cfg).unwrap();
+        let anth_body: Value = serde_json::from_slice(anth_http.body.as_deref().unwrap()).unwrap();
+        assert_eq!(anth_body["max_tokens"], 8192);
+        assert_eq!(
+            anth_body["messages"][0]["content"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+
+        let mut gem_req = sample_req(AiProviderKind::Gemini, "gemini-2.5-flash");
+        gem_req.messages[0].images.push(AiImageAttachment {
+            mime_type: "image/jpeg".into(),
+            base64_data: "/9j/4AAQ".into(),
+        });
+        let (gem_http, _) = build_chat_request(&gem_req, &openai_cfg).unwrap();
+        let gem_body: Value = serde_json::from_slice(gem_http.body.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            gem_body["contents"][0]["parts"].as_array().unwrap().len(),
+            3
+        );
+
+        let mut ol_req = sample_req(AiProviderKind::Ollama, "llava:7b");
+        ol_req.messages[0].images.push(AiImageAttachment {
+            mime_type: "image/jpeg".into(),
+            base64_data: "/9j/4AAQ".into(),
+        });
+        let ol_cfg = AiProviderConfig {
+            base_url: "http://127.0.0.1:11434".into(),
+            api_key: None,
+            flash_version: "0.3.1".into(),
+            proxy_choice: flash_http::ProxyChoice::default(),
+        };
+        let (ol_http, _) = build_chat_request(&ol_req, &ol_cfg).unwrap();
+        let ol_body: Value = serde_json::from_slice(ol_http.body.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            ol_body["messages"][1]["images"].as_array().unwrap().len(),
+            2
+        );
+    }
+
+    #[test]
+    fn clean_replacement_text_strips_single_fence_and_outer_quotes() {
+        use crate::clean_replacement_text;
+
+        assert_eq!(
+            clean_replacement_text("```rust\nlet x = 1;\n```"),
+            "let x = 1;"
+        );
+        assert_eq!(
+            clean_replacement_text("  ```\nHello world\n```  "),
+            "Hello world"
+        );
+        assert_eq!(
+            clean_replacement_text("\"Polished sentence.\""),
+            "Polished sentence."
+        );
+        assert_eq!(
+            clean_replacement_text("“Curly quoted reply.”"),
+            "Curly quoted reply."
+        );
+        assert_eq!(
+            clean_replacement_text("She said \"hi\" and left."),
+            "She said \"hi\" and left."
+        );
+        let two_blocks = "```rs\na();\n```\ntext\n```rs\nb();\n```";
+        assert_eq!(clean_replacement_text(two_blocks), two_blocks);
     }
 }

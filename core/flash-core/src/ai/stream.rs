@@ -1,4 +1,5 @@
-//! Background per-request AI streaming runner with 30 ms event coalescing and clean cancellation.
+//! Concurrent background per-request AI streaming runner with 30 ms event coalescing and clean
+//! cancellation.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -11,8 +12,8 @@ use crate::clock::CoreClock;
 use super::context::compose_system_prompt;
 use super::mcp_tools::{load_mcp_tools, run_stream_with_mcp_tools};
 use super::types::{
-    AiInner, AiStreamSnapshot, ToolApprovalGate, commit_ops, emit_ai_changed, lock,
-    read_provider_key,
+    AiInner, AiStreamSnapshot, StreamSlot, ToolApprovalGate, commit_ops, emit_ai_changed, lock,
+    read_provider_key, resolve_effective_provider_model,
 };
 
 pub(super) struct StreamLaunch {
@@ -23,6 +24,7 @@ pub(super) struct StreamLaunch {
     pub(super) context_tags: Vec<String>,
     pub(super) wants_mcp: bool,
     pub(super) mcp_server_filter: Option<String>,
+    pub(super) mcp_servers: Vec<String>,
     pub(super) messages: Vec<AiMessageInput>,
     pub(super) provider_override: Option<AiProviderKind>,
     pub(super) model_override: Option<String>,
@@ -33,7 +35,7 @@ pub(super) struct StreamLaunch {
 
 #[expect(
     clippy::too_many_lines,
-    reason = "single streaming worker lifecycle with MCP tool approval and atomic completion persistence"
+    reason = "single concurrent streaming worker lifecycle with MCP approval and completion persistence"
 )]
 pub(super) fn spawn_stream(
     inner: &Arc<Mutex<AiInner>>,
@@ -44,15 +46,14 @@ pub(super) fn spawn_stream(
     let cancel = Arc::new(AtomicBool::new(false));
     let gate = Arc::new(ToolApprovalGate::default());
     let stream_id = launch.stream_id;
+    let is_quick = launch.mode != "chat";
 
-    let (prev_cancel, prev_gate, mcp, req, cfg, snap, shared) = {
+    let (same_chat_cancels, mcp, req, cfg, snap, shared) = {
         let mut g = lock(inner);
-        let provider = launch
-            .provider_override
-            .unwrap_or(g.settings.default_provider);
-        let model = launch
-            .model_override
-            .unwrap_or_else(|| g.settings.default_model.clone());
+        let (fallback_provider, fallback_model) =
+            resolve_effective_provider_model(&mut g, is_quick);
+        let provider = launch.provider_override.unwrap_or(fallback_provider);
+        let model = launch.model_override.unwrap_or(fallback_model);
         let temperature = launch
             .temp_override
             .unwrap_or(g.settings.temperature)
@@ -80,8 +81,23 @@ pub(super) fn spawn_stream(
             reasoning_effort: g.settings.reasoning_effort,
             tools: Vec::new(),
         };
-        let prev = g.active_cancel.replace(Arc::clone(&cancel));
-        let prev_g = g.approval_gate.replace(Arc::clone(&gate));
+
+        // Only cancel an older active stream targeting the exact same chat thread; concurrent
+        // Quick AI and AI Chat (or two distinct chats) run independently in their own slots.
+        let mut same_chat_cancels = Vec::new();
+        if !launch.chat_id.is_empty() {
+            for slot in g.streams.values_mut() {
+                if slot.snapshot.chat_id == launch.chat_id
+                    && (slot.snapshot.status == "streaming"
+                        || slot.snapshot.status == "awaiting_tool_approval")
+                {
+                    slot.snapshot.status = "cancelled".into();
+                    slot.snapshot.pending_tool_calls.clear();
+                    same_chat_cancels.push((slot.cancel.take(), slot.gate.take()));
+                }
+            }
+        }
+
         let snap = AiStreamSnapshot {
             stream_id,
             status: "streaming".into(),
@@ -97,10 +113,18 @@ pub(super) fn spawn_stream(
             pending_tool_calls: Vec::new(),
             tool_events: Vec::new(),
         };
-        g.stream = snap.clone();
+        g.streams.insert(
+            stream_id,
+            StreamSlot {
+                snapshot: snap.clone(),
+                cancel: Some(Arc::clone(&cancel)),
+                gate: Some(Arc::clone(&gate)),
+            },
+        );
+        g.latest_stream_id = stream_id;
+        g.prune_finished_streams();
         (
-            prev,
-            prev_g,
+            same_chat_cancels,
             g.mcp.clone(),
             req,
             cfg,
@@ -109,11 +133,13 @@ pub(super) fn spawn_stream(
         )
     };
 
-    if let Some(prev) = prev_cancel {
-        prev.store(true, Ordering::Release);
-    }
-    if let Some(prev_g) = prev_gate {
-        prev_g.cancel();
+    for (prev_cancel, prev_gate) in same_chat_cancels {
+        if let Some(flag) = prev_cancel {
+            flag.store(true, Ordering::Release);
+        }
+        if let Some(prev_g) = prev_gate {
+            prev_g.cancel();
+        }
     }
     emit_ai_changed(shared.as_ref());
 
@@ -126,6 +152,7 @@ pub(super) fn spawn_stream(
     let hist_id = launch.hist_id;
     let wants_mcp = launch.wants_mcp;
     let mcp_server_filter = launch.mcp_server_filter;
+    let mcp_servers = launch.mcp_servers;
 
     let _ = std::thread::Builder::new()
         .name(format!("flash-ai-{stream_id}"))
@@ -133,7 +160,12 @@ pub(super) fn spawn_stream(
             let (discovered, tool_defs) = if req.provider.is_cli() {
                 (Vec::new(), Vec::new())
             } else {
-                load_mcp_tools(mcp.as_ref(), wants_mcp, mcp_server_filter.as_deref())
+                load_mcp_tools(
+                    mcp.as_ref(),
+                    wants_mcp,
+                    mcp_server_filter.as_deref(),
+                    &mcp_servers,
+                )
             };
             let mut req = req;
             req.tools = tool_defs;
@@ -146,6 +178,7 @@ pub(super) fn spawn_stream(
                 mcp.as_ref(),
                 &gate,
                 stream_id,
+                &chat_id,
                 req,
                 &cfg,
                 &cancel,
@@ -156,57 +189,68 @@ pub(super) fn spawn_stream(
             let mut ops_to_write = Vec::new();
             let writer = {
                 let mut g = lock(&inner_arc);
-                if g.stream.stream_id == stream_id {
-                    g.stream.pending_tool_calls.clear();
-                    match result {
-                        Ok((true, accumulated)) => {
-                            g.stream.status = "done".into();
-                            if mode == "chat" && !chat_id.is_empty() && !accumulated.is_empty() {
-                                let assistant_msg = AiMessageRow {
-                                    id: msg_id_for_chat,
-                                    chat_id: chat_id.clone(),
-                                    role: "assistant".into(),
-                                    content: accumulated.clone(),
-                                    model: model_name.clone(),
-                                    context_tags: String::new(),
-                                    created_at: finished_at,
-                                };
-                                g.messages_by_chat
-                                    .entry(chat_id.clone())
-                                    .or_default()
-                                    .push(assistant_msg.clone());
-                                ops_to_write.push(WriteOp::AiMessagePut(assistant_msg));
-                                if let Some(chat) = g.chats.iter_mut().find(|c| c.id == chat_id) {
-                                    chat.updated_at = finished_at;
-                                    ops_to_write.push(WriteOp::AiChatPut(chat.clone()));
-                                }
-                            } else if (mode == "quick" || mode == "command")
-                                && !accumulated.is_empty()
-                            {
-                                let row = AiQuickHistoryRow {
-                                    id: hist_id,
-                                    prompt: display_prompt,
-                                    response: accumulated,
-                                    provider: provider.id().to_owned(),
-                                    model: model_name,
-                                    created_at: finished_at,
-                                };
-                                g.quick_history.insert(0, row.clone());
-                                g.quick_history.truncate(MAX_AI_QUICK_HISTORY);
-                                ops_to_write.push(WriteOp::AiQuickHistoryPut(row));
-                            }
+                let tool_events_json = g
+                    .streams
+                    .get(&stream_id)
+                    .filter(|slot| !slot.snapshot.tool_events.is_empty())
+                    .and_then(|slot| serde_json::to_string(&slot.snapshot.tool_events).ok())
+                    .unwrap_or_default();
+
+                if let Some(slot) = g.streams.get_mut(&stream_id) {
+                    slot.snapshot.pending_tool_calls.clear();
+                    slot.cancel = None;
+                    slot.gate = None;
+                    match &result {
+                        Ok((true, _)) => {
+                            slot.snapshot.status = "done".into();
                         }
                         Ok((false, _)) => {
-                            g.stream.status = "cancelled".into();
+                            slot.snapshot.status = "cancelled".into();
                         }
                         Err(err) => {
-                            g.stream.status = "error".into();
-                            g.stream.error = err.to_string();
+                            slot.snapshot.status = "error".into();
+                            slot.snapshot.error = err.to_string();
                         }
                     }
-                    g.active_cancel = None;
-                    g.approval_gate = None;
                 }
+
+                if let Ok((true, accumulated)) = result {
+                    if mode == "chat" && !chat_id.is_empty() && !accumulated.is_empty() {
+                        let assistant_msg = AiMessageRow {
+                            id: msg_id_for_chat,
+                            chat_id: chat_id.clone(),
+                            role: "assistant".into(),
+                            content: accumulated,
+                            model: model_name,
+                            context_tags: String::new(),
+                            tool_events_json,
+                            attachments_json: String::new(),
+                            created_at: finished_at,
+                        };
+                        g.messages_by_chat
+                            .entry(chat_id.clone())
+                            .or_default()
+                            .push(assistant_msg.clone());
+                        ops_to_write.push(WriteOp::AiMessagePut(assistant_msg));
+                        if let Some(chat) = g.chats.iter_mut().find(|c| c.id == chat_id) {
+                            chat.updated_at = finished_at;
+                            ops_to_write.push(WriteOp::AiChatPut(chat.clone()));
+                        }
+                    } else if (mode == "quick" || mode == "command") && !accumulated.is_empty() {
+                        let row = AiQuickHistoryRow {
+                            id: hist_id,
+                            prompt: display_prompt,
+                            response: accumulated,
+                            provider: provider.id().to_owned(),
+                            model: model_name,
+                            created_at: finished_at,
+                        };
+                        g.quick_history.insert(0, row.clone());
+                        g.quick_history.truncate(MAX_AI_QUICK_HISTORY);
+                        ops_to_write.push(WriteOp::AiQuickHistoryPut(row));
+                    }
+                }
+
                 g.writer.clone()
             };
             if !ops_to_write.is_empty() {

@@ -90,3 +90,77 @@ pub(super) const AI_FIND_BUGS: Command = grouped(
     RUN_COMMAND,
     CommandGroup::SmallWins,
 );
+pub(super) const AI_TRANSLATE: Command = grouped(
+    "ai.translate",
+    "Translate Selection",
+    &["AI Translate", "Translate Text", "Translate"],
+    CommandAction::Flash("ai_translate"),
+    RUN_COMMAND,
+    CommandGroup::SmallWins,
+);
+pub(super) const AI_PROFESSIONAL_TONE: Command = grouped(
+    "ai.professional_tone",
+    "Professional Tone",
+    &["Formal Tone", "Rewrite Professionally", "AI Professional"],
+    CommandAction::Flash("ai_professional_tone"),
+    RUN_COMMAND,
+    CommandGroup::SmallWins,
+);
+pub(super) const AI_FRIENDLY_TONE: Command = grouped(
+    "ai.friendly_tone",
+    "Friendly Tone",
+    &["Casual Tone", "Warm Tone", "AI Friendly"],
+    CommandAction::Flash("ai_friendly_tone"),
+    RUN_COMMAND,
+    CommandGroup::SmallWins,
+);
+pub(super) const AI_MAKE_CONCISE: Command = grouped(
+    "ai.make_concise",
+    "Make Concise",
+    &["Shorten Text", "Make Shorter", "Tighten Writing"],
+    CommandAction::Flash("ai_make_concise"),
+    RUN_COMMAND,
+    CommandGroup::SmallWins,
+);
+pub(super) const AI_SELECTION_PALETTE: Command = grouped(
+    "ai.selection_palette",
+    "Selection AI",
+    &[
+        "AI Selection Palette",
+        "Act on Selection",
+        "AI Actions on Selection",
+    ],
+    CommandAction::Flash("ai_selection_palette"),
+    "Open Selection AI",
+    CommandGroup::SmallWins,
+);
+
+/// Prefix for dynamically indexed custom AI command stable ids (`commands:ai.custom.<id>`).
+pub(crate) const CUSTOM_AI_STABLE_PREFIX: &str = "ai.custom.";
+
+/// Dynamically indexed user-created AI command surfaced in Root Search with hotkey support.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CustomAiCommandEntry {
+    /// Custom AI command id (from `ai_commands.id`).
+    pub(crate) id: String,
+    /// Display title shown in Root Search.
+    pub(crate) title: String,
+    /// Optional `/slash` slug (without leading `/`).
+    pub(crate) slug: String,
+    /// Icon key (falls back to `"ai.commands"`).
+    pub(crate) icon: String,
+}
+
+impl CustomAiCommandEntry {
+    pub(super) fn stable_id(&self) -> String {
+        format!("{CUSTOM_AI_STABLE_PREFIX}{}", self.id)
+    }
+
+    pub(super) fn icon_key(&self) -> &str {
+        if self.icon.trim().is_empty() {
+            "ai.commands"
+        } else {
+            self.icon.as_str()
+        }
+    }
+}

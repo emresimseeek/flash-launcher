@@ -1,11 +1,14 @@
-//! Approval-gated multi-round MCP tool execution loop for Flash AI (`@mcp` / `@mcp:<server>`).
+//! Approval-gated multi-round MCP tool execution loop for Flash AI (`@mcp` / `@mcp:<server>`
+//! or opt-in auto-MCP in AI Chat).
 //!
 //! Security & privacy invariants:
-//! - Zero silent execution: every model-requested tool call halts the stream with
-//!   `status = "awaiting_tool_approval"` and waits for explicit user `allow` or `deny`.
-//! - Arguments previews shown in `pending_tool_calls` are redacted & bounded (`<= 2048B`).
-//! - Execution re-verifies `flash-ai` ACL, rate limits, 30s timeout, 8KB output cap, and records
-//!   redacted traffic events in `<state>/traffic/YYYY-MM-DD.jsonl`.
+//! - Mutating / write tools ALWAYS pause with `status = "awaiting_tool_approval"` and wait for
+//!   explicit user `allow` or `deny`.
+//! - Read-only tools may be auto-approved ONLY within an active chat where the user explicitly
+//!   granted session-scoped read-only approval (`chat_allow_readonly_tools` or
+//!   `ai_routing.mcp_allow_readonly_session`), while still enforcing `flash-ai` ACLs, rate limits,
+//!   30s timeout, 8KB output cap, and redacted audit logs on every call.
+//! - Arguments previews shown in `pending_tool_calls` are bounded (`<= 16 KB`) and never logged.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,12 +31,13 @@ use super::types::{
 const MAX_TOOL_ROUNDS: usize = 5;
 const STREAM_EMIT_INTERVAL: Duration = Duration::from_millis(30);
 
-/// Prepares ACL-filtered tool definitions for a stream when `@mcp` is attached.
+/// Prepares ACL-filtered tool definitions for a stream when MCP tools are active.
 #[must_use]
 pub(super) fn load_mcp_tools(
     mcp: Option<&Arc<McpService>>,
     wants_mcp: bool,
     server_filter: Option<&str>,
+    allowed_servers: &[String],
 ) -> (Vec<AiMcpTool>, Vec<AiToolDefinition>) {
     if !wants_mcp {
         return (Vec::new(), Vec::new());
@@ -41,7 +45,14 @@ pub(super) fn load_mcp_tools(
     let Some(service) = mcp else {
         return (Vec::new(), Vec::new());
     };
-    let discovered = service.list_ai_tools(server_filter);
+    let mut discovered = service.list_ai_tools(server_filter);
+    if !allowed_servers.is_empty() {
+        discovered.retain(|t| {
+            allowed_servers
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(&t.server))
+        });
+    }
     let defs = discovered
         .iter()
         .map(|t| AiToolDefinition {
@@ -66,6 +77,7 @@ pub(super) fn run_stream_with_mcp_tools(
     mcp: Option<&Arc<McpService>>,
     gate: &Arc<ToolApprovalGate>,
     stream_id: u64,
+    chat_id: &str,
     mut req: AiRequest,
     cfg: &AiProviderConfig,
     cancel: &AtomicBool,
@@ -85,10 +97,10 @@ pub(super) fn run_stream_with_mcp_tools(
             accumulated.push_str(chunk);
             {
                 let mut g = lock(inner);
-                if g.stream.stream_id != stream_id {
+                let Some(slot) = g.streams.get_mut(&stream_id) else {
                     return false;
-                }
-                g.stream.text.push_str(chunk);
+                };
+                slot.snapshot.text.push_str(chunk);
             }
             if last_emit.elapsed() >= STREAM_EMIT_INTERVAL {
                 last_emit = Instant::now();
@@ -109,11 +121,19 @@ pub(super) fn run_stream_with_mcp_tools(
             return Ok((true, accumulated));
         };
 
+        let readonly_auto = {
+            let g = lock(inner);
+            !chat_id.is_empty()
+                && (g.readonly_mcp_chats.contains(chat_id)
+                    || g.settings.routing.mcp_allow_readonly_session)
+        };
+
         // Build pending approval cards for offered tools only; reject invented/unoffered names
         // immediately instead of falling back to `is_mutating = false`.
         let mut pending = Vec::with_capacity(turn.tool_calls.len());
         let mut call_ids = Vec::with_capacity(turn.tool_calls.len());
         let mut resolved_targets = Vec::with_capacity(turn.tool_calls.len());
+        let mut auto_approved_ids = std::collections::HashSet::new();
         let mut rejected_events = Vec::new();
         let mut rejected_messages = Vec::new();
 
@@ -136,6 +156,7 @@ pub(super) fn run_stream_with_mcp_tools(
                     role: AiRole::Tool,
                     content: err_msg,
                     image: None,
+                    images: Vec::new(),
                     tool_calls: Vec::new(),
                     tool_call_id: Some(tc.id.clone()),
                     tool_name: Some(tc.name.clone()),
@@ -144,25 +165,31 @@ pub(super) fn run_stream_with_mcp_tools(
             };
             let args_val: JsonValue =
                 serde_json::from_str(&tc.arguments_json).unwrap_or_else(|_| json!({}));
-            let preview = format_approval_args_preview(&args_val);
             let acl_allowed = mcp_service.is_ai_tool_allowed(&server, &tool);
-            call_ids.push(tc.id.clone());
-            pending.push(AiPendingToolCall {
-                call_id: tc.id.clone(),
-                server: server.clone(),
-                tool: tool.clone(),
-                arguments_preview: preview,
-                is_mutating,
-                acl_allowed,
-            });
-            resolved_targets.push((tc.clone(), server, tool, args_val));
+
+            if !is_mutating && acl_allowed && readonly_auto {
+                auto_approved_ids.insert(tc.id.clone());
+            } else {
+                let preview = format_approval_args_preview(&args_val);
+                call_ids.push(tc.id.clone());
+                pending.push(AiPendingToolCall {
+                    call_id: tc.id.clone(),
+                    server: server.clone(),
+                    tool: tool.clone(),
+                    arguments_preview: preview,
+                    is_mutating,
+                    acl_allowed,
+                });
+            }
+            resolved_targets.push((tc.clone(), server, tool, is_mutating, args_val));
         }
 
-        if pending.is_empty() {
+        if pending.is_empty() && auto_approved_ids.is_empty() {
             req.messages.push(AiMessageInput {
                 role: AiRole::Assistant,
                 content: round_text,
                 image: None,
+                images: Vec::new(),
                 tool_calls: turn.tool_calls,
                 tool_call_id: None,
                 tool_name: None,
@@ -170,38 +197,51 @@ pub(super) fn run_stream_with_mcp_tools(
             req.messages.extend(rejected_messages);
             {
                 let mut g = lock(inner);
-                if g.stream.stream_id != stream_id {
+                let Some(slot) = g.streams.get_mut(&stream_id) else {
                     return Ok((false, accumulated));
-                }
-                g.stream.tool_events.extend(rejected_events);
-                g.stream.status = "streaming".into();
+                };
+                slot.snapshot.tool_events.extend(rejected_events);
+                slot.snapshot.status = "streaming".into();
             }
             emit_ai_changed(shared);
             continue;
         }
 
-        {
-            let mut g = lock(inner);
-            if g.stream.stream_id != stream_id {
+        let decisions = if pending.is_empty() {
+            std::collections::HashMap::new()
+        } else {
+            {
+                let mut g = lock(inner);
+                let Some(slot) = g.streams.get_mut(&stream_id) else {
+                    return Ok((false, accumulated));
+                };
+                slot.snapshot.status = "awaiting_tool_approval".into();
+                slot.snapshot.pending_tool_calls = pending;
+            }
+            emit_ai_changed(shared);
+
+            let Some(dec) = gate.wait_for_all(&call_ids) else {
+                return Ok((false, accumulated));
+            };
+            if cancel.load(Ordering::Acquire) {
                 return Ok((false, accumulated));
             }
-            g.stream.status = "awaiting_tool_approval".into();
-            g.stream.pending_tool_calls = pending;
-        }
-        emit_ai_changed(shared);
-
-        let Some(decisions) = gate.wait_for_all(&call_ids) else {
-            return Ok((false, accumulated));
+            if !chat_id.is_empty()
+                && dec
+                    .values()
+                    .any(|&d| d == ToolApprovalDecision::AllowReadOnlySession)
+            {
+                lock(inner).readonly_mcp_chats.insert(chat_id.to_owned());
+            }
+            dec
         };
-        if cancel.load(Ordering::Acquire) {
-            return Ok((false, accumulated));
-        }
 
         // Append assistant tool-call message to conversation history.
         req.messages.push(AiMessageInput {
             role: AiRole::Assistant,
             content: round_text,
             image: None,
+            images: Vec::new(),
             tool_calls: turn.tool_calls,
             tool_call_id: None,
             tool_name: None,
@@ -210,11 +250,15 @@ pub(super) fn run_stream_with_mcp_tools(
         // Execute approved tools and inject Tool results.
         let mut new_events = rejected_events;
         req.messages.extend(rejected_messages);
-        for (tc, server, tool, args_val) in resolved_targets {
-            let decision = decisions
-                .get(&tc.id)
-                .copied()
-                .unwrap_or(ToolApprovalDecision::Deny);
+        for (tc, server, tool, _is_mutating, args_val) in resolved_targets {
+            let decision = if auto_approved_ids.contains(&tc.id) {
+                ToolApprovalDecision::Allow
+            } else {
+                decisions
+                    .get(&tc.id)
+                    .copied()
+                    .unwrap_or(ToolApprovalDecision::Deny)
+            };
             let (tool_content, ev) = match decision {
                 ToolApprovalDecision::Deny => (
                     "Tool call denied by user".to_owned(),
@@ -227,7 +271,7 @@ pub(super) fn run_stream_with_mcp_tools(
                         duration_ms: 0,
                     },
                 ),
-                ToolApprovalDecision::Allow => {
+                ToolApprovalDecision::Allow | ToolApprovalDecision::AllowReadOnlySession => {
                     let started = Instant::now();
                     match mcp_service.call_ai_tool(&server, &tool, &args_val) {
                         Ok(output) => {
@@ -267,6 +311,7 @@ pub(super) fn run_stream_with_mcp_tools(
                 role: AiRole::Tool,
                 content: tool_content,
                 image: None,
+                images: Vec::new(),
                 tool_calls: Vec::new(),
                 tool_call_id: Some(tc.id),
                 tool_name: Some(tc.name),
@@ -275,12 +320,12 @@ pub(super) fn run_stream_with_mcp_tools(
 
         {
             let mut g = lock(inner);
-            if g.stream.stream_id != stream_id {
+            let Some(slot) = g.streams.get_mut(&stream_id) else {
                 return Ok((false, accumulated));
-            }
-            g.stream.pending_tool_calls.clear();
-            g.stream.tool_events.extend(new_events);
-            g.stream.status = "streaming".into();
+            };
+            slot.snapshot.pending_tool_calls.clear();
+            slot.snapshot.tool_events.extend(new_events);
+            slot.snapshot.status = "streaming".into();
         }
         emit_ai_changed(shared);
     }

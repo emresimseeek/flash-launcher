@@ -572,25 +572,21 @@ fn browser_tab_placeholders_quicklink_prefer_existing_tab_and_at_browser_ai_cont
         );
     }
 
-    // 3. `@browser` AI context detection and assembly via `Core::ai_command_json`.
+    // 3. `@browser` was removed from AI context; native `@window` replaces it cleanly.
     assert_eq!(
         detect_context_tags("Summarize @browser please"),
-        vec!["@browser"]
+        [] as [&str; 0]
     );
     let ai_resp = core.ai_command_json(
-        r#"{"op":"resolve_context","prompt":"Summarize @browser","contextTags":[]}"#,
+        r#"{"op":"resolve_context","prompt":"Summarize @browser","context_tags":[]}"#,
     );
     assert!(ai_resp.is_ok(), "ai resolve_context failed: {ai_resp:?}");
     if let Ok(raw) = ai_resp {
         let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
             panic!("invalid ai resolve_context json");
         };
-        assert_eq!(val["wants_browser"], true);
-        let preamble = val["preamble"].as_str().unwrap_or("");
-        assert!(preamble.contains("[Active Browser Tab (arc)]"));
-        assert!(preamble.contains("Title: Flash Crate Docs"));
-        assert!(preamble.contains("URL: https://docs.rs/flash/latest"));
-        assert!(preamble.contains("Local-first launcher"));
+        assert!(val.get("wants_browser").is_none());
+        assert_eq!(val["preamble"].as_str().unwrap_or(""), "");
     }
 
     // 4. Direct Root Search surfaces matching open browser tabs (capped at 5) and focuses on Enter.

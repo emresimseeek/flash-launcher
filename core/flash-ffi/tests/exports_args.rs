@@ -240,10 +240,14 @@ fn setting_describe_rejects_bad_arguments_and_fills_the_info() {
         // [contacts] one, [calendar] two, [reminders] one, [app_notes] one, [emoji] one,
         // [hyperkey] three, [auto_quit] four, [notes] three, [quicklinks] two, [paste] one,
         // [clipboard_history] three, [focus] eight, [dictation] nine, [ai] twelve, [mcp] ten,
-        // [browser] six, [theme_studio] two, [widgets] five, [backup] five, [byo_sync] nine, and
-        // [sync_e2ee] two, so index 179 is past the end.
-        let s = flash_ffi::flash_setting_describe(core.0, 179, &raw mut info, size, &raw mut err);
+        // [browser] six, [theme_studio] two, [widgets] five, [backup] five, [byo_sync] nine,
+        // [sync_e2ee] two, [dictation_locale] one, and [ai_routing] ten, so index 188 is past
+        // the end.
+        let s = flash_ffi::flash_setting_describe(core.0, 188, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::NotFound, 2));
+        let s = flash_ffi::flash_setting_describe(core.0, 178, &raw mut info, size, &raw mut err);
+        assert_eq!(status(s, err), (FlashStatus::Ok, 0));
+        assert_eq!(flash_str(info.key), "ai_routing.quick_provider");
         let s = flash_ffi::flash_setting_describe(core.0, 48, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));
         assert_eq!(flash_str(info.key), "text.copy_fallback");

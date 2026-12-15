@@ -120,6 +120,7 @@ fn late_sections_keep_their_merge_order() {
             "byo_sync",
             "sync_e2ee",
             "dictation_locale",
+            "ai_routing",
         ]
     );
     let after_home: Vec<&str> = sections

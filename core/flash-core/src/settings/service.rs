@@ -9,7 +9,7 @@ use tracing::warn;
 
 use super::edit::{Written, put_keeping_decor, section_table};
 use super::late::{LATE_SECTIONS, late_section_entry};
-use super::m4_schema::AI_SCHEMA;
+use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
@@ -741,10 +741,10 @@ impl SettingsService {
         {
             self.notify_text_in_images(&current);
         }
-        if changed
-            .iter()
-            .any(|&i| self.schemas[i].section == AI_SCHEMA.section)
-            && let Some(hook) = crate::sync::lock(&self.ai_hook).clone()
+        if changed.iter().any(|&i| {
+            let s = self.schemas[i].section;
+            s == AI_SCHEMA.section || s == AI_ROUTING_SCHEMA.section
+        }) && let Some(hook) = crate::sync::lock(&self.ai_hook).clone()
         {
             hook(&current);
         }

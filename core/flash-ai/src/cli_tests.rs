@@ -10,6 +10,7 @@ fn sample_cli_req(provider: AiProviderKind, model: &str) -> AiRequest {
             role: AiRole::User,
             content: "Hello agent".into(),
             image: None,
+            images: Vec::new(),
             tool_calls: Vec::new(),
             tool_call_id: None,
             tool_name: None,

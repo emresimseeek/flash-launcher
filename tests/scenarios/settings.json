@@ -181,7 +181,17 @@
     {"op": "setting_describe", "index": 175, "expect": {"key": "sync_e2ee.enabled", "kind": "bool", "default": "false"}},
     {"op": "setting_describe", "index": 176, "expect": {"key": "sync_e2ee.key_fingerprint", "kind": "string", "default": "\"\""}},
     {"op": "setting_describe", "index": 177, "expect": {"key": "dictation_locale.language", "kind": "string", "default": "\"auto\""}},
-    {"op": "setting_describe", "index": 178, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 178, "expect": {"key": "ai_routing.quick_provider", "kind": "string", "default": "\"\""}},
+    {"op": "setting_describe", "index": 179, "expect": {"key": "ai_routing.quick_model", "kind": "string", "default": "\"\""}},
+    {"op": "setting_describe", "index": 180, "expect": {"key": "ai_routing.quick_prefix_enabled", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 181, "expect": {"key": "ai_routing.quick_inline_mode", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 182, "expect": {"key": "ai_routing.custom_openai_name", "kind": "string", "default": "\"Custom OpenAI\""}},
+    {"op": "setting_describe", "index": 183, "expect": {"key": "ai_routing.custom_openai_url", "kind": "string", "default": "\"\""}},
+    {"op": "setting_describe", "index": 184, "expect": {"key": "ai_routing.chat_pinned", "kind": "bool", "default": "false"}},
+    {"op": "setting_describe", "index": 185, "expect": {"key": "ai_routing.chat_send_on_enter", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 186, "expect": {"key": "ai_routing.auto_mcp_tools", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 187, "expect": {"key": "ai_routing.mcp_allow_readonly_session", "kind": "bool", "default": "false"}},
+    {"op": "setting_describe", "index": 188, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",

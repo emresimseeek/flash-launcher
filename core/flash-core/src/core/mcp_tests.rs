@@ -329,3 +329,117 @@ fn ai_mcp_context_and_approval_gated_tool_calling_end_to_end() {
     mcp.shutdown();
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn chat_allow_readonly_tools_auto_approves_readonly_and_persists_tool_events() {
+    let (root, mcp) = build_hermetic_mcp("mcp-ai-readonly-session", false);
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+    let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
+    let server_thread = thread::spawn(move || {
+        // Round 1: request read-only flash_notes_list tool.
+        let (mut s1, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
+        let _ = read_http_request(&mut s1);
+        let body1 = concat!(
+            r#"{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_ro_1","function":{"name":"mcp__flash__flash_notes_list","arguments":{}}}]},"done":false}"#,
+            "\n",
+            r#"{"message":{"role":"assistant","content":""},"done":true}"#,
+            "\n"
+        );
+        let resp1 = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body1.len(),
+            body1
+        );
+        let _ = s1.write_all(resp1.as_bytes());
+
+        // Round 2: receive tool result and answer.
+        let (mut s2, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
+        let _ = read_http_request(&mut s2);
+        let body2 = "{\"message\":{\"role\":\"assistant\",\"content\":\"Done with auto read-only.\"},\"done\":false}\n{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true}\n";
+        let resp2 = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body2.len(),
+            body2
+        );
+        let _ = s2.write_all(resp2.as_bytes());
+    });
+
+    let clock = Arc::new(CoreClock::fixed(T0));
+    let ai = AiService::new(clock, "0.3.2".into());
+    ai.attach_mcp(Arc::clone(&mcp));
+    ai.set_test_settings(AiSettings {
+        ollama_url: format!("http://{addr}"),
+        ..AiSettings::default()
+    });
+    let ctx = AiContextInputs::default();
+
+    let created: Value = serde_json::from_str(
+        &ai.handle_command_json(r#"{"op":"chat_create","title":"MCP Session"}"#, &ctx)
+            .unwrap(),
+    )
+    .unwrap();
+    let chat_id = created["chat"]["id"].as_str().unwrap().to_owned();
+
+    ai.handle_command_json(
+        &json!({"op":"chat_allow_readonly_tools","chat_id":chat_id,"allow":true}).to_string(),
+        &ctx,
+    )
+    .unwrap();
+
+    let send: Value = serde_json::from_str(
+        &ai.handle_command_json(
+            &json!({
+                "op": "chat_send",
+                "chat_id": chat_id,
+                "prompt": "List notes with @mcp:flash",
+                "provider": "ollama",
+                "model": "llama3.2"
+            })
+            .to_string(),
+            &ctx,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let stream_id = send["stream_id"].as_u64().unwrap();
+
+    // Must complete WITHOUT pausing for manual tool_approve.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut done = false;
+    while Instant::now() < deadline {
+        let snap: Value = serde_json::from_str(
+            &ai.handle_command_json(
+                &json!({"op":"stream_snapshot","stream_id":stream_id}).to_string(),
+                &ctx,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        if snap["status"] == "done" {
+            done = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(15));
+    }
+    let _ = server_thread.join();
+    assert!(done, "read-only tool should auto-approve in session");
+
+    // Verify tool_events persisted on the assistant message returned by chat_get.
+    let loaded: Value = serde_json::from_str(
+        &ai.handle_command_json(&json!({"op":"chat_get","id":chat_id}).to_string(), &ctx)
+            .unwrap(),
+    )
+    .unwrap();
+    let msgs = loaded["messages"].as_array().unwrap();
+    assert_eq!(msgs.len(), 2);
+    assert_eq!(msgs[1]["content"], "Done with auto read-only.");
+    let events = msgs[1]["tool_events"].as_array().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["tool"], "flash_notes_list");
+    assert_eq!(events[0]["status"], "completed");
+
+    ai.shutdown();
+    mcp.shutdown();
+    let _ = std::fs::remove_dir_all(&root);
+}

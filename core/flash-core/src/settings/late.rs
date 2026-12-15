@@ -5,7 +5,7 @@ use super::ergonomics_schema::{
 };
 use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
 use super::m3_schema::{DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA};
-use super::m4_schema::AI_SCHEMA;
+use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
@@ -64,6 +64,7 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "byo_sync",
     "sync_e2ee",
     "dictation_locale",
+    "ai_routing",
 ];
 
 pub(super) fn late_section_entry(
@@ -132,6 +133,8 @@ pub(super) fn late_section_entry(
         Some((&SYNC_E2EE_SCHEMA, None))
     } else if section == DICTATION_LOCALE_SCHEMA.section {
         Some((&DICTATION_LOCALE_SCHEMA, None))
+    } else if section == AI_ROUTING_SCHEMA.section {
+        Some((&AI_ROUTING_SCHEMA, None))
     } else {
         plugin_schemas
             .iter()

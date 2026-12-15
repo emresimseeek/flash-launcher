@@ -2,14 +2,40 @@
 
 use serde::{Deserialize, Serialize};
 
+fn default_output_mode() -> String {
+    "inline".to_owned()
+}
+
+/// Normalizes an AI command output mode to `"inline"`, `"replace"`, or `"chat"`.
+#[must_use]
+pub fn normalize_output_mode(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "replace" => "replace".to_owned(),
+        "chat" => "chat".to_owned(),
+        _ => "inline".to_owned(),
+    }
+}
+
+/// Normalizes an optional `/slash` command slug (strips leading `/`, keeps ASCII slug chars).
+#[must_use]
+pub fn normalize_command_slug(raw: &str) -> String {
+    let trimmed = raw.trim().trim_start_matches('/');
+    trimmed
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .take(32)
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
 /// One AI Command exposed in Launcher, Quick AI, and Settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiCommandItem {
-    /// Stable identifier (e.g. `builtin.improve_writing` or `custom-...`).
+    /// Stable identifier (e.g. `builtin.improve_writing` or `cmd-...`).
     pub id: String,
     /// Display title.
     pub title: String,
-    /// Prompt template supporting `{selection}`, `{clipboard}`, and `{argument}`.
+    /// Prompt template supporting `{selection}`, `{clipboard}`, `{argument}`, and `{active_app}`.
     pub prompt: String,
     /// Icon key.
     #[serde(default)]
@@ -23,7 +49,13 @@ pub struct AiCommandItem {
     /// Optional temperature override (empty = default temperature).
     #[serde(default)]
     pub temperature: String,
-    /// True for the 8 built-in commands.
+    /// Optional `/slash` trigger slug (without leading `/`, empty = none).
+    #[serde(default)]
+    pub slug: String,
+    /// Output behavior: `"inline"`, `"replace"`, or `"chat"`.
+    #[serde(default = "default_output_mode")]
+    pub output_mode: String,
+    /// True for built-in commands.
     #[serde(default)]
     pub is_builtin: bool,
     /// Last updated timestamp (Unix ms).
@@ -31,7 +63,11 @@ pub struct AiCommandItem {
     pub updated_at: i64,
 }
 
-/// Returns the 8 built-in AI commands (kept lazily in RAM; zero startup DB writes).
+/// Returns the 9 built-in AI commands (kept lazily in RAM; zero startup DB writes).
+#[expect(
+    clippy::too_many_lines,
+    reason = "static catalog of the 9 built-in AI command definitions"
+)]
 #[must_use]
 pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
     vec![
@@ -43,6 +79,8 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             provider: String::new(),
             model: String::new(),
             temperature: "0.4".into(),
+            slug: "improve".into(),
+            output_mode: "replace".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -54,6 +92,21 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             provider: String::new(),
             model: String::new(),
             temperature: "0.1".into(),
+            slug: "fix".into(),
+            output_mode: "replace".into(),
+            is_builtin: true,
+            updated_at: 0,
+        },
+        AiCommandItem {
+            id: "builtin.make_concise".into(),
+            title: "Make Concise".into(),
+            prompt: "Rewrite the following text to be noticeably shorter, tighter, and more direct without losing key meaning. Return only the rewritten text:\n\n{selection}".into(),
+            icon: "ai.make_concise".into(),
+            provider: String::new(),
+            model: String::new(),
+            temperature: "0.3".into(),
+            slug: "concise".into(),
+            output_mode: "replace".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -65,6 +118,8 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             provider: String::new(),
             model: String::new(),
             temperature: "0.5".into(),
+            slug: "explain".into(),
+            output_mode: "inline".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -72,10 +127,12 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             id: "builtin.professional_tone".into(),
             title: "Professional Tone".into(),
             prompt: "Rewrite the following text in a clear, polite, professional tone while keeping the same meaning. Return only the rewritten text:\n\n{selection}".into(),
-            icon: "ai.commands".into(),
+            icon: "ai.professional_tone".into(),
             provider: String::new(),
             model: String::new(),
             temperature: "0.4".into(),
+            slug: "professional".into(),
+            output_mode: "replace".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -83,10 +140,12 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             id: "builtin.friendly_tone".into(),
             title: "Friendly Tone".into(),
             prompt: "Rewrite the following text in a warm, natural, friendly tone while keeping the same meaning. Return only the rewritten text:\n\n{selection}".into(),
-            icon: "ai.commands".into(),
+            icon: "ai.friendly_tone".into(),
             provider: String::new(),
             model: String::new(),
             temperature: "0.6".into(),
+            slug: "friendly".into(),
+            output_mode: "replace".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -98,6 +157,8 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             provider: String::new(),
             model: String::new(),
             temperature: "0.2".into(),
+            slug: "bugs".into(),
+            output_mode: "inline".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -109,6 +170,8 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             provider: String::new(),
             model: String::new(),
             temperature: "0.3".into(),
+            slug: "summarize".into(),
+            output_mode: "inline".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -116,10 +179,12 @@ pub fn builtin_ai_commands() -> Vec<AiCommandItem> {
             id: "builtin.translate".into(),
             title: "Translate".into(),
             prompt: "Translate the following text into {argument} (if no language is specified, translate to English if non-English or keep concise). Return only the translation:\n\n{selection}".into(),
-            icon: "ai.commands".into(),
+            icon: "ai.translate".into(),
             provider: String::new(),
             model: String::new(),
             temperature: "0.2".into(),
+            slug: "translate".into(),
+            output_mode: "replace".into(),
             is_builtin: true,
             updated_at: 0,
         },
@@ -137,6 +202,18 @@ pub fn render_command_prompt(
     clipboard: &str,
     argument: &str,
 ) -> String {
+    render_command_prompt_with_app(template, selection, clipboard, argument, "")
+}
+
+/// Renders `{selection}`, `{clipboard}`, `{argument}`, and `{active_app}` placeholders.
+#[must_use]
+pub fn render_command_prompt_with_app(
+    template: &str,
+    selection: &str,
+    clipboard: &str,
+    argument: &str,
+    active_app: &str,
+) -> String {
     let effective_selection = if selection.trim().is_empty() {
         clipboard
     } else {
@@ -145,7 +222,8 @@ pub fn render_command_prompt(
     let mut rendered = template
         .replace("{selection}", effective_selection)
         .replace("{clipboard}", clipboard)
-        .replace("{argument}", argument.trim());
+        .replace("{argument}", argument.trim())
+        .replace("{active_app}", active_app.trim());
     if !template.contains("{selection}")
         && !template.contains("{clipboard}")
         && !template.contains("{argument}")
