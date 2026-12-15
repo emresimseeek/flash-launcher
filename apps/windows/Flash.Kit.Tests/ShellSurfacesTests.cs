@@ -33,7 +33,7 @@ public sealed class ShellSurfacesTests
         Assert.True(bar.GetProperty("enabled").GetBoolean());
         Assert.True(bar.GetProperty("reserve").GetBoolean());
         var chips = bar.GetProperty("chips");
-        string[] keys = ["clock", "calendar", "audio", "brightness", "battery", "network", "telemetry", "weather", "notifications"];
+        string[] keys = ["clock", "calendar", "audio", "brightness", "battery", "network", "telemetry", "weather", "notifications", "privacy", "keep_awake", "wireless_battery"];
         Assert.Equal(keys, chips.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.True(chips.GetProperty("weather").GetBoolean());
         Assert.False(chips.GetProperty("network").GetBoolean());
@@ -92,13 +92,42 @@ public sealed class ShellSurfacesTests
             ShowNetworkChip = false,
             ShowWeatherChip = true,
             ShowNotificationsChip = true,
+            ShowPrivacyDots = true,
+            ShowKeepAwakeChip = true,
+            ShowWirelessBatteryChip = true,
         };
 
         Assert.Equal(changed, FileDesktopShellStore.Parse(FileDesktopShellStore.Serialize(changed)));
         var old = FileDesktopShellStore.Parse("""{"island":true,"top_bar":true,"chip_stats":true}"""u8);
-        Assert.True(old.IslandHoverExpand && old.IslandAmbient && old.TopBarAppName);
-        Assert.True(old.ShowCalendarChip && old.ShowBatteryChip && old.ShowNetworkChip);
-        Assert.False(old.ShowBrightnessChip || old.ShowWeatherChip || old.ShowNotificationsChip);
+        Assert.True(old.IslandHoverExpand && old.IslandAmbient && old.TopBarAppName && old.ShowBatteryChip);
+        Assert.False(old.ShowCalendarChip || old.ShowNetworkChip || old.ShowBrightnessChip || old.ShowWeatherChip || old.ShowNotificationsChip);
+        Assert.False(old.ShowPrivacyDots || old.ShowKeepAwakeChip || old.ShowWirelessBatteryChip);
+    }
+
+    [Fact]
+    public void ANewBarIsCalmWithOnlyAudioBatteryAndTheClock()
+    {
+        var d = DesktopShellSettings.Default;
+        using var doc = JsonDocument.Parse(ShellHelperProtocol.Settings(d, dark: true, icons: null));
+        var on = doc.RootElement.GetProperty("top_bar").GetProperty("chips").EnumerateObject()
+            .Where(p => p.Value.GetBoolean())
+            .Select(p => p.Name)
+            .ToArray();
+
+        Assert.Equal(["clock", "audio", "battery"], on);
+        Assert.False(d.ShowAiChip);
+    }
+
+    [Fact]
+    public void TheWaveFourChipsReachTheHelperUnderTheirOwnKeys()
+    {
+        var shell = DesktopShellSettings.Default with { ShowPrivacyDots = true, ShowKeepAwakeChip = false, ShowWirelessBatteryChip = true };
+        using var doc = JsonDocument.Parse(ShellHelperProtocol.Settings(shell, dark: false, icons: null));
+        var chips = doc.RootElement.GetProperty("top_bar").GetProperty("chips");
+
+        Assert.True(chips.GetProperty("privacy").GetBoolean());
+        Assert.False(chips.GetProperty("keep_awake").GetBoolean());
+        Assert.True(chips.GetProperty("wireless_battery").GetBoolean());
     }
 
     [Fact]
@@ -116,10 +145,16 @@ public sealed class ShellSurfacesTests
         session.SetNetworkChip(false);
         session.SetWeatherChip(true);
         session.SetNotificationsChip(true);
+        session.SetCalendarChip(true);
+        session.SetNetworkChip(true);
+        session.SetPrivacyDots(true);
+        session.SetKeepAwakeChip(true);
+        session.SetWirelessBatteryChip(true);
 
-        Assert.Equal(9, store.Saves);
+        Assert.Equal(12, store.Saves);
         var s = store.Settings;
-        Assert.False(s.IslandHoverExpand || s.IslandAmbient || s.TopBarAppName || s.ShowCalendarChip || s.ShowBatteryChip || s.ShowNetworkChip);
-        Assert.True(s.ShowBrightnessChip && s.ShowWeatherChip && s.ShowNotificationsChip);
+        Assert.False(s.IslandHoverExpand || s.IslandAmbient || s.TopBarAppName || s.ShowBatteryChip);
+        Assert.True(s.ShowBrightnessChip && s.ShowWeatherChip && s.ShowNotificationsChip && s.ShowCalendarChip && s.ShowNetworkChip);
+        Assert.True(s.ShowPrivacyDots && s.ShowKeepAwakeChip && s.ShowWirelessBatteryChip);
     }
 }

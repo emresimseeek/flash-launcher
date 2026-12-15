@@ -1,8 +1,8 @@
 //! The top bar on the UI thread: samples the chips that show on its own one-second timer (the
 //! costly ones less often, and nothing for a chip that is off), redraws only when a face changed,
 //! turns the pointer into hover highlights, tooltips, detail cards, a wheel on the volume and
-//! brightness chips with the HUD, and the Flash mark's click and glass menu; and keeps its strip
-//! of the work area while it reserves space.
+//! brightness chips with the HUD, the keep awake switch, and the Flash mark's click and glass
+//! menu; and keeps its strip of the work area while it reserves space.
 
 use serde_json::json;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
@@ -26,9 +26,12 @@ use crate::glass::math::Fill;
 use crate::ink::Glyph;
 use crate::ipc::HelperMessage;
 use crate::island::activity::Activity;
+use crate::keep_awake::Awake;
+use crate::radios;
 use crate::taskbar::AppBar;
 use crate::ui::{Mouse, Ui, WM_APPBAR};
 use crate::units::{self, px};
+use crate::wireless_battery::{self, Device};
 
 /// Samples the chips once a second.
 pub const TIMER_SAMPLE: usize = 0x71;
@@ -72,6 +75,8 @@ pub struct Bar {
     menu: Option<Menu>,
     appbar: Option<(AppBar, Option<Rect>)>,
     ticks: u64,
+    devices: Vec<Device>,
+    awake: Awake,
 }
 
 impl Bar {
@@ -102,6 +107,8 @@ impl Bar {
             menu: None,
             appbar: None,
             ticks: 0,
+            devices: Vec::new(),
+            awake: Awake::default(),
         })
     }
 
@@ -240,12 +247,33 @@ impl Bar {
             r.link = Some(link);
             r.rates = rates;
         }
+        if !config.shows(Chip::Privacy) {
+            r.privacy = crate::privacy::Privacy::default();
+        }
+        if !config.shows(Chip::Wireless) {
+            r.wireless = None;
+        }
+        if !config.shows(Chip::KeepAwake) && self.awake.held() {
+            self.awake.set_now(false);
+        }
+        r.awake = self.awake.held();
         if let Some(w) = worker {
             if config.shows(Chip::Brightness) && self.ticks % 5 == 1 {
                 w.ask(Job::ReadBrightness(self.view.monitor.handle));
             }
             if config.shows(Chip::Notifications) && self.ticks % 15 == 1 {
                 w.ask(Job::Notifications);
+            }
+            if config.shows(Chip::Privacy) && self.ticks % 3 == 1 {
+                w.ask(Job::Privacy);
+            }
+            if config.shows(Chip::Wireless)
+                && self.ticks % u64::from(wireless_battery::POLL_SECONDS) == 1
+            {
+                w.ask(Job::Wireless);
+            }
+            if config.shows(Chip::Network) && self.ticks % 30 == 1 {
+                w.ask(Job::Radios);
             }
         }
         if *r != before {
@@ -265,6 +293,26 @@ impl Bar {
             Answer::Notifications(n) => {
                 if n != self.readings.notifications {
                     self.readings.notifications = n;
+                    self.dirty = true;
+                }
+            }
+            Answer::Privacy(p) => {
+                if p != self.readings.privacy {
+                    self.readings.privacy = p;
+                    self.dirty = true;
+                }
+            }
+            Answer::Wireless(devices) => {
+                let level = wireless_battery::lowest(&devices);
+                self.devices = devices;
+                if level != self.readings.wireless {
+                    self.readings.wireless = level;
+                    self.dirty = true;
+                }
+            }
+            Answer::Radios(radios) => {
+                if radios != self.readings.radios {
+                    self.readings.radios = radios;
                     self.dirty = true;
                 }
             }
@@ -293,7 +341,7 @@ impl Bar {
         if let Some((card, chip)) = &mut self.card {
             card.update(
                 ctx.gfx,
-                cards::rows(*chip, &self.readings, activity, now_ms),
+                cards::rows(*chip, &self.readings, activity, now_ms, &self.devices),
             );
         }
         if !self.dirty || !self.view.shown() {
@@ -352,6 +400,7 @@ impl Bar {
         match (kind, spot) {
             (Mouse::LeftUp, Spot::Mark) => send(ctx.ui, "open_launcher"),
             (Mouse::RightUp, Spot::Mark) => self.open_menu(ctx, left),
+            (Mouse::LeftUp, Spot::Chip(chip)) if chip.is_switch() => self.flip_awake(),
             (Mouse::LeftUp, Spot::Chip(chip)) => self.open_card(ctx, activity, chip, (left, right)),
             (Mouse::Wheel(delta), Spot::Chip(Chip::Audio)) => {
                 let level = model::wheel(self.readings.volume.map_or(0.0, |v| v.level), delta);
@@ -452,7 +501,12 @@ impl Bar {
             return;
         }
         let (sl, sr, sb) = self.screen_span(span);
-        let rows = cards::rows(chip, &self.readings, activity, now_ms());
+        if chip == Chip::Network
+            && let Some(w) = ctx.worker
+        {
+            w.ask(Job::Radios);
+        }
+        let rows = cards::rows(chip, &self.readings, activity, now_ms(), &self.devices);
         self.card = Card::open(
             ctx.gfx,
             ctx.host,
@@ -528,8 +582,27 @@ impl Bar {
                     self.dirty = true;
                 }
             }
+            Outcome::Toggle(cards::KEEP_AWAKE) => self.flip_awake(),
+            Outcome::Toggle(id) => {
+                if let (Some((kind, on)), Some(w)) =
+                    (radios::flip(&self.readings.radios, id), ctx.worker)
+                {
+                    w.ask(Job::SetRadio(kind, on));
+                    for r in self.readings.radios.iter_mut().flatten() {
+                        if r.kind == kind {
+                            r.on = on;
+                        }
+                    }
+                    self.dirty = true;
+                }
+            }
             _ => {}
         }
+    }
+
+    fn flip_awake(&mut self) {
+        self.readings.awake = self.awake.toggle_now();
+        self.dirty = true;
     }
 
     /// A key on one of the bar's popups.

@@ -20,7 +20,8 @@ use super::geometry::Size;
 use crate::chips::model;
 use crate::chips::worker::Timeline;
 use crate::gfx::Gfx;
-use crate::ink::{self, BOLD, Font, Glyph, REGULAR, SEMIBOLD, color, rect};
+use crate::ink::{self, BOLD, Font, Glyph, REGULAR, SEMIBOLD, of, rect};
+use crate::theme;
 
 /// A button on an expanded card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,8 +104,8 @@ pub struct Scene<'a> {
     pub levels: &'a [f32],
     /// The cover art.
     pub art: Option<&'a ID2D1Bitmap1>,
-    /// The ambient tone.
-    pub tone: Option<[u8; 3]>,
+    /// The sheen behind the glass while something runs (see [`super::tone::ambient`]).
+    pub tone: Option<theme::Rgb>,
     /// The timer's shown milliseconds now.
     pub timer_ms: u64,
     /// The track's timeline now.
@@ -113,15 +114,13 @@ pub struct Scene<'a> {
     pub hover: Option<Button>,
 }
 
-const INK: (u8, u8, u8) = (246, 247, 250);
-
+// The island is always Space Black Matte: it sits over any wallpaper at the top of the screen.
 fn ink_a(a: f32) -> D2D1_COLOR_F {
-    color(INK.0, INK.1, INK.2, a)
+    of(theme::TEXT, a)
 }
 
-fn tone_c(tone: Option<[u8; 3]>, a: f32) -> D2D1_COLOR_F {
-    let [r, g, b] = tone.unwrap_or([255, 255, 255]);
-    color(r, g, b, a)
+fn accent(a: f32) -> D2D1_COLOR_F {
+    of(theme::CHAMPAGNE, a)
 }
 
 /// Draws the scene.
@@ -132,16 +131,14 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<()> {
     unsafe {
         dc.PushAxisAlignedClip(&raw const clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     }
-    // A soft wash of the activity's colour from the top-left: the glow seen through the glass.
+    // A faint warm pearl sheen from the top-left while something runs: brushed obsidian catching
+    // the light, never a coloured wash.
     if let Some(t) = s.tone {
         let wash = crate::dock::paint::linear(
             dc,
             (x, y),
             (x + w * 0.7, y + h),
-            &[
-                (0.0, color(t[0], t[1], t[2], 0.20)),
-                (1.0, color(t[0], t[1], t[2], 0.0)),
-            ],
+            &[(0.0, of(t, theme::GLOW_MAX * 0.75)), (1.0, of(t, 0.0))],
         )?;
         let r = (s.size.h / 2.0).min(24.0) * s.scale;
         // SAFETY: drawing on a context inside BeginDraw/EndDraw.
@@ -197,7 +194,6 @@ fn compact_line(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result
                 (x + 5.0 * k, mid - side / 2.0, side),
                 6.0 * k,
                 a,
-                s.tone,
             )?;
             let title = s.activity.media.as_ref().map_or("", |m| m.title.as_str());
             let l = ink::label(gfx, title, font, (w - 80.0 * k).max(10.0))?;
@@ -208,7 +204,7 @@ fn compact_line(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result
             let Some(t) = s.activity.timer else {
                 return Ok(());
             };
-            ink::dot(dc, x + 16.0 * k, mid, 4.0 * k, tone_c(s.tone, a))?;
+            ink::dot(dc, x + 16.0 * k, mid, 4.0 * k, accent(a))?;
             let clock = ink::label(gfx, &model::countdown(s.timer_ms), font, w)?;
             ink::text(dc, &clock, x + 28.0 * k, mid - clock.height / 2.0, ink_a(a))?;
             let small = Font {
@@ -228,7 +224,7 @@ fn compact_line(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result
         }
         Live::Dictation => {
             let pulse = 0.55 + 0.45 * (s.time * 4.0).sin().abs();
-            ink::dot(dc, x + 16.0 * k, mid, 4.5 * k, tone_c(s.tone, a * pulse))?;
+            ink::dot(dc, x + 16.0 * k, mid, 4.5 * k, of(theme::DANGER, a * pulse))?;
             let word = match s.activity.dictation.map(|d| d.phase) {
                 Some(Phase::Transcribing) => "Transcribing",
                 _ => "Listening",
@@ -267,7 +263,7 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
         Live::Media => {
             let m = s.activity.media.clone().unwrap_or_default();
             let (ax, ay) = at(16.0, 16.0);
-            art(gfx, dc, s.art, (ax, ay, 72.0 * k), 12.0 * k, a, s.tone)?;
+            art(gfx, dc, s.art, (ax, ay, 72.0 * k), 12.0 * k, a)?;
             let text_w = w - 120.0 * k;
             let t = ink::label(gfx, &m.title, title, text_w)?;
             let (tx, ty) = at(102.0, 18.0);
@@ -278,7 +274,13 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                 &m.artist
             };
             let l = ink::label(gfx, artist, body, text_w)?;
-            ink::text(dc, &l, tx, ty + t.height + 2.0 * k, ink_a(0.68 * a))?;
+            ink::text(
+                dc,
+                &l,
+                tx,
+                ty + t.height + 2.0 * k,
+                of(theme::TEXT_SECONDARY, a),
+            )?;
             if let Some(lyric) = &m.lyric {
                 let small = Font {
                     size: 11.5 * k,
@@ -286,7 +288,13 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                     tabular: false,
                 };
                 let l2 = ink::label(gfx, lyric, small, text_w)?;
-                ink::text(dc, &l2, tx, ty + 46.0 * k, tone_c(s.tone, 0.9 * a))?;
+                ink::text(
+                    dc,
+                    &l2,
+                    tx,
+                    ty + 46.0 * k,
+                    of(theme::CHAMPAGNE_TEXT, 0.9 * a),
+                )?;
             }
             // The progress bar, when the system session knows the timeline.
             let (bx, by) = at(16.0, 98.0);
@@ -295,7 +303,7 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                 dc,
                 rect(bx, by, bx + bw, by + 4.0 * k),
                 2.0 * k,
-                ink_a(0.18 * a),
+                of(theme::STROKE_CONTROL, a),
             )?;
             if let Some(tl) = s.timeline.filter(|t| t.length_ms > 0) {
                 let f =
@@ -305,7 +313,7 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                     dc,
                     rect(bx, by, bx + bw * f.clamp(0.0, 1.0), by + 4.0 * k),
                     2.0 * k,
-                    ink_a(0.9 * a),
+                    accent(a),
                 )?;
             }
             for (b, l, t, side) in buttons(Live::Media, s.size) {
@@ -325,13 +333,7 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
             let word = if t.running { t.mode.label() } else { "Paused" };
             let l = ink::label(gfx, word, body, w)?;
             let (lx, ly) = at(20.0, 16.0);
-            ink::dot(
-                dc,
-                lx + 4.0 * k,
-                ly + l.height / 2.0,
-                4.0 * k,
-                tone_c(s.tone, a),
-            )?;
+            ink::dot(dc, lx + 4.0 * k, ly + l.height / 2.0, 4.0 * k, accent(a))?;
             ink::text(dc, &l, lx + 14.0 * k, ly, ink_a(0.72 * a))?;
             let big = Font {
                 size: 36.0 * k,
@@ -362,7 +364,7 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                 lx + 5.0 * k,
                 ly + l.height / 2.0,
                 5.0 * k,
-                tone_c(s.tone, a * pulse),
+                of(theme::DANGER, a * pulse),
             )?;
             ink::text(dc, &l, lx + 18.0 * k, ly, ink_a(a))?;
             let (wx, wy) = at(20.0, 62.0);
@@ -386,13 +388,34 @@ fn button(
     let hot = s.hover == Some(b);
     let main = matches!(b, Button::Toggle | Button::TimerToggle);
     let back = if main {
-        ink_a(if hot { 1.0 } else { 0.92 } * a)
+        accent(if hot { 1.0 } else { 0.9 } * a)
     } else {
-        ink_a(if hot { 0.24 } else { 0.13 } * a)
+        of(theme::CONTROL, if hot { 1.0 } else { 0.85 } * a)
     };
     ink::dot(dc, bx + bs / 2.0, by + bs / 2.0, bs / 2.0, back)?;
+    if !main {
+        let rim = ink::brush(dc, of(theme::STROKE_CONTROL, a))?;
+        let c = bs / 2.0;
+        // SAFETY: drawing on a context inside BeginDraw/EndDraw.
+        unsafe {
+            dc.DrawEllipse(
+                &windows::Win32::Graphics::Direct2D::D2D1_ELLIPSE {
+                    point: windows_numerics::Vector2::new(bx + c, by + c),
+                    radiusX: c - 0.5,
+                    radiusY: c - 0.5,
+                },
+                &rim,
+                1.0,
+                None,
+            );
+        }
+    }
     let g = bs * 0.44;
-    let fg = if main { color(18, 20, 26, a) } else { ink_a(a) };
+    let fg = if main {
+        of(theme::OBSIDIAN, a)
+    } else {
+        ink_a(a)
+    };
     ink::glyph(
         gfx,
         dc,
@@ -409,19 +432,34 @@ fn art(
     (x, y, side): (f32, f32, f32),
     radius: f32,
     a: f32,
-    tone: Option<[u8; 3]>,
 ) -> Result<()> {
     let Some(bmp) = bitmap else {
-        // No cover: a tile in the activity's colour with a play mark, never an empty hole.
+        // No cover: a matte control tile with a hairline rim and a champagne note.
         ink::fill(
             dc,
             rect(x, y, x + side, y + side),
             radius,
-            tone_c(tone, 0.55 * a),
+            of(theme::CONTROL, a),
         )?;
-        let g = side * 0.42;
+        let rim = ink::brush(dc, of(theme::STROKE_CONTROL, a))?;
+        // SAFETY: drawing on a context inside BeginDraw/EndDraw.
+        unsafe {
+            dc.DrawRoundedRectangle(
+                &ink::rounded(
+                    x + 0.5,
+                    y + 0.5,
+                    x + side - 0.5,
+                    y + side - 0.5,
+                    radius - 0.5,
+                ),
+                &rim,
+                1.0,
+                None,
+            );
+        }
+        let g = side * 0.46;
         let at = (x + (side - g) / 2.0, y + (side - g) / 2.0, g);
-        return ink::glyph(gfx, dc, Glyph::Play, at, ink_a(0.85 * a));
+        return ink::glyph(gfx, dc, Glyph::Note, at, accent(a));
     };
     // A rounded cover: the bitmap clipped by a rounded-rectangle layer.
     // SAFETY: drawing on a context inside BeginDraw/EndDraw; the layer is popped below.
@@ -472,7 +510,7 @@ fn equalizer(dc: &ID2D1DeviceContext, s: &Scene, (x, mid): (f32, f32), a: f32) -
             dc,
             rect(bx, mid - bh / 2.0, bx + 3.0 * k, mid + bh / 2.0),
             1.5 * k,
-            tone_c(s.tone, 0.95 * a),
+            accent(0.95 * a),
         )?;
     }
     Ok(())
@@ -507,7 +545,7 @@ fn wave(
             dc,
             rect(bx, mid - bh / 2.0, bx + bar, mid + bh / 2.0),
             bar / 2.0,
-            tone_c(s.tone, (0.55 + 0.45 * level) * a),
+            accent((0.55 + 0.45 * level) * a),
         )?;
     }
     Ok(())

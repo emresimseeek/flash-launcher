@@ -21,11 +21,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{Interface, Result};
 use windows_numerics::Vector2;
 
-use super::paint::{self, color, rounded};
+use super::paint::{self, of, rounded};
 use super::view::prepare;
 use crate::gfx::{self, Gfx};
 use crate::glass::engine::{Host, Layer, Pane};
 use crate::glass::math::Fill;
+use crate::theme;
 use crate::ui::{self, ACTIVATES, Mouse};
 use crate::units::{px, size};
 
@@ -151,38 +152,11 @@ impl Menu {
         let (pw, ph) = (size(width), size(height));
         let surface = gfx.surface(pw, ph)?;
         gfx::draw(&surface, pw, ph, |dc| {
-            let ink = paint_brush(
-                dc,
-                if dark {
-                    color(242, 244, 248, 1.0)
-                } else {
-                    color(24, 26, 32, 1.0)
-                },
-            )?;
-            let rule = paint_brush(
-                dc,
-                if dark {
-                    color(255, 255, 255, 0.12)
-                } else {
-                    color(0, 0, 0, 0.10)
-                },
-            )?;
-            let rim = paint_brush(
-                dc,
-                if dark {
-                    color(255, 255, 255, 0.18)
-                } else {
-                    color(255, 255, 255, 0.8)
-                },
-            )?;
-            let edge = paint_brush(
-                dc,
-                if dark {
-                    color(0, 0, 0, 0.35)
-                } else {
-                    color(20, 30, 50, 0.14)
-                },
-            )?;
+            let p = theme::palette(dark);
+            let ink = paint_brush(dc, of(p.text, 1.0))?;
+            let rule = paint_brush(dc, of(p.overlay, 1.0))?;
+            let rim = paint_brush(dc, of(p.sheen, if dark { 0.10 } else { 0.8 }))?;
+            let edge = paint_brush(dc, of(p.overlay, 1.0))?;
             // SAFETY: drawing on a context inside BeginDraw/EndDraw.
             unsafe {
                 dc.DrawRoundedRectangle(
@@ -224,11 +198,7 @@ impl Menu {
         gfx::draw(&hl_surface, size(hl_w), size(row_h), |dc| {
             let b = paint_brush(
                 dc,
-                if dark {
-                    color(255, 255, 255, 0.13)
-                } else {
-                    color(0, 0, 0, 0.07)
-                },
+                of(theme::palette(dark).sheen, if dark { 0.10 } else { 0.5 }),
             )?;
             // SAFETY: drawing on a context inside BeginDraw/EndDraw.
             unsafe { dc.FillRoundedRectangle(&rounded(0.0, 0.0, hl_w, row_h, 6.0 * scale), &b) };

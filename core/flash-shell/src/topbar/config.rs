@@ -2,7 +2,7 @@
 //!
 //! Shape (`settings.top_bar` of the `config` message): `{"enabled", "reserve", "app_name",
 //! "chips": {"clock", "calendar", "audio", "brightness", "battery", "network", "telemetry",
-//! "weather", "notifications"}}`.
+//! "weather", "notifications", "privacy", "keep_awake", "wireless_battery"}}`.
 
 use serde_json::Value;
 

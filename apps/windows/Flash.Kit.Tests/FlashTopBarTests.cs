@@ -53,7 +53,8 @@ public sealed class FlashTopBarTests : IDisposable
         Assert.False(d.TopBarEnabled);
         Assert.False(d.TopBarReserveSpace);
         Assert.False(d.TopBarAllMonitors);
-        Assert.True(d.ShowAiChip && d.ShowAudioChip && d.ShowTimerChip && d.ShowClockChip);
+        Assert.True(d.ShowAudioChip && d.ShowTimerChip && d.ShowClockChip && d.ShowBatteryChip);
+        Assert.False(d.ShowAiChip || d.ShowCalendarChip || d.ShowNetworkChip);
         Assert.False(d.ShowStatsChip);
         Assert.Equal(TopBarView.Hidden, TopBarModel.Build(Inputs(DesktopShellSettings.Default)));
     }
@@ -162,7 +163,7 @@ public sealed class FlashTopBarTests : IDisposable
         var none = _bar with { ShowAiChip = false, ShowAudioChip = false, ShowClockChip = false, ShowStatsChip = false };
         var view = TopBarModel.Build(Inputs(none));
         Assert.False(view.ShowAi || view.ShowAudio || view.ShowClock || view.ShowStats);
-        var all = TopBarModel.Build(Inputs(_bar with { ShowStatsChip = true }, stats: new ShellStats(12.4, 63.6)));
+        var all = TopBarModel.Build(Inputs(_bar with { ShowAiChip = true, ShowStatsChip = true }, stats: new ShellStats(12.4, 63.6)));
         Assert.True(all.ShowAi && all.ShowAudio && all.ShowClock && all.ShowStats);
         Assert.Equal("CPU 12%  RAM 64%", all.StatsText);
         Assert.Equal("42%", all.Audio.Text);

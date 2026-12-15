@@ -1,7 +1,8 @@
 //! The chips' slow work on its own thread, so the UI thread never waits on it: monitor brightness
 //! over DDC/CI (each call takes tens of milliseconds), the unread notification count (only when
 //! the user allowed notification access; otherwise the chip stays hidden) and the playing track's
-//! timeline from the system media session, for the island's progress bar.
+//! timeline from the system media session, for the island's progress bar. Also the opt-in chips'
+//! reads: the privacy dots, the wireless device levels and the Wi-Fi and Bluetooth radios.
 
 use std::sync::mpsc::{self, Sender};
 use std::thread;
@@ -22,7 +23,10 @@ use windows::Win32::Devices::Display::{
 use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
+use crate::privacy::{self, Privacy};
+use crate::radios::{self, Access, Radios};
 use crate::ui::{Courier, Delivery};
+use crate::wireless_battery::{self, Device};
 
 /// A job for the worker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,6 +39,14 @@ pub enum Job {
     Notifications,
     /// Read the playing track's timeline.
     Timeline,
+    /// Check whether the microphone or the camera is in use.
+    Privacy,
+    /// Read the wireless device levels.
+    Wireless,
+    /// Read the Wi-Fi and Bluetooth radios.
+    Radios,
+    /// Switch a radio on or off, then read both again.
+    SetRadio(radios::Kind, bool),
 }
 
 /// Where the playing track is.
@@ -49,7 +61,7 @@ pub struct Timeline {
 }
 
 /// What a job found.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
     /// The brightness, 0..1 (`None`: the monitor does not answer DDC/CI).
     Brightness(Option<f32>),
@@ -57,6 +69,12 @@ pub enum Answer {
     Notifications(Option<u32>),
     /// The timeline (`None`: no session or no length).
     Timeline(Option<Timeline>),
+    /// What is in use.
+    Privacy(Privacy),
+    /// The devices that report a level, lowest first.
+    Wireless(Vec<Device>),
+    /// The radios.
+    Radios(Radios),
 }
 
 /// The worker thread.
@@ -74,12 +92,13 @@ impl Worker {
             .spawn(move || {
                 // SAFETY: once at the start of this thread; WinRT here wants the MTA.
                 let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+                let mut access = Access::default();
                 while let Ok(first) = rx.recv() {
                     // Settle bursts (a wheel spin queues many sets): only the newest of each kind runs.
                     let mut jobs = vec![first];
                     jobs.extend(rx.try_iter());
                     for job in newest(jobs) {
-                        let answer = run(job);
+                        let answer = run(job, &mut access);
                         courier.deliver(Delivery::Chips(answer));
                     }
                 }
@@ -108,12 +127,16 @@ fn newest(jobs: Vec<Job>) -> Vec<Job> {
     out
 }
 
-fn run(job: Job) -> Answer {
+fn run(job: Job, access: &mut Access) -> Answer {
     match job {
         Job::ReadBrightness(monitor) => Answer::Brightness(brightness(monitor, None)),
         Job::SetBrightness(monitor, value) => Answer::Brightness(brightness(monitor, Some(value))),
         Job::Notifications => Answer::Notifications(notifications()),
         Job::Timeline => Answer::Timeline(timeline()),
+        Job::Privacy => Answer::Privacy(privacy::read()),
+        Job::Wireless => Answer::Wireless(wireless_battery::read()),
+        Job::Radios => Answer::Radios(radios::read(access)),
+        Job::SetRadio(kind, on) => Answer::Radios(radios::set(access, kind, on)),
     }
 }
 

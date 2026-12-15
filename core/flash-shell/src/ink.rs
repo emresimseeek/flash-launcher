@@ -23,8 +23,9 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::core::{Result, w};
 use windows_numerics::Vector2;
 
-pub use crate::dock::paint::{Label, color, rounded};
+pub use crate::dock::paint::{Label, of, rounded};
 use crate::gfx::Gfx;
+use crate::theme;
 
 /// Regular text.
 pub const REGULAR: DWRITE_FONT_WEIGHT =
@@ -282,6 +283,15 @@ pub enum Glyph {
     Cloud,
     /// A battery at this percentage, charging or not.
     Battery(u8, bool),
+    /// A pair of beamed notes (music without a cover).
+    Note,
+    /// A cup (keep awake).
+    Cup,
+    /// Headphones (a wireless device).
+    Headphones,
+    /// The privacy dots: microphone (caution colour) and camera (success colour) in use. Drawn in
+    /// their status colours whatever colour is asked for.
+    Dots(bool, bool),
 }
 
 /// Draws `g` inside the square at `(x, y)` of side `s`.
@@ -499,7 +509,7 @@ pub fn glyph(
             let inset = s * 0.09;
             let f = f32::from(percent.min(100)) / 100.0;
             let fc = if percent <= 15 && !charging {
-                color(255, 92, 92, 1.0)
+                of(theme::DANGER, 1.0)
             } else {
                 c
             };
@@ -521,10 +531,13 @@ pub fn glyph(
                     dc,
                     Glyph::Bolt,
                     (x + s * 0.2, y + s * 0.25, g),
-                    color(255, 214, 10, 1.0),
+                    of(theme::SUCCESS, 1.0),
                 );
             }
             Ok(())
+        }
+        Glyph::Note | Glyph::Cup | Glyph::Headphones | Glyph::Dots(..) => {
+            extra(gfx, dc, g, (x, y, s), c)
         }
         Glyph::Cloud => {
             dot(dc, x + s * 0.36, y + s * 0.56, s * 0.2, c)?;
@@ -536,5 +549,102 @@ pub fn glyph(
                 c,
             )
         }
+    }
+}
+
+/// The glyphs of the newer chips and the island's empty cover, drawn like the rest: strokes of
+/// one weight and plain fills, in the colour asked for.
+fn extra(
+    gfx: &Gfx,
+    dc: &ID2D1DeviceContext,
+    g: Glyph,
+    (x, y, s): (f32, f32, f32),
+    c: D2D1_COLOR_F,
+) -> Result<()> {
+    let p = |fx: f32, fy: f32| (x + fx * s, y + fy * s);
+    let stroke = (s * 0.1).max(1.2);
+    match g {
+        Glyph::Note => {
+            dot(dc, x + s * 0.3, y + s * 0.76, s * 0.13, c)?;
+            dot(dc, x + s * 0.72, y + s * 0.66, s * 0.13, c)?;
+            line(dc, p(0.41, 0.78), p(0.41, 0.2), stroke, c)?;
+            line(dc, p(0.83, 0.68), p(0.83, 0.1), stroke, c)?;
+            fill_polygon(
+                gfx,
+                dc,
+                &[p(0.36, 0.16), p(0.88, 0.04), p(0.88, 0.2), p(0.36, 0.32)],
+                c,
+            )
+        }
+        Glyph::Cup => {
+            let b = brush(dc, c)?;
+            // SAFETY: drawing on a context inside BeginDraw/EndDraw.
+            unsafe {
+                dc.DrawRoundedRectangle(
+                    &rounded(
+                        x + s * 0.14,
+                        y + s * 0.36,
+                        x + s * 0.7,
+                        y + s * 0.84,
+                        s * 0.1,
+                    ),
+                    &b,
+                    stroke,
+                    None,
+                );
+                dc.DrawRoundedRectangle(
+                    &rounded(
+                        x + s * 0.7,
+                        y + s * 0.46,
+                        x + s * 0.88,
+                        y + s * 0.66,
+                        s * 0.08,
+                    ),
+                    &b,
+                    stroke,
+                    None,
+                );
+            }
+            line(dc, p(0.32, 0.12), p(0.32, 0.26), stroke, c)?;
+            line(dc, p(0.52, 0.12), p(0.52, 0.26), stroke, c)
+        }
+        Glyph::Headphones => {
+            arc(
+                gfx,
+                dc,
+                (x + s * 0.5, y + s * 0.58),
+                s * 0.36,
+                (180.0 + 1.0, 360.0 - 1.0),
+                stroke,
+                c,
+            )?;
+            fill(
+                dc,
+                rect(x + s * 0.1, y + s * 0.54, x + s * 0.3, y + s * 0.88),
+                s * 0.06,
+                c,
+            )?;
+            fill(
+                dc,
+                rect(x + s * 0.7, y + s * 0.54, x + s * 0.9, y + s * 0.88),
+                s * 0.06,
+                c,
+            )
+        }
+        Glyph::Dots(mic, camera) => {
+            let r = s * 0.17;
+            let mid = y + s * 0.5;
+            let lit: Vec<theme::Rgb> = [(mic, theme::WARNING), (camera, theme::SUCCESS)]
+                .into_iter()
+                .filter_map(|(on, rgb)| on.then_some(rgb))
+                .collect();
+            let gap = s * 0.42;
+            let first = x + s * 0.5 - gap * (crate::units::fz(lit.len().max(1)) - 1.0) / 2.0;
+            for (i, rgb) in lit.into_iter().enumerate() {
+                dot(dc, first + gap * crate::units::fz(i), mid, r, of(rgb, 1.0))?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
     }
 }

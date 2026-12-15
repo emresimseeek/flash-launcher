@@ -1,5 +1,5 @@
 //! Flash's island at the top centre of the screen: the settings it reads ([`config`]), the
-//! activity Flash.exe streams ([`activity`]), its shape ([`geometry`]) and glow ([`tone`]) on every
+//! activity Flash.exe streams ([`activity`]), its shape ([`geometry`]) and sheen ([`tone`]) on every
 //! OS, and on Windows the window, drawing and input that put it on screen.
 
 pub mod activity;

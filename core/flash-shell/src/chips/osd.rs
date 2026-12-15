@@ -17,7 +17,8 @@ use crate::dock::view::prepare;
 use crate::gfx::{self, Gfx};
 use crate::glass::engine::{Host, Layer, Pane};
 use crate::glass::math::Fill;
-use crate::ink::{self, Font, Glyph, SEMIBOLD, color, rect};
+use crate::ink::{self, Font, Glyph, SEMIBOLD, of, rect};
+use crate::theme;
 use crate::ui;
 use crate::units::{self, size};
 
@@ -92,13 +93,8 @@ impl Osd {
     pub fn show(&self, gfx: &Gfx, glyph: Glyph, level: f32, dark: bool) {
         let k = self.scale;
         let (w, h) = self.size;
-        let ink_c = |a: f32| {
-            if dark {
-                color(244, 246, 250, a)
-            } else {
-                color(22, 24, 30, a)
-            }
-        };
+        let p = theme::palette(dark);
+        let ink_c = |a: f32| of(p.text, a);
         let _ = gfx::draw(&self.surface, w, h, |dc| {
             let (fw, fh) = (units::fu(w), units::fu(h));
             let mid = fh / 2.0;
@@ -123,14 +119,14 @@ impl Osd {
                 dc,
                 rect(bl, mid - 3.0 * k, br, mid + 3.0 * k),
                 3.0 * k,
-                ink_c(0.18),
+                of(p.stroke, 1.0),
             )?;
             let end = bl + (br - bl) * level.clamp(0.0, 1.0);
             ink::fill(
                 dc,
                 rect(bl, mid - 3.0 * k, end, mid + 3.0 * k),
                 3.0 * k,
-                ink_c(0.95),
+                of(p.accent, 1.0),
             )?;
             Ok(())
         });

@@ -12,8 +12,12 @@ use crate::chips::model::{self, Chip};
 use crate::chips::sources::{Battery, Clock, Link, Volume};
 use crate::chips::telemetry::Rates;
 use crate::gfx::Gfx;
-use crate::ink::{self, Font, Glyph, REGULAR, SEMIBOLD, color, rect};
+use crate::ink::{self, Font, Glyph, REGULAR, SEMIBOLD, of, rect};
 use crate::island::activity::Activity;
+use crate::privacy::Privacy;
+use crate::radios::Radios;
+use crate::theme;
+use crate::wireless_battery;
 
 /// The latest readings of every chip that shows.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -38,6 +42,14 @@ pub struct Readings {
     pub brightness: Option<f32>,
     /// Unread notifications.
     pub notifications: Option<u32>,
+    /// The microphone and the camera.
+    pub privacy: Privacy,
+    /// Whether keep awake holds the machine.
+    pub awake: bool,
+    /// The lowest wireless device level.
+    pub wireless: Option<u8>,
+    /// The Wi-Fi and Bluetooth radios.
+    pub radios: Radios,
 }
 
 /// What one chip shows.
@@ -45,14 +57,23 @@ pub struct Readings {
 pub struct Face {
     /// Its glyph.
     pub glyph: Option<Glyph>,
-    /// Its text.
+    /// Its text (empty for a glyph-only chip).
     pub text: String,
+    /// A switch's state: on shows the glyph in the accent, off dims it; `None` for a chip that is
+    /// not a switch.
+    pub lit: Option<bool>,
 }
 
 /// The chip's face now, or `None` while it has nothing to show (no battery, no weather, ...).
 #[must_use]
 pub fn face(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Option<Face> {
-    let f = |glyph: Option<Glyph>, text: String| Some(Face { glyph, text });
+    let f = |glyph: Option<Glyph>, text: String| {
+        Some(Face {
+            glyph,
+            text,
+            lit: None,
+        })
+    };
     match chip {
         Chip::Clock => f(
             None,
@@ -127,6 +148,22 @@ pub fn face(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Option<Face>
             let n = r.notifications.filter(|n| *n > 0)?;
             f(Some(Glyph::Bell), n.to_string())
         }
+        Chip::Privacy => {
+            let p = r.privacy;
+            if !p.any() {
+                return None;
+            }
+            f(Some(Glyph::Dots(p.mic, p.camera)), String::new())
+        }
+        Chip::KeepAwake => Some(Face {
+            glyph: Some(Glyph::Cup),
+            text: String::new(),
+            lit: Some(r.awake),
+        }),
+        Chip::Wireless => {
+            let level = r.wireless?;
+            f(Some(Glyph::Headphones), wireless_battery::chip_text(level))
+        }
     }
 }
 
@@ -185,13 +222,8 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
     let k = s.scale;
     let (bx, by, bw, bh) = s.bar;
     let mid = by + bh / 2.0;
-    let ink_c = |a: f32| {
-        if s.dark {
-            color(244, 246, 250, a)
-        } else {
-            color(20, 22, 28, a)
-        }
-    };
+    let pal = theme::palette(s.dark);
+    let ink_c = |a: f32| of(pal.text, a);
     let font = Font {
         size: 12.5 * k,
         weight: SEMIBOLD,
@@ -211,10 +243,10 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
         .iter()
         .zip(&labels)
         .map(|((_, f), l)| {
-            let g = if f.glyph.is_some() {
-                (GLYPH + 6.0) * k
-            } else {
-                0.0
+            let g = match (f.glyph.is_some(), f.text.is_empty()) {
+                (true, false) => (GLYPH + 6.0) * k,
+                (true, true) => GLYPH * k,
+                (false, _) => 0.0,
             };
             l.width + g + CHIP_PAD * 2.0 * k
         })
@@ -248,7 +280,11 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
             dc,
             rect(l, by + 4.0 * k, r, by + bh - 4.0 * k),
             8.0 * k,
-            ink_c(if s.dark { 0.12 } else { 0.08 }),
+            if s.dark {
+                of(pal.sheen, 0.10)
+            } else {
+                of(pal.text, 0.07)
+            },
         )
     };
     // The mark and the app in front.
@@ -300,7 +336,17 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
         let mut cx = left + CHIP_PAD * k;
         if let Some(gl) = f.glyph {
             let gs = GLYPH * k;
-            ink::glyph(gfx, dc, gl, (cx, mid - gs / 2.0, gs), ink_c(0.9))?;
+            ink::glyph(
+                gfx,
+                dc,
+                gl,
+                (cx, mid - gs / 2.0, gs),
+                match f.lit {
+                    Some(true) => of(pal.accent, 1.0),
+                    Some(false) => of(pal.text_secondary, 0.45),
+                    None => of(pal.text_secondary, 0.95),
+                },
+            )?;
             cx += gs + 6.0 * k;
         }
         ink::text(dc, l, cx, mid - l.height / 2.0, ink_c(0.92))?;
@@ -312,16 +358,16 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
         (bx, by),
         (bx, by + bh),
         &[
-            (0.0, color(255, 255, 255, if s.dark { 0.07 } else { 0.28 })),
-            (1.0, color(255, 255, 255, 0.0)),
+            (0.0, of(pal.sheen, if s.dark { 0.05 } else { 0.28 })),
+            (1.0, of(pal.sheen, 0.0)),
         ],
     )?;
     let rim = ink::brush(
         dc,
         if s.dark {
-            color(255, 255, 255, 0.14)
+            of(pal.overlay, 1.0)
         } else {
-            color(255, 255, 255, 0.6)
+            of(pal.sheen, 0.6)
         },
     )?;
     let r = super::view::RADIUS * k;

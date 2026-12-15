@@ -21,7 +21,8 @@ use crate::dock::view::prepare;
 use crate::gfx::{self, Gfx};
 use crate::glass::engine::{Host, Layer, Pane};
 use crate::glass::math::Fill;
-use crate::ink::{self, Font, Glyph, REGULAR, SEMIBOLD, color, rect};
+use crate::ink::{self, Font, Glyph, REGULAR, SEMIBOLD, of, rect};
+use crate::theme;
 use crate::ui::{self, ACTIVATES, Mouse};
 use crate::units::{self, px, size};
 
@@ -162,14 +163,13 @@ impl Card {
     #[expect(clippy::too_many_lines, reason = "every row kind drawn in one place")]
     fn render(&self, gfx: &Gfx) -> Result<()> {
         let k = self.scale;
-        let ink_c = |a: f32| {
-            if self.dark {
-                color(244, 246, 250, a)
-            } else {
-                color(22, 24, 30, a)
-            }
-        };
-        let accent = color(84, 150, 255, 1.0);
+        let p = theme::palette(self.dark);
+        let ink_c = |a: f32| of(p.text, a);
+        let accent = of(p.accent, 1.0);
+        let track = of(p.stroke, 1.0);
+        // On a champagne track the knob is obsidian, so on and off read at a glance.
+        let knob_on = of(theme::OBSIDIAN, 1.0);
+        let knob_off = of(p.text_secondary, 1.0);
         let (w, h) = self.size;
         gfx::draw(&self.surface, w, h, |dc| {
             let width = units::fu(w);
@@ -225,14 +225,9 @@ impl Card {
                             ink::label(gfx, &crate::chips::model::percent(*v), f, inner * 0.4)?;
                         ink::text(dc, &pct, x + inner - pct.width, y, ink_c(0.92))?;
                         let by = y + la.height + 4.0 * k;
-                        ink::fill(
-                            dc,
-                            rect(x, by, x + inner, by + 5.0 * k),
-                            2.5 * k,
-                            ink_c(0.14),
-                        )?;
+                        ink::fill(dc, rect(x, by, x + inner, by + 5.0 * k), 2.5 * k, track)?;
                         let tint = if *v > 0.85 {
-                            color(255, 96, 96, 1.0)
+                            of(theme::DANGER, 1.0)
                         } else {
                             accent
                         };
@@ -252,7 +247,7 @@ impl Card {
                             dc,
                             rect(sx, mid - 3.0 * k, sx + sw, mid + 3.0 * k),
                             3.0 * k,
-                            ink_c(0.16),
+                            track,
                         )?;
                         let end = sx + sw * v.clamp(0.0, 1.0);
                         ink::fill(
@@ -261,7 +256,7 @@ impl Card {
                             3.0 * k,
                             accent,
                         )?;
-                        ink::dot(dc, end, mid, 8.0 * k, color(255, 255, 255, 1.0))?;
+                        ink::dot(dc, end, mid, 8.0 * k, of(theme::GLINT, 1.0))?;
                     }
                     Row::Toggle(_, label, on) => {
                         let f = Font {
@@ -273,28 +268,23 @@ impl Card {
                         ink::text(dc, &l, x, y + (rh - l.height) / 2.0, ink_c(0.9))?;
                         let (tw, th) = (34.0 * k, 18.0 * k);
                         let (tx, ty) = (x + inner - tw, y + (rh - th) / 2.0);
-                        let back = if *on { accent } else { ink_c(0.22) };
+                        let back = if *on { accent } else { track };
                         ink::fill(dc, rect(tx, ty, tx + tw, ty + th), th / 2.0, back)?;
-                        let knob = if *on {
+                        let kx = if *on {
                             tx + tw - th / 2.0
                         } else {
                             tx + th / 2.0
                         };
-                        ink::dot(
-                            dc,
-                            knob,
-                            ty + th / 2.0,
-                            th / 2.0 - 2.0 * k,
-                            color(255, 255, 255, 1.0),
-                        )?;
+                        let knob = if *on { knob_on } else { knob_off };
+                        ink::dot(dc, kx, ty + th / 2.0, th / 2.0 - 2.0 * k, knob)?;
                     }
                 }
                 y += rh;
             }
             let rim = if self.dark {
-                color(255, 255, 255, 0.16)
+                of(p.overlay, 1.0)
             } else {
-                color(255, 255, 255, 0.7)
+                of(p.sheen, 0.7)
             };
             let b = ink::brush(dc, rim)?;
             let r = 12.0 * k;

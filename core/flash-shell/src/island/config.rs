@@ -20,7 +20,7 @@ pub struct IslandConfig {
     pub hide_idle: bool,
     /// Whether resting the pointer on it opens the detail card.
     pub hover_expand: bool,
-    /// Whether a soft glow in the activity's colour sits behind it.
+    /// Whether a faint warm pearl sheen sits behind it while something runs.
     pub ambient: bool,
 }
 

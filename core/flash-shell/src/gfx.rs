@@ -198,3 +198,9 @@ pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
         a,
     }
 }
+
+/// A palette colour (see [`crate::theme`]) at alpha `a`, 0..1.
+#[must_use]
+pub fn of(rgb: crate::theme::Rgb, a: f32) -> D2D1_COLOR_F {
+    rgba(rgb[0], rgb[1], rgb[2], a)
+}

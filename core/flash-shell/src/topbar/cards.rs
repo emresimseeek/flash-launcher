@@ -5,6 +5,8 @@ use crate::chips::model::{self, Chip};
 use crate::chips::sources::Link;
 use crate::ink::Glyph;
 use crate::island::activity::Activity;
+use crate::radios::{self, Line};
+use crate::wireless_battery::{self, Device};
 
 use super::paint::Readings;
 
@@ -14,6 +16,8 @@ pub const VOLUME: u32 = 1;
 pub const BRIGHTNESS: u32 = 2;
 /// The mute switch.
 pub const MUTE: u32 = 3;
+/// The keep awake switch.
+pub const KEEP_AWAKE: u32 = 4;
 
 const DAYS: [&str; 7] = [
     "Sunday",
@@ -39,9 +43,9 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
-/// The rows of `chip`'s detail card.
+/// The rows of `chip`'s detail card; `devices` are the wireless devices that report a level.
 #[must_use]
-pub fn rows(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Vec<Row> {
+pub fn rows(chip: Chip, r: &Readings, a: &Activity, now_ms: i64, devices: &[Device]) -> Vec<Row> {
     let pair = |l: &str, v: String| Row::Pair(l.to_owned(), v);
     match chip {
         Chip::Clock => {
@@ -100,11 +104,16 @@ pub fn rows(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Vec<Row> {
                 Some(Link::Ethernet) => "Ethernet",
                 _ => "Offline",
             };
-            vec![
+            let mut out = vec![
                 Row::Title(title.to_owned()),
                 pair("Download", model::rate(r.rates.rx)),
                 pair("Upload", model::rate(r.rates.tx)),
-            ]
+            ];
+            out.extend(radios::lines(&r.radios).into_iter().map(|l| match l {
+                Line::Switch(id, label, on) => Row::Toggle(id, label.to_owned(), on),
+                Line::Fixed(label, state) => pair(label, state.to_owned()),
+            }));
+            out
         }
         Chip::Telemetry => {
             let mut out = vec![
@@ -130,6 +139,34 @@ pub fn rows(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Vec<Row> {
             Row::Title("Notifications".to_owned()),
             pair("Unread", r.notifications.unwrap_or(0).to_string()),
         ],
+        Chip::Privacy | Chip::KeepAwake | Chip::Wireless => extra_rows(chip, r, devices),
+    }
+}
+
+fn extra_rows(chip: Chip, r: &Readings, devices: &[Device]) -> Vec<Row> {
+    let pair = |l: &str, v: String| Row::Pair(l.to_owned(), v);
+    match chip {
+        Chip::Privacy => {
+            let state = |on: bool| if on { "In use" } else { "Off" }.to_owned();
+            vec![
+                Row::Title("Privacy".to_owned()),
+                pair("Microphone", state(r.privacy.mic)),
+                pair("Camera", state(r.privacy.camera)),
+            ]
+        }
+        Chip::KeepAwake => vec![Row::Toggle(KEEP_AWAKE, "Keep awake".to_owned(), r.awake)],
+        _ => {
+            let mut out = vec![Row::Title("Wireless devices".to_owned())];
+            if devices.is_empty() {
+                out.push(pair("Devices", "None report a level".to_owned()));
+            }
+            out.extend(
+                devices
+                    .iter()
+                    .map(|d| pair(&d.name, wireless_battery::chip_text(d.percent))),
+            );
+            out
+        }
     }
 }
 
@@ -137,7 +174,7 @@ pub fn rows(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Vec<Row> {
 #[must_use]
 pub fn width(chip: Chip) -> f32 {
     match chip {
-        Chip::Calendar => 300.0,
+        Chip::Calendar | Chip::Wireless => 300.0,
         Chip::Telemetry | Chip::Audio | Chip::Brightness => 260.0,
         _ => 230.0,
     }

@@ -45,8 +45,9 @@ fn tint_weight_is_monotonic_and_bounded() {
             last = w;
         }
     }
-    // Light glass needs more cover than dark at the same opacity.
-    assert!(tint_weight(0.5, false) > tint_weight(0.5, true));
+    // Smoked obsidian covers more than light glass at the same opacity.
+    assert!(tint_weight(0.5, true) > tint_weight(0.5, false));
+    assert!(tint_weight(0.5, true) >= 0.7);
     assert_eq!(
         tint_weight(f32::NAN, true),
         tint_weight(DEFAULT_OPACITY, true)

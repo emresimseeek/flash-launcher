@@ -116,13 +116,13 @@ impl View {
         &mut self,
         (x, y, w, h): (f32, f32, f32, f32),
         radius: f32,
-        tone: Option<[u8; 3]>,
+        tone: Option<crate::theme::Rgb>,
         strength: f32,
     ) -> Result<()> {
         self.pane.set_rect(x, y, w, h)?;
         self.pane.set_corner(radius)?;
         let halo = geometry::HALO * self.scale;
-        let tone = tone.unwrap_or([255, 255, 255]);
+        let tone = tone.unwrap_or(crate::theme::PEARL);
         let s = if strength > 0.01 { strength } else { 0.0 };
         self.glow.set(
             (x - halo, y - halo * 0.5, w + halo * 2.0, h + halo * 1.5),

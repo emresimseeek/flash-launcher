@@ -63,3 +63,23 @@ fn the_wheel_moves_two_points_a_notch_inside_the_range() {
     assert!((wheel(0.99, 120) - 1.0).abs() < 1e-5);
     assert!(wheel(0.01, -120).abs() < 1e-5);
 }
+
+#[test]
+fn a_new_bar_shows_only_volume_battery_and_the_clock() {
+    let on: Vec<Chip> = Chip::ORDER
+        .iter()
+        .copied()
+        .filter(|c| c.on_by_default())
+        .collect();
+    assert_eq!(on, vec![Chip::Audio, Chip::Battery, Chip::Clock]);
+}
+
+#[test]
+fn only_keep_awake_is_a_switch() {
+    let switches: Vec<Chip> = Chip::ORDER
+        .iter()
+        .copied()
+        .filter(|c| c.is_switch())
+        .collect();
+    assert_eq!(switches, vec![Chip::KeepAwake]);
+}

@@ -14,27 +14,36 @@ pub enum Chip {
     Network,
     /// Monitor brightness.
     Brightness,
+    /// The lowest charge of the connected wireless devices.
+    Wireless,
+    /// The keep awake switch.
+    KeepAwake,
     /// Master volume and mute.
     Audio,
     /// Battery level and charging.
     Battery,
     /// The unread notification count.
     Notifications,
+    /// Dots while the microphone or the camera is in use.
+    Privacy,
     /// Date and time.
     Clock,
 }
 
 impl Chip {
     /// Every chip in bar order, left to right.
-    pub const ORDER: [Self; 9] = [
+    pub const ORDER: [Self; 12] = [
         Self::Weather,
         Self::Calendar,
         Self::Telemetry,
         Self::Network,
         Self::Brightness,
+        Self::Wireless,
+        Self::KeepAwake,
         Self::Audio,
         Self::Battery,
         Self::Notifications,
+        Self::Privacy,
         Self::Clock,
     ];
 
@@ -47,20 +56,27 @@ impl Chip {
             Self::Telemetry => "telemetry",
             Self::Network => "network",
             Self::Brightness => "brightness",
+            Self::Wireless => "wireless_battery",
+            Self::KeepAwake => "keep_awake",
             Self::Audio => "audio",
             Self::Battery => "battery",
             Self::Notifications => "notifications",
+            Self::Privacy => "privacy",
             Self::Clock => "clock",
         }
     }
 
-    /// Whether a new bar shows it (the samplers of the rest cost something or need a provider).
+    /// Whether a new bar shows it: only volume, battery (hidden without one) and the clock, so the
+    /// bar starts calm; every other chip is switched on in settings.
     #[must_use]
     pub fn on_by_default(self) -> bool {
-        matches!(
-            self,
-            Self::Calendar | Self::Audio | Self::Battery | Self::Network | Self::Clock
-        )
+        matches!(self, Self::Audio | Self::Battery | Self::Clock)
+    }
+
+    /// Whether a click flips it instead of opening its card.
+    #[must_use]
+    pub fn is_switch(self) -> bool {
+        self == Self::KeepAwake
     }
 
     /// Which goes first when the bar runs out of room: lower goes earlier.
@@ -72,10 +88,13 @@ impl Chip {
             Self::Telemetry => 2,
             Self::Network => 3,
             Self::Calendar => 4,
-            Self::Brightness => 5,
-            Self::Battery => 6,
-            Self::Audio => 7,
-            Self::Clock => 8,
+            Self::Wireless => 5,
+            Self::KeepAwake => 6,
+            Self::Brightness => 7,
+            Self::Battery => 8,
+            Self::Audio => 9,
+            Self::Privacy => 10,
+            Self::Clock => 11,
         }
     }
 
@@ -88,9 +107,12 @@ impl Chip {
             Self::Telemetry => "System load",
             Self::Network => "Network",
             Self::Brightness => "Brightness",
+            Self::Wireless => "Wireless devices",
+            Self::KeepAwake => "Keep awake",
             Self::Audio => "Volume",
             Self::Battery => "Battery",
             Self::Notifications => "Notifications",
+            Self::Privacy => "Microphone or camera in use",
             Self::Clock => "Date and time",
         }
     }

@@ -31,6 +31,8 @@ windows-core = { version = "0.62", default-features = false, features = ["std"] 
 windows-numerics = { version = "0.3", default-features = false, features = ["std"] }
 windows = { version = "0.62", default-features = false, features = [
     "std",
+    "Devices",
+    "Devices_Radios",
     "Foundation",
     "Foundation_Collections",
     "Foundation_Numerics",
@@ -47,7 +49,9 @@ windows = { version = "0.62", default-features = false, features = [
     "UI_Notifications",
     "UI_Notifications_Management",
     "Win32_Devices",
+    "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Devices_Display",
+    "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",

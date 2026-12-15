@@ -161,6 +161,9 @@ public static class ShellHelperProtocol
             writer.WriteBoolean("telemetry", shell.ShowStatsChip);
             writer.WriteBoolean("weather", shell.ShowWeatherChip);
             writer.WriteBoolean("notifications", shell.ShowNotificationsChip);
+            writer.WriteBoolean("privacy", shell.ShowPrivacyDots);
+            writer.WriteBoolean("keep_awake", shell.ShowKeepAwakeChip);
+            writer.WriteBoolean("wireless_battery", shell.ShowWirelessBatteryChip);
             writer.WriteEndObject();
             writer.WriteEndObject();
             writer.WriteEndObject();

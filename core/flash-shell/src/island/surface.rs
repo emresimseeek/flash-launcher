@@ -1,7 +1,7 @@
 //! The island on the UI thread: picks the activity to show, morphs between the compact pill and
 //! the expanded card on springs (pointer rest or a click opens it, leaving closes it after a short
-//! grace), keeps the glow in the activity's colour, sends the card's buttons to Flash.exe as
-//! actions, and hides at once for games and fullscreen windows.
+//! grace), keeps a faint warm pearl sheen behind it while something runs, sends the card's
+//! buttons to Flash.exe as actions, and hides at once for games and fullscreen windows.
 
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -50,7 +50,7 @@ pub struct Island {
     pinned: bool,
     hot: Option<Button>,
     pressed: bool,
-    art: Option<(String, ID2D1Bitmap1, Option<[u8; 3]>)>,
+    art: Option<(String, ID2D1Bitmap1)>,
     timeline: Option<(Timeline, Instant)>,
     levels: VecDeque<f32>,
     born: Instant,
@@ -119,14 +119,9 @@ impl Island {
         self.art.as_ref().map(|a| a.0.as_str())
     }
 
-    /// Takes a decoded cover for `path` with its dominant colour.
-    pub fn set_art(
-        &mut self,
-        path: String,
-        bitmap: Option<ID2D1Bitmap1>,
-        dominant: Option<[u8; 3]>,
-    ) {
-        self.art = bitmap.map(|b| (path, b, dominant));
+    /// Takes a decoded cover for `path`.
+    pub fn set_art(&mut self, path: String, bitmap: Option<ID2D1Bitmap1>) {
+        self.art = bitmap.map(|b| (path, b));
     }
 
     /// The track's timeline from the system session.
@@ -341,12 +336,8 @@ impl Island {
         let (l, t) = geometry::place(size);
         let rect = (l * k, t * k, size.w * k, size.h * k);
         let radius = geometry::radius(size, self.open.value) * k;
-        let art_tone = self.art.as_ref().and_then(|a| a.2);
-        let tone = tone::ambient(self.live, activity.timer.map(|t| t.mode), art_tone)
-            .filter(|_| self.ambient);
-        let _ = self
-            .view
-            .set_shape(rect, radius, tone, self.glow.value * 0.85);
+        let tone = tone::ambient(self.live).filter(|_| self.ambient);
+        let _ = self.view.set_shape(rect, radius, tone, self.glow.value);
         let timeline = self.timeline.map(|(t, at)| {
             let run = if t.playing {
                 u64::try_from(now.duration_since(at).as_millis()).unwrap_or(0)

@@ -19,7 +19,6 @@ use crate::icons::{Icons, Loaded};
 use crate::island::activity::{Activity, Live};
 use crate::island::geometry;
 use crate::island::surface::{self as island_surface, Island};
-use crate::island::tone;
 use crate::topbar::surface::{self as bar_surface, Bar, Ctx};
 use crate::ui::{Event, Report, Ui};
 use crate::units;
@@ -204,7 +203,7 @@ impl Top {
         if art != self.art_wanted {
             self.art_wanted.clone_from(&art);
             if let Some(i) = &mut self.island {
-                i.set_art(String::new(), None, None);
+                i.set_art(String::new(), None);
             }
             if let (Some(path), Some(icons)) = (art, &self.icons) {
                 icons.request(IconSource::File(path), 160);
@@ -224,7 +223,6 @@ impl Top {
         let Some(image) = loaded.image else {
             return;
         };
-        let dominant = tone::dominant(&image.pixels);
         let bitmap = gfx.context().ok().and_then(|dc| {
             gfx::bitmap(
                 &dc,
@@ -235,7 +233,7 @@ impl Top {
             )
             .ok()
         });
-        island.set_art(path, bitmap, dominant);
+        island.set_art(path, bitmap);
     }
 
     /// A slow chip reading came back.
@@ -335,7 +333,7 @@ impl Top {
                         host,
                         ui,
                         dark,
-                        fill: Fill::Solid([0, 0, 0]),
+                        fill: Fill::Solid(crate::theme::SHADOW),
                         worker: self.worker.as_ref(),
                     };
                     b.on_key(&ctx, hwnd, vk);

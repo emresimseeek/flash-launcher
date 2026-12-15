@@ -36,6 +36,7 @@ use windows_numerics::{Vector2, Vector3};
 use super::effects;
 use super::math::{self, CONTACT_SHADOW, Fill, LIFT_SHADOW, Recipe, Shadow};
 use crate::gfx::{self, Gfx};
+use crate::theme;
 use crate::units;
 
 /// How far the cursor glint reaches along the rim, in DIPs.
@@ -135,7 +136,7 @@ impl Host {
                 let s = units::fu(shape);
                 dc.FillRoundedRectangle(
                     &rounded(0.0, 0.0, s, s, r),
-                    &solid_brush(dc, [0, 0, 0], 1.0)?,
+                    &solid_brush(dc, crate::theme::SHADOW, 1.0)?,
                 );
                 dc.SetTarget(&original);
                 dc.SetTransform(&raw const saved);
@@ -205,7 +206,7 @@ impl Layer {
     }
 }
 
-/// A radial glow in one colour that fades to nothing at its edge.
+/// A radial sheen in one colour that fades to nothing at its edge, never past [`theme::GLOW_MAX`].
 pub struct Glow {
     sprite: SpriteVisual,
     stops: Vec<windows::UI::Composition::CompositionColorGradientStop>,
@@ -221,7 +222,11 @@ impl Glow {
     ) -> Result<()> {
         self.sprite.SetOffset(Vector3::new(x, y, 0.0))?;
         self.sprite.SetSize(Vector2::new(w.max(0.0), h.max(0.0)))?;
-        for (stop, alpha) in self.stops.iter().zip([0.62_f32, 0.30, 0.0]) {
+        for (stop, alpha) in self
+            .stops
+            .iter()
+            .zip([theme::GLOW_MAX, theme::GLOW_MAX * 0.4, 0.0])
+        {
             stop.SetColor(Color {
                 A: crate::units::byte(alpha),
                 R: rgb[0],
@@ -269,9 +274,9 @@ impl Pane {
                 offset,
                 Color {
                     A: alpha,
-                    R: 255,
-                    G: 255,
-                    B: 255,
+                    R: theme::GLINT[0],
+                    G: theme::GLINT[1],
+                    B: theme::GLINT[2],
                 },
             )?)?;
         }
@@ -311,7 +316,7 @@ impl Pane {
         let c = &host.compositor;
         self.clip.SetCornerRadius(Vector2::new(radius, radius))?;
         // OLED black floats on nothing: no shadow can show on a black screen anyway.
-        let shadows = !matches!(fill, Fill::Solid([0, 0, 0]));
+        let shadows = !matches!(fill, Fill::Solid(crate::theme::SHADOW));
         for (i, (sprite, spec)) in [(&self.lift, LIFT_SHADOW), (&self.contact, CONTACT_SHADOW)]
             .into_iter()
             .enumerate()
