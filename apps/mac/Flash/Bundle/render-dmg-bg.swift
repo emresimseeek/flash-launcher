@@ -122,6 +122,31 @@ func drawBackground(scale: CGFloat, to url: URL) throws {
     ctx.strokePath()
     ctx.restoreGState()
 
+    // 4. Crisp matte light label pills behind Finder's native black icon labels
+    let pillHeight: CGFloat = 21
+    let pillCornerRadius: CGFloat = 6.5
+    let pillCenterTopDownY: CGFloat = 307.5
+    let pillY = heightPt - pillCenterTopDownY - pillHeight / 2
+    let pillFill = srgb(236, 236, 240, 0.92)
+
+    func drawLabelPill(centerX: CGFloat, width: CGFloat) {
+        let rect = CGRect(x: centerX - width / 2, y: pillY, width: width, height: pillHeight)
+        let path = CGPath(
+            roundedRect: rect,
+            cornerWidth: pillCornerRadius,
+            cornerHeight: pillCornerRadius,
+            transform: nil
+        )
+        ctx.saveGState()
+        ctx.setFillColor(pillFill)
+        ctx.addPath(path)
+        ctx.fillPath()
+        ctx.restoreGState()
+    }
+
+    drawLabelPill(centerX: 172, width: isNightly ? 98 : 54)
+    drawLabelPill(centerX: 428, width: 96)
+
     NSGraphicsContext.restoreGraphicsState()
 
     guard let pngData = rep.representation(using: .png, properties: [:]) else {
