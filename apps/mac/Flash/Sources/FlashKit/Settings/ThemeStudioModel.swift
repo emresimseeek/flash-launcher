@@ -4,18 +4,39 @@ import Foundation
 import Observation
 import UniformTypeIdentifiers
 
-/// Built-in opt-in Root Search widget metadata displayed in Settings > Theme Studio.
+/// Visual category grouping in the Settings > Widgets gallery.
+public enum WidgetCategory: String, CaseIterable, Equatable, Sendable {
+    case essentials = "Essentials"
+    case liveInfo = "Live Info"
+    case utilities = "Utilities"
+}
+
+/// Built-in opt-in Root Search widget metadata displayed in Settings > Widgets.
 public struct WidgetOptionDescriptor: Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
     public let subtitle: String
     public let symbol: String
+    public let category: WidgetCategory
+    public let defaultSize: String
+    public let isConfigurable: Bool
 
-    public init(id: String, title: String, subtitle: String, symbol: String) {
+    public init(
+        id: String,
+        title: String,
+        subtitle: String,
+        symbol: String,
+        category: WidgetCategory = .essentials,
+        defaultSize: String = "medium",
+        isConfigurable: Bool = false
+    ) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.symbol = symbol
+        self.category = category
+        self.defaultSize = defaultSize
+        self.isConfigurable = isConfigurable
     }
 }
 
@@ -26,17 +47,82 @@ public struct WidgetOptionDescriptor: Identifiable, Equatable, Sendable {
 public final class ThemeStudioModel {
     public static let allWidgetDescriptors: [WidgetOptionDescriptor] = [
         WidgetOptionDescriptor(
-            id: "next_event", title: "Next Event",
-            subtitle: "Upcoming meeting countdown and 1-click join", symbol: "calendar"),
+            id: "now_playing",
+            title: "Now Playing",
+            subtitle: "Live album art, playback controls & progress scrubber",
+            symbol: "music.note",
+            category: .essentials,
+            defaultSize: "medium"
+        ),
         WidgetOptionDescriptor(
-            id: "now_playing", title: "Now Playing",
-            subtitle: "Current track, play/pause, and next track", symbol: "music.note"),
+            id: "next_event",
+            title: "Up Next",
+            subtitle: "Meeting countdown, 1-click Join & second event preview",
+            symbol: "calendar",
+            category: .essentials,
+            defaultSize: "medium"
+        ),
         WidgetOptionDescriptor(
-            id: "pinned_notes", title: "Pinned Notes",
-            subtitle: "Quick jump to your pinned Flash Notes", symbol: "note.text"),
+            id: "pinned_notes",
+            title: "Notes & Tasks",
+            subtitle: "Pinned note excerpt, checkable tasks & quick capture",
+            symbol: "note.text",
+            category: .essentials,
+            defaultSize: "medium",
+            isConfigurable: true
+        ),
         WidgetOptionDescriptor(
-            id: "ai_sessions", title: "AI Sessions",
-            subtitle: "Resume recent local, CLI, or BYOK Flash AI chats", symbol: "sparkles"),
+            id: "weather",
+            title: "Weather",
+            subtitle: "Opt-in Open-Meteo current temp, Hi/Lo & hourly strip",
+            symbol: "cloud.sun.fill",
+            category: .liveInfo,
+            defaultSize: "medium",
+            isConfigurable: true
+        ),
+        WidgetOptionDescriptor(
+            id: "system_monitor",
+            title: "System Monitor",
+            subtitle: "CPU sparkline, RAM & Battery/SSD micro-ring gauges",
+            symbol: "cpu",
+            category: .liveInfo,
+            defaultSize: "medium",
+            isConfigurable: true
+        ),
+        WidgetOptionDescriptor(
+            id: "world_clock",
+            title: "World Clock",
+            subtitle: "Multi-city tabular clocks & working-hours indicator dots",
+            symbol: "globe",
+            category: .liveInfo,
+            defaultSize: "medium",
+            isConfigurable: true
+        ),
+        WidgetOptionDescriptor(
+            id: "focus_timer",
+            title: "Focus Timer",
+            subtitle: "1-click Pomodoro presets & live ticking pause/extend",
+            symbol: "timer",
+            category: .utilities,
+            defaultSize: "compact",
+            isConfigurable: true
+        ),
+        WidgetOptionDescriptor(
+            id: "clipboard_quick",
+            title: "Recent Clipboard",
+            subtitle: "Latest non-sensitive clip with 1-click Copy",
+            symbol: "doc.on.clipboard",
+            category: .utilities,
+            defaultSize: "compact"
+        ),
+        WidgetOptionDescriptor(
+            id: "ai_sessions",
+            title: "Flash AI",
+            subtitle: "Resume latest chat or start a new session in one click",
+            symbol: "sparkles",
+            category: .utilities,
+            defaultSize: "compact"
+        ),
     ]
 
     public static func defaultDraft(id: String = "custom-studio", name: String = "My Custom Theme") -> ThemeDocumentDTO
@@ -62,7 +148,7 @@ public final class ThemeStudioModel {
         )
     }
 
-    @ObservationIgnored private var core: CoreClient
+    @ObservationIgnored var studioCore: CoreClient
     @ObservationIgnored public var onStudioChanged: (@MainActor () -> Void)?
 
     public private(set) var themes: [ThemeSummaryDTO] = []
@@ -80,15 +166,26 @@ public final class ThemeStudioModel {
     public var noticeText: String?
 
     // MARK: Root Search Widgets (opt-in, off by default)
-    public private(set) var widgetsEnabled: Bool = false
-    public private(set) var widgetsCompact: Bool = true
-    public private(set) var widgetsShowShortcuts: Bool = true
-    public private(set) var widgetOrder: [String] = ThemeStudioModel.allWidgetDescriptors.map(\.id)
-    public private(set) var widgetCards: [WidgetCardDTO] = []
+    public internal(set) var widgetsSnapshot: WidgetsSnapshotDTO?
+    public internal(set) var widgetsEnabled: Bool = false
+    public internal(set) var widgetsCompact: Bool = true
+    public internal(set) var widgetsShowShortcuts: Bool = true
+    public internal(set) var widgetsLayout: String = "strip"
+    public internal(set) var widgetsShortcutDisplay: String = "on_modifier"
+    public internal(set) var widgetsRowCount: UInt8 = 0
+    public internal(set) var widgetOrder: [String] = [
+        "next_event", "now_playing", "pinned_notes", "ai_sessions",
+    ]
+    public internal(set) var widgetPluginSlots: [String] = []
+    public internal(set) var widgetSizes: [String: String] = [:]
+    public internal(set) var widgetConfig: WidgetJSONValue = .object([:])
+    public internal(set) var widgetCards: [WidgetCardDTO] = []
+    public internal(set) var installedPlugins: [InstalledPlugin] = []
+    public var focusedConfigWidgetId: String?
     @ObservationIgnored private var hasLoaded = false
 
     public init(core: CoreClient, deferLoad: Bool = false) {
-        self.core = core
+        self.studioCore = core
         if !deferLoad {
             reload()
         }
@@ -101,23 +198,20 @@ public final class ThemeStudioModel {
 
     public func detach() {
         endLivePreview()
-        core = UnavailableCore()
+        studioCore = UnavailableCore()
     }
 
     /// Reads the latest M7 Studio state snapshot (`themes` + `widgets`) from Rust core.
     public func reload() {
         hasLoaded = true
-        guard let snap = StudioJSON.state(from: core) else { return }
+        installedPlugins = (try? studioCore.plugins()) ?? []
+        guard let snap = StudioJSON.state(from: studioCore) else { return }
         themes = snap.themes.themes
         activeThemeId = snap.themes.activeThemeId
         livePreviewEnabled = snap.themes.livePreview
         CustomThemeStore.shared.applyActive(snap.themes.activeResolved)
 
-        widgetsEnabled = snap.widgets.enabled
-        widgetsCompact = snap.widgets.compact
-        widgetsShowShortcuts = snap.widgets.showShortcuts
-        widgetOrder = snap.widgets.order
-        widgetCards = snap.widgets.cards
+        applyWidgetsSnapshot(snap.widgets)
 
         if let active = themes.first(where: { $0.id == activeThemeId }), !isLivePreviewActive {
             draft = active.document
@@ -171,7 +265,7 @@ public final class ThemeStudioModel {
     public func setLivePreviewEnabled(_ enabled: Bool) {
         livePreviewEnabled = enabled
         do {
-            try core.setSetting("theme_studio.live_preview", enabled ? "true" : "false")
+            try studioCore.setSetting("theme_studio.live_preview", enabled ? "true" : "false")
             errorText = nil
         } catch {
             errorText = error.message
@@ -195,7 +289,7 @@ public final class ThemeStudioModel {
     public func evaluateDraftContrast(applyPreview: Bool) {
         guard let cmd = StudioJSON.command(op: "theme_preview", key: "theme", payload: draft) else { return }
         do {
-            let raw = try core.studioCommandJSON(cmd)
+            let raw = try studioCore.studioCommandJSON(cmd)
             if let preview = StudioJSON.decode(ThemePreviewDTO.self, raw) {
                 resolvedPreview = preview.resolved
                 contrastReport = preview.contrast
@@ -223,7 +317,7 @@ public final class ThemeStudioModel {
             return nil
         }
         do {
-            let raw = try core.studioCommandJSON(cmd)
+            let raw = try studioCore.studioCommandJSON(cmd)
             guard let reply = StudioJSON.decode(ThemeSaveReplyDTO.self, raw) else {
                 errorText = "Unexpected theme save response"
                 return nil
@@ -251,7 +345,7 @@ public final class ThemeStudioModel {
         errorText = nil
         noticeText = nil
         do {
-            let raw = try core.studioCommandJSON(StudioJSON.command("theme_activate", ["id": id]))
+            let raw = try studioCore.studioCommandJSON(StudioJSON.command("theme_activate", ["id": id]))
             if let reply = StudioJSON.decode(ThemeActivateReplyDTO.self, raw) {
                 endLivePreview()
                 activeThemeId = reply.activeThemeId
@@ -281,7 +375,7 @@ public final class ThemeStudioModel {
         errorText = nil
         noticeText = nil
         do {
-            _ = try core.studioCommandJSON(StudioJSON.command("theme_delete", ["id": id]))
+            _ = try studioCore.studioCommandJSON(StudioJSON.command("theme_delete", ["id": id]))
             if activeThemeId == id {
                 CustomThemeStore.shared.applyActive(nil)
             }
@@ -301,7 +395,7 @@ public final class ThemeStudioModel {
     public func exportTheme(id: String) -> ThemeExportDTO? {
         errorText = nil
         do {
-            let raw = try core.studioCommandJSON(StudioJSON.command("theme_export", ["id": id]))
+            let raw = try studioCore.studioCommandJSON(StudioJSON.command("theme_export", ["id": id]))
             return StudioJSON.decode(ThemeExportDTO.self, raw)
         } catch {
             errorText = error.message
@@ -342,7 +436,7 @@ public final class ThemeStudioModel {
             return nil
         }
         do {
-            let raw = try core.studioCommandJSON(StudioJSON.command("theme_import", ["json": trimmed]))
+            let raw = try studioCore.studioCommandJSON(StudioJSON.command("theme_import", ["json": trimmed]))
             guard let reply = StudioJSON.decode(ThemeSaveReplyDTO.self, raw) else {
                 errorText = "Unexpected theme import response"
                 return nil
@@ -378,98 +472,4 @@ public final class ThemeStudioModel {
         }
     }
 
-    // MARK: Opt-In Root Search Widgets
-
-    public func setWidgetsEnabled(_ enabled: Bool) {
-        errorText = nil
-        do {
-            let raw = try core.studioCommandJSON(
-                StudioJSON.command("widgets_set_enabled", ["enabled": enabled]))
-            if let snap = StudioJSON.decode(WidgetsSnapshotDTO.self, raw) {
-                widgetsEnabled = snap.enabled
-                widgetsCompact = snap.compact
-                widgetsShowShortcuts = snap.showShortcuts
-                widgetOrder = snap.order
-                widgetCards = snap.cards
-            }
-            onStudioChanged?()
-        } catch {
-            errorText = error.message
-        }
-    }
-
-    public func setWidgetsCompact(_ compact: Bool) {
-        errorText = nil
-        do {
-            try core.setSetting("widgets.compact", compact ? "true" : "false")
-            widgetsCompact = compact
-            onStudioChanged?()
-        } catch {
-            errorText = error.message
-        }
-    }
-
-    public func setWidgetsShowShortcuts(_ show: Bool) {
-        errorText = nil
-        do {
-            try core.setSetting("widgets.show_shortcuts", show ? "true" : "false")
-            widgetsShowShortcuts = show
-            onStudioChanged?()
-        } catch {
-            errorText = error.message
-        }
-    }
-
-    public func isWidgetEnabled(_ id: String) -> Bool {
-        widgetOrder.contains(id)
-    }
-
-    public func toggleWidget(_ id: String, enabled: Bool) {
-        var next = widgetOrder
-        if enabled {
-            if !next.contains(id) {
-                next.append(id)
-            }
-        } else {
-            next.removeAll { $0 == id }
-        }
-        applyWidgetOrder(next)
-    }
-
-    public func moveWidget(_ id: String, up: Bool) {
-        guard let index = widgetOrder.firstIndex(of: id) else { return }
-        let target = up ? index - 1 : index + 1
-        guard widgetOrder.indices.contains(target) else { return }
-        var next = widgetOrder
-        next.swapAt(index, target)
-        applyWidgetOrder(next)
-    }
-
-    private func applyWidgetOrder(_ next: [String]) {
-        errorText = nil
-        do {
-            let raw = try core.studioCommandJSON(
-                StudioJSON.command("widgets_set_order", ["order": next]))
-            if let snap = StudioJSON.decode(WidgetsSnapshotDTO.self, raw) {
-                widgetOrder = snap.order
-                widgetCards = snap.cards
-            } else {
-                widgetOrder = next
-            }
-            onStudioChanged?()
-        } catch {
-            errorText = error.message
-        }
-    }
-
-    /// All built-in widget descriptors ordered with enabled widgets first (matching `widgetOrder`)
-    /// followed by any disabled widgets so users can reorder or re-enable cleanly.
-    public var orderedWidgetDescriptors: [WidgetOptionDescriptor] {
-        let byId = Dictionary(uniqueKeysWithValues: Self.allWidgetDescriptors.map { ($0.id, $0) })
-        var ordered: [WidgetOptionDescriptor] = widgetOrder.compactMap { byId[$0] }
-        for desc in Self.allWidgetDescriptors where !widgetOrder.contains(desc.id) {
-            ordered.append(desc)
-        }
-        return ordered
-    }
 }

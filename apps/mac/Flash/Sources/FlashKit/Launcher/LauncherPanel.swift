@@ -58,6 +58,8 @@ public final class LauncherPanel: FloatingPanel {
     public var vimNavigationKeys = false
     /// Intercepts Flash-owned key events before a hosted web view or page script can swallow them.
     public var onWebPanelEvent: (@MainActor (NSEvent) -> Bool)?
+    /// Observes modifier flag transitions (`⌥⌘`) for opt-in Root Search widget shortcut badges.
+    public var onModifierFlagsChanged: (@MainActor (NSEvent.ModifierFlags) -> Void)?
     /// Handles Escape (`cancelOperation(_:)`) bubbling from hosted SwiftUI pages/forms.
     public var onCancelOperation: (@MainActor () -> Bool)?
 
@@ -87,6 +89,9 @@ public final class LauncherPanel: FloatingPanel {
     }
 
     public override func sendEvent(_ event: NSEvent) {
+        if event.type == .flagsChanged {
+            onModifierFlagsChanged?(event.modifierFlags)
+        }
         if event.type == .keyDown, onWebPanelEvent?(event) == true {
             return
         }

@@ -24,6 +24,7 @@ extension AppDelegate {
         timerHud.onStateChange = { [weak self] snapshot, isShown in
             self?.model.isFloatingTimerVisible = isShown
             self?.model.floatingTimerSummary = snapshot.statusText
+            self?.model.widgetLiveCoordinator?.syncTimer(snapshot: snapshot)
             if isRecordMode {
                 let shownFlag = isShown ? 1 : 0
                 self?.probe.write(

@@ -117,6 +117,10 @@ public final class LauncherController: NSObject {
     public var onInstallUpdate: (@MainActor () -> Void)?
     /// Invoked when a Root Search widget card or `⌥⌘1–9` shortcut dispatches an action.
     public var onWidgetAction: (@MainActor (WidgetActionOutcomeDTO) -> Void)?
+    /// Invoked for direct native widget card events (media seek, weather unit toggle/refresh).
+    public var onWidgetCardEvent: (@MainActor (WidgetCardEvent) -> Void)?
+    /// Invoked whenever Root Search widget visibility changes so live feeds pay 0 idle CPU.
+    public var onWidgetVisibilityChanged: (@MainActor (Bool, WidgetsSnapshotDTO?) -> Void)?
     /// Latest `[widgets]` snapshot from Rust core (`nil` or `enabled == false` keeps the strip hidden).
     public internal(set) var widgetsSnapshot: WidgetsSnapshotDTO?
 
@@ -636,6 +640,8 @@ public final class LauncherController: NSObject {
         clearClipboardPreviewCache()
         ResultRowView.clearHover(in: content.table)
         inputSourceSwitch?.willHide()
+        content.widgetStrip.setModifierHeld(false)
+        onWidgetVisibilityChanged?(false, widgetsSnapshot)
         onHidden?()
         try? core?.setFrontApp("")
         appObjects.onLeaveFileSelectionScope?()
