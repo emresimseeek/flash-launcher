@@ -170,8 +170,11 @@ extension AppDelegate {
         case "dictation_history", "dictation_vocabulary":
             openSettings(.dictation)
         case "ai_quick", "ai_chat", "ai_commands", "ai_quick_fix", "ai_models", "ai_dictate", "ai_improve_writing",
-            "ai_summarize", "ai_explain", "ai_find_bugs":
+            "ai_summarize", "ai_explain", "ai_find_bugs", "ai_selection_palette", "ai_translate",
+            "ai_professional_tone", "ai_friendly_tone", "ai_make_concise":
             runAiCommand(name)
+        case let customAi where customAi.hasPrefix("ai_command:"):
+            runAiCommand(customAi)
         case "mcp_hub", "mcp_toggle_gateway", "mcp_sync_clients", "mcp_watch", "mcp_acl", "mcp_doctor",
             "mcp_add_server", "mcp_settings":
             runMcpCommand(name)

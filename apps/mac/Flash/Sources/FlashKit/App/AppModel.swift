@@ -190,9 +190,11 @@ public final class AppModel {
     @ObservationIgnored public let nativeCalendarRouter = NativeCalendarRouter()
     /// On-demand floating Markdown Notes & Tasks window controller; nil until wired and idle until opened.
     @ObservationIgnored public var notesWindow: NotesWindowController?
-    /// Flash AI: Quick AI, AI Chat and AI Commands; holds no window or stream while idle.
+    /// Flash AI: Quick AI, Inline Quick AI, Selection Palette, and AI Chat; holds no window or stream while idle.
     @ObservationIgnored public var ai: AiController?
     @ObservationIgnored public var aiQuick: QuickAiController?
+    @ObservationIgnored public var aiInlineQuick: AiInlineQuickModel?
+    @ObservationIgnored public var aiSelectionPalette: AiSelectionPaletteController?
     @ObservationIgnored public var aiChat: AiChatWindowController?
     /// Flash MCP Hub controller and floating window; holds zero idle timers when closed.
     @ObservationIgnored public var mcp: McpController?

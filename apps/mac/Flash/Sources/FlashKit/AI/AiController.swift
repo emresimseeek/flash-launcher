@@ -78,6 +78,9 @@ public final class AiController {
 
     public private(set) var state: AiState?
     public private(set) var stream: AiStreamState = .idle
+    /// Per-stream snapshots keyed by `stream_id` so inline Quick AI, Selection Palette, and Chat
+    /// can stream concurrently without stomping on each other.
+    public private(set) var streamsByID: [UInt64: AiStreamState] = [:]
     /// Bumped on every change that is not a streaming tick, so open windows reload their lists.
     public private(set) var revision = 0
     public var errorText: String?
@@ -111,12 +114,38 @@ public final class AiController {
     public var isEnabled: Bool { state?.enabled ?? (core.boolSetting("ai.enabled") ?? true) }
     public var quickAiTab: Bool { core.boolSetting("ai.quick_ai_tab") ?? false }
     public var routing: AiRoutingSettings { state?.routing ?? .defaults }
+    public var quickPrefixEnabled: Bool {
+        core.boolSetting("ai_routing.quick_prefix_enabled") ?? routing.quickPrefixEnabled
+    }
+    public var quickInlineMode: Bool {
+        core.boolSetting("ai_routing.quick_inline_mode") ?? routing.quickInlineMode
+    }
+    public var chatPinned: Bool {
+        core.boolSetting("ai_routing.chat_pinned") ?? routing.chatPinned
+    }
+    public var chatSendOnEnter: Bool {
+        core.boolSetting("ai_routing.chat_send_on_enter") ?? routing.chatSendOnEnter
+    }
+    public var autoMcpTools: Bool {
+        core.boolSetting("ai_routing.auto_mcp_tools") ?? routing.autoMcpTools
+    }
+
+    public func setChatPinned(_ pinned: Bool) {
+        try? core.setSetting("ai_routing.chat_pinned", TomlList.encodeBool(pinned))
+        if state != nil { refresh() }
+    }
 
     /// Whether Tab on `query` in Root Search opens Quick AI: only when the user turned it on and
     /// typed something, so Tab keeps opening Clipboard History by default.
     public func acceptsTab(query: String) -> Bool {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         return quickAiTab && (core.boolSetting("ai.enabled") ?? true)
+    }
+
+    /// Extracts the prompt text after a leading `"? "` prefix when inline quick-prefix mode is active.
+    public func extractInlinePrefix(from query: String) -> String? {
+        guard quickPrefixEnabled, isEnabled, query.hasPrefix("? ") else { return nil }
+        return String(query.dropFirst(2))
     }
 
     public var models: [AiModelInfo] { state?.models ?? [] }
@@ -127,6 +156,32 @@ public final class AiController {
         AiProviderID.normalized(state?.effectiveDefaultProvider ?? defaultProvider)
     }
     public var effectiveDefaultModel: String { state?.effectiveDefaultModel ?? defaultModel }
+
+    /// Fast model provider configured for Quick AI and Selection actions, falling back to Chat default.
+    public var effectiveQuickProvider: String {
+        let configured = routing.quickProvider.trimmingCharacters(in: .whitespacesAndNewlines)
+        return configured.isEmpty ? effectiveDefaultProvider : AiProviderID.normalized(configured)
+    }
+
+    /// Fast model id configured for Quick AI and Selection actions, falling back to Chat default.
+    public var effectiveQuickModel: String {
+        let configured = routing.quickModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return configured.isEmpty ? effectiveDefaultModel : configured
+    }
+
+    /// Human-readable display name for the active Quick AI default model.
+    public var quickDefaultModelLabel: String {
+        let pid = effectiveQuickProvider
+        let mid = effectiveQuickModel
+        return models.first { $0.providerID == pid && $0.id == mid }?.name ?? mid
+    }
+
+    /// Returns the live or cached snapshot for `streamID`, preferring per-stream tracking.
+    public func stream(id streamID: UInt64) -> AiStreamState? {
+        if let tracked = streamsByID[streamID] { return tracked }
+        if stream.streamId == streamID { return stream }
+        return state?.activeStreams.first { $0.streamId == streamID }
+    }
 
     /// The models a picker offers: ONLY models from ready, installed, or API-keyed providers.
     public var usableModels: [AiModelInfo] {
@@ -150,6 +205,10 @@ public final class AiController {
         guard let json = try? core.aiStateJSON(), let next = AiJSON.decode(AiState.self, json) else { return }
         state = next
         stream = next.stream
+        recordStream(next.stream)
+        for active in next.activeStreams {
+            recordStream(active)
+        }
     }
 
     /// `.aiChanged`: a streaming tick only moves the stream; anything else reloads the state and
@@ -161,6 +220,18 @@ public final class AiController {
             let next = AiJSON.decode(AiStreamState.self, json)
         {
             stream = next
+            recordStream(next)
+        }
+        // Keep any other tracked active streams fresh when concurrent flows run (e.g. Chat + Quick AI).
+        let otherActiveIDs = streamsByID.values
+            .filter { $0.isActive && $0.streamId != stream.streamId }
+            .map(\.streamId)
+        for sid in otherActiveIDs {
+            if let json = try? core.aiCommandJSON(AiJSON.command("stream_snapshot", ["stream_id": sid])),
+                let snap = AiJSON.decode(AiStreamState.self, json)
+            {
+                recordStream(snap)
+            }
         }
         let tick =
             previous.isStreaming && stream.isStreaming && previous.streamId == stream.streamId
@@ -172,6 +243,11 @@ public final class AiController {
         }
         settleQuickFix()
         return !tick
+    }
+
+    private func recordStream(_ snap: AiStreamState) {
+        guard snap.streamId != 0 else { return }
+        streamsByID[snap.streamId] = snap
     }
 
     // MARK: Providers & Discovery
@@ -208,6 +284,7 @@ public final class AiController {
             let snapshot = AiJSON.decode(AiStreamState.self, reply)
         else { return nil }
         stream = snapshot
+        recordStream(snapshot)
         log.write(.info, "ai ask started mode=\(snapshot.mode)")
         return snapshot
     }
@@ -219,6 +296,7 @@ public final class AiController {
             let snapshot = AiJSON.decode(AiStreamState.self, reply)
         else { return }
         stream = snapshot
+        recordStream(snapshot)
         if pendingFix != nil {
             pendingFix = nil
             onStatus?("Quick Fix cancelled")
@@ -248,6 +326,7 @@ public final class AiController {
             let next = AiJSON.decode(AiStreamState.self, json)
         {
             stream = next
+            recordStream(next)
         }
         return true
     }
@@ -359,6 +438,7 @@ public final class AiController {
             let snapshot = AiJSON.decode(AiStreamState.self, reply)
         else { return nil }
         stream = snapshot
+        recordStream(snapshot)
         return snapshot
     }
 
@@ -371,6 +451,7 @@ public final class AiController {
             let snapshot = AiJSON.decode(AiStreamState.self, reply)
         else { return nil }
         stream = snapshot
+        recordStream(snapshot)
         return snapshot
     }
 
@@ -387,6 +468,7 @@ public final class AiController {
             let snapshot = AiJSON.decode(AiStreamState.self, reply)
         else { return nil }
         stream = snapshot
+        recordStream(snapshot)
         return snapshot
     }
 
@@ -442,6 +524,51 @@ public final class AiController {
     @discardableResult
     public func clearQuickHistory() -> Bool {
         run(AiJSON.command("quick_history_clear")) != nil
+    }
+
+    // MARK: Native Notes & MCP Integration
+
+    /// Saves an AI reply as a new local Flash Note (never logs body content).
+    @discardableResult
+    public func saveToNotes(title: String, body: String) -> Bool {
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedBody.isEmpty else { return false }
+        let safeTitle =
+            title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "AI Note" : title.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            _ = try core.notesSave(id: "", title: safeTitle, body: trimmedBody, pinned: false)
+            return true
+        } catch {
+            errorText = error.message
+            return false
+        }
+    }
+
+    /// Returns up to `limit` most recent local Flash Notes for selective composer attachment.
+    public func recentNotes(limit: Int = AiMetrics.recentNotesLimit) -> [FlashNoteItem] {
+        guard let notes = try? core.notesList() else { return [] }
+        return Array(notes.prefix(max(0, limit)))
+    }
+
+    /// Returns enabled MCP servers (including the built-in `flash` local server when enabled)
+    /// whenever MCP Hub and AI tool access are turned on.
+    public func availableMcpServers() -> [McpServerSummary] {
+        guard let json = try? core.mcpStateJSON(),
+            let mcpState = McpJSON.decode(McpState.self, json),
+            mcpState.enabled, mcpState.aiToolsEnabled
+        else { return [] }
+        var list: [McpServerSummary] = []
+        if mcpState.localServerEnabled {
+            list.append(
+                McpServerSummary(
+                    name: "flash", enabled: true, transportType: "builtin",
+                    target: "Flash Local Tools"))
+        }
+        for server in mcpState.servers where server.enabled && server.name != "flash" {
+            list.append(server)
+        }
+        return list
     }
 
     // MARK: Core

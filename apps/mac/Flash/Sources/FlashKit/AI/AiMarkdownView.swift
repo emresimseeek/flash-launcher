@@ -1,70 +1,169 @@
 import AppKit
 import SwiftUI
 
-/// Renders an AI reply with the Notes Markdown parser; every fenced code block renders inside a
-/// distinct recessed card with a lowercase monospace language header and auto-resetting Copy pill.
+/// Renders an AI reply using `AiMarkdownParser` with per-block Equatable memoization so streaming
+/// ticks never re-highlight or re-layout completed blocks.
 struct AiMarkdownView: View {
     let text: String
-    @State private var copiedBlock: Int?
     private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     var body: some View {
+        let blocks = AiMarkdownParser.parse(text)
         VStack(alignment: .leading, spacing: AiMetrics.spaceSmall) {
-            ForEach(NotesWindowModel.parseMarkdownBlocks(text)) { block in
-                blockView(block)
+            ForEach(blocks) { block in
+                AiMarkdownBlockView(block: block, isDark: isDark)
+                    .equatable()
             }
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
-    private func blockView(_ block: MarkdownPreviewBlock) -> some View {
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// Memoized individual block view so SwiftUI skips unchanged blocks during live streaming.
+private struct AiMarkdownBlockView: View, Equatable {
+    let block: AiMarkdownBlock
+    let isDark: Bool
+
+    nonisolated static func == (lhs: AiMarkdownBlockView, rhs: AiMarkdownBlockView) -> Bool {
+        lhs.block == rhs.block && lhs.isDark == rhs.isDark
+    }
+
+    var body: some View {
         switch block {
-        case .heading1(_, let text):
-            inline(text).font(FlashTextStyle.heading)
-        case .heading2(_, let text):
-            inline(text).font(FlashTextStyle.subheading)
-        case .heading3(_, let text):
-            inline(text).font(FlashTextStyle.settingsSection)
-        case .bullet(_, let text):
-            HStack(alignment: .top, spacing: AiMetrics.spaceSmall) {
-                Text("\u{2022}").font(FlashTextStyle.body).foregroundStyle(FlashStyle.accentText)
-                inline(text).font(FlashTextStyle.body)
+        case .heading(_, let level, let text):
+            inline(text).font(headingFont(level))
+        case .paragraph(_, let text):
+            inline(text).font(FlashTextStyle.body)
+        case .bulletList(_, let items):
+            VStack(alignment: .leading, spacing: AiMetrics.spaceExtraSmall) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(alignment: .top, spacing: AiMetrics.spaceSmall) {
+                        Text(bulletGlyph(for: item.indent))
+                            .font(FlashTextStyle.body)
+                            .foregroundStyle(FlashStyle.accentText)
+                        inline(item.text).font(FlashTextStyle.body)
+                    }
+                    .padding(.leading, CGFloat(item.indent) * AiMetrics.listIndentStep)
+                }
+            }
+        case .orderedList(_, let items):
+            VStack(alignment: .leading, spacing: AiMetrics.spaceExtraSmall) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(alignment: .top, spacing: AiMetrics.spaceSmall) {
+                        Text("\(item.number).")
+                            .font(FlashTextStyle.captionMedium)
+                            .foregroundStyle(FlashStyle.accentText)
+                            .frame(minWidth: AiMetrics.listMarkerMinWidth, alignment: .trailing)
+                        inline(item.text).font(FlashTextStyle.body)
+                    }
+                    .padding(.leading, CGFloat(item.indent) * AiMetrics.listIndentStep)
+                }
+            }
+        case .taskList(_, let items):
+            VStack(alignment: .leading, spacing: AiMetrics.spaceExtraSmall) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(alignment: .top, spacing: AiMetrics.spaceSmall) {
+                        Image(systemName: item.checked ? "checkmark.square.fill" : "square")
+                            .font(FlashTextStyle.settingsRow)
+                            .foregroundStyle(item.checked ? FlashStyle.statusSuccess : FlashStyle.textTertiary)
+                        inline(item.text)
+                            .font(FlashTextStyle.body)
+                            .strikethrough(item.checked)
+                            .foregroundStyle(item.checked ? FlashStyle.textTertiary : FlashStyle.textPrimary)
+                    }
+                    .padding(.leading, CGFloat(item.indent) * AiMetrics.listIndentStep)
+                }
             }
         case .quote(_, let text):
             HStack(alignment: .top, spacing: AiMetrics.spaceSmall) {
                 Rectangle().fill(FlashStyle.accentFill).frame(width: AiMetrics.quoteBarWidth)
                 inline(text).font(FlashTextStyle.body).foregroundStyle(FlashStyle.textSecondary)
             }
-        case .code(let id, let language, let code):
-            codeBlock(id: id, language: language, code: code)
-        case .paragraph(_, let text):
-            inline(text).font(FlashTextStyle.body)
+        case .code(let id, let language, let code, _):
+            AiCodeBlockView(id: id, language: language, code: code, isDark: isDark)
+        case .table(_, let headers, let alignments, let rows):
+            AiMarkdownTableView(headers: headers, alignments: alignments, rows: rows, isDark: isDark)
+        case .horizontalRule:
+            Rectangle()
+                .fill(FlashStyle.strokeDivider)
+                .frame(height: AiMetrics.dividerWidth)
+                .padding(.vertical, AiMetrics.hrVerticalPad)
+        }
+    }
+
+    private func headingFont(_ level: Int) -> Font {
+        switch level {
+        case 1: FlashTextStyle.heading
+        case 2: FlashTextStyle.subheading
+        default: FlashTextStyle.settingsSection
+        }
+    }
+
+    private func bulletGlyph(for indent: Int) -> String {
+        switch indent % 3 {
+        case 0: "\u{2022}"
+        case 1: "\u{25E6}"
+        default: "\u{25AA}"
         }
     }
 
     private func inline(_ text: String) -> Text {
-        Text(NotesWindowModel.inlineAttributedMarkdown(text)).foregroundStyle(FlashStyle.textPrimary)
+        Text(AiMarkdownParser.inlineAttributed(text, dark: isDark)).foregroundStyle(FlashStyle.textPrimary)
     }
+}
 
-    private func codeBlock(id: Int, language: String?, code: String) -> some View {
+/// Recessed code card with language badge, Wrap Lines toggle, and auto-resetting Copy button.
+private struct AiCodeBlockView: View {
+    let id: Int
+    let language: String?
+    let code: String
+    let isDark: Bool
+
+    @State private var isCopied = false
+    @State private var wrapLines = false
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: AiMetrics.codeCardRadius, style: .continuous)
-        let isCopied = copiedBlock == id
-        return VStack(alignment: .leading, spacing: 0) {
+        let highlighted = AiSyntaxHighlighter.highlight(code, language: language, dark: isDark)
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AiMetrics.spaceSmall) {
                 Text((language?.isEmpty == false) ? (language ?? "code") : "code")
                     .font(AiMetrics.codeLanguageFont)
                     .foregroundStyle(FlashStyle.textTertiary)
                 Spacer(minLength: 0)
                 Button {
-                    Self.copy(code)
-                    copiedBlock = id
+                    wrapLines.toggle()
+                } label: {
+                    HStack(spacing: AiMetrics.spaceExtraSmall) {
+                        Image(systemName: "arrow.uturn.left")
+                            .font(FlashTextStyle.badge)
+                        Text(wrapLines ? "Wrapped" : "Wrap")
+                            .font(FlashTextStyle.badge)
+                    }
+                    .foregroundStyle(wrapLines ? FlashStyle.accentText : FlashStyle.textSecondary)
+                    .padding(.horizontal, AiMetrics.microPillPadH)
+                    .padding(.vertical, AiMetrics.microPillPadV)
+                    .background(
+                        Capsule()
+                            .fill(AiMetrics.chipFill(active: wrapLines, dark: isDark))
+                    )
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+                .help("Toggle Wrap Lines")
+                .accessibilityIdentifier("flash.ai.wrapCode.\(id)")
+
+                Button {
+                    AiMarkdownView.copy(code)
+                    isCopied = true
                     Task { @MainActor in
                         try? await Task.sleep(for: AiMetrics.copyResetDelay)
-                        if copiedBlock == id {
-                            copiedBlock = nil
-                        }
+                        isCopied = false
                     }
                 } label: {
                     HStack(spacing: AiMetrics.spaceExtraSmall) {
@@ -93,21 +192,24 @@ struct AiMarkdownView: View {
                 .fill(FlashStyle.strokeDivider)
                 .frame(height: AiMetrics.dividerWidth)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(AiSyntaxHighlighter.highlight(code, language: language, dark: isDark))
+            if wrapLines {
+                Text(highlighted)
                     .font(FlashTextStyle.code)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(AiMetrics.spaceMedium)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(highlighted)
+                        .font(FlashTextStyle.code)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(AiMetrics.spaceMedium)
+                }
             }
         }
         .background(shape.fill(AiMetrics.codeCardFill(dark: isDark)))
         .clipShape(shape)
         .overlay(shape.strokeBorder(FlashStyle.strokeDivider, lineWidth: AiMetrics.dividerWidth))
-    }
-
-    static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -116,7 +218,6 @@ struct AiMarkdownView: View {
 /// so live-streaming replies stay 60fps without regex backtracking.
 enum AiSyntaxHighlighter {
     private static let keywords: Set<String> = [
-        // Swift / Rust / TS / JS / Python / C# / Go / SQL common keywords
         "func", "struct", "class", "enum", "protocol", "extension", "actor", "let", "var",
         "const", "static", "private", "public", "internal", "fileprivate", "open", "final",
         "override", "mutating", "some", "any", "where", "if", "else", "guard", "switch",
@@ -161,17 +262,13 @@ enum AiSyntaxHighlighter {
         while i < n {
             let c = chars[i]
 
-            // Line comment: // or # (for Python/Shell/YAML/TOML)
-            if (c == "/" && i + 1 < n && chars[i + 1] == "/")
-                || (supportsHashComment && c == "#")
-            {
+            if (c == "/" && i + 1 < n && chars[i + 1] == "/") || (supportsHashComment && c == "#") {
                 let start = i
                 while i < n && chars[i] != "\n" { i += 1 }
                 append(start, i, color: cmtColor)
                 continue
             }
 
-            // Block comment: /* ... */
             if c == "/" && i + 1 < n && chars[i + 1] == "*" {
                 let start = i
                 i += 2
@@ -181,7 +278,6 @@ enum AiSyntaxHighlighter {
                 continue
             }
 
-            // String literal: "...", '...', `...`
             if c == "\"" || c == "'" || c == "`" {
                 let quote = c
                 let start = i
@@ -202,7 +298,6 @@ enum AiSyntaxHighlighter {
                 continue
             }
 
-            // Attribute or macro: @MainActor, #expect, #include
             if (c == "@" || c == "#") && i + 1 < n && isIdentStart(chars[i + 1]) {
                 let start = i
                 i += 1
@@ -211,7 +306,6 @@ enum AiSyntaxHighlighter {
                 continue
             }
 
-            // Number literal
             if c.isNumber && (i == 0 || !isIdentPart(chars[i - 1])) {
                 let start = i
                 i += 1
@@ -222,7 +316,6 @@ enum AiSyntaxHighlighter {
                 continue
             }
 
-            // Identifier: keyword, type (UpperCamelCase), or plain identifier
             if isIdentStart(c) {
                 let start = i
                 i += 1
@@ -238,7 +331,6 @@ enum AiSyntaxHighlighter {
                 continue
             }
 
-            // Dot-prefixed member (.horizontal, .padding) -> subtle accent attribute tint
             if c == "." && i + 1 < n && isIdentStart(chars[i + 1]) {
                 append(i, i + 1, color: baseColor)
                 i += 1
@@ -248,7 +340,6 @@ enum AiSyntaxHighlighter {
                 continue
             }
 
-            // Plain punctuation / whitespace run
             let start = i
             i += 1
             while i < n && !isSpecialStart(chars[i], hashComment: supportsHashComment) {
@@ -260,13 +351,8 @@ enum AiSyntaxHighlighter {
         return result
     }
 
-    private static func isIdentStart(_ c: Character) -> Bool {
-        c.isLetter || c == "_"
-    }
-
-    private static func isIdentPart(_ c: Character) -> Bool {
-        c.isLetter || c.isNumber || c == "_"
-    }
+    private static func isIdentStart(_ c: Character) -> Bool { c.isLetter || c == "_" }
+    private static func isIdentPart(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == "_" }
 
     private static func isSpecialStart(_ c: Character, hashComment: Bool) -> Bool {
         isIdentStart(c) || c.isNumber || c == "/" || c == "\"" || c == "'" || c == "`"
@@ -371,12 +457,13 @@ struct AiPillButton: View {
 struct AiContextChips: View {
     let prompt: String
     let hasImage: Bool
+    var tags: [AiContextTag] = AiContextTag.allCases
     let toggle: (AiContextTag) -> Void
 
     var body: some View {
         let active = Set(AiContextTag.mentioned(in: prompt))
         HStack(spacing: AiMetrics.spaceExtraSmall) {
-            ForEach(AiContextTag.allCases) { tag in
+            ForEach(tags) { tag in
                 AiPillButton(
                     title: tag.rawValue, symbol: tag.symbol,
                     active: active.contains(tag) || (tag == .screen && hasImage),
@@ -398,11 +485,13 @@ struct AiContextChips: View {
 }
 
 /// Sleek glass capsule model/agent selector grouped cleanly by Local Agent CLIs, Local, and Cloud.
+/// Shows ONLY ready models with concise capability badges and an optional `Manage Models...` footer.
 struct AiModelPicker: View {
     let models: [AiModelInfo]
     let defaultLabel: String
     var defaultProvider: String = ""
     @Binding var selection: AiModelInfo?
+    var onManageModels: (() -> Void)? = nil
     private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
     private var activeSymbol: String {
@@ -418,16 +507,24 @@ struct AiModelPicker: View {
     var body: some View {
         let shape = Capsule(style: .continuous)
         Menu {
-            Button("Default (\(defaultLabel))") { selection = nil }
+            Button("Default (\(defaultLabel.isEmpty ? "Auto" : defaultLabel))") { selection = nil }
             providerGroup("Local Agent CLIs", ids: AiProviderID.cli)
             providerGroup("Local Models", ids: AiProviderID.local)
             providerGroup("Cloud Providers", ids: AiProviderID.cloud)
+            if models.isEmpty {
+                Divider()
+                Text("No ready providers yet")
+            }
+            if let onManageModels {
+                Divider()
+                Button("Manage Models\u{2026}") { onManageModels() }
+            }
         } label: {
             HStack(spacing: AiMetrics.spaceExtraSmall) {
                 Image(systemName: activeSymbol)
                     .font(FlashTextStyle.badge)
                     .foregroundStyle(FlashStyle.accentText)
-                Text(selection?.name ?? defaultLabel)
+                Text(selection?.name ?? (defaultLabel.isEmpty ? "Auto" : defaultLabel))
                     .font(FlashTextStyle.onboardingCaption)
                     .foregroundStyle(FlashStyle.textPrimary)
                     .lineLimit(AiMetrics.singleLine)
@@ -460,10 +557,18 @@ struct AiModelPicker: View {
                 let list = models.filter { $0.providerID == provider }
                 Section("\(title) \u{00B7} \(AiProviderID.displayName(provider))") {
                     ForEach(list, id: \.key) { model in
-                        Button(model.name) { selection = model }
+                        Button(modelTitle(model)) { selection = model }
                     }
                 }
             }
         }
+    }
+
+    private func modelTitle(_ model: AiModelInfo) -> String {
+        var tags: [String] = []
+        if model.supportsVision { tags.append("Vision") }
+        if model.supportsTools { tags.append("Tools") }
+        if tags.isEmpty { return model.name }
+        return "\(model.name) (\(tags.joined(separator: ", ")))"
     }
 }

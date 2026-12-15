@@ -9,10 +9,15 @@ extension PanelContentView {
             x: side, y: tableTop, width: width - 2 * side,
             height: max(footerTop - PanelMetrics.listBottomPadding - tableTop, 0))
         for view in [
-            monitorBento, calcHero, widgetStrip, storeMarketplace, emojiGrid, mediaController, storeSourcePane,
-            clipboardDivider, clipboardPreview,
+            monitorBento, calcHero, widgetStrip, storeMarketplace, emojiGrid, mediaController, inlineQuickAi,
+            storeSourcePane, clipboardDivider, clipboardPreview,
         ] as [NSView] where view.isHidden && view.frame != .zero {
             view.frame = .zero
+        }
+        if showsInlineQuickAi {
+            scroll.frame = .zero
+            inlineQuickAi.frame = NSRect(x: 0, y: tableTop, width: width, height: max(height - tableTop, 0))
+            return
         }
         if showsStoreMarketplace, content == .list {
             scroll.frame = .zero
