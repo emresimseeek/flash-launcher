@@ -28,7 +28,7 @@ impl Default for IslandConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            hide_idle: true,
+            hide_idle: false,
             hover_expand: true,
             ambient: true,
         }

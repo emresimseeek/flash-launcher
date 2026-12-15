@@ -96,7 +96,7 @@ public sealed class FlashTopBarTests : IDisposable
     {
         var s = FileDesktopShellStore.Parse("{\"island\": true}"u8);
         Assert.True(s.IslandEnabled);
-        Assert.True(s.IslandAutoHide);
+        Assert.False(s.IslandAutoHide);
         Assert.True(s.ShowClockChip);
     }
 

@@ -45,7 +45,7 @@ public sealed class FlashIslandTests
     public void OffByDefaultAndHiddenWhenOff()
     {
         Assert.False(DesktopShellSettings.Default.IslandEnabled);
-        Assert.True(DesktopShellSettings.Default.IslandAutoHide);
+        Assert.False(DesktopShellSettings.Default.IslandAutoHide);
         var model = new IslandModel();
         Assert.False(model.Update(On(ShellDictationPhase.Listening, enabled: false)));
         Assert.False(model.View.Visible);

@@ -38,8 +38,6 @@ pub struct Image {
     pub height: u32,
     /// The pixels.
     pub pixels: Vec<u8>,
-    /// A dark, nearly colourless icon that needs a soft halo to read on dark glass.
-    pub dark_mono: bool,
 }
 
 /// One finished request.
@@ -99,26 +97,23 @@ fn load(wic: Option<&IWICImagingFactory>, source: &IconSource, px: u32) -> Optio
     // drawn size: past an app's largest icon it frames a small icon on a jumbo tile.
     let read = (px * 2).clamp(SOURCE_MIN, SOURCE_MAX).max(px);
     let image = match source {
-        IconSource::Art(path) => {
-            let mut art = wic.and_then(|f| from_file(f, path, px).ok())?;
-            art.dark_mono = false;
-            return Some(art);
-        }
+        IconSource::Art(path) => return wic.and_then(|f| from_file(f, path, px).ok()),
         IconSource::File(path) => wic.and_then(|f| from_file(f, path, read).ok()),
-        IconSource::Shell(path) => shell_icon(path, px),
+        IconSource::Shell(path) => {
+            crate::icon_res::from_resources(path, 0, px).or_else(|| shell_icon(path, None, px))
+        }
         IconSource::App(id, exe) => crate::package_icon::unplated_logo(id, read)
             .and_then(|logo| wic.and_then(|f| from_file(f, &logo.to_string_lossy(), read).ok()))
-            .or_else(|| shell_icon(&format!("shell:AppsFolder\\{id}"), px))
-            .or_else(|| exe.as_ref().and_then(|e| shell_icon(e, px))),
+            .or_else(|| shell_icon(&format!("shell:AppsFolder\\{id}"), exe.as_deref(), px))
+            .or_else(|| exe.as_ref().and_then(|e| shell_icon(e, None, px))),
+        IconSource::RecycleBin(full) => crate::icon_res::stock_recycle_bin(*full, px),
         _ => None,
     }?;
     let pixels = crate::icon_fit::fit(&image.pixels, image.width, image.height, px)?;
-    let dark_mono = dark_mono(&pixels);
     Some(Image {
         width: px,
         height: px,
         pixels,
-        dark_mono,
     })
 }
 
@@ -156,7 +151,6 @@ fn from_file(wic: &IWICImagingFactory, path: &str, px: u32) -> Result<Image> {
             width: tw,
             height: th,
             pixels,
-            dark_mono: false,
         })
     }
 }
@@ -186,9 +180,10 @@ fn fit(w: u32, h: u32, px: u32) -> (u32, u32) {
 }
 
 /// The shell's icon for `path` at `px`. An app whose largest icon is smaller comes back as that
-/// icon framed on an opaque jumbo tile; then its plain standard-size icon is used instead (the
-/// fitting enlarges it), so the magnified icon is the same artwork as the one at rest.
-fn shell_icon(path: &str, px: u32) -> Option<Image> {
+/// icon framed on an opaque jumbo tile; then the largest image its program file ships is used, or
+/// failing that its plain standard-size icon (the fitting enlarges either), so the magnified icon
+/// is the same artwork as the one at rest.
+fn shell_icon(path: &str, exe: Option<&str>, px: u32) -> Option<Image> {
     let image = from_shell(path, px).ok()?;
     if px <= STANDARD_ICON {
         return Some(image);
@@ -200,7 +195,8 @@ fn shell_icon(path: &str, px: u32) -> Option<Image> {
                 (&small.pixels, small.width, small.height),
             ) =>
         {
-            Some(small)
+            exe.and_then(|e| crate::icon_res::from_resources(e, 0, px))
+                .or(Some(small))
         }
         _ => Some(image),
     }
@@ -229,7 +225,18 @@ fn from_shell(path: &str, px: u32) -> Result<Image> {
 ///
 /// # Safety
 /// `bitmap` must be a live GDI bitmap.
-unsafe fn read_bitmap(bitmap: HBITMAP) -> Result<Image> {
+pub(crate) unsafe fn read_bitmap(bitmap: HBITMAP) -> Result<Image> {
+    // SAFETY: the caller's guarantee is passed on.
+    let mut image = unsafe { read_raw(bitmap) }?;
+    fix_alpha(&mut image.pixels);
+    Ok(image)
+}
+
+/// Copies a bitmap's pixels top-down as 32-bit BGRA, alpha as stored.
+///
+/// # Safety
+/// `bitmap` must be a live GDI bitmap.
+pub(crate) unsafe fn read_raw(bitmap: HBITMAP) -> Result<Image> {
     // SAFETY: the caller hands a live bitmap; the DC is created and deleted here.
     unsafe {
         let mut info = BITMAP::default();
@@ -272,12 +279,10 @@ unsafe fn read_bitmap(bitmap: HBITMAP) -> Result<Image> {
         if rows == 0 {
             return Err(windows::Win32::Foundation::E_FAIL.into());
         }
-        fix_alpha(&mut pixels);
         Ok(Image {
             width,
             height,
             pixels,
-            dark_mono: false,
         })
     }
 }
@@ -305,25 +310,6 @@ pub fn fix_alpha(pixels: &mut [u8]) {
     }
 }
 
-/// Whether the opaque part of an icon is dark and nearly colourless (a black glyph).
-#[must_use]
-pub fn dark_mono(pixels: &[u8]) -> bool {
-    let (mut weight, mut luma, mut chroma) = (0u64, 0u64, 0u64);
-    for p in pixels.as_chunks::<4>().0 {
-        let a = u64::from(p[3]);
-        if a < 128 {
-            continue;
-        }
-        let (b, g, r) = (u64::from(p[0]), u64::from(p[1]), u64::from(p[2]));
-        let max = r.max(g).max(b);
-        let min = r.min(g).min(b);
-        luma += (r * 54 + g * 183 + b * 19) / 256;
-        chroma += max - min;
-        weight += 1;
-    }
-    weight > 16 && luma / weight < 60 && chroma / weight < 28
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,17 +329,6 @@ mod tests {
         let mut pre = vec![100, 50, 25, 128];
         fix_alpha(&mut pre);
         assert_eq!(pre, vec![100, 50, 25, 128]);
-    }
-
-    #[test]
-    fn dark_glyphs_are_found() {
-        let black: Vec<u8> = [12u8, 12, 12, 255].repeat(64);
-        assert!(dark_mono(&black));
-        let red: Vec<u8> = [10u8, 10, 200, 255].repeat(64);
-        assert!(!dark_mono(&red));
-        let white: Vec<u8> = [240u8, 240, 240, 255].repeat(64);
-        assert!(!dark_mono(&white));
-        assert!(!dark_mono(&[0, 0, 0, 255]));
     }
 
     #[test]

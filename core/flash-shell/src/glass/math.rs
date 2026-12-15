@@ -120,6 +120,29 @@ pub fn resolve(style: Style, scale: f32) -> Fill {
     }
 }
 
+/// The dock's dark glass tint: a cool graphite a shade above the other surfaces' obsidian.
+pub const DOCK_DARK_TINT: [u8; 3] = [0x14, 0x14, 0x18];
+
+/// How much less tint the dock's dark glass carries than the other surfaces.
+const DOCK_TINT_EASE: f32 = 0.16;
+/// The least tint the dock's dark glass keeps.
+const DOCK_TINT_MIN: f32 = 0.5;
+
+/// The dock's version of `fill`: on a dark theme its glass is lighter and cooler, so the capsule
+/// reads as glass over a bright wallpaper instead of a black slab, while the island and the bar keep
+/// their deeper smoke. Solid fills and light glass are left as they are.
+#[must_use]
+pub fn dock(fill: Fill, dark: bool) -> Fill {
+    match fill {
+        Fill::Glass(r) if dark => Fill::Glass(Recipe {
+            tint: DOCK_DARK_TINT,
+            tint_weight: (r.tint_weight - DOCK_TINT_EASE).max(DOCK_TINT_MIN),
+            ..r
+        }),
+        other => other,
+    }
+}
+
 fn solid(dark: bool) -> [u8; 3] {
     if dark { DARK_SOLID } else { LIGHT_SOLID }
 }

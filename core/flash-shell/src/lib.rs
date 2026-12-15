@@ -22,6 +22,14 @@ pub mod dock;
 pub mod gfx;
 pub mod glass;
 pub mod icon_fit;
+#[cfg_attr(
+    windows,
+    expect(
+        unsafe_code,
+        reason = "icon resources, stock shell icons and icon bitmaps"
+    )
+)]
+pub mod icon_res;
 #[cfg(windows)]
 #[expect(
     unsafe_code,

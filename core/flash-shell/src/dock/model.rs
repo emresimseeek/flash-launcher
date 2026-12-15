@@ -254,6 +254,34 @@ pub fn build(
     items
 }
 
+/// A readable name for a program known only by its file: the file name without `.exe`, and when
+/// that is all lower case (`goodbyedpi`, `my_tool`) each word capitalised, underscores as spaces.
+#[must_use]
+pub fn program_name(path: &str) -> String {
+    let file = folder_name(path);
+    let stem = match file.len().checked_sub(4) {
+        Some(cut) if file.is_char_boundary(cut) && file[cut..].eq_ignore_ascii_case(".exe") => {
+            &file[..cut]
+        }
+        _ => file.as_str(),
+    };
+    if stem.chars().any(char::is_uppercase) {
+        return stem.to_owned();
+    }
+    let mut out = String::with_capacity(stem.len());
+    let mut start = true;
+    for c in stem.chars() {
+        let c = if c == '_' { ' ' } else { c };
+        if start && c.is_alphabetic() {
+            out.extend(c.to_uppercase());
+        } else {
+            out.push(c);
+        }
+        start = matches!(c, ' ' | '-' | '.');
+    }
+    out
+}
+
 /// The last path component (without a trailing separator), or the whole path.
 #[must_use]
 pub fn folder_name(path: &str) -> String {

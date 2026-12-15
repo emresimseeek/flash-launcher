@@ -17,8 +17,9 @@ public sealed record DesktopShellSettings
     /// <summary>Whether the floating island shows at the top center.</summary>
     public bool IslandEnabled { get; init; }
 
-    /// <summary>Whether the island hides while no live activity runs (otherwise it rests as a compact pill).</summary>
-    public bool IslandAutoHide { get; init; } = true;
+    /// <summary>Whether the island hides while no live activity runs (otherwise it rests as a compact pill). Off by
+    /// default, so a new island is there to see; a hidden one still shows when the pointer touches the top center.</summary>
+    public bool IslandAutoHide { get; init; }
 
     /// <summary>Whether the thin top bar shows.</summary>
     public bool TopBarEnabled { get; init; }
@@ -122,6 +123,24 @@ public sealed class InMemoryDesktopShellStore(DesktopShellSettings? settings = n
 /// <summary>The switches as a small JSON file in the data folder, read and written without reflection.</summary>
 public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
 {
+    /// <summary>The file layout written now. Files before revision 2 kept a dock that floated over apps above a visible
+    /// taskbar (both switches off); they read as one bar that reserves its strip.</summary>
+    public const int Revision = 2;
+
+    /// <summary><paramref name="dock"/> as a file older than <see cref="Revision"/> 2 should run: an enabled dock hides
+    /// the taskbar, and an always-visible one also reserves its strip.</summary>
+    public static DockSettings Upgraded(DockSettings dock)
+    {
+        ArgumentNullException.ThrowIfNull(dock);
+        if (!dock.Enabled)
+        {
+            return dock;
+        }
+        return dock.AutoHide == DockAutoHideMode.AlwaysVisible
+            ? dock with { HideNativeTaskbar = true, ReserveSpace = true }
+            : dock with { HideNativeTaskbar = true };
+    }
+
     /// <inheritdoc />
     public DesktopShellSettings Load()
     {
@@ -147,6 +166,8 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
             }
             var root = doc.RootElement;
             var d = DesktopShellSettings.Default;
+            var dock = root.TryGetProperty("dock", out var saved) ? DockSettingsJson.Read(saved) : d.Dock;
+            var revision = root.TryGetProperty("revision", out var r) && r.TryGetInt32(out var n) ? n : 1;
             return new DesktopShellSettings
             {
                 IslandEnabled = Flag(root, "island", d.IslandEnabled),
@@ -171,7 +192,7 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
                 ShowPrivacyDots = Flag(root, "chip_privacy", d.ShowPrivacyDots),
                 ShowKeepAwakeChip = Flag(root, "chip_keep_awake", d.ShowKeepAwakeChip),
                 ShowWirelessBatteryChip = Flag(root, "chip_wireless_battery", d.ShowWirelessBatteryChip),
-                Dock = root.TryGetProperty("dock", out var dock) ? DockSettingsJson.Read(dock) : d.Dock,
+                Dock = revision < Revision ? Upgraded(dock) : dock,
             };
         }
         catch (JsonException)
@@ -188,6 +209,7 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
             writer.WriteStartObject();
+            writer.WriteNumber("revision", Revision);
             writer.WriteBoolean("island", settings.IslandEnabled);
             writer.WriteBoolean("island_auto_hide", settings.IslandAutoHide);
             writer.WriteBoolean("top_bar", settings.TopBarEnabled);

@@ -119,8 +119,9 @@ public sealed record DockSettings
     /// <summary>When the dock slides away.</summary>
     public DockAutoHideMode AutoHide { get; init; } = DockAutoHideMode.AlwaysVisible;
 
-    /// <summary>Whether an always-visible dock reserves its strip, so maximized windows stop above it.</summary>
-    public bool ReserveSpace { get; init; }
+    /// <summary>Whether an always-visible dock reserves its strip, so maximized windows stop above it; on by default,
+    /// so the dock never covers the bottom of an app.</summary>
+    public bool ReserveSpace { get; init; } = true;
 
     /// <summary>Whether the Windows taskbar is hidden while the dock shows (restored on every way out); on by default, so
     /// the dock replaces the taskbar instead of stacking above it.</summary>

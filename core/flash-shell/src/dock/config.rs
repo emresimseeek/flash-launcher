@@ -188,7 +188,7 @@ impl Default for DockConfig {
             spacing: SPACING,
             magnification: MAGNIFICATION.0,
             auto_hide: AutoHide::Never,
-            reserve: false,
+            reserve: true,
             hide_taskbar: true,
             recycle_bin: true,
             glass: SurfaceMode::Glass,

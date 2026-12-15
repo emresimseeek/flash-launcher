@@ -85,6 +85,26 @@ public static class DockKeys
     public static bool IsProgram(string target) =>
         target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>A readable name for a program known only by its file: the file name without its extension, and when
+    /// that is all lower case (<c>goodbyedpi</c>, <c>my_tool</c>) each word capitalised, underscores as spaces.</summary>
+    public static string ProgramName(string? path)
+    {
+        var stem = Path.GetFileNameWithoutExtension((path ?? "").TrimEnd('\\', '/'));
+        if (stem.Any(char.IsUpper))
+        {
+            return stem;
+        }
+        var name = new System.Text.StringBuilder(stem.Length);
+        var start = true;
+        foreach (var raw in stem)
+        {
+            var c = raw == '_' ? ' ' : raw;
+            name.Append(start && char.IsLetter(c) ? char.ToUpperInvariant(c) : c);
+            start = c is ' ' or '-' or '.';
+        }
+        return name.ToString();
+    }
+
     /// <summary>The pin that keeps a running app: its app id link when it has one, else its program.</summary>
     public static DockPin? PinFor(DockWindow window)
     {
