@@ -75,6 +75,15 @@ public final class PanelContentView: NSView {
             needsLayout = true
         }
     }
+    public let inlineQuickAi = AiInlineQuickHostView()
+    public var showsInlineQuickAi = false {
+        didSet {
+            guard showsInlineQuickAi != oldValue else { return }
+            setMounted(inlineQuickAi, visible: showsInlineQuickAi, below: footer)
+            scroll.isHidden = shouldHideScroll(for: content)
+            needsLayout = true
+        }
+    }
     public var showsHostedPage = false {
         didSet {
             guard showsHostedPage != oldValue else { return }
@@ -96,7 +105,8 @@ public final class PanelContentView: NSView {
     }
 
     private func shouldHideScroll(for content: PanelContent) -> Bool {
-        content != .list || showsStoreMarketplace || showsEmojiGrid || showsMediaController || showsHostedPage
+        content != .list || showsStoreMarketplace || showsEmojiGrid || showsMediaController || showsInlineQuickAi
+            || showsHostedPage
     }
     public let storeSourcePane = StoreSourcePaneView()
     public var showsStoreSource = false {
@@ -221,6 +231,7 @@ public final class PanelContentView: NSView {
         storeMarketplace.isHidden = true
         emojiGrid.isHidden = true
         mediaController.isHidden = true
+        inlineQuickAi.isHidden = true
         storeSourcePane.isHidden = true
         clipboardDivider.isHidden = true
         clipboardPreview.isHidden = true
@@ -452,6 +463,7 @@ public final class PanelContentView: NSView {
         setMounted(storeMarketplace.categoryMenu, visible: !hideStore, below: body.nightlyEdgeView)
         setMounted(emojiGrid, visible: !hideEmoji, below: footer)
         setMounted(mediaController, visible: !hideMedia, below: footer)
+        setMounted(inlineQuickAi, visible: showsInlineQuickAi, below: footer)
         setMounted(storeSourcePane, visible: !hideSource, below: footer)
         setMounted(clipboardDivider, visible: !hideClip, below: footer)
         setMounted(clipboardPreview, visible: !hideClip, below: footer)
@@ -740,12 +752,12 @@ public final class PanelContentView: NSView {
         let full = height > row + PanelMetrics.dividerWidth
         // Rows run under the floating capsule and its soft fade; surfaces that
         // draw their own bottom edge (web, hosted pages, media) keep a hairline instead.
-        let suppressScrim = showsWebPanel || showsHostedPage || showsMediaController
+        let suppressScrim = showsWebPanel || showsHostedPage || showsMediaController || showsInlineQuickAi
         // The search row flows straight into the list, as in the reference; only those surfaces
         // with their own edges keep the hairline under the field.
         fieldSeparator.isHidden = !full || !suppressScrim
-        footer.isHidden = !full
-        footerSeparator.isHidden = !full || !suppressScrim
+        footer.isHidden = !full || showsInlineQuickAi
+        footerSeparator.isHidden = !full || !suppressScrim || showsInlineQuickAi
         let listTop = PanelMetrics.listTop
         if !header.isHidden {
             let headerLine = FlashFont.lineHeight(FlashFont.sectionHeader)

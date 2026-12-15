@@ -49,6 +49,50 @@ public enum AiMetrics {
     public static let customModelFieldWidth: CGFloat = 220
     public static let debounceNanoseconds: UInt64 = 550_000_000
 
+    // Inline Quick AI, Selection Palette, Markdown Table, Composer & Chat metrics
+    public static let inlineHeaderHeight: CGFloat = 38
+    public static let inlineFooterHeight: CGFloat = 40
+    public static let inlineFollowUpHeight: CGFloat = 34
+    public static let inlineReplyMinHeight: CGFloat = 96
+    public static let inlineChipGap: CGFloat = 5
+    public static let selectionPaletteMinHeight: CGFloat = 320
+    public static let selectionPreviewLines = 2
+    public static let selectionPresetRowHeight: CGFloat = 34
+    public static let selectionResultMaxHeight: CGFloat = 210
+    public static let selectionListMaxHeight: CGFloat = 220
+    public static let selectionKeyBadgeWidth: CGFloat = 18
+    public static let tableBorderRadius: CGFloat = 8
+    public static let tableMinColumnWidth: CGFloat = 88
+    public static let tableMaxColumnWidth: CGFloat = 260
+    public static let listIndentStep: CGFloat = 16
+    public static let listMarkerMinWidth: CGFloat = 18
+    public static let hrVerticalPad: CGFloat = 6
+    public static let composerPopoverMaxHeight: CGFloat = 210
+    public static let composerPopoverWidth: CGFloat = 280
+    public static let composerThumbRadius: CGFloat = 8
+    public static let composerRemoveBadgeSize: CGFloat = 16
+    public static let composerMaxImagePixels = 1600
+    public static let composerMaxAttachments = 6
+    public static let hoverBarSpacing: CGFloat = 4
+    public static let scrollJumpBottomPad: CGFloat = 12
+    public static let toolDrawerMaxHeight: CGFloat = 160
+    public static let toolPillPadH: CGFloat = 10
+    public static let toolPillPadV: CGFloat = 5
+    public static let mcpPopoverWidth: CGFloat = 250
+    public static let mcpPopoverMaxHeight: CGFloat = 220
+    public static let chatEditMinLines = 2
+    public static let chatEditMaxLines = 6
+    public static let recentNotesLimit = 8
+    public static let recentLanguagesLimit = 3
+    public static let quickStarterColumns = 2
+    public static let selectionPromptMinLines = 1
+    public static let selectionPromptMaxLines = 3
+    public static let paletteAnchorOffsetY: CGFloat = 12
+    public static let paletteScreenMargin: CGFloat = 16
+    public static let dimmedOpacity: Double = 0.50
+    public static let subtleOpacity: Double = 0.72
+    public static let halfDivisor: CGFloat = 2
+
     public static let toolbarHeight = NotesMetrics.toolbarHeight
     public static let footerHeight: CGFloat = 42
     public static let spaceExtraSmall = NotesMetrics.spaceExtraSmall
@@ -351,5 +395,30 @@ public enum AiMetrics {
         return dark
             ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.08)
             : FlashTokens.Color.Stroke.divider.swiftUIColor(dark: false, opacity: 0.85)
+    }
+
+    public static func tableHeaderFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.07)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.78)
+    }
+
+    public static func tableStripeFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.025)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.34)
+    }
+
+    public static func inlineCodeFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Chrome.highlight.swiftUIColor(dark: true, opacity: 0.10)
+            : FlashTokens.Color.Fill.control.swiftUIColor(dark: false, opacity: 0.85)
+    }
+
+    @MainActor
+    public static func popoverSurfaceFill(dark: Bool) -> Color {
+        dark
+            ? FlashTokens.Color.Bg.elevated.swiftUIColor(dark: true)
+            : FlashTokens.Color.Bg.elevated.swiftUIColor(dark: false)
     }
 }

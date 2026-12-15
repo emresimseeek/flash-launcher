@@ -12,10 +12,13 @@ public final class QuickAiModel {
     @ObservationIgnored private let capture: AiScreenCapturing?
 
     public var prompt = ""
+    public var lastSubmittedPrompt = ""
     public var model: AiModelInfo?
     public var image: AiImageAttachment?
     /// The selection read when the window opened; sent with every prompt for `@selection`.
     public var selection = ""
+    public var frontApp = ""
+    public var windowTitle = ""
     /// The stream this window started; another window's stream never shows here.
     public private(set) var streamID: UInt64?
     public var showsHistory = false
@@ -45,8 +48,8 @@ public final class QuickAiModel {
 
     /// This window's stream, or nil while it has not asked anything yet.
     public var reply: AiStreamState? {
-        guard let streamID, ai.stream.streamId == streamID else { return nil }
-        return ai.stream
+        guard let streamID else { return nil }
+        return ai.stream(id: streamID)
     }
 
     public var isStreaming: Bool { reply?.isStreaming ?? false }
@@ -56,27 +59,52 @@ public final class QuickAiModel {
     public var replyText: String { reply?.text ?? "" }
 
     @discardableResult
-    public func approveToolCall(callId: String, allow: Bool) -> Bool {
+    public func approveToolCall(callId: String, allow: Bool, allowReadOnlySession: Bool = false) -> Bool {
         guard let reply else { return false }
-        return ai.approveToolCall(streamId: reply.streamId, callId: callId, allow: allow)
+        return ai.approveToolCall(
+            streamId: reply.streamId, callId: callId, allow: allow, allowReadOnlySession: allowReadOnlySession)
     }
 
     public var defaultModelLabel: String {
-        let id = ai.defaultModel
-        return ai.models.first { $0.id == id && $0.providerID == ai.defaultProvider }?.name ?? id
+        ai.quickDefaultModelLabel
+    }
+
+    /// True when the prompt matches the last submitted prompt so pressing Return pastes the reply
+    /// instead of re-sending, while typing any new text seamlessly submits a follow-up.
+    public var shouldPasteOnReturn: Bool {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return hasReply && !isActiveStream && (trimmed.isEmpty || trimmed == lastSubmittedPrompt)
+    }
+
+    /// Adopts state from Inline Quick AI when popping out to the floating window.
+    public func adoptInline(_ inline: AiInlineQuickModel) {
+        prompt = inline.prompt
+        lastSubmittedPrompt = inline.lastSubmittedPrompt
+        model = inline.model
+        selection = inline.selection
+        frontApp = inline.frontApp
+        windowTitle = inline.windowTitle
+        streamID = inline.streamID
+        statusText = inline.statusText
     }
 
     // MARK: Asking
 
     public func submit() {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if shouldPasteOnReturn {
+            pasteReply()
+            return
+        }
         guard !text.isEmpty else { return }
+        lastSubmittedPrompt = text
         start(AiAskRequest(prompt: text))
     }
 
     public func run(_ command: AiCommand, argument: String = "") {
         showsCommands = false
         prompt = command.title
+        lastSubmittedPrompt = command.title
         start(AiAskRequest(commandID: command.id, argument: argument))
     }
 
@@ -87,8 +115,10 @@ public final class QuickAiModel {
         }
         var request = base
         request.selection = selection
-        request.provider = model?.providerID ?? ""
-        request.model = model?.id ?? ""
+        request.frontApp = frontApp
+        request.windowTitle = windowTitle
+        request.provider = model?.providerID ?? ai.routing.quickProvider
+        request.model = model?.id ?? ai.routing.quickModel
         request.image = image
         if image != nil, !AiContextTag.mentioned(in: request.prompt).contains(.screen) {
             request.contextTags = [AiContextTag.screen.rawValue]
@@ -112,7 +142,7 @@ public final class QuickAiModel {
             return true
         }
         if isActiveStream {
-            ai.cancel()
+            ai.cancel(streamID: streamID)
             return true
         }
         onClose?()
@@ -134,8 +164,8 @@ public final class QuickAiModel {
 
     public func continueInChat() {
         guard reply != nil else { return }
-        if isActiveStream { ai.cancel() }
-        guard let chat = ai.promoteQuickToChat() else {
+        if isActiveStream { ai.cancel(streamID: streamID) }
+        guard let chat = ai.promoteQuickToChat(streamID: streamID) else {
             statusText = ai.errorText ?? "Nothing to continue yet"
             return
         }
@@ -289,10 +319,15 @@ public final class QuickAiController {
 
     /// Opens or focuses the window; with `run`, the prompt is asked at once.
     @discardableResult
-    public func show(prompt: String = "", run: Bool = false, selection: String = "") -> QuickAiModel {
+    public func show(
+        prompt: String = "", run: Bool = false, selection: String = "", frontApp: String = "",
+        windowTitle: String = ""
+    ) -> QuickAiModel {
         ai.ensureLoaded()
         let active = model ?? makeModel()
         if !selection.isEmpty { active.selection = selection }
+        if !frontApp.isEmpty { active.frontApp = frontApp }
+        if !windowTitle.isEmpty { active.windowTitle = windowTitle }
         if !prompt.isEmpty { active.prompt = prompt }
         hosted.show(QuickAiView(model: active), model: active)
         if let window = hosted.window {
@@ -300,6 +335,20 @@ public final class QuickAiController {
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         }
         if run { active.submit() }
+        return active
+    }
+
+    /// Pops out an active or completed Inline Quick AI session into the floating window.
+    @discardableResult
+    public func showFromInline(_ inline: AiInlineQuickModel) -> QuickAiModel {
+        ai.ensureLoaded()
+        let active = model ?? makeModel()
+        active.adoptInline(inline)
+        hosted.show(QuickAiView(model: active), model: active)
+        if let window = hosted.window {
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        }
         return active
     }
 

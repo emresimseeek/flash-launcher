@@ -218,6 +218,8 @@ public final class LauncherController: NSObject {
     public var onOpenSettings: (@MainActor (SettingsTarget) -> Void)?
     /// Tab on a typed Root Search query; true when Quick AI took it, false leaves Tab to Clipboard History.
     public var onQuickAiTab: (@MainActor (String) -> Bool)?
+    /// Typing `"? "` in Root Search; true when Inline Quick AI took it inside the launcher panel.
+    public var onInlineQuickAiPrefix: (@MainActor (_ prompt: String, _ submit: Bool) -> Bool)?
     /// Opens Settings > Quicklinks pre-filled with a file path and name.
     public var onSaveAsQuicklink: (@MainActor (_ name: String, _ path: String) -> Void)?
     /// Opens Settings > Snippets pre-filled with clip text.
@@ -623,6 +625,7 @@ public final class LauncherController: NSObject {
         }
         isShown = false
         exitBitwardenUnlock(refocusSearch: false)
+        dismissInlineQuickAi(clearField: false)
         transientMessage = nil
         grown = false
         countsResizes = false
