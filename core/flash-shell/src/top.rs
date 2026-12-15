@@ -147,7 +147,11 @@ impl Top {
         let island_fill = self.fill(true, scale);
         // The bar first, so the island opens above it.
         if self.config.top_bar.enabled {
-            if self.bar.as_ref().is_some_and(|b| b.monitor() != monitor) {
+            if self
+                .bar
+                .as_ref()
+                .is_some_and(|b| !b.monitor().same_screen(&monitor))
+            {
                 self.bar = None;
             }
             match &mut self.bar {
@@ -159,7 +163,11 @@ impl Top {
             self.bar = None;
         }
         if self.config.island.enabled {
-            if self.island.as_ref().is_some_and(|i| i.monitor() != monitor) {
+            if self
+                .island
+                .as_ref()
+                .is_some_and(|i| !i.monitor().same_screen(&monitor))
+            {
                 self.island = None;
             }
             match &mut self.island {
@@ -355,8 +363,14 @@ impl Top {
             }
             Event::Dpi(..) | Event::Display => {
                 let moved = Self::primary().is_some_and(|m| {
-                    self.island.as_ref().is_some_and(|i| i.monitor() != m)
-                        || self.bar.as_ref().is_some_and(|b| b.monitor() != m)
+                    // A changed work area alone (the dock's strip resized) rebuilds nothing.
+                    self.island
+                        .as_ref()
+                        .is_some_and(|i| !i.monitor().same_screen(&m))
+                        || self
+                            .bar
+                            .as_ref()
+                            .is_some_and(|b| !b.monitor().same_screen(&m))
                 });
                 if moved {
                     self.build(false);
@@ -479,7 +493,7 @@ impl Top {
                 &self.config.top_bar,
                 &self.activity,
                 gap,
-                bar_surface::now_ms(),
+                (bar_surface::now_ms(), timer_ms),
             );
         }
         self.report(ui);

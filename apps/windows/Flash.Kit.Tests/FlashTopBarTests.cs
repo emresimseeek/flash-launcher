@@ -53,8 +53,8 @@ public sealed class FlashTopBarTests : IDisposable
         Assert.False(d.TopBarEnabled);
         Assert.False(d.TopBarReserveSpace);
         Assert.False(d.TopBarAllMonitors);
-        Assert.True(d.ShowAudioChip && d.ShowTimerChip && d.ShowClockChip && d.ShowBatteryChip);
-        Assert.False(d.ShowAiChip || d.ShowCalendarChip || d.ShowNetworkChip);
+        Assert.True(d.ShowAudioChip && d.ShowClockChip && d.ShowBatteryChip);
+        Assert.False(d.ShowAiChip || d.ShowTimerChip || d.ShowCalendarChip || d.ShowNetworkChip);
         Assert.False(d.ShowStatsChip);
         Assert.Equal(TopBarView.Hidden, TopBarModel.Build(Inputs(DesktopShellSettings.Default)));
     }
@@ -148,10 +148,10 @@ public sealed class FlashTopBarTests : IDisposable
     [Fact]
     public void TimerChipStepsAsideWhenTheIslandShowsTheTimer()
     {
-        var alone = TopBarModel.Build(Inputs(timer: _timer));
+        var alone = TopBarModel.Build(Inputs(timer: _timer, settings: _bar with { ShowTimerChip = true }));
         Assert.True(alone.ShowTimer);
         Assert.Equal("Focus 01:30", alone.TimerText);
-        Assert.False(TopBarModel.Build(Inputs(timer: _timer, island: Showing(IslandActivity.Timer))).ShowTimer);
+        Assert.False(TopBarModel.Build(Inputs(timer: _timer, settings: _bar with { ShowTimerChip = true }, island: Showing(IslandActivity.Timer))).ShowTimer);
         Assert.False(TopBarModel.Build(Inputs(timer: _timer, settings: _bar with { ShowTimerChip = false })).ShowTimer);
         Assert.False(TopBarModel.Build(Inputs()).ShowTimer);
         Assert.EndsWith("\u2016", TopBarModel.TimerText(_timer with { IsRunning = false }), StringComparison.Ordinal);

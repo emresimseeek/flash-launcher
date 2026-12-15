@@ -352,6 +352,10 @@ pub enum Glyph {
     Cup,
     /// Headphones (a wireless device).
     Headphones,
+    /// A four-point sparkle with a small companion (Flash AI).
+    Sparkle,
+    /// A stopwatch: a ring, its crown and one hand (the timer).
+    Timer,
     /// The privacy dots: microphone (caution colour) and camera (success colour) in use. Drawn in
     /// their status colours whatever colour is asked for.
     Dots(bool, bool),
@@ -599,9 +603,12 @@ pub fn glyph(
             }
             Ok(())
         }
-        Glyph::Note | Glyph::Cup | Glyph::Headphones | Glyph::Dots(..) => {
-            extra(gfx, dc, g, (x, y, s), c)
-        }
+        Glyph::Note
+        | Glyph::Cup
+        | Glyph::Headphones
+        | Glyph::Dots(..)
+        | Glyph::Sparkle
+        | Glyph::Timer => extra(gfx, dc, g, (x, y, s), c),
         Glyph::Cloud => {
             dot(dc, x + s * 0.36, y + s * 0.56, s * 0.2, c)?;
             dot(dc, x + s * 0.58, y + s * 0.46, s * 0.26, c)?;
@@ -617,6 +624,7 @@ pub fn glyph(
 
 /// The glyphs of the newer chips and the island's empty cover, drawn like the rest: strokes of
 /// one weight and plain fills, in the colour asked for.
+#[expect(clippy::too_many_lines, reason = "every newer glyph in one place")]
 fn extra(
     gfx: &Gfx,
     dc: &ID2D1DeviceContext,
@@ -638,6 +646,36 @@ fn extra(
                 &[p(0.36, 0.16), p(0.88, 0.04), p(0.88, 0.2), p(0.36, 0.32)],
                 c,
             )
+        }
+        Glyph::Sparkle => {
+            let star = |cx: f32, cy: f32, r: f32, w: f32| {
+                [
+                    p(cx, cy - r),
+                    p(cx + w, cy - w),
+                    p(cx + r, cy),
+                    p(cx + w, cy + w),
+                    p(cx, cy + r),
+                    p(cx - w, cy + w),
+                    p(cx - r, cy),
+                    p(cx - w, cy - w),
+                ]
+            };
+            fill_polygon(gfx, dc, &star(0.42, 0.56, 0.42, 0.1), c)?;
+            fill_polygon(gfx, dc, &star(0.8, 0.2, 0.18, 0.05), c)
+        }
+        Glyph::Timer => {
+            let (cx, cy, r) = (x + s * 0.5, y + s * 0.56, s * 0.36);
+            let b = brush(dc, c)?;
+            let e = D2D1_ELLIPSE {
+                point: Vector2::new(cx, cy),
+                radiusX: r,
+                radiusY: r,
+            };
+            // SAFETY: drawing on a context inside BeginDraw/EndDraw.
+            unsafe { dc.DrawEllipse(&raw const e, &b, stroke, None) };
+            line(dc, p(0.38, 0.06), p(0.62, 0.06), stroke, c)?;
+            line(dc, p(0.5, 0.06), p(0.5, 0.2), stroke, c)?;
+            line(dc, (cx, cy), (cx + r * 0.42, cy - r * 0.5), stroke, c)
         }
         Glyph::Cup => {
             let b = brush(dc, c)?;

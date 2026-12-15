@@ -331,6 +331,41 @@ impl View {
         })
     }
 
+    /// Takes a new icon size, spacing or magnification in place: the same window is resized and
+    /// its size-dependent art dropped, so the app bar strip, the composition tree and the icons
+    /// already decoded stay. Recreating the window instead released and re-registered the strip
+    /// (every maximized window moved twice) and left the dock without icons at the new size.
+    pub fn retune(&mut self, icon: f32, spacing: f32, magnification: f32) {
+        let metrics = Metrics::new(icon, spacing, self.scale);
+        let band =
+            metrics.margin + metrics.thickness + headroom(&metrics, magnification, self.scale);
+        if metrics == self.metrics && (band - self.band).abs() < 0.5 {
+            return;
+        }
+        self.metrics = metrics;
+        self.band = band;
+        let (x, y, w, h) = window_rect(&self.monitor, self.edge, px(band));
+        // SAFETY: resizing our own window; it keeps its z-order and never takes the foreground.
+        unsafe {
+            let _ = SetWindowPos(
+                self.hwnd,
+                Some(HWND_TOPMOST),
+                x,
+                y,
+                w,
+                h,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+        self.region = None;
+        // Forces `set_style` to redraw the pill at the new thickness and radius.
+        self.pill_art = None;
+        for slot in &mut self.slots {
+            slot.art = None;
+            slot.art_id = None;
+        }
+    }
+
     /// The pill's resting start along the main axis (window pixels).
     #[must_use]
     pub fn origin(&self, rest_length: f32) -> f32 {

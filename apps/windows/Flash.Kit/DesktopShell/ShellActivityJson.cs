@@ -17,8 +17,12 @@ public sealed record ShellCalendarEvent(string Title, long StartsMs, long EndsMs
 /// </summary>
 public static class ShellActivityJson
 {
+    /// <summary>The whole snapshot without a weather reading.</summary>
+    public static string Full(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next) =>
+        Full(dictation, level, timer, media, artPath, next, weather: null);
+
     /// <summary>The whole snapshot.</summary>
-    public static string Full(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next)
+    public static string Full(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next, ShellWeather? weather)
     {
         ArgumentNullException.ThrowIfNull(media);
         return Write(w =>
@@ -68,6 +72,23 @@ public static class ShellActivityJson
             else
             {
                 w.WriteNull("calendar");
+            }
+            if (weather is not null)
+            {
+                w.WriteStartObject("weather");
+                w.WriteNumber("temp_c", weather.TempC);
+                w.WriteString("condition", weather.Condition);
+                w.WriteString("city", weather.City);
+                if (weather is { HighC: { } high, LowC: { } low })
+                {
+                    w.WriteNumber("high_c", high);
+                    w.WriteNumber("low_c", low);
+                }
+                w.WriteEndObject();
+            }
+            else
+            {
+                w.WriteNull("weather");
             }
         });
     }

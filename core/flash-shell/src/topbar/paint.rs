@@ -2,8 +2,6 @@
 //! right (each a glyph and tabular figures), a soft highlight under the item the pointer is on,
 //! and the island's gap kept clear. Returns where everything landed, for input.
 
-use std::fmt::Write as _;
-
 use windows::Win32::Graphics::Direct2D::ID2D1DeviceContext;
 use windows::core::Result;
 
@@ -50,6 +48,10 @@ pub struct Readings {
     pub wireless: Option<u8>,
     /// The Wi-Fi and Bluetooth radios.
     pub radios: Radios,
+    /// Memory in use and installed, in bytes.
+    pub memory: Option<(u64, u64)>,
+    /// Seconds since the system started.
+    pub uptime_s: u64,
 }
 
 /// What one chip shows.
@@ -62,16 +64,21 @@ pub struct Face {
     /// A switch's state: on shows the glyph in the accent, off dims it; `None` for a chip that is
     /// not a switch.
     pub lit: Option<bool>,
+    /// The system load chip's CPU and memory fractions, drawn as two small rings with their
+    /// figures instead of `text`.
+    pub meters: Option<(f32, f32)>,
 }
 
 /// The chip's face now, or `None` while it has nothing to show (no battery, no weather, ...).
 #[must_use]
+#[expect(clippy::too_many_lines, reason = "every chip's face in one place")]
 pub fn face(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Option<Face> {
     let f = |glyph: Option<Glyph>, text: String| {
         Some(Face {
             glyph,
             text,
             lit: None,
+            meters: None,
         })
     };
     match chip {
@@ -84,13 +91,20 @@ pub fn face(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Option<Face>
             ),
         ),
         Chip::Calendar => {
-            let e = a.calendar.as_ref()?;
-            let when = model::until(e.starts_ms, e.ends_ms, now_ms);
-            if when == "ended" {
-                return None;
-            }
-            f(Some(Glyph::Calendar), format!("{} · {when}", e.title))
+            let next = a.calendar.as_ref().and_then(|e| {
+                let when = model::until(e.starts_ms, e.ends_ms, now_ms);
+                (when != "ended").then(|| format!("{} · {when}", e.title))
+            });
+            // Without an event the chip still shows (the clock chip has the date), so it always
+            // opens the calendar.
+            let text = next.unwrap_or_else(|| "No events".to_owned());
+            f(Some(Glyph::Calendar), text)
         }
+        Chip::Timer => match a.timer {
+            Some(t) => f(Some(Glyph::Timer), model::countdown(t.shown_ms)),
+            None => f(Some(Glyph::Timer), String::new()),
+        },
+        Chip::Ai => f(Some(Glyph::Sparkle), "AI".to_owned()),
         Chip::Audio => {
             let v = r.volume?;
             let waves = if v.level < 0.01 {
@@ -129,25 +143,29 @@ pub fn face(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Option<Face>
             };
             f(Some(glyph), text)
         }
-        Chip::Telemetry => {
-            let mut text = format!(
-                "CPU {}  RAM {}",
+        Chip::Telemetry => Some(Face {
+            glyph: None,
+            text: format!(
+                "CPU {} · MEM {}",
                 model::percent(r.cpu.unwrap_or(0.0)),
                 model::percent(r.ram.unwrap_or(0.0))
-            );
-            if let Some(g) = r.gpu {
-                let _ = write!(text, "  GPU {}", model::percent(g));
-            }
-            f(Some(Glyph::Meter), text)
-        }
-        Chip::Weather => {
-            let w = a.weather.as_ref()?;
-            f(Some(Glyph::Cloud), model::temperature(w.temp_c))
-        }
-        Chip::Notifications => {
-            let n = r.notifications.filter(|n| *n > 0)?;
-            f(Some(Glyph::Bell), n.to_string())
-        }
+            ),
+            lit: None,
+            meters: Some((r.cpu.unwrap_or(0.0), r.ram.unwrap_or(0.0))),
+        }),
+        Chip::Weather => match a.weather.as_ref() {
+            Some(w) => f(Some(Glyph::Cloud), model::weather(w.temp_c, &w.city)),
+            // Not set up yet: the chip still shows, and its card says how to set a city.
+            None => f(Some(Glyph::Cloud), "Weather".to_owned()),
+        },
+        // The bell always shows, so it always opens the notification center; the count joins it
+        // when Windows lets Flash read one.
+        Chip::Notifications => f(
+            Some(Glyph::Bell),
+            r.notifications
+                .filter(|n| *n > 0)
+                .map_or_else(String::new, |n| n.to_string()),
+        ),
         Chip::Privacy => {
             let p = r.privacy;
             if !p.any() {
@@ -159,6 +177,7 @@ pub fn face(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Option<Face>
             glyph: Some(Glyph::Cup),
             text: String::new(),
             lit: Some(r.awake),
+            meters: None,
         }),
         Chip::Wireless => {
             let level = r.wireless?;
@@ -216,6 +235,102 @@ const PAD: f32 = 10.0;
 const CHIP_PAD: f32 = 8.0;
 const GLYPH: f32 = 14.0;
 
+/// The system load chip: for CPU and memory a small dim name, a thin ring that fills with the
+/// load and the figure; each figure gets the width of `100%`, so the chip never changes width as
+/// it ticks.
+struct Meters {
+    names: [ink::Label; 2],
+    slot: f32,
+    k: f32,
+}
+
+impl Meters {
+    const RING: f32 = 5.0;
+
+    fn new(gfx: &Gfx, k: f32) -> Result<Self> {
+        let name = Font {
+            size: 10.5 * k,
+            weight: SEMIBOLD,
+            tabular: false,
+        };
+        let figure = Font {
+            size: 12.5 * k,
+            weight: SEMIBOLD,
+            tabular: true,
+        };
+        Ok(Self {
+            names: [
+                ink::label(gfx, "CPU", name, 60.0 * k)?,
+                ink::label(gfx, "MEM", name, 60.0 * k)?,
+            ],
+            slot: ink::label(gfx, "100%", figure, 80.0 * k)?.width,
+            k,
+        })
+    }
+
+    fn one(&self, i: usize) -> f32 {
+        let k = self.k;
+        self.names[i].width + 5.0 * k + Self::RING * 2.0 * k + 5.0 * k + self.slot
+    }
+
+    fn width(&self) -> f32 {
+        self.one(0) + 10.0 * self.k + self.one(1)
+    }
+
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "drawing code names its corners"
+    )]
+    fn draw(
+        &self,
+        gfx: &Gfx,
+        dc: &ID2D1DeviceContext,
+        (x, mid): (f32, f32),
+        (cpu, mem): (f32, f32),
+        pal: &theme::Palette,
+    ) -> Result<()> {
+        let k = self.k;
+        let figure = Font {
+            size: 12.5 * k,
+            weight: SEMIBOLD,
+            tabular: true,
+        };
+        let mut cx = x;
+        for (i, load) in [cpu, mem].into_iter().enumerate() {
+            let n = &self.names[i];
+            ink::text(
+                dc,
+                n,
+                cx,
+                mid - n.height / 2.0,
+                of(pal.text_secondary, 0.62),
+            )?;
+            cx += n.width + 5.0 * k;
+            let r = Self::RING * k;
+            let tint = if load > 0.85 {
+                of(theme::DANGER, 1.0)
+            } else {
+                of(pal.accent, 1.0)
+            };
+            ink::ring(
+                gfx,
+                dc,
+                (cx + r, mid),
+                r - 0.8 * k,
+                load,
+                1.6 * k,
+                (of(pal.text_secondary, 0.22), tint),
+            )?;
+            cx += r * 2.0 + 5.0 * k;
+            let v = ink::label(gfx, &model::percent(load), figure, self.slot + 4.0 * k)?;
+            ink::text(dc, &v, cx, mid - v.height / 2.0, of(pal.text, 0.94))?;
+            // The next pair starts after the widest figure, so the chip keeps its width.
+            cx += self.slot + 10.0 * k;
+        }
+        Ok(())
+    }
+}
+
 /// Draws the bar's foreground.
 #[expect(clippy::too_many_lines, reason = "one strip laid out in one place")]
 pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
@@ -238,11 +353,15 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
         .iter()
         .map(|(_, f)| ink::label(gfx, &f.text, small, 260.0 * k))
         .collect::<Result<Vec<_>>>()?;
+    let meter = Meters::new(gfx, k)?;
     let widths: Vec<f32> = s
         .faces
         .iter()
         .zip(&labels)
         .map(|((_, f), l)| {
+            if f.meters.is_some() {
+                return meter.width() + CHIP_PAD * 2.0 * k;
+            }
             let g = match (f.glyph.is_some(), f.text.is_empty()) {
                 (true, false) => (GLYPH + 6.0) * k,
                 (true, true) => GLYPH * k,
@@ -334,6 +453,11 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
             hl(left, right)?;
         }
         let mut cx = left + CHIP_PAD * k;
+        if let Some(loads) = f.meters {
+            meter.draw(gfx, dc, (cx, mid), loads, pal)?;
+            drawn.spots.push((Spot::Chip(*chip), left, right));
+            continue;
+        }
         if let Some(gl) = f.glyph {
             let gs = GLYPH * k;
             ink::glyph(

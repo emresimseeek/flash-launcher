@@ -5,7 +5,7 @@
 //! Shape: `{"dictation": {"phase": "listening"|"transcribing", "level"}, "timer": {"running",
 //! "shown_ms", "total_ms", "mode": "focus"|"break"|"timer"|"stopwatch"}, "media": {"title", "artist", "app",
 //! "playing", "art", "lyric"}, "calendar": {"title", "starts_ms", "ends_ms"}, "weather":
-//! {"temp_c", "condition"}}`. The text is shown, never logged.
+//! {"temp_c", "condition", "city", "high_c", "low_c"}}`. The text is shown, never logged.
 
 use serde_json::Value;
 
@@ -118,6 +118,10 @@ pub struct Weather {
     pub temp_c: f32,
     /// A short condition word ("cloudy", "rain", ...).
     pub condition: String,
+    /// The place the reading is for (empty when the host sends none).
+    pub city: String,
+    /// Today's high and low in degrees Celsius, when the host sends them.
+    pub range: Option<(f32, f32)>,
 }
 
 /// What the island can show, in rising priority.
@@ -257,6 +261,10 @@ fn read_weather(v: &Value) -> Option<Weather> {
     Some(Weather {
         temp_c: unit(v, "temp_c")?.clamp(-100.0, 100.0) as f32,
         condition: owned(v, "condition").unwrap_or_default(),
+        city: owned(v, "city").unwrap_or_default(),
+        range: unit(v, "high_c")
+            .zip(unit(v, "low_c"))
+            .map(|(h, l)| (h.clamp(-100.0, 100.0) as f32, l.clamp(-100.0, 100.0) as f32)),
     })
 }
 

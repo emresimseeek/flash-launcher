@@ -78,16 +78,19 @@ internal static class AppearancePicker
         {
             var chosen = theme == shown;
             var face = theme == FlashTheme.System ? SystemTile() : Tile(ThemeResolution.Preview(theme));
-            var choice = Choice(ThemeGroup, face, chosen, () => model.SetTheme(value), "SettingsThemeTileChoice");
+            var choice = Choice(ThemeGroup, face, chosen, () => model.PickTheme(value), "SettingsThemeTileChoice");
             Name(choice, $"flash.settings.theme.{value}", label);
             var column = new StackPanel { Spacing = FlashTokens.Space.Xs, HorizontalAlignment = HorizontalAlignment.Left };
             column.Children.Add(choice);
-            column.Children.Add(new TextBlock
+            var name = new TextBlock
             {
                 Text = label,
                 Style = StyleOf(chosen ? "SettingsThemeTileNameChosen" : "SettingsThemeTileName"),
                 MaxWidth = FlashTokens.Settings.ThemeTileWidth,
-            });
+            };
+            // The name under a tile picks it too: it reads as part of the tile.
+            name.Tapped += (_, _) => _ = model.PickTheme(value);
+            column.Children.Add(name);
             grid.Children.Add(column);
         }
         return grid;
@@ -222,7 +225,7 @@ internal static class AppearancePicker
                 Stroke = TokenColor.Brush(shown.Rgb(ColorRole.StrokeControl)),
                 StrokeThickness = SettingsLayout.Border,
             };
-            var swatch = Choice(AccentGroup, dot, accent == chosenAccent, () => model.SetAccent(value), "SettingsSwatchChoice");
+            var swatch = Choice(AccentGroup, dot, accent == chosenAccent, () => model.PickAccent(value), "SettingsSwatchChoice");
             Name(swatch, $"flash.settings.accent.{value}", accent switch
             {
                 FlashAccent.Default => "Default (theme accent)",
@@ -235,7 +238,7 @@ internal static class AppearancePicker
     }
 
     // A choice inside the three appearance rings; the ring's gap and width are tokens, its radius the style's.
-    private static RadioButton Choice(string group, UIElement content, bool chosen, Action picked, string style)
+    private static RadioButton Choice(string group, UIElement content, bool chosen, Func<bool> picked, string style)
     {
         var choice = new RadioButton
         {
@@ -246,13 +249,9 @@ internal static class AppearancePicker
             Padding = new Thickness(FlashTokens.Settings.ThemeTileRingGap),
             BorderThickness = new Thickness(FlashTokens.Settings.SwatchStrokeWidth),
         };
-        choice.Click += (_, _) =>
-        {
-            if (!chosen)
-            {
-                picked();
-            }
-        };
+        // The model decides against the store at the click; a flag kept from when the page was drawn went stale
+        // once another tile was picked, and the tile that was chosen then ignored its next click.
+        choice.Click += (_, _) => _ = picked();
         return choice;
     }
 

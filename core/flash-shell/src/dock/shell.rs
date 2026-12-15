@@ -236,14 +236,16 @@ impl Dock {
     }
 
     fn apply(&mut self, ui: &Ui, next: ShellConfig) {
-        let geometry_changed = {
+        // Only a new edge, monitor choice or the dock coming on needs new windows; a size,
+        // spacing or magnification pick retunes the windows that are there (see `View::retune`).
+        let (geometry_changed, size_changed) = {
             let (a, b) = (&self.config.dock, &next.dock);
-            a.edge != b.edge
-                || a.monitors != b.monitors
-                || (a.icon_size - b.icon_size).abs() > 0.01
-                || (a.spacing - b.spacing).abs() > 0.01
-                || (a.magnification - b.magnification).abs() > 0.01
-                || a.enabled != b.enabled
+            (
+                a.edge != b.edge || a.monitors != b.monitors || a.enabled != b.enabled,
+                (a.icon_size - b.icon_size).abs() > 0.01
+                    || (a.spacing - b.spacing).abs() > 0.01
+                    || (a.magnification - b.magnification).abs() > 0.01,
+            )
         };
         let plan = apply_plan(
             &self.config,
@@ -264,6 +266,15 @@ impl Dock {
         }
         if geometry_changed || self.views.is_empty() {
             self.rebuild_views(ui);
+            self.request_icons();
+        } else if size_changed {
+            let d = &self.config.dock;
+            let (icon, spacing, magnification) = (d.icon_size, d.spacing, d.magnification);
+            for l in &mut self.views {
+                l.view.retune(icon, spacing, magnification);
+                l.painted = None;
+            }
+            self.request_icons();
         }
         self.restyle(ui);
         self.rescan(ui);

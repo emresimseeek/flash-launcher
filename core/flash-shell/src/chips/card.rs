@@ -17,6 +17,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::Result;
 
+use super::calendar::Month;
+use super::card_rows;
 use crate::dock::view::prepare;
 use crate::gfx::{self, Gfx};
 use crate::glass::engine::{Host, Layer, Pane};
@@ -39,6 +41,15 @@ pub enum Row {
     Slider(u32, Glyph, f32),
     /// A switch; `id` comes back in [`Outcome::Toggle`].
     Toggle(u32, String, bool),
+    /// The live clock in large figures over the full date.
+    Hero(String, String),
+    /// Pill buttons side by side: (id, label, drawn in the accent); an id comes back in
+    /// [`Outcome::Button`].
+    Buttons(Vec<(u32, String, bool)>),
+    /// A month grid with its paging buttons (their ids are `card_rows::MONTH_*`).
+    Month(Month),
+    /// A dim line of help text.
+    Note(String),
 }
 
 impl Row {
@@ -47,6 +58,10 @@ impl Row {
             Self::Title(_) | Self::Bar(..) => 30.0,
             Self::Pair(..) | Self::Toggle(..) => 26.0,
             Self::Slider(..) => 36.0,
+            Self::Hero(..) => card_rows::HERO_H,
+            Self::Buttons(_) => card_rows::BUTTONS_H,
+            Self::Month(_) => card_rows::MONTH_H,
+            Self::Note(_) => card_rows::NOTE_H,
         }
     }
 }
@@ -60,6 +75,8 @@ pub enum Outcome {
     Slider(u32, f32),
     /// A switch was flipped.
     Toggle(u32),
+    /// A button was pressed.
+    Button(u32),
 }
 
 /// An open card or tooltip.
@@ -152,9 +169,14 @@ impl Card {
         Ok(card)
     }
 
-    /// Replaces the rows (a fresh reading) and redraws; the size stays.
+    /// Replaces the rows (a fresh reading) and redraws; the size stays, so rows of another total
+    /// height wait for the card to open again.
     pub fn update(&mut self, gfx: &Gfx, rows: Vec<Row>) {
-        if rows.len() == self.rows.len() && rows != self.rows {
+        let same_height = (rows.iter().map(Row::height).sum::<f32>()
+            - self.rows.iter().map(Row::height).sum::<f32>())
+        .abs()
+            < 0.5;
+        if same_height && rows != self.rows {
             self.rows = rows;
             let _ = self.render(gfx);
         }
@@ -278,6 +300,12 @@ impl Card {
                         let knob = if *on { knob_on } else { knob_off };
                         ink::dot(dc, kx, ty + th / 2.0, th / 2.0 - 2.0 * k, knob)?;
                     }
+                    Row::Hero(time, date) => {
+                        card_rows::hero(gfx, dc, (x, y, inner, k), (time, date), p)?;
+                    }
+                    Row::Buttons(items) => card_rows::buttons(gfx, dc, (x, y, inner, k), items, p)?,
+                    Row::Month(m) => card_rows::month(gfx, dc, (x, y, inner, k), m, p)?,
+                    Row::Note(t) => card_rows::note(gfx, dc, (x, y, inner, k), t, p)?,
                 }
                 y += rh;
             }
@@ -315,6 +343,11 @@ impl Card {
         None
     }
 
+    fn inner(&self) -> (f32, f32) {
+        let k = self.scale;
+        (PAD * k, self.width * k - PAD * 2.0 * k)
+    }
+
     fn slider_value(&self, x: f32) -> f32 {
         let k = self.scale;
         let inner = self.width * k - PAD * 2.0 * k;
@@ -333,6 +366,18 @@ impl Card {
                         Outcome::Slider(id, self.slider_value(fx))
                     }
                     Row::Toggle(id, ..) => Outcome::Toggle(id),
+                    Row::Buttons(ref items) => {
+                        let ids: Vec<u32> = items.iter().map(|b| b.0).collect();
+                        let (x, inner) = self.inner();
+                        card_rows::button_hit(&ids, x, inner, fx, self.scale)
+                            .map_or(Outcome::Stay, Outcome::Button)
+                    }
+                    Row::Month(_) => {
+                        let (x, inner) = self.inner();
+                        let top = self.row_at(fy).map_or(0.0, |r| r.1);
+                        card_rows::month_hit(x, inner, fx, fy - top, self.scale)
+                            .map_or(Outcome::Stay, Outcome::Button)
+                    }
                     _ => Outcome::Stay,
                 },
                 None => Outcome::Stay,

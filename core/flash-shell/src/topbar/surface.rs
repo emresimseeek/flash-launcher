@@ -6,7 +6,9 @@
 
 use serde_json::json;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{
+    ASFW_ANY, AllowSetForegroundWindow, KillTimer, SetTimer,
+};
 
 use super::cards;
 use super::config::TopBarConfig;
@@ -77,6 +79,7 @@ pub struct Bar {
     ticks: u64,
     devices: Vec<Device>,
     awake: Awake,
+    pop: cards::Pop,
 }
 
 impl Bar {
@@ -107,6 +110,7 @@ impl Bar {
             ticks: 0,
             devices: Vec::new(),
             awake: Awake::default(),
+            pop: cards::Pop::default(),
         })
     }
 
@@ -261,7 +265,10 @@ impl Bar {
         }
         if config.shows(Chip::Telemetry) && every2 {
             r.cpu = self.sampler.cpu().or(r.cpu);
-            r.ram = sources::memory();
+            let memory = sources::memory_detail();
+            r.ram = memory.map(|m| m.0);
+            r.memory = memory.map(|m| (m.1, m.2));
+            r.uptime_s = sources::uptime_s();
             r.gpu = self.sampler.gpu();
         } else if !config.shows(Chip::Telemetry) {
             self.sampler.drop_gpu();
@@ -368,8 +375,21 @@ impl Bar {
         config: &TopBarConfig,
         activity: &Activity,
         gap: Option<(f32, f32)>,
-        now_ms: i64,
+        (now_ms, timer_ms): (i64, u64),
     ) {
+        // The timer chip counts with the island: the snapshot's figure moved on by the time since.
+        let ticking;
+        let activity = if let Some(t) = activity.timer {
+            let mut a = activity.clone();
+            a.timer = Some(crate::island::activity::Timer {
+                shown_ms: timer_ms,
+                ..t
+            });
+            ticking = a;
+            &ticking
+        } else {
+            activity
+        };
         let faces: Vec<(Chip, Face)> = config
             .chips
             .iter()
@@ -382,7 +402,13 @@ impl Bar {
         if let Some((card, chip)) = &mut self.card {
             card.update(
                 ctx.gfx,
-                cards::rows(*chip, &self.readings, activity, now_ms, &self.devices),
+                cards::rows(
+                    *chip,
+                    &self.readings,
+                    activity,
+                    (now_ms, self.pop),
+                    &self.devices,
+                ),
             );
         }
         if !self.dirty || !self.view.shown() {
@@ -442,6 +468,18 @@ impl Bar {
             (Mouse::LeftUp, Spot::Mark) => send(ctx.ui, "open_launcher"),
             (Mouse::RightUp, Spot::Mark) => self.open_menu(ctx, left),
             (Mouse::LeftUp, Spot::Chip(chip)) if chip.is_switch() => self.flip_awake(),
+            (Mouse::LeftUp, Spot::Chip(Chip::Ai)) => {
+                self.tip = None;
+                self.card = None;
+                send(ctx.ui, "open_ai");
+            }
+            (Mouse::LeftUp, Spot::Chip(Chip::Notifications)) => {
+                self.tip = None;
+                self.card = None;
+                if !crate::chips::shell_keys::notification_center() {
+                    self.open_card(ctx, activity, Chip::Notifications, (left, right));
+                }
+            }
             (Mouse::LeftUp, Spot::Chip(chip)) => self.open_card(ctx, activity, chip, (left, right)),
             (Mouse::Wheel(delta), Spot::Chip(Chip::Audio)) => {
                 let level = model::wheel(self.readings.volume.map_or(0.0, |v| v.level), delta);
@@ -547,7 +585,24 @@ impl Bar {
         {
             w.ask(Job::Radios);
         }
-        let rows = cards::rows(chip, &self.readings, activity, now_ms(), &self.devices);
+        if chip == Chip::Telemetry {
+            self.readings.uptime_s = sources::uptime_s();
+            if let Some(m) = sources::memory_detail() {
+                self.readings.ram = Some(m.0);
+                self.readings.memory = Some((m.1, m.2));
+            }
+        }
+        if matches!(chip, Chip::Clock | Chip::Calendar) {
+            self.readings.clock = sources::clock();
+        }
+        self.pop = cards::Pop::default();
+        let rows = cards::rows(
+            chip,
+            &self.readings,
+            activity,
+            (now_ms(), self.pop),
+            &self.devices,
+        );
         self.card = Card::open(
             ctx.gfx,
             ctx.host,
@@ -607,13 +662,15 @@ impl Bar {
             }
             return;
         }
-        let Some((card, _)) = &mut self.card else {
+        let Some((card, chip)) = &mut self.card else {
             return;
         };
         if card.hwnd != hwnd {
             return;
         }
+        let chip = *chip;
         match card.on_mouse(kind, x, y) {
+            Outcome::Button(id) => self.on_button(ctx, chip, id),
             Outcome::Slider(cards::VOLUME, v) => self.set_volume(ctx, v),
             Outcome::Slider(cards::BRIGHTNESS, v) => self.set_brightness(ctx, v),
             Outcome::Toggle(cards::MUTE) => {
@@ -638,6 +695,57 @@ impl Bar {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// A popover button: page the calendar, or run what the button names and close the card.
+    fn on_button(&mut self, ctx: &Ctx, chip: Chip, id: u32) {
+        use crate::chips::card_rows::{MONTH_NEXT, MONTH_PREV, MONTH_TODAY};
+        let shift = match id {
+            MONTH_PREV => Some(self.pop.month_shift - 1),
+            MONTH_NEXT => Some(self.pop.month_shift + 1),
+            MONTH_TODAY => Some(0),
+            _ => None,
+        };
+        if let Some(shift) = shift {
+            self.pop.month_shift = shift.clamp(-1200, 1200);
+            // Paging redraws now rather than at the next tick.
+            if let Some((card, _)) = &mut self.card {
+                let rows = cards::rows(
+                    chip,
+                    &self.readings,
+                    &Activity::default(),
+                    (now_ms(), self.pop),
+                    &self.devices,
+                );
+                card.update(ctx.gfx, rows);
+            }
+            self.dirty = true;
+            return;
+        }
+        let keep_open = id == cards::TIMER_TOGGLE || id == cards::TIMER_ADD;
+        match id {
+            cards::TIMER_TOGGLE => send(ctx.ui, "timer_toggle"),
+            cards::TIMER_ADD => send_args(ctx.ui, "timer_add", json!({"minutes": 1})),
+            cards::TIMER_CANCEL => send(ctx.ui, "timer_cancel"),
+            cards::TIMER_OPEN => send(ctx.ui, "open_timer"),
+            cards::TASK_MANAGER => send(ctx.ui, "open_task_manager"),
+            cards::OPEN_SETTINGS => send(ctx.ui, "open_settings"),
+            cards::WEATHER_REFRESH => send(ctx.ui, "weather_refresh"),
+            cards::AI_OPEN => send(ctx.ui, "open_ai"),
+            cards::NOTIFICATION_CENTER => {
+                self.card = None;
+                let _ = crate::chips::shell_keys::notification_center();
+                return;
+            }
+            _ => {
+                if let Some(&(_, minutes)) = cards::TIMER_PRESETS.iter().find(|p| p.0 == id) {
+                    send_args(ctx.ui, "timer_start", json!({"minutes": minutes}));
+                }
+            }
+        }
+        if !keep_open {
+            self.card = None;
         }
     }
 
@@ -722,9 +830,23 @@ impl Drop for Bar {
 }
 
 fn send(ui: &Ui, name: &str) {
+    send_args(ui, name, json!({}));
+}
+
+/// The click that asked for a window came to this process, so only this process may hand the
+/// foreground on: Flash.exe gets it before it is asked to open the window.
+fn grant_foreground(name: &str) {
+    if name.starts_with("open_") {
+        // SAFETY: a plain call; it fails harmlessly when this process may not grant the foreground.
+        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    }
+}
+
+fn send_args(ui: &Ui, name: &str, args: serde_json::Value) {
+    grant_foreground(name);
     ui.send(HelperMessage::Action {
         name: name.to_owned(),
-        args: json!({}),
+        args,
     });
 }
 

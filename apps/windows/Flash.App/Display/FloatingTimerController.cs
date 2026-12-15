@@ -98,6 +98,17 @@ internal sealed partial class FloatingTimerController : IFloatingTimerDriver, ID
         _setStatus(_model.FormatStatus());
     }
 
+    /// <summary>Adds <paramref name="seconds"/> to a running or paused countdown.</summary>
+    public void Extend(int seconds)
+    {
+        if (_disposed || _model.State is not (FloatingTimerState.Running or FloatingTimerState.Paused))
+        {
+            return;
+        }
+        _model.Extend(seconds, this);
+        Changed?.Invoke();
+    }
+
     /// <summary>Switches to Stopwatch mode and starts counting.</summary>
     public void StartStopwatch()
     {

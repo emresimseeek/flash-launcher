@@ -33,7 +33,7 @@ public sealed class ShellSurfacesTests
         Assert.True(bar.GetProperty("enabled").GetBoolean());
         Assert.True(bar.GetProperty("reserve").GetBoolean());
         var chips = bar.GetProperty("chips");
-        string[] keys = ["clock", "calendar", "audio", "brightness", "battery", "network", "telemetry", "weather", "notifications", "privacy", "keep_awake", "wireless_battery"];
+        string[] keys = ["clock", "calendar", "audio", "brightness", "battery", "network", "telemetry", "weather", "notifications", "privacy", "keep_awake", "wireless_battery", "ai", "timer"];
         Assert.Equal(keys, chips.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.True(chips.GetProperty("weather").GetBoolean());
         Assert.False(chips.GetProperty("network").GetBoolean());
@@ -50,7 +50,7 @@ public sealed class ShellSurfacesTests
         var json = ShellActivityJson.Full(ShellDictationPhase.Listening, 0.25, timer, media, @"C:\a.img", next);
 
         Assert.Equal(
-            """{"dictation":{"phase":"listening","level":0.25},"timer":{"running":true,"shown_ms":61000,"mode":"focus"},"media":{"title":"Song","artist":"Band","app":"Player","playing":true,"art":"C:\\a.img"},"calendar":{"title":"Standup","starts_ms":1000,"ends_ms":2000}}""",
+            """{"dictation":{"phase":"listening","level":0.25},"timer":{"running":true,"shown_ms":61000,"mode":"focus"},"media":{"title":"Song","artist":"Band","app":"Player","playing":true,"art":"C:\\a.img"},"calendar":{"title":"Standup","starts_ms":1000,"ends_ms":2000},"weather":null}""",
             json);
         Assert.Equal("""{"t":"activity","v":1,"activity":{"x":1}}""", ShellHelperProtocol.Activity("""{"x":1}"""));
     }
@@ -68,7 +68,7 @@ public sealed class ShellSurfacesTests
     {
         var json = ShellActivityJson.Full(ShellDictationPhase.Idle, 0, ShellTimer.None, ShellMedia.None, null, null);
 
-        Assert.Equal("""{"dictation":null,"timer":null,"media":null,"calendar":null}""", json);
+        Assert.Equal("""{"dictation":null,"timer":null,"media":null,"calendar":null,"weather":null}""", json);
     }
 
     [Fact]
