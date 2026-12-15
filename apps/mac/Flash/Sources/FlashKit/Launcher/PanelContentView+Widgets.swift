@@ -7,7 +7,7 @@ extension PanelContentView {
     }
 
     /// Lays out `widgetStrip` right beneath the search row when visible, aligned cleanly to
-    /// `WidgetMetrics.stripInset` (`contentInset`) so cards line up with the search mark and divider.
+    /// `WidgetMetrics.stripInset` (`contentInset`) so Bento cards line up with the search mark.
     func layoutWidgetStripIfVisible(width: CGFloat, tableTop: CGFloat, side: CGFloat) -> CGFloat {
         guard showsWidgetStrip, content == .list else {
             if widgetStrip.frame != .zero {
@@ -17,11 +17,18 @@ extension PanelContentView {
         }
         let inset = max(WidgetMetrics.stripInset, side)
         let stripWidth = max(width - 2 * inset, 0)
+        let innerH = widgetStrip.preferredInnerHeight(forPanelHeight: bounds.height)
+        guard innerH > 0 else {
+            if widgetStrip.frame != .zero {
+                widgetStrip.frame = .zero
+            }
+            return 0
+        }
         widgetStrip.frame = NSRect(
             x: inset,
             y: tableTop + WidgetMetrics.stripPadTop,
             width: stripWidth,
-            height: WidgetMetrics.stripHeight)
-        return WidgetMetrics.totalStripHeight
+            height: innerH)
+        return WidgetMetrics.stripPadTop + innerH + WidgetMetrics.stripPadBottom
     }
 }

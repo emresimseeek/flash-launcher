@@ -32,6 +32,8 @@ public final class NowPlayingMenuBarController: NSObject {
 
     /// Fired whenever playback changes externally so an open `mc` panel refreshes immediately.
     public var onPlaybackChanged: (@MainActor () -> Void)?
+    /// Fired whenever `activeTrack` or its enriched metadata updates (bridges Root Search Now Playing widget).
+    public var onTrackUpdated: (@MainActor (NowPlayingTrackItem?) -> Void)?
 
     public init(
         host: StatusItemHost,
@@ -169,6 +171,7 @@ public final class NowPlayingMenuBarController: NSObject {
         }
         activeTrack = current
         menuWidget?.configure(track: current)
+        onTrackUpdated?(current)
     }
 
     /// Updates the menu bar pill directly from a known track (e.g. when `mc` reads players).
@@ -189,8 +192,10 @@ public final class NowPlayingMenuBarController: NSObject {
         cancelHideGraceTimer()
         let merged = Self.mergeIncoming(incoming, onto: activeTrack)
         activeTrack = merged
+        onTrackUpdated?(merged)
         guard NowPlayingPreferences.isMenuBarEnabled else {
-            hideImmediately()
+            panel?.dismiss(animated: false)
+            host.hide(key: Self.statusItemKey)
             return
         }
         let pillTitle = Self.formatMenuBarTitle(title: merged.title, artist: merged.artist)
@@ -256,6 +261,7 @@ public final class NowPlayingMenuBarController: NSObject {
         activeTrack = nil
         panel?.dismiss(animated: false)
         host.hide(key: Self.statusItemKey)
+        onTrackUpdated?(nil)
     }
 
     @objc private func handleStatusButtonClick() {

@@ -251,6 +251,141 @@ public struct StudioThemesStateDTO: Codable, Equatable, Sendable {
 
 // MARK: - Pillar 2: Opt-In Root Search Widgets DTOs
 
+/// Lightweight Sendable JSON value used for structured widget `payload` and per-widget `config`.
+public enum WidgetJSONValue: Codable, Equatable, Sendable {
+    case null
+    case bool(Bool)
+    case int(Int64)
+    case double(Double)
+    case string(String)
+    case array([WidgetJSONValue])
+    case object([String: WidgetJSONValue])
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let b = try? container.decode(Bool.self) {
+            self = .bool(b)
+        } else if let i = try? container.decode(Int64.self) {
+            self = .int(i)
+        } else if let d = try? container.decode(Double.self) {
+            self = .double(d)
+        } else if let s = try? container.decode(String.self) {
+            self = .string(s)
+        } else if let arr = try? container.decode([WidgetJSONValue].self) {
+            self = .array(arr)
+        } else if let obj = try? container.decode([String: WidgetJSONValue].self) {
+            self = .object(obj)
+        } else {
+            self = .null
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .null: try container.encodeNil()
+        case .bool(let b): try container.encode(b)
+        case .int(let i): try container.encode(i)
+        case .double(let d): try container.encode(d)
+        case .string(let s): try container.encode(s)
+        case .array(let arr): try container.encode(arr)
+        case .object(let obj): try container.encode(obj)
+        }
+    }
+
+    public subscript(_ key: String) -> WidgetJSONValue? {
+        guard case .object(let dict) = self else { return nil }
+        return dict[key]
+    }
+
+    public var stringValue: String? {
+        if case .string(let s) = self { return s }
+        return nil
+    }
+
+    public var boolValue: Bool? {
+        if case .bool(let b) = self { return b }
+        return nil
+    }
+
+    public var intValue: Int? {
+        switch self {
+        case .int(let i): return Int(i)
+        case .double(let d): return Int(d)
+        default: return nil
+        }
+    }
+
+    public var int64Value: Int64? {
+        switch self {
+        case .int(let i): return i
+        case .double(let d): return Int64(d)
+        default: return nil
+        }
+    }
+
+    public var doubleValue: Double? {
+        switch self {
+        case .double(let d): return d
+        case .int(let i): return Double(i)
+        default: return nil
+        }
+    }
+
+    public var arrayValue: [WidgetJSONValue]? {
+        if case .array(let arr) = self { return arr }
+        return nil
+    }
+
+    public var objectValue: [String: WidgetJSONValue]? {
+        if case .object(let obj) = self { return obj }
+        return nil
+    }
+
+    public func toFoundationObject() -> Any {
+        switch self {
+        case .null: return NSNull()
+        case .bool(let b): return b
+        case .int(let i): return i
+        case .double(let d): return d
+        case .string(let s): return s
+        case .array(let arr): return arr.map { $0.toFoundationObject() }
+        case .object(let obj): return obj.mapValues { $0.toFoundationObject() }
+        }
+    }
+}
+
+public struct WidgetInlineActionDTO: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var label: String
+    public var icon: String
+    public var target: String
+    public var style: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, icon, target, style
+    }
+
+    public init(id: String, label: String, icon: String, target: String = "", style: String = "secondary") {
+        self.id = id
+        self.label = label
+        self.icon = icon
+        self.target = target
+        self.style = style
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
+        icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? ""
+        target = try container.decodeIfPresent(String.self, forKey: .target) ?? ""
+        style = try container.decodeIfPresent(String.self, forKey: .style) ?? ""
+    }
+}
+
 public struct WidgetCardDTO: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var kind: String
@@ -263,12 +398,88 @@ public struct WidgetCardDTO: Codable, Equatable, Sendable, Identifiable {
     public var actionId: String
     public var actionTarget: String
     public var secondaryActionId: String?
+    public var size: String
+    public var colSpan: UInt8
+    public var rowIndex: UInt8
+    public var accentTone: String
+    public var statusKind: String
+    public var actions: [WidgetInlineActionDTO]
+    public var payload: WidgetJSONValue
 
     enum CodingKeys: String, CodingKey {
         case id, kind, slot, title, subtitle, badge, icon, active
         case actionId = "action_id"
         case actionTarget = "action_target"
         case secondaryActionId = "secondary_action_id"
+        case size
+        case colSpan = "col_span"
+        case rowIndex = "row_index"
+        case accentTone = "accent_tone"
+        case statusKind = "status_kind"
+        case actions
+        case payload
+    }
+
+    public init(
+        id: String,
+        kind: String,
+        slot: UInt8,
+        title: String,
+        subtitle: String,
+        badge: String,
+        icon: String,
+        active: Bool,
+        actionId: String,
+        actionTarget: String,
+        secondaryActionId: String? = nil,
+        size: String = "medium",
+        colSpan: UInt8 = 6,
+        rowIndex: UInt8 = 0,
+        accentTone: String = "indigo",
+        statusKind: String = "idle",
+        actions: [WidgetInlineActionDTO] = [],
+        payload: WidgetJSONValue = .object([:])
+    ) {
+        self.id = id
+        self.kind = kind
+        self.slot = slot
+        self.title = title
+        self.subtitle = subtitle
+        self.badge = badge
+        self.icon = icon
+        self.active = active
+        self.actionId = actionId
+        self.actionTarget = actionTarget
+        self.secondaryActionId = secondaryActionId
+        self.size = size
+        self.colSpan = colSpan
+        self.rowIndex = rowIndex
+        self.accentTone = accentTone
+        self.statusKind = statusKind
+        self.actions = actions
+        self.payload = payload
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        kind = try container.decode(String.self, forKey: .kind)
+        slot = try container.decode(UInt8.self, forKey: .slot)
+        title = try container.decode(String.self, forKey: .title)
+        subtitle = try container.decode(String.self, forKey: .subtitle)
+        badge = try container.decode(String.self, forKey: .badge)
+        icon = try container.decode(String.self, forKey: .icon)
+        active = try container.decode(Bool.self, forKey: .active)
+        actionId = try container.decode(String.self, forKey: .actionId)
+        actionTarget = try container.decode(String.self, forKey: .actionTarget)
+        secondaryActionId = try container.decodeIfPresent(String.self, forKey: .secondaryActionId)
+        size = try container.decodeIfPresent(String.self, forKey: .size) ?? "medium"
+        colSpan = try container.decodeIfPresent(UInt8.self, forKey: .colSpan) ?? 6
+        rowIndex = try container.decodeIfPresent(UInt8.self, forKey: .rowIndex) ?? 0
+        accentTone = try container.decodeIfPresent(String.self, forKey: .accentTone) ?? "indigo"
+        statusKind = try container.decodeIfPresent(String.self, forKey: .statusKind) ?? (active ? "live" : "idle")
+        actions = try container.decodeIfPresent([WidgetInlineActionDTO].self, forKey: .actions) ?? []
+        payload = try container.decodeIfPresent(WidgetJSONValue.self, forKey: .payload) ?? .object([:])
     }
 }
 
@@ -279,6 +490,11 @@ public struct WidgetsSnapshotDTO: Codable, Equatable, Sendable {
     public var order: [String]
     public var pluginSlots: [String]
     public var cards: [WidgetCardDTO]
+    public var layout: String
+    public var shortcutDisplay: String
+    public var rowCount: UInt8
+    public var sizes: [String: String]
+    public var config: WidgetJSONValue
 
     enum CodingKeys: String, CodingKey {
         case enabled, compact
@@ -286,6 +502,69 @@ public struct WidgetsSnapshotDTO: Codable, Equatable, Sendable {
         case order
         case pluginSlots = "plugin_slots"
         case cards
+        case layout
+        case shortcutDisplay = "shortcut_display"
+        case rowCount = "row_count"
+        case sizes
+        case config
+    }
+
+    public init(
+        enabled: Bool,
+        compact: Bool = true,
+        showShortcuts: Bool = true,
+        order: [String] = [],
+        pluginSlots: [String] = [],
+        cards: [WidgetCardDTO] = [],
+        layout: String? = nil,
+        shortcutDisplay: String? = nil,
+        rowCount: UInt8? = nil,
+        sizes: [String: String] = [:],
+        config: WidgetJSONValue = .object([:])
+    ) {
+        self.enabled = enabled
+        self.compact = compact
+        self.showShortcuts = showShortcuts
+        self.order = order
+        self.pluginSlots = pluginSlots
+        self.cards = cards
+        self.layout = layout ?? (compact ? "strip" : "grid")
+        self.shortcutDisplay = shortcutDisplay ?? (showShortcuts ? "on_modifier" : "off")
+        self.rowCount = rowCount ?? (cards.isEmpty ? 0 : 1)
+        self.sizes = sizes
+        self.config = config
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decode(Bool.self, forKey: .enabled)
+        compact = try container.decode(Bool.self, forKey: .compact)
+        showShortcuts = try container.decode(Bool.self, forKey: .showShortcuts)
+        order = try container.decode([String].self, forKey: .order)
+        pluginSlots = try container.decode([String].self, forKey: .pluginSlots)
+        cards = try container.decode([WidgetCardDTO].self, forKey: .cards)
+        let decodedLayout = try container.decodeIfPresent(String.self, forKey: .layout)
+        layout = (decodedLayout?.isEmpty == false) ? decodedLayout! : (compact ? "strip" : "grid")
+        let decodedShortcut = try container.decodeIfPresent(String.self, forKey: .shortcutDisplay)
+        shortcutDisplay =
+            (decodedShortcut?.isEmpty == false) ? decodedShortcut! : (showShortcuts ? "on_modifier" : "off")
+        rowCount = try container.decodeIfPresent(UInt8.self, forKey: .rowCount) ?? (cards.isEmpty ? 0 : 1)
+        sizes = try container.decodeIfPresent([String: String].self, forKey: .sizes) ?? [:]
+        config = try container.decodeIfPresent(WidgetJSONValue.self, forKey: .config) ?? .object([:])
+    }
+}
+
+public struct WidgetToggleTaskReplyDTO: Codable, Equatable, Sendable {
+    public var ok: Bool
+    public var taskId: String
+    public var completed: Bool
+    public var widgets: WidgetsSnapshotDTO
+
+    enum CodingKeys: String, CodingKey {
+        case ok
+        case taskId = "task_id"
+        case completed
+        case widgets
     }
 }
 

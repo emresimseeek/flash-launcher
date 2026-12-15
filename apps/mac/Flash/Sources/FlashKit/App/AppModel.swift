@@ -418,6 +418,7 @@ public final class AppModel {
     public var buildCommit: String? = AppReleaseChannel.buildCommit()
     /// Background auto-updater status rendered quietly in the Menu Bar popover and launcher footer.
     public var updateState: UpdateState = .idle
+    @ObservationIgnored public var widgetLiveCoordinator: WidgetLiveCoordinator?
 
     public init() {}
 

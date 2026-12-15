@@ -3,13 +3,21 @@ import FlashCore
 import Foundation
 
 extension LauncherController {
-    /// Connects widget strip click callbacks once during startup.
+    /// Connects widget strip click/inline callbacks and `⌥⌘` modifier badge tracking once at startup.
     public func wireWidgetStripCallbacks() {
         content.widgetStrip.onActivate = { [weak self] card in
             self?.activateWidget(card: card, useSecondary: false)
         }
         content.widgetStrip.onSecondaryAction = { [weak self] card in
             self?.activateWidget(card: card, useSecondary: true)
+        }
+        content.widgetStrip.onWidgetEvent = { [weak self] event in
+            self?.handleWidgetCardEvent(event)
+        }
+        panel.onModifierFlagsChanged = { [weak self] flags in
+            guard let self else { return }
+            let held = self.content.showsWidgetStrip && flags.contains([.option, .command])
+            self.content.widgetStrip.setModifierHeld(held)
         }
     }
 
@@ -34,7 +42,7 @@ extension LauncherController {
     }
 
     /// Updates `content.showsWidgetStrip` so widgets appear ONLY when opted-in AND empty Root Search
-    /// is showing the Home list (strictly 0 px when off, typing, or in any sub-scope).
+    /// is showing the Home list (strictly 0 px and 0 CPU when off, hidden, typing, or in any sub-scope).
     func syncWidgetStripVisibility(shown: PanelContent) {
         let shouldShow =
             shown == .list
@@ -44,6 +52,10 @@ extension LauncherController {
             && widgetsSnapshot?.enabled == true
             && !(widgetsSnapshot?.cards.isEmpty ?? true)
         content.showsWidgetStrip = shouldShow
+        if !shouldShow {
+            content.widgetStrip.setModifierHeld(false)
+        }
+        onWidgetVisibilityChanged?(shouldShow && isShown, widgetsSnapshot)
     }
 
     /// Invoked by `⌥⌘1–9` in the launcher panel; activates the matching visible widget slot.
@@ -59,15 +71,22 @@ extension LauncherController {
         return true
     }
 
-    /// Routes a widget card click or shortcut through Rust `widgets_action` and dispatches the outcome.
-    public func activateWidget(card: WidgetCardDTO, useSecondary: Bool = false) {
-        let chosenAction = useSecondary ? (card.secondaryActionId ?? card.actionId) : card.actionId
+    /// Routes a widget card click, inline button, or shortcut through Rust `widgets_action`.
+    public func activateWidget(
+        card: WidgetCardDTO,
+        useSecondary: Bool = false,
+        explicitActionId: String? = nil,
+        explicitTarget: String? = nil
+    ) {
+        let chosenAction =
+            explicitActionId ?? (useSecondary ? (card.secondaryActionId ?? card.actionId) : card.actionId)
+        let chosenTarget = explicitTarget ?? card.actionTarget
         var fields: [String: Any] = ["id": card.id]
         if !chosenAction.isEmpty {
             fields["action_id"] = chosenAction
         }
-        if !card.actionTarget.isEmpty {
-            fields["action_target"] = card.actionTarget
+        if !chosenTarget.isEmpty {
+            fields["action_target"] = chosenTarget
         }
         let cmd = StudioJSON.command("widgets_action", fields)
         guard let core,
@@ -77,5 +96,16 @@ extension LauncherController {
             return
         }
         onWidgetAction?(outcome)
+    }
+
+    private func handleWidgetCardEvent(_ event: WidgetCardEvent) {
+        switch event {
+        case .primary(let card):
+            activateWidget(card: card, useSecondary: false)
+        case .inlineAction(let card, let actionId, let target):
+            activateWidget(card: card, explicitActionId: actionId, explicitTarget: target)
+        case .mediaSeek, .toggleWeatherUnit, .refreshWeather:
+            onWidgetCardEvent?(event)
+        }
     }
 }

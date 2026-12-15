@@ -1,36 +1,293 @@
 import AppKit
-import Foundation
+import Observation
+import SwiftUI
 
-/// Compact horizontal opt-in Liquid Glass widget strip rendered under the Root Search input ONLY
-/// when `[widgets] enabled = true` and Root Search holds the empty Home view.
+/// Observable state container driving `WidgetBentoSurfaceView` for zero-rebuild diff updates.
+@MainActor
+@Observable
+final class WidgetStripStore {
+    var snapshot: WidgetsSnapshotDTO?
+    var liveCoordinator: WidgetLiveCoordinator?
+    var isModifierHeld: Bool = false
+    var currentPage: Int = 0
+    var effectiveLayoutMode: String = "strip"
+    var themeRevision: UInt64 = 0
+    @ObservationIgnored var onEvent: (@MainActor (WidgetCardEvent) -> Void)?
+}
+
+/// Reusable 12-column responsive Bento widget grid/strip rendered in both the live Launcher
+/// (`WidgetStripView`) and the Settings → Widgets Live Launcher Canvas Preview.
+struct WidgetBentoSurfaceView: View {
+    let cards: [WidgetCardDTO]
+    let layoutMode: String
+    let shortcutDisplay: String
+    let isModifierHeld: Bool
+    let liveCoordinator: WidgetLiveCoordinator?
+    let isInteractive: Bool
+    let themeRevision: UInt64
+    @Binding var currentPage: Int
+    let onEvent: (WidgetCardEvent) -> Void
+
+    private var isDark: Bool {
+        _ = themeRevision
+        return FlashThemeStore.shared.isDarkTheme
+    }
+
+    private var pages: [[[WidgetCardDTO]]] {
+        WidgetBentoLayoutPartitioner.partition(cards: cards, layoutMode: layoutMode)
+    }
+
+    private var clampedPageIndex: Int {
+        guard !pages.isEmpty else { return 0 }
+        return min(max(currentPage, 0), pages.count - 1)
+    }
+
+    var body: some View {
+        let activePages = pages
+        VStack(alignment: .leading, spacing: WidgetMetrics.microGap) {
+            if !activePages.isEmpty {
+                let rows = activePages[clampedPageIndex]
+                GeometryReader { geo in
+                    VStack(alignment: .leading, spacing: WidgetMetrics.cardGap) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                            rowView(row: row, availableWidth: geo.size.width)
+                        }
+                    }
+                }
+                .frame(height: rowsBlockHeight(rowCount: rows.count))
+
+                if activePages.count > 1 {
+                    paginationControls(pageCount: activePages.count)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func rowsBlockHeight(rowCount: Int) -> CGFloat {
+        let count = CGFloat(max(rowCount, 1))
+        return count * WidgetMetrics.cardHeight + max(count - 1, 0) * WidgetMetrics.cardGap
+    }
+
+    private func rowView(row: [WidgetCardDTO], availableWidth: CGFloat) -> some View {
+        let widths = WidgetBentoLayoutPartitioner.cardWidths(
+            for: row, availableWidth: availableWidth, gap: WidgetMetrics.cardGap)
+        return HStack(spacing: WidgetMetrics.cardGap) {
+            ForEach(Array(row.enumerated()), id: \.element.id) { index, card in
+                cardView(for: card)
+                    .frame(
+                        width: widths.indices.contains(index) ? widths[index] : WidgetMetrics.cardMinWidth,
+                        height: WidgetMetrics.cardHeight
+                    )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func cardView(for card: WidgetCardDTO) -> some View {
+        switch card.kind {
+        case "now_playing":
+            NowPlayingWidgetCard(
+                card: card,
+                liveMedia: liveCoordinator?.media ?? WidgetLiveMedia(),
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "next_event":
+            CalendarWidgetCard(
+                card: card,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "weather":
+            WeatherWidgetCard(
+                card: card,
+                liveWeather: liveCoordinator?.weather,
+                isLoading: liveCoordinator?.weatherIsLoading ?? false,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "system_monitor":
+            SystemMonitorWidgetCard(
+                card: card,
+                liveSystem: liveCoordinator?.system ?? WidgetLiveSystem(),
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "focus_timer":
+            FocusTimerWidgetCard(
+                card: card,
+                liveTimer: liveCoordinator?.timer,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "world_clock":
+            WorldClockWidgetCard(
+                card: card,
+                liveClock: liveCoordinator?.worldClock,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "pinned_notes":
+            NotesTasksWidgetCard(
+                card: card,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "clipboard_quick":
+            ClipboardWidgetCard(
+                card: card,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        case "ai_sessions":
+            AiSessionsWidgetCard(
+                card: card,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        default:
+            PluginWidgetCard(
+                card: card,
+                shortcutDisplay: shortcutDisplay,
+                isModifierHeld: isModifierHeld,
+                isInteractive: isInteractive,
+                onEvent: onEvent
+            )
+        }
+    }
+
+    private func paginationControls(pageCount: Int) -> some View {
+        HStack(spacing: WidgetMetrics.tightGap) {
+            Spacer(minLength: 0)
+            Button {
+                currentPage = max(clampedPageIndex - 1, 0)
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(WidgetMetrics.microFont)
+                    .foregroundStyle(clampedPageIndex == 0 ? FlashStyle.textTertiary : FlashStyle.textSecondary)
+                    .frame(width: WidgetMetrics.pagerButtonSize, height: WidgetMetrics.pagerBarHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .disabled(clampedPageIndex == 0)
+            .accessibilityLabel("Previous Widget Page")
+
+            HStack(spacing: WidgetMetrics.microGap) {
+                ForEach(0..<pageCount, id: \.self) { index in
+                    Capsule()
+                        .fill(index == clampedPageIndex ? FlashStyle.textPrimary : FlashStyle.textTertiary)
+                        .frame(
+                            width: index == clampedPageIndex
+                                ? WidgetMetrics.pagerDotActiveWidth : WidgetMetrics.pagerDotSize,
+                            height: WidgetMetrics.pagerDotSize
+                        )
+                        .onTapGesture {
+                            currentPage = index
+                        }
+                }
+            }
+
+            Button {
+                currentPage = min(clampedPageIndex + 1, pageCount - 1)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(WidgetMetrics.microFont)
+                    .foregroundStyle(
+                        clampedPageIndex + 1 >= pageCount ? FlashStyle.textTertiary : FlashStyle.textSecondary
+                    )
+                    .frame(width: WidgetMetrics.pagerButtonSize, height: WidgetMetrics.pagerBarHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .disabled(clampedPageIndex + 1 >= pageCount)
+            .accessibilityLabel("Next Widget Page")
+            Spacer(minLength: 0)
+        }
+        .frame(height: WidgetMetrics.pagerBarHeight)
+        .accessibilityIdentifier("flash.widgets.pager")
+    }
+}
+
+private struct WidgetStripRootView: View {
+    @Bindable var store: WidgetStripStore
+
+    var body: some View {
+        if let snap = store.snapshot, snap.enabled, !snap.cards.isEmpty {
+            WidgetBentoSurfaceView(
+                cards: snap.cards,
+                layoutMode: store.effectiveLayoutMode,
+                shortcutDisplay: snap.shortcutDisplay,
+                isModifierHeld: store.isModifierHeld,
+                liveCoordinator: store.liveCoordinator,
+                isInteractive: true,
+                themeRevision: store.themeRevision,
+                currentPage: $store.currentPage,
+                onEvent: { event in store.onEvent?(event) }
+            )
+        }
+    }
+}
+
+/// Diff-updating opt-in Liquid Glass Root Search Bento Widget surface rendered below the search bar
+/// ONLY when `[widgets] enabled = true` and Root Search holds the empty Home view.
 @MainActor
 public final class WidgetStripView: NSView {
     public override var isFlipped: Bool { true }
     public var onActivate: (@MainActor (WidgetCardDTO) -> Void)?
     public var onSecondaryAction: (@MainActor (WidgetCardDTO) -> Void)?
+    public var onWidgetEvent: (@MainActor (WidgetCardEvent) -> Void)?
+
+    public var liveCoordinator: WidgetLiveCoordinator? {
+        get { store.liveCoordinator }
+        set { store.liveCoordinator = newValue }
+    }
 
     public private(set) var cards: [WidgetCardDTO] = []
     public private(set) var showShortcuts = true
     public private(set) var isCompact = true
+    public private(set) var layoutMode: String = "strip"
+    public private(set) var shortcutDisplay: String = "on_modifier"
+    public private(set) var rowCount: Int = 0
+    public private(set) var isModifierHeld: Bool = false
 
-    private let scrollView = NSScrollView()
-    private let stackContainer = FlippedView()
-    private var cardViews: [WidgetCardView] = []
+    private let store = WidgetStripStore()
+    private let hostingView: NSHostingView<WidgetStripRootView>
 
     public override init(frame frameRect: NSRect) {
+        hostingView = NSHostingView(rootView: WidgetStripRootView(store: store))
         super.init(frame: frameRect)
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityIdentifier("flash.widgets.strip")
 
-        scrollView.drawsBackground = false
-        scrollView.borderType = .noBorder
-        scrollView.hasHorizontalScroller = false
-        scrollView.hasVerticalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.documentView = stackContainer
-        addSubview(scrollView)
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = nil
+        addSubview(hostingView)
+
+        store.onEvent = { [weak self] event in
+            self?.dispatchEvent(event)
+        }
     }
 
     @available(*, unavailable)
@@ -38,301 +295,98 @@ public final class WidgetStripView: NSView {
         nil
     }
 
-    /// Replaces the displayed cards from the latest `WidgetsSnapshotDTO`.
+    /// Updates displayed widgets in-place without tearing down existing views.
     public func update(snapshot: WidgetsSnapshotDTO?) {
-        guard let snapshot, snapshot.enabled else {
+        guard let snapshot, snapshot.enabled, !snapshot.cards.isEmpty else {
             cards = []
-            rebuildCards()
+            rowCount = 0
+            store.snapshot = nil
+            store.currentPage = 0
+            needsLayout = true
             return
         }
-        let unchanged =
-            cards == snapshot.cards && showShortcuts == snapshot.showShortcuts && isCompact == snapshot.compact
-        guard !unchanged else { return }
         cards = snapshot.cards
         showShortcuts = snapshot.showShortcuts
         isCompact = snapshot.compact
-        rebuildCards()
-    }
-
-    public func resolveColors() {
-        for view in cardViews {
-            view.resolveColors()
-        }
-        needsDisplay = true
-    }
-
-    private func rebuildCards() {
-        for view in cardViews {
-            view.removeFromSuperview()
-        }
-        cardViews.removeAll(keepingCapacity: true)
-        for card in cards {
-            let view = WidgetCardView(card: card, showShortcut: showShortcuts)
-            view.onActivate = { [weak self] in self?.onActivate?(card) }
-            view.onSecondary = { [weak self] in self?.onSecondaryAction?(card) }
-            stackContainer.addSubview(view)
-            cardViews.append(view)
+        layoutMode = snapshot.layout
+        shortcutDisplay = snapshot.shortcutDisplay
+        rowCount = Int(snapshot.rowCount)
+        store.effectiveLayoutMode = snapshot.layout
+        store.snapshot = snapshot
+        let pages = WidgetBentoLayoutPartitioner.partition(cards: snapshot.cards, layoutMode: snapshot.layout)
+        if store.currentPage >= pages.count {
+            store.currentPage = max(pages.count - 1, 0)
         }
         needsLayout = true
     }
 
+    /// Toggles the `⌥⌘` modifier-hold overlay state for `shortcut_display == "on_modifier"`.
+    public func setModifierHeld(_ held: Bool) {
+        guard isModifierHeld != held else { return }
+        isModifierHeld = held
+        store.isModifierHeld = held
+    }
+
+    /// Computes effective layout mode for the given panel height (auto-adapting 2-row grid to
+    /// 1-row strip in Compact launcher height so Home rows remain visible).
+    public func resolvedLayoutMode(forPanelHeight panelHeight: CGFloat) -> String {
+        if layoutMode == "grid", panelHeight > 0, panelHeight < WidgetMetrics.compactGridBreakpoint {
+            return "strip"
+        }
+        return layoutMode
+    }
+
+    /// Returns inner height needed for the active Bento layout and optional pagination bar.
+    public func preferredInnerHeight(forPanelHeight panelHeight: CGFloat) -> CGFloat {
+        guard !cards.isEmpty else { return 0 }
+        let effective = resolvedLayoutMode(forPanelHeight: panelHeight)
+        if store.effectiveLayoutMode != effective {
+            store.effectiveLayoutMode = effective
+        }
+        let pages = WidgetBentoLayoutPartitioner.partition(cards: cards, layoutMode: effective)
+        let activePageRows = pages.first?.count ?? 1
+        let hasPager = pages.count > 1
+        if activePageRows == 1 && !hasPager {
+            return WidgetMetrics.stripHeight
+        }
+        if activePageRows >= 2 && !hasPager {
+            return WidgetMetrics.gridHeight
+        }
+        return WidgetMetrics.innerHeight(rowCount: activePageRows, hasPagination: hasPager)
+    }
+
+    public func resolveColors() {
+        store.themeRevision &+= 1
+        hostingView.needsDisplay = true
+        needsDisplay = true
+    }
+
     public override func layout() {
         super.layout()
-        scrollView.frame = bounds
-        guard !cardViews.isEmpty else {
-            stackContainer.frame = .zero
-            return
-        }
-        let gap = WidgetMetrics.cardGap
-        let count = CGFloat(cardViews.count)
-        let available = max(bounds.width - gap * max(count - 1, 0), 0)
-        let idealWidth = (available / count).rounded(.down)
-        let cardWidth = min(max(idealWidth, WidgetMetrics.cardMinWidth), WidgetMetrics.cardMaxWidth)
-        let cardHeight = min(WidgetMetrics.cardHeight, bounds.height)
-        let cardY = RowLayout.centred(cardHeight, in: bounds.height)
-        var cursorX: CGFloat = 0
-        for view in cardViews {
-            view.frame = NSRect(x: cursorX, y: cardY, width: cardWidth, height: cardHeight)
-            cursorX += cardWidth + gap
-        }
-        let totalWidth = max(cursorX - gap, bounds.width)
-        stackContainer.frame = NSRect(x: 0, y: 0, width: totalWidth, height: bounds.height)
+        hostingView.frame = bounds
     }
 
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         resolveColors()
     }
-}
 
-/// One sleek Liquid Glass clickable mini-card inside `WidgetStripView`:
-/// - Left: 32pt semantic tinted continuous squircle icon tile
-/// - Top: full-width single-line title with generous breathing room
-/// - Bottom: subtitle paired with a subtle trailing `⌥⌘1–9` monospaced keycap (swapped cleanly
-///   for the circular 20pt secondary action button on hover when `secondaryActionId` exists)
-@MainActor
-final class WidgetCardView: NSView {
-    override var isFlipped: Bool { true }
-    let card: WidgetCardDTO
-    let showShortcut: Bool
-    var onActivate: (@MainActor () -> Void)?
-    var onSecondary: (@MainActor () -> Void)?
-
-    private let iconContainer = FlippedView()
-    private let iconView = NSImageView()
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(labelWithString: "")
-    private let shortcutContainer = FlippedView()
-    private let shortcutLabel = NSTextField(labelWithString: "")
-    private let secondaryButton = NSButton()
-    private var trackingAreaRef: NSTrackingArea?
-    private var isHovered = false
-
-    private var hasSecondaryAction: Bool { card.secondaryActionId != nil }
-
-    init(card: WidgetCardDTO, showShortcut: Bool) {
-        self.card = card
-        self.showShortcut = showShortcut
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = WidgetMetrics.cardRadius
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = WidgetMetrics.borderWidth
-
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityIdentifier("flash.widgets.card.\(card.id)")
-        setAccessibilityLabel(card.badge.isEmpty ? card.title : "\(card.title), \(card.badge)")
-
-        iconContainer.wantsLayer = true
-        iconContainer.layer?.cornerRadius = WidgetMetrics.iconBoxRadius
-        iconContainer.layer?.cornerCurve = .continuous
-        let symbolName = WidgetMetrics.symbolName(for: card.icon)
-        iconView.image = CommandSymbols.image(symbol: symbolName, description: card.title)
-        iconView.imageScaling = .scaleProportionallyDown
-        iconContainer.addSubview(iconView)
-        addSubview(iconContainer)
-
-        titleLabel.stringValue = card.title
-        titleLabel.font = WidgetMetrics.titleFont
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.cell?.usesSingleLineMode = true
-        addSubview(titleLabel)
-
-        let subtitleText = Self.resolvedSubtitle(card: card, showShortcut: showShortcut)
-        subtitleLabel.stringValue = subtitleText
-        subtitleLabel.font = WidgetMetrics.subtitleFont
-        subtitleLabel.lineBreakMode = .byTruncatingTail
-        subtitleLabel.cell?.usesSingleLineMode = true
-        addSubview(subtitleLabel)
-
-        shortcutContainer.wantsLayer = true
-        shortcutContainer.layer?.cornerRadius = WidgetMetrics.shortcutRadius
-        shortcutContainer.layer?.cornerCurve = .continuous
-        shortcutContainer.layer?.borderWidth = WidgetMetrics.borderWidth
-        if showShortcut && card.slot > 0 {
-            shortcutLabel.stringValue = "\u{2325}\u{2318}\(card.slot)"
-            shortcutLabel.font = WidgetMetrics.shortcutFont
-            shortcutContainer.isHidden = false
-        } else if !card.badge.isEmpty {
-            shortcutLabel.stringValue = card.badge
-            shortcutLabel.font = WidgetMetrics.badgeFont
-            shortcutContainer.isHidden = false
-        } else {
-            shortcutContainer.isHidden = true
-        }
-        shortcutLabel.lineBreakMode = .byTruncatingTail
-        shortcutContainer.addSubview(shortcutLabel)
-        addSubview(shortcutContainer)
-
-        secondaryButton.wantsLayer = true
-        secondaryButton.layer?.cornerRadius = WidgetMetrics.secondaryRadius
-        secondaryButton.layer?.cornerCurve = .continuous
-        secondaryButton.isBordered = false
-        secondaryButton.bezelStyle = .inline
-        secondaryButton.image = CommandSymbols.image(symbol: "forward.end.fill", description: "Next")
-        secondaryButton.imageScaling = .scaleProportionallyDown
-        secondaryButton.target = self
-        secondaryButton.action = #selector(secondaryClicked)
-        secondaryButton.isHidden = !hasSecondaryAction
-        secondaryButton.alphaValue = WidgetMetrics.hiddenAlpha
-        secondaryButton.setAccessibilityIdentifier("flash.widgets.secondary.\(card.id)")
-        addSubview(secondaryButton)
-
-        resolveColors()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    private static func resolvedSubtitle(card: WidgetCardDTO, showShortcut: Bool) -> String {
-        if !card.subtitle.isEmpty {
-            return card.subtitle
-        }
-        if showShortcut && !card.badge.isEmpty {
-            return card.badge
-        }
-        return ""
-    }
-
-    func resolveColors() {
-        layer?.backgroundColor = WidgetMetrics.cardFill(active: card.active, hovered: isHovered, for: self)
-        layer?.borderColor = WidgetMetrics.cardBorder(active: card.active, hovered: isHovered, for: self)
-        iconContainer.layer?.backgroundColor = WidgetMetrics.iconBoxFill(
-            widgetID: card.id, iconToken: card.icon, active: card.active, for: self)
-        iconView.contentTintColor = WidgetMetrics.iconTint(
-            widgetID: card.id, iconToken: card.icon, active: card.active)
-        titleLabel.textColor = FlashColor.textPrimary
-        subtitleLabel.textColor = FlashColor.textSecondary
-        shortcutContainer.layer?.backgroundColor = WidgetMetrics.shortcutFill(for: self)
-        shortcutContainer.layer?.borderColor = WidgetMetrics.shortcutBorder(for: self)
-        shortcutLabel.textColor = card.active && !showShortcut ? FlashColor.accentText : FlashColor.textTertiary
-        secondaryButton.layer?.backgroundColor = WidgetMetrics.secondaryFill(hovered: isHovered, for: self)
-        secondaryButton.contentTintColor = FlashColor.textPrimary
-    }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let existing = trackingAreaRef {
-            removeTrackingArea(existing)
-        }
-        let area = NSTrackingArea(
-            rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        trackingAreaRef = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-        resolveColors()
-        if hasSecondaryAction {
-            secondaryButton.animator().alphaValue = WidgetMetrics.visibleAlpha
-            shortcutContainer.animator().alphaValue = WidgetMetrics.hiddenAlpha
-        }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        resolveColors()
-        if hasSecondaryAction {
-            secondaryButton.animator().alphaValue = WidgetMetrics.hiddenAlpha
-            shortcutContainer.animator().alphaValue = WidgetMetrics.visibleAlpha
-        }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard bounds.contains(point) else { return }
-        if hasSecondaryAction, !secondaryButton.isHidden, secondaryButton.frame.contains(point) {
+    private func dispatchEvent(_ event: WidgetCardEvent) {
+        if let onWidgetEvent {
+            onWidgetEvent(event)
             return
         }
-        onActivate?()
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        onActivate?()
-        return true
-    }
-
-    @objc private func secondaryClicked() {
-        onSecondary?()
-    }
-
-    override func layout() {
-        super.layout()
-        let padH = WidgetMetrics.cardPaddingH
-        let padV = WidgetMetrics.cardPaddingV
-        let iconSize = WidgetMetrics.iconBoxSize
-        iconContainer.frame = NSRect(
-            x: padH, y: RowLayout.centred(iconSize, in: bounds.height), width: iconSize, height: iconSize)
-        let glyph = WidgetMetrics.iconGlyphSize
-        iconView.frame = NSRect(
-            x: RowLayout.centred(glyph, in: iconSize), y: RowLayout.centred(glyph, in: iconSize),
-            width: glyph, height: glyph)
-
-        let textLeft = iconContainer.frame.maxX + WidgetMetrics.innerGap
-        let rightEdge = bounds.width - padH
-
-        let titleLine = FlashFont.lineHeight(WidgetMetrics.titleFont)
-        let subLine = FlashFont.lineHeight(WidgetMetrics.subtitleFont)
-        let stackHeight = titleLine + WidgetMetrics.titleSubtitleGap + subLine
-        let stackTop = RowLayout.centred(stackHeight, in: bounds.height)
-
-        titleLabel.frame = NSRect(
-            x: textLeft, y: stackTop, width: max(rightEdge - textLeft, 0), height: titleLine)
-
-        let subY = titleLabel.frame.maxY + WidgetMetrics.titleSubtitleGap
-        var subRight = rightEdge
-        if !shortcutContainer.isHidden {
-            let keyLine = FlashFont.lineHeight(shortcutLabel.font ?? WidgetMetrics.shortcutFont)
-            let keyH = keyLine + WidgetMetrics.shortcutDoublePadV
-            let maxPillW = max((rightEdge - textLeft) / 2, 0)
-            let keyW = min(RowLayout.textWidth(shortcutLabel) + WidgetMetrics.shortcutDoublePadH, maxPillW)
-            let keyY = min(max(padV, subY + (subLine - keyH) / 2), max(bounds.height - padV - keyH, padV))
-            shortcutContainer.frame = NSRect(x: rightEdge - keyW, y: keyY, width: keyW, height: keyH)
-            shortcutLabel.frame = NSRect(
-                x: WidgetMetrics.shortcutPadH, y: WidgetMetrics.shortcutPadV,
-                width: max(keyW - WidgetMetrics.shortcutDoublePadH, 0), height: keyLine)
-            subRight = shortcutContainer.frame.minX - WidgetMetrics.trailingGap
+        switch event {
+        case .primary(let card):
+            onActivate?(card)
+        case .inlineAction(let card, let actionId, _):
+            if card.secondaryActionId == actionId {
+                onSecondaryAction?(card)
+            } else {
+                onActivate?(card)
+            }
+        case .mediaSeek, .toggleWeatherUnit, .refreshWeather:
+            break
         }
-        if hasSecondaryAction {
-            let btn = WidgetMetrics.secondaryButtonSize
-            let btnY = min(max(padV, subY + (subLine - btn) / 2), max(bounds.height - padV - btn, padV))
-            secondaryButton.frame = NSRect(x: rightEdge - btn, y: btnY, width: btn, height: btn)
-            subRight = min(subRight, secondaryButton.frame.minX - WidgetMetrics.trailingGap)
-        }
-        subtitleLabel.frame = NSRect(
-            x: textLeft, y: subY, width: max(subRight - textLeft, 0), height: subLine)
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        resolveColors()
     }
 }

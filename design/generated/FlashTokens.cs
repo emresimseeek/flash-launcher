@@ -3099,46 +3099,115 @@ public static class FlashTokens
     /// <summary>The widgets tokens.</summary>
     public static class Widgets
     {
+        /// <summary>widgets.artworkCompactSize</summary>
+        public const double ArtworkCompactSize = 34;
+
+        /// <summary>widgets.artworkRadius</summary>
+        public const double ArtworkRadius = 9;
+
+        /// <summary>widgets.artworkSize</summary>
+        public const double ArtworkSize = 48;
+
         /// <summary>widgets.cardGap</summary>
-        public const double CardGap = 8;
+        public const double CardGap = 10;
 
         /// <summary>widgets.cardHeight</summary>
-        public const double CardHeight = 60;
+        public const double CardHeight = 86;
 
         /// <summary>widgets.cardMaxWidth</summary>
-        public const double CardMaxWidth = 210;
+        public const double CardMaxWidth = 718;
 
         /// <summary>widgets.cardMinWidth</summary>
-        public const double CardMinWidth = 156;
+        public const double CardMinWidth = 152;
 
         /// <summary>widgets.cardPaddingH</summary>
-        public const double CardPaddingH = 12;
+        public const double CardPaddingH = 14;
 
         /// <summary>widgets.cardPaddingV</summary>
-        public const double CardPaddingV = 9;
+        public const double CardPaddingV = 12;
 
         /// <summary>widgets.cardRadius</summary>
-        public const double CardRadius = 12;
+        public const double CardRadius = 14;
+
+        /// <summary>widgets.cornerAuraOpacity</summary>
+        public const double CornerAuraOpacity = 0.12;
+
+        /// <summary>widgets.eqBarGap</summary>
+        public const double EqBarGap = 2;
+
+        /// <summary>widgets.eqBarWidth</summary>
+        public const double EqBarWidth = 2.5;
+
+        /// <summary>widgets.eyebrowFontSize</summary>
+        public const double EyebrowFontSize = 10;
+
+        /// <summary>widgets.galleryPreviewHeight</summary>
+        public const double GalleryPreviewHeight = 92;
+
+        /// <summary>widgets.gridHeight</summary>
+        public const double GridHeight = 190;
+
+        /// <summary>widgets.heroFontSize</summary>
+        public const double HeroFontSize = 21;
 
         /// <summary>widgets.iconBoxRadius</summary>
-        public const double IconBoxRadius = 8;
+        public const double IconBoxRadius = 6;
 
         /// <summary>widgets.iconBoxSize</summary>
-        public const double IconBoxSize = 32;
+        public const double IconBoxSize = 22;
 
         /// <summary>widgets.iconGlyphSize</summary>
-        public const double IconGlyphSize = 15;
+        public const double IconGlyphSize = 11;
+
+        /// <summary>widgets.inlinePillHeight</summary>
+        public const double InlinePillHeight = 22;
+
+        /// <summary>widgets.inlinePillPadH</summary>
+        public const double InlinePillPadH = 8;
+
+        /// <summary>widgets.inlinePillRadius</summary>
+        public const double InlinePillRadius = 7;
+
+        /// <summary>widgets.keycapFontSize</summary>
+        public const double KeycapFontSize = 9.5;
+
+        /// <summary>widgets.microFontSize</summary>
+        public const double MicroFontSize = 10;
+
+        /// <summary>widgets.progressBarHeight</summary>
+        public const double ProgressBarHeight = 3;
+
+        /// <summary>widgets.ringGaugeSize</summary>
+        public const double RingGaugeSize = 34;
+
+        /// <summary>widgets.ringStrokeWidth</summary>
+        public const double RingStrokeWidth = 3;
 
         /// <summary>widgets.secondaryButtonSize</summary>
-        public const double SecondaryButtonSize = 20;
+        public const double SecondaryButtonSize = 24;
+
+        /// <summary>widgets.sparklineHeight</summary>
+        public const double SparklineHeight = 24;
+
+        /// <summary>widgets.specularOpacityDark</summary>
+        public const double SpecularOpacityDark = 0.16;
+
+        /// <summary>widgets.specularOpacityLight</summary>
+        public const double SpecularOpacityLight = 0.72;
 
         /// <summary>widgets.stripHeight</summary>
-        public const double StripHeight = 68;
+        public const double StripHeight = 94;
 
         /// <summary>widgets.stripPadBottom</summary>
         public const double StripPadBottom = 8;
 
         /// <summary>widgets.stripPadTop</summary>
-        public const double StripPadTop = 4;
+        public const double StripPadTop = 6;
+
+        /// <summary>widgets.subtitleFontSize</summary>
+        public const double SubtitleFontSize = 11.5;
+
+        /// <summary>widgets.titleFontSize</summary>
+        public const double TitleFontSize = 13;
     }
 }
