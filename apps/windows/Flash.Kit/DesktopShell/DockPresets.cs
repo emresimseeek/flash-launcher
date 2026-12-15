@@ -6,12 +6,13 @@ namespace Flash.Kit.DesktopShell;
 /// <summary>The choices the settings page offers for the dock, each one a value of a design token.</summary>
 public static class DockPresets
 {
-    /// <summary>The icon sizes: small, medium, large.</summary>
+    /// <summary>The dock sizes, by icon size: the pill around the icon keeps the same proportions at each.</summary>
     public static IReadOnlyList<(double Value, string Label)> IconSizes { get; } =
     [
-        (FlashTokens.Dock.IconSizeMin, "Small"),
-        (FlashTokens.Dock.IconSize, "Medium"),
-        (FlashTokens.Dock.IconSizeMax, "Large"),
+        (FlashTokens.Dock.IconSizeMin, "Compact"),
+        (FlashTokens.Dock.IconSizeMedium, "Medium"),
+        (FlashTokens.Dock.IconSizeLarge, "Large"),
+        (FlashTokens.Dock.IconSizeMax, "Extra large"),
     ];
 
     /// <summary>The gaps between icons: tight, normal, wide.</summary>

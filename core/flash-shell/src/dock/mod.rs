@@ -6,6 +6,7 @@ pub mod animator;
 pub mod config;
 pub mod edit_mode;
 pub mod effects;
+pub mod fisheye;
 pub mod genie;
 pub mod jump;
 pub mod layout;

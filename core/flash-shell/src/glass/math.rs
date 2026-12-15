@@ -84,6 +84,9 @@ pub struct Recipe {
     pub tint_weight: f32,
     /// How bright the cursor glint gets, 0..1 (0: no glint is built).
     pub edge_glow: f32,
+    /// Whether the readability curve runs as the true quadratic on a second blurred copy of the
+    /// backdrop (`false`: its straight chord folded into one colour matrix, one blur pass).
+    pub exact_curve: bool,
 }
 
 /// The tint under a dark theme: obsidian.
@@ -116,31 +119,86 @@ pub fn resolve(style: Style, scale: f32) -> Fill {
             tint: if style.dark { DARK_TINT } else { LIGHT_TINT },
             tint_weight: tint_weight(style.opacity, style.dark),
             edge_glow: EDGE_GLOW,
+            exact_curve: false,
         }),
     }
 }
 
-/// The dock's dark glass tint: a cool graphite a shade above the other surfaces' obsidian.
-pub const DOCK_DARK_TINT: [u8; 3] = [0x14, 0x14, 0x18];
+/// The dock's dark glass tint: cool slate, so the blurred desktop reads through a blue-grey cast
+/// instead of a neutral smoke.
+pub const DOCK_DARK_TINT: [u8; 3] = [18, 22, 30];
+/// The dock's light glass tint: a clean, faintly cool frost.
+pub const DOCK_LIGHT_TINT: [u8; 3] = [246, 248, 252];
+/// The dock's blur in pixels, the same at every DPI: a light frost that keeps the wallpaper's
+/// shapes and colours legible behind the icons.
+pub const DOCK_BLUR_SIGMA: f32 = 9.0;
+/// How bright the cursor light on the dock's rim gets at full strength.
+pub const DOCK_EDGE_GLOW: f32 = 0.88;
 
-/// How much less tint the dock's dark glass carries than the other surfaces.
-const DOCK_TINT_EASE: f32 = 0.16;
-/// The least tint the dock's dark glass keeps.
-const DOCK_TINT_MIN: f32 = 0.5;
+/// The dock's material level for a glass tint setting: the setting's default of 0.5 is level 0.9.
+const DOCK_LEVEL_PER_SETTING: f32 = 1.8;
 
-/// The dock's version of `fill`: on a dark theme its glass is lighter and cooler, so the capsule
-/// reads as glass over a bright wallpaper instead of a black slab, while the island and the bar keep
-/// their deeper smoke. Solid fills and light glass are left as they are.
+/// How much tint covers the dock's backdrop for the tint setting `setting` (0..1).
+///
+/// The setting becomes a material level, then an alpha (dark 0.135, light 0.20 per level, never
+/// over 0.65). A low level stays airy; past it the weight blends into a rich cover that rises with
+/// the alpha. At the default the dark glass is 0.429 slate over 0.571 of the backdrop and the light
+/// glass 0.555 frost.
 #[must_use]
-pub fn dock(fill: Fill, dark: bool) -> Fill {
+pub fn dock_tint_weight(setting: f32, dark: bool) -> f32 {
+    let setting = if setting.is_finite() {
+        setting.clamp(0.0, 1.0)
+    } else {
+        DEFAULT_OPACITY
+    };
+    let per_level = if dark { 0.135 } else { 0.20 };
+    let alpha = (setting * DOCK_LEVEL_PER_SETTING * per_level).clamp(0.0, 0.65);
+    let level = alpha / per_level;
+    let airy = level.min(0.24) + if dark { 0.0 } else { 0.08 };
+    let rich = if dark {
+        (0.32 + 0.90 * alpha).clamp(0.28, 0.72)
+    } else {
+        (0.42 + 0.75 * alpha).clamp(0.40, 0.78)
+    };
+    let t = smoothstep(0.24, 0.65, level);
+    airy + (rich - airy) * t
+}
+
+/// The dock's version of `fill` for the tint setting `setting`: cool slate (or light frost) glass
+/// with an unscaled light blur, the true quadratic readability curve and a bright cursor light.
+/// Solid fills are left as they are.
+#[must_use]
+pub fn dock(fill: Fill, dark: bool, setting: f32) -> Fill {
     match fill {
-        Fill::Glass(r) if dark => Fill::Glass(Recipe {
-            tint: DOCK_DARK_TINT,
-            tint_weight: (r.tint_weight - DOCK_TINT_EASE).max(DOCK_TINT_MIN),
+        Fill::Glass(r) => Fill::Glass(Recipe {
+            blur_sigma: DOCK_BLUR_SIGMA,
+            curve: readability(READABILITY, dark),
+            tint: if dark {
+                DOCK_DARK_TINT
+            } else {
+                DOCK_LIGHT_TINT
+            },
+            tint_weight: dock_tint_weight(setting, dark),
+            edge_glow: DOCK_EDGE_GLOW,
+            exact_curve: true,
             ..r
         }),
-        other => other,
+        solid @ Fill::Solid(_) => solid,
     }
+}
+
+/// The brightness of `recipe`'s glass over a grey backdrop of value `x` under a tint of
+/// brightness `tint`, as the GPU composes it (saturation leaves grey unchanged).
+#[must_use]
+pub fn body_at(recipe: &Recipe, x: f32, tint: f32) -> f32 {
+    let curved = if recipe.exact_curve {
+        curve_at(recipe.curve, x)
+    } else {
+        let low = curve_at(recipe.curve, 0.0);
+        low + (curve_at(recipe.curve, 1.0) - low) * x
+    };
+    let w = recipe.tint_weight.clamp(0.0, 1.0);
+    curved.clamp(0.0, 1.0) * (1.0 - w) + tint * w
 }
 
 fn solid(dark: bool) -> [u8; 3] {
@@ -250,10 +308,24 @@ pub const CONTACT_SHADOW: Shadow = Shadow {
     offset_y: 1.5,
 };
 
+/// The dock's wide lift: a deep, cool shadow that floats the pill over a bright wallpaper.
+pub const DOCK_LIFT_SHADOW: Shadow = Shadow {
+    argb: [72, 0, 4, 12],
+    blur: 28.0,
+    offset_y: 10.0,
+};
+
+/// The dock's contact shadow, tight under its edge so it stays crisp over a black window too.
+pub const DOCK_CONTACT_SHADOW: Shadow = Shadow {
+    argb: [42, 0, 2, 8],
+    blur: 6.0,
+    offset_y: 2.0,
+};
+
 /// How far outside a surface its shadows can reach, in DIPs: the window keeps this much room.
 #[must_use]
 pub fn shadow_reach() -> f32 {
-    LIFT_SHADOW.blur + LIFT_SHADOW.offset_y
+    (LIFT_SHADOW.blur + LIFT_SHADOW.offset_y).max(DOCK_LIFT_SHADOW.blur + DOCK_LIFT_SHADOW.offset_y)
 }
 
 /// The rim glint stroke width in pixels at `scale`: never under 1.25 px so it survives 100 % DPI.

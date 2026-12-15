@@ -25,10 +25,11 @@ use windows_numerics::Matrix3x2;
 
 use super::super::config::Edge;
 use super::super::glyphs;
+use super::super::layout;
 use super::super::model::IconSource;
 use super::super::paint;
 use super::super::system::Monitor;
-use super::{Art, Scene, View, art};
+use super::{Art, Scene, Slot, View, art};
 use crate::gfx::{self, Gfx};
 use crate::glass::math;
 use crate::icons::Image;
@@ -86,6 +87,58 @@ impl View {
         Ok(())
     }
 
+    /// Places one running mark centred under its icon at `main`: the white bar's rounded clip is
+    /// `6 + 10 * active` DIPs long and 3.5 thick, so the idle dot morphs into the active capsule.
+    pub(super) fn place_mark(
+        &self,
+        slot: &Slot,
+        a: &Art,
+        main: f32,
+        active: f32,
+        presence: f32,
+    ) -> Result<()> {
+        let m = self.metrics;
+        let (idle, busy, thick) = layout::INDICATOR;
+        let long = (idle + (busy - idle) * active.clamp(0.0, 1.0)) * self.scale;
+        let thick = thick * self.scale;
+        let (cx, cy) = (a.w / 2.0, a.h / 2.0);
+        let r = thick / 2.0;
+        // SAFETY: setting properties of a live clip object.
+        unsafe {
+            let clip = &slot.mark;
+            clip.SetLeft2(cx - long / 2.0)?;
+            clip.SetRight2(cx + long / 2.0)?;
+            clip.SetTop2(cy - r)?;
+            clip.SetBottom2(cy + r)?;
+            clip.SetTopLeftRadiusX2(r)?;
+            clip.SetTopLeftRadiusY2(r)?;
+            clip.SetTopRightRadiusX2(r)?;
+            clip.SetTopRightRadiusY2(r)?;
+            clip.SetBottomLeftRadiusX2(r)?;
+            clip.SetBottomLeftRadiusY2(r)?;
+            clip.SetBottomRightRadiusX2(r)?;
+            clip.SetBottomRightRadiusY2(r)?;
+        }
+        let (dx, dy) = self.local(main, m.margin + m.dot);
+        let place = if self.edge.horizontal() {
+            Matrix3x2::translation((dx - cx).round(), dy - cy)
+        } else {
+            // Side docks turn the bar a quarter so it runs along the dock.
+            Matrix3x2 {
+                M11: 0.0,
+                M12: 1.0,
+                M21: -1.0,
+                M22: 0.0,
+                M31: dx + cy,
+                M32: (dy - cx).round(),
+            }
+        };
+        slot.dot.place(&place)?;
+        slot.dot
+            .opacity((0.55 + 0.45 * active.clamp(0.0, 1.0)) * presence.clamp(0.0, 1.0))?;
+        slot.dot.show(true)
+    }
+
     pub(super) fn render_tag(&mut self, gfx: &Gfx, scene: &Scene, origin: f32) -> Result<()> {
         let Some((index, opacity)) = scene.tag else {
             return self.tag.show(false);
@@ -100,10 +153,11 @@ impl View {
         let dark = self.dark();
         let wanted = format!("{}|{}", item.label, dark);
         if self.tag_art.as_ref().is_none_or(|(k, _)| *k != wanted) {
-            let label = paint::label(&gfx.dwrite, &item.label, self.scale)?;
-            let h = (label.height + 11.0 * self.scale).round();
-            let w = (label.width + 24.0 * self.scale).round().max(h * 1.6);
-            let a = art(gfx, w, h, |dc| paint::tag(dc, &label, w, h, dark))?;
+            let s = self.scale;
+            let label = paint::label(&gfx.dwrite, &item.label, s)?;
+            let h = (label.height + 10.0 * s).max(26.0 * s).round();
+            let w = (label.width + 22.0 * s).clamp(48.0 * s, 440.0 * s).round();
+            let a = art(gfx, w, h, |dc| paint::tag(dc, &label, w, h, s, dark))?;
             self.tag.content(Some(&a.surface))?;
             self.tag_art = Some((wanted, a));
         }
@@ -113,7 +167,12 @@ impl View {
         let m = self.metrics;
         let main = origin + placed.center;
         let hop = scene.poses.get(index).map_or(0.0, |p| p.lift.max(0.0));
-        let above = m.margin + m.pad + m.icon * placed.scale + hop * m.icon + 9.0 * self.scale;
+        let above = m.margin
+            + m.pad
+            + placed.lift
+            + m.icon * placed.scale
+            + hop * m.icon
+            + 8.0 * self.scale;
         let (tw, th) = (a.w, a.h);
         let (x, y) = match self.edge {
             Edge::Bottom => {

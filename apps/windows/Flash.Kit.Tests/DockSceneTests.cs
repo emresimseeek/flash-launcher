@@ -161,7 +161,7 @@ public sealed class DockSceneTests
     [Fact]
     public void AMagnifiedIconTakesThePointerInTheHeadroomItCovers()
     {
-        var frame = Frame();
+        var frame = Frame(_on with { IconSize = FlashTokens.Dock.IconSizeMax });
         var scene = DockFrames.Layout(frame, new bool[3], [1.0, 1.6, 1.0], Zeros(3), 6, 1);
         var above = frame.Margin + frame.Thickness + 10;
         Assert.Equal(1, DockFrames.HitSlot(frame, scene, scene.Slots[1].Center, above, 6));
@@ -381,13 +381,13 @@ public sealed class DockSceneTests
     [Fact]
     public void DefaultMagnificationIsCalmAndLiftsIconsOnlyALittleAboveThePill()
     {
-        Assert.InRange(FlashTokens.Dock.Magnification, 0.25, 0.4);
+        Assert.InRange(FlashTokens.Dock.Magnification, 0.25, 0.45);
         Assert.True(FlashTokens.Dock.MagnificationMax <= 0.65);
-        var frame = Frame();
+        var frame = Frame(_on with { IconSize = FlashTokens.Dock.IconSizeMax });
         var peak = DockMagnifier.Scale(0, _on.Magnification, FlashTokens.Dock.MagnificationReach);
-        Assert.InRange(peak, 1.25, 1.4);
+        Assert.InRange(peak, 1.25, 1.45);
         var overhang = frame.IconBase + (frame.IconPx * peak) - (frame.Margin + frame.Thickness);
-        Assert.InRange(overhang, 2, 10);
+        Assert.InRange(overhang, 2, 12);
     }
 
     [Fact]

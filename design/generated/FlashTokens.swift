@@ -931,12 +931,16 @@ enum FlashTokens {
         static let iconInset: Double = 2
         /// How far icons sit inward of the pill's centre line, leaving a band on the screen-edge side for the running marks.
         static let iconRaise: Double = 2
-        /// Default icon size.
-        static let iconSize: Double = 44
-        /// Largest icon size the settings allow.
-        static let iconSizeMax: Double = 64
-        /// Smallest icon size the settings allow.
-        static let iconSizeMin: Double = 36
+        /// Default icon size: the Compact preset.
+        static let iconSize: Double = 28
+        /// Icon size of the Large preset (a 68 px pill).
+        static let iconSizeLarge: Double = 40
+        /// Icon size of the Extra large preset (a 76 px pill): the largest the settings allow.
+        static let iconSizeMax: Double = 44
+        /// Icon size of the Medium preset (a 60 px pill).
+        static let iconSizeMedium: Double = 35
+        /// Icon size of the Compact preset (a 48 px pill, taskbar height): the smallest the settings allow.
+        static let iconSizeMin: Double = 28
         /// Default gap between two icons.
         static let iconSpacing: Double = 8
         /// Largest gap the settings allow.
@@ -952,7 +956,7 @@ enum FlashTokens {
         /// The running dot under an open app's icon.
         static let indicatorSize: Double = 4
         /// Default extra size of the hovered icon, as a share of the icon size.
-        static let magnification: Double = 0.32
+        static let magnification: Double = 0.42
         /// Largest magnification the settings allow.
         static let magnificationMax: Double = 0.65
         /// How many icons away from the pointer magnification fades to nothing.

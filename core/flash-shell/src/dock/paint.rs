@@ -16,8 +16,9 @@ use windows::Win32::Graphics::Direct2D::{
     ID2D1DeviceContext,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
-    DWRITE_TEXT_METRICS, DWRITE_WORD_WRAPPING_NO_WRAP, IDWriteFactory, IDWriteTextLayout,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_MEDIUM,
+    DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_METRICS, DWRITE_WORD_WRAPPING_NO_WRAP,
+    IDWriteFactory, IDWriteTextLayout,
 };
 use windows::core::{Interface, Result, w};
 use windows_numerics::Vector2;
@@ -82,138 +83,87 @@ pub fn rounded(l: f32, t: f32, r: f32, b: f32, radius: f32) -> D2D1_ROUNDED_RECT
     }
 }
 
-/// The pill's light over the live glass: a faint smoky lift so the capsule reads as glass even over
-/// a black window, a specular hairline bright along the top that fades down the rounded ends, and
-/// a soft dark edge that keeps it apart from a bright wallpaper. Every gradient runs top to bottom,
+/// The dock's crisp marks on its glass: pure white on dark glass, near-black ink on light glass.
+#[must_use]
+pub fn mark_tone(dark: bool) -> theme::Rgb {
+    if dark {
+        [0xFF, 0xFF, 0xFF]
+    } else {
+        [0x18, 0x18, 0x1B]
+    }
+}
+
+/// The light of a solid pill (glass off or Windows transparency off; live glass draws its own in
+/// the composition layer): a slightly lifted top, a specular hairline just inside the top edge that
+/// fades out a little past the middle, and a faint rim on dark. Every gradient runs top to bottom,
 /// so the art survives being stretched across the pill's length.
 pub fn pill(dc: &ID2D1DeviceContext, w: f32, h: f32, r: f32, dark: bool) -> Result<()> {
-    let body = rounded(0.0, 0.0, w, h, r);
-    let lift = if dark {
-        [0.095, 0.045, 0.025]
-    } else {
-        [0.34, 0.12, 0.06]
-    };
-    let wash = linear(
+    let white = [0xFF, 0xFF, 0xFF];
+    let lift = linear(
         dc,
         (0.0_f32, 0.0),
         (0.0, h),
-        &[0.0, 0.42, 1.0]
-            .into_iter()
-            .zip(lift)
-            .map(|(at, a)| (at, of(theme::GLINT, a)))
-            .collect::<Vec<_>>(),
-    )?;
-    let edge = solid(
-        dc,
-        if dark {
-            of(theme::SHADOW, 0.55)
-        } else {
-            of(theme::SHADOW, 0.16)
-        },
-    )?;
-    let rim_alpha = if dark {
-        [0.62, 0.24, 0.09, 0.05]
-    } else {
-        [0.98, 0.7, 0.42, 0.3]
-    };
-    let rim = linear(
-        dc,
-        (0.0_f32, 0.0),
-        (0.0, h),
-        &[0.0, 0.16, 0.55, 1.0]
-            .into_iter()
-            .zip(rim_alpha)
-            .map(|(at, a)| (at, of(theme::GLINT, a)))
-            .collect::<Vec<_>>(),
-    )?;
-    // SAFETY: drawing on a context inside BeginDraw/EndDraw.
-    unsafe {
-        dc.FillRoundedRectangle(&raw const body, &wash);
-        dc.DrawRoundedRectangle(
-            &rounded(0.5, 0.5, w - 0.5, h - 0.5, r - 0.5),
-            &edge,
-            1.0,
-            None,
-        );
-        dc.DrawRoundedRectangle(
-            &rounded(1.5, 1.5, w - 1.5, h - 1.5, (r - 1.5).max(0.0)),
-            &rim,
-            1.0,
-            None,
-        );
-    }
-    Ok(())
-}
-
-/// A running indicator, flat and sharp-edged: a small dot under a running app that grows into a
-/// short capsule for the app in front. Warm pearl on dark glass, primary ink on light glass. The
-/// capsule takes Flash's accent when the host sends one.
-pub fn indicator(
-    dc: &ID2D1DeviceContext,
-    w: f32,
-    h: f32,
-    active: bool,
-    dark: bool,
-    accent: Option<theme::Rgb>,
-) -> Result<()> {
-    let base = if dark {
-        theme::GLINT
-    } else {
-        theme::palette(false).text
-    };
-    let tone = accent.filter(|_| active).unwrap_or(base);
-    let fill = solid(dc, of(tone, if active { 1.0 } else { 0.62 }))?;
-    let core_h = (h * 0.6).round().max(2.0);
-    let core_w = if active { (w * 0.9).round() } else { core_h };
-    let top = ((h - core_h) / 2.0).round();
-    let left = ((w - core_w) / 2.0).round();
-    // SAFETY: drawing on a context inside BeginDraw/EndDraw.
-    unsafe {
-        dc.FillRoundedRectangle(
-            &rounded(left, top, left + core_w, top + core_h, core_h / 2.0),
-            &fill,
-        );
-    }
-    Ok(())
-}
-
-/// A divider line, `w` x `h`, drawn along the long side.
-pub fn divider(dc: &ID2D1DeviceContext, w: f32, h: f32, dark: bool) -> Result<()> {
-    let line_c = theme::palette(dark).overlay;
-    let vertical = h >= w;
-    let (from, to) = if vertical {
-        ((0.0, 0.0), (0.0, h))
-    } else {
-        ((0.0, 0.0), (w, 0.0))
-    };
-    let line = linear(
-        dc,
-        from,
-        to,
         &[
-            (0.0, of(line_c, 0.0)),
-            (0.5, of(line_c, 1.0)),
-            (1.0, of(line_c, 0.0)),
+            (0.0, of(white, if dark { 0.045 } else { 0.025 })),
+            (0.5, of(white, 0.0)),
         ],
     )?;
+    let peak = if dark { 0.14 } else { 0.72 };
+    let hairline = linear(
+        dc,
+        (0.0_f32, 0.0),
+        (0.0, h),
+        &[
+            (0.0, of(white, peak)),
+            (0.55, of(white, peak * 0.36)),
+            (0.62, of(white, 0.0)),
+        ],
+    )?;
+    let edge = solid(dc, of(white, 0.11))?;
+    // SAFETY: drawing on a context inside BeginDraw/EndDraw.
+    unsafe {
+        dc.FillRoundedRectangle(&rounded(0.0, 0.0, w, h, r), &lift);
+        dc.DrawRoundedRectangle(
+            &rounded(1.5, 1.5, w - 1.5, h - 1.5, (r - 1.5).max(0.0)),
+            &hairline,
+            1.0,
+            None,
+        );
+        if dark {
+            dc.DrawRoundedRectangle(
+                &rounded(0.5, 0.5, w - 0.5, h - 0.5, (r - 0.5).max(0.0)),
+                &edge,
+                1.0,
+                None,
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The running mark's art: a flat bar in the mark tone filling `w` x `h`; a rounded clip on its
+/// visual cuts the dot or capsule out of it, so the width morphs without a redraw.
+pub fn indicator(dc: &ID2D1DeviceContext, w: f32, h: f32, dark: bool) -> Result<()> {
+    let fill = solid(dc, of(mark_tone(dark), 1.0))?;
+    // SAFETY: drawing on a context inside BeginDraw/EndDraw.
+    unsafe {
+        dc.FillRectangle(&rect(0.0, 0.0, w, h), &fill);
+    }
+    Ok(())
+}
+
+/// A divider: one crisp 1 px line in the mark tone at 14 %, `w` x `h`, along the long side.
+pub fn divider(dc: &ID2D1DeviceContext, w: f32, h: f32, dark: bool) -> Result<()> {
+    let line = solid(dc, of(mark_tone(dark), 0.14))?;
+    let vertical = h >= w;
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
     unsafe {
         if vertical {
-            dc.DrawLine(
-                Vector2::new(w / 2.0, 0.0),
-                Vector2::new(w / 2.0, h),
-                &line,
-                1.0,
-                None,
-            );
+            let x = (w / 2.0).floor();
+            dc.FillRectangle(&rect(x, 0.0, x + 1.0, h), &line);
         } else {
-            dc.DrawLine(
-                Vector2::new(0.0, h / 2.0),
-                Vector2::new(w, h / 2.0),
-                &line,
-                1.0,
-                None,
-            );
+            let y = (h / 2.0).floor();
+            dc.FillRectangle(&rect(0.0, y, w, y + 1.0), &line);
         }
     }
     Ok(())
@@ -229,7 +179,7 @@ pub struct Label {
     pub height: f32,
 }
 
-/// Lays out `text` at `scale` (13 DIP semibold system font).
+/// Lays out `text` at `scale` (12 DIP Segoe UI Variable Text, medium weight).
 pub fn label(dwrite: &IDWriteFactory, text: &str, scale: f32) -> Result<Label> {
     let wide: Vec<u16> = text.encode_utf16().collect();
     // SAFETY: plain DirectWrite creation; the text outlives the call.
@@ -237,10 +187,10 @@ pub fn label(dwrite: &IDWriteFactory, text: &str, scale: f32) -> Result<Label> {
         let format = dwrite.CreateTextFormat(
             w!("Segoe UI Variable Text"),
             None,
-            DWRITE_FONT_WEIGHT_SEMI_BOLD,
+            DWRITE_FONT_WEIGHT_MEDIUM,
             DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL,
-            12.5 * scale,
+            12.0 * scale,
             w!(""),
         )?;
         format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
@@ -255,30 +205,38 @@ pub fn label(dwrite: &IDWriteFactory, text: &str, scale: f32) -> Result<Label> {
     }
 }
 
-/// A floating name tag: a dark glass capsule with a hairline rim and the text centred.
-pub fn tag(dc: &ID2D1DeviceContext, text: &Label, w: f32, h: f32, dark: bool) -> Result<()> {
-    let r = h / 2.0;
-    let inset = 1.0;
-    let p = theme::palette(dark);
-    let rim_c = if dark { theme::HUD_BORDER } else { p.overlay };
-    let (fill, ink, rim) = (of(p.card, 0.94), of(p.text, 1.0), of(rim_c, 1.0));
-    let body = solid(dc, fill)?;
+/// A floating name tag: a rounded card (8 DIP corners at `scale`) of cool matte glass at 96 %
+/// with a white hairline rim on dark (an ink one on light) and the text centred.
+pub fn tag(
+    dc: &ID2D1DeviceContext,
+    text: &Label,
+    w: f32,
+    h: f32,
+    scale: f32,
+    dark: bool,
+) -> Result<()> {
+    let r = 8.0 * scale;
+    let (surface, rim, ink) = if dark {
+        (
+            of([0x1C, 0x1F, 0x26], 0.96),
+            of([0xFF, 0xFF, 0xFF], 0.16),
+            of([0xF5, 0xF6, 0xF8], 1.0),
+        )
+    } else {
+        (
+            of([0xFA, 0xFB, 0xFD], 0.96),
+            of([0x18, 0x18, 0x1B], 0.12),
+            of([0x18, 0x18, 0x1B], 1.0),
+        )
+    };
+    let body = solid(dc, surface)?;
     let edge = solid(dc, rim)?;
     let pen = solid(dc, ink)?;
     // SAFETY: drawing on a context inside BeginDraw/EndDraw.
     unsafe {
-        dc.FillRoundedRectangle(
-            &rounded(inset, inset, w - inset, h - inset, r - inset),
-            &body,
-        );
+        dc.FillRoundedRectangle(&rounded(0.0, 0.0, w, h, r), &body);
         dc.DrawRoundedRectangle(
-            &rounded(
-                inset + 0.5,
-                inset + 0.5,
-                w - inset - 0.5,
-                h - inset - 0.5,
-                r - inset - 0.5,
-            ),
+            &rounded(0.5, 0.5, w - 0.5, h - 0.5, (r - 0.5).max(0.0)),
             &edge,
             1.0,
             None,

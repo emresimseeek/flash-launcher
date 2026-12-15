@@ -8,10 +8,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::super::effects::Pose;
+use super::super::fisheye::Goal;
 use super::super::layout::{self, SlotKind};
 use super::super::menu;
 use super::super::model::{self, Item, ItemKind, Visibility};
-use super::super::motion;
 use super::super::system;
 use super::super::view::Scene;
 use super::input::off_dock;
@@ -145,6 +145,7 @@ impl Surfaces for Dock {
         let holding = self.holding();
         let magnification = self.config.dock.magnification;
         let kinds: Vec<SlotKind> = self.items.iter().map(Item::slot).collect();
+        let keys: Vec<&str> = self.items.iter().map(|it| it.key.as_str()).collect();
         let mut moving = self.anim.busy() || self.genie.is_some();
         let off = self
             .drag
@@ -198,23 +199,14 @@ impl Surfaces for Dock {
                 holding,
             };
             l.slide.target = if model::shows(vis) { 0.0 } else { 1.0 };
-            l.hover.set_feel(if l.inside {
-                motion::SNAPPY
-            } else {
-                motion::FLUID
-            });
-            l.hover.target = if l.inside || self.drag.as_ref().is_some_and(|d| d.view == vi) {
-                1.0
-            } else {
-                0.0
-            };
+            let dragging_here = self.drag.as_ref().is_some_and(|d| d.view == vi);
             l.glint.target = if l.inside { 1.0 } else { 0.0 };
             l.tag.target = if l.tag_item.is_some() && !holding {
                 1.0
             } else {
                 0.0
             };
-            for s in [&mut l.slide, &mut l.hover, &mut l.glint, &mut l.tag] {
+            for s in [&mut l.slide, &mut l.glint, &mut l.tag] {
                 moving |= s.step(dt);
             }
             // A game or a fullscreen app gets the screen: once the dock has slid away its window
@@ -227,22 +219,46 @@ impl Surfaces for Dock {
             let rest = layout::lay_out_weighted(&kinds, &weights, &l.view.metrics, 0.0, None, 0.0);
             let o = l.view.origin(rest.rest_length);
             // Customize mode holds the row still so badges stay under the pointer.
-            let pointer = l
-                .pointer
-                .map(|(main, _)| main - o)
-                .filter(|_| l.hover.value > 0.0 && self.anim.edit.is_none());
-            l.layout = layout::lay_out_weighted(
+            let hovering = (l.inside || dragging_here) && self.anim.edit.is_none();
+            let pointer = l.pointer.map(|(main, _)| main - o).filter(|_| hovering);
+            let targets =
+                layout::targets(&kinds, &weights, &l.view.metrics, magnification, pointer);
+            let goals: Vec<Goal> = self
+                .items
+                .iter()
+                .zip(&targets)
+                .map(|(it, &scale)| Goal {
+                    scale,
+                    active: it.active,
+                    running: it.running(),
+                })
+                .collect();
+            moving |= l.fisheye.step(&keys, &goals, hovering, dt);
+            l.layout = layout::lay_out_scaled(
                 &kinds,
                 &weights,
                 &l.view.metrics,
+                &l.fisheye.scales(),
                 magnification,
-                pointer,
-                l.hover.value,
             );
-            let light = l.pointer.map(|(main, cross)| {
+            let marks = l.fisheye.marks();
+            // The rim light follows the pointer on a spring; it jumps there when it was dark.
+            if let Some((main, cross)) = l.pointer {
                 let (x, y) = l.view.local(main, cross);
-                (x, y, l.glint.value)
-            });
+                if l.glint.value <= 0.001 {
+                    l.light.0.snap(x);
+                    l.light.1.snap(y);
+                }
+                l.light.0.target = x;
+                l.light.1.target = y;
+            }
+            moving |= l.light.0.step(dt);
+            moving |= l.light.1.step(dt);
+            let light = (l.glint.value > 0.0 || l.pointer.is_some()).then_some((
+                l.light.0.value,
+                l.light.1.value,
+                l.glint.value,
+            ));
             let dragged = self
                 .drag
                 .as_ref()
@@ -255,8 +271,8 @@ impl Surfaces for Dock {
                 animating,
                 layout: l.layout.clone(),
                 poses: poses.clone(),
+                marks: marks.clone(),
                 slide: l.slide.value,
-                hover: l.hover.value,
                 tag: (l.tag_item, l.tag.value),
                 light,
                 dragged,
@@ -275,6 +291,7 @@ impl Surfaces for Dock {
                 items: &self.items,
                 layout: &l.layout,
                 poses: &poses,
+                marks: &marks,
                 slide: l.slide.value,
                 tag: l
                     .tag_item

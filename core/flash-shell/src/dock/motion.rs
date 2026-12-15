@@ -14,14 +14,27 @@ pub struct Spring {
     pub omega: f32,
     /// Damping ratio (1 = critical, below 1 bounces).
     pub zeta: f32,
+    /// How close to the target (distance, speed) counts as at rest.
+    pub eps: (f32, f32),
 }
 
-/// A quick, settled response for hover and press.
-pub const SNAPPY: (f32, f32) = (34.0_f32, 1.0);
+/// A quick, settled response for hover, press and the running marks.
+pub const SNAPPY: (f32, f32) = (30.0_f32, 0.90);
 /// A softer, slightly springy settle for reflow and leaving.
-pub const FLUID: (f32, f32) = (24.0_f32, 0.86);
+pub const FLUID: (f32, f32) = (26.0_f32, 0.86);
 /// A slow fade.
 pub const GENTLE: (f32, f32) = (16.0_f32, 1.0);
+/// An icon growing toward the pointer: critically damped at sqrt(500) rad/s, so the wave glides
+/// after the pointer instead of snapping to it.
+pub const MAGNIFY: (f32, f32) = (22.360_68_f32, 1.0);
+/// The cursor light following the pointer along the rim: fast enough to feel attached, settled in
+/// about a tenth of a second.
+pub const LIGHT_FOLLOW: (f32, f32) = (40.0_f32, 1.0);
+
+/// Rest thresholds of a slot's scale and of its running mark (distance, speed).
+pub const SCALE_EPS: (f32, f32) = (0.004_f32, 0.02);
+/// Rest thresholds of the cursor light's position in pixels (distance, speed).
+pub const LIGHT_EPS: (f32, f32) = (0.05_f32, 1.0);
 
 /// Closer than this to the target (and slower than [`REST_SPEED`]) counts as at rest.
 pub const REST_DISTANCE: f32 = 0.001;
@@ -38,6 +51,16 @@ impl Spring {
             target: value,
             omega,
             zeta,
+            eps: (REST_DISTANCE, REST_SPEED),
+        }
+    }
+
+    /// A spring at rest at `value` whose rest thresholds are `eps` (distance, speed).
+    #[must_use]
+    pub fn with_eps(value: f32, feel: (f32, f32), eps: (f32, f32)) -> Self {
+        Self {
+            eps,
+            ..Self::new(value, feel)
         }
     }
 
@@ -57,7 +80,7 @@ impl Spring {
     /// Whether it rests at its target.
     #[must_use]
     pub fn at_rest(&self) -> bool {
-        (self.value - self.target).abs() < REST_DISTANCE && self.velocity.abs() < REST_SPEED
+        (self.value - self.target).abs() < self.eps.0 && self.velocity.abs() < self.eps.1
     }
 
     /// Advances `dt` seconds; returns whether it still moves.
@@ -129,7 +152,7 @@ mod tests {
 
     #[test]
     fn critical_spring_settles_without_overshoot() {
-        let mut s = Spring::new(0.0, SNAPPY);
+        let mut s = Spring::new(0.0, LIGHT_FOLLOW);
         s.target = 1.0;
         let (s, frames, peak) = settle(s, 1.0 / 120.0);
         assert!((s.value - 1.0).abs() < f32::EPSILON);
@@ -171,6 +194,17 @@ mod tests {
         assert!((s.value - 0.5).abs() < f32::EPSILON);
         let mut rest = Spring::new(2.0, GENTLE);
         assert!(!rest.step(0.016));
+    }
+
+    #[test]
+    fn magnify_spring_glides_and_rests_at_its_own_threshold() {
+        let mut s = Spring::with_eps(1.0, MAGNIFY, SCALE_EPS);
+        s.target = 1.42;
+        let (s, frames, peak) = settle(s, 1.0 / 144.0);
+        assert!((s.value - 1.42).abs() < f32::EPSILON);
+        assert!(peak <= 1.42 + 1e-4, "overshoot {peak}");
+        // Gliding, not snapping: more than a tenth of a second, less than half a second.
+        assert!((15..72).contains(&frames), "{frames} frames");
     }
 
     #[test]

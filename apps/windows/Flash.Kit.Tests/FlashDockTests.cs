@@ -75,7 +75,7 @@ public sealed class FlashDockTests : IDisposable
                 Enabled = true,
                 Edge = DockEdge.Right,
                 Monitors = DockMonitorMode.Cursor,
-                IconSize = 56,
+                IconSize = 40,
                 Spacing = 10,
                 Magnify = false,
                 Magnification = 0.4,
@@ -183,8 +183,10 @@ public sealed class FlashDockTests : IDisposable
     [Fact]
     public void PresetsAreTokenValuesAndMagnificationOffClearsTheSwitch()
     {
-        Assert.Equal([FlashTokens.Dock.IconSizeMin, FlashTokens.Dock.IconSize, FlashTokens.Dock.IconSizeMax], DockPresets.IconSizes.Select(p => p.Value));
-        Assert.Equal(1, DockPresets.Nearest(DockPresets.IconSizes, 50));
+        Assert.Equal([FlashTokens.Dock.IconSizeMin, FlashTokens.Dock.IconSizeMedium, FlashTokens.Dock.IconSizeLarge, FlashTokens.Dock.IconSizeMax], DockPresets.IconSizes.Select(p => p.Value));
+        Assert.Equal(FlashTokens.Dock.IconSize, DockPresets.IconSizes[0].Value);
+        Assert.Equal(1, DockPresets.Nearest(DockPresets.IconSizes, 36));
+        Assert.Equal(3, DockPresets.Nearest(DockPresets.IconSizes, 64));
         Assert.Equal(2, DockPresets.Nearest(DockPresets.Spacings, 99));
         Assert.Equal(2, DockPresets.MagnificationIndex(DockSettings.Default));
         Assert.Equal(0, DockPresets.MagnificationIndex(DockSettings.Default with { Magnify = false }));

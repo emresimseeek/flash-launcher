@@ -61,7 +61,8 @@ impl View {
             let label = paint::label(&gfx.dwrite, "Done", self.scale)?;
             let h = (label.height + 12.0 * self.scale).round();
             let w = (label.width + 28.0 * self.scale).round().max(h * 1.8);
-            let a = art(gfx, w, h, |dc| paint::tag(dc, &label, w, h, dark))?;
+            let s = self.scale;
+            let a = art(gfx, w, h, |dc| paint::tag(dc, &label, w, h, s, dark))?;
             self.done.content(Some(&a.surface))?;
             self.done_art = Some(a);
         }

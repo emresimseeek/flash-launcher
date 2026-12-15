@@ -169,14 +169,15 @@ impl DockConfig {
     }
 }
 
-/// Icon size bounds and default (DIPs).
-pub const ICON_SIZE: (f32, f32, f32) = (36.0_f32, 44.0, 64.0);
+/// Icon size bounds and default (DIPs): Compact (28, a taskbar-height pill) is the default and
+/// Extra large (44) the largest; any value snaps to the nearest size (`layout::profile`).
+pub const ICON_SIZE: (f32, f32, f32) = (28.0_f32, 28.0, 44.0);
 /// The widest gap between icons (DIPs).
 pub const SPACING_MAX: f32 = 16.0;
 /// The default gap between icons (DIPs).
 pub const SPACING: f32 = 8.0;
 /// The default and largest magnification.
-pub const MAGNIFICATION: (f32, f32) = (0.32_f32, 0.65);
+pub const MAGNIFICATION: (f32, f32) = (0.42_f32, 0.65);
 
 impl Default for DockConfig {
     fn default() -> Self {

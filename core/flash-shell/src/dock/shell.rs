@@ -19,6 +19,7 @@ use super::actions;
 use super::animator::Animator;
 use super::config::{AutoHide, MonitorMode, ShellConfig};
 use super::effects::Trigger;
+use super::fisheye::Fisheye;
 use super::genie_fx::{Picture, Run};
 use super::jump;
 use super::layout::{self, Layout};
@@ -59,8 +60,9 @@ const RECYCLE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(20)
 )]
 struct Live {
     view: View,
-    hover: Spring,
+    fisheye: Fisheye,
     glint: Spring,
+    light: (Spring, Spring),
     slide: Spring,
     tag: Spring,
     pointer: Option<(f32, f32)>,
@@ -80,8 +82,8 @@ struct Painted {
     animating: bool,
     layout: Layout,
     poses: Vec<super::effects::Pose>,
+    marks: Vec<(f32, f32)>,
     slide: f32,
-    hover: f32,
     tag: (Option<usize>, f32),
     light: Option<(f32, f32, f32)>,
     dragged: Option<(usize, f32)>,
@@ -210,17 +212,19 @@ impl Dock {
             .transparency
             .unwrap_or_else(system::transparency);
         let dark = self.dark();
+        let setting = self.config.dock.glass_opacity;
         math::dock(
             math::resolve(
                 Style {
                     mode: self.config.dock.glass,
                     dark,
                     transparency,
-                    opacity: self.config.dock.glass_opacity,
+                    opacity: setting,
                 },
                 scale,
             ),
             dark,
+            setting,
         )
     }
 
@@ -381,8 +385,12 @@ impl Dock {
                     let hide = d.auto_hide != AutoHide::Never;
                     self.views.push(Live {
                         view,
-                        hover: Spring::new(0.0, motion::SNAPPY),
-                        glint: Spring::new(0.0, motion::SNAPPY),
+                        fisheye: Fisheye::default(),
+                        glint: Spring::new(0.0, motion::GENTLE),
+                        light: (
+                            Spring::with_eps(0.0, motion::LIGHT_FOLLOW, motion::LIGHT_EPS),
+                            Spring::with_eps(0.0, motion::LIGHT_FOLLOW, motion::LIGHT_EPS),
+                        ),
                         slide: Spring::new(if hide { 1.0 } else { 0.0 }, motion::FLUID),
                         tag: Spring::new(0.0, motion::SNAPPY),
                         pointer: None,
@@ -556,7 +564,7 @@ impl Dock {
         }
         layout::hit(&l.layout, main - o).is_some_and(|i| {
             let s = l.layout.slots[i];
-            cross <= m.margin + m.pad + m.icon * s.scale
+            cross <= m.margin + m.pad + s.lift + m.icon * s.scale
         })
     }
 

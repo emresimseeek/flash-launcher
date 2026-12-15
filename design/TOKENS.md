@@ -845,9 +845,11 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `dock.hopHeight` | 7 | Height of the small hop of a running app that was clicked. |
 | `dock.iconInset` | 2 | Inset of an app's own picture inside its icon square, so full-bleed square pictures match the optical size of rounded ones. |
 | `dock.iconRaise` | 2 | How far icons sit inward of the pill's centre line, leaving a band on the screen-edge side for the running marks. |
-| `dock.iconSize` | 44 | Default icon size. |
-| `dock.iconSizeMax` | 64 | Largest icon size the settings allow. |
-| `dock.iconSizeMin` | 36 | Smallest icon size the settings allow. |
+| `dock.iconSize` | 28 | Default icon size: the Compact preset. |
+| `dock.iconSizeLarge` | 40 | Icon size of the Large preset (a 68 px pill). |
+| `dock.iconSizeMax` | 44 | Icon size of the Extra large preset (a 76 px pill): the largest the settings allow. |
+| `dock.iconSizeMedium` | 35 | Icon size of the Medium preset (a 60 px pill). |
+| `dock.iconSizeMin` | 28 | Icon size of the Compact preset (a 48 px pill, taskbar height): the smallest the settings allow. |
 | `dock.iconSpacing` | 8 | Default gap between two icons. |
 | `dock.iconSpacingMax` | 16 | Largest gap the settings allow. |
 | `dock.indicatorActiveHeight` | 3.5 | Thickness of the bright mark under the app in front. |
@@ -855,7 +857,7 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `dock.indicatorGlowOpacity` | 0.3 | Strength of the soft glow around the mark under the app in front. |
 | `dock.indicatorOpacity` | 0.5 | Strength of color.text.primary in the running dot of an app in the background. |
 | `dock.indicatorSize` | 4 | The running dot under an open app's icon. |
-| `dock.magnification` | 0.32 | Default extra size of the hovered icon, as a share of the icon size. |
+| `dock.magnification` | 0.42 | Default extra size of the hovered icon, as a share of the icon size. |
 | `dock.magnificationMax` | 0.65 | Largest magnification the settings allow. |
 | `dock.magnificationReach` | 2 | How many icons away from the pointer magnification fades to nothing. |
 | `dock.motionHalfLife` | 0.05 | Seconds for magnification and the pill's length to close half the way to their target. |
