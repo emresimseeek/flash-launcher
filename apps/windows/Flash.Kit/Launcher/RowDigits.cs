@@ -78,11 +78,16 @@ public static class RowDigits
     public static string? CapOf(int row, bool showsDigits) =>
         showsDigits && row is >= 0 and < Count ? _caps[row] : null;
 
+    /// <summary>The compact digit badge (<c>1</c>–<c>9</c>) revealed while holding Ctrl.</summary>
+    public static string? ShortCapOf(int row, bool showsDigits) =>
+        showsDigits && row is >= 0 and < Count ? _shortCaps[row] : null;
+
     /// <summary>The digit a screen reader reads after the row's title, or null.</summary>
     public static string? SpokenOf(int row, bool showsDigits) =>
         showsDigits && row is >= 0 and < Count ? $"Control {row + 1}" : null;
 
     private static readonly string[] _caps = ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+6", "Ctrl+7", "Ctrl+8", "Ctrl+9"];
+    private static readonly string[] _shortCaps = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
     /// <summary>
     /// Whether the session's list draws digits: the rows view of the home or a search, outside the clipboard studio

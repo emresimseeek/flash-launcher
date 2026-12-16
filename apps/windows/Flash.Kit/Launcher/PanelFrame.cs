@@ -1,5 +1,6 @@
 using Flash.Core;
 using L = Flash.Design.FlashTokens.Launcher;
+using LS = Flash.Design.FlashTokens.LauncherSize;
 
 namespace Flash.Kit.Launcher;
 
@@ -138,17 +139,18 @@ public static class PanelFrame
     public static PixelRect Compute(IReadOnlyList<MonitorArea> monitors, int cursorX, int cursorY, PanelContent content) =>
         Compute(MonitorFor(monitors, cursorX, cursorY), content);
 
-    /// <summary>Base monitor-responsive size in logical DIPs before preset expansion.</summary>
+    /// <summary>Base launcher size in logical DIPs from the <c>launcherSize</c> design tokens, gently capped for small displays.</summary>
     public static LogicalSize BaseSize(double workWidthDip, double workHeightDip, LauncherWindowSize size = LauncherWindowSize.Default)
     {
-        var rawW = Math.Round(workWidthDip * 0.42, MidpointRounding.AwayFromZero);
-        var rawH = Math.Round(workHeightDip * 0.48, MidpointRounding.AwayFromZero);
-        var clampedW = Math.Clamp(rawW, 700, 960);
-        var clampedH = Math.Clamp(rawH, 450, 600);
-        var factor = LauncherWindowSizeParser.ScaleFactor(size);
-        return new LogicalSize(
-            Math.Round(clampedW * factor, MidpointRounding.AwayFromZero),
-            Math.Round(clampedH * factor, MidpointRounding.AwayFromZero));
+        var (w, h) = size switch
+        {
+            LauncherWindowSize.Compact => (LS.CompactWidth, LS.CompactHeight),
+            LauncherWindowSize.Large => (LS.LargeWidth, LS.LargeHeight),
+            _ => (LS.StandardWidth, LS.StandardHeight),
+        };
+        var clampedW = workWidthDip > 0 ? Math.Min(w, Math.Floor(workWidthDip * 0.90)) : w;
+        var clampedH = workHeightDip > 0 ? Math.Min(h, Math.Floor(workHeightDip * 0.90)) : h;
+        return new LogicalSize(clampedW, clampedH);
     }
 
     /// <summary>Effective logical DIP size for <paramref name="preset"/> capped at 90% of the work area.</summary>

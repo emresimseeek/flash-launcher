@@ -1,4 +1,6 @@
+using System.Numerics;
 using Flash.App.Settings;
+using Flash.Design;
 using Flash.Kit.Actions;
 using Flash.Kit.Launcher;
 using Flash.Kit.Support;
@@ -22,6 +24,7 @@ internal sealed partial class ActionsPanel : UserControl
     private readonly ActionPanelModel _model;
     private readonly Popup _host;
     private readonly System.Collections.ObjectModel.ObservableCollection<object> _items = [];
+    private readonly Dictionary<Grid, int> _realized = new();
 
     /// <summary>An item was clicked: the app runs it as Enter on it would.</summary>
     public Action<PanelAction>? Clicked { get; set; }
@@ -37,6 +40,8 @@ internal sealed partial class ActionsPanel : UserControl
         _host.IsLightDismissEnabled = false;
         _host.Child = this;
         Frame.BorderThickness = new Thickness(ActionsPanelLayout.Divider);
+        Frame.Shadow = new ThemeShadow();
+        Frame.Translation = new Vector3(0, 0, (float)(FlashTokens.Space.Xl + FlashTokens.Space.S));
         Header.Margin = new Thickness(ActionsPanelLayout.HeaderLeft, ActionsPanelLayout.TopPadding, ActionsPanelLayout.HeaderLeft, 0);
         Items.Padding = new Thickness(ActionsPanelLayout.ItemInset, 0, ActionsPanelLayout.ItemInset, ActionsPanelLayout.ItemInset);
         FilterRow.Padding = new Thickness(ActionsPanelLayout.FilterLeft, 0, ActionsPanelLayout.FilterLeft, 0);
@@ -71,6 +76,7 @@ internal sealed partial class ActionsPanel : UserControl
     public void Render()
     {
         Header.Text = _model.Header;
+        _realized.Clear();
         _items.Clear();
         for (var i = 0; i < _model.Items.Count; i++)
         {
@@ -86,11 +92,21 @@ internal sealed partial class ActionsPanel : UserControl
     public void RenderSelection()
     {
         Items.SelectedIndex = _model.Selected;
-        for (var i = 0; i < _model.Items.Count; i++)
+        foreach (var (grid, index) in _realized)
         {
-            if (Items.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: Grid { Children: [TextBlock title, ..] } })
+            if (index < 0 || index >= _model.Items.Count || grid.Children.Count != 3)
             {
-                SetTitleStyle(title, _model.Items[i], i == _model.Selected);
+                continue;
+            }
+            var item = _model.Items[index];
+            var selected = index == _model.Selected;
+            if (grid.Children[0] is Viewbox { Child: SymbolIcon glyph })
+            {
+                SetGlyphStyle(glyph, item, selected);
+            }
+            if (grid.Children[1] is TextBlock title)
+            {
+                SetTitleStyle(title, item, selected);
             }
         }
     }
@@ -106,6 +122,22 @@ internal sealed partial class ActionsPanel : UserControl
         else
         {
             title.ClearValue(FrameworkElement.StyleProperty);
+        }
+    }
+
+    private static void SetGlyphStyle(SymbolIcon glyph, PanelAction item, bool selected)
+    {
+        if (item.IsDestructive && !selected)
+        {
+            glyph.Style = SettingsUi.StyleOf("ActionDangerGlyph");
+        }
+        else if (selected)
+        {
+            glyph.Style = SettingsUi.StyleOf("ActionSelectedGlyph");
+        }
+        else
+        {
+            glyph.ClearValue(FrameworkElement.StyleProperty);
         }
     }
 
@@ -131,22 +163,38 @@ internal sealed partial class ActionsPanel : UserControl
 
     private void OnContainer(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue || args.Item is not int index || index >= _model.Items.Count
-            || args.ItemContainer is not { } container || container.ContentTemplateRoot is not Grid grid || grid.Children.Count != 2)
+        if (args.InRecycleQueue)
+        {
+            if (args.ItemContainer?.ContentTemplateRoot is Grid recycled)
+            {
+                _ = _realized.Remove(recycled);
+            }
+            return;
+        }
+        if (args.Item is not int index || index >= _model.Items.Count
+            || args.ItemContainer is not { } container || container.ContentTemplateRoot is not Grid grid || grid.Children.Count != 3)
         {
             return;
         }
+        _realized[grid] = index;
         var item = _model.Items[index];
-        if (grid.Children[0] is TextBlock title)
+        var selected = index == _model.Selected;
+        if (grid.Children[0] is Viewbox iconBox && iconBox.Child is SymbolIcon glyph)
+        {
+            iconBox.Margin = new Thickness(ActionsPanelLayout.ItemTitleLeft, 0, FlashTokens.Space.S, 0);
+            glyph.Symbol = SymbolNames.OfAction(ActionGlyphs.For(item));
+            SetGlyphStyle(glyph, item, selected);
+        }
+        if (grid.Children[1] is TextBlock title)
         {
             title.Text = item.DisplayTitle;
-            title.Margin = new Thickness(ActionsPanelLayout.ItemTitleLeft, 0, 0, 0);
-            SetTitleStyle(title, item, index == _model.Selected);
+            title.Margin = new Thickness(0, 0, FlashTokens.Space.S, 0);
+            SetTitleStyle(title, item, selected);
         }
-        if (grid.Children[1] is StackPanel caps)
+        if (grid.Children[2] is StackPanel caps)
         {
             caps.Children.Clear();
-            caps.Children.Add(SettingsUi.Keycaps(item.Keycaps));
+            caps.Children.Add(ActionKeycaps(item.Keycaps));
             caps.Margin = new Thickness(0, 0, ActionsPanelLayout.ItemTitleLeft, 0);
         }
         // A click on an item leaves the keyboard focus in the query field, which routes the panel's keys.
@@ -154,5 +202,21 @@ internal sealed partial class ActionsPanel : UserControl
         AutomationProperties.SetAutomationId(container, "flash.actions.item");
         AutomationProperties.SetName(container, item.AccessibleName);
         args.Handled = true;
+    }
+
+    private static StackPanel ActionKeycaps(IEnumerable<string> caps)
+    {
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        foreach (var cap in caps)
+        {
+            stack.Children.Add(new Border
+            {
+                Style = SettingsUi.StyleOf("ActionKeycap"),
+                BorderThickness = new Thickness(ActionsPanelLayout.Divider),
+                Padding = new Thickness(LauncherLayout.KeycapPadding, 0, LauncherLayout.KeycapPadding, 0),
+                Child = new TextBlock { Style = SettingsUi.StyleOf("SettingsKeycapText"), Text = cap },
+            });
+        }
+        return stack;
     }
 }

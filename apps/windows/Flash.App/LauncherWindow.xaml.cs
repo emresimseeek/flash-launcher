@@ -112,6 +112,11 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         SeparatorGapLeft.Width = LauncherLayout.FooterSeparatorGap;
         SeparatorGapRight.Width = LauncherLayout.FooterSeparatorGap;
         ActionsButton.Padding = new Thickness(LauncherLayout.FooterButtonPadding, 0, LauncherLayout.FooterButtonPadding, 0);
+        ActionsButton.BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth);
+        ScopeBackButton.BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth);
+        ScopeBackButton.Click += (_, _) => NavigateBackFromScope();
+        ActionsPopup.Opened += (_, _) => SetActionsPillActive(true);
+        ActionsPopup.Closed += (_, _) => SetActionsPillActive(false);
         ActionsToKeycap.Width = LauncherLayout.KeycapGap;
         KeycapToKeycap.Width = LauncherLayout.KeycapGap;
         AlternateGap.Width = LauncherLayout.FooterAlternateGap;
@@ -146,6 +151,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         _rootPlaceholder = Query.PlaceholderText;
         _rootHeader = Header.Text;
         Query.PreviewKeyDown += OnQueryKeyDown;
+        Query.PreviewKeyUp += OnQueryKeyUp;
         Query.TextChanged += (_, _) =>
         {
             // The field also raises this when its text did not change; only a real change searches. Under the
@@ -390,6 +396,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         // The reason's number only: a real-app step tells a click's action from a lost foreground.
         _timing.Line($"hide reason={(int)reason}");
         // The actions panel goes first, so it never outlives the launcher on screen.
+        SetCtrlHeld(false);
         BeforeHide?.Invoke();
         UnhostPdfStudio(isLeavingScope: false);
         HideInlineAi();
@@ -440,6 +447,10 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         }
         _backdrop.SetInputActive(active);
         // A studio picker takes the foreground for a moment; the launcher stays up under it.
+        if (!active)
+        {
+            SetCtrlHeld(false);
+        }
         if (!active && !_isPdfHeldOpen)
         {
             _controller?.Hide(HideReason.Deactivated);
@@ -670,6 +681,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
 
     private void OnQueryKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        OnCtrlKeyState(e, down: true);
         var control = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
         if (InlineAiKey(e, control) || WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || WidgetKey(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control) || StoreSurfaceKey(e, control))
         {

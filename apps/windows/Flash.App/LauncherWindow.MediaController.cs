@@ -1,6 +1,5 @@
 using Flash.App.Launcher;
 using Flash.Core;
-using Flash.Design;
 using Flash.Kit.NowPlaying;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -75,7 +74,8 @@ public sealed partial class LauncherWindow
         }
         _richUiHost.Clear();
         PluginSurface.Child = _mediaRoot;
-        PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+        PluginSurface.Height = double.NaN;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
         ListArea.Visibility = Visibility.Collapsed;
         PluginSurface.Visibility = Visibility.Visible;
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;

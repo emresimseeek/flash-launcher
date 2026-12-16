@@ -7,10 +7,11 @@ namespace Flash.Kit.Tests;
 public sealed class ResponsiveAndInstantTests
 {
     [Theory]
-    [InlineData(1512, 944, 700, 453)]
-    [InlineData(1920, 1040, 806, 499)]
-    [InlineData(2560, 1400, 960, 600)]
-    [InlineData(2048, 1112, 860, 534)]
+    [InlineData(1512, 944, 750, 475)]
+    [InlineData(1920, 1040, 750, 475)]
+    [InlineData(2560, 1400, 750, 475)]
+    [InlineData(2048, 1112, 750, 475)]
+    [InlineData(800, 500, 720, 450)]
     public void BaseSizeMatchesDisplayFixtures(double workW, double workH, double expectedW, double expectedH)
     {
         var size = PanelFrame.BaseSize(workW, workH, LauncherWindowSize.Default);
@@ -40,11 +41,11 @@ public sealed class ResponsiveAndInstantTests
     [Fact]
     public void ComputeResponsiveUsesLogicalDipsAndKeepsSearchOnlySlim()
     {
-        // 2K at 125% scaling -> logical 2048 x 1112 -> base 860 x 534 DIPs -> 1075 x 668 physical px
+        // 2K at 125% scaling -> logical 2048 x 1112 -> standard 750 x 475 DIPs -> 938 x 594 physical px
         var qhd125 = new MonitorArea(new PixelRect(0, 0, 2560, 1390), 1.25);
         var rows = PanelFrame.ComputeResponsive(qhd125, new PanelContent.Rows(5));
-        Assert.Equal((int)Math.Round(860 * 1.25), rows.Width);
-        Assert.Equal((int)Math.Round(534 * 1.25), rows.Height);
+        Assert.Equal((int)Math.Round(750 * 1.25), rows.Width);
+        Assert.Equal((int)Math.Round(475 * 1.25), rows.Height);
 
         var bare = PanelFrame.ComputeResponsive(qhd125, new PanelContent.SearchOnly());
         Assert.Equal(rows.Width, bare.Width);

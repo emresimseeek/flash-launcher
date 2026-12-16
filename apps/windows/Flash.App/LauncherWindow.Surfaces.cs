@@ -4,7 +4,6 @@ using Flash.Design;
 using Flash.Kit.Actions;
 using Flash.Kit.Clipboard;
 using Flash.Kit.Launcher;
-using Flash.Kit.Plugins;
 using Flash.Kit.Support;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -51,12 +50,23 @@ public sealed partial class LauncherWindow
             return;
         }
         _areSurfacesReady = true;
-        if (Results.Parent is Grid columns)
+        _listColumns = ListColumns;
+        Grid.SetColumn(_clipInspector.Root, 1);
+        ListColumns.Children.Add(_clipInspector.Root);
+        _calcHero.Selected += () =>
         {
-            _listColumns = columns;
-            Grid.SetColumn(_clipInspector.Root, 1);
-            columns.Children.Add(_clipInspector.Root);
-        }
+            if (_isCalcHeroShown && _session is { } session && CalcHero.RowOf(session) is var row and >= 0)
+            {
+                session.Select(row);
+            }
+        };
+        _calcHero.Activated += () =>
+        {
+            if (_isCalcHeroShown && _session is { } session && CalcHero.RowOf(session) is var row and >= 0)
+            {
+                session.ActivateRow(row);
+            }
+        };
         _clipInspector.PinImage = path => ClipSource?.PinImage(path);
         _clipInspector.Root.PreviewKeyDown += OnSelectableTextKeyDown;
         var filter = new ComboBox
@@ -186,7 +196,8 @@ public sealed partial class LauncherWindow
             PluginSurface.Child = _emojiHost.Root;
         }
         _emojiHost.Show(session);
-        PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+        PluginSurface.Height = double.NaN;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
         ListArea.Visibility = Visibility.Collapsed;
         PluginSurface.Visibility = Visibility.Visible;
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
@@ -221,31 +232,18 @@ public sealed partial class LauncherWindow
         PluginHeroSlot.Visibility = hero is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    // The hero shows the answer row and leaves the rows under it, including that row, as the Mac app does; the
-    // rows give the hero its row slots, so the panel keeps its height.
+    // The hero shows the top calculation or selected calculator history entry; the body grid sizes the list below automatically.
     private void ShowCalcHero(int row, IReadOnlyList<RowAction> actions)
     {
+        _ = actions;
         var session = _session!;
         if (row >= 0 && session.Block is { } block)
         {
-            // The hint names the answer row's own actions, which are the footer's while that row is selected.
-            var own = row == session.Selection ? actions : Array.Empty<RowAction>();
-            var words = FooterWords.From(own, own.Any(a => a.NamesFrontApp) ? FrontAppName() : null);
-            _calcHero.Show(CalcHero.From(block.Record(row), session.Text), CalcHero.Hint(words));
-            Results.Height = Math.Min(block.Count, PluginHero.ListRowsBelow) * FlashTokens.Launcher.RowHeight;
+            _calcHero.Show(CalcHero.From(block.Record(row), session.Text), selected: row == session.Selection);
             _isCalcHeroShown = true;
             return;
         }
-        if (!_isCalcHeroShown)
-        {
-            return;
-        }
-        // The rows were filled while the hero was up; without it they take the standard height again.
         _isCalcHeroShown = false;
-        if (session is { View: SessionView.Rows, IsHome: false, InPluginScope: false, Block: { } rows })
-        {
-            Results.Height = Math.Min(rows.Count, FlashTokens.Launcher.MaxVisibleRows) * FlashTokens.Launcher.RowHeight;
-        }
     }
 
     // The clipboard history with rows is the studio: the list at its share of the panel beside the inspector, both
@@ -281,10 +279,7 @@ public sealed partial class LauncherWindow
         {
             _clipLoader?.Clear();
         }
-        if (left && session is { View: SessionView.Rows, IsHome: false, InPluginScope: false, Block: { } rows })
-        {
-            Results.Height = Math.Min(rows.Count, FlashTokens.Launcher.MaxVisibleRows) * FlashTokens.Launcher.RowHeight;
-        }
+        _ = left;
     }
 
     private void SizeStudio()
@@ -293,9 +288,8 @@ public sealed partial class LauncherWindow
         {
             columns.ColumnDefinitions[0].Width = new GridLength(ClipStudio.ListWidth(Panel.ActualWidth));
         }
-        var body = ClipStudio.BodyHeight(Panel.ActualHeight);
-        Results.Height = body;
-        _clipInspector.Root.Height = body;
+        Results.Height = double.NaN;
+        _clipInspector.Root.Height = double.NaN;
     }
 
     // The inspector shows a kept clip at once, and otherwise the selected row until the clip is read. The read may

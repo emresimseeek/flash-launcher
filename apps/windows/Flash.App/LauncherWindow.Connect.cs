@@ -1,6 +1,5 @@
 using Flash.App.Launcher;
 using Flash.Core;
-using Flash.Design;
 using Flash.Kit.Launcher;
 using Flash.Kit.Plugins;
 using Microsoft.UI.Xaml;
@@ -101,7 +100,8 @@ public sealed partial class LauncherWindow
         {
             PluginSurface.Child = _connectView.Root;
         }
-        PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+        PluginSurface.Height = double.NaN;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
         ListArea.Visibility = Visibility.Collapsed;
         PluginSurface.Visibility = Visibility.Visible;
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
