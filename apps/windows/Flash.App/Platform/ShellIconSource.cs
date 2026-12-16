@@ -88,6 +88,71 @@ internal sealed unsafe partial class ShellIconSource : IIconRenderer, IDisposabl
         }
     }
 
+    /// <summary>Renders a real Windows shell icon for a file or folder path into a PNG at <paramref name="path"/>.</summary>
+    public int RenderFilePath(string fullPath, int pixels, string path)
+    {
+        if (_wic is null)
+        {
+            var hr = PInvoke.CoCreateInstance(PInvoke.CLSID_WICImagingFactory, null, Windows.Win32.System.Com.CLSCTX.CLSCTX_INPROC_SERVER, out IWICImagingFactory* wic);
+            if (hr.Failed)
+            {
+                return hr.Value;
+            }
+            _wic = wic;
+        }
+        IShellItemImageFactory* factory = null;
+        HBITMAP bitmap = default;
+        var temp = path + ".tmp";
+        try
+        {
+            var iid = IShellItemImageFactory.IID_Guid;
+            fixed (char* item = fullPath)
+            {
+                var hr = PInvoke.SHCreateItemFromParsingName(item, null, &iid, (void**)&factory);
+                if (hr.Failed)
+                {
+                    return hr.Value;
+                }
+            }
+            var size = new SIZE { cx = pixels, cy = pixels };
+            var got = factory->GetImage(size, SIIGBF.SIIGBF_ICONONLY | SIIGBF.SIIGBF_BIGGERSIZEOK, &bitmap);
+            if (got.Failed)
+            {
+                return got.Value;
+            }
+            var written = Encode(bitmap, temp);
+            if (written != 0)
+            {
+                return written;
+            }
+            File.Move(temp, path, overwrite: true);
+            return 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return e.HResult;
+        }
+        finally
+        {
+            if (!bitmap.IsNull)
+            {
+                _ = PInvoke.DeleteObject(bitmap);
+            }
+            if (factory is not null)
+            {
+                factory->Release();
+            }
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Ignore leftover temp file cleanup failure.
+            }
+        }
+    }
+
     // Straight alpha is encoded as it is; premultiplied (no channel above its alpha) is converted first.
     private int Encode(HBITMAP bitmap, string path)
     {

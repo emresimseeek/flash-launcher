@@ -78,8 +78,17 @@ public partial class App
 
     private string ClipboardStateLine() => ClipboardScope.StateLine(_clipState, _clipError);
 
-    // The scope's line with no rows: the watcher's off reason, else "no history yet".
-    internal string ScopeEmptyLine() => ClipboardScope.OffLine(_clipState, _clipError) ?? ClipboardScope.EmptyLine;
+    // The clipboard watcher's off reason, or null while watching normally.
+    internal string? ClipboardOffLine() => ClipboardScope.OffLine(_clipState, _clipError);
+
+    // The active scope's line with no rows: scope-accurate instead of always naming clipboard history.
+    internal string ScopeEmptyLine() =>
+        Flash.Kit.Launcher.ScopeEmptyStates.Line(
+            _session?.Scope ?? Flash.Core.SearchScope.Clipboard,
+            ClipboardOffLine(),
+            _session?.Text ?? "",
+            _session?.PluginTitle ?? "",
+            _session?.PluginId ?? "");
 
     // A clip row's icon: its stored thumbnail, or the app it came from.
     private string? RowIconFile(string key)
@@ -107,10 +116,11 @@ public partial class App
     }
 
     // The clipboard inspector reads a clip off the UI thread (each core call takes its own lease), names its source
-    // from the catalog on the UI thread, and pins an image the way the actions panel's Pin to Screen does.
+    // from the catalog on the UI thread, resolves its source app icon, and pins an image the way the actions panel's Pin to Screen does.
     private ClipInspectorSource ClipInspector(Flash.Core.Core core) => new(
         core.Clip,
         source => ClipPreviews.SourceName(source, _catalog?.Entries),
+        source => string.IsNullOrEmpty(source) ? null : RowIconFile(source),
         PinImageFile);
 
     private void PinImageFile(string path)

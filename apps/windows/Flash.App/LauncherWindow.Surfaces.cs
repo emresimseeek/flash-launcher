@@ -3,6 +3,8 @@ using Flash.Core;
 using Flash.Design;
 using Flash.Kit.Actions;
 using Flash.Kit.Clipboard;
+using Flash.Kit.FilePeek;
+using Flash.Kit.Files;
 using Flash.Kit.Launcher;
 using Flash.Kit.Support;
 using Microsoft.UI.Xaml;
@@ -14,19 +16,28 @@ using Windows.System;
 namespace Flash.App;
 
 /// <summary>What the clipboard inspector needs from the app: a clip by id (read off the UI thread), a source's
-/// display name from the app catalog, and the screen pin for an image file.</summary>
+/// display name from the app catalog, its icon file path, and the screen pin for an image file.</summary>
 /// <param name="Read">Reads a clip from the core; it may block on the disk.</param>
 /// <param name="NameOf">The display name of a clip's recorded source.</param>
+/// <param name="IconOf">The icon PNG path for a clip's recorded source, or null.</param>
 /// <param name="PinImage">Pins an image file to the screen.</param>
-internal sealed record ClipInspectorSource(Func<string, Clip> Read, Func<string?, string?> NameOf, Action<string> PinImage);
+internal sealed record ClipInspectorSource(
+    Func<string, Clip> Read,
+    Func<string?, string?> NameOf,
+    Func<string?, string?> IconOf,
+    Action<string> PinImage);
 
 // The launcher's built-in surfaces at the Mac app's parity: the emoji grid, the calculator hero over the rows,
-// and the clipboard history's studio (the list beside an inspector, and the kind filter in the search row).
+// the clipboard history's studio, the File Search split preview inspector, and scope-accurate centered empty states.
 public sealed partial class LauncherWindow
 {
     private readonly EmojiGridHost _emojiHost = new();
     private readonly CalcHeroView _calcHero = new();
     private readonly ClipInspectorView _clipInspector = new();
+    private readonly FileInspectorView _fileInspector = new();
+    private readonly ScopeEmptyView _scopeEmpty = new();
+    private readonly FilePeekLoader _filePeekLoader = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _fileInspectTimer;
     private ComboBox? _kindFilter;
     private Grid? _listColumns;
     private ClipPreviewLoader? _clipLoader;
@@ -34,15 +45,29 @@ public sealed partial class LauncherWindow
     private bool _isUpdatingKind;
     private IReadOnlyList<string> _kindFilterTags = [];
     private bool _isCalcHeroShown;
+    private bool _isClipStudioShown;
+    private bool _isFileStudioShown;
     private bool _isStudioShown;
     private string? _inspectedClip;
     private string _inspectedSubtitle = "";
+    private string? _inspectedFilePath;
+    private string? _pendingFilePath;
+    private bool _pendingFileIsFolder;
 
     /// <summary>The clipboard inspector's reads and pin; the app connects it.</summary>
     internal ClipInspectorSource? ClipSource { get; set; }
 
-    // The parts live beside the XAML's own: the inspector in the list's second column, the kind filter in the
-    // search row's trailing slot, where the Clipboard hint is when the scope is not open.
+    /// <summary>Returns the clipboard watcher off-line reason, or null while watching normally.</summary>
+    internal Func<string?>? ClipboardOffLine { get; set; }
+
+    /// <summary>Opens the Settings window on a named page id (for scope empty-state CTAs).</summary>
+    internal Action<string>? OpenSettingsPage { get; set; }
+
+    /// <summary>Returns a cached real Windows shell icon PNG path for a file or folder (or queues background render).</summary>
+    internal Func<string, bool, string?>? FileIconFor { get; set; }
+
+    // The parts live beside the XAML's own: the inspectors in the list's second column, the centered empty state in
+    // its first column, and the kind filter in the search row's trailing slot.
     private void EnsureSurfaces()
     {
         if (_areSurfacesReady)
@@ -53,6 +78,10 @@ public sealed partial class LauncherWindow
         _listColumns = ListColumns;
         Grid.SetColumn(_clipInspector.Root, 1);
         ListColumns.Children.Add(_clipInspector.Root);
+        Grid.SetColumn(_fileInspector.Root, 1);
+        ListColumns.Children.Add(_fileInspector.Root);
+        ScopeEmptySlot.Child = _scopeEmpty.Root;
+        _scopeEmpty.OpenSettingsRequested += page => OpenSettingsPage?.Invoke(page);
         _calcHero.Selected += () =>
         {
             if (_isCalcHeroShown && _session is { } session && CalcHero.RowOf(session) is var row and >= 0)
@@ -69,10 +98,19 @@ public sealed partial class LauncherWindow
         };
         _clipInspector.PinImage = path => ClipSource?.PinImage(path);
         _clipInspector.Root.PreviewKeyDown += OnSelectableTextKeyDown;
+        _fileInspector.Root.PreviewKeyDown += OnSelectableTextKeyDown;
+        _fileInspectTimer = DispatcherQueue.CreateTimer();
+        _fileInspectTimer.Interval = TimeSpan.FromMilliseconds(45);
+        _fileInspectTimer.IsRepeating = false;
+        _fileInspectTimer.Tick += (_, _) => RunPendingFileInspect();
         var filter = new ComboBox
         {
+            Style = Settings.SettingsUi.StyleOf("SettingsComboBox"),
+            BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
             MinWidth = FlashTokens.RichUi.FilterMinWidth,
             VerticalAlignment = VerticalAlignment.Center,
+            UseSystemFocusVisuals = false,
+            IsTabStop = false,
             Visibility = Visibility.Collapsed,
         };
         foreach (var kind in ClipKindFilters.All)
@@ -246,12 +284,14 @@ public sealed partial class LauncherWindow
         _isCalcHeroShown = false;
     }
 
-    // The clipboard history with rows is the studio: the list at its share of the panel beside the inspector, both
-    // as tall as the studio panel leaves them.
+    // Clipboard history and File Search render in split-pane studio layout: list on the left (~37%) beside the
+    // matching right-hand inspector (~63%). Both use the named ListColumns Grid (NativeAOT-safe, zero Parent cast).
     private void ShowStudio()
     {
         var session = _session!;
-        var studio = session is { InClipboardScope: true, View: SessionView.Rows };
+        var clipStudio = session is { InClipboardScope: true, View: SessionView.Rows };
+        var fileStudio = FilePreviewFormatter.IsFileInspectorScope(session.Scope) && session.View == SessionView.Rows;
+        var studio = clipStudio || fileStudio;
         if (studio != _isStudioShown && _listColumns is { } columns && columns.ColumnDefinitions.Count > 1)
         {
             columns.ColumnDefinitions[1].Width = studio ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
@@ -260,15 +300,27 @@ public sealed partial class LauncherWindow
                 columns.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
             }
         }
-        _clipInspector.Root.Visibility = studio ? Visibility.Visible : Visibility.Collapsed;
-        var left = _isStudioShown && !studio;
+        _clipInspector.Root.Visibility = clipStudio ? Visibility.Visible : Visibility.Collapsed;
+        _fileInspector.Root.Visibility = fileStudio ? Visibility.Visible : Visibility.Collapsed;
+        _isClipStudioShown = clipStudio;
+        _isFileStudioShown = fileStudio;
         _isStudioShown = studio;
-        if (studio)
+        if (clipStudio)
         {
+            CancelFileInspect();
             SizeStudio();
             InspectSelection(session);
             return;
         }
+        if (fileStudio)
+        {
+            _inspectedClip = null;
+            _clipLoader?.Clear();
+            SizeStudio();
+            InspectFileSelection(session);
+            return;
+        }
+        CancelFileInspect();
         _inspectedClip = null;
         // The read clips are kept while the history is open, as on the Mac; leaving it or hiding lets them go.
         if (session.InClipboardScope)
@@ -279,7 +331,6 @@ public sealed partial class LauncherWindow
         {
             _clipLoader?.Clear();
         }
-        _ = left;
     }
 
     private void SizeStudio()
@@ -290,6 +341,77 @@ public sealed partial class LauncherWindow
         }
         Results.Height = double.NaN;
         _clipInspector.Root.Height = double.NaN;
+        _fileInspector.Root.Height = double.NaN;
+    }
+
+    private void InspectFileSelection(SearchSession session)
+    {
+        if (session.Block is not { } block || session.Selection < 0 || session.Selection >= block.Count)
+        {
+            _fileInspector.Show(FilePreviewData.Empty, InspectorFit, null);
+            return;
+        }
+        var record = block.Record(session.Selection);
+        var path = record.IconKey;
+        var isFolder = record.Kind == RecordKinds.Folder;
+        if (string.Equals(path, _inspectedFilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        _inspectedFilePath = path;
+        _pendingFilePath = path;
+        _pendingFileIsFolder = isFolder;
+        var shellIcon = IconFile(FileIconFor?.Invoke(path, isFolder));
+        _fileInspector.Show(FilePreviewFormatter.Placeholder(record.Title, path, isFolder, _userHome), InspectorFit, shellIcon);
+        _filePeekLoader.Cancel();
+        if (_fileInspectTimer is { } timer)
+        {
+            timer.Stop();
+            timer.Start();
+        }
+        else
+        {
+            RunPendingFileInspect();
+        }
+    }
+
+    private void RunPendingFileInspect()
+    {
+        if (!_isFileStudioShown || string.IsNullOrWhiteSpace(_pendingFilePath))
+        {
+            return;
+        }
+        var path = _pendingFilePath;
+        var isFolder = _pendingFileIsFolder;
+        _ = InspectFileAsync(path, isFolder);
+    }
+
+    private async Task InspectFileAsync(string path, bool isFolder)
+    {
+        var result = await _filePeekLoader.InspectAsync(path).ConfigureAwait(false);
+        if (result is not { } ready)
+        {
+            return;
+        }
+        var data = FilePreviewFormatter.From(ready.Snapshot, _userHome);
+        _ = DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isFileStudioShown || !_filePeekLoader.IsCurrent(ready.Ticket)
+                || !string.Equals(_inspectedFilePath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            var shellIcon = IconFile(FileIconFor?.Invoke(path, isFolder));
+            _fileInspector.Show(data, InspectorFit, shellIcon);
+        });
+    }
+
+    private void CancelFileInspect()
+    {
+        _fileInspectTimer?.Stop();
+        _filePeekLoader.Cancel();
+        _inspectedFilePath = null;
+        _pendingFilePath = null;
     }
 
     // The inspector shows a kept clip at once, and otherwise the selected row until the clip is read. The read may
@@ -353,12 +475,13 @@ public sealed partial class LauncherWindow
         return _clipLoader;
     }
 
-    // Only the source's display name and the age are filled in here: the app catalog lives on the UI thread, and
-    // the age is the selected row's.
+    // Only the source's display name, its app icon, and the age are filled in here: the app catalog lives on the UI
+    // thread, and the age is the selected row's.
     private void ShowClip(ClipRead read)
     {
         var preview = ClipPreviews.Shown(read, ClipSource?.NameOf(read.SourceApp), ClipPreviews.CopiedAge(_inspectedSubtitle));
-        _clipInspector.Show(preview, InspectorFit);
+        var sourceIcon = IconFile(ClipSource?.IconOf(read.SourceApp));
+        _clipInspector.Show(preview, InspectorFit, sourceIcon);
     }
 
     // Runs off the UI thread: the clip, its image's size and the whole preview are built here.

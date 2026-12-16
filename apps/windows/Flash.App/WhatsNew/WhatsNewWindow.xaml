@@ -8,6 +8,8 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid x:Name="TitleBarArea">
             <TextBlock
@@ -22,5 +24,18 @@
         <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="Notes" />
         </ScrollViewer>
+        <Border
+            Grid.Row="2"
+            Height="{StaticResource FlashLauncherDividerWidth}"
+            Background="{ThemeResource FlashStrokeDividerBrush}" />
+        <Grid x:Name="FooterBar" Grid.Row="3" Background="{ThemeResource FlashBgElevatedBrush}">
+            <Button
+                x:Name="DoneButton"
+                AutomationProperties.AutomationId="flash.whats-new.done"
+                Content="Got It"
+                Style="{StaticResource SettingsPrimaryButton}"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center" />
+        </Grid>
     </launcher:PartGrid>
 </Window>

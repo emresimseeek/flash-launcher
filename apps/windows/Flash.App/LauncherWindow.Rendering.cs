@@ -124,7 +124,9 @@ public sealed partial class LauncherWindow
             ? Flash.Kit.Clipboard.ClipboardScope.Header
             : _session.InPluginScope
                 ? (_session.PluginTitle.Length > 0 ? _session.PluginTitle : _session.PluginId)
-                : _rootHeader;
+                : _session.InScope
+                    ? ScopeIdentity.For(_session.Scope, _session.PluginTitle, _session.PluginId).Title
+                    : _rootHeader;
         // The part carries the header's id and is what a screen reader names, so it follows the text.
         AutomationProperties.SetName(HeaderPart, Header.Text);
         // ScopeBackButton in the search bar provides a single consistent back affordance across all scopes.
@@ -279,20 +281,34 @@ public sealed partial class LauncherWindow
             AutomationProperties.SetName(HeaderPart, Header.Text);
         }
 
+        EnsureSurfaces();
         var hasCustomEmpty = view == SessionView.ScopeEmpty
             && _session.InPluginScope
             && _session.RichUi.EmptyState is not null;
+        var hasScopeEmpty = view == SessionView.ScopeEmpty && !hasCustomEmpty;
+        if (hasScopeEmpty)
+        {
+            _scopeEmpty.Show(ScopeEmptyStates.For(
+                _session.Scope,
+                ClipboardOffLine?.Invoke(),
+                _session.Text,
+                _session.PluginTitle,
+                _session.PluginId));
+        }
+        else
+        {
+            _scopeEmpty.Hide();
+        }
         var status = view == SessionView.NoResults ? AppModel.NoResults
-            : view == SessionView.ScopeEmpty && !hasCustomEmpty ? new StatusLine(ScopeEmptyLine(), StatusTone.Secondary)
             : (view == SessionView.SearchOnly || home) && empty && !scope ? _model?.Current : null;
         var widgetsVisible = UpdateWidgetStrip(empty && !scope && view is SessionView.Home or SessionView.SearchOnly);
         var rows = view == SessionView.Rows || home;
-        var any = rows || widgetsVisible || status is not null || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter);
+        var any = rows || widgetsVisible || status is not null || hasCustomEmpty || hasScopeEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter);
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = ListArea.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         HeaderRow.Visibility = view == SessionView.Rows || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter)
             ? Visibility.Visible
             : Visibility.Collapsed;
-        var showBody = rows || hasCustomEmpty;
+        var showBody = rows || hasCustomEmpty || hasScopeEmpty;
         ListColumns.Visibility = showBody ? Visibility.Visible : Visibility.Collapsed;
         ListBodyRow.Height = showBody ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         Results.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
@@ -718,7 +734,12 @@ public sealed partial class LauncherWindow
             // no row ever got its icon.
             // A row with an icon file (an app, a clip's thumbnail or source app) draws it; any other draws
             // its symbol in the same box.
-            var icon = (record.Kind == Flash.Kit.Actions.RecordKinds.Quicklink ? Icon(FaviconCache.KeyPrefix + record.Subtitle) : null) ?? Icon(record.IconKey);
+            var isFileOrFolder = record.Kind is RecordKinds.File or RecordKinds.Folder;
+            var icon = record.Kind == RecordKinds.Quicklink
+                ? Icon(FaviconCache.KeyPrefix + record.Subtitle) ?? Icon(record.IconKey)
+                : isFileOrFolder
+                    ? IconFile(FileIconFor?.Invoke(record.IconKey, record.Kind == RecordKinds.Folder))
+                    : Icon(record.IconKey);
             var symbol = icon is null && RowGlyphs.For(record.Kind, record.IconKey) is { } name ? SymbolNames.Of(name) : null;
             row.Children[1].SetValue(Image.SourceProperty, icon);
             row.Children[10].Visibility = symbol is null ? Visibility.Collapsed : Visibility.Visible;
@@ -726,14 +747,22 @@ public sealed partial class LauncherWindow
             {
                 IconBadge.Paint(badge, BadgeTones.ForRow(record.Kind, record.IconKey), glyph);
             }
-            var subtitleText = RowSubtitle.Display(record, suppressForNarrowList: _isStudioShown, userHome: _userHome);
+            var inFileInspector = _session is { } activeSession
+                && Flash.Kit.Files.FilePreviewFormatter.IsFileInspectorScope(activeSession.Scope);
+            var suppressKind = chips.Count > 0
+                || (!RowAccessory.IsAccessory(record)
+                    && ((_session?.InClipboardScope == true && record.Kind == RecordKinds.Clip)
+                        || (inFileInspector && isFileOrFolder)));
+            var subtitleText = RowSubtitle.Display(record, suppressForNarrowList: _isClipStudioShown, userHome: _userHome);
             var hasSubtitle = subtitleText.Length > 0;
             var rowWidth = Results.ActualWidth > 0
                 ? Results.ActualWidth
-                : Panel.ActualWidth > 0 ? Panel.ActualWidth : FlashTokens.Launcher.Width;
+                : _isStudioShown
+                    ? Flash.Kit.Clipboard.ClipStudio.ListWidth(Panel.ActualWidth > 0 ? Panel.ActualWidth : FlashTokens.Launcher.Width)
+                    : Panel.ActualWidth > 0 ? Panel.ActualWidth : FlashTokens.Launcher.Width;
             if (row.Children[3] is TextBlock title)
             {
-                title.MaxWidth = RowSubtitle.TitleMaxWidth(rowWidth, hasSubtitle);
+                title.MaxWidth = RowSubtitle.TitleMaxWidth(rowWidth, hasSubtitle, hasKindLabel: !suppressKind);
                 // The runs a recycled row already has are reused: a new run per piece on every
                 // keystroke left native text objects behind until the next collection.
                 var pieces = TitleRuns.Split(record.Title, record.Matches);
@@ -770,11 +799,11 @@ public sealed partial class LauncherWindow
             if (row.Children[6] is TextBlock kind)
             {
                 // A plugin row's chips take the kind's column, as a row's accessory replaces its kind on the Mac app.
-                // An accessory (an inline script's live line) replaces the kind, capped to what the title's share
-                // leaves so a long line ends in an ellipsis instead of pushing the title out.
-                kind.Text = chips.Count == 0 ? RowAccessory.Label(record) : "";
-                kind.Visibility = chips.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                if (RowAccessory.IsAccessory(record))
+                // Inside split-pane scopes, suppress the repetitive right-hand kind label so titles and subtitles
+                // breathe in the left column.
+                kind.Text = suppressKind ? "" : RowAccessory.Label(record);
+                kind.Visibility = suppressKind ? Visibility.Collapsed : Visibility.Visible;
+                if (!suppressKind && RowAccessory.IsAccessory(record))
                 {
                     kind.TextTrimming = TextTrimming.CharacterEllipsis;
                     kind.MaxWidth = RowAccessory.MaxWidth(Results.ActualWidth);
@@ -812,9 +841,12 @@ public sealed partial class LauncherWindow
     }
 
     // A file not written yet leaves the slot empty at its token size; the next fill finds it.
-    private BitmapImage? Icon(string key)
+    private BitmapImage? Icon(string key) => IconFile(_iconFor(key));
+
+    // Decodes a cached icon PNG file at the row icon size and current display scale.
+    private BitmapImage? IconFile(string? path)
     {
-        if (_iconFor(key) is not { } path)
+        if (string.IsNullOrEmpty(path))
         {
             return null;
         }
@@ -829,6 +861,33 @@ public sealed partial class LauncherWindow
             image.ImageFailed += (_, _) => _timing.Line("icon-image failed");
             return image;
         });
+    }
+
+    /// <summary>Updates realized file/folder rows once background shell icons finish rendering.</summary>
+    internal void RefreshVisibleRowIcons()
+    {
+        if (_session?.Block is not { } block || Results.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+        foreach (var (row, rowIndex) in _digitRows)
+        {
+            if (rowIndex < 0 || rowIndex >= block.Count || row.Children.Count != RowParts)
+            {
+                continue;
+            }
+            var record = block.Record(rowIndex);
+            if (record.Kind is not (RecordKinds.File or RecordKinds.Folder))
+            {
+                continue;
+            }
+            var icon = IconFile(FileIconFor?.Invoke(record.IconKey, record.Kind == RecordKinds.Folder));
+            if (icon is not null)
+            {
+                row.Children[1].SetValue(Image.SourceProperty, icon);
+                row.Children[10].Visibility = Visibility.Collapsed;
+            }
+        }
     }
 
     /// <summary>An icon file was redrawn under the same name: its decoded copy is stale.</summary>

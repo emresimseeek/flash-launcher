@@ -1,7 +1,9 @@
+using Flash.App.Look;
 using Flash.App.Notes;
 using Flash.App.Settings;
 using Flash.Core;
 using Flash.Design;
+using Flash.Kit.Icons;
 using Flash.Kit.Plugins;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -14,8 +16,9 @@ namespace Flash.App.Launcher;
 
 /// <summary>
 /// WinUI 3 host for the in-app Plugin Store (3-column marketplace grid, OS-compatibility &amp;
-/// category filter pills, kill-list / safety notice banner, and detail / permission / source drawer).
-/// Uses <see cref="FlashTokens"/> and <see cref="SettingsUi"/> with zero hardcoded colors.
+/// category filter pills, slim offline strip when built-in plugins are listed, kill-list / safety
+/// notice banner, and detail / permission / source drawer). Uses <see cref="FlashTokens"/> and
+/// <see cref="SettingsUi"/> with zero hardcoded colors or literal sizes.
 /// </summary>
 internal sealed class StoreSurfaceHost
 {
@@ -37,7 +40,7 @@ internal sealed class StoreSurfaceHost
                 FlashTokens.Launcher.ContentInset,
                 FlashTokens.Space.S,
                 FlashTokens.Launcher.ContentInset,
-                FlashTokens.Space.Xl),
+                FlashTokens.Space.L),
         };
         _scroll = new ScrollViewer
         {
@@ -79,7 +82,8 @@ internal sealed class StoreSurfaceHost
         RenderGrid(model, onActivateRow);
     }
 
-    // The built-in rows still follow: the core lists them without the store's index.
+    // The built-in rows still follow: when built-in plugins are already shown, use a compact slim offline strip
+    // instead of a tall hero card so the 3-column plugin grid leads immediately.
     private void RenderLoadState(StoreMarketplaceModel model)
     {
         switch (model.LoadState)
@@ -97,16 +101,59 @@ internal sealed class StoreSurfaceHost
                 _body.Children.Add(loading);
                 break;
             case StoreLoadState.Unavailable:
-                var retry = SettingsUi.Button("Retry", model.Retry, primary: true, automationId: "flash.store.retry");
-                var offline = SettingsUi.Card(SettingsUi.Row(
-                    "The store is unavailable",
-                    retry,
-                    SettingsUi.Note("It may be offline or have nothing to list right now.")));
-                AutomationProperties.SetAutomationId(offline, "flash.store.unavailable");
-                _body.Children.Add(offline);
+                if (model.FilteredItems.Count > 0)
+                {
+                    _body.Children.Add(BuildCompactOfflineStrip(model));
+                }
+                else
+                {
+                    var retry = SettingsUi.Button("Retry", model.Retry, primary: true, automationId: "flash.store.retry");
+                    var offline = SettingsUi.Card(SettingsUi.Row(
+                        "The store is unavailable",
+                        retry,
+                        SettingsUi.Note("It may be offline or have nothing to list right now.")));
+                    AutomationProperties.SetAutomationId(offline, "flash.store.unavailable");
+                    _body.Children.Add(offline);
+                }
                 RenderInstalledFallback(model.InstalledFallback);
                 break;
         }
+    }
+
+    private static Border BuildCompactOfflineStrip(StoreMarketplaceModel model)
+    {
+        var row = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var glyph = NotesLook.Glyph(Symbol.Globe, FlashTokens.Clipboard.InfoIconSize, "FlashTextTertiaryBrush");
+        var label = NotesLook.Line(
+            "Online store unavailable \u2014 showing built-in plugins",
+            "SettingsNote",
+            FlashTokens.Font.Size.SectionHeader,
+            "FlashTextSecondaryBrush");
+        var retry = NotesLook.Pill("flash.store.retry", "Retry loading store", model.Retry);
+        retry.Content = NotesLook.Line("Retry", "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush");
+        NotesLook.Paint(retry, isActive: false, "FlashFillControlBrush");
+
+        Grid.SetColumn(label, 1);
+        Grid.SetColumn(retry, 2);
+        row.Children.Add(glyph);
+        row.Children.Add(label);
+        row.Children.Add(retry);
+
+        var strip = new Border
+        {
+            Background = NotesLook.Brush("FlashBgCardBrush"),
+            BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
+            BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Row),
+            Padding = new Thickness(FlashTokens.Space.M, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
+            Child = row,
+        };
+        AutomationProperties.SetAutomationId(strip, "flash.store.unavailable");
+        return strip;
     }
 
     private void RenderInstalledFallback(IReadOnlyList<InstalledPlugin> installed)
@@ -132,23 +179,36 @@ internal sealed class StoreSurfaceHost
 
     private void RenderGrid(StoreMarketplaceModel model, Action<int, Pick> onActivateRow)
     {
+        var pillBar = new Grid { ColumnSpacing = FlashTokens.Space.S };
+        pillBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        pillBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
         var pills = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = FlashTokens.Space.S,
+            Spacing = FlashTokens.Space.Xs,
+            VerticalAlignment = VerticalAlignment.Center,
         };
         foreach (var cat in Enum.GetValues<StoreCategory>())
         {
             var captured = cat;
-            pills.Children.Add(SettingsUi.Button(
-                cat.ToString(),
-                () => model.SelectCategory(captured),
-                primary: model.SelectedCategory == captured));
+            pills.Children.Add(FilterChip(
+                $"flash.store.cat.{captured.ToString().ToLowerInvariant()}",
+                captured.ToString(),
+                active: model.SelectedCategory == captured,
+                () => model.SelectCategory(captured)));
         }
-        pills.Children.Add(SettingsUi.Button(
+
+        var platformChip = FilterChip(
+            "flash.store.platform",
             model.OnlyCompatible ? "Windows only" : "All platforms",
-            () => model.SetOnlyCompatible(!model.OnlyCompatible)));
-        _body.Children.Add(pills);
+            active: model.OnlyCompatible,
+            () => model.SetOnlyCompatible(!model.OnlyCompatible));
+        Grid.SetColumn(platformChip, 1);
+
+        pillBar.Children.Add(pills);
+        pillBar.Children.Add(platformChip);
+        _body.Children.Add(pillBar);
 
         var visible = model.FilteredItems;
         if (visible.Count == 0)
@@ -204,6 +264,21 @@ internal sealed class StoreSurfaceHost
         _body.Children.Add(grid);
     }
 
+    private static Button FilterChip(string automationId, string label, bool active, Action onClick)
+    {
+        var chip = NotesLook.Pill(automationId, label, onClick);
+        chip.CornerRadius = new CornerRadius(FlashTokens.Radius.Capsule);
+        chip.Padding = new Thickness(FlashTokens.Space.M, 0, FlashTokens.Space.M, 0);
+        chip.Content = NotesLook.Line(
+            label,
+            active ? "SettingsBodyMedium" : "SettingsBody",
+            FlashTokens.Font.Size.SectionHeader,
+            active ? "FlashTextPrimaryBrush" : "FlashTextSecondaryBrush");
+        chip.Background = NotesLook.Brush(active ? "FlashFillSelectedElevatedBrush" : "FlashBgCardBrush");
+        chip.BorderBrush = NotesLook.Brush(active ? "FlashStrokeOverlayBrush" : "FlashStrokeDividerBrush");
+        return chip;
+    }
+
     // The keyboard's entry gets the selection fill and a quiet brighter edge (never the accent), and is
     // scrolled into view once laid out, so PageDown never leaves it below the fold.
     private static Border Selectable(Border card, StoreCardItem item, string? selectedKey)
@@ -214,7 +289,7 @@ internal sealed class StoreSurfaceHost
             return card;
         }
         card.Background = NotesLook.Brush("FlashFillSelectedElevatedBrush");
-        card.BorderBrush = NotesLook.Brush("FlashTextTertiaryBrush");
+        card.BorderBrush = NotesLook.Brush("FlashStrokeOverlayBrush");
         AutomationProperties.SetItemStatus(card, "Selected");
         card.Loaded += (_, _) => card.StartBringIntoView();
         return card;
@@ -295,7 +370,10 @@ internal sealed class StoreSurfaceHost
         Action onInspect,
         Action onPrimary)
     {
-        var content = new StackPanel { Spacing = FlashTokens.Space.S };
+        var layout = new Grid { RowSpacing = FlashTokens.Space.S };
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var header = new Grid { ColumnSpacing = FlashTokens.Space.S };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -305,25 +383,76 @@ internal sealed class StoreSurfaceHost
         header.Children.Add(iconSlot);
 
         var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titleStack.Children.Add(SettingsUi.Text(item.Title, "SettingsRowTitle"));
+        var title = SettingsUi.Text(item.Title, "SettingsRowTitle");
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        titleStack.Children.Add(title);
         var badge = item.Accessory.Length > 0 ? item.Accessory : (item.IsNative ? "Built-in" : "Store");
-        titleStack.Children.Add(SettingsUi.Note(badge));
+        var metaLine = NotesLook.Line(badge, "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
+        titleStack.Children.Add(metaLine);
         Grid.SetColumn(titleStack, 1);
         header.Children.Add(titleStack);
+        Grid.SetRow(header, 0);
+        layout.Children.Add(header);
 
-        content.Children.Add(header);
-        if (item.Subtitle.Length > 0)
+        var description = SettingsUi.Note(item.Subtitle);
+        description.MaxLines = 2;
+        description.TextTrimming = TextTrimming.CharacterEllipsis;
+        Grid.SetRow(description, 1);
+        layout.Children.Add(description);
+
+        var footer = new Grid { ColumnSpacing = FlashTokens.Space.S, Margin = new Thickness(0, FlashTokens.Space.Xs, 0, 0) };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var detailsBtn = NotesLook.Pill($"flash.store.details.{item.RowIndex}", $"Details for {item.Title}", onInspect);
+        detailsBtn.Content = NotesLook.Line("Details", "SettingsBody", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
+        NotesLook.Paint(detailsBtn, isActive: false, "FlashFillControlBrush");
+        Grid.SetColumn(detailsBtn, 0);
+        footer.Children.Add(detailsBtn);
+
+        var isUpdate = item.IsInstalled && string.Equals(item.Accessory, "Update", StringComparison.Ordinal);
+        if (item.IsInstalled && !isUpdate)
         {
-            content.Children.Add(SettingsUi.Note(item.Subtitle));
+            var installedRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
+            installedRow.Children.Add(NotesLook.Glyph(Symbol.Accept, FlashTokens.Font.Size.Keycap, "FlashStatusSuccessBrush"));
+            installedRow.Children.Add(NotesLook.Line("Installed", "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
+            var installedBadge = new Border
+            {
+                Background = NotesLook.Brush("FlashBadgeNeutralBgBrush"),
+                CornerRadius = new CornerRadius(FlashTokens.Radius.Capsule),
+                Padding = new Thickness(FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = installedRow,
+            };
+            Grid.SetColumn(installedBadge, 2);
+            footer.Children.Add(installedBadge);
         }
-        var actionLabel = item.IsInstalled
-            ? (string.Equals(item.Accessory, "Update", StringComparison.Ordinal) ? "Update" : "Details")
-            : "Install";
-        content.Children.Add(SettingsUi.Buttons(
-            SettingsUi.Button("Details", onInspect),
-            SettingsUi.Button(actionLabel, onPrimary, primary: !item.IsInstalled)));
+        else
+        {
+            var actionLabel = isUpdate ? "Update" : "Install";
+            var actionBtn = NotesLook.Pill($"flash.store.action.{item.RowIndex}", $"{actionLabel} {item.Title}", onPrimary);
+            actionBtn.Content = NotesLook.Line(actionLabel, "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush");
+            actionBtn.Background = NotesLook.Brush("FlashFillSelectedElevatedBrush");
+            actionBtn.BorderBrush = NotesLook.Brush("FlashStrokeOverlayBrush");
+            Grid.SetColumn(actionBtn, 2);
+            footer.Children.Add(actionBtn);
+        }
 
-        return SettingsUi.Card(content);
+        Grid.SetRow(footer, 2);
+        layout.Children.Add(footer);
+
+        return new Border
+        {
+            Background = NotesLook.Brush("FlashBgCardBrush"),
+            BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
+            BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Card),
+            Padding = new Thickness(FlashTokens.Space.M, FlashTokens.Space.S, FlashTokens.Space.M, FlashTokens.Space.S),
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Child = layout,
+        };
     }
 
     private Grid BuildDetailHeader(StoreCardItem item, IReadOnlyList<StoreDetailLine> lines)
@@ -352,55 +481,43 @@ internal sealed class StoreSurfaceHost
 
     private Border BuildIconSlot(StoreCardItem item, double size, double radius)
     {
-        var fallback = new Viewbox
+        var tone = FallbackTone(item);
+        var fallback = IconBadge.Create(size, radius, FlashTokens.Icon.Semantic.Size);
+        IconBadge.Paint(fallback, tone, FallbackSymbol(item));
+
+        var bitmap = LoadIcon(item, size);
+        if (bitmap is null)
         {
-            Width = FlashTokens.Font.Size.Heading1,
-            Height = FlashTokens.Font.Size.Heading1,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new SymbolIcon(FallbackSymbol(item))
-            {
-                Foreground = NotesLook.Brush("FlashTextSecondaryBrush"),
-            },
-        };
+            return fallback;
+        }
 
         var layers = new Grid();
+        fallback.Visibility = Visibility.Collapsed;
         layers.Children.Add(fallback);
+
+        var image = new Image
+        {
+            Source = bitmap,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Stretch = Stretch.UniformToFill,
+        };
+        image.ImageFailed += (_, _) =>
+        {
+            image.Visibility = Visibility.Collapsed;
+            fallback.Visibility = Visibility.Visible;
+        };
+        layers.Children.Add(image);
 
         var slot = new Border
         {
             Width = size,
             Height = size,
             CornerRadius = new CornerRadius(radius),
-            BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
-            BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
-            Background = NotesLook.Brush("FlashFillControlBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = layers,
         };
         AutomationProperties.SetAccessibilityView(slot, AccessibilityView.Raw);
-
-        var bitmap = LoadIcon(item, size);
-        if (bitmap is not null)
-        {
-            var image = new Image
-            {
-                Source = bitmap,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Stretch = Stretch.UniformToFill,
-            };
-            fallback.Visibility = Visibility.Collapsed;
-            slot.Background = null;
-            image.ImageFailed += (_, _) =>
-            {
-                image.Visibility = Visibility.Collapsed;
-                fallback.Visibility = Visibility.Visible;
-                slot.Background = NotesLook.Brush("FlashFillControlBrush");
-            };
-            layers.Children.Add(image);
-        }
-
         return slot;
     }
 
@@ -490,5 +607,19 @@ internal sealed class StoreSurfaceHost
             "storeicon:native.winget" => Symbol.Download,
             "storeicon:warning" => Symbol.Important,
             _ => Symbol.AllApps,
+        };
+
+    private static BadgeTone FallbackTone(StoreCardItem item) =>
+        item.IconKey switch
+        {
+            "storeicon:native.projects" => BadgeTone.Azure,
+            "storeicon:native.obsidian" => BadgeTone.Violet,
+            "storeicon:native.onepassword" or "storeicon:native.bitwarden" => BadgeTone.Indigo,
+            "storeicon:native.browsers" => BadgeTone.Sky,
+            "storeicon:native.calendar" => BadgeTone.Coral,
+            "storeicon:native.contacts" => BadgeTone.Emerald,
+            "storeicon:native.winget" => BadgeTone.Amber,
+            "storeicon:warning" => BadgeTone.Rose,
+            _ => BadgeTone.Magenta,
         };
 }

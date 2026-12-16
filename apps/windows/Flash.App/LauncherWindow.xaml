@@ -244,6 +244,7 @@
                         ItemContainerStyle="{StaticResource RowStyle}"
                         ItemTemplate="{StaticResource RowTemplate}" />
                     <Border x:Name="PluginEmptySlot" Grid.Column="0" />
+                    <Border x:Name="ScopeEmptySlot" Grid.Column="0" />
                     <Border x:Name="PluginSplitSlot" Grid.Column="1" />
                 </Grid>
                 <Grid x:Name="StatusRow" Grid.Row="5" Height="{StaticResource FlashLauncherRowHeight}" Visibility="Collapsed">

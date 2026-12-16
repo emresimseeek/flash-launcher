@@ -72,6 +72,7 @@ internal sealed partial class QuickAiWindow : Window
         _ai = ai;
         Title = "Flash Quick AI";
         _prompt = NotesLook.Field("flash.ai.quick.prompt", "Ask anything… type @ for context", FlashTokens.Notes.QuickAddHeight);
+        _prompt.TabIndex = 0;
         _prompt.AcceptsReturn = true;
         _prompt.TextWrapping = TextWrapping.Wrap;
         _prompt.PreviewKeyDown += OnPromptKey;
@@ -403,7 +404,7 @@ internal sealed partial class QuickAiWindow : Window
                     }
                     _prompt.Text = starterPrompt;
                     Submit();
-                }));
+                }, "Ask a CLI agent, a local model, or a cloud model. Pick @context chips above or type @ in your prompt."));
             }
             _replyStream = key;
             _answer.Content = body;
@@ -428,7 +429,9 @@ internal sealed partial class QuickAiWindow : Window
             _reply?.FailFrom(stream);
         }
         var active = showsStream && stream.IsActive;
+        var hasContent = showsStream || text.Length > 0;
         _stopButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        _copyButton.Visibility = _pasteButton.Visibility = _chatButton.Visibility = hasContent ? Visibility.Visible : Visibility.Collapsed;
         _copyButton.IsEnabled = _pasteButton.IsEnabled = text.Length > 0;
         _chatButton.IsEnabled = showsStream && stream.Prompt.Length > 0 && !active;
         _status.Text = _shownHistory is not null

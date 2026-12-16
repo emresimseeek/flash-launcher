@@ -88,9 +88,34 @@ internal sealed partial class AiChatWindow
         }
         if (_chats.Count == 0)
         {
-            var empty = NotesLook.Line(_search.Text.Trim().Length > 0 ? "No chats match." : "No chats yet.", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush");
-            empty.Margin = new Thickness(FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs, 0);
-            _railRows.Children.Add(empty);
+            var isFiltered = _search.Text.Trim().Length > 0;
+            var emptyStack = new StackPanel
+            {
+                Spacing = FlashTokens.Space.Xs,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Padding = new Thickness(FlashTokens.Space.M, FlashTokens.Space.Xl, FlashTokens.Space.M, FlashTokens.Space.M),
+            };
+            emptyStack.Children.Add(NotesLook.Glyph(
+                isFiltered ? Symbol.Find : Symbol.Message,
+                FlashTokens.Icon.Semantic.Size,
+                "FlashTextTertiaryBrush"));
+            var title = NotesLook.Line(
+                isFiltered ? "No matching chats" : "No chats yet",
+                "SettingsBodyMedium",
+                FlashTokens.Font.Size.Footer,
+                "FlashTextSecondaryBrush");
+            title.HorizontalAlignment = HorizontalAlignment.Center;
+            var hint = NotesLook.Line(
+                isFiltered ? "Try a different search term." : "Start a new thread above.",
+                "SettingsNote",
+                FlashTokens.Font.Size.SectionHeader,
+                "FlashTextTertiaryBrush");
+            hint.HorizontalAlignment = HorizontalAlignment.Center;
+            hint.TextAlignment = TextAlignment.Center;
+            hint.TextWrapping = TextWrapping.Wrap;
+            emptyStack.Children.Add(title);
+            emptyStack.Children.Add(hint);
+            _railRows.Children.Add(emptyStack);
         }
     }
 

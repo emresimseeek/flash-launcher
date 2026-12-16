@@ -206,6 +206,28 @@
     <Style x:Key="ClipInspectorStyle" TargetType="Grid">
         <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
     </Style>
+    <Style x:Key="ClipPreviewCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
+    </Style>
+    <Style x:Key="ScopeEmptyTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading2}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="ScopeEmptySubtitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style x:Key="ClipTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
