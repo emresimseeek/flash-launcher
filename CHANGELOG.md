@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.3 — 2026-12-16
+
+### Highlights
+
+- **Flagship AI Overhaul (Core, macOS & Windows):** 4-tab `Settings → AI` redesign with live provider testing, live cloud/local model discovery & caching, Custom OpenAI-compatible provider, separate Chat vs Quick-AI model routing, Inline Quick AI (`? ` / `Tab`) inside the launcher, system-wide Selection AI Palette, incremental streaming AI Chat with Markdown tables/lists/task lists, image paste & file drop, `/` presets, `@window` & timed `@calendar` context, `🔧 Tools (N)` MCP server selector, persisted collapsible tool pills, and Edit/Regenerate/Export actions.
+- **Bento Widgets & Visual Settings Studio (Core, macOS & Windows):** 12-column responsive Bento layout engine with 9 built-in widgets (Now Playing, Next Event, Weather with hourly forecast, System Monitor with live sparkline, Focus Timer, World Clock, Pinned Notes, Quick Clipboard, AI Sessions), diff-updating zero-idle strip with `⌥⌘1..9` / `Alt+1..9` shortcut overlays, and visual `Settings → Widgets` Studio with Live Canvas preview & gallery.
+- **Unified `Flash.app` Identity & In-App Update Track Switcher:** Switch between **Stable** and **Nightly** directly inside **Settings → General → Update track** without losing macOS permissions, paired with dated SemVer nightly pre-releases (`v*-nightly.YYYYMMDD.<run>`) and unified GitHub Release notes.
+- **macOS Polish & Reliability:** Live streaming dictation typing toggle, Space Black Matte DMG installer, CoreServices Applications search (`Keychain Access`, etc.), mid-copy prohibited icon cache-poisoning fix, inline shortcut `×` clear button, smooth Now Playing menu-bar panel, and calendar auto-enable UX.
+- **Windows Desktop Shell, Fluent 2 Settings & Pixel Symmetry:** Spatial Glass GPU Dock (`flash-shell`) with spring physics, live DWM window previews, multi-monitor support & Space Black Matte Dynamic Island / Top Bar; macOS-parity dedicated `Appearance` & `Desktop Shell` Settings sidebar pages; lifted dark-mode card depth; app-wide pixel symmetry audit; colorful 12-family icon badges; faster multi-monitor Quick Capture; and native Calendar Settings (Google + iCloud).
+- **Calculator, Store Icons & Cleanup:** Calculator shorthand multipliers (`4k usd to try`, `1.5m eur to usd`, `$4k`, `€50`, `₺10k`), crisp official brand/app icons across Store plugins & fixed Store HUD overlap, and streamlined surface by retiring Scroll Capture, Browser Extension bridge, and Outlook Calendar.
+
 ## 0.3.2 (2026-12-13)
 
 ### Highlights
