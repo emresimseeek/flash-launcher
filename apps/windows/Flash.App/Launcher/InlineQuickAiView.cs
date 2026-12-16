@@ -228,6 +228,8 @@ internal sealed class InlineQuickAiView
         _toolCount = -1;
         _pending = "";
         _reply = new AiLook.LiveReply("", code => _ai.Copy(code), "flash.launcher.ai.answer");
+        // Fill the inline column flush with the chips and follow-up box instead of centering at Bubble/ContentMaxWidth.
+        _reply.Root.MaxWidth = double.PositiveInfinity;
         _replySlot.Child = _reply.Root;
         _tools.Content = null;
         _approvals.Content = null;
@@ -278,7 +280,6 @@ internal sealed class InlineQuickAiView
         body.Children.Add(_approvals);
         body.Children.Add(_replySlot);
         _scroll.Content = body;
-        _scroll.MaxHeight = FlashTokens.Ai.InlineMaxHeight;
         AutomationProperties.SetAutomationId(_scroll, "flash.launcher.ai.scroll");
 
         var bar = new Grid { ColumnSpacing = FlashTokens.Space.S };

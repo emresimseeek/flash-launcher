@@ -118,7 +118,13 @@ internal sealed partial class AiPage
             var output = Choices("aiEditorOutput", AiValues.OutputModes, AiValues.OutputMode(draft.OutputMode), _ => { }, "flash.settings.ai.editor.output");
             var temperature = Field(draft.Temperature, "Temperature, empty for the default", "flash.settings.ai.editor.temperature");
             var error = Error(null);
-            var form = new StackPanel { Spacing = SettingsLayout.SheetSpacing, Width = FlashTokens.Ai.PresetSheetWidth };
+            // Right padding keeps the ScrollViewer's vertical scrollbar clear of the field borders.
+            var form = new StackPanel
+            {
+                Spacing = SettingsLayout.SheetSpacing,
+                Width = FlashTokens.Ai.PresetSheetWidth,
+                Padding = new Thickness(0, 0, SettingsLayout.RowPadding, 0),
+            };
             form.Children.Add(Labeled("Title", title));
             form.Children.Add(Labeled("Prompt", prompt));
             form.Children.Add(Labeled("Provider", provider));

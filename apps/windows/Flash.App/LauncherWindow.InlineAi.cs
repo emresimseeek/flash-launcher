@@ -1,5 +1,4 @@
 using Flash.App.Launcher;
-using Flash.Design;
 using Flash.Kit.AI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -145,6 +144,7 @@ public sealed partial class LauncherWindow
         _inlineAiByPrefix = false;
         _inlineAi?.Reset();
         PluginSurface.Child = null;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Top;
         PluginSurface.Visibility = Visibility.Collapsed;
         if (clearField)
         {
@@ -166,6 +166,7 @@ public sealed partial class LauncherWindow
         _inlineAiByPrefix = false;
         _inlineAi?.Reset();
         PluginSurface.Child = null;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Top;
         PluginSurface.Visibility = Visibility.Collapsed;
         Query.Text = "";
     }
@@ -181,9 +182,12 @@ public sealed partial class LauncherWindow
         {
             PluginSurface.Child = _inlineAi.Root;
         }
-        PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+        // Fill the launcher's body row so the follow-up field and action bar anchor cleanly to the bottom edge.
+        PluginSurface.Height = double.NaN;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
         ListArea.Visibility = Visibility.Collapsed;
         PluginSurface.Visibility = Visibility.Visible;
+        SearchHint.Visibility = Visibility.Collapsed;
         DividerTop.Visibility = Visibility.Visible;
         DividerBottom.Visibility = Footer.Visibility = Visibility.Collapsed;
         Reframe(ContentNow());
