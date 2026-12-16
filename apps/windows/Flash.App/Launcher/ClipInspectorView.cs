@@ -15,9 +15,10 @@ namespace Flash.App.Launcher;
 internal readonly record struct ImageFit(double Width, double Scale);
 
 /// <summary>
-/// The clipboard history's inspector beside the list: the selected clip's content on a canvas (text or code, a
-/// link's host, a colour swatch, the image, the paths) over an information table. Selecting the text with the
-/// pointer gives it the keyboard focus; the window sends every key but the copy back to the search field.
+/// The clipboard history's inspector beside the list: the selected clip's content inside a recessed preview card
+/// (text or code, a link's host, a colour swatch, the image, the paths) over a hairline-divided information table
+/// with source app icon. Selecting the text with the pointer gives it keyboard focus; the window routes every key
+/// other than copy back to the search field.
 /// </summary>
 internal sealed class ClipInspectorView
 {
@@ -60,7 +61,7 @@ internal sealed class ClipInspectorView
                 PinImage?.Invoke(path);
             }
         };
-        _infoRows = new Grid { ColumnSpacing = FlashTokens.Space.M, RowSpacing = FlashTokens.Space.Xs };
+        _infoRows = new Grid { ColumnSpacing = FlashTokens.Space.M, RowSpacing = 0 };
         _infoRows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _infoRows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _info = Information(_infoRows);
@@ -68,13 +69,14 @@ internal sealed class ClipInspectorView
         {
             Style = SettingsUi.StyleOf("ClipInspectorStyle"),
             BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth, 0, 0, 0),
-            Padding = new Thickness(FlashTokens.Space.L, FlashTokens.Space.M, FlashTokens.Launcher.ContentInset, FlashTokens.Space.M),
+            Padding = new Thickness(FlashTokens.Space.L, FlashTokens.Space.S, FlashTokens.Launcher.ContentInset, FlashTokens.Space.S),
+            VerticalAlignment = VerticalAlignment.Stretch,
             Visibility = Visibility.Collapsed,
         };
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(_info, 1);
-        _root.Children.Add(Canvas());
+        _root.Children.Add(PreviewCard());
         _root.Children.Add(_info);
         AutomationProperties.SetAutomationId(_root, "flash.clipboard.preview");
     }
@@ -85,8 +87,8 @@ internal sealed class ClipInspectorView
     /// <summary>Pins the shown image to the screen; the app connects it.</summary>
     public Action<string>? PinImage { get; set; }
 
-    /// <summary>Draws one clip's content and information.</summary>
-    public void Show(ClipPreview preview, ImageFit fit)
+    /// <summary>Draws one clip's content and information, with optional source app icon.</summary>
+    public void Show(ClipPreview preview, ImageFit fit, BitmapImage? sourceIcon = null)
     {
         var body = preview.Body;
         _linkHost.Text = preview.LinkHost;
@@ -102,8 +104,17 @@ internal sealed class ClipInspectorView
         _text.Style = preview.IsMonospace || body is ClipPreviewBody.Files or ClipPreviewBody.Color ? _codeStyle : _textStyle;
         _ = _textScroll.ChangeView(null, 0, null, true);
         ShowImage(body == ClipPreviewBody.Image ? preview : null, fit);
-        ShowInformation(ClipPreviews.Information(preview));
+        ShowInformation(ClipPreviews.Information(preview), sourceIcon);
     }
+
+    private Border PreviewCard() => new()
+    {
+        Style = SettingsUi.StyleOf("ClipPreviewCardStyle"),
+        BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
+        Padding = new Thickness(FlashTokens.Space.M),
+        VerticalAlignment = VerticalAlignment.Stretch,
+        Child = Canvas(),
+    };
 
     private static PartGrid LinkPill(TextBlock host)
     {
@@ -169,10 +180,9 @@ internal sealed class ClipInspectorView
 
     private static PartGrid Information(Grid rows)
     {
-        var info = new PartGrid { RowSpacing = FlashTokens.Space.S, Padding = new Thickness(0, FlashTokens.Space.M, 0, 0) };
+        var info = new PartGrid { RowSpacing = FlashTokens.Space.Xs, Padding = new Thickness(0, FlashTokens.Space.M, 0, 0) };
         FrameworkElement[] parts =
         [
-            new Border { Style = SettingsUi.StyleOf("SurfaceDividerStyle") },
             new TextBlock { Style = SettingsUi.StyleOf("CalcHeroMicroStyle"), Text = ClipPreviews.InformationHeader },
             rows,
         ];
@@ -219,7 +229,7 @@ internal sealed class ClipInspectorView
         }
         _imagePath = path;
         _image.Visibility = _pin.Visibility = Visibility.Visible;
-        var inset = _root.BorderThickness.Left + _root.Padding.Left + _root.Padding.Right;
+        var inset = _root.BorderThickness.Left + _root.Padding.Left + _root.Padding.Right + (2 * FlashTokens.Space.M);
         var pane = Math.Max(fit.Width - inset, FlashTokens.RichUi.SplitDetailMinWidth);
         _image.MaxWidth = pixels.Width / fit.Scale;
         _image.MaxHeight = pixels.Height / fit.Scale;
@@ -230,21 +240,72 @@ internal sealed class ClipInspectorView
         };
     }
 
-    private void ShowInformation(IReadOnlyList<(string Key, string Value)> rows)
+    private void ShowInformation(IReadOnlyList<(string Key, string Value)> rows, BitmapImage? sourceIcon)
     {
         _info.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _infoRows.Children.Clear();
         _infoRows.RowDefinitions.Clear();
+        var gridRow = 0;
         for (var i = 0; i < rows.Count; i++)
         {
+            if (i > 0)
+            {
+                _infoRows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var divider = new Border { Style = SettingsUi.StyleOf("SurfaceDividerStyle") };
+                Grid.SetRow(divider, gridRow);
+                Grid.SetColumnSpan(divider, 2);
+                _infoRows.Children.Add(divider);
+                gridRow++;
+            }
+
             _infoRows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var key = new TextBlock { Style = SettingsUi.StyleOf("ClipInfoKeyStyle"), Text = rows[i].Key };
-            var value = new TextBlock { Style = SettingsUi.StyleOf("ClipInfoValueStyle"), Text = rows[i].Value };
-            Grid.SetRow(key, i);
-            Grid.SetRow(value, i);
-            Grid.SetColumn(value, 1);
+            var key = new TextBlock
+            {
+                Style = SettingsUi.StyleOf("ClipInfoKeyStyle"),
+                Text = rows[i].Key,
+                Margin = new Thickness(0, FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs),
+            };
+            FrameworkElement valueElement;
+            if (i == 0 && sourceIcon is not null && string.Equals(rows[i].Key, ClipPreviews.InformationKeys[0], StringComparison.Ordinal))
+            {
+                var panel = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = FlashTokens.Space.Xs,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs),
+                };
+                panel.Children.Add(new Image
+                {
+                    Source = sourceIcon,
+                    Width = FlashTokens.Icon.Semantic.Size,
+                    Height = FlashTokens.Icon.Semantic.Size,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                panel.Children.Add(new TextBlock
+                {
+                    Style = SettingsUi.StyleOf("ClipInfoValueStyle"),
+                    Text = rows[i].Value,
+                });
+                valueElement = panel;
+            }
+            else
+            {
+                valueElement = new TextBlock
+                {
+                    Style = SettingsUi.StyleOf("ClipInfoValueStyle"),
+                    Text = rows[i].Value,
+                    Margin = new Thickness(0, FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs),
+                };
+            }
+
+            Grid.SetRow(key, gridRow);
+            Grid.SetRow(valueElement, gridRow);
+            Grid.SetColumn(valueElement, 1);
             _infoRows.Children.Add(key);
-            _infoRows.Children.Add(value);
+            _infoRows.Children.Add(valueElement);
+            gridRow++;
         }
     }
 }

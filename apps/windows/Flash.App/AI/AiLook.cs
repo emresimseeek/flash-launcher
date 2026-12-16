@@ -1,7 +1,9 @@
+using Flash.App.Look;
 using Flash.App.Notes;
 using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.AI;
+using Flash.Kit.Icons;
 using Flash.Kit.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -17,8 +19,36 @@ namespace Flash.App.AI;
 /// </summary>
 internal static class AiLook
 {
-    /// <summary>The AI's mark: a sparkle on the magenta jewel, as a circle at <paramref name="size"/>.</summary>
-    public static Border AiMark(double size, double glyph) => AiCodeLook.Jewel(Symbol.SolidStar, "Pink", size, size, glyph);
+    /// <summary>The AI's mark: crisp Flash vector mark on the magenta gradient badge, as a circle at <paramref name="size"/>.</summary>
+    public static Border AiMark(double size, double glyph) => BrandBadge(size, size, glyph);
+
+    [WinRT.DynamicWindowsRuntimeCast(typeof(ControlTemplate))]
+    private static ControlTemplate? ControlTemplateOf(string key) =>
+        Application.Current.Resources.TryGetValue(key, out var value) && value is ControlTemplate ct ? ct : null;
+
+    /// <summary>The AI hero badge: crisp Flash vector mark inside a rounded magenta gradient squircle.</summary>
+    public static Border BrandBadge(double size, double radius, double glyph)
+    {
+        var mark = new ContentControl
+        {
+            IsTabStop = false,
+            Width = glyph,
+            Height = glyph,
+            Foreground = NotesLook.Brush("FlashIconToneGlyphBrush"),
+            Template = ControlTemplateOf("FlashMarkTemplate"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        return new Border
+        {
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(radius),
+            Background = IconBadge.Fill(BadgeTone.Magenta),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = mark,
+        };
+    }
 
     /// <summary>Right-aligned user prompt bubble with optional inline <c>@context</c> micro-pills and attachment labels.</summary>
     public static Border UserBubble(string text, IReadOnlyList<string> contextTags, string automationId, IReadOnlyList<string>? attachments = null)
@@ -141,10 +171,10 @@ internal static class AiLook
     }
 
     /// <summary>
-    /// Centered empty state: the magenta AI jewel, the question, and a 2x2 grid of starter cards, each with
+    /// Centered empty state: the branded Flash AI badge, the question, and a 2x2 grid of starter cards, each with
     /// its own jewel tone so the four read apart at a glance.
     /// </summary>
-    public static StackPanel EmptyStarterCards(Action<string, string?> onPick)
+    public static StackPanel EmptyStarterCards(Action<string, string?> onPick, string? subtitleText = null)
     {
         var hero = new StackPanel
         {
@@ -154,11 +184,15 @@ internal static class AiLook
             Padding = new Thickness(FlashTokens.Space.L),
         };
         AutomationProperties.SetAutomationId(hero, "flash.ai.empty");
-        var mark = AiCodeLook.Jewel(Symbol.SolidStar, "Pink", FlashTokens.Connect.IconBoxSize, FlashTokens.Connect.IconBoxRadius, FlashTokens.Icon.Semantic.StripSize);
+        var mark = BrandBadge(FlashTokens.Connect.IconBoxSize, FlashTokens.Connect.IconBoxRadius, FlashTokens.Icon.Semantic.StripSize);
         mark.HorizontalAlignment = HorizontalAlignment.Center;
         var title = NotesLook.Line("What should we work on?", "SettingsHeading", FlashTokens.Font.Size.Heading2, "FlashTextPrimaryBrush");
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        var subtitle = NotesLook.Line("Ask a CLI agent, a local model or a cloud model. Press + to attach context.", "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush");
+        var subtitle = NotesLook.Line(
+            subtitleText ?? "Ask a CLI agent, a local model, or a cloud model. Press + or type @ to attach context.",
+            "SettingsNote",
+            FlashTokens.Font.Size.Footer,
+            "FlashTextSecondaryBrush");
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         subtitle.TextWrapping = TextWrapping.Wrap;
         subtitle.TextAlignment = TextAlignment.Center;
@@ -278,8 +312,11 @@ internal static class AiLook
         {
             Style = SettingsUi.StyleOf("SettingsComboBox"),
             BorderThickness = new Thickness(SettingsLayout.Border),
+            BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
             MinWidth = FlashTokens.Settings.ControlMinWidth,
             VerticalAlignment = VerticalAlignment.Center,
+            UseSystemFocusVisuals = false,
+            IsTabStop = false,
         };
         AutomationProperties.SetAutomationId(box, automationId);
         AutomationProperties.SetName(box, "Model or CLI Agent");

@@ -131,7 +131,9 @@ public sealed partial class SearchSession
     private int EmojiMove(GridMove move) =>
         EmojiGrid.Move(Selection, move, Block?.Count ?? 0, EmojiColumns);
 
-    // The clipboard history opens as the studio-sized inspector; the other built-in scopes keep the standard size.
+    // Clipboard history and File Search open with the studio-sized split inspector; other built-in scopes keep the standard size.
     private static WindowPreset PresetFor(SearchScope scope) =>
-        scope == SearchScope.Clipboard ? WindowPreset.Studio : WindowPreset.Default;
+        scope == SearchScope.Clipboard || Flash.Kit.Files.FilePreviewFormatter.IsFileInspectorScope(scope)
+            ? WindowPreset.Studio
+            : WindowPreset.Default;
 }

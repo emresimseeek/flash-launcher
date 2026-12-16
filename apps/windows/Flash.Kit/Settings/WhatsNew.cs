@@ -88,6 +88,25 @@ public sealed class WhatsNew(IKeyValueStore state, string version, string? notes
     public static IReadOnlyList<NotesLine> Lines(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(Classify).ToList();
 
+    /// <summary>Parses inline Markdown spans (<c>**bold**</c>, <c>*italic*</c>, <c>`code`</c>, links) for release-note text.</summary>
+    public static IReadOnlyList<Flash.Kit.Notes.InlineSpan> InlineSpans(string text) =>
+        Flash.Kit.Notes.InlineMarkdown.Parse(text);
+
+    /// <summary>Splits a release heading such as <c>"0.3.3 — 2026-12-16"</c> into version and optional date.</summary>
+    public static (string Version, string Date) SplitHeading(string heading)
+    {
+        var trimmed = heading.Trim();
+        foreach (var sep in new[] { " \u2014 ", " - " })
+        {
+            var idx = trimmed.IndexOf(sep, StringComparison.Ordinal);
+            if (idx > 0)
+            {
+                return (trimmed[..idx].Trim(), trimmed[(idx + sep.Length)..].Trim());
+            }
+        }
+        return (trimmed, "");
+    }
+
     private static NotesLine Classify(string line) => line switch
     {
         _ when line.StartsWith("### ", StringComparison.Ordinal) => new(NotesLineKind.Subheading, line[4..].Trim()),

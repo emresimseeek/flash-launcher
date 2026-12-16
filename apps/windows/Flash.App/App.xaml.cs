@@ -60,6 +60,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     private UiTimers? _timers;
     private IconPass? _icons;
     private ShellIconSource? _iconSource;
+    private FileShellIconCache? _fileIcons;
     private readonly Dictionary<string, string> _iconFiles = new(StringComparer.OrdinalIgnoreCase);
     private IKeyValueStore? _uiState;
     private KnownHolderNote? _holderNote;
@@ -173,7 +174,19 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
                 return "";
             }
         });
+        _fileIcons = new FileShellIconCache(
+            _paths.Icons,
+            IconNames.RequestPixels(LauncherWindow.LargestScale()),
+            queue,
+            () => _window?.RefreshVisibleRowIcons());
         _window.ScopeEmptyLine = ScopeEmptyLine;
+        _window.ClipboardOffLine = ClipboardOffLine;
+        _window.OpenSettingsPage = pageId =>
+        {
+            ((IActionHost)this).HideForAction();
+            OpenSettingsWindow(new SettingsTarget(pageId, "", SettingsFocus.Alias));
+        };
+        _window.FileIconFor = (path, isFolder) => _fileIcons?.TryGetOrQueue(path, isFolder);
         _window.ClipSource = _core is { } clipCore ? ClipInspector(clipCore) : null;
         _window.AttachWidgets(card => _studio?.RunWidgetAction(card.Id, card.ActionId, card.ActionTarget));
         if (_studio is not null)

@@ -10,14 +10,17 @@ namespace Flash.Kit.Launcher;
 /// </summary>
 public static class RowSubtitle
 {
-    // Non-text columns inside a row (leading inset, icon, icon-to-title gap, kind gap, kind room, trailing inset).
-    private static readonly double _nonTextChrome =
+    // Non-text columns inside a row (leading inset, icon, icon-to-title gap, trailing inset).
+    private static readonly double _baseNonTextChrome =
         LauncherLayout.RowIconLeft
         + FlashTokens.Launcher.RowIconSize
         + LauncherLayout.RowIconToTitle
-        + FlashTokens.Space.M
-        + (FlashTokens.Launcher.RowIconSize * 4)
         + LauncherLayout.RowKindRight;
+
+    // Additional room reserved when the right-hand kind label is shown.
+    private static readonly double _kindLabelChrome =
+        FlashTokens.Space.M
+        + (FlashTokens.Launcher.RowIconSize * 4);
 
     /// <summary>
     /// The single-line subtitle to draw beside <paramref name="record"/>'s title, or empty when none applies.
@@ -53,10 +56,11 @@ public static class RowSubtitle
     /// <summary>
     /// Maximum width the row title may take so subtitles and kind labels stay readable without clipping off-edge.
     /// </summary>
-    public static double TitleMaxWidth(double rowWidth, bool hasSubtitle)
+    public static double TitleMaxWidth(double rowWidth, bool hasSubtitle, bool hasKindLabel = true)
     {
         var effectiveWidth = rowWidth > 0 ? rowWidth : FlashTokens.Launcher.Width;
-        var textRoom = Math.Max(effectiveWidth - _nonTextChrome, FlashTokens.Launcher.ArgumentFieldWidth);
+        var chrome = _baseNonTextChrome + (hasKindLabel ? _kindLabelChrome : 0);
+        var textRoom = Math.Max(effectiveWidth - chrome, FlashTokens.Launcher.ArgumentFieldWidth);
         return hasSubtitle ? Math.Floor(textRoom * FlashTokens.Launcher.TitleMaxFraction) : Math.Floor(textRoom);
     }
 

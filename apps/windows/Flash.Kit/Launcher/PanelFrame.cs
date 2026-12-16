@@ -166,8 +166,8 @@ public static class PanelFrame
         switch (preset)
         {
             case WindowPreset.Studio:
-                targetW = Math.Max(baseSize.Width, Math.Clamp(Math.Round(workWidthDip * 0.56, MidpointRounding.AwayFromZero), 880, 1180));
-                targetH = Math.Max(baseSize.Height, Math.Clamp(Math.Round(workHeightDip * 0.64, MidpointRounding.AwayFromZero), 560, 760));
+                targetW = Math.Max(baseSize.Width, Math.Clamp(Math.Round(workWidthDip * 0.44, MidpointRounding.AwayFromZero), 840, 920));
+                targetH = Math.Max(baseSize.Height, Math.Clamp(Math.Round(workHeightDip * 0.50, MidpointRounding.AwayFromZero), 520, 560));
                 break;
             case WindowPreset.Browser:
                 targetW = Math.Max(baseSize.Width, Math.Clamp(Math.Round(workWidthDip * 0.62, MidpointRounding.AwayFromZero), 960, 1280));

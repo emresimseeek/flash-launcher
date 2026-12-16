@@ -29,6 +29,9 @@ internal sealed class InlineQuickAiView
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly TextBox _followUp;
     private readonly TextBlock _status = NotesLook.Line("", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush");
+    private Button? _pasteButton;
+    private Button? _copyButton;
+    private Button? _continueButton;
     private AiLook.LiveReply? _reply;
     private string _provider = "";
     private string _model = "";
@@ -173,9 +176,63 @@ internal sealed class InlineQuickAiView
         _followUp.Text = "";
         _status.Text = "";
         _reply = null;
-        _replySlot.Child = NotesLook.Line("Type a question, then press Enter", "SettingsNote", FlashTokens.Font.Size.Footer, "FlashTextTertiaryBrush");
+        _replySlot.Child = BuildIdleHero();
         _tools.Content = null;
         _approvals.Content = null;
+        UpdateReplyChrome();
+    }
+
+    private static StackPanel BuildIdleHero()
+    {
+        var hero = new StackPanel
+        {
+            Spacing = FlashTokens.Space.S,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(FlashTokens.Space.L, FlashTokens.Space.Xl, FlashTokens.Space.L, FlashTokens.Space.L),
+            MaxWidth = FlashTokens.Ai.BubbleMaxWidth,
+        };
+        var mark = AiLook.BrandBadge(
+            FlashTokens.Launcher.StoreIconSize,
+            FlashTokens.Radius.Row,
+            FlashTokens.Icon.Semantic.Size);
+        mark.HorizontalAlignment = HorizontalAlignment.Center;
+        var title = NotesLook.Line("Ask Flash AI", "SettingsHeading", FlashTokens.Font.Size.Body, "FlashTextPrimaryBrush");
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        var hint = NotesLook.Line(
+            "Press Enter to send your question, or toggle @context chips above.",
+            "SettingsNote",
+            FlashTokens.Font.Size.Footer,
+            "FlashTextSecondaryBrush");
+        hint.HorizontalAlignment = HorizontalAlignment.Center;
+        hint.TextAlignment = TextAlignment.Center;
+        hint.TextWrapping = TextWrapping.Wrap;
+        hero.Children.Add(mark);
+        hero.Children.Add(title);
+        hero.Children.Add(hint);
+        return hero;
+    }
+
+    private void UpdateReplyChrome()
+    {
+        var started = StreamId != 0;
+        var ready = HasReply;
+        _followUp.Visibility = started ? Visibility.Visible : Visibility.Collapsed;
+        if (_pasteButton is not null)
+        {
+            _pasteButton.Visibility = started ? Visibility.Visible : Visibility.Collapsed;
+            _pasteButton.IsEnabled = ready;
+        }
+        if (_copyButton is not null)
+        {
+            _copyButton.Visibility = started ? Visibility.Visible : Visibility.Collapsed;
+            _copyButton.IsEnabled = ready;
+        }
+        if (_continueButton is not null)
+        {
+            _continueButton.Visibility = started ? Visibility.Visible : Visibility.Collapsed;
+            _continueButton.IsEnabled = started && !IsActive;
+        }
     }
 
     /// <summary>A stream changed: only this view's own stream redraws, and only its changed parts.</summary>
@@ -206,6 +263,7 @@ internal sealed class InlineQuickAiView
         _reply.Update(stream.Text, stream.IsStreaming);
         _reply.FailFrom(stream);
         _status.Text = stream.IsFinished && stream.Status != AiValues.StatusError ? AiValues.StatusLine(stream) : "";
+        UpdateReplyChrome();
         _ = _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
     }
 
@@ -287,9 +345,12 @@ internal sealed class InlineQuickAiView
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _status.VerticalAlignment = VerticalAlignment.Center;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
-        actions.Children.Add(Action("flash.launcher.ai.paste", "Paste Reply", ["Enter"], Paste));
-        actions.Children.Add(Action("flash.launcher.ai.copy", "Copy Reply", ["Ctrl", "C"], Copy));
-        actions.Children.Add(Action("flash.launcher.ai.continue", "Continue in Chat", ["Ctrl", "Enter"], ContinueInChat));
+        _pasteButton = Action("flash.launcher.ai.paste", "Paste Reply", ["Enter"], Paste);
+        _copyButton = Action("flash.launcher.ai.copy", "Copy Reply", ["Ctrl", "C"], Copy);
+        _continueButton = Action("flash.launcher.ai.continue", "Continue in Chat", ["Ctrl", "Enter"], ContinueInChat);
+        actions.Children.Add(_pasteButton);
+        actions.Children.Add(_copyButton);
+        actions.Children.Add(_continueButton);
         actions.Children.Add(Action("flash.launcher.ai.pop-out", "Pop Out", [], () => PopOutRequested?.Invoke(LastPrompt)));
         actions.Children.Add(Action("flash.launcher.ai.back", "Back", ["Esc"], () => BackRequested?.Invoke()));
         Grid.SetColumn(actions, 1);
