@@ -527,6 +527,22 @@ public sealed class SettingsTests
         Assert.Equal("commands:windows.left_half", wmMatches[0].ItemKey);
     }
 
+    [Fact]
+    public void SettingsFilterPillCheckedFaceRendersAboveHover()
+    {
+        var xaml = File.ReadAllText(Path.Combine(AppRoot(), "Flash.App", "Look", "SettingsFluentStyles.xaml"));
+        var start = xaml.IndexOf("x:Key=\"SettingsFilterPill\"", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var end = xaml.IndexOf("</Style>", start, StringComparison.Ordinal);
+        Assert.True(end > start);
+        var style = xaml[start..end];
+        var hoverPos = style.IndexOf("x:Name=\"Hover\"", StringComparison.Ordinal);
+        var checkedFacePos = style.IndexOf("x:Name=\"CheckedFace\"", StringComparison.Ordinal);
+        var labelPos = style.IndexOf("x:Name=\"Label\"", StringComparison.Ordinal);
+        Assert.True(hoverPos > 0 && checkedFacePos > hoverPos && labelPos > checkedFacePos,
+            "CheckedFace must sit above Hover and below Label so hovering a checked filter pill never obscures its accent fill.");
+    }
+
     // The scan reads the sources from this file's own place.
     private static string AppRoot([CallerFilePath] string self = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, ".."));
 }
