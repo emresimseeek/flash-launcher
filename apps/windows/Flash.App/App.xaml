@@ -83,21 +83,18 @@
                                         </VisualState>
                                         <VisualState x:Name="Selected">
                                             <VisualState.Setters>
-                                                <Setter Target="Rim.Visibility" Value="Visible" />
                                                 <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
                                                 <Setter Target="Content.Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="PointerOverSelected">
                                             <VisualState.Setters>
-                                                <Setter Target="Rim.Visibility" Value="Visible" />
                                                 <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
                                                 <Setter Target="Content.Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="PressedSelected">
                                             <VisualState.Setters>
-                                                <Setter Target="Rim.Visibility" Value="Visible" />
                                                 <Setter Target="Frame.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
                                                 <Setter Target="Content.Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
                                             </VisualState.Setters>
@@ -270,20 +267,43 @@
             <DataTemplate x:Key="ActionItemTemplate">
                 <Grid Height="{StaticResource FlashActionsItemHeight}">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Viewbox
+                        Grid.Column="0"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Width="{StaticResource FlashIconSemanticSize}"
+                        Height="{StaticResource FlashIconSemanticSize}"
+                        VerticalAlignment="Center">
+                        <SymbolIcon Style="{ThemeResource RowGlyph}" />
+                    </Viewbox>
                     <TextBlock
+                        Grid.Column="1"
                         AutomationProperties.AutomationId="flash.actions.item.title"
                         FontSize="{StaticResource FlashFontSizeBody}"
                         FontWeight="{StaticResource FlashFontWeightRegular}"
                         TextTrimming="CharacterEllipsis"
                         VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" />
                 </Grid>
             </DataTemplate>
             <Style x:Key="ActionDangerTitle" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{ThemeResource FlashStatusDangerBrush}" />
+            </Style>
+            <Style x:Key="ActionDangerGlyph" TargetType="SymbolIcon">
+                <Setter Property="Foreground" Value="{ThemeResource FlashStatusDangerBrush}" />
+            </Style>
+            <Style x:Key="ActionSelectedGlyph" TargetType="SymbolIcon">
+                <Setter Property="Foreground" Value="{ThemeResource FlashTextOnSelectionBrush}" />
+            </Style>
+            <Style x:Key="ActionKeycap" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource FlashFillKeycapBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+                <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusKeycap}" />
+                <Setter Property="Height" Value="{StaticResource FlashLauncherKeycapHeight}" />
+                <Setter Property="MinWidth" Value="{StaticResource FlashLauncherKeycapMinWidth}" />
             </Style>
             <!-- One row: icon, title (matched letters bold), the empty subtitle slot and the kind label or a
                  plugin row's badges. The offsets inside the row frame are LauncherLayout expressions, set when
@@ -296,8 +316,8 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -320,9 +340,12 @@
                     <Border Grid.Column="4" Width="{StaticResource FlashLauncherSubtitleGap}" Visibility="Collapsed" />
                     <TextBlock
                         Grid.Column="5"
+                        AutomationProperties.AutomationId="flash.row.subtitle"
                         Style="{ThemeResource RowSecondaryText}"
                         FontSize="{StaticResource FlashFontSizeBody}"
                         FontWeight="{StaticResource FlashFontWeightRegular}"
+                        TextTrimming="CharacterEllipsis"
+                        HorizontalAlignment="Left"
                         Visibility="Collapsed"
                         VerticalAlignment="Center" />
                     <TextBlock
@@ -439,6 +462,75 @@
                                     Foreground="{ThemeResource FlashTextPrimaryBrush}"
                                     Content="{TemplateBinding Content}"
                                     Padding="{TemplateBinding Padding}"
+                                    VerticalAlignment="Center" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Active state for the footer Actions pill while the Ctrl+K Action Panel is open. -->
+            <Style x:Key="FooterButtonActiveStyle" TargetType="Button" BasedOn="{StaticResource FooterButtonStyle}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid
+                                x:Name="Face"
+                                Background="{ThemeResource FlashFillSelectedBrush}"
+                                BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource FlashRadiusRow}">
+                                <ContentPresenter
+                                    x:Name="Label"
+                                    Foreground="{ThemeResource FlashTextOnSelectionBrush}"
+                                    Content="{TemplateBinding Content}"
+                                    Padding="{TemplateBinding Padding}"
+                                    VerticalAlignment="Center" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Compact back pill button shown in the search row whenever a non-root scope is active. -->
+            <Style x:Key="ScopeBackButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="{StaticResource FlashWebNavButtonSize}" />
+                <Setter Property="Height" Value="{StaticResource FlashWebNavButtonSize}" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="AllowFocusOnInteraction" Value="False" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid
+                                x:Name="Face"
+                                Background="{ThemeResource FlashFillControlBrush}"
+                                BorderBrush="{ThemeResource FlashStrokeControlBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource FlashRadiusRow}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Face.Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+                                                <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Face.Background" Value="{ThemeResource FlashFillControlPressedBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    Foreground="{ThemeResource FlashTextPrimaryBrush}"
+                                    Content="{TemplateBinding Content}"
+                                    HorizontalAlignment="Center"
                                     VerticalAlignment="Center" />
                             </Grid>
                         </ControlTemplate>

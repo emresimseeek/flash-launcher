@@ -13,8 +13,21 @@ public sealed record PanelAction(RowAction Action, string Title, IReadOnlyList<s
     /// <summary>What it does.</summary>
     public RowActionKind Kind => Action.Kind;
 
-    /// <summary>Drawn in the danger colour: entries that delete data or require destructive confirmation.</summary>
-    public bool IsDestructive => Action.Kind == RowActionKind.DeleteClip || Action.ConfirmTitle.Length > 0;
+    /// <summary>Drawn in the danger colour: entries that delete data, dismiss/hide items, or require confirmation.</summary>
+    public bool IsDestructive =>
+        Action.Destructive
+        || Action.ConfirmTitle.Length > 0
+        || Action.Kind is RowActionKind.DeleteClip
+            or RowActionKind.DismissWhatsNew
+            or RowActionKind.MoveToTrash
+            or RowActionKind.UninstallApp
+            or RowActionKind.DeleteCalcEntry
+            or RowActionKind.DeleteRecentClips
+            or RowActionKind.DeleteWebPage
+            or RowActionKind.HideSuggestion
+            or RowActionKind.ForceQuitApp
+            or RowActionKind.CalendarDeleteEvent
+            or RowActionKind.CalendarDeleteAll;
 
     /// <summary>Whether running this entry requires a confirmation dialog first.</summary>
     public bool NeedsConfirmation => Action.ConfirmTitle.Length > 0;

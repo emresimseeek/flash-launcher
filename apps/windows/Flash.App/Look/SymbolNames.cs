@@ -1,3 +1,4 @@
+using Flash.Kit.Actions;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Flash.App;
@@ -73,6 +74,50 @@ internal static class SymbolNames
         "SaveLocal" => Symbol.SaveLocal,
         "SyncFolder" => Symbol.SyncFolder,
         "Import" => Symbol.Import,
+        "Crop" => Symbol.Crop,
+        "Back" => Symbol.Back,
+        "Forward" => Symbol.Forward,
         _ => null,
+    };
+
+    /// <summary>The Symbol for an actions-panel <paramref name="icon"/>; compile-time checked for NativeAOT.</summary>
+    public static Symbol OfAction(ActionIcon icon) => icon switch
+    {
+        ActionIcon.CopyText => Symbol.Copy,
+        ActionIcon.PasteText => Symbol.Paste,
+        ActionIcon.PinItem => Symbol.Pin,
+        ActionIcon.UnpinItem => Symbol.UnPin,
+        ActionIcon.Remove => Symbol.Delete,
+        ActionIcon.Dismiss => Symbol.Cancel,
+        ActionIcon.Folder => Symbol.Folder,
+        ActionIcon.Document => Symbol.Document,
+        ActionIcon.Link => Symbol.Link,
+        ActionIcon.Edit => Symbol.Edit,
+        ActionIcon.Keyboard => Symbol.Keyboard,
+        ActionIcon.Preview => Symbol.Preview,
+        ActionIcon.Settings => Symbol.Setting,
+        ActionIcon.Globe => Symbol.Globe,
+        ActionIcon.Share => Symbol.Share,
+        ActionIcon.Save => Symbol.Save,
+        ActionIcon.Clock => Symbol.Clock,
+        ActionIcon.Scan => Symbol.Scan,
+        ActionIcon.Refresh => Symbol.Refresh,
+        ActionIcon.Back => Symbol.Back,
+        ActionIcon.Forward => Symbol.Forward,
+        ActionIcon.Up => Symbol.Up,
+        ActionIcon.Down => Symbol.Sort,
+        ActionIcon.Play => Symbol.Play,
+        ActionIcon.Next => Symbol.Next,
+        ActionIcon.Previous => Symbol.Previous,
+        ActionIcon.Favorite => Symbol.Favorite,
+        ActionIcon.Bookmarks => Symbol.Bookmarks,
+        ActionIcon.Accept => Symbol.Accept,
+        ActionIcon.Help => Symbol.Help,
+        ActionIcon.Download => Symbol.Download,
+        ActionIcon.Find => Symbol.Find,
+        ActionIcon.Permissions => Symbol.Permissions,
+        ActionIcon.OpenWith => Symbol.OpenWith,
+        ActionIcon.Add => Symbol.Add,
+        _ => Symbol.Go,
     };
 }

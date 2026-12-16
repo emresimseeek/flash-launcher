@@ -40,6 +40,7 @@
                 <Border Grid.Column="0" Width="{StaticResource FlashLauncherContentInset}" />
                 <!-- The slot is the part: a mark's own bounds are its drawn rows, not its token size. -->
                 <launcher:PartGrid
+                    x:Name="SearchMark"
                     Grid.Column="1"
                     AutomationProperties.AutomationId="flash.search.mark"
                     VerticalAlignment="Center"
@@ -52,6 +53,21 @@
                         Foreground="{ThemeResource FlashTextPrimaryBrush}"
                         Template="{StaticResource FlashMarkTemplate}" />
                 </launcher:PartGrid>
+                <!-- Shown in place of the Flash mark whenever a non-root scope is active; clicks or Esc/Backspace return to root. -->
+                <Button
+                    x:Name="ScopeBackButton"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="flash.search.back"
+                    AutomationProperties.Name="Back"
+                    Style="{StaticResource ScopeBackButtonStyle}"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed">
+                    <Viewbox
+                        Width="{StaticResource FlashWebNavGlyphSize}"
+                        Height="{StaticResource FlashWebNavGlyphSize}">
+                        <SymbolIcon Symbol="Back" />
+                    </Viewbox>
+                </Button>
                 <Border x:Name="MarkToField" Grid.Column="2" />
                 <!-- Narrator reads the selected row's title from here; it draws nothing and has no size of
                      its own. -->
@@ -152,11 +168,20 @@
                 Background="{ThemeResource FlashStrokeDividerBrush}"
                 Visibility="Collapsed" />
 
-            <StackPanel x:Name="ListArea" Grid.Row="2" VerticalAlignment="Top" Visibility="Collapsed">
-                <Border Height="{StaticResource FlashLauncherListTopPadding}" />
+            <Grid x:Name="ListArea" Grid.Row="2" VerticalAlignment="Stretch" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition x:Name="ListBodyRow" Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Height="{StaticResource FlashLauncherListTopPadding}" />
                 <!-- Opt-in Root Search Widgets strip; collapsed (0 px) when [widgets] enabled = false. -->
-                <Border x:Name="WidgetStripSlot" Visibility="Collapsed" />
-                <Grid x:Name="HeaderRow" Height="{StaticResource FlashLauncherSectionHeaderHeight}">
+                <Border x:Name="WidgetStripSlot" Grid.Row="1" Visibility="Collapsed" />
+                <Grid x:Name="HeaderRow" Grid.Row="2" Height="{StaticResource FlashLauncherSectionHeaderHeight}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -199,8 +224,8 @@
                     <Border Grid.Column="3" Width="{StaticResource FlashLauncherContentInset}" />
                 </Grid>
                 <!-- A plugin list's hero banner: above the rows, which then leave the hero row out. -->
-                <Border x:Name="PluginHeroSlot" Visibility="Collapsed" />
-                <Grid>
+                <Border x:Name="PluginHeroSlot" Grid.Row="3" Visibility="Collapsed" />
+                <Grid x:Name="ListColumns" Grid.Row="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -214,13 +239,14 @@
                         AllowFocusOnInteraction="False"
                         IsItemClickEnabled="True"
                         Padding="0"
+                        VerticalAlignment="Stretch"
                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
                         ItemContainerStyle="{StaticResource RowStyle}"
                         ItemTemplate="{StaticResource RowTemplate}" />
                     <Border x:Name="PluginEmptySlot" Grid.Column="0" />
                     <Border x:Name="PluginSplitSlot" Grid.Column="1" />
                 </Grid>
-                <Grid x:Name="StatusRow" Height="{StaticResource FlashLauncherRowHeight}" Visibility="Collapsed">
+                <Grid x:Name="StatusRow" Grid.Row="5" Height="{StaticResource FlashLauncherRowHeight}" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -251,10 +277,10 @@
                         VerticalAlignment="Center" />
                     <Border Grid.Column="2" Width="{StaticResource FlashLauncherContentInset}" />
                 </Grid>
-                <Border x:Name="ListBottom" />
-            </StackPanel>
+                <Border x:Name="ListBottom" Grid.Row="6" />
+            </Grid>
 
-            <Border x:Name="PluginSurface" Grid.Row="2" VerticalAlignment="Top" Visibility="Collapsed" />
+            <Border x:Name="PluginSurface" Grid.Row="2" VerticalAlignment="Stretch" Visibility="Collapsed" />
             <Border x:Name="PluginToastSlot" Grid.Row="2" VerticalAlignment="Bottom" />
 
             <launcher:PartGrid
@@ -287,6 +313,7 @@
                 <Border Grid.Column="0" Width="{StaticResource FlashLauncherContentInset}" />
                 <!-- The slot is the part: a mark's own bounds are its drawn rows, not its token size. -->
                 <launcher:PartGrid
+                    x:Name="FooterMark"
                     Grid.Column="1"
                     AutomationProperties.AutomationId="flash.footer.mark"
                     VerticalAlignment="Center"
@@ -299,6 +326,39 @@
                         Foreground="{ThemeResource FlashTextSecondaryBrush}"
                         Template="{StaticResource FlashMarkTemplate}" />
                 </launcher:PartGrid>
+                <!-- Active sub-scope icon and title in the bottom-left footer. -->
+                <StackPanel
+                    x:Name="FooterScope"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="flash.footer.scope"
+                    Orientation="Horizontal"
+                    Spacing="{StaticResource FlashSpaceS}"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed">
+                    <Border
+                        x:Name="FooterScopeBadge"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Width="{StaticResource FlashLauncherFooterMarkSize}"
+                        Height="{StaticResource FlashLauncherFooterMarkSize}"
+                        CornerRadius="{StaticResource FlashRadiusBadgeSmall}"
+                        VerticalAlignment="Center">
+                        <Viewbox
+                            Width="{StaticResource FlashSettingsSidebarBadgeGlyph}"
+                            Height="{StaticResource FlashSettingsSidebarBadgeGlyph}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                            <SymbolIcon Style="{StaticResource IconBadgeGlyph}" />
+                        </Viewbox>
+                    </Border>
+                    <TextBlock
+                        x:Name="FooterScopeTitle"
+                        FontFamily="{StaticResource FlashFontFamilyUi}"
+                        FontSize="{StaticResource FlashFontSizeFooter}"
+                        FontWeight="{StaticResource FlashFontWeightMedium}"
+                        Foreground="{ThemeResource FlashTextSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" />
+                </StackPanel>
                 <Button
                     x:Name="Primary"
                     Grid.Column="3"
@@ -372,6 +432,7 @@
                     VerticalAlignment="Center">
                     <StackPanel x:Name="ActionsContent" Orientation="Horizontal">
                         <TextBlock
+                            x:Name="ActionsLabel"
                             Text="Actions"
                             FontSize="{StaticResource FlashFontSizeFooter}"
                             FontWeight="{StaticResource FlashFontWeightRegular}"

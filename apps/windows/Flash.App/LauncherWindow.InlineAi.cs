@@ -144,7 +144,6 @@ public sealed partial class LauncherWindow
         _inlineAiByPrefix = false;
         _inlineAi?.Reset();
         PluginSurface.Child = null;
-        PluginSurface.VerticalAlignment = VerticalAlignment.Top;
         PluginSurface.Visibility = Visibility.Collapsed;
         if (clearField)
         {
@@ -166,7 +165,6 @@ public sealed partial class LauncherWindow
         _inlineAiByPrefix = false;
         _inlineAi?.Reset();
         PluginSurface.Child = null;
-        PluginSurface.VerticalAlignment = VerticalAlignment.Top;
         PluginSurface.Visibility = Visibility.Collapsed;
         Query.Text = "";
     }

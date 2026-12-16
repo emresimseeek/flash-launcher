@@ -1,6 +1,5 @@
 using Flash.App.Launcher;
 using Flash.Core;
-using Flash.Design;
 using Flash.Kit.Launcher;
 using Flash.Kit.PdfStudio;
 using Microsoft.UI.Xaml;
@@ -92,12 +91,11 @@ public sealed partial class LauncherWindow
         return true;
     }
 
-    // The studio takes the panel's height below the search row, which the browser window makes taller than the rows.
+    // The studio takes the panel's body row below the search row naturally via stretch layout.
     private void SizePdfStudio()
     {
-        var chrome = SearchRow.ActualHeight + DividerTop.ActualHeight + DividerBottom.ActualHeight + Footer.ActualHeight;
-        var rows = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
-        PluginSurface.Height = Math.Max(Panel.ActualHeight - chrome, rows);
+        PluginSurface.Height = double.NaN;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
     }
 
     // A hidden launcher keeps the studio's document for when the scope comes back; leaving the scope closes

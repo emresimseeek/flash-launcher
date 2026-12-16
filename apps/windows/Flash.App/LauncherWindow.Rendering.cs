@@ -1,5 +1,6 @@
 using Flash.App.Launcher;
 using Flash.App.Look;
+using Flash.App.Settings;
 using Flash.Core;
 using Flash.Design;
 using Flash.Kit.Actions;
@@ -23,6 +24,10 @@ public sealed partial class LauncherWindow
     // Held strongly by panel: a weak table keyed on a XAML wrapper loses it when the wrapper is collected,
     // and the chips would be rebuilt. The list's containers are few; the map is forgotten when it empties.
     private readonly Dictionary<StackPanel, BadgeChipRow> _chipRows = new();
+    private readonly string _userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private int _suppressedCalcRow = -1;
+    private SearchScope _footerScope = SearchScope.Root;
+    private string _footerPlugin = "";
 
     // A list index to its block row: the home's headers and hint have none.
     private int RowAt(int index)
@@ -34,10 +39,22 @@ public sealed partial class LauncherWindow
         return _items[index].RowIndex;
     }
 
-    private int ListIndexOf(int row) =>
-        _session is { IsHome: true } s ? HomeLayout.ListIndexOf(s.HomeItems, row)
-        : _session is { InPluginScope: true } ps && (ps.PluginItems.Count > 0 || ps.PluginHeroRow >= 0) ? PluginRichUiState.ListIndexOf(ps.PluginItems, row)
-        : row;
+    private int ListIndexOf(int row)
+    {
+        if (_session is { IsHome: true } s)
+        {
+            return HomeLayout.ListIndexOf(s.HomeItems, row);
+        }
+        if (_session is { InPluginScope: true } ps && (ps.PluginItems.Count > 0 || ps.PluginHeroRow >= 0))
+        {
+            return PluginRichUiState.ListIndexOf(ps.PluginItems, row);
+        }
+        if (_suppressedCalcRow >= 0)
+        {
+            return row == _suppressedCalcRow ? -1 : row > _suppressedCalcRow ? row - 1 : row;
+        }
+        return row;
+    }
 
     // What the panel will show now, which fixes its height.
     private PanelContent ContentNow()
@@ -102,22 +119,16 @@ public sealed partial class LauncherWindow
                 _store?.Enter();
             }
         }
-        Query.PlaceholderText = _session.InClipboardScope
-            ? Flash.Kit.Clipboard.ClipboardScope.Placeholder
-            : _session.InPluginScope
-                ? $"Search {_session.PluginId}…"
-                : _rootPlaceholder;
+        UpdateScopeChrome();
         Header.Text = _session.InClipboardScope
             ? Flash.Kit.Clipboard.ClipboardScope.Header
             : _session.InPluginScope
-                ? _session.PluginId
+                ? (_session.PluginTitle.Length > 0 ? _session.PluginTitle : _session.PluginId)
                 : _rootHeader;
         // The part carries the header's id and is what a screen reader names, so it follows the text.
         AutomationProperties.SetName(HeaderPart, Header.Text);
-        // A document drawn over a list page has its own back control; one back glyph at a time.
-        HeaderBack.Visibility = _session.InPluginPageScope && _pluginPage is not { IsOpen: true }
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        // ScopeBackButton in the search bar provides a single consistent back affordance across all scopes.
+        HeaderBack.Visibility = Visibility.Collapsed;
         var multiline = MultilineNow();
         var multilineAppeared = SetMultilineUp(multiline);
 
@@ -149,7 +160,8 @@ public sealed partial class LauncherWindow
                     }
                 },
                 () => _ = _pageNavigator?.Escape());
-            PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+            PluginSurface.Height = double.NaN;
+            PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
             ListArea.Visibility = Visibility.Collapsed;
             PluginSurface.Visibility = Visibility.Visible;
             DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
@@ -173,7 +185,8 @@ public sealed partial class LauncherWindow
                 _session.Select(idx);
                 _session.Activate(pick);
             });
-            PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+            PluginSurface.Height = double.NaN;
+            PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
             ListArea.Visibility = Visibility.Collapsed;
             PluginSurface.Visibility = Visibility.Visible;
             DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
@@ -238,7 +251,8 @@ public sealed partial class LauncherWindow
                 PluginSurface.Child = _pluginHost.Root;
                 _pluginHost.RenderBlockLayout(_session, _heroBanner, PickRow);
             }
-            PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+            PluginSurface.Height = double.NaN;
+            PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
             ListArea.Visibility = Visibility.Collapsed;
             PluginSurface.Visibility = Visibility.Visible;
             DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
@@ -257,7 +271,13 @@ public sealed partial class LauncherWindow
             _heroBanner.Clear();
         }
         var calcRow = CalcHeroRow(listHero);
+        var wantSuppressedCalc = calcRow >= 0 && CalcHero.SuppressesRow(_session, calcRow) ? calcRow : -1;
         SetHeroSlot(listHero ? _heroBanner.Root : calcRow >= 0 ? _calcHero.Root : null);
+        if (calcRow >= 0 && !_session.InScope)
+        {
+            Header.Text = "Calculator";
+            AutomationProperties.SetName(HeaderPart, Header.Text);
+        }
 
         var hasCustomEmpty = view == SessionView.ScopeEmpty
             && _session.InPluginScope
@@ -272,6 +292,9 @@ public sealed partial class LauncherWindow
         HeaderRow.Visibility = view == SessionView.Rows || hasCustomEmpty || (_session.InPluginScope && _session.RichUi.ShowsFilter)
             ? Visibility.Visible
             : Visibility.Collapsed;
+        var showBody = rows || hasCustomEmpty;
+        ListColumns.Visibility = showBody ? Visibility.Visible : Visibility.Collapsed;
+        ListBodyRow.Height = showBody ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         Results.Visibility = rows ? Visibility.Visible : Visibility.Collapsed;
         StatusRow.Visibility = status is null ? Visibility.Collapsed : Visibility.Visible;
         if (status is not null)
@@ -284,8 +307,9 @@ public sealed partial class LauncherWindow
         }
         if (rows && _session.Block is { } block)
         {
-            if (_shown.NeedsRefill(block))
+            if (_shown.NeedsRefill(block) || _suppressedCalcRow != wantSuppressedCalc)
             {
+                _suppressedCalcRow = wantSuppressedCalc;
                 // One collection for the life of the window, replaced in bulk with a single Reset
                 // notification so keystrokes never trigger per-row layout churn or object boxing.
                 // With a hero the items leave its row out, even when that leaves none.
@@ -294,12 +318,10 @@ public sealed partial class LauncherWindow
                     ? _session.HomeItems.Select(item => new DisplayLine(ItemFor(item)))
                     : hasPluginSections
                         ? _session.PluginItems.Select(item => new DisplayLine(PluginItemFor(item)))
-                        : Enumerable.Range(0, block.Count).Select(i => new DisplayLine(i)));
-                Results.Height = home
-                    ? HomeLayout.ListHeight(HomeLayout.Content(_session.HomeItems))
-                    : hasPluginSections
-                        ? PluginSectionListHeight(_session.PluginItems, listHero ? PluginHero.ListRowsBelow : FlashTokens.Launcher.MaxVisibleRows)
-                        : Math.Min(block.Count, FlashTokens.Launcher.MaxVisibleRows) * FlashTokens.Launcher.RowHeight;
+                        : Enumerable.Range(0, block.Count)
+                            .Where(i => i != wantSuppressedCalc)
+                            .Select(i => new DisplayLine(i)));
+                Results.Height = double.NaN;
                 if (_timing.IsOn)
                 {
                     var stamp = new RowsStamp(block.QueryNo, _textStamp);
@@ -318,9 +340,11 @@ public sealed partial class LauncherWindow
         }
         else
         {
+            _suppressedCalcRow = -1;
             _shown.Clear();
             _items.ClearAll();
             _chipRows.Clear();
+            _digitRows.Clear();
         }
         if (_session.InPluginScope)
         {
@@ -337,12 +361,78 @@ public sealed partial class LauncherWindow
         Reframe(ContentNow());
     }
 
-    // Tab opens the clipboard history from the root, typed text and all, so the hint shows there, as on the Mac;
-    // in the emoji and clipboard scopes Tab steps their filter instead, and the clipboard's kind filter takes the slot.
+    // Shows the Clipboard [Tab] hint only on an empty root search; hides immediately once the user types.
     private void ShowSearchHint()
     {
-        SearchHint.Visibility = _session is { InScope: false } && !_multilineUp ? Visibility.Visible : Visibility.Collapsed;
+        var emptyQuery = string.IsNullOrEmpty(Query.Text) && (_session is null || string.IsNullOrEmpty(_session.Text));
+        SearchHint.Visibility = _session is { InScope: false } && !_multilineUp && emptyQuery
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         ShowKindFilter();
+    }
+
+    // Updates the top-left back pill, scope-specific placeholder, and bottom-left scope badge & title.
+    private void UpdateScopeChrome()
+    {
+        var inScope = _session is { InScope: true } || _pluginPage is { IsOpen: true } || InlineAiNow();
+        SearchMark.Visibility = inScope ? Visibility.Collapsed : Visibility.Visible;
+        ScopeBackButton.Visibility = inScope ? Visibility.Visible : Visibility.Collapsed;
+        if (_session is { InScope: true } s)
+        {
+            var identity = ScopeIdentity.For(s.Scope, s.PluginTitle, s.PluginId);
+            Query.PlaceholderText = identity.Placeholder;
+            FooterMark.Visibility = Visibility.Collapsed;
+            FooterScope.Visibility = Visibility.Visible;
+            if (_footerScope != s.Scope || !string.Equals(_footerPlugin, identity.Title, StringComparison.Ordinal))
+            {
+                _footerScope = s.Scope;
+                _footerPlugin = identity.Title;
+                FooterScopeTitle.Text = identity.Title;
+                IconBadge.Paint(FooterScopeBadge, identity.Tone, SymbolNames.Of(identity.SymbolName) ?? Symbol.Go);
+            }
+            return;
+        }
+        Query.PlaceholderText = _rootPlaceholder;
+        FooterMark.Visibility = Visibility.Visible;
+        FooterScope.Visibility = Visibility.Collapsed;
+        _footerScope = SearchScope.Root;
+        _footerPlugin = "";
+    }
+
+    private void NavigateBackFromScope()
+    {
+        if (InlineAiNow())
+        {
+            CloseInlineAi(clearField: true);
+        }
+        else if (_pluginPage is { IsOpen: true })
+        {
+            _ = _pageNavigator?.Escape();
+        }
+        else if (_store is { IsDetailOpen: true })
+        {
+            _ = _store.Escape();
+        }
+        else if (_session is { InPluginPageScope: true })
+        {
+            _ = _session.LeavePluginPage();
+        }
+        else if (_session is { InScope: true })
+        {
+            _session.LeaveScope();
+        }
+        _ = Query.Focus(FocusState.Programmatic);
+    }
+
+    private void SetActionsPillActive(bool active)
+    {
+        if (active)
+        {
+            SetCtrlHeld(false);
+        }
+        ActionsButton.Style = SettingsUi.StyleOf(active ? "FooterButtonActiveStyle" : "FooterButtonStyle");
+        ActionsLabel.FontWeight = new Windows.UI.Text.FontWeight(
+            active ? FlashTokens.Font.Weight.Medium : FlashTokens.Font.Weight.Regular);
     }
 
     // A plugin list that asks for multiline input is drawn as the multiline surface, unless a pushed document
@@ -418,7 +508,8 @@ public sealed partial class LauncherWindow
         {
             PluginSurface.Child = _multiline.Root;
         }
-        PluginSurface.Height = FlashTokens.Launcher.MaxVisibleRows * FlashTokens.Launcher.RowHeight;
+        PluginSurface.Height = double.NaN;
+        PluginSurface.VerticalAlignment = VerticalAlignment.Stretch;
         ListArea.Visibility = Visibility.Collapsed;
         PluginSurface.Visibility = Visibility.Visible;
         DividerTop.Visibility = DividerBottom.Visibility = Footer.Visibility = Visibility.Visible;
@@ -510,27 +601,6 @@ public sealed partial class LauncherWindow
 
     private bool ListHero() => HasBanner() && _session!.LayoutInfo.Kind == BlockLayoutKind.List;
 
-    private static double PluginSectionListHeight(IReadOnlyList<PluginListItem> items, double maxRows)
-    {
-        var headers = 0;
-        var rows = 0;
-        foreach (var item in items)
-        {
-            if (item.IsHeader)
-            {
-                headers++;
-            }
-            else
-            {
-                rows++;
-            }
-        }
-        var gaps = headers - (items.Count > 0 && items[0].IsHeader ? 1 : 0);
-        return (headers * FlashTokens.Launcher.SectionHeaderHeight)
-            + (Math.Max(gaps, 0) * FlashTokens.Launcher.SectionGap)
-            + (Math.Min(rows, maxRows) * FlashTokens.Launcher.RowHeight);
-    }
-
     // A header or the hint in a row container: not selectable, not hit, its own height and text.
     private void FillLine(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, Grid row, int item, int listIndex)
     {
@@ -559,10 +629,13 @@ public sealed partial class LauncherWindow
         row.Children[1].SetValue(Image.SourceProperty, null);
         row.Children[1].Visibility = header ? Visibility.Collapsed : Visibility.Visible;
         row.Children[3].Visibility = Visibility.Collapsed;
+        row.Children[4].Visibility = Visibility.Collapsed;
+        row.Children[5].Visibility = Visibility.Collapsed;
         row.Children[6].Visibility = Visibility.Collapsed;
         row.Children[10].Visibility = Visibility.Collapsed;
         row.Children[11].Visibility = Visibility.Collapsed;
         HideDigit(row);
+        _ = _digitRows.Remove(row);
         if (row.Children[8] is TextBlock title)
         {
             title.Text = header ? text : "";
@@ -593,7 +666,15 @@ public sealed partial class LauncherWindow
     // Only realized rows copy their strings out of the block.
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue || args.Item is not DisplayLine displayLine || _session?.Block is not { } block || displayLine.RowIndex >= block.Count)
+        if (args.InRecycleQueue)
+        {
+            if (args.ItemContainer?.ContentTemplateRoot is Grid recycled)
+            {
+                _ = _digitRows.Remove(recycled);
+            }
+            return;
+        }
+        if (args.Item is not DisplayLine displayLine || _session?.Block is not { } block || displayLine.RowIndex >= block.Count)
         {
             return;
         }
@@ -614,7 +695,7 @@ public sealed partial class LauncherWindow
         }
         var record = block.Record(index);
         container.Margin = new Thickness(FlashTokens.Launcher.RowInset, 0, FlashTokens.Launcher.RowInset, 0);
-        container.BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth);
+        container.BorderThickness = new Thickness(0);
         container.Height = FlashTokens.Launcher.RowHeight;
         container.MinHeight = FlashTokens.Launcher.RowHeight;
         container.IsHitTestVisible = true;
@@ -645,8 +726,14 @@ public sealed partial class LauncherWindow
             {
                 IconBadge.Paint(badge, BadgeTones.ForRow(record.Kind, record.IconKey), glyph);
             }
+            var subtitleText = RowSubtitle.Display(record, suppressForNarrowList: _isStudioShown, userHome: _userHome);
+            var hasSubtitle = subtitleText.Length > 0;
+            var rowWidth = Results.ActualWidth > 0
+                ? Results.ActualWidth
+                : Panel.ActualWidth > 0 ? Panel.ActualWidth : FlashTokens.Launcher.Width;
             if (row.Children[3] is TextBlock title)
             {
+                title.MaxWidth = RowSubtitle.TitleMaxWidth(rowWidth, hasSubtitle);
                 // The runs a recycled row already has are reused: a new run per piece on every
                 // keystroke left native text objects behind until the next collection.
                 var pieces = TitleRuns.Split(record.Title, record.Matches);
@@ -673,6 +760,13 @@ public sealed partial class LauncherWindow
                     }
                 }
             }
+            row.Children[4].Visibility = hasSubtitle ? Visibility.Visible : Visibility.Collapsed;
+            if (row.Children[5] is TextBlock subtitle)
+            {
+                subtitle.Text = subtitleText;
+                subtitle.Visibility = hasSubtitle ? Visibility.Visible : Visibility.Collapsed;
+                subtitle.Margin = new Thickness(0, 0, FlashTokens.Space.M, 0);
+            }
             if (row.Children[6] is TextBlock kind)
             {
                 // A plugin row's chips take the kind's column, as a row's accessory replaces its kind on the Mac app.
@@ -694,6 +788,7 @@ public sealed partial class LauncherWindow
             {
                 ShowChips(panel, chips);
             }
+            _digitRows[row] = index;
             ShowDigit(row, index);
         }
         args.Handled = true;

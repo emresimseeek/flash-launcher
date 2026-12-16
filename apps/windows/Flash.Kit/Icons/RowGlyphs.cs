@@ -85,7 +85,7 @@ public static class RowGlyphs
         ["screenshots.search"] = "Camera",
         ["screenshots.paste_latest"] = "Paste",
         ["screenshots.copy_latest"] = "Camera",
-        ["capture.area"] = "SelectAll",
+        ["capture.area"] = "Crop",
         ["capture.copy"] = "Paste",
         ["calendar.schedule"] = "Calendar",
         ["calendar.window"] = "Calendar",

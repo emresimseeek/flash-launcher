@@ -106,7 +106,37 @@
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
 
-    <!-- Calculator hero: two centred columns around an arrow. -->
+    <!-- Calculator hero: authoritative 2-column split card with center vertical hairline, bold display typography, and muted caption pills. -->
+    <Style x:Key="CalcHeroCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
+    </Style>
+    <Style x:Key="CalcHeroCardSelectedStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
+    </Style>
+    <Style x:Key="CalcHeroCenterDividerStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashStrokeDividerBrush}" />
+        <Setter Property="Width" Value="{StaticResource FlashLauncherDividerWidth}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style x:Key="CalcHeroPillStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CalcHeroPillTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style x:Key="CalcHeroMicroStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeSectionHeader}" />
@@ -120,40 +150,43 @@
     </Style>
     <Style x:Key="CalcHeroExpressionStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
-        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading2}" />
-        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
-        <Setter Property="Foreground" Value="{ThemeResource FlashTextSecondaryBrush}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeOnboardingTitle}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMatch}" />
+        <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
     <Style x:Key="CalcHeroExpressionLongStyle" TargetType="TextBlock" BasedOn="{StaticResource CalcHeroExpressionStyle}">
-        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading3}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading1}" />
     </Style>
     <Style x:Key="CalcHeroAnswerStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
-        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading1}" />
-        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightMedium}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeOnboardingHero}" />
+        <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightBold}" />
         <Setter Property="Foreground" Value="{ThemeResource FlashTextPrimaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
     <Style x:Key="CalcHeroAnswerLongStyle" TargetType="TextBlock" BasedOn="{StaticResource CalcHeroAnswerStyle}">
-        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading2}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeHeading1}" />
     </Style>
     <Style x:Key="CalcHeroNoteStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
-        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeFooter}" />
+        <Setter Property="FontSize" Value="{StaticResource FlashFontSizeKeycap}" />
         <Setter Property="FontWeight" Value="{StaticResource FlashFontWeightRegular}" />
         <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
     <Style x:Key="CalcHeroArrowStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
-        <Setter Property="Width" Value="{StaticResource FlashCalcArrowSize}" />
-        <Setter Property="Height" Value="{StaticResource FlashCalcArrowSize}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CalcHeroArrowSelectedStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillSelectedBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
     <Style x:Key="SurfaceTertiaryGlyphStyle" TargetType="SymbolIcon">
         <Setter Property="Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
