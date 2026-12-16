@@ -643,6 +643,7 @@
         <Setter Property="Height" Value="{StaticResource FlashSettingsFilterPillHeight}" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
@@ -704,6 +705,7 @@
                                 Foreground="{ThemeResource FlashTextSecondaryBrush}"
                                 Content="{TemplateBinding Content}"
                                 Padding="{TemplateBinding Padding}"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="Center" />
                         </Border>
                     </Grid>

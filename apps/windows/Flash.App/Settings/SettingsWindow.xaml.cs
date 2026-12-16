@@ -295,6 +295,7 @@ internal sealed partial class SettingsWindow : Window
             PageHost.VerticalScrollBarVisibility = isSelfScrolling ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             PageHost.VerticalScrollMode = isSelfScrolling ? ScrollMode.Disabled : ScrollMode.Enabled;
             PageHost.Content = view;
+            _ = PageHost.ChangeView(null, 0, null, disableAnimation: true);
         }
     }
 

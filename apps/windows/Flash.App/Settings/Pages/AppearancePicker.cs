@@ -61,26 +61,34 @@ internal static class AppearancePicker
         _ => ThemeCatalog.Accents.First(a => a.Accent == accent).Label,
     };
 
-    // A wrapping grid, so the tiles keep their size and flow to a second line in a narrow window.
-    private static VariableSizedWrapGrid Gallery(IAppearanceSettingsModel model)
+    // Four equal columns keep the theme tiles symmetric left-to-right inside the card with uniform gutters.
+    private static Grid Gallery(IAppearanceSettingsModel model)
     {
-        var ring = FlashTokens.Settings.ThemeTileRingGap + FlashTokens.Settings.SwatchStrokeWidth;
-        var grid = new VariableSizedWrapGrid
+        const int columns = 4;
+        var grid = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            ItemWidth = FlashTokens.Settings.ThemeTileWidth + (2 * ring) + FlashTokens.Settings.ThemeGalleryGap,
-            ItemHeight = FlashTokens.Settings.ThemeTileHeight + (2 * ring) + FlashTokens.Settings.RowHeight,
+            ColumnSpacing = FlashTokens.Settings.ThemeGalleryGap,
+            RowSpacing = FlashTokens.Space.M,
             Margin = new Thickness(0, FlashTokens.Space.Xs, 0, 0),
         };
+        for (var c = 0; c < columns; c++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
         AutomationProperties.SetAutomationId(grid, "flash.settings.theme");
         var shown = ThemeCatalog.ParseTheme(model.Theme);
-        foreach (var (theme, value, label) in ThemeCatalog.Themes)
+        for (var i = 0; i < ThemeCatalog.Themes.Count; i++)
         {
+            if (i % columns == 0)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            var (theme, value, label) = ThemeCatalog.Themes[i];
             var chosen = theme == shown;
             var face = theme == FlashTheme.System ? SystemTile() : Tile(ThemeResolution.Preview(theme));
             var choice = Choice(ThemeGroup, face, chosen, () => model.PickTheme(value), "SettingsThemeTileChoice");
             Name(choice, $"flash.settings.theme.{value}", label);
-            var column = new StackPanel { Spacing = FlashTokens.Space.Xs, HorizontalAlignment = HorizontalAlignment.Left };
+            var column = new StackPanel { Spacing = FlashTokens.Space.Xs, HorizontalAlignment = HorizontalAlignment.Center };
             column.Children.Add(choice);
             var name = new TextBlock
             {
@@ -91,6 +99,8 @@ internal static class AppearancePicker
             // The name under a tile picks it too: it reads as part of the tile.
             name.Tapped += (_, _) => _ = model.PickTheme(value);
             column.Children.Add(name);
+            Grid.SetRow(column, i / columns);
+            Grid.SetColumn(column, i % columns);
             grid.Children.Add(column);
         }
         return grid;

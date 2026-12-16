@@ -28,7 +28,7 @@ internal sealed partial class AiSelectionPaletteWindow : Window
     private readonly TextBox _input;
     private readonly TextBlock _preview = NotesLook.Line("", "SettingsBody", FlashTokens.Font.Size.Footer, "FlashTextSecondaryBrush");
     private readonly TextBlock _meta = NotesLook.Line("", "SettingsNote", FlashTokens.Font.Size.Keycap, "FlashTextTertiaryBrush");
-    private readonly StackPanel _presets = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+    private readonly Grid _presets = new() { ColumnSpacing = FlashTokens.Space.Xs, RowSpacing = FlashTokens.Space.Xs };
     private readonly StackPanel _languages = new() { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, Visibility = Visibility.Collapsed };
     private readonly Border _replySlot = new();
     private readonly ScrollViewer _replyScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -153,12 +153,11 @@ internal sealed partial class AiSelectionPaletteWindow : Window
             Child = _preview,
         };
         AutomationProperties.SetAutomationId(quote, "flash.ai.selection.preview");
-        var presetScroll = new ScrollViewer
+        // Three equal columns keep every preset pill whole inside the palette without mid-word right-edge clipping.
+        for (var col = 0; col < 3; col++)
         {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = _presets,
-        };
+            _presets.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
         _replyScroll.Content = _replySlot;
         _replyScroll.MaxHeight = FlashTokens.Settings.EditorMaxHeight;
         var bottom = new Grid { ColumnSpacing = FlashTokens.Space.S };
@@ -170,7 +169,7 @@ internal sealed partial class AiSelectionPaletteWindow : Window
         bottom.Children.Add(_status);
         bottom.Children.Add(_actions);
 
-        FrameworkElement[] rows = [top, quote, _input, presetScroll, _languages, _replyScroll, bottom];
+        FrameworkElement[] rows = [top, quote, _input, _presets, _languages, _replyScroll, bottom];
         for (var i = 0; i < rows.Length; i++)
         {
             Grid.SetRow(rows[i], i);
@@ -196,21 +195,33 @@ internal sealed partial class AiSelectionPaletteWindow : Window
     private void RenderPresets()
     {
         _presets.Children.Clear();
+        _presets.RowDefinitions.Clear();
         if (_palette is not { } palette)
         {
             return;
         }
+        const int columns = 3;
         var shown = palette.Filter(_input.Text).Take(9).ToList();
         for (var i = 0; i < shown.Count; i++)
         {
+            if (i % columns == 0)
+            {
+                _presets.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
             var preset = shown[i];
             var number = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
             face.Children.Add(SettingsUi.Keycaps(new[] { number }));
-            face.Children.Add(NotesLook.Line(ShortTitle(preset), "SettingsBody", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush"));
+            var label = NotesLook.Line(ShortTitle(preset), "SettingsBody", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush");
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            face.Children.Add(label);
             var pill = NotesLook.Pill($"flash.ai.selection.preset.{i}", $"{preset.Title}, {number}", () => Trigger(preset));
+            pill.HorizontalAlignment = HorizontalAlignment.Stretch;
+            pill.HorizontalContentAlignment = HorizontalAlignment.Left;
             pill.Content = face;
             NotesLook.Paint(pill, isActive: false, "FlashFillControlBrush");
+            Grid.SetRow(pill, i / columns);
+            Grid.SetColumn(pill, i % columns);
             _presets.Children.Add(pill);
         }
     }
