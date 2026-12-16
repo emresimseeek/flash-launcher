@@ -31,7 +31,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Checkout main commit and tags
+        if: github.event_name == 'schedule'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Check whether build is needed
+        id: check
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" != "schedule" ]; then
+            echo "Event '${GITHUB_EVENT_NAME}' always builds; proceeding."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          EXISTING="$(git tag --points-at HEAD --list 'v*')"
+          if [ -n "$EXISTING" ]; then
+            EXISTING_TAGS="$(printf '%s\n' "$EXISTING" | awk 'BEGIN{ORS=""} NR>1{print ", "} {print}')"
+            MSG="Skipping scheduled nightly: main HEAD (${SHORT_SHA}) is already tagged (${EXISTING_TAGS})."
+            echo "$MSG"
+            echo "$MSG" >> "$GITHUB_STEP_SUMMARY"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            MSG="Proceeding with scheduled nightly: main HEAD (${SHORT_SHA}) has new commits since the last v* tag."
+            echo "$MSG"
+            echo "$MSG" >> "$GITHUB_STEP_SUMMARY"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   macos-arm64:
+    needs: preflight
+    if: needs.preflight.outputs.should_build == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
