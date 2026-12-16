@@ -89,13 +89,13 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
         defer { FlashThemeStore.shared.resetToDefaults() }
         let rolePairs = Set(FlashColorRole.allCases.map { FlashThemeStore.defaultSurfaceToken(for: $0).pairKey })
         let followers: [FlashThemedColor] = [
-            FlashTokens.Color.AccentPalette.Ember.fill, FlashTokens.Color.AccentPalette.Ember.text,
-            FlashTokens.Color.Chrome.cardGlow, FlashTokens.Color.Chrome.heroGlow,
-            FlashTokens.Color.OnboardingAura.step1Primary, FlashTokens.Color.Calendar.miniMonthAnchorRing,
-            FlashTokens.Color.Chrome.beamGlint,
+            FlashTokens.Color.Chrome.beamAccent, FlashTokens.Color.Chrome.cardGlow,
+            FlashTokens.Color.Chrome.heroGlow, FlashTokens.Color.Calendar.miniMonthAnchorRing,
         ]
         for token in followers { #expect(rolePairs.contains(token.pairKey)) }
         let independent: [FlashThemedColor] = [
+            FlashTokens.Color.AccentPalette.Ember.fill, FlashTokens.Color.AccentPalette.Ember.text,
+            FlashTokens.Color.OnboardingAura.step1Primary, FlashTokens.Color.Chrome.beamGlint,
             FlashTokens.Color.Chrome.highlight, FlashTokens.Color.Chrome.shadow, FlashTokens.Color.Chrome.sheen,
             FlashTokens.Color.Qr.module, FlashTokens.Color.Qr.background, FlashTokens.Color.Hud.bg,
             FlashTokens.Color.Toast.bg, FlashTokens.Color.Badge.neutralBg,
@@ -107,9 +107,17 @@ private func rgb(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
         for token in independent {
             #expect(try rgb(token.nsColor, .darkAqua) == token.dark)
         }
+        for token in [
+            FlashTokens.Color.Chrome.beamAccent, FlashTokens.Color.Chrome.cardGlow,
+            FlashTokens.Color.Chrome.heroGlow,
+        ] {
+            #expect(
+                try rgb(token.nsColor, .darkAqua)
+                    == FlashTokens.Color.ThemePalette.FlashClassic.accentFill.dark)
+        }
         #expect(
-            try rgb(FlashTokens.Color.Chrome.cardGlow.nsColor, .darkAqua)
-                == FlashTokens.Color.ThemePalette.FlashClassic.accentFill.dark)
+            try rgb(FlashTokens.Color.Calendar.miniMonthAnchorRing.nsColor, .darkAqua)
+                == FlashTokens.Color.ThemePalette.FlashClassic.accentText.dark)
     }
 
     @Test func themedColoursResolvePerAppearanceAndIncreaseContrastKeepsItsBase() throws {

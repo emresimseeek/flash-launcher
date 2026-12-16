@@ -133,7 +133,7 @@ struct AppearanceThemeTests {
         #expect(try Self.rgb(FlashColor.bgWindow, .darkAqua) == P.FlashClassic.bgWindow.dark)
 
         let expectedAccents: [(FlashAccentChoice, FlashThemedColor)] = [
-            (.default, FlashTokens.Color.AccentPalette.Ember.fill),
+            (.default, FlashTokens.Color.Accent.fill),
             (.blue, FlashTokens.Color.AccentPalette.Blue.fill),
             (.purple, FlashTokens.Color.AccentPalette.Purple.fill),
             (.pink, FlashTokens.Color.AccentPalette.Pink.fill),
