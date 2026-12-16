@@ -168,8 +168,7 @@
                                 <VisualState x:Name="Indeterminate" />
                                 <VisualState x:Name="Checked">
                                     <VisualState.Setters>
-                                        <Setter Target="Face.Background" Value="{ThemeResource FlashAccentFillBrush}" />
-                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashAccentFillBrush}" />
+                                        <Setter Target="CheckedFace.Visibility" Value="Visible" />
                                         <Setter Target="Label.Foreground" Value="{ThemeResource FlashAccentOnFillBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
@@ -190,9 +189,18 @@
                             BorderBrush="{ThemeResource FlashStrokeControlBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource FlashRadiusPill}" />
+                        <!-- Hover sits beneath CheckedFace so hovering or clicking an active pill never covers the accent fill with an opaque hover brush. -->
                         <Border
                             x:Name="Hover"
                             Background="{ThemeResource FlashFillHoverBrush}"
+                            CornerRadius="{StaticResource FlashRadiusPill}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                        <Border
+                            x:Name="CheckedFace"
+                            Background="{ThemeResource FlashAccentFillBrush}"
+                            BorderBrush="{ThemeResource FlashAccentFillBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource FlashRadiusPill}"
                             IsHitTestVisible="False"
                             Visibility="Collapsed" />
