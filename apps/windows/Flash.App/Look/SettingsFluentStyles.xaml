@@ -32,6 +32,13 @@
         <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
         <Setter Property="Height" Value="{StaticResource FlashSettingsControlHeight}" />
     </Style>
+    <!-- Equal-width segmented frame (e.g. AI settings tabs): a Grid with 1* columns sits inside this border. -->
+    <Style x:Key="SettingsSegmentedFrame" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
+        <Setter Property="Height" Value="{StaticResource FlashSettingsControlHeight}" />
+    </Style>
 
     <!-- A sidebar page: a 16 px glyph and its title, the hover fill, and the Windows 11 accent pill at the left
          edge of the selected page. -->

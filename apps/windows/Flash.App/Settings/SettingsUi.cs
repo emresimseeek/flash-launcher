@@ -233,6 +233,7 @@ internal static class SettingsUi
         grid.Children.Add(text);
         if (control is FrameworkElement c)
         {
+            c.HorizontalAlignment = HorizontalAlignment.Right;
             c.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(c, 1);
             grid.Children.Add(c);
@@ -266,8 +267,17 @@ internal static class SettingsUi
         Grid.SetRow(control, under ? 1 : 0);
         Grid.SetColumn(control, under ? 0 : 1);
         Grid.SetColumnSpan(control, under ? 2 : 1);
-        control.HorizontalAlignment = under ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        control.HorizontalAlignment = under ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         control.Margin = under ? new Thickness(0, SettingsLayout.ControlGap, 0, 0) : new Thickness(0);
+    }
+
+    /// <summary>A row nested inside an already-padded card stack or sheet: keeps symmetric vertical padding
+    /// without adding duplicate left/right insets.</summary>
+    public static Grid InlineRow(string label, UIElement? control, UIElement? under = null)
+    {
+        var row = Row(label, control, under);
+        row.Padding = new Thickness(0, SettingsLayout.KeycapGap, 0, SettingsLayout.KeycapGap);
+        return row;
     }
 
     /// <summary>A row's title, for a page that greys a row out.</summary>
@@ -281,6 +291,8 @@ internal static class SettingsUi
         {
             Style = StyleOf("SettingsSwitch"),
             IsChecked = on,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
             Padding = new Thickness(SettingsLayout.SwitchInset, 0, SettingsLayout.SwitchInset, 0),
             BorderThickness = new Thickness(SettingsLayout.Border),
         };
@@ -322,9 +334,18 @@ internal static class SettingsUi
     /// <summary>A row of buttons with the control gap between them.</summary>
     public static StackPanel Buttons(params UIElement[] buttons)
     {
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SettingsLayout.ControlGap };
+        var stack = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = SettingsLayout.ControlGap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         foreach (var b in buttons)
         {
+            if (b is FrameworkElement fe && fe.VerticalAlignment == VerticalAlignment.Stretch)
+            {
+                fe.VerticalAlignment = VerticalAlignment.Center;
+            }
             stack.Children.Add(b);
         }
         return stack;

@@ -183,6 +183,67 @@ public sealed class SettingsNavigationTests
         Assert.Null(entry.Description);
     }
 
+    [Fact]
+    public void AppearanceAndDesktopShellSitDirectlyUnderGeneralInSidebarOrder()
+    {
+        var entries = new[]
+        {
+            Entry(SettingsTarget.GeneralPage, SettingsGroups.General),
+            Entry(SettingsTarget.AppearancePage, SettingsGroups.General),
+            Entry(SettingsTarget.DesktopShellPage, SettingsGroups.General),
+            Entry(SettingsTarget.CommandsPage, SettingsGroups.General),
+            Entry(SettingsTarget.ThemeStudioPage, SettingsGroups.General),
+            Entry(SettingsTarget.WidgetsPage, SettingsGroups.General),
+        };
+        var lines = SettingsSidebarLayout.Build(entries).Select(Describe).ToArray();
+        Assert.Equal(
+            ["[General]", "general", "appearance", "desktop_shell", "commands", "theme_studio", "widgets"],
+            lines);
+    }
+
+    [Fact]
+    public void DesktopShellPageModelTracksLiveSessionChangesAndUnsubscribesOnDispose()
+    {
+        var core = new SettingsCore();
+        var session = new Flash.Kit.DesktopShell.DesktopShellSession(new Flash.Kit.DesktopShell.InMemoryDesktopShellStore());
+        var model = new Flash.Kit.Settings.Pages.DesktopShellPageModel(core, new Flash.Kit.Settings.Pages.SettingsServices { DesktopShell = session });
+        var changes = 0;
+        model.Changed += () => changes++;
+
+        Assert.True(model.IsAvailable);
+        session.SetDock(true);
+        Assert.Equal(1, changes);
+
+        model.Dispose();
+        session.SetDock(false);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void AppearancePageModelReadsAndWritesThemeAccentSizingAndDensity()
+    {
+        var core = new SettingsCore();
+        var model = new Flash.Kit.Settings.Pages.AppearancePageModel(core, new Flash.Kit.Settings.Pages.SettingsServices());
+        model.Reload();
+        Assert.Equal("default", model.Theme);
+        Assert.Equal("default", model.Accent);
+        Assert.Equal("default", model.WindowSize);
+        Assert.Equal("expanded", model.WindowMode);
+
+        Assert.True(model.PickTheme("nord"));
+        Assert.False(model.PickTheme("nord"));
+        Assert.True(model.PickAccent("blue"));
+        Assert.False(model.PickAccent("blue"));
+        model.SetWindowSize("large");
+        model.SetWindowMode("compact");
+        model.Reload();
+
+        Assert.Equal("nord", model.Theme);
+        Assert.Equal("blue", model.Accent);
+        Assert.Equal("large", model.WindowSize);
+        Assert.Equal("compact", model.WindowMode);
+    }
+
     private static SettingsHistory Visited(params string[] ids)
     {
         var history = new SettingsHistory();

@@ -369,7 +369,7 @@ impl View {
     /// The pill's resting start along the main axis (window pixels).
     #[must_use]
     pub fn origin(&self, rest_length: f32) -> f32 {
-        ((self.span - rest_length) / 2.0).round()
+        layout::centered_origin(self.span, rest_length)
     }
 
     /// Converts a point on the main axis and a distance from the screen edge to window pixels.

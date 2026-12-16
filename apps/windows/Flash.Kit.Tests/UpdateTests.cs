@@ -850,6 +850,36 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task StoreManagedBuildsDisableSelfUpdaterAndTrackSwitching()
+    {
+        Assert.True(UpdateRow.ShowsSelfUpdater(isStoreManaged: false));
+        Assert.True(UpdateRow.ShowsTrackSelector(isStoreManaged: false));
+        Assert.False(UpdateRow.ShowsSelfUpdater(isStoreManaged: true));
+        Assert.False(UpdateRow.ShowsTrackSelector(isStoreManaged: true));
+
+        var store = new MemoryStore();
+        var timers = new FakeTimers();
+        var transport = new FakeTransport();
+        var env = new UpdateEnvironment(ReleaseChannel.Stable, _running, RequireSignature: true, _scratch.Path, IsStoreManaged: true);
+        var service = new UpdateService(env, transport, new FakeTrust(), new FakeInstaller(), store, timers);
+
+        Assert.True(service.IsStoreManaged);
+        Assert.False(service.CanSwitchTrack);
+
+        service.Start();
+        Assert.False(service.IsScheduled);
+
+        service.SetSelectedTrack(ReleaseChannel.Nightly, triggerCheck: true);
+        Assert.Equal(ReleaseChannel.Stable, service.SelectedTrack);
+        Assert.Null(store.Get(ReleaseChannels.TrackStoreKey));
+
+        await service.CheckAsync(userInitiated: true);
+        Assert.Equal(UpdatePhase.Idle, service.State.Phase);
+        Assert.Empty(transport.Gets);
+        Assert.Empty(transport.Downloads);
+    }
+
+    [Fact]
     public void TheLauncherNoticeIsTheQuietestStatusLine()
     {
         var model = new Flash.Kit.App.AppModel();

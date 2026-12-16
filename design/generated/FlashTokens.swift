@@ -254,9 +254,9 @@ enum FlashTokens {
         }
         enum Bg {
             /// Grouped cards in settings and store.
-            static let card = FlashThemedColor(light: 0xF2EDE3, dark: 0x0F0F0F)
+            static let card = FlashThemedColor(light: 0xF2EDE3, dark: 0x161616)
             /// Actions panel and elevated menus.
-            static let elevated = FlashThemedColor(light: 0xFAF7F0, dark: 0x0C0C0C)
+            static let elevated = FlashThemedColor(light: 0xFAF7F0, dark: 0x1B1B1B)
             /// Settings and calendar deep obsidian sidebar.
             static let sidebar = FlashThemedColor(light: 0xF2EDE3, dark: 0x0A0A0A)
             /// Launcher and settings content.
@@ -318,19 +318,19 @@ enum FlashTokens {
             /// Code blocks in compiled plugin documents.
             static let code = FlashThemedColor(light: 0xF5F0E6, dark: 0x0E0E0E)
             /// Buttons and switch tracks when off; text on it uses the onControl roles.
-            static let control = FlashThemedColor(light: 0xE9E3D5, dark: 0x171717)
+            static let control = FlashThemedColor(light: 0xE9E3D5, dark: 0x202020)
             /// Button or keycap while pressed.
-            static let controlPressed = FlashThemedColor(light: 0xDFD8C8, dark: 0x202020)
+            static let controlPressed = FlashThemedColor(light: 0xDFD8C8, dark: 0x292929)
             /// Text fields in settings.
             static let field = FlashThemedColor(light: 0xFFFFFF, dark: 0x0E0E0E)
             /// Row under the pointer, not selected; its text uses the onSelection roles.
-            static let hover = FlashThemedColor(light: 0xF2EDE3, dark: 0x161616)
+            static let hover = FlashThemedColor(light: 0xF2EDE3, dark: 0x1E1E1E)
             /// Keycaps; lighter than every surface a keycap sits on, selected rows included.
-            static let keycap = FlashThemedColor(light: 0xD5CEBE, dark: 0x2D2D2D)
+            static let keycap = FlashThemedColor(light: 0xD5CEBE, dark: 0x353535)
             /// Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles.
-            static let selected = FlashThemedColor(light: 0xE9E3D5, dark: 0x1D1D1D)
+            static let selected = FlashThemedColor(light: 0xE9E3D5, dark: 0x252525)
             /// Selected row inside the Actions panel; its text uses the onSelection roles.
-            static let selectedElevated = FlashThemedColor(light: 0xE9E3D5, dark: 0x232323)
+            static let selectedElevated = FlashThemedColor(light: 0xE9E3D5, dark: 0x2B2B2B)
         }
         enum Hud {
             /// Deep Flash Dark floating HUD surface.
@@ -436,13 +436,13 @@ enum FlashTokens {
         }
         enum Stroke {
             /// 1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background.
-            static let control = FlashThemedColor(light: 0xDCD4C3, dark: 0x262626)
+            static let control = FlashThemedColor(light: 0xDCD4C3, dark: 0x2E2E2E)
             /// Separator lines: under the search row, above the footer and the Actions filter, between footer actions.
-            static let divider = FlashThemedColor(light: 0xE0D9CA, dark: 0x1C1C1C)
+            static let divider = FlashThemedColor(light: 0xE0D9CA, dark: 0x232323)
             /// Keyboard focus ring, 2 px outside the control.
             static let focus = FlashThemedColor(light: 0x264B8C, dark: 0xD6CFC2)
             /// 1 px glass rim border of the launcher, Actions panel and menus.
-            static let overlay = FlashThemedColor(light: 0xD5CDBB, dark: 0x2C2C2C)
+            static let overlay = FlashThemedColor(light: 0xD5CDBB, dark: 0x363636)
         }
         enum Text {
             /// Disabled text and glyphs on the window; exempt from contrast minimums, as WCAG allows.

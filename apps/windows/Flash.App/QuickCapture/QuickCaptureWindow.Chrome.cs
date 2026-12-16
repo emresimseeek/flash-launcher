@@ -74,7 +74,13 @@ internal sealed partial class QuickCaptureWindow
 
     private (Border Box, TextBlock Text) Label(double fontSize, double radius, Thickness padding)
     {
-        var text = new TextBlock { FontSize = fontSize, Foreground = _brushes.HudText };
+        var text = new TextBlock
+        {
+            FontSize = fontSize,
+            Foreground = _brushes.HudText,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         var box = new Border
         {
             Child = text,

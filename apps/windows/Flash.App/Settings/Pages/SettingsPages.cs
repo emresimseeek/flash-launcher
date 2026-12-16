@@ -19,11 +19,23 @@ internal static class SettingsPages
         Func<Task<string?>>? pickFile = null)
     {
         var registry = new SettingsPageRegistry();
-        registry.Register(new("general", "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home", "emoji", "launcher" },
+        registry.Register(new(SettingsTarget.GeneralPage, "General", "Setting", core => new GeneralPageModel(core, services), new[] { "commands", "ui", "home", "launcher" },
             (host, model) => new GeneralPage(host, (GeneralPageModel)model, recorder()))
         {
             Group = SettingsGroups.General,
-            Description = "Hotkey, startup, look and the desktop shell.",
+            Description = "Hotkey, startup, updates and launcher behavior.",
+        });
+        registry.Register(new(SettingsTarget.AppearancePage, "Appearance", "View", core => new AppearancePageModel(core, services), AppearancePageModel.Sections,
+            (host, model) => new AppearancePage(host, (AppearancePageModel)model))
+        {
+            Group = SettingsGroups.General,
+            Description = "Theme, accent colour, sizing and launcher chrome.",
+        });
+        registry.Register(new(SettingsTarget.DesktopShellPage, "Desktop Shell", "SwitchApps", core => new DesktopShellPageModel(core, services), DesktopShellPageModel.Sections,
+            (host, model) => new DesktopShellPage(host, (DesktopShellPageModel)model))
+        {
+            Group = SettingsGroups.General,
+            Description = "Flash Dock, Top Bar, Flash Island and taskbar integration.",
         });
         registry.Register(new("commands", "Commands", "Keyboard", core => new CommandsPageModel(core, services), new[] { "commands" },
             (host, model) => new CommandsPage(host, (CommandsPageModel)model, recorder()))

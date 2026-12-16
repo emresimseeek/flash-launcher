@@ -126,10 +126,11 @@ internal sealed partial class AiPage
             : AiValues.ProviderId(id) == AiValues.CustomOpenAi ? (Symbol.Link, "Orange")
             : (Symbol.World, "Green");
         var icon = AiCodeLook.Jewel(symbol, tone, FlashTokens.Ai.ProviderIconSize, FlashTokens.Ai.ProviderCardRadius - FlashTokens.Space.Xs, FlashTokens.Icon.Semantic.Size);
+        icon.VerticalAlignment = VerticalAlignment.Center;
         var name = Text(AiValues.DisplayName(provider), "SettingsBodyMedium");
         var dot = Dot();
         var status = new TextBlock { Style = StyleOf("SettingsNote"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
+        var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S, VerticalAlignment = VerticalAlignment.Center };
         statusRow.Children.Add(dot);
         statusRow.Children.Add(status);
         var words = new StackPanel { Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
@@ -225,6 +226,9 @@ internal sealed partial class AiPage
         {
             PlaceholderText = provider.HasKey ? "Replace the saved key" : "Paste your API key",
             MinWidth = WideField,
+            Height = FlashTokens.Settings.ControlHeight,
+            VerticalAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(SettingsLayout.Border),
         };
         AutomationProperties.SetAutomationId(box, $"flash.settings.ai.key.{provider.Id}");
         AutomationProperties.SetName(box, $"{provider.Name} API key");

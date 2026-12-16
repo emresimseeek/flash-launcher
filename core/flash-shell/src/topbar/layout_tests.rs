@@ -69,3 +69,21 @@ fn chips_keep_bar_order_left_to_right() {
     let xs: Vec<f32> = p.chips.iter().flatten().copied().collect();
     assert!(xs.windows(2).all(|w| w[0] < w[1]));
 }
+
+#[test]
+fn centered_island_gap_gives_symmetric_clearance_and_flush_right_edge() {
+    let width = 1900.0_f32;
+    let gap_w = 240.0_f32;
+    let gap_l = (width - gap_w) / 2.0;
+    let gap_r = gap_l + gap_w;
+    let p = plan(&input(
+        width,
+        Some((gap_l, gap_r)),
+        &[(64.0, 2), (72.0, 5), (96.0, 8)],
+    ));
+    // Rightmost chip ends flush at `width` (matching the mark starting at 0 inside inner padding).
+    let last_x = p.chips[2].expect("clock fits");
+    assert!(((last_x + 96.0) - width).abs() < 1e-4);
+    // Symmetric island gap inside inner bar.
+    assert!(((width - gap_r) - gap_l).abs() < 1e-4);
+}

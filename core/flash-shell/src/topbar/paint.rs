@@ -406,14 +406,12 @@ pub fn draw(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene) -> Result<Drawn> {
             },
         )
     };
-    // The mark and the app in front.
-    let mark_r = inner_l
-        + mark_w
-        + if plan.name > 0.0 {
-            plan.name + 4.0 * k
-        } else {
-            0.0
-        };
+    // The mark and the app in front: symmetric CHIP_PAD leading and trailing inset inside the hover pill.
+    let mark_r = if plan.name > 0.0 {
+        inner_l + mark_w - 2.0 * k + plan.name + CHIP_PAD * k
+    } else {
+        inner_l + mark_w
+    };
     if s.hover == Some(Spot::Mark) {
         hl(inner_l, mark_r)?;
     }

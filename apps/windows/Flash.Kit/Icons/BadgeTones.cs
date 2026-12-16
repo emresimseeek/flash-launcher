@@ -53,6 +53,8 @@ public static class BadgeTones
     public static BadgeTone ForSettingsPage(string pageId) => pageId switch
     {
         "general" => BadgeTone.Slate,
+        "appearance" => BadgeTone.Rose,
+        "desktop_shell" => BadgeTone.Sky,
         "account" => BadgeTone.Indigo,
         "commands" => BadgeTone.Violet,
         "theme_studio" => BadgeTone.Violet,

@@ -15,6 +15,8 @@ public sealed class WidgetsPageModel : PageModel, ISettingsTargetPage
     public static IReadOnlyList<string> Sections { get; } = ["widgets", "widgets_layout"];
 
     private readonly StudioController _studio;
+    private readonly Action<bool, WidgetsSnapshot?>? _setPreviewLive;
+    private bool _previewLive;
 
     /// <summary>Creates a Widgets settings page model over the core and optional app services.</summary>
     public WidgetsPageModel(ICoreClient core, SettingsServices? services = null) : base(core)
@@ -22,7 +24,12 @@ public sealed class WidgetsPageModel : PageModel, ISettingsTargetPage
         var copy = services?.CopyText ?? (_ => { });
         _studio = services?.Studio
             ?? new StudioController(new CoreStudio(core), new SettingsStudioHost(copy), line => LastLine = line);
+        WidgetLive = services?.WidgetLive;
+        _setPreviewLive = services?.SetWidgetPreviewLive;
     }
+
+    /// <summary>Shared live widget feed coordinator, when running inside the app.</summary>
+    public WidgetLiveCoordinator? WidgetLive { get; }
 
     /// <summary>Latest Root Search widgets snapshot.</summary>
     public WidgetsSnapshot Widgets { get; private set; } = WidgetsSnapshot.Empty;
@@ -52,8 +59,22 @@ public sealed class WidgetsPageModel : PageModel, ISettingsTargetPage
         _ = _studio.Refresh();
         Widgets = _studio.Current.Widgets;
         InstalledPlugins = ReadPlugins();
+        if (_previewLive)
+        {
+            _setPreviewLive?.Invoke(true, Widgets);
+        }
         RaiseChanged();
     }
+
+    /// <summary>Activates or deactivates the live widget feeds for the Settings → Widgets canvas preview.</summary>
+    public void SetPreviewLive(bool visible)
+    {
+        _previewLive = visible;
+        _setPreviewLive?.Invoke(visible, visible ? Widgets : null);
+    }
+
+    /// <inheritdoc />
+    protected override void Released() => SetPreviewLive(false);
 
     /// <summary>True when <paramref name="widgetId"/> is on the board.</summary>
     public bool IsActive(string widgetId) => ActiveIds.Contains(widgetId, StringComparer.Ordinal);

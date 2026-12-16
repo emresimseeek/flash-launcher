@@ -3,13 +3,26 @@ using System.Text.Json;
 
 namespace Flash.Kit.DesktopShell;
 
+/// <summary>One upcoming hourly forecast slot for the Weather widget's compact hourly strip.</summary>
+/// <param name="Hour">Short 24-hour clock label (e.g. "16:00").</param>
+/// <param name="TempC">Forecast temperature in degrees Celsius.</param>
+/// <param name="Condition">Short sky word ("Clear", "Rain", ...).</param>
+public sealed record ShellWeatherHour(string Hour, double TempC, string Condition);
+
 /// <summary>The weather the top bar's chip shows. The city is the one the user typed, as the service names it.</summary>
 /// <param name="TempC">The temperature now, in degrees Celsius.</param>
 /// <param name="Condition">A short sky word ("Clear", "Rain", ...).</param>
 /// <param name="City">The place.</param>
 /// <param name="HighC">Today's high, when known.</param>
 /// <param name="LowC">Today's low, when known.</param>
-public sealed record ShellWeather(double TempC, string Condition, string City, double? HighC, double? LowC);
+/// <param name="Hourly">Optional upcoming hourly forecast slots, when returned by the forecast service.</param>
+public sealed record ShellWeather(
+    double TempC,
+    string Condition,
+    string City,
+    double? HighC,
+    double? LowC,
+    IReadOnlyList<ShellWeatherHour>? Hourly = null);
 
 /// <summary>
 /// Reads the weather for the bar's chip from a free, keyless forecast service: the typed city is looked up once
@@ -31,7 +44,7 @@ public static class ShellWeatherReader
 
     /// <summary>The forecast read for a place.</summary>
     public static Uri ForecastUri(double latitude, double longitude) => new(string.Create(CultureInfo.InvariantCulture,
-        $"https://api.open-meteo.com/v1/forecast?latitude={latitude:0.####}&longitude={longitude:0.####}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"));
+        $"https://api.open-meteo.com/v1/forecast?latitude={latitude:0.####}&longitude={longitude:0.####}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1&forecast_hours=4"));
 
     /// <summary>The first place of a lookup answer, or null when none matched.</summary>
     public static (double Latitude, double Longitude, string Name)? ParsePlace(string json)
@@ -77,7 +90,8 @@ public static class ShellWeatherReader
                 high = First(daily, "temperature_2m_max");
                 low = First(daily, "temperature_2m_min");
             }
-            return new ShellWeather(temp, Condition(code), city, high, low);
+            var hourly = doc.RootElement.TryGetProperty("hourly", out var hourlyEl) ? ParseHourly(hourlyEl) : null;
+            return new ShellWeather(temp, Condition(code), city, high, low, hourly);
         }
         catch (JsonException)
         {
@@ -105,4 +119,33 @@ public static class ShellWeatherReader
     private static double? First(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() > 0
             && a[0].TryGetDouble(out var v) ? v : null;
+
+    private static List<ShellWeatherHour>? ParseHourly(JsonElement hourly)
+    {
+        if (!hourly.TryGetProperty("time", out var times) || times.ValueKind != JsonValueKind.Array
+            || !hourly.TryGetProperty("temperature_2m", out var temps) || temps.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var hasCodes = hourly.TryGetProperty("weather_code", out var codes) && codes.ValueKind == JsonValueKind.Array;
+        var count = Math.Min(4, Math.Min(times.GetArrayLength(), temps.GetArrayLength()));
+        if (count == 0)
+        {
+            return null;
+        }
+        var slots = new List<ShellWeatherHour>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var rawTime = times[i].ValueKind == JsonValueKind.String ? times[i].GetString() : null;
+            if (string.IsNullOrWhiteSpace(rawTime) || !temps[i].TryGetDouble(out var temp))
+            {
+                continue;
+            }
+            var tIndex = rawTime.IndexOf('T', StringComparison.Ordinal);
+            var hour = tIndex >= 0 && tIndex + 1 < rawTime.Length ? rawTime[(tIndex + 1)..] : rawTime;
+            var code = hasCodes && i < codes.GetArrayLength() && codes[i].TryGetInt32(out var wc) ? wc : -1;
+            slots.Add(new ShellWeatherHour(hour, temp, Condition(code)));
+        }
+        return slots.Count > 0 ? slots : null;
+    }
 }

@@ -5,23 +5,23 @@
     "bg": {
       "window": { "$value": "{brand.obsidian}", "$description": "Launcher and settings content." },
       "sidebar": { "$value": "#0A0A0A", "$description": "Settings and calendar deep obsidian sidebar." },
-      "card": { "$value": "#0F0F0F", "$description": "Grouped cards in settings and store." },
-      "elevated": { "$value": "#0C0C0C", "$description": "Actions panel and elevated menus." }
+      "card": { "$value": "#161616", "$description": "Grouped cards in settings and store." },
+      "elevated": { "$value": "#1B1B1B", "$description": "Actions panel and elevated menus." }
     },
     "fill": {
-      "hover": { "$value": "#161616", "$description": "Row under the pointer, not selected; its text uses the onSelection roles." },
-      "selected": { "$value": "#1D1D1D", "$description": "Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles." },
-      "selectedElevated": { "$value": "#232323", "$description": "Selected row inside the Actions panel; its text uses the onSelection roles." },
+      "hover": { "$value": "#1E1E1E", "$description": "Row under the pointer, not selected; its text uses the onSelection roles." },
+      "selected": { "$value": "#252525", "$description": "Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles." },
+      "selectedElevated": { "$value": "#2B2B2B", "$description": "Selected row inside the Actions panel; its text uses the onSelection roles." },
       "field": { "$value": "#0E0E0E", "$description": "Text fields in settings." },
       "code": { "$value": "{color.fill.field}", "$description": "Code blocks in compiled plugin documents." },
-      "control": { "$value": "#171717", "$description": "Buttons and switch tracks when off; text on it uses the onControl roles." },
-      "keycap": { "$value": "#2D2D2D", "$description": "Keycaps; lighter than every surface a keycap sits on, selected rows included." },
-      "controlPressed": { "$value": "#202020", "$description": "Button or keycap while pressed." }
+      "control": { "$value": "#202020", "$description": "Buttons and switch tracks when off; text on it uses the onControl roles." },
+      "keycap": { "$value": "#353535", "$description": "Keycaps; lighter than every surface a keycap sits on, selected rows included." },
+      "controlPressed": { "$value": "#292929", "$description": "Button or keycap while pressed." }
     },
     "stroke": {
-      "divider": { "$value": "#1C1C1C", "$description": "Separator lines: under the search row, above the footer and the Actions filter, between footer actions." },
-      "control": { "$value": "#262626", "$description": "1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background." },
-      "overlay": { "$value": "#2C2C2C", "$description": "1 px glass rim border of the launcher, Actions panel and menus." },
+      "divider": { "$value": "#232323", "$description": "Separator lines: under the search row, above the footer and the Actions filter, between footer actions." },
+      "control": { "$value": "#2E2E2E", "$description": "1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background." },
+      "overlay": { "$value": "#363636", "$description": "1 px glass rim border of the launcher, Actions panel and menus." },
       "focus": { "$value": "{color.accent.fill}", "$description": "Keyboard focus ring, 2 px outside the control." }
     },
     "text": {

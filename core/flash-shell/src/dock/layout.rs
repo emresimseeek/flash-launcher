@@ -365,6 +365,23 @@ pub fn drop_index(centers: &[f32], main: f32) -> usize {
     centers.iter().take_while(|&&c| c < main).count()
 }
 
+/// The main-axis start of a pill of `length` centred in a monitor work span of `span` pixels,
+/// rounded consistently so `|left_gap - right_gap| <= 1.0`.
+#[must_use]
+pub fn centered_origin(span: f32, length: f32) -> f32 {
+    ((span - length) / 2.0).round()
+}
+
+/// The pill's left and right endcap padding (from pill edge to first/last icon edge) at rest.
+#[must_use]
+pub fn pad_ends(layout: &Layout, icon: f32) -> Option<(f32, f32)> {
+    let first = layout.slots.first()?;
+    let last = layout.slots.last()?;
+    let left = (first.center - icon * first.scale / 2.0) - layout.start;
+    let right = (layout.start + layout.length) - (last.center + icon * last.scale / 2.0);
+    Some((left, right))
+}
+
 #[cfg(test)]
 #[path = "layout_tests.rs"]
 mod tests;

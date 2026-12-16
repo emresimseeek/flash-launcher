@@ -16,19 +16,19 @@ pub const DEEPEST: Rgb = [0x06, 0x06, 0x06];
 /// Obsidian window surface (`bg.window`).
 pub const OBSIDIAN: Rgb = [0x0B, 0x0B, 0x0B];
 /// Raised surfaces such as menus (`bg.elevated`).
-pub const ELEVATED: Rgb = [0x0C, 0x0C, 0x0C];
+pub const ELEVATED: Rgb = [0x1B, 0x1B, 0x1B];
 /// The HUD's surface (`hud.bg`).
-pub const HUD_BG: Rgb = [0x0D, 0x0D, 0x0F];
+pub const HUD_BG: Rgb = [0x11, 0x11, 0x13];
 /// Cards (`bg.card`).
-pub const CARD: Rgb = [0x0F, 0x0F, 0x0F];
+pub const CARD: Rgb = [0x16, 0x16, 0x16];
 /// Control fills and tiles (`fill.control`).
-pub const CONTROL: Rgb = [0x17, 0x17, 0x17];
+pub const CONTROL: Rgb = [0x20, 0x20, 0x20];
 /// Divider lines (`stroke.divider`).
-pub const DIVIDER: Rgb = [0x1A, 0x1A, 0x1A];
+pub const DIVIDER: Rgb = [0x23, 0x23, 0x23];
 /// Control rims (`stroke.control`).
-pub const STROKE_CONTROL: Rgb = [0x26, 0x26, 0x26];
+pub const STROKE_CONTROL: Rgb = [0x2E, 0x2E, 0x2E];
 /// Glass rims of overlays (`stroke.overlay`).
-pub const STROKE_OVERLAY: Rgb = [0x2C, 0x2C, 0x2C];
+pub const STROKE_OVERLAY: Rgb = [0x36, 0x36, 0x36];
 /// The HUD's hairline (`hud.border`).
 pub const HUD_BORDER: Rgb = [0x2E, 0x2E, 0x34];
 /// Warm champagne-silver accent fill (`accent.fill`).

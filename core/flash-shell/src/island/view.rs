@@ -71,7 +71,11 @@ impl View {
             (target, root, surface)
         };
         let m = monitor.bounds;
-        let left = m.left + (m.right - m.left - px(units::fu(w))) / 2;
+        let left = m.left
+            + px(geometry::center_in_span(
+                units::f(m.right - m.left),
+                units::fu(w),
+            ));
         // SAFETY: placing our own window (still hidden).
         unsafe {
             let _ = SetWindowPos(

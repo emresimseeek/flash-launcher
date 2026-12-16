@@ -133,6 +133,7 @@ internal sealed partial class AiSelectionPaletteWindow : Window
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _drag.Background = NotesLook.Brush("FlashBgWindowBrush");
+        _pill.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(_drag, 1);
         Grid.SetColumn(_pill, 2);
         top.Children.Add(title);
@@ -163,6 +164,8 @@ internal sealed partial class AiSelectionPaletteWindow : Window
         var bottom = new Grid { ColumnSpacing = FlashTokens.Space.S };
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        _actions.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(_actions, 1);
         bottom.Children.Add(_status);
         bottom.Children.Add(_actions);
@@ -202,7 +205,7 @@ internal sealed partial class AiSelectionPaletteWindow : Window
         {
             var preset = shown[i];
             var number = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+            var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
             face.Children.Add(SettingsUi.Keycaps(new[] { number }));
             face.Children.Add(NotesLook.Line(ShortTitle(preset), "SettingsBody", FlashTokens.Font.Size.SectionHeader, "FlashTextPrimaryBrush"));
             var pill = NotesLook.Pill($"flash.ai.selection.preset.{i}", $"{preset.Title}, {number}", () => Trigger(preset));

@@ -11,8 +11,8 @@ namespace Flash.Kit.Settings.Pages;
 /// <param name="Missing">True when no title was found: the item is not installed or not shown.</param>
 public sealed record PinRow(string ItemKey, string Title, bool Missing);
 
-/// <summary>General: the launcher shortcut, login, appearance and the empty window.</summary>
-public sealed class GeneralPageModel(ICoreClient core, SettingsServices services) : PageModel(core)
+/// <summary>General: the launcher shortcut, login, updates and launcher behavior.</summary>
+public sealed class GeneralPageModel(ICoreClient core, SettingsServices services) : PageModel(core), IAppearanceSettingsModel
 {
     /// <summary>The control names the error lines are keyed by.</summary>
     public const string ShortcutControl = "shortcut", AppearanceControl = "appearance", ModeControl = "mode",

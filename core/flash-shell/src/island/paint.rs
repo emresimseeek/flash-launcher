@@ -175,15 +175,17 @@ fn compact_line(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result
     match s.live {
         Live::Idle => {
             let g = 15.0 * k;
-            ink::glyph(
-                gfx,
-                dc,
-                Glyph::Bolt,
-                (x + 14.0 * k, mid - g / 2.0, g),
-                ink_a(a),
-            )?;
+            let gap = 6.0 * k;
             let l = ink::label(gfx, "Flash", font, w)?;
-            ink::text(dc, &l, x + 34.0 * k, mid - l.height / 2.0, ink_a(0.92 * a))?;
+            let start = x + ((w - (g + gap + l.width)) / 2.0).round();
+            ink::glyph(gfx, dc, Glyph::Bolt, (start, mid - g / 2.0, g), ink_a(a))?;
+            ink::text(
+                dc,
+                &l,
+                start + g + gap,
+                mid - l.height / 2.0,
+                ink_a(0.92 * a),
+            )?;
         }
         Live::Media => {
             let side = 22.0 * k;
@@ -265,17 +267,29 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
     match s.live {
         Live::Idle => {
             let g = 18.0 * k;
-            let (gx, gy) = at(18.0, (s.size.h - 18.0) / 2.0);
-            ink::glyph(gfx, dc, Glyph::Bolt, (gx, gy, g), ink_a(a))?;
+            let gap = 10.0 * k;
             let l = ink::label(gfx, "Open Flash", title, w)?;
-            let (tx, _) = at(46.0, 0.0);
-            ink::text(dc, &l, tx, y + (s.size.h * k - l.height) / 2.0, ink_a(a))?;
+            let start = x + ((w - (g + gap + l.width)) / 2.0).round();
+            ink::glyph(
+                gfx,
+                dc,
+                Glyph::Bolt,
+                (start, y + (s.size.h * k - g) / 2.0, g),
+                ink_a(a),
+            )?;
+            ink::text(
+                dc,
+                &l,
+                start + g + gap,
+                y + (s.size.h * k - l.height) / 2.0,
+                ink_a(a),
+            )?;
         }
         Live::Media => {
             let m = s.activity.media.clone().unwrap_or_default();
             let (ax, ay) = at(16.0, 16.0);
             art(gfx, dc, s.art, (ax, ay, 72.0 * k), 12.0 * k, a)?;
-            let text_w = w - 120.0 * k;
+            let text_w = w - 118.0 * k;
             let t = ink::label(gfx, &m.title, title, text_w)?;
             let (tx, ty) = at(102.0, 18.0);
             ink::text(dc, &t, tx, ty, ink_a(a))?;

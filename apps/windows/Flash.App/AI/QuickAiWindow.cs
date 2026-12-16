@@ -212,10 +212,14 @@ internal sealed partial class QuickAiWindow : Window
         }
         _drag.Background = NotesLook.Brush("FlashBgElevatedBrush");
         var title = NotesLook.Line("Quick AI", "SettingsBodyMedium", FlashTokens.Font.Size.Footer, "FlashTextPrimaryBrush");
-        UIElement[] parts = [title, _drag, _picker, _commandsButton, _historyButton];
+        FrameworkElement[] parts = [title, _drag, _picker, _commandsButton, _historyButton];
         for (var i = 0; i < parts.Length; i++)
         {
-            Grid.SetColumn((FrameworkElement)parts[i], i);
+            if (parts[i] != _drag)
+            {
+                parts[i].VerticalAlignment = VerticalAlignment.Center;
+            }
+            Grid.SetColumn(parts[i], i);
             bar.Children.Add(parts[i]);
         }
         // The caption buttons sit over the top right corner; the toolbar ends where they begin.
@@ -276,7 +280,8 @@ internal sealed partial class QuickAiWindow : Window
         };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S, VerticalAlignment = VerticalAlignment.Center };
         buttons.Children.Add(_stopButton);
         buttons.Children.Add(_copyButton);
         buttons.Children.Add(_pasteButton);

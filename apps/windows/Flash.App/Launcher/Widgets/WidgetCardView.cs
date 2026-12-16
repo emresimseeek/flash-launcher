@@ -60,17 +60,23 @@ internal sealed class WidgetCardView
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(_badge);
         Grid.SetColumn(_eyebrow, 1);
         header.Children.Add(_eyebrow);
-        Grid.SetColumn(_statusPill, 2);
-        header.Children.Add(_statusPill);
-        Grid.SetColumn(_quietCap, 3);
-        header.Children.Add(_quietCap);
-        // Held Alt swaps the status pill for the bold keycap in the same corner, so the two never overlap.
-        Grid.SetColumn(_overlayCap, 2);
-        header.Children.Add(_overlayCap);
+        // Right-aligned trailing slot: collapsed pills occupy zero width and zero spacing so whichever pill
+        // is visible sits flush with CardPaddingH (matching the left edge inset).
+        var trailing = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = FlashTokens.Space.Xs,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        trailing.Children.Add(_statusPill);
+        trailing.Children.Add(_overlayCap);
+        trailing.Children.Add(_quietCap);
+        Grid.SetColumn(trailing, 2);
+        header.Children.Add(trailing);
 
         _body = new Border { VerticalAlignment = VerticalAlignment.Stretch };
         var stack = new Grid
@@ -243,14 +249,19 @@ internal sealed class WidgetCardView
         };
     }
 
-    private static Border Cap(TextBlock text) => new()
+    private static Border Cap(TextBlock text)
     {
-        Padding = new Thickness(FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs, 0),
-        CornerRadius = new CornerRadius(FlashTokens.Radius.Keycap),
-        Background = WidgetLook.BrushOf("FlashFillControlBrush"),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = text,
-    };
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        return new Border
+        {
+            Padding = new Thickness(FlashTokens.Space.Xs, 0, FlashTokens.Space.Xs, 0),
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Keycap),
+            Background = WidgetLook.BrushOf("FlashFillControlBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = text,
+        };
+    }
 }
 
 /// <summary>A card body and the function that refreshes its live parts, returning the status pill text.</summary>

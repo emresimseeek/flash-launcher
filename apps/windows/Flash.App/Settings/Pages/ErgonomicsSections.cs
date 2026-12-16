@@ -94,13 +94,14 @@ internal static class ErgonomicsSections
         foreach (var rule in model.PasteRules)
         {
             var title = AppPasteModes.Parse(rule.Value) is { } mode ? AppPasteModes.Title(mode) : rule.Value;
-            stack.Children.Add(Row(rule.AppId, Buttons(Text(title), Button("Remove", () => model.RemovePasteRule(rule.AppId)))));
+            stack.Children.Add(InlineRow(rule.AppId, Buttons(Text(title), Button("Remove", () => model.RemovePasteRule(rule.AppId)))));
         }
         var app = Field("", "App id (notepad.exe or an app's AUMID)", "flash.settings.pasteApp");
         // Nothing is picked up front: the choices only report a change, so a preset pick could never be picked again.
         AppPasteMode? picked = null;
         var modes = Choices("pasteMode", AppPasteModes.Choices.Select(m => (AppPasteModes.Value(m), AppPasteModes.Title(m))).ToList(),
             "", v => picked = AppPasteModes.Parse(v), automationId: "flash.settings.pasteMode");
+        modes.HorizontalAlignment = HorizontalAlignment.Left;
         stack.Children.Add(app);
         stack.Children.Add(modes);
         stack.Children.Add(Button("Add", () =>
@@ -137,7 +138,7 @@ internal static class ErgonomicsSections
         stack.Children.Add(Text("Per-app timeouts"));
         foreach (var rule in model.AppTimeouts)
         {
-            stack.Children.Add(Row(rule.AppId, Buttons(Text($"{rule.Value} min"), Button("Remove", () => model.RemoveAppTimeout(rule.AppId)))));
+            stack.Children.Add(InlineRow(rule.AppId, Buttons(Text($"{rule.Value} min"), Button("Remove", () => model.RemoveAppTimeout(rule.AppId)))));
         }
         var app = Field("", "App id", "flash.settings.timeoutApp");
         var minutes = Field("", "Minutes (1 to 1440)", "flash.settings.timeoutMinutes");
@@ -160,7 +161,7 @@ internal static class ErgonomicsSections
         stack.Children.Add(Text(title));
         foreach (var (id, _) in apps)
         {
-            stack.Children.Add(Row(id, Button("Remove", () => remove(id))));
+            stack.Children.Add(InlineRow(id, Button("Remove", () => remove(id))));
         }
         var field = Field("", "App id (notepad.exe or an app's AUMID)", automationId);
         stack.Children.Add(field);

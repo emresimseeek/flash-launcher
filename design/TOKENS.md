@@ -67,8 +67,8 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.badge.successFg` | `#0E5C34` | `#7CE3B0` | Success plugin row badge label. |
 | `color.badge.warningBg` | `#FEF2D8` | `#2C200B` | Warning plugin row badge fill. |
 | `color.badge.warningFg` | `#7A4200` | `#FFD166` | Warning plugin row badge label. |
-| `color.bg.card` | `#F2EDE3` | `#0F0F0F` | Grouped cards in settings and store. |
-| `color.bg.elevated` | `#FAF7F0` (brand.cream) | `#0C0C0C` | Actions panel and elevated menus. |
+| `color.bg.card` | `#F2EDE3` | `#161616` | Grouped cards in settings and store. |
+| `color.bg.elevated` | `#FAF7F0` (brand.cream) | `#1B1B1B` | Actions panel and elevated menus. |
 | `color.bg.sidebar` | `#F2EDE3` (brand.creamLight) | `#0A0A0A` | Settings and calendar deep obsidian sidebar. |
 | `color.bg.window` | `#FAF7F0` (brand.cream) | `#0B0B0B` (brand.obsidian) | Launcher and settings content. |
 | `color.calendar.miniMonthAnchorRing` | `#264B8C` (color.accent.text) | `#E5DEC9` (color.accent.text) | Ring around the selected day in the calendar mini month when it is not today. |
@@ -94,13 +94,13 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.confetti.violet` | `#A78BFA` | `#A78BFA` | Onboarding confetti violet particle colour. |
 | `color.confetti.white` | `#FFFFFF` (brand.white) | `#FFFFFF` (brand.white) | Onboarding confetti white particle colour. |
 | `color.fill.code` | `#F5F0E6` | `#0E0E0E` (color.fill.field) | Code blocks in compiled plugin documents. |
-| `color.fill.control` | `#E9E3D5` | `#171717` | Buttons and switch tracks when off; text on it uses the onControl roles. |
-| `color.fill.controlPressed` | `#DFD8C8` | `#202020` | Button or keycap while pressed. |
+| `color.fill.control` | `#E9E3D5` | `#202020` | Buttons and switch tracks when off; text on it uses the onControl roles. |
+| `color.fill.controlPressed` | `#DFD8C8` | `#292929` | Button or keycap while pressed. |
 | `color.fill.field` | `#FFFFFF` (brand.white) | `#0E0E0E` | Text fields in settings. |
-| `color.fill.hover` | `#F2EDE3` | `#161616` | Row under the pointer, not selected; its text uses the onSelection roles. |
-| `color.fill.keycap` | `#D5CEBE` | `#2D2D2D` | Keycaps; lighter than every surface a keycap sits on, selected rows included. |
-| `color.fill.selected` | `#E9E3D5` | `#1D1D1D` | Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles. |
-| `color.fill.selectedElevated` | `#E9E3D5` | `#232323` | Selected row inside the Actions panel; its text uses the onSelection roles. |
+| `color.fill.hover` | `#F2EDE3` | `#1E1E1E` | Row under the pointer, not selected; its text uses the onSelection roles. |
+| `color.fill.keycap` | `#D5CEBE` | `#353535` | Keycaps; lighter than every surface a keycap sits on, selected rows included. |
+| `color.fill.selected` | `#E9E3D5` | `#252525` | Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles. |
+| `color.fill.selectedElevated` | `#E9E3D5` | `#2B2B2B` | Selected row inside the Actions panel; its text uses the onSelection roles. |
 | `color.hud.bg` | `#18181B` | `#111113` | Deep Flash Dark floating HUD surface. |
 | `color.hud.border` | `#323238` | `#2E2E35` | Floating HUD hairline border. |
 | `color.hud.text` | `#FAFAFA` | `#FFFFFF` | Floating HUD confirmation label. |
@@ -146,10 +146,10 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.status.danger` | `#C82832` | `#FF6363` | Destructive actions and errors. |
 | `color.status.success` | `#176B41` | `#59D499` | Status lines that report success. |
 | `color.status.warning` | `#944900` | `#FFC531` | Non-destructive caution labels such as Not Secure. |
-| `color.stroke.control` | `#DCD4C3` | `#262626` | 1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background. |
-| `color.stroke.divider` | `#E0D9CA` | `#1C1C1C` | Separator lines: under the search row, above the footer and the Actions filter, between footer actions. |
+| `color.stroke.control` | `#DCD4C3` | `#2E2E2E` | 1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background. |
+| `color.stroke.divider` | `#E0D9CA` | `#232323` | Separator lines: under the search row, above the footer and the Actions filter, between footer actions. |
 | `color.stroke.focus` | `#264B8C` (brand.inkBlue) | `#D6CFC2` (color.accent.fill) | Keyboard focus ring, 2 px outside the control. |
-| `color.stroke.overlay` | `#D5CDBB` | `#2C2C2C` | 1 px glass rim border of the launcher, Actions panel and menus. |
+| `color.stroke.overlay` | `#D5CDBB` | `#363636` | 1 px glass rim border of the launcher, Actions panel and menus. |
 | `color.text.disabled` | `#A8A095` | `#555555` | Disabled text and glyphs on the window; exempt from contrast minimums, as WCAG allows. |
 | `color.text.onControl` | `#1C1917` (color.text.primary) | `#FFFFFF` (color.text.primary) | Labels on buttons. |
 | `color.text.onControlSecondary` | `#3A3631` | `#E6E6E6` | Keycap glyphs and the knob of a switch that is off. |
@@ -386,38 +386,38 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | Text | Background | Min | Light | Dark |
 |---|---|---|---|---|
 | `color.text.primary` | `color.bg.window` | 4.5 | 16.35 | 19.68 |
-| `color.text.primary` | `color.bg.card` | 4.5 | 14.99 | 19.17 |
+| `color.text.primary` | `color.bg.card` | 4.5 | 14.99 | 18.10 |
 | `color.text.primary` | `color.bg.sidebar` | 4.5 | 14.99 | 19.80 |
-| `color.text.primary` | `color.bg.elevated` | 4.5 | 16.35 | 19.56 |
+| `color.text.primary` | `color.bg.elevated` | 4.5 | 16.35 | 17.22 |
 | `color.text.primary` | `color.fill.field` | 4.5 | 17.49 | 19.30 |
 | `color.text.primary` | `color.fill.code` | 4.5 | 15.40 | 19.30 |
 | `color.text.secondary` | `color.bg.window` | 4.5 | 6.01 | 9.28 |
-| `color.text.secondary` | `color.bg.card` | 4.5 | 5.51 | 9.04 |
+| `color.text.secondary` | `color.bg.card` | 4.5 | 5.51 | 8.53 |
 | `color.text.secondary` | `color.bg.sidebar` | 4.5 | 5.51 | 9.34 |
-| `color.text.secondary` | `color.bg.elevated` | 4.5 | 6.01 | 9.23 |
+| `color.text.secondary` | `color.bg.elevated` | 4.5 | 6.01 | 8.12 |
 | `color.text.tertiary` | `color.bg.window` | 3 | 4.14 | 5.70 |
-| `color.text.tertiary` | `color.bg.elevated` | 3 | 4.14 | 5.67 |
+| `color.text.tertiary` | `color.bg.elevated` | 3 | 4.14 | 4.99 |
 | `color.text.tertiary` | `color.fill.field` | 3 | 4.43 | 5.59 |
-| `color.text.onSelection` | `color.fill.hover` | 4.5 | 14.99 | 18.10 |
-| `color.text.onSelection` | `color.fill.selected` | 4.5 | 13.67 | 16.86 |
-| `color.text.onSelection` | `color.fill.selectedElevated` | 4.5 | 13.67 | 15.72 |
-| `color.text.onSelectionSecondary` | `color.fill.hover` | 4.5 | 7.76 | 10.82 |
-| `color.text.onSelectionSecondary` | `color.fill.selected` | 4.5 | 7.08 | 10.08 |
-| `color.text.onSelectionSecondary` | `color.fill.selectedElevated` | 4.5 | 7.08 | 9.39 |
-| `color.text.onControl` | `color.fill.control` | 4.5 | 13.67 | 17.93 |
-| `color.text.onControl` | `color.fill.controlPressed` | 4.5 | 12.32 | 16.29 |
-| `color.text.onControlSecondary` | `color.fill.control` | 4.5 | 9.37 | 14.36 |
-| `color.text.onControlSecondary` | `color.fill.controlPressed` | 4.5 | 8.44 | 13.05 |
-| `color.text.onControlSecondary` | `color.fill.keycap` | 4.5 | 7.65 | 11.03 |
+| `color.text.onSelection` | `color.fill.hover` | 4.5 | 14.99 | 16.67 |
+| `color.text.onSelection` | `color.fill.selected` | 4.5 | 13.67 | 15.33 |
+| `color.text.onSelection` | `color.fill.selectedElevated` | 4.5 | 13.67 | 14.16 |
+| `color.text.onSelectionSecondary` | `color.fill.hover` | 4.5 | 7.76 | 9.96 |
+| `color.text.onSelectionSecondary` | `color.fill.selected` | 4.5 | 7.08 | 9.16 |
+| `color.text.onSelectionSecondary` | `color.fill.selectedElevated` | 4.5 | 7.08 | 8.46 |
+| `color.text.onControl` | `color.fill.control` | 4.5 | 13.67 | 16.29 |
+| `color.text.onControl` | `color.fill.controlPressed` | 4.5 | 12.32 | 14.55 |
+| `color.text.onControlSecondary` | `color.fill.control` | 4.5 | 9.37 | 13.05 |
+| `color.text.onControlSecondary` | `color.fill.controlPressed` | 4.5 | 8.44 | 11.66 |
+| `color.text.onControlSecondary` | `color.fill.keycap` | 4.5 | 7.65 | 9.83 |
 | `color.accent.text` | `color.bg.window` | 4.5 | 7.95 | 14.64 |
-| `color.accent.text` | `color.bg.card` | 4.5 | 7.29 | 14.26 |
+| `color.accent.text` | `color.bg.card` | 4.5 | 7.29 | 13.46 |
 | `color.calendar.miniMonthAnchorRing` | `color.bg.sidebar` | 3 | 7.29 | 14.73 |
-| `color.visual.sunGold` | `color.bg.card` | 3 | 4.45 | 12.52 |
-| `color.visual.cloudSilver` | `color.bg.card` | 3 | 8.87 | 15.55 |
-| `color.visual.rainSkyBlue` | `color.bg.card` | 3 | 4.43 | 8.95 |
-| `color.visual.downloadCyan` | `color.bg.card` | 3 | 4.43 | 10.61 |
-| `color.visual.uploadViolet` | `color.bg.card` | 3 | 3.39 | 4.84 |
-| `color.visual.nightIndigo` | `color.bg.card` | 3 | 5.74 | 9.62 |
+| `color.visual.sunGold` | `color.bg.card` | 3 | 4.45 | 11.82 |
+| `color.visual.cloudSilver` | `color.bg.card` | 3 | 8.87 | 14.68 |
+| `color.visual.rainSkyBlue` | `color.bg.card` | 3 | 4.43 | 8.45 |
+| `color.visual.downloadCyan` | `color.bg.card` | 3 | 4.43 | 10.01 |
+| `color.visual.uploadViolet` | `color.bg.card` | 3 | 3.39 | 4.57 |
+| `color.visual.nightIndigo` | `color.bg.card` | 3 | 5.74 | 9.08 |
 | `color.iconTone.glyph` | `color.iconTone.coralTop` | 3 | 3.03 | 3.03 |
 | `color.iconTone.glyph` | `color.iconTone.coralBottom` | 3 | 4.79 | 4.79 |
 | `color.iconTone.glyph` | `color.iconTone.indigoTop` | 3 | 3.41 | 3.41 |
@@ -445,14 +445,14 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.accent.onFill` | `color.accent.fill` | 4.5 | 7.95 | 13.09 |
 | `color.accent.onFill` | `color.accent.fillPressed` | 4.5 | 10.27 | 10.52 |
 | `color.status.danger` | `color.bg.window` | 4.5 | 5.16 | 6.76 |
-| `color.status.danger` | `color.bg.elevated` | 4.5 | 5.16 | 6.72 |
+| `color.status.danger` | `color.bg.elevated` | 4.5 | 5.16 | 5.92 |
 | `color.status.success` | `color.bg.window` | 4.5 | 6.10 | 10.59 |
 | `color.status.warning` | `color.bg.window` | 4.5 | 6.11 | 12.45 |
 | `color.text.disabled` | `color.bg.window` | 1 | 2.41 | 2.64 |
-| `color.text.disabled` | `color.bg.card` | 1 | 2.21 | 2.57 |
+| `color.text.disabled` | `color.bg.card` | 1 | 2.21 | 2.43 |
 | `color.accent.fill` | `color.bg.window` | 3 | 7.95 | 12.71 |
-| `color.fill.selected` | `color.bg.window` | 1.15 | 1.20 | 1.17 |
-| `color.fill.keycap` | `color.fill.selected` | 1.2 | 1.22 | 1.22 |
+| `color.fill.selected` | `color.bg.window` | 1.15 | 1.20 | 1.28 |
+| `color.fill.keycap` | `color.fill.selected` | 1.2 | 1.22 | 1.25 |
 | `color.qr.module` | `color.qr.background` | 7 | 21.00 | 21.00 |
 | `color.code.keyword` | `color.fill.code` | 4.5 | 6.05 | 7.02 |
 | `color.code.typeName` | `color.fill.code` | 4.5 | 9.13 | 11.32 |
@@ -601,56 +601,56 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.themePalette.flashLight.accentText` | `color.themePalette.flashLight.bgCard` | 4.5 | 5.61 | 5.61 |
 | `color.themePalette.flashLight.accentFill` | `color.themePalette.flashLight.bgWindow` | 3 | 3.32 | 3.32 |
 | `color.accentPalette.ember.text` | `color.bg.window` | 4.5 | 5.25 | 10.70 |
-| `color.accentPalette.ember.text` | `color.bg.card` | 4.5 | 4.81 | 10.42 |
-| `color.accentPalette.ember.text` | `color.bg.elevated` | 4.5 | 5.25 | 10.64 |
+| `color.accentPalette.ember.text` | `color.bg.card` | 4.5 | 4.81 | 9.84 |
+| `color.accentPalette.ember.text` | `color.bg.elevated` | 4.5 | 5.25 | 9.37 |
 | `color.accentPalette.ember.onFill` | `color.accentPalette.ember.fill` | 4.5 | 5.08 | 6.67 |
 | `color.accentPalette.ember.onFill` | `color.accentPalette.ember.fillPressed` | 4.5 | 6.69 | 5.43 |
 | `color.accentPalette.ember.fill` | `color.bg.window` | 3 | 5.08 | 6.76 |
 | `color.accentPalette.blue.text` | `color.bg.window` | 4.5 | 6.26 | 10.79 |
-| `color.accentPalette.blue.text` | `color.bg.card` | 4.5 | 5.74 | 10.51 |
-| `color.accentPalette.blue.text` | `color.bg.elevated` | 4.5 | 6.26 | 10.73 |
+| `color.accentPalette.blue.text` | `color.bg.card` | 4.5 | 5.74 | 9.92 |
+| `color.accentPalette.blue.text` | `color.bg.elevated` | 4.5 | 6.26 | 9.44 |
 | `color.accentPalette.blue.onFill` | `color.accentPalette.blue.fill` | 4.5 | 5.17 | 7.64 |
 | `color.accentPalette.blue.onFill` | `color.accentPalette.blue.fillPressed` | 4.5 | 6.70 | 6.11 |
 | `color.accentPalette.blue.fill` | `color.bg.window` | 3 | 4.83 | 7.74 |
 | `color.accentPalette.purple.text` | `color.bg.window` | 4.5 | 6.64 | 10.91 |
-| `color.accentPalette.purple.text` | `color.bg.card` | 4.5 | 6.09 | 10.63 |
-| `color.accentPalette.purple.text` | `color.bg.elevated` | 4.5 | 6.64 | 10.84 |
+| `color.accentPalette.purple.text` | `color.bg.card` | 4.5 | 6.09 | 10.03 |
+| `color.accentPalette.purple.text` | `color.bg.elevated` | 4.5 | 6.64 | 9.55 |
 | `color.accentPalette.purple.onFill` | `color.accentPalette.purple.fill` | 4.5 | 5.70 | 8.12 |
 | `color.accentPalette.purple.onFill` | `color.accentPalette.purple.fillPressed` | 4.5 | 7.10 | 6.22 |
 | `color.accentPalette.purple.fill` | `color.bg.window` | 3 | 5.33 | 8.23 |
 | `color.accentPalette.pink.text` | `color.bg.window` | 4.5 | 5.64 | 10.74 |
-| `color.accentPalette.pink.text` | `color.bg.card` | 4.5 | 5.17 | 10.46 |
-| `color.accentPalette.pink.text` | `color.bg.elevated` | 4.5 | 5.64 | 10.67 |
+| `color.accentPalette.pink.text` | `color.bg.card` | 4.5 | 5.17 | 9.87 |
+| `color.accentPalette.pink.text` | `color.bg.elevated` | 4.5 | 5.64 | 9.40 |
 | `color.accentPalette.pink.onFill` | `color.accentPalette.pink.fill` | 4.5 | 4.60 | 8.42 |
 | `color.accentPalette.pink.onFill` | `color.accentPalette.pink.fillPressed` | 4.5 | 6.04 | 6.54 |
 | `color.accentPalette.pink.fill` | `color.bg.window` | 3 | 4.30 | 8.53 |
 | `color.accentPalette.red.text` | `color.bg.window` | 4.5 | 6.05 | 10.78 |
-| `color.accentPalette.red.text` | `color.bg.card` | 4.5 | 5.55 | 10.50 |
-| `color.accentPalette.red.text` | `color.bg.elevated` | 4.5 | 6.05 | 10.71 |
+| `color.accentPalette.red.text` | `color.bg.card` | 4.5 | 5.55 | 9.91 |
+| `color.accentPalette.red.text` | `color.bg.elevated` | 4.5 | 6.05 | 9.43 |
 | `color.accentPalette.red.onFill` | `color.accentPalette.red.fill` | 4.5 | 4.83 | 8.00 |
 | `color.accentPalette.red.onFill` | `color.accentPalette.red.fillPressed` | 4.5 | 6.47 | 6.37 |
 | `color.accentPalette.red.fill` | `color.bg.window` | 3 | 4.51 | 8.11 |
 | `color.accentPalette.orange.text` | `color.bg.window` | 4.5 | 5.40 | 10.77 |
-| `color.accentPalette.orange.text` | `color.bg.card` | 4.5 | 4.96 | 10.49 |
-| `color.accentPalette.orange.text` | `color.bg.elevated` | 4.5 | 5.40 | 10.70 |
+| `color.accentPalette.orange.text` | `color.bg.card` | 4.5 | 4.96 | 9.90 |
+| `color.accentPalette.orange.text` | `color.bg.elevated` | 4.5 | 5.40 | 9.43 |
 | `color.accentPalette.orange.onFill` | `color.accentPalette.orange.fill` | 4.5 | 5.28 | 6.19 |
 | `color.accentPalette.orange.onFill` | `color.accentPalette.orange.fillPressed` | 4.5 | 6.80 | 4.87 |
 | `color.accentPalette.orange.fill` | `color.bg.window` | 3 | 4.94 | 7.02 |
 | `color.accentPalette.yellow.text` | `color.bg.window` | 4.5 | 6.47 | 13.11 |
-| `color.accentPalette.yellow.text` | `color.bg.card` | 4.5 | 5.93 | 12.76 |
-| `color.accentPalette.yellow.text` | `color.bg.elevated` | 4.5 | 6.47 | 13.03 |
+| `color.accentPalette.yellow.text` | `color.bg.card` | 4.5 | 5.93 | 12.05 |
+| `color.accentPalette.yellow.text` | `color.bg.elevated` | 4.5 | 6.47 | 11.47 |
 | `color.accentPalette.yellow.onFill` | `color.accentPalette.yellow.fill` | 4.5 | 5.19 | 9.04 |
 | `color.accentPalette.yellow.onFill` | `color.accentPalette.yellow.fillPressed` | 4.5 | 6.85 | 5.90 |
 | `color.accentPalette.yellow.fill` | `color.bg.window` | 3 | 4.85 | 10.26 |
 | `color.accentPalette.green.text` | `color.bg.window` | 4.5 | 5.92 | 11.71 |
-| `color.accentPalette.green.text` | `color.bg.card` | 4.5 | 5.43 | 11.41 |
-| `color.accentPalette.green.text` | `color.bg.elevated` | 4.5 | 5.92 | 11.64 |
+| `color.accentPalette.green.text` | `color.bg.card` | 4.5 | 5.43 | 10.77 |
+| `color.accentPalette.green.text` | `color.bg.elevated` | 4.5 | 5.92 | 10.25 |
 | `color.accentPalette.green.onFill` | `color.accentPalette.green.fill` | 4.5 | 5.02 | 7.84 |
 | `color.accentPalette.green.onFill` | `color.accentPalette.green.fillPressed` | 4.5 | 7.13 | 5.42 |
 | `color.accentPalette.green.fill` | `color.bg.window` | 3 | 4.69 | 8.64 |
 | `color.accentPalette.graphite.text` | `color.bg.window` | 4.5 | 9.68 | 11.14 |
-| `color.accentPalette.graphite.text` | `color.bg.card` | 4.5 | 8.87 | 10.85 |
-| `color.accentPalette.graphite.text` | `color.bg.elevated` | 4.5 | 9.68 | 11.07 |
+| `color.accentPalette.graphite.text` | `color.bg.card` | 4.5 | 8.87 | 10.24 |
+| `color.accentPalette.graphite.text` | `color.bg.elevated` | 4.5 | 9.68 | 9.75 |
 | `color.accentPalette.graphite.onFill` | `color.accentPalette.graphite.fill` | 4.5 | 7.58 | 7.20 |
 | `color.accentPalette.graphite.onFill` | `color.accentPalette.graphite.fillPressed` | 4.5 | 10.35 | 5.05 |
 | `color.accentPalette.graphite.fill` | `color.bg.window` | 3 | 7.08 | 7.68 |
@@ -760,8 +760,8 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.themePalette.highContrast.accentText` | `color.themePalette.highContrast.bgCard` | 7 | 15.18 | 15.18 |
 | `color.themePalette.highContrast.accentFill` | `color.themePalette.highContrast.bgWindow` | 3 | 14.88 | 14.88 |
 | `color.accentPalette.windows.text` | `color.bg.window` | 4.5 | 5.90 | 14.70 |
-| `color.accentPalette.windows.text` | `color.bg.card` | 4.5 | 5.41 | 14.31 |
-| `color.accentPalette.windows.text` | `color.bg.elevated` | 4.5 | 5.90 | 14.61 |
+| `color.accentPalette.windows.text` | `color.bg.card` | 4.5 | 5.41 | 13.51 |
+| `color.accentPalette.windows.text` | `color.bg.elevated` | 4.5 | 5.90 | 12.86 |
 | `color.accentPalette.windows.onFill` | `color.accentPalette.windows.fill` | 4.5 | 6.31 | 10.47 |
 | `color.accentPalette.windows.onFill` | `color.accentPalette.windows.fillPressed` | 4.5 | 8.51 | 8.35 |
 | `color.accentPalette.windows.fill` | `color.bg.window` | 3 | 5.90 | 9.81 |
@@ -1339,11 +1339,11 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 |---|---|---|---|
 | `font.family.mono` | system-mono | Cascadia Mono, Consolas | mac: Monospaced system font (NSFont.monospacedSystemFont); nothing is bundled. windows: Monospaced font for shell command output lines. |
 | `font.family.ui` | system | Segoe UI Variable, Segoe UI | mac: The system font (NSFont.systemFont); never looked up by name, nothing is bundled. windows: The system font; nothing is bundled. |
-| `glass.dark.cardVeil` | 0.8 | 0.8 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
+| `glass.dark.cardVeil` | 0.8 | 0.86 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.dark.luminosityOpacity` | 0.92 | 0.92 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.dark.micaVeil` | 0.62 | 0.62 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.dark.tintOpacity` | 0.82 | 0.8 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Space Black Matte: deep obsidian smoked glass. The launcher acrylic tint of the theme window colour. |
-| `glass.flashClassic.cardVeil` | 0.8 | 0.8 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
+| `glass.flashClassic.cardVeil` | 0.8 | 0.86 | mac: Not drawn on the Mac; defined because the platforms pair. windows: Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast. |
 | `glass.flashClassic.luminosityOpacity` | 0.9 | 0.9 | windows: The launcher acrylic luminosity layer for this theme. |
 | `glass.flashClassic.micaVeil` | 0.66 | 0.66 | windows: Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast. |
 | `glass.flashClassic.tintOpacity` | 0.78 | 0.78 | mac: Not drawn on the Mac, whose Liquid Glass sets its own tint; defined because the platforms pair. windows: Flash Classic: smoked glass. The launcher acrylic tint of the theme window colour. |

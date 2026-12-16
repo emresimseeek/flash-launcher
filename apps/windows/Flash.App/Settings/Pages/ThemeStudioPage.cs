@@ -67,7 +67,7 @@ internal sealed partial class ThemeStudioPage : UserControl
                 _model.ErrorOf("themes") is { } err
                     ? Error(err)
                     : Note(string.IsNullOrEmpty(t.ActiveThemeId)
-                        ? (_model.LastLine ?? "Using curated Flash theme from Settings › General.")
+                        ? (_model.LastLine ?? "Using curated Flash theme from Settings › Appearance.")
                         : $"Active custom theme: {t.ActiveThemeId}")),
         };
 

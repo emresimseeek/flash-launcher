@@ -100,6 +100,7 @@ internal sealed partial class PluginsPage
         line.Children.Add(text);
         if (toggle is FrameworkElement element)
         {
+            element.HorizontalAlignment = HorizontalAlignment.Right;
             element.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(element, 1);
             line.Children.Add(element);

@@ -61,6 +61,10 @@ public static class ReleaseChannels
     /// <summary>The display label for the track picker ("Stable" or "Nightly").</summary>
     public static string TrackTitle(ReleaseChannel channel) => channel == ReleaseChannel.Nightly ? "Nightly" : "Stable";
 
+    /// <summary>The segmented-control options for the Settings update track picker.</summary>
+    public static IReadOnlyList<(string Value, string Label)> TrackOptions { get; } =
+        new (string, string)[] { ("stable", "Stable"), ("nightly", "Nightly") };
+
     /// <summary>The GitHub API address of the channel's release feed.</summary>
     public static Uri Endpoint(ReleaseChannel channel) => new(channel == ReleaseChannel.Nightly
         ? $"https://api.github.com/repos/{Repository}/releases?per_page=20"
@@ -524,6 +528,13 @@ public enum UpdateRowAction
 /// <summary>The update row of Settings, General, as a pure function of the state.</summary>
 public static class UpdateRow
 {
+    /// <summary>Whether Settings shows the self-updater and update track selector. Packaged Microsoft Store
+    /// builds delegate updates exclusively to the Store (Store Policy 10.2.7).</summary>
+    public static bool ShowsSelfUpdater(bool isStoreManaged) => !isStoreManaged;
+
+    /// <summary>Whether Settings shows the Stable/Nightly track selector.</summary>
+    public static bool ShowsTrackSelector(bool isStoreManaged) => !isStoreManaged;
+
     /// <summary>The row's title: the running version and channel.</summary>
     public static string Title(SemVer running, ReleaseChannel channel) =>
         channel == ReleaseChannel.Nightly ? $"Flash Nightly {running}" : $"Flash {running}";

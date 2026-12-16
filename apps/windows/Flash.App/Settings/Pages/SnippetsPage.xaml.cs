@@ -30,7 +30,9 @@ internal sealed partial class SnippetsPage : UserControl
         Body.Children.Clear();
         Body.Children.Add(Card(
             Row("Expand snippets as you type", Switch(_model.ExpandOn, "Expand snippets as you type", _model.SetExpand, "flash.settings.snippets.expand"), Error(_model.ErrorOf("expand")))));
-        Body.Children.Add(Note(_model.State));
+        var stateNote = Note(_model.State);
+        stateNote.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, SettingsLayout.ControlGap);
+        Body.Children.Add(stateNote);
         var visible = _model.Visible;
         _search = Field(_model.Filter, "Search snippets", "flash.settings.snippets.search");
         _search.TextChanged += (_, _) =>

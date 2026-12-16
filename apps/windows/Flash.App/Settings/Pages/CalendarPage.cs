@@ -39,7 +39,12 @@ internal sealed partial class CalendarPage : UserControl
         _body.Children.Add(AddCard());
         foreach (var account in _model.Accounts)
         {
-            _body.Children.Add(AccountCard(account));
+            var card = AccountCard(account);
+            if (card is FrameworkElement fe)
+            {
+                fe.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
+            }
+            _body.Children.Add(card);
         }
     }
 
@@ -104,7 +109,14 @@ internal sealed partial class CalendarPage : UserControl
         sheet.Children.Add(Note("Use your Apple Account email and an app-specific password made at account.apple.com, never your Apple Account password."));
         var email = Field("", "Apple Account email", "flash.settings.calendar.icloud-email");
         AutomationProperties.SetName(email, "Apple Account email");
-        var password = new PasswordBox { PlaceholderText = "App-specific password", MinWidth = FlashTokens.Settings.ControlMinWidth };
+        var password = new PasswordBox
+        {
+            PlaceholderText = "App-specific password",
+            MinWidth = FlashTokens.Settings.ControlMinWidth,
+            Height = FlashTokens.Settings.ControlHeight,
+            VerticalAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(SettingsLayout.Border),
+        };
         AutomationProperties.SetAutomationId(password, "flash.settings.calendar.icloud-password");
         AutomationProperties.SetName(password, "App-specific password");
         var error = Error(null, "flash.settings.calendar.icloud-error");

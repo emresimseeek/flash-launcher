@@ -469,6 +469,7 @@
                                     IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
                                     IsTabStop="False"
                                     ZoomMode="Disabled"
+                                    VerticalAlignment="Center"
                                     AutomationProperties.AccessibilityView="Raw" />
                                 <TextBlock
                                     x:Name="PlaceholderTextContentPresenter"
@@ -477,6 +478,7 @@
                                     Text="{TemplateBinding PlaceholderText}"
                                     TextAlignment="{TemplateBinding TextAlignment}"
                                     TextWrapping="{TemplateBinding TextWrapping}"
+                                    VerticalAlignment="Center"
                                     IsHitTestVisible="False" />
                             </Grid>
                         </ControlTemplate>

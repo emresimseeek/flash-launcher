@@ -287,10 +287,11 @@ internal sealed partial class SettingsWindow : Window
             view.Margin = new Thickness(SettingsLayout.PageInset, SettingsLayout.PageTop, SettingsLayout.PageInset, SettingsLayout.PageInset);
             // Disabled sets the content's height to the viewport's; every other page keeps scrolling as a whole.
             var isSelfScrolling = entry.IsSelfScrolling;
-            // The cards keep a readable width and centre in a wide pane, as the Mac's grouped forms do; the
+            // The cards keep a readable width and centre in a wide pane while filling the full column up to
+            // ContentMaxWidth, so every non-self-scrolling page shares identical left/right margins; the
             // Plugins page's two columns take the whole pane.
             view.MaxWidth = isSelfScrolling ? double.PositiveInfinity : SettingsLayout.ContentMaxWidth;
-            view.HorizontalAlignment = isSelfScrolling ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            view.HorizontalAlignment = HorizontalAlignment.Stretch;
             PageHost.VerticalScrollBarVisibility = isSelfScrolling ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             PageHost.VerticalScrollMode = isSelfScrolling ? ScrollMode.Disabled : ScrollMode.Enabled;
             PageHost.Content = view;
