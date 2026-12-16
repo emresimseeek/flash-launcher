@@ -149,6 +149,24 @@ pub fn shell_button(
                 dc.FillRoundedRectangle(&raw const front, &body);
                 dc.DrawRoundedRectangle(&raw const front, &ink, line, None);
             }
+            ShellButton::Tray => {
+                // Crisp upward chevron `^` centred inside the bubble.
+                let (w, h) = (s * 0.17, s * 0.10);
+                dc.DrawLine(
+                    Vector2::new(cx - w, cy + h),
+                    Vector2::new(cx, cy - h),
+                    &ink,
+                    line * 1.15,
+                    &caps,
+                );
+                dc.DrawLine(
+                    Vector2::new(cx, cy - h),
+                    Vector2::new(cx + w, cy + h),
+                    &ink,
+                    line * 1.15,
+                    &caps,
+                );
+            }
             ShellButton::ShowDesktop => {
                 // A screen on a stand.
                 let (w, h) = (s * 0.42, s * 0.28);

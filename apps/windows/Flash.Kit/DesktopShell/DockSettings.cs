@@ -127,6 +127,9 @@ public sealed record DockSettings
     /// the dock replaces the taskbar instead of stacking above it.</summary>
     public bool HideNativeTaskbar { get; init; } = true;
 
+    /// <summary>Whether resting the pointer at the bottom-right corner peeks the native Windows taskbar while it is hidden.</summary>
+    public bool TrayPeek { get; init; }
+
     /// <summary>Whether the Recycle Bin sits at the end of the dock.</summary>
     public bool ShowRecycleBin { get; init; } = true;
 
@@ -174,7 +177,7 @@ public sealed record DockSettings
 
     /// <summary>The state only, for the log (counts, never a path or a name).</summary>
     public string LogFields() => string.Create(CultureInfo.InvariantCulture,
-        $"dock={Enabled} edge={Edge} monitors={Monitors} auto_hide={AutoHide} reserve={ReserveSpace} hide_taskbar={HideNativeTaskbar} glass={Glass} buttons={ShowStartButton}/{ShowSearchButton}/{ShowTaskViewButton}/{ShowDesktopButton} search={SearchOpens} animation={IconAnimation} genie={GenieMinimize} pins={Pins.Count} stacks={Stacks.Count}");
+        $"dock={Enabled} edge={Edge} monitors={Monitors} auto_hide={AutoHide} reserve={ReserveSpace} hide_taskbar={HideNativeTaskbar} tray_peek={TrayPeek} glass={Glass} buttons={ShowStartButton}/{ShowSearchButton}/{ShowTaskViewButton}/{ShowDesktopButton} search={SearchOpens} animation={IconAnimation} genie={GenieMinimize} pins={Pins.Count} stacks={Stacks.Count}");
 
     /// <inheritdoc />
     public bool Equals(DockSettings? other) =>
@@ -189,6 +192,7 @@ public sealed record DockSettings
         && AutoHide == other.AutoHide
         && ReserveSpace == other.ReserveSpace
         && HideNativeTaskbar == other.HideNativeTaskbar
+        && TrayPeek == other.TrayPeek
         && ShowRecycleBin == other.ShowRecycleBin
         && Glass == other.Glass
         && GlassOpacity.Equals(other.GlassOpacity)
@@ -216,6 +220,7 @@ public sealed record DockSettings
         hash.Add(AutoHide);
         hash.Add(ReserveSpace);
         hash.Add(HideNativeTaskbar);
+        hash.Add(TrayPeek);
         hash.Add(ShowRecycleBin);
         hash.Add(Glass);
         hash.Add(GlassOpacity);
@@ -257,6 +262,7 @@ public static class DockSettingsJson
             AutoHide = Choice(dock, "auto_hide", d.AutoHide),
             ReserveSpace = Flag(dock, "reserve", d.ReserveSpace),
             HideNativeTaskbar = Flag(dock, "hide_taskbar", d.HideNativeTaskbar),
+            TrayPeek = Flag(dock, "tray_peek", d.TrayPeek),
             ShowRecycleBin = Flag(dock, "recycle_bin", d.ShowRecycleBin),
             Glass = Choice(dock, "glass", d.Glass),
             GlassOpacity = Number(dock, "glass_opacity", d.GlassOpacity),
@@ -292,6 +298,7 @@ public static class DockSettingsJson
         writer.WriteString("auto_hide", settings.AutoHide.ToString());
         writer.WriteBoolean("reserve", settings.ReserveSpace);
         writer.WriteBoolean("hide_taskbar", settings.HideNativeTaskbar);
+        writer.WriteBoolean("tray_peek", settings.TrayPeek);
         writer.WriteBoolean("recycle_bin", settings.ShowRecycleBin);
         writer.WriteString("glass", settings.Glass.ToString());
         writer.WriteNumber("glass_opacity", settings.GlassOpacity);

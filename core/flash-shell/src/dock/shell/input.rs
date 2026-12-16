@@ -296,6 +296,20 @@ impl Dock {
             ItemKind::RecycleBin => {
                 let _ = actions::open(model::RECYCLE_BIN_TARGET, None);
             }
+            ItemKind::Button(super::super::shell_buttons::ShellButton::Tray) => {
+                self.play(
+                    super::super::shell_buttons::ShellButton::Tray.key(),
+                    Trigger::Restore,
+                );
+                let (anchor, work, above) = self.anchor(vi, index);
+                self.tray_request = Some(crate::topbar::tray_popup::TrayAnchor {
+                    x: anchor.x,
+                    y: anchor.y,
+                    work,
+                    scale: self.views[vi].view.scale,
+                    above,
+                });
+            }
             ItemKind::Button(b) => self.press_button(ui, b),
             ItemKind::Divider => {}
         }

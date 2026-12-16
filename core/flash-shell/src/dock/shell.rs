@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::actions;
 use super::animator::Animator;
-use super::config::{AutoHide, MonitorMode, ShellConfig};
+use super::config::{AutoHide, Edge, MonitorMode, ShellConfig};
 use super::effects::Trigger;
 use super::fisheye::Fisheye;
 use super::genie_fx::{Picture, Run};
@@ -38,6 +38,7 @@ use crate::glass::math::{self, Fill, Style};
 use crate::icons::{Icons, Image};
 use crate::ipc::HelperMessage;
 use crate::jumplist::Jumper;
+use crate::topbar::tray_popup::TrayAnchor;
 use crate::ui::{self, Report, Ui};
 use crate::units::size;
 
@@ -158,6 +159,8 @@ pub struct Dock {
     recycle_asked: Option<Instant>,
     items_gen: u64,
     raise_pending: bool,
+    tray_peek: bool,
+    tray_request: Option<TrayAnchor>,
 }
 
 impl Dock {
@@ -205,6 +208,37 @@ impl Dock {
             recycle_asked: None,
             items_gen: 0,
             raise_pending: false,
+            tray_peek: false,
+            tray_request: None,
+        }
+    }
+
+    /// Takes a pending Glass Tray Popover anchor requested by clicking the dock's `^` button.
+    pub fn take_tray_request(&mut self) -> Option<TrayAnchor> {
+        self.tray_request.take()
+    }
+
+    /// Suppresses a bottom dock while native Windows taskbar peek is active so it never overlaps
+    /// the peeked taskbar, and restores it immediately when peek ends.
+    pub fn set_tray_peek(&mut self, active: bool) {
+        if self.tray_peek == active {
+            return;
+        }
+        self.tray_peek = active;
+        if self.config.dock.edge != Edge::Bottom {
+            return;
+        }
+        if active {
+            self.popup = None;
+            for l in &mut self.views {
+                l.slide.snap(1.0);
+                l.view.set_away(true);
+            }
+        } else {
+            for l in &mut self.views {
+                l.view.set_away(false);
+                l.painted = None;
+            }
         }
     }
 
@@ -491,7 +525,11 @@ impl Dock {
         let d = &self.config.dock;
         let recycle = d.recycle_bin.then_some(self.recycle.unwrap_or(false));
         let built = model::build(&d.pins, &self.windows, fg, &d.stacks, recycle);
-        let base = shell_buttons::decorate(built, &d.buttons);
+        let mut buttons = d.buttons;
+        if effective_dock_tray(&self.config) {
+            buttons.tray = true;
+        }
+        let base = shell_buttons::decorate(built, &buttons);
         if base != self.base {
             self.anim.arrive(&self.base, &base, Instant::now());
             self.base = base;
@@ -710,10 +748,19 @@ pub(crate) enum ApplyPlan {
     WithRecycleBin,
 }
 
+fn effective_dock_tray(config: &ShellConfig) -> bool {
+    config.dock.buttons.tray
+        || (config.dock.enabled && config.dock.hide_taskbar && !config.top_bar.enabled)
+}
+
 /// Compares the dock's part of two configs; `running` is whether the dock has its devices and
 /// views up already (if not, everything is built anyway).
 pub(crate) fn apply_plan(old: &ShellConfig, next: &ShellConfig, running: bool) -> ApplyPlan {
-    if running && old.dock == next.dock && old.theme == next.theme {
+    if running
+        && old.dock == next.dock
+        && old.theme == next.theme
+        && effective_dock_tray(old) == effective_dock_tray(next)
+    {
         ApplyPlan::Nothing
     } else if next.dock.recycle_bin && !old.dock.recycle_bin {
         ApplyPlan::WithRecycleBin

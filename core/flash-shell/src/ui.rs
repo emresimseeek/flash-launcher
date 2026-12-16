@@ -29,14 +29,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, Tr
 use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA,
-    GetWindowLongPtrW, HWND_MESSAGE, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSG,
+    GetWindowLongPtrW, HWND_MESSAGE, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, MSG,
     MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, PostMessageW,
     QS_ALLINPUT, RegisterClassExW, RegisterShellHookWindow, RegisterWindowMessageW,
-    SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, SetWindowLongPtrW, TranslateMessage,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE, WM_APP, WM_CAPTURECHANGED, WM_CLOSE,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DROPFILES, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_PAINT,
-    WM_QUIT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
+    SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, SetTimer, SetWindowLongPtrW,
+    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE, WM_APP, WM_CAPTURECHANGED,
+    WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DROPFILES, WM_ERASEBKGND, WM_KEYDOWN,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_NULL, WM_PAINT, WM_QUIT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -56,6 +56,18 @@ const HSHELL_FLASH: usize = 0x8006;
 
 /// The registered `SHELLHOOK` message, once a window asked for shell notifications (0: none).
 static SHELL_HOOK: AtomicU32 = AtomicU32::new(0);
+
+/// Arms a repeating Win32 timer on a UI-thread window.
+pub fn set_timer(hwnd: HWND, id: usize, ms: u32) {
+    // SAFETY: timer on a window owned by this UI thread.
+    let _ = unsafe { SetTimer(Some(hwnd), id, ms, None) };
+}
+
+/// Stops a Win32 timer on a UI-thread window.
+pub fn kill_timer(hwnd: HWND, id: usize) {
+    // SAFETY: stopping a timer on a window owned by this UI thread (no-op if not armed).
+    let _ = unsafe { KillTimer(Some(hwnd), id) };
+}
 
 /// Asks the shell to tell `hwnd` about windows that flash for attention (`RegisterShellHookWindow`).
 pub fn hear_shell(hwnd: HWND) -> bool {
@@ -94,6 +106,8 @@ pub enum Report {
     DockShown(bool),
     /// The top surfaces on screen and how far below the top of the primary monitor they reach.
     Top(Vec<String>, u32),
+    /// Starts (`true`) or ends (`false`) crash-safe native taskbar peek.
+    TrayPeek(bool),
 }
 
 /// How the protocol thread reaches the UI thread.
@@ -258,6 +272,8 @@ pub enum Delivery {
     Jump(String, Vec<crate::dock::jump::Entry>),
     /// A slow chip reading (brightness, notifications, the track's timeline).
     Chips(crate::chips::worker::Answer),
+    /// A system tray update captured by the `Shell_TrayWnd` proxy.
+    Tray(crate::tray::model::TrayUpdate),
 }
 
 /// A worker's way back to the UI thread.

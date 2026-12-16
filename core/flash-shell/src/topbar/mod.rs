@@ -3,6 +3,14 @@
 
 pub mod config;
 pub mod layout;
+#[cfg_attr(
+    windows,
+    expect(
+        unsafe_code,
+        reason = "DirectComposition frosted glass system tray popover window and Direct2D drawing"
+    )
+)]
+pub mod tray_popup;
 
 #[cfg(windows)]
 pub mod cards;

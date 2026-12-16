@@ -38,6 +38,7 @@ pub struct Session<T> {
     configured: bool,
     game_mode: bool,
     hide_wanted: bool,
+    tray_peek: bool,
     watchdog: bool,
     dock_shown: bool,
     appbar_px: u32,
@@ -55,6 +56,7 @@ impl<T: TaskbarOps> Session<T> {
             configured: false,
             game_mode: false,
             hide_wanted: false,
+            tray_peek: false,
             watchdog: false,
             dock_shown: false,
             appbar_px: 0,
@@ -151,10 +153,29 @@ impl<T: TaskbarOps> Session<T> {
     /// Handles an event from the shell watcher.
     pub fn on_shell(&mut self, event: ShellEvent) -> Vec<HelperMessage> {
         match event {
+            ShellEvent::TrayShown if self.tray_peek => Vec::new(),
             ShellEvent::TaskbarCreated | ShellEvent::TrayShown => {
                 let done = self.controller.as_mut().is_some_and(Controller::reconcile);
                 if done { vec![self.state()] } else { Vec::new() }
             }
+        }
+    }
+
+    /// Starts or ends a crash-safe temporary native taskbar peek.
+    pub fn on_tray_peek(&mut self, active: bool) -> Vec<HelperMessage> {
+        if self.tray_peek == active {
+            return Vec::new();
+        }
+        self.tray_peek = active;
+        let changed = match self.controller.as_mut() {
+            Some(c) if active => c.peek_show(),
+            Some(c) => c.peek_end(),
+            None => false,
+        };
+        if changed {
+            vec![self.state()]
+        } else {
+            Vec::new()
         }
     }
 
@@ -208,6 +229,7 @@ impl<T: TaskbarOps> Session<T> {
                 Err(code) => vec![fault(code)],
             },
             (false, true) => {
+                self.tray_peek = false;
                 let verified = controller.restore().is_some_and(|r| r.verified());
                 let mut out = vec![self.state()];
                 if !verified {
@@ -232,7 +254,10 @@ impl<T: TaskbarOps> Session<T> {
     #[must_use]
     pub fn state(&self) -> HelperMessage {
         HelperMessage::State {
-            taskbar_hidden: self.controller.as_ref().is_some_and(Controller::is_hidden),
+            taskbar_hidden: self
+                .controller
+                .as_ref()
+                .is_some_and(|c| c.is_hidden() && !c.is_peeking()),
             appbar_px: self.appbar_px,
             surfaces: self.surfaces(),
             top_px: self.top_px,

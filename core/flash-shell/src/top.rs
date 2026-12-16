@@ -20,6 +20,7 @@ use crate::island::activity::{Activity, Live};
 use crate::island::geometry;
 use crate::island::surface::{self as island_surface, Island};
 use crate::topbar::surface::{self as bar_surface, Bar, Ctx};
+use crate::topbar::tray_popup::TrayAnchor;
 use crate::ui::{Event, Report, Ui};
 use crate::units;
 
@@ -97,6 +98,11 @@ impl Top {
     pub fn owns(&self, hwnd: HWND) -> bool {
         self.island.as_ref().is_some_and(|i| i.hwnd() == hwnd)
             || self.bar.as_ref().is_some_and(|b| b.owns(hwnd))
+    }
+
+    /// Takes a pending Glass Tray Popover anchor requested by the top bar's tray chip.
+    pub fn take_tray_request(&mut self) -> Option<TrayAnchor> {
+        self.bar.as_mut().and_then(Bar::take_tray_request)
     }
 
     /// Whether a decoded image is the cover this side asked for.

@@ -92,6 +92,7 @@ pub struct Controller<T> {
     journal: PathBuf,
     pid: u32,
     hidden: bool,
+    peeking: bool,
     prior: Option<u32>,
 }
 
@@ -103,6 +104,7 @@ impl<T: TaskbarOps> Controller<T> {
             journal,
             pid,
             hidden: false,
+            peeking: false,
             prior: None,
         }
     }
@@ -111,6 +113,12 @@ impl<T: TaskbarOps> Controller<T> {
     #[must_use]
     pub fn is_hidden(&self) -> bool {
         self.hidden
+    }
+
+    /// Whether the taskbar is temporarily shown for a crash-safe native tray peek.
+    #[must_use]
+    pub fn is_peeking(&self) -> bool {
+        self.peeking
     }
 
     /// The taskbar access, for the code that also needs it (tests read the fake's record).
@@ -131,9 +139,36 @@ impl<T: TaskbarOps> Controller<T> {
             self.prior = prior;
             self.hidden = true;
         }
+        self.peeking = false;
         self.release_strip();
         let _ = self.ops.hide_all();
         Ok(())
+    }
+
+    /// Temporarily shows Explorer's taskbar while keeping `hidden`, `prior` and the on-disk
+    /// recovery journal intact so crash recovery remains 100% safe.
+    pub fn peek_show(&mut self) -> bool {
+        if !self.hidden || self.peeking {
+            return false;
+        }
+        self.peeking = true;
+        let _ = self.ops.show_all();
+        true
+    }
+
+    /// Ends a temporary taskbar peek and hides Explorer's taskbar again.
+    pub fn peek_end(&mut self) -> bool {
+        if !self.peeking {
+            return false;
+        }
+        self.peeking = false;
+        if self.hidden {
+            self.release_strip();
+            let _ = self.ops.hide_all();
+            true
+        } else {
+            false
+        }
     }
 
     /// Gives the taskbar back when this run, or a run that died, left it hidden.
@@ -158,9 +193,9 @@ impl<T: TaskbarOps> Controller<T> {
     }
 
     /// After Explorer restarted: a new taskbar is visible and not auto-hiding, so a held hide is
-    /// applied again. Returns whether anything was done.
+    /// applied again. Returns whether anything was done. Never fights an active taskbar peek.
     pub fn reconcile(&mut self) -> bool {
-        if !self.hidden {
+        if !self.hidden || self.peeking {
             return false;
         }
         self.release_strip();
@@ -185,6 +220,7 @@ impl<T: TaskbarOps> Controller<T> {
         let state = prior.map(|p| p & journal::STATE_MASK);
         let report = restore_verified(&mut self.ops, state);
         self.hidden = false;
+        self.peeking = false;
         self.prior = None;
         if report.verified() {
             let _ = journal::clear(&self.journal);

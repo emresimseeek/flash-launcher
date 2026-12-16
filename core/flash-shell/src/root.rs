@@ -1,20 +1,44 @@
-//! Every surface of the helper on its one UI thread: the dock and the top (island and bar). Window
-//! events go to whoever owns the window; monitor, display and shell broadcasts go to both; the
-//! dock only runs its frame while it has something to move, so a playing island does not keep
-//! the dock's layout busy.
+//! Every surface of the helper on its one UI thread: the dock, the top (island and bar), the
+//! shared Glass System Tray Popover, the `Shell_TrayWnd` proxy lifecycle and the crash-safe
+//! native taskbar peek controller. Window events go to whoever owns the window; monitor, display
+//! and shell broadcasts go to both; the dock only runs its frame while it has something to move.
 
 use std::time::Instant;
 
 use crate::dock::config::ShellConfig;
 use crate::dock::shell::Dock;
+use crate::dock::system;
 use crate::dock::tracker::Change;
+use crate::gfx;
+use crate::glass::math::{self, Fill, Style};
 use crate::top::Top;
-use crate::ui::{Command, Delivery, Event, Surfaces, Ui};
+use crate::topbar::tray_popup::{TrayAnchor, TrayOutcome, TrayPopup};
+use crate::tray::dispatch;
+use crate::tray::model::TrayStore;
+use crate::tray::peek::{self, CORNER_HEIGHT_DIP, CORNER_WIDTH_DIP, CornerTrigger, PeekMachine};
+use crate::tray::proxy::{self, TrayProxy};
+use crate::ui::{self, Command, Delivery, Event, Report, Surfaces, Ui};
+use crate::units;
 
-/// The dock and the top surfaces.
+const TIMER_TRAY_PRUNE: usize = 0x91;
+const TIMER_PEEK_WATCH: usize = 0x92;
+const TIMER_CORNER_PEEK: usize = 0x93;
+
+const PRUNE_MS: u32 = 5_000;
+const PEEK_WATCH_MS: u32 = 150;
+const CORNER_POLL_MS: u32 = 120;
+
+/// The dock, the top surfaces and the shared system tray controller.
 pub struct Root {
     dock: Dock,
     top: Top,
+    config: ShellConfig,
+    tray_proxy: Option<TrayProxy>,
+    tray_store: TrayStore,
+    tray_popup: Option<TrayPopup>,
+    peek: PeekMachine,
+    corner: CornerTrigger,
+    started_at: Instant,
     dock_busy: bool,
 }
 
@@ -25,7 +49,225 @@ impl Root {
         Self {
             dock: Dock::new(ui),
             top: Top::new(),
+            config: ShellConfig::default(),
+            tray_proxy: None,
+            tray_store: TrayStore::new(),
+            tray_popup: None,
+            peek: PeekMachine::default(),
+            corner: CornerTrigger::default(),
+            started_at: Instant::now(),
             dock_busy: true,
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn dark(&self) -> bool {
+        self.config.theme.dark.unwrap_or_else(system::system_dark)
+    }
+
+    fn fill(&self, dark: bool, scale: f32) -> Fill {
+        let transparency = self
+            .config
+            .theme
+            .transparency
+            .unwrap_or_else(system::transparency);
+        math::resolve(
+            Style {
+                mode: self.config.dock.glass,
+                dark,
+                transparency,
+                opacity: self.config.dock.glass_opacity,
+            },
+            scale,
+        )
+    }
+
+    fn sync_tray_services(&mut self, ui: &Ui) {
+        let want_proxy = self.config.top_bar.enabled
+            || (self.config.dock.enabled && self.config.dock.hide_taskbar);
+        match (want_proxy, self.tray_proxy.is_some()) {
+            (true, false) => {
+                self.tray_proxy = TrayProxy::start(ui.courier.clone());
+            }
+            (false, true) => {
+                self.close_tray_popup(ui);
+                self.tray_proxy = None;
+                self.tray_store.clear();
+            }
+            _ => {}
+        }
+
+        let hide_active = self.config.dock.enabled && self.config.dock.hide_taskbar;
+        if !hide_active && self.peek.is_active() {
+            self.end_peek(ui);
+        }
+        if hide_active && self.config.dock.tray_peek {
+            ui::set_timer(ui.control, TIMER_CORNER_PEEK, CORNER_POLL_MS);
+        } else {
+            ui::kill_timer(ui.control, TIMER_CORNER_PEEK);
+            self.corner.reset();
+        }
+    }
+
+    fn toggle_tray_popup(&mut self, ui: &Ui, anchor: TrayAnchor) {
+        if self.tray_popup.is_some() {
+            self.close_tray_popup(ui);
+            return;
+        }
+        let _ = self.tray_store.prune_dead(proxy::is_window_alive);
+        let Ok((gfx, host)) = gfx::shared() else {
+            return;
+        };
+        let dark = self.dark();
+        let fill = self.fill(dark, anchor.scale);
+        let icons = self.tray_store.visible_snapshot();
+        if let Ok(popup) = TrayPopup::open(&gfx, &host, icons, anchor, (dark, fill)) {
+            self.tray_popup = Some(popup);
+            ui::set_timer(ui.control, TIMER_TRAY_PRUNE, PRUNE_MS);
+        }
+    }
+
+    fn close_tray_popup(&mut self, ui: &Ui) {
+        if self.tray_popup.take().is_some() {
+            ui::kill_timer(ui.control, TIMER_TRAY_PRUNE);
+        }
+    }
+
+    fn refresh_tray_popup(&mut self) {
+        if let Some(popup) = &mut self.tray_popup
+            && let Ok((gfx, host)) = gfx::shared()
+        {
+            popup.update_icons(&gfx, &host, self.tray_store.visible_snapshot());
+        }
+    }
+
+    fn handle_tray_outcome(&mut self, ui: &Ui, outcome: TrayOutcome) {
+        match outcome {
+            TrayOutcome::Stay => {}
+            TrayOutcome::Click(icon, kind, pos) => {
+                // Close our TOPMOST glass popover first so it never steals focus or Z-order from
+                // the app's own menu or restored window.
+                self.close_tray_popup(ui);
+                let _ = dispatch::send(&icon, kind, pos);
+            }
+            TrayOutcome::OpenWindowsTray => {
+                self.close_tray_popup(ui);
+                self.start_peek(ui);
+            }
+        }
+    }
+
+    fn start_peek(&mut self, ui: &Ui) {
+        if !(self.config.dock.enabled && self.config.dock.hide_taskbar) {
+            return;
+        }
+        self.close_tray_popup(ui);
+        self.peek.start(self.now_ms(), peek::foreground_hwnd());
+        self.dock.set_tray_peek(true);
+        self.dock_busy = true;
+        let _ = ui.reports.send(Report::TrayPeek(true));
+        ui::set_timer(ui.control, TIMER_PEEK_WATCH, PEEK_WATCH_MS);
+    }
+
+    fn end_peek(&mut self, ui: &Ui) {
+        if !self.peek.is_active() {
+            return;
+        }
+        self.peek.stop();
+        ui::kill_timer(ui.control, TIMER_PEEK_WATCH);
+        self.dock.set_tray_peek(false);
+        self.dock_busy = true;
+        let _ = ui.reports.send(Report::TrayPeek(false));
+        if let Some(proxy) = &self.tray_proxy {
+            proxy.reassert_topmost();
+        }
+    }
+
+    fn handle_tray_popup_event(&mut self, ui: &Ui, event: &Event) -> bool {
+        let Some(popup_hwnd) = self.tray_popup.as_ref().map(|p| p.hwnd) else {
+            return false;
+        };
+        let mine = match *event {
+            Event::Mouse { hwnd, .. }
+            | Event::Leave(hwnd)
+            | Event::CaptureLost(hwnd)
+            | Event::Drop(hwnd, _)
+            | Event::Timer(hwnd, _)
+            | Event::Activate(hwnd, _)
+            | Event::Key(hwnd, _)
+            | Event::Close(hwnd)
+            | Event::AppBar(hwnd, _) => hwnd == popup_hwnd,
+            Event::Dpi(..) | Event::Display | Event::Shell(_) => false,
+        };
+        if !mine {
+            return false;
+        }
+        match *event {
+            Event::Mouse { kind, x, y, .. } => {
+                let outcome = match (gfx::shared().ok(), self.tray_popup.as_mut()) {
+                    (Some((gfx, _)), Some(p)) => p.on_mouse(&gfx, kind, x, y),
+                    _ => TrayOutcome::Stay,
+                };
+                self.handle_tray_outcome(ui, outcome);
+            }
+            Event::Leave(_) => {
+                if let (Ok((gfx, _)), Some(p)) = (gfx::shared(), self.tray_popup.as_mut()) {
+                    p.on_leave(&gfx);
+                }
+            }
+            Event::Timer(_, id) => {
+                let outcome = self
+                    .tray_popup
+                    .as_mut()
+                    .map_or(TrayOutcome::Stay, |p| p.on_timer(id));
+                self.handle_tray_outcome(ui, outcome);
+            }
+            Event::Activate(_, false) | Event::Close(_) | Event::Key(_, 0x1B) => {
+                self.close_tray_popup(ui);
+            }
+            _ => {}
+        }
+        true
+    }
+
+    fn handle_root_timer(&mut self, ui: &Ui, id: usize) -> bool {
+        match id {
+            TIMER_TRAY_PRUNE => {
+                if self.tray_store.prune_dead(proxy::is_window_alive) {
+                    self.refresh_tray_popup();
+                }
+                true
+            }
+            TIMER_PEEK_WATCH => {
+                if !self.peek.step(peek::probe(self.now_ms())) {
+                    self.end_peek(ui);
+                }
+                true
+            }
+            TIMER_CORNER_PEEK => {
+                if !self.peek.is_active()
+                    && self.tray_popup.is_none()
+                    && self.config.dock.enabled
+                    && self.config.dock.hide_taskbar
+                    && self.config.dock.tray_peek
+                    && let Some((bounds, scale)) = peek::primary_bounds()
+                {
+                    let pt = system::cursor();
+                    let cw = units::px(units::f(CORNER_WIDTH_DIP) * scale);
+                    let ch = units::px(units::f(CORNER_HEIGHT_DIP) * scale);
+                    if self
+                        .corner
+                        .check((pt.x, pt.y), bounds, (cw, ch), self.now_ms())
+                    {
+                        self.start_peek(ui);
+                    }
+                }
+                true
+            }
+            _ => false,
         }
     }
 }
@@ -34,12 +276,18 @@ impl Surfaces for Root {
     fn command(&mut self, ui: &Ui, command: Command) -> bool {
         match command {
             Command::Config(config) => {
+                self.config = (*config).clone();
+                self.sync_tray_services(ui);
                 let top: ShellConfig = (*config).clone();
                 self.top.apply(ui, top);
                 self.dock_busy = true;
                 self.dock.command(ui, Command::Config(config))
             }
             Command::GameMode(on) => {
+                if on {
+                    self.close_tray_popup(ui);
+                    self.end_peek(ui);
+                }
                 self.top.game(ui, on);
                 self.dock_busy = true;
                 self.dock.command(ui, Command::GameMode(on))
@@ -49,6 +297,13 @@ impl Surfaces for Root {
                 true
             }
             Command::Quit => {
+                self.end_peek(ui);
+                self.close_tray_popup(ui);
+                self.tray_proxy = None;
+                self.tray_store.clear();
+                ui::kill_timer(ui.control, TIMER_CORNER_PEEK);
+                ui::kill_timer(ui.control, TIMER_PEEK_WATCH);
+                ui::kill_timer(ui.control, TIMER_TRAY_PRUNE);
                 self.top.apply(ui, ShellConfig::default());
                 self.dock.command(ui, Command::Quit)
             }
@@ -56,6 +311,15 @@ impl Surfaces for Root {
     }
 
     fn event(&mut self, ui: &Ui, event: Event) {
+        if self.handle_tray_popup_event(ui, &event) {
+            return;
+        }
+        if let Event::Timer(hwnd, id) = event
+            && hwnd == ui.control
+            && self.handle_root_timer(ui, id)
+        {
+            return;
+        }
         let owner = match &event {
             Event::Mouse { hwnd, .. }
             | Event::Leave(hwnd)
@@ -86,10 +350,22 @@ impl Surfaces for Root {
                 self.dock.event(ui, event);
             }
         }
+        if let Some(anchor) = self
+            .top
+            .take_tray_request()
+            .or_else(|| self.dock.take_tray_request())
+        {
+            self.toggle_tray_popup(ui, anchor);
+        }
     }
 
     fn deliver(&mut self, ui: &Ui, delivery: Delivery) {
         match delivery {
+            Delivery::Tray(update) => {
+                if self.tray_store.apply(update) {
+                    self.refresh_tray_popup();
+                }
+            }
             Delivery::Icon(loaded) if self.top.wants(&loaded) => self.top.art(loaded),
             Delivery::Chips(answer) => self.top.answer(answer),
             other => {

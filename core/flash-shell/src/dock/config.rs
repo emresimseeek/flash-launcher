@@ -74,6 +74,8 @@ pub struct Buttons {
     pub task_view: bool,
     /// Show Desktop, at the far end.
     pub show_desktop: bool,
+    /// System tray popover button, at the far end.
+    pub tray: bool,
 }
 
 impl Buttons {
@@ -83,6 +85,7 @@ impl Buttons {
         search: false,
         task_view: false,
         show_desktop: false,
+        tray: false,
     };
 }
 
@@ -134,6 +137,8 @@ pub struct DockConfig {
     pub reserve: bool,
     /// Whether the Windows taskbar is hidden while the dock shows (on unless the host says no).
     pub hide_taskbar: bool,
+    /// Whether touching the bottom-right corner peeks the native Windows taskbar (default off).
+    pub tray_peek: bool,
     /// Whether the Recycle Bin sits at the end.
     pub recycle_bin: bool,
     /// The surface fill.
@@ -191,6 +196,7 @@ impl Default for DockConfig {
             auto_hide: AutoHide::Never,
             reserve: true,
             hide_taskbar: true,
+            tray_peek: false,
             recycle_bin: true,
             glass: SurfaceMode::Glass,
             glass_opacity: DEFAULT_OPACITY,
@@ -300,6 +306,7 @@ fn read_dock(v: &Value) -> DockConfig {
         },
         reserve: flag(v, "reserve").unwrap_or(d.reserve),
         hide_taskbar: flag(v, "hide_taskbar").unwrap_or(d.hide_taskbar),
+        tray_peek: flag(v, "tray_peek").unwrap_or(d.tray_peek),
         recycle_bin: flag(v, "recycle_bin").unwrap_or(d.recycle_bin),
         glass: match text(v, "glass") {
             Some("Solid" | "solid") => SurfaceMode::Solid,
@@ -314,6 +321,7 @@ fn read_dock(v: &Value) -> DockConfig {
             search: flag(v, "search_button").unwrap_or(d.buttons.search),
             task_view: flag(v, "task_view_button").unwrap_or(d.buttons.task_view),
             show_desktop: flag(v, "show_desktop_button").unwrap_or(d.buttons.show_desktop),
+            tray: flag(v, "tray_button").unwrap_or(d.buttons.tray),
         },
         search: match text(v, "search_opens") {
             Some("Windows" | "WindowsSearch") => SearchTarget::Windows,

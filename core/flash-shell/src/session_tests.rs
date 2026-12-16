@@ -347,3 +347,39 @@ fn a_taskbar_that_shows_again_is_hidden_again() {
     assert_eq!(s.controller().map(|c| c.ops().hidden), Some(true));
     let _ = s.on_end();
 }
+
+#[test]
+fn tray_peek_shows_taskbar_ignores_tray_shown_and_restores_on_end() {
+    let scratch = Scratch::new("tray-peek");
+    let mut s = Session::new(7, Fake::default());
+    let _ = s.on_dock_shown(true);
+    let _ = s.on_message(dock_config(&scratch, true, true, true));
+    assert!(hidden(&mut s));
+    assert!(journal::read(&scratch.journal()).is_some());
+
+    // Enter peek: taskbar shows, journal stays, TrayShown is ignored.
+    let out = s.on_tray_peek(true);
+    assert!(out.contains(&HelperMessage::State {
+        taskbar_hidden: false,
+        appbar_px: 0,
+        surfaces: vec!["dock".to_owned()],
+        top_px: 0,
+    }));
+    assert!(!hidden(&mut s));
+    assert!(journal::read(&scratch.journal()).is_some());
+    assert_eq!(s.on_shell(ShellEvent::TrayShown), Vec::new());
+    assert!(!hidden(&mut s));
+
+    // End peek: taskbar hides again.
+    let out = s.on_tray_peek(false);
+    assert!(out.contains(&HelperMessage::State {
+        taskbar_hidden: true,
+        appbar_px: 0,
+        surfaces: vec!["dock".to_owned()],
+        top_px: 0,
+    }));
+    assert!(hidden(&mut s));
+    assert!(journal::read(&scratch.journal()).is_some());
+    let _ = s.on_end();
+    assert_eq!(journal::read(&scratch.journal()), None);
+}

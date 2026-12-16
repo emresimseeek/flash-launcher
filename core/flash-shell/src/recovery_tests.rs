@@ -320,3 +320,48 @@ fn the_timing_constants_match_the_contract() {
     assert_eq!(MAX_MISSES, 3);
     assert!(HEARTBEAT_PERIOD < HEARTBEAT_WAIT);
 }
+
+#[test]
+fn peek_shows_without_clearing_journal_and_reconcile_does_not_fight_it() {
+    let scratch = Scratch::new("peek");
+    let mut c = Controller::new(Fake::shown(0), scratch.journal(), 10);
+    // Peeking when not hidden does nothing.
+    assert!(!c.peek_show());
+    assert!(!c.is_peeking());
+
+    c.hide().unwrap();
+    assert!(c.is_hidden());
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, Some(0)))
+    );
+
+    c.ops().log.clear();
+    assert!(c.peek_show());
+    assert!(c.is_peeking());
+    assert!(c.is_hidden());
+    assert!(c.ops().windows_visible);
+    // Journal remains on disk untouched for crash recovery!
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, Some(0)))
+    );
+    // Reconcile must not re-hide while peeking.
+    assert!(!c.reconcile());
+    assert!(c.ops().windows_visible);
+
+    // Ending peek hides the taskbar again while preserving the journal.
+    assert!(c.peek_end());
+    assert!(!c.is_peeking());
+    assert!(c.is_hidden());
+    assert!(!c.ops().windows_visible);
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, Some(0)))
+    );
+
+    // Full restore still clears the journal and restores original state 0.
+    assert!(c.restore().unwrap().verified());
+    assert_eq!(c.ops().state, 0);
+    assert_eq!(journal::read(&scratch.journal()), None);
+}

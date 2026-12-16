@@ -116,7 +116,7 @@ impl Surfaces for Dock {
                 }
             }
             Delivery::Jump(app, entries) => self.jump_read(&app, entries),
-            Delivery::Chips(_) => {}
+            Delivery::Chips(_) | Delivery::Tray(_) => {}
         }
     }
 
@@ -192,11 +192,14 @@ impl Surfaces for Dock {
         let mut drew = self.genie.is_some();
         for (vi, l) in self.views.iter_mut().enumerate() {
             // Game Mode clears the dock off the game's monitor only: the one in front or held
-            // by a fullscreen window. Docks on other monitors stay.
+            // by a fullscreen window. Docks on other monitors stay. A native taskbar peek hides a
+            // bottom dock so it never overlaps Explorer's taskbar.
             let game = self.game && (l.fullscreen || l.foreground_here);
+            let peek_away =
+                self.tray_peek && self.config.dock.edge == super::super::config::Edge::Bottom;
             let vis = Visibility {
                 mode: self.config.dock.auto_hide,
-                game,
+                game: game || peek_away,
                 fullscreen: l.fullscreen,
                 overlapped: l.overlapped,
                 pointer_inside: l.inside,
@@ -223,7 +226,7 @@ impl Surfaces for Dock {
             }
             // A game or a fullscreen app gets the screen: once the dock has slid away its window
             // is hidden outright, and it comes back before it slides in again.
-            let away = (game || l.fullscreen) && l.slide.value > 0.98;
+            let away = peek_away || ((game || l.fullscreen) && l.slide.value > 0.98);
             l.view.set_away(away);
             if away {
                 continue;
@@ -342,7 +345,9 @@ impl Dock {
         if !system::foreground_topmost() {
             return;
         }
-        if self.game {
+        if self.game
+            || (self.tray_peek && self.config.dock.edge == super::super::config::Edge::Bottom)
+        {
             return;
         }
         for l in self

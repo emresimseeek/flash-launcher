@@ -125,6 +125,7 @@ mod helper {
                 Input::Ui(Report::Top(surfaces, px)) => {
                     (session.on_top(surfaces, px), Flow::Continue)
                 }
+                Input::Ui(Report::TrayPeek(on)) => (session.on_tray_peek(on), Flow::Continue),
             };
             if send(&mut out, &replies).is_err() {
                 // The host is gone: the same as the end of its stream.

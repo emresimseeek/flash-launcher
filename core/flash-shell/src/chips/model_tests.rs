@@ -65,13 +65,16 @@ fn the_wheel_moves_two_points_a_notch_inside_the_range() {
 }
 
 #[test]
-fn a_new_bar_shows_only_volume_battery_and_the_clock() {
+fn a_new_bar_shows_tray_volume_battery_and_the_clock() {
     let on: Vec<Chip> = Chip::ORDER
         .iter()
         .copied()
         .filter(|c| c.on_by_default())
         .collect();
-    assert_eq!(on, vec![Chip::Audio, Chip::Battery, Chip::Clock]);
+    assert_eq!(
+        on,
+        vec![Chip::Tray, Chip::Audio, Chip::Battery, Chip::Clock]
+    );
 }
 
 #[test]

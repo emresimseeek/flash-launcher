@@ -65,6 +65,7 @@ pub fn rows(
             Row::Title("Flash AI".to_owned()),
             Row::Buttons(vec![(AI_OPEN, "Open Flash AI".to_owned(), true)]),
         ],
+        Chip::Tray => vec![Row::Title("System tray".to_owned())],
         Chip::Audio => {
             let v = r.volume.unwrap_or(crate::chips::sources::Volume {
                 level: 0.0,

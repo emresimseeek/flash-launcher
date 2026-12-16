@@ -175,6 +175,7 @@ public static class ShellHelperProtocol
             writer.WriteBoolean("keep_awake", shell.ShowKeepAwakeChip);
             writer.WriteBoolean("wireless_battery", shell.ShowWirelessBatteryChip);
             writer.WriteBoolean("ai", shell.ShowAiChip);
+            writer.WriteBoolean("tray", shell.ShowTrayChip);
             writer.WriteBoolean("timer", shell.ShowTimerChip);
             writer.WriteEndObject();
             writer.WriteEndObject();

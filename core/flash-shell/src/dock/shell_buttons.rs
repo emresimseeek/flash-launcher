@@ -14,6 +14,8 @@ pub enum ShellButton {
     Search,
     /// Opens Task View.
     TaskView,
+    /// Opens the Glass System Tray Popover.
+    Tray,
     /// Shows the desktop (again: brings the windows back).
     ShowDesktop,
 }
@@ -29,7 +31,13 @@ pub const VK_D: u16 = 0x44;
 
 impl ShellButton {
     /// Every button in dock order.
-    pub const ALL: [Self; 4] = [Self::Start, Self::Search, Self::TaskView, Self::ShowDesktop];
+    pub const ALL: [Self; 5] = [
+        Self::Start,
+        Self::Search,
+        Self::TaskView,
+        Self::Tray,
+        Self::ShowDesktop,
+    ];
 
     /// Its slot key (never clashes with an app key: those are ids or paths).
     #[must_use]
@@ -38,6 +46,7 @@ impl ShellButton {
             Self::Start => "button:start",
             Self::Search => "button:search",
             Self::TaskView => "button:task-view",
+            Self::Tray => "button:tray",
             Self::ShowDesktop => "button:show-desktop",
         }
     }
@@ -49,6 +58,7 @@ impl ShellButton {
             Self::Start => "Start",
             Self::Search => "Search",
             Self::TaskView => "Task View",
+            Self::Tray => "System tray",
             Self::ShowDesktop => "Show desktop",
         }
     }
@@ -56,7 +66,7 @@ impl ShellButton {
     /// Whether it sits before the pins (else at the far end).
     #[must_use]
     pub fn leading(self) -> bool {
-        self != Self::ShowDesktop
+        !matches!(self, Self::Tray | Self::ShowDesktop)
     }
 
     /// Whether the settings turn it on.
@@ -66,17 +76,18 @@ impl ShellButton {
             Self::Start => b.start,
             Self::Search => b.search,
             Self::TaskView => b.task_view,
+            Self::Tray => b.tray,
             Self::ShowDesktop => b.show_desktop,
         }
     }
 
     /// The system shortcut it sends, as virtual keys pressed in order and released in reverse;
-    /// `None` when Flash handles it (search in Flash's launcher).
+    /// `None` when Flash handles it (search in Flash's launcher or the system tray popover).
     #[must_use]
     pub fn keys(self, search: SearchTarget) -> Option<&'static [u16]> {
         match (self, search) {
             (Self::Start, _) => Some(&[VK_LWIN]),
-            (Self::Search, SearchTarget::Flash) => None,
+            (Self::Search, SearchTarget::Flash) | (Self::Tray, _) => None,
             (Self::Search, SearchTarget::Windows) => Some(&[VK_LWIN, VK_S]),
             (Self::TaskView, _) => Some(&[VK_LWIN, VK_TAB]),
             (Self::ShowDesktop, _) => Some(&[VK_LWIN, VK_D]),
@@ -104,7 +115,7 @@ fn item(button: ShellButton) -> Item {
 }
 
 /// `items` with the enabled buttons added: the leading ones first, then a divider; a divider and
-/// Show Desktop at the end.
+/// the trailing buttons (System Tray, Show Desktop) at the end.
 #[must_use]
 pub fn decorate(items: Vec<Item>, buttons: &Buttons) -> Vec<Item> {
     let lead: Vec<Item> = ShellButton::ALL
@@ -112,8 +123,12 @@ pub fn decorate(items: Vec<Item>, buttons: &Buttons) -> Vec<Item> {
         .filter(|b| b.leading() && b.enabled(buttons))
         .map(item)
         .collect();
-    let tail = ShellButton::ShowDesktop.enabled(buttons);
-    if lead.is_empty() && !tail {
+    let tail: Vec<Item> = ShellButton::ALL
+        .into_iter()
+        .filter(|b| !b.leading() && b.enabled(buttons))
+        .map(item)
+        .collect();
+    if lead.is_empty() && tail.is_empty() {
         return items;
     }
     let mut out = lead;
@@ -122,11 +137,11 @@ pub fn decorate(items: Vec<Item>, buttons: &Buttons) -> Vec<Item> {
     }
     let any = !items.is_empty();
     out.extend(items);
-    if tail {
-        if any {
+    if !tail.is_empty() {
+        if any || !out.is_empty() {
             out.push(Item::divider());
         }
-        out.push(item(ShellButton::ShowDesktop));
+        out.extend(tail);
     }
     out
 }
@@ -165,6 +180,7 @@ mod tests {
             search: true,
             task_view: true,
             show_desktop: true,
+            tray: false,
         };
         let out = decorate(vec![app("a")], &all);
         assert_eq!(
@@ -180,6 +196,21 @@ mod tests {
             ]
         );
         assert!(matches!(out[0].kind, ItemKind::Button(ShellButton::Start)));
+
+        let with_tray = Buttons { tray: true, ..all };
+        assert_eq!(
+            keys(&decorate(vec![app("a")], &with_tray)),
+            vec![
+                "button:start",
+                "button:search",
+                "button:task-view",
+                "divider",
+                "a",
+                "divider",
+                "button:tray",
+                "button:show-desktop"
+            ]
+        );
     }
 
     #[test]
