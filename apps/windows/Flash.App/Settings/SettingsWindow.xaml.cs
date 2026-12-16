@@ -67,6 +67,7 @@ internal sealed partial class SettingsWindow : Window
         DetailHeader.SizeChanged += (_, _) => FitTitleBar();
         _symbolOf = symbolOf;
         BuildSidebar(symbolOf);
+        WireSidebarSearch();
         Pages.SelectionChanged += (_, _) =>
         {
             if (!_building && EntryOf(Pages.SelectedItem) is { } entry)
@@ -126,6 +127,10 @@ internal sealed partial class SettingsWindow : Window
         CloseSheet();
         _model.Close();
         PageHost.Content = null;
+        if (SidebarSearch.Text.Length > 0)
+        {
+            SidebarSearch.Text = "";
+        }
         // A reopen starts where the last page was, with no steps behind or ahead of it.
         _history.Reset();
         AppWindow.Hide();
@@ -209,6 +214,10 @@ internal sealed partial class SettingsWindow : Window
     /// does not hold.</summary>
     public bool OpenAt(SettingsTarget target)
     {
+        if (SidebarSearch.Text.Length > 0 && _items.FindIndex(i => i.Entry.Id == target.PageId) < 0)
+        {
+            SidebarSearch.Text = "";
+        }
         var index = _items.FindIndex(i => i.Entry.Id == target.PageId);
         if (index < 0)
         {
@@ -239,6 +248,12 @@ internal sealed partial class SettingsWindow : Window
     // selection outlived the page it showed. An unknown id shows the first page.
     private void ShowPage(string id)
     {
+        if (SidebarSearch.Text.Length > 0
+            && _items.FindIndex(i => i.Entry.Id == id) < 0
+            && _model.Entries.Any(e => e.Id == id && e.InSidebar))
+        {
+            SidebarSearch.Text = "";
+        }
         var index = _items.FindIndex(i => i.Entry.Id == id);
         if (index < 0 && _model.Entries.FirstOrDefault(e => e.Id == id && !e.InSidebar) is { } offList)
         {
@@ -321,6 +336,7 @@ internal sealed partial class SettingsWindow : Window
         // Disabled, not only unhittable, so the keyboard cannot reach the page behind the sheet either.
         PageHost.IsEnabled = false;
         Pages.IsEnabled = false;
+        SidebarSearch.IsEnabled = false;
         AccountCard.IsEnabled = false;
         NavCapsule.IsHitTestVisible = false;
         return true;
@@ -336,6 +352,7 @@ internal sealed partial class SettingsWindow : Window
         SheetLayer.Visibility = Visibility.Collapsed;
         PageHost.IsEnabled = !_host.CoreMissing;
         Pages.IsEnabled = true;
+        SidebarSearch.IsEnabled = true;
         AccountCard.IsEnabled = true;
         NavCapsule.IsHitTestVisible = true;
         _sheets.Close();

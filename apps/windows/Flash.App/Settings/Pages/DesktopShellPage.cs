@@ -34,7 +34,9 @@ internal sealed partial class DesktopShellPage : UserControl
             return;
         }
 
-        _body.Children.Add(Heading("Flash Dock"));
+        var dockHeading = Heading("Flash Dock");
+        dockHeading.Margin = new Thickness(0, 0, 0, SettingsLayout.HeadingGap);
+        _body.Children.Add(dockHeading);
         _body.Children.Add(DockCard(shell));
 
         _body.Children.Add(Heading("Taskbar Integration & Recovery"));
@@ -152,8 +154,33 @@ internal sealed partial class DesktopShellPage : UserControl
     private static List<(int Value, string Label)> Indexed(IReadOnlyList<(double Value, string Label)> presets) =>
         [.. presets.Select((p, i) => (i, p.Label))];
 
-    private static StackPanel Pick<T>(string group, IReadOnlyList<(T Value, string Label)> options, T selected, Action<T> picked, string automationId)
+    private static UIElement Pick<T>(string group, IReadOnlyList<(T Value, string Label)> options, T selected, Action<T> picked, string automationId)
     {
+        // Four or more options read far calmer as an inline dropdown than a dense wall of segmented bars.
+        if (options.Count >= 4)
+        {
+            var box = Combo();
+            AutomationProperties.SetAutomationId(box, automationId);
+            var selectedIndex = -1;
+            for (var i = 0; i < options.Count; i++)
+            {
+                box.Items.Add(options[i].Label);
+                if (EqualityComparer<T>.Default.Equals(options[i].Value, selected))
+                {
+                    selectedIndex = i;
+                }
+            }
+            box.SelectedIndex = selectedIndex;
+            box.SelectionChanged += (_, _) =>
+            {
+                if (box.SelectedIndex >= 0 && box.SelectedIndex < options.Count
+                    && !EqualityComparer<T>.Default.Equals(options[box.SelectedIndex].Value, selected))
+                {
+                    picked(options[box.SelectedIndex].Value);
+                }
+            };
+            return box;
+        }
         var stack = Segmented();
         AutomationProperties.SetAutomationId(stack, automationId);
         foreach (var (value, label) in options)

@@ -6,6 +6,7 @@ using Flash.Kit.Settings.Pages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using static Flash.App.Settings.SettingsUi;
 
 namespace Flash.App.Settings.Pages;
@@ -33,7 +34,8 @@ internal sealed partial class CommandsPage : UserControl
     private readonly ObservableCollection<object> _keys = [];
     private readonly Dictionary<string, CommandRow> _byKey = new(StringComparer.Ordinal);
     private readonly Dictionary<ListViewItem, ShortcutRecorderControl> _recorders = [];
-    private readonly Dictionary<ListViewItem, Action<bool>> _reveals = [];
+    private readonly Dictionary<string, BitmapImage> _appIcons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _brokenIcons = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<RadioButton> _pills = [];
     private CommandSource? _source;
 
@@ -253,11 +255,8 @@ internal sealed partial class CommandsPage : UserControl
         root.Padding = new Thickness(SettingsLayout.RowPadding, 0, SettingsLayout.RowPadding, 0);
         Columns(root);
 
-        // The coloured badge the launcher draws for the same item, so a command keeps its colour across both.
-        var icon = IconBadge.Create(Flash.Design.FlashTokens.Settings.CommandIconBox, Flash.Design.FlashTokens.Radius.Badge,
-            Flash.Design.FlashTokens.Settings.CommandGlyphSize);
-        IconBadge.Paint(icon, BadgeTones.ForCommandItem(row.ItemKey, SourceTone(row.Source)), SymbolOf(row));
-        root.Children.Add(icon);
+        // Real shell icon for installed apps when cached, else the coloured badge matching the launcher.
+        root.Children.Add(RowIcon(row));
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { Text = row.Title, Style = StyleOf(row.Missing || !row.Enabled ? "SettingsCommandTitleOff" : "SettingsCommandTitle") };
@@ -300,40 +299,58 @@ internal sealed partial class CommandsPage : UserControl
             root.Children.Add(line);
         }
 
-        // The quiet calls to add an alias or record a hotkey show while the pointer or the focus is on the row.
-        void Reveal(bool on)
-        {
-            recorder.Reveal(on);
-            if (alias.Tag is string ghost)
-            {
-                alias.Content = on ? ghost : EmptyCell;
-            }
-        }
-        Reveal(false);
-        // A recycled container keeps its handlers, so they are added once and call the row it holds now.
-        if (_reveals.TryAdd(container, Reveal))
-        {
-            container.PointerEntered += (_, _) => RevealRow(container, true);
-            container.PointerExited += (_, _) => RevealRow(container, false);
-        }
-        _reveals[container] = Reveal;
-        alias.GotFocus += (_, _) => Reveal(true);
-        alias.LostFocus += (_, _) => Reveal(false);
         AutomationProperties.SetName(container, row.Title);
     }
 
-    private void RevealRow(ListViewItem container, bool on)
+    private UIElement RowIcon(CommandRow row)
     {
-        if (_reveals.TryGetValue(container, out var reveal))
+        if (row.IconPath is { Length: > 0 } path && AppBitmap(path) is { } bitmap)
         {
-            reveal(on);
+            return new Image
+            {
+                Source = bitmap,
+                Width = Flash.Design.FlashTokens.Settings.CommandIconBox,
+                Height = Flash.Design.FlashTokens.Settings.CommandIconBox,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
         }
+        var badge = IconBadge.Create(Flash.Design.FlashTokens.Settings.CommandIconBox, Flash.Design.FlashTokens.Radius.Badge,
+            Flash.Design.FlashTokens.Settings.CommandGlyphSize);
+        IconBadge.Paint(badge, BadgeTones.ForCommandItem(row.ItemKey, SourceTone(row.Source)), SymbolOf(row));
+        return badge;
     }
 
-    // A quiet dash in an empty column at rest, so the columns still read as columns.
-    private const string EmptyCell = "—";
+    private BitmapImage? AppBitmap(string path)
+    {
+        if (_brokenIcons.Contains(path))
+        {
+            return null;
+        }
+        if (_appIcons.TryGetValue(path, out var cached))
+        {
+            return cached;
+        }
+        if (!Uri.TryCreate(path, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+        var scale = XamlRoot?.RasterizationScale ?? 1.0;
+        var bmp = new BitmapImage
+        {
+            DecodePixelWidth = (int)Math.Ceiling(Flash.Design.FlashTokens.Settings.CommandIconBox * scale),
+            UriSource = uri,
+        };
+        bmp.ImageFailed += (_, _) =>
+        {
+            _ = _appIcons.Remove(path);
+            _ = _brokenIcons.Add(path);
+        };
+        _appIcons[path] = bmp;
+        return bmp;
+    }
 
-    // The line under the title: what went wrong with the hotkey, else the item's source and state.
+    // The line under the title: what went wrong with the hotkey, else the item's category and state.
     private TextBlock Caption(CommandRow row)
     {
         var control = PageModel.HotkeyControl(row.ItemKey);
@@ -352,17 +369,8 @@ internal sealed partial class CommandsPage : UserControl
         return caption;
     }
 
-    private static string SourceLine(CommandRow row)
-    {
-        var source = row.Source switch
-        {
-            CommandSource.BuiltIn => "Built-in command",
-            CommandSource.Apps => "App",
-            CommandSource.Plugins => "Plugin",
-            _ => "Custom",
-        };
-        return row.Missing ? "Not installed" : row.Enabled ? source : "Hidden from search";
-    }
+    private static string SourceLine(CommandRow row) =>
+        row.Missing ? "Not installed" : row.Enabled ? row.Category : "Hidden from search";
 
     // The glyph the launcher draws for the same item where it has one, else one for the item's source.
     private static Symbol SymbolOf(CommandRow row)
@@ -397,16 +405,15 @@ internal sealed partial class CommandsPage : UserControl
         _ => Symbol.Link,
     };
 
-    // The alias column: a chip with the first alias (and how many more) that opens the alias sheet, or a quiet
-    // ghost pill on a row with none. The ghost's call to action rides in its tag until the row reveals it.
+    // The alias column: a chip with the first alias (and how many more) that opens the alias sheet, or a calm
+    // muted "Add alias" ghost pill discoverable right at rest.
     private Button AliasPill(CommandRow row)
     {
         var has = row.Aliases.Count > 0;
         var pill = new Button
         {
             Style = StyleOf(has ? "SettingsChipButton" : "SettingsGhostChipButton"),
-            Content = has ? (row.Aliases.Count > 1 ? $"{row.Aliases[0]} +{row.Aliases.Count - 1}" : row.Aliases[0]) : EmptyCell,
-            Tag = has ? null : "Add alias",
+            Content = has ? (row.Aliases.Count > 1 ? $"{row.Aliases[0]} +{row.Aliases.Count - 1}" : row.Aliases[0]) : "Add alias",
             Padding = new Thickness(SettingsLayout.ButtonPadding, 0, SettingsLayout.ButtonPadding, 0),
             BorderThickness = new Thickness(SettingsLayout.Border),
             HorizontalAlignment = HorizontalAlignment.Center,

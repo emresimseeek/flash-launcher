@@ -32,8 +32,8 @@ internal sealed partial class ShortcutRecorderControl : UserControl
     public Action? Cleared { get; set; }
 
     /// <summary>A recorder for <paramref name="combo"/>. A <paramref name="faceStyle"/> replaces the secondary button's
-    /// look; with an <paramref name="emptyText"/> and no combo, the face shows that quiet call to record while
-    /// <see cref="Reveal"/> is on and a dash otherwise, in place of a "None" keycap.</summary>
+    /// look; with an <paramref name="emptyText"/> and no combo, the face shows that quiet muted call to record at rest
+    /// instead of a "None" keycap.</summary>
     public ShortcutRecorderControl(ShortcutRecorder recorder, Combo? combo, string automationId, string label, bool isClearable = false,
         string? faceStyle = null, string? emptyText = null)
     {
@@ -46,7 +46,14 @@ internal sealed partial class ShortcutRecorderControl : UserControl
         if (emptyText is not null)
         {
             _emptyText = emptyText;
-            _empty = new TextBlock { Style = SettingsUi.StyleOf("SettingsNote"), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+            _empty = new TextBlock
+            {
+                Text = emptyText,
+                FontFamily = Face.FontFamily,
+                FontSize = Flash.Design.FlashTokens.Font.Size.Footer,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed,
+            };
             FaceContent.Children.Add(_empty);
         }
         Face.Padding = new Thickness(SettingsLayout.ButtonPadding, 0, SettingsLayout.ButtonPadding, 0);
@@ -114,18 +121,15 @@ internal sealed partial class ShortcutRecorderControl : UserControl
     /// <summary>Whether this recorder is listening now.</summary>
     public bool IsRecording => _recorder.Recording && Prompt.Visibility == Visibility.Visible;
 
-    /// <summary>Shows the call to record on an empty recorder, as its row's hover or focus asks.</summary>
+    /// <summary>Keeps the discoverable muted placeholder visible at rest on an empty recorder.</summary>
     public void Reveal(bool on)
     {
         _revealed = on;
-        if (_empty is { } empty)
+        if (_empty is { } empty && _emptyText is not null)
         {
-            empty.Text = on ? _emptyText : EmptyRest;
+            empty.Text = _emptyText;
         }
     }
-
-    // A quiet dash where an empty recorder sits at rest, so the column still reads as a column.
-    private const string EmptyRest = "\u2014";
 
     /// <summary>Shows a combo as keycaps.</summary>
     public void Show(Combo? combo)

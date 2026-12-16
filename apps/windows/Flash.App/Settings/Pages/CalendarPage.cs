@@ -33,7 +33,9 @@ internal sealed partial class CalendarPage : UserControl
     private void Build()
     {
         _body.Children.Clear();
-        _body.Children.Add(Heading("General"));
+        var generalHeading = Heading("General");
+        generalHeading.Margin = new Thickness(0, 0, 0, SettingsLayout.HeadingGap);
+        _body.Children.Add(generalHeading);
         _body.Children.Add(GeneralCard());
         _body.Children.Add(Heading("Accounts"));
         _body.Children.Add(AddCard());

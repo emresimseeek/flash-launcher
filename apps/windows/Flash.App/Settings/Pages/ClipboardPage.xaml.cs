@@ -28,10 +28,13 @@ internal sealed partial class ClipboardPage : UserControl
     private void Build()
     {
         Body.Children.Clear();
+        var historyUnder = _model.ClearedLine is not null
+            ? Note(_model.ClearedLine)
+            : _model.ErrorOf("clear") is { } clearError
+                ? Error(clearError)
+                : Note(_model.State);
         Body.Children.Add(Card(
-            Row(_model.State, null),
-            Row("Clipboard history", Button("Clear History…", ConfirmClear, automationId: "flash.settings.clear-clipboard"),
-                _model.ClearedLine is not null ? Note(_model.ClearedLine) : Error(_model.ErrorOf("clear"))),
+            Row("Clipboard history", Button("Clear History…", ConfirmClear, automationId: "flash.settings.clear-clipboard"), historyUnder),
             RetentionRow(),
             Row("Encrypt clipboard history at rest",
                 Switch(_model.EncryptAtRest, "Encrypt clipboard history at rest", _model.SetEncryptAtRest, "flash.settings.clipboard-encrypt"),
@@ -45,8 +48,10 @@ internal sealed partial class ClipboardPage : UserControl
         var list = List(ignored.Count, i => (_nameOf(ignored[i]) ?? ignored[i], null, false), "flash.settings.ignored-apps");
         var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
         stack.Children.Add(Note(ClipboardPageModel.IgnoredNote));
-        stack.Children.Add(ignored.Count == 0 ? Note("No ignored apps.") : list);
-        var field = Field("", "App id or program name (app.exe)", "flash.settings.ignored-field");
+        stack.Children.Add(ignored.Count == 0 ? Note(ClipboardPageModel.EmptyIgnoredNote) : list);
+        var field = Field("", ClipboardPageModel.IgnoredPlaceholder, "flash.settings.ignored-field");
+        var remove = Button("Remove", () => _model.RemoveIgnored(list.SelectedIndex));
+        remove.IsEnabled = ignored.Count > 0;
         stack.Children.Add(FieldWithActions(
             field,
             Button("Add", () =>
@@ -56,7 +61,7 @@ internal sealed partial class ClipboardPage : UserControl
                     _model.AddIgnored(field.Text.Trim());
                 }
             }),
-            Button("Remove", () => _model.RemoveIgnored(list.SelectedIndex))));
+            remove));
         stack.Children.Add(Error(_model.ErrorOf("ignored")));
         Body.Children.Add(Card(stack));
     }

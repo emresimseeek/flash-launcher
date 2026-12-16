@@ -122,6 +122,15 @@ public sealed class SettingsServices
     /// <summary>Opens the Calendar window from Settings.</summary>
     public Action? OpenCalendarWindow { get; init; }
 
+    /// <summary>Opens the in-launcher Plugin Store from Settings.</summary>
+    public Action? OpenPluginStore { get; init; }
+
+    /// <summary>The installed applications indexed by the app catalog, for the Commands page's Apps tab.</summary>
+    public Func<IReadOnlyList<Flash.Kit.Apps.AppEntry>> InstalledApps { get; init; } = () => [];
+
+    /// <summary>The cached PNG icon path for an installed app id, or null.</summary>
+    public Func<string, string?> AppIconFile { get; init; } = _ => null;
+
     /// <summary>The shared Milestone M7 Studio controller; null lets the settings pages create one directly over the core.</summary>
     public Flash.Kit.Studio.StudioController? Studio { get; init; }
 

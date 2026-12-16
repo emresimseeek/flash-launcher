@@ -121,10 +121,7 @@ internal sealed partial class AiPage
     private ProviderCard BuildCard(AiProvider provider)
     {
         var id = provider.Id;
-        var (symbol, tone) = provider.IsCli ? (Symbol.Keyboard, "Purple")
-            : provider.IsLocal ? (Symbol.Home, "Blue")
-            : AiValues.ProviderId(id) == AiValues.CustomOpenAi ? (Symbol.Link, "Orange")
-            : (Symbol.World, "Green");
+        var (symbol, tone) = ProviderBadge(provider);
         var icon = AiCodeLook.Jewel(symbol, tone, FlashTokens.Ai.ProviderIconSize, FlashTokens.Ai.ProviderCardRadius - FlashTokens.Space.Xs, FlashTokens.Icon.Semantic.Size);
         icon.VerticalAlignment = VerticalAlignment.Center;
         var name = Text(AiValues.DisplayName(provider), "SettingsBodyMedium");
@@ -201,16 +198,16 @@ internal sealed partial class AiPage
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             c.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
             Grid.SetRow(c, nextRow++);
-            Grid.SetColumn(c, 1);
-            Grid.SetColumnSpan(c, 2);
+            Grid.SetColumn(c, 0);
+            Grid.SetColumnSpan(c, 3);
             grid.Children.Add(c);
         }
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var error = StatusLine();
         error.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
         Grid.SetRow(error, nextRow);
-        Grid.SetColumn(error, 1);
-        Grid.SetColumnSpan(error, 2);
+        Grid.SetColumn(error, 0);
+        Grid.SetColumnSpan(error, 3);
         grid.Children.Add(error);
 
         var card = new ProviderCard
@@ -384,6 +381,27 @@ internal sealed partial class AiPage
             }
         };
         return box;
+    }
+
+    private static (Symbol Symbol, string Tone) ProviderBadge(AiProvider provider)
+    {
+        var pid = AiValues.ProviderId(provider.Id);
+        return pid switch
+        {
+            "claude_cli" or "claude-code" or "claude" => (Symbol.Message, "Orange"),
+            "codex_cli" or "codex" => (Symbol.Repair, "Green"),
+            "agy_cli" or "agy" or "antigravity" => (Symbol.SolidStar, "Purple"),
+            "ollama" => (Symbol.Home, "Blue"),
+            "lmstudio" or "lm_studio" or "lm-studio" => (Symbol.AllApps, "Pink"),
+            "openai" => (Symbol.Globe, "Green"),
+            "anthropic" => (Symbol.Message, "Orange"),
+            "gemini" or "google" => (Symbol.SolidStar, "Blue"),
+            "openrouter" => (Symbol.Sync, "Purple"),
+            _ when pid == AiValues.CustomOpenAi => (Symbol.Link, "Orange"),
+            _ when provider.IsCli => (Symbol.Keyboard, "Purple"),
+            _ when provider.IsLocal => (Symbol.Home, "Blue"),
+            _ => (Symbol.World, "Green"),
+        };
     }
 
     private static async Task RunAsync(Func<Task> work)

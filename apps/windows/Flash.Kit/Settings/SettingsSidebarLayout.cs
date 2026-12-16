@@ -61,7 +61,44 @@ public static class SettingsSidebarLayout
         return slots;
     }
 
+    /// <summary>The sidebar's lines for <paramref name="entries"/> matching <paramref name="query"/> across page
+    /// titles, descriptions, groups and keywords; a blank query returns the full sidebar.</summary>
+    public static IReadOnlyList<SettingsSidebarSlot> Filter(IReadOnlyList<SettingsPageEntry> entries, string? query)
+    {
+        var trimmed = query?.Trim() ?? "";
+        if (trimmed.Length == 0)
+        {
+            return Build(entries);
+        }
+        var terms = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var matched = entries.Where(e => e.InSidebar && MatchesAll(e, terms)).ToList();
+        return Build(matched);
+    }
+
+    /// <summary>The first page slot in <paramref name="slots"/>, or null when nothing matched.</summary>
+    public static SettingsPageEntry? FirstPage(IReadOnlyList<SettingsSidebarSlot> slots) =>
+        slots.FirstOrDefault(s => s.Entry is not null)?.Entry;
+
     /// <summary>The pages alone, in the order the sidebar shows them.</summary>
     public static IReadOnlyList<SettingsPageEntry> Pages(IReadOnlyList<SettingsSidebarSlot> slots) =>
         slots.Where(s => s.Entry is not null).Select(s => s.Entry!).ToList();
+
+    private static bool MatchesAll(SettingsPageEntry entry, string[] terms)
+    {
+        foreach (var term in terms)
+        {
+            if (!MatchesTerm(entry, term))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool MatchesTerm(SettingsPageEntry entry, string term) =>
+        entry.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || entry.Id.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || entry.Group.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || (entry.Description is { } desc && desc.Contains(term, StringComparison.OrdinalIgnoreCase))
+        || entry.Keywords.Any(k => k.Contains(term, StringComparison.OrdinalIgnoreCase));
 }

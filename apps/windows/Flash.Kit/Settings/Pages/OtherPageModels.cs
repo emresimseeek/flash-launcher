@@ -4,11 +4,17 @@ using Flash.Kit.Support;
 
 namespace Flash.Kit.Settings.Pages;
 
-/// <summary>One item of the Commands page: a built-in command, or another item with an alias or a hotkey.</summary>
+/// <summary>One item of the Commands page: a built-in command, an installed app, or another item with an alias or a hotkey.</summary>
 public sealed record CommandRow(string ItemKey, string Title, bool Missing, IReadOnlyList<string> Aliases, Combo? Hotkey, string? HotkeyStatus)
 {
     /// <summary>Where the item comes from, for the page's filter.</summary>
     public CommandSource Source => CommandsPageModel.SourceOf(ItemKey);
+
+    /// <summary>Concise family subtitle for the command table (e.g. "System", "Clipboard", "Application").</summary>
+    public string Category => CommandCategories.For(ItemKey, Source);
+
+    /// <summary>Cached PNG icon path when this row represents an installed application, else null.</summary>
+    public string? IconPath { get; init; }
 
     /// <summary>False when the item is in <c>[root] disabled</c>, so root search and home leave it out.</summary>
     public bool Enabled { get; init; } = true;
@@ -63,12 +69,19 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
             var aliases = Core.Aliases();
             var hotkeys = Core.Hotkeys();
             var commands = Core.CommandList();
+            var apps = services.InstalledApps();
             var registrations = services.CommandHotkeys();
             var disabled = DisabledKeys();
             var titles = commands.ToDictionary(c => c.ItemKey, c => c.Title, StringComparer.Ordinal);
+            var appTitles = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var app in apps)
+            {
+                appTitles["apps:" + app.Id] = app.Name;
+            }
             var keys = commands.Select(c => c.ItemKey)
                 .Concat(aliases.Select(a => a.ItemKey))
-                .Concat(hotkeys.Select(h => h.ItemKey));
+                .Concat(hotkeys.Select(h => h.ItemKey))
+                .Concat(apps.Select(a => "apps:" + a.Id));
             if (PendingFocus is { } focus)
             {
                 keys = keys.Append(focus.ItemKey);
@@ -76,12 +89,18 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
             Rows = keys.Distinct(StringComparer.Ordinal)
                 .Select(key =>
                 {
-                    var title = titles.GetValueOrDefault(key) ?? services.TitleOf(key);
+                    var title = titles.GetValueOrDefault(key) ?? appTitles.GetValueOrDefault(key) ?? services.TitleOf(key);
                     var combo = hotkeys.Where(h => h.ItemKey == key).Select(h => Combo.Parse(h.Combo)).FirstOrDefault();
+                    var iconPath = key.StartsWith("apps:", StringComparison.Ordinal)
+                        ? services.AppIconFile(key["apps:".Length..])
+                        : null;
                     return new CommandRow(key, title ?? key, title is null,
                         aliases.Where(a => a.ItemKey == key).Select(a => a.Alias).ToList(), combo,
                         registrations?.StateOf(key)?.StatusText)
-                    { Enabled = !disabled.Contains(key) };
+                    {
+                        Enabled = !disabled.Contains(key),
+                        IconPath = iconPath,
+                    };
                 })
                 .ToList();
             var dangling = Core.GetDanglingShortcuts();
@@ -142,6 +161,7 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
 
     private static bool Matches(CommandRow row, string needle) =>
         row.Title.Contains(needle, StringComparison.OrdinalIgnoreCase)
+        || row.Category.Contains(needle, StringComparison.OrdinalIgnoreCase)
         || row.Aliases.Any(a => a.Contains(needle, StringComparison.OrdinalIgnoreCase))
         || (row.Hotkey is { } combo && combo.Display.Contains(needle, StringComparison.OrdinalIgnoreCase));
 
@@ -253,6 +273,14 @@ public sealed partial class ClipboardPageModel(ICoreClient core, SettingsService
     public const string ClearQuestion = "Clear clipboard history? This removes every item Flash kept.";
     /// <summary>The line under the ignored list.</summary>
     public const string IgnoredNote = "Copies from these apps never enter clipboard history.";
+    /// <summary>The line shown when no Windows apps are ignored yet.</summary>
+    public const string EmptyIgnoredNote = "No ignored apps yet. Add password managers like 1Password.exe, Bitwarden.exe, or KeePassXC.exe.";
+    /// <summary>The placeholder in the ignored-app field.</summary>
+    public const string IgnoredPlaceholder = "Program name or AUMID (e.g. Bitwarden.exe)";
+
+    /// <summary>True for macOS-only bundle identifiers (such as <c>com.apple.*</c>) that never match Windows apps.</summary>
+    public static bool IsMacOsOnlyAppId(string id) =>
+        id.StartsWith("com.apple.", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The watcher's state line.</summary>
     public string State => services.ClipboardState();
@@ -260,13 +288,14 @@ public sealed partial class ClipboardPageModel(ICoreClient core, SettingsService
     /// <summary>"Cleared N items" after a clear, else null.</summary>
     public string? ClearedLine { get; private set; }
 
-    /// <summary>The ignored identities (an AUMID, or a lowercase exe name).</summary>
+    /// <summary>The ignored identities (an AUMID, or a lowercase exe name), with macOS-only bundle IDs filtered out.</summary>
     public IReadOnlyList<string> Ignored { get; private set; } = [];
 
     /// <inheritdoc />
     public override void Reload()
     {
-        Ignored = Read("clipboard.ignored_apps") is { } v && Toml.StringArray(v) is { } list ? list : [];
+        var raw = Read("clipboard.ignored_apps") is { } v && Toml.StringArray(v) is { } list ? list : [];
+        Ignored = raw.Where(id => !IsMacOsOnlyAppId(id)).ToList();
         ReloadHistory();
         RaiseChanged();
     }

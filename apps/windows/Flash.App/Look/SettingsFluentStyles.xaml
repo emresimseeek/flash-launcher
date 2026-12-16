@@ -93,7 +93,11 @@
                             <VisualStateGroup x:Name="FocusStates">
                                 <VisualState x:Name="Unfocused" />
                                 <VisualState x:Name="PointerFocused" />
-                                <VisualState x:Name="Focused">
+                                <VisualState x:Name="Focused" />
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="KeyboardFocusStates">
+                                <VisualState x:Name="NoKeyboardFocus" />
+                                <VisualState x:Name="KeyboardFocused">
                                     <VisualState.Setters>
                                         <Setter Target="Ring.Visibility" Value="Visible" />
                                     </VisualState.Setters>
