@@ -24,20 +24,32 @@ internal sealed partial class PluginsPage : UserControl
     private readonly ShortcutRecorder _recorder;
     private readonly Func<Task<string?>> _pickFolder;
     private readonly MediaPreferences? _media;
+    private readonly Action? _openStore;
     private readonly StackPanel _banner = new() { Spacing = SettingsLayout.SectionGap };
+    private Grid? _panes;
+    private ScrollViewer? _emptyView;
     private TextBlock? _reviewError;
     private ToggleButton? _traySwitch;
     private ToggleButton? _lyricsSwitch;
+    private ToggleButton? _emptyTraySwitch;
+    private ToggleButton? _emptyLyricsSwitch;
     private bool _isReviewShown;
     private bool _isWaitingForSheet;
 
-    public PluginsPage(SettingsPageHost host, PluginsPageModel model, ShortcutRecorder recorder, Func<Task<string?>> pickFolder, MediaPreferences? media)
+    public PluginsPage(
+        SettingsPageHost host,
+        PluginsPageModel model,
+        ShortcutRecorder recorder,
+        Func<Task<string?>> pickFolder,
+        MediaPreferences? media,
+        Action? openStore = null)
     {
         _host = host;
         _model = model;
         _recorder = recorder;
         _pickFolder = pickFolder;
         _media = media;
+        _openStore = openStore;
         InitializeComponent();
         BuildSkeleton();
         KeyDown += OnKeyDown;
@@ -109,7 +121,75 @@ internal sealed partial class PluginsPage : UserControl
         Grid.SetColumn(detail, 1);
         panes.Children.Add(detail);
         Grid.SetRow(panes, 2);
+        _panes = panes;
         Body.Children.Add(panes);
+
+        _emptyView = BuildEmptyOverview();
+        Grid.SetRow(_emptyView, 2);
+        Body.Children.Add(_emptyView);
+    }
+
+    private ScrollViewer BuildEmptyOverview()
+    {
+        var stack = new StackPanel
+        {
+            MaxWidth = SettingsLayout.ContentMaxWidth,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Spacing = SettingsLayout.HeadingGap,
+        };
+        var badge = Look.IconBadge.Create(
+            Flash.Design.FlashTokens.Settings.HeroBadgeSize,
+            Flash.Design.FlashTokens.Radius.BadgeLarge,
+            Flash.Design.FlashTokens.Settings.HeroBadgeGlyph);
+        Look.IconBadge.Paint(badge, Flash.Kit.Icons.BadgeTone.Magenta, Symbol.Shop);
+        badge.HorizontalAlignment = HorizontalAlignment.Center;
+
+        var title = SettingsUi.Text("No Plugins Installed", "SettingsHeading");
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
+
+        var note = SettingsUi.Note("Extend Flash with community plugins for GitHub, Linear, Jira, Notion, and more.");
+        note.HorizontalAlignment = HorizontalAlignment.Center;
+        note.TextAlignment = TextAlignment.Center;
+
+        var hero = new StackPanel
+        {
+            Spacing = SettingsLayout.ColumnGap,
+            Padding = new Thickness(SettingsLayout.PageInset),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        hero.Children.Add(badge);
+        hero.Children.Add(title);
+        hero.Children.Add(note);
+        if (_openStore is { } openStore)
+        {
+            var cta = SettingsUi.Button("Browse Plugin Store \u2192", openStore, primary: true, automationId: "flash.plugins.browseStore");
+            cta.HorizontalAlignment = HorizontalAlignment.Center;
+            cta.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
+            hero.Children.Add(cta);
+        }
+        stack.Children.Add(SettingsUi.Card(hero));
+
+        if (_media is { } media)
+        {
+            stack.Children.Add(SettingsUi.Heading("Built-in Extensions"));
+            _emptyTraySwitch = SettingsUi.Switch(media.IsTrayEnabled, "Tray Player", on => media.IsTrayEnabled = on, "flash.plugins.empty.mediaTray");
+            _emptyLyricsSwitch = SettingsUi.Switch(media.ShowsLyrics, "Synced Lyrics", on => media.ShowsLyrics = on, "flash.plugins.empty.mediaLyrics");
+            stack.Children.Add(SettingsUi.Card(
+                SettingsUi.Row("Media Controller · Tray Player", _emptyTraySwitch,
+                    SettingsUi.Note("Show playback controls and now-playing info in the system tray.")),
+                SettingsUi.Row("Media Controller · Synced Lyrics", _emptyLyricsSwitch,
+                    SettingsUi.Note("Display live synced lyrics while music is playing."))));
+        }
+
+        return new ScrollViewer
+        {
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = stack,
+            Visibility = Visibility.Collapsed,
+        };
     }
 
     // One path for every change, so the list, the detail and the sheets never disagree about the model.
@@ -129,6 +209,15 @@ internal sealed partial class PluginsPage : UserControl
             _banner.Children.Add(SettingsUi.Error(error, "flash.plugins.error"));
         }
         _banner.Visibility = _banner.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var showEmptyOverview = _model.List.Rows.Count == 0 && !_model.IsDeveloperMode;
+        if (_panes is not null)
+        {
+            _panes.Visibility = showEmptyOverview ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (_emptyView is not null)
+        {
+            _emptyView.Visibility = showEmptyOverview ? Visibility.Visible : Visibility.Collapsed;
+        }
         RefreshRail();
         RebuildDetail();
         RefreshGitSheet();
@@ -162,6 +251,14 @@ internal sealed partial class PluginsPage : UserControl
         if (_lyricsSwitch is { } lyrics)
         {
             lyrics.IsChecked = media.ShowsLyrics;
+        }
+        if (_emptyTraySwitch is { } emptyTray)
+        {
+            emptyTray.IsChecked = media.IsTrayEnabled;
+        }
+        if (_emptyLyricsSwitch is { } emptyLyrics)
+        {
+            emptyLyrics.IsChecked = media.ShowsLyrics;
         }
     }
 

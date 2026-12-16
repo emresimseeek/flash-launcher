@@ -14,11 +14,11 @@
          keeps WinUI's own system-colour choices. -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <StaticResource x:Key="ComboBoxBackground" ResourceKey="FlashFillControlBrush" />
-            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="FlashFillControlPressedBrush" />
-            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="FlashFillControlPressedBrush" />
-            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="FlashFillControlBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="FlashBgCardBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="FlashFillHoverBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="FlashFillSelectedBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="FlashBgCardBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="FlashStrokeDividerBrush" />
             <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="FlashStrokeControlBrush" />
             <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="FlashStrokeControlBrush" />
             <StaticResource x:Key="ComboBoxForeground" ResourceKey="FlashTextOnControlBrush" />
@@ -36,11 +36,11 @@
             <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="FlashAccentFillBrush" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-            <StaticResource x:Key="ComboBoxBackground" ResourceKey="FlashFillControlBrush" />
-            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="FlashFillControlPressedBrush" />
-            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="FlashFillControlPressedBrush" />
-            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="FlashFillControlBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="FlashStrokeControlBrush" />
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="FlashBgCardBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="FlashFillHoverBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="FlashFillSelectedBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="FlashBgCardBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="FlashStrokeDividerBrush" />
             <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="FlashStrokeControlBrush" />
             <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="FlashStrokeControlBrush" />
             <StaticResource x:Key="ComboBoxForeground" ResourceKey="FlashTextOnControlBrush" />
@@ -86,7 +86,7 @@
     <Style x:Key="SettingsSidebarPane" TargetType="Border">
         <!-- The pane's colour is the SidebarFill veil drawn under it, so its opacity can follow the theme's glass. -->
         <Setter Property="Background" Value="{x:Null}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeOverlayBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
         <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusSidebar}" />
         <Setter Property="Width" Value="{StaticResource FlashSettingsSidebarWidth}" />
     </Style>
@@ -297,7 +297,7 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
-    <!-- A settings drop-down; the WinUI keys above give its states and list the Flash brushes. -->
+    <!-- A settings drop-down; blends cleanly inside grouped cards without double-boxing. -->
     <Style x:Key="SettingsComboBox" TargetType="ComboBox">
         <Setter Property="FontFamily" Value="{StaticResource FlashFontFamilyUi}" />
         <Setter Property="FontSize" Value="{StaticResource FlashFontSizeBody}" />
@@ -306,8 +306,8 @@
         <Setter Property="MinHeight" Value="{StaticResource FlashSettingsControlHeight}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
+        <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource FlashTextOnControlBrush}" />
     </Style>
 
@@ -434,8 +434,8 @@
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
                                         <Setter Target="Face.Background" Value="{x:Null}" />
-                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashTextDisabledBrush}" />
-                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextDisabledBrush}" />
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
@@ -485,8 +485,8 @@
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
                                         <Setter Target="Face.Background" Value="{x:Null}" />
-                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashTextDisabledBrush}" />
-                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextDisabledBrush}" />
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource FlashTextTertiaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>

@@ -484,6 +484,49 @@ public sealed class SettingsTests
         Assert.Equal("3 shortcuts point at items that are not installed", commands.DanglingLine);
     }
 
+    [Fact]
+    public void CommandsPagePopulatesInstalledAppsWithIconsAndMeaningfulCategories()
+    {
+        _core.CommandEntries.Add(new CommandEntry("commands:system.lock", "Lock", "", ""));
+        _core.CommandEntries.Add(new CommandEntry("commands:windows.left_half", "Left Half", "", ""));
+        _core.CommandEntries.Add(new CommandEntry("commands:clipboard.history", "Clipboard History", "", ""));
+        _core.CommandEntries.Add(new CommandEntry("commands:ai.chat", "AI Chat", "", ""));
+        _core.AliasList.Add(("np", "apps:notepad"));
+        var apps = new Flash.Kit.Apps.AppEntry[]
+        {
+            new("notepad", "Notepad", Flash.Kit.Apps.AppKind.Classic, @"C:\Windows\notepad.exe", 0, "1"),
+            new("calc", "Calculator", Flash.Kit.Apps.AppKind.Packaged, null, 0, "1"),
+        };
+        var services = new SettingsServices
+        {
+            InstalledApps = () => apps,
+            AppIconFile = id => id == "notepad" ? @"C:\cache\notepad.png" : null,
+            TitleOf = _ => null,
+        };
+        var commands = new CommandsPageModel(_core, services);
+        commands.Reload();
+
+        var appRows = CommandsPageModel.Filter(commands.Rows, "", CommandSource.Apps);
+        Assert.Equal(2, appRows.Count);
+        Assert.Equal("Notepad", appRows[0].Title);
+        Assert.Equal(["np"], appRows[0].Aliases);
+        Assert.Equal(@"C:\cache\notepad.png", appRows[0].IconPath);
+        Assert.Equal("Application", appRows[0].Category);
+        Assert.Equal("Calculator", appRows[1].Title);
+        Assert.Null(appRows[1].IconPath);
+
+        Assert.Equal("System", commands.Rows.Single(r => r.ItemKey == "commands:system.lock").Category);
+        Assert.Equal("Window Management", commands.Rows.Single(r => r.ItemKey == "commands:windows.left_half").Category);
+        Assert.Equal("Clipboard", commands.Rows.Single(r => r.ItemKey == "commands:clipboard.history").Category);
+        Assert.Equal("AI", commands.Rows.Single(r => r.ItemKey == "commands:ai.chat").Category);
+        Assert.DoesNotContain(commands.Rows, r => r.Category.Contains("Built-in command", StringComparison.OrdinalIgnoreCase));
+
+        // Category search works in Filter.
+        var wmMatches = CommandsPageModel.Filter(commands.Rows, "Window Management", null);
+        Assert.Single(wmMatches);
+        Assert.Equal("commands:windows.left_half", wmMatches[0].ItemKey);
+    }
+
     // The scan reads the sources from this file's own place.
     private static string AppRoot([CallerFilePath] string self = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, ".."));
 }

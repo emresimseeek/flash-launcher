@@ -48,6 +48,12 @@ internal sealed partial class PluginsPage
             empty.VerticalAlignment = VerticalAlignment.Center;
             _detail.VerticalAlignment = VerticalAlignment.Center;
             _detail.Children.Add(empty);
+            if (_openStore is { } openStore)
+            {
+                var cta = SettingsUi.Button("Browse Plugin Store \u2192", openStore, primary: true, automationId: "flash.plugins.detail.browseStore");
+                cta.HorizontalAlignment = HorizontalAlignment.Center;
+                _detail.Children.Add(cta);
+            }
             return;
         }
         _detail.VerticalAlignment = VerticalAlignment.Top;

@@ -244,6 +244,59 @@ public sealed class SettingsNavigationTests
         Assert.Equal("compact", model.WindowMode);
     }
 
+    [Fact]
+    public void SidebarSearchFiltersByTitleDescriptionGroupAndKeywordsAndOmitsEmptyGroups()
+    {
+        var entries = new[]
+        {
+            Entry("general", SettingsGroups.General) with
+            {
+                Title = "General",
+                Description = "Hotkey, startup, updates and launcher behavior.",
+                Keywords = ["login", "escape", "suggestions"],
+            },
+            Entry("desktop_shell", SettingsGroups.General) with
+            {
+                Title = "Desktop Shell",
+                Description = "Flash Dock, Top Bar and taskbar integration.",
+                Keywords = ["dock", "magnification", "taskbar"],
+            },
+            Entry("ai", SettingsGroups.Intelligence) with
+            {
+                Title = "AI",
+                Description = "Providers, models and chat defaults.",
+                Keywords = ["ollama", "claude", "api key"],
+            },
+            Entry("clipboard", SettingsGroups.Productivity) with
+            {
+                Title = "Clipboard",
+                Description = "History, retention and ignored apps.",
+                Keywords = ["password", "encrypt"],
+            },
+        };
+
+        // Blank query returns full grouped sidebar.
+        Assert.Equal(4, SettingsSidebarLayout.Pages(SettingsSidebarLayout.Filter(entries, "   ")).Count);
+
+        // Keyword match finds the right page and drops non-matching groups.
+        var dockSlots = SettingsSidebarLayout.Filter(entries, "dock");
+        Assert.Equal(["[General]", "desktop_shell"], dockSlots.Select(Describe));
+        Assert.Equal("desktop_shell", SettingsSidebarLayout.FirstPage(dockSlots)?.Id);
+
+        // Multi-term match across title + keyword (case-insensitive).
+        var aiSlots = SettingsSidebarLayout.Filter(entries, "OLLAMA models");
+        Assert.Equal(["[Intelligence]", "ai"], aiSlots.Select(Describe));
+
+        // Group name match returns every page in that group.
+        var prodSlots = SettingsSidebarLayout.Filter(entries, "productivity");
+        Assert.Equal(["[Productivity]", "clipboard"], prodSlots.Select(Describe));
+
+        // Non-matching query returns empty list and null first page.
+        var none = SettingsSidebarLayout.Filter(entries, "nonexistent_xyz");
+        Assert.Empty(none);
+        Assert.Null(SettingsSidebarLayout.FirstPage(none));
+    }
+
     private static SettingsHistory Visited(params string[] ids)
     {
         var history = new SettingsHistory();

@@ -243,6 +243,13 @@ public partial class App : IAnnouncerHost, IRowActionHost
         Mcp = _mcp,
         OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
         OpenCalendarWindow = () => OpenCalendarWindow(""),
+        OpenPluginStore = () =>
+        {
+            _settings?.HideWindow();
+            ((IActionHost)this).ShowScope(SearchScope.Store, openPanel: true);
+        },
+        InstalledApps = () => _catalog?.Entries.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList() ?? new List<Flash.Kit.Apps.AppEntry>(),
+        AppIconFile = id => _iconFiles.GetValueOrDefault(id),
         Studio = _studio,
         WidgetLive = _widgetLive,
         SetWidgetPreviewLive = SetSettingsWidgetsLive,

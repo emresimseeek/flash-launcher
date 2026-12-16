@@ -110,7 +110,12 @@ internal sealed partial class WidgetsPage : UserControl
     {
         _galleryViews.Clear();
         _sections.Children.Clear();
-        _sections.Children.Add(Heading("Display"));
+        var displayHeading = Heading("Display");
+        if (!w.Enabled)
+        {
+            displayHeading.Margin = new Thickness(0, 0, 0, SettingsLayout.HeadingGap);
+        }
+        _sections.Children.Add(displayHeading);
         _sections.Children.Add(DisplayCard(w));
         _sections.Children.Add(Heading("Active Widgets"));
         _sections.Children.Add(BoardCard(w));
@@ -168,11 +173,17 @@ internal sealed partial class WidgetsPage : UserControl
 
     private void RenderCanvas(WidgetsSnapshot w)
     {
+        if (!w.Enabled)
+        {
+            _canvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _canvas.Visibility = Visibility.Visible;
         var shown = _preview.Render(w, showOnEmptyRoot: true);
         _disabledPill.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
         if (_disabledPill.Child is Button { Content: TextBlock text })
         {
-            text.Text = w.Enabled ? "Add a widget from the gallery below" : "Enable Root Search Widgets";
+            text.Text = "Add a widget from the gallery below";
         }
     }
 

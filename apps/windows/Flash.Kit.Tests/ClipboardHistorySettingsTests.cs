@@ -331,4 +331,31 @@ public sealed class ClipboardHistorySettingsTests
         session.EnterClipboardScope();
         Assert.Equal(["code", "dev", "json"], session.ClipTags);
     }
+
+    [Fact]
+    public void WindowsClipboardSettingsFiltersOutMacOsBundleIds()
+    {
+        var (core, model) = Page(("clipboard.ignored_apps", "[\"com.apple.Passwords\", \"com.apple.keychainaccess\", \"1password.exe\", \"Microsoft.WindowsTerminal_8wekyb3d8bbwe!App\"]"));
+        using (model)
+        {
+            Assert.True(ClipboardPageModel.IsMacOsOnlyAppId("com.apple.Passwords"));
+            Assert.True(ClipboardPageModel.IsMacOsOnlyAppId("COM.APPLE.keychainaccess"));
+            Assert.False(ClipboardPageModel.IsMacOsOnlyAppId("1password.exe"));
+            Assert.Equal(["1password.exe", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"], model.Ignored);
+
+            model.AddIgnored("Bitwarden.exe");
+            Assert.Equal(["1password.exe", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "bitwarden.exe"], model.Ignored);
+            Assert.DoesNotContain("com.apple.", core.Values["clipboard.ignored_apps"], StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void DefaultMacOsOnlyIgnoredAppsReadsEmptyOnWindows()
+    {
+        var (_, model) = Page(("clipboard.ignored_apps", "[\"com.apple.Passwords\", \"com.apple.keychainaccess\"]"));
+        using (model)
+        {
+            Assert.Empty(model.Ignored);
+        }
+    }
 }

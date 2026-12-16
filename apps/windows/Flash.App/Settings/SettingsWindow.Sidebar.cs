@@ -23,11 +23,21 @@ internal sealed partial class SettingsWindow
         Brand.Height = SettingsLayout.BrandHeight;
         Brand.Spacing = SettingsLayout.BrandGap;
         Brand.Padding = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.ColumnGap, 0);
+        SidebarSearchBox.Margin = new Thickness(0, 0, 0, SettingsLayout.AccountGap);
+        SidebarSearch.BorderThickness = border;
+        SidebarSearch.Padding = new Thickness(
+            SettingsLayout.ColumnGap + Flash.Design.FlashTokens.Settings.SidebarGlyphSize + SettingsLayout.ControlGap,
+            SettingsLayout.KeycapPadding,
+            SettingsLayout.FieldPadding,
+            SettingsLayout.KeycapPadding);
+        SidebarSearchGlyph.Margin = new Thickness(SettingsLayout.ColumnGap, 0, 0, 0);
         AccountCard.BorderThickness = border;
         AccountCard.Padding = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.ColumnGap, 0);
         AccountCard.Margin = new Thickness(0, 0, 0, SettingsLayout.AccountGap);
         AccountText.Margin = new Thickness(SettingsLayout.BrandGap, 0, 0, 0);
         AvatarDisc.StrokeThickness = SettingsLayout.Border;
+        Pages.Padding = new Thickness(0, 0, 0, SettingsLayout.SidebarPadding);
+        SidebarEmpty.Margin = new Thickness(SettingsLayout.ColumnGap, SettingsLayout.PageTop, SettingsLayout.ColumnGap, 0);
         NavCapsule.BorderThickness = border;
         NavCapsule.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.HeaderGap, 0);
         BackButton.BorderThickness = border;
@@ -36,14 +46,43 @@ internal sealed partial class SettingsWindow
         HeaderText.Margin = new Thickness(Flash.Design.FlashTokens.Settings.HeroBadgeGap, 0, SettingsLayout.ControlGap, 0);
     }
 
-    private void BuildSidebar(Func<string, Symbol?> symbolOf)
+    private void WireSidebarSearch()
     {
+        SidebarSearch.TextChanged += (_, _) => RebuildSidebar(SidebarSearch.Text);
+        SidebarSearch.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape && SidebarSearch.Text.Length > 0)
+            {
+                e.Handled = true;
+                SidebarSearch.Text = "";
+            }
+            else if (e.Key == Windows.System.VirtualKey.Enter && _items.Count > 0)
+            {
+                e.Handled = true;
+                ShowPage(_items[0].Entry.Id);
+            }
+            else if (e.Key == Windows.System.VirtualKey.Down && _items.Count > 0)
+            {
+                e.Handled = true;
+                _ = _items[0].Item.Focus(FocusState.Keyboard);
+            }
+        };
+    }
+
+    private void BuildSidebar(Func<string, Symbol?> symbolOf) => RebuildSidebar("", symbolOf);
+
+    private void RebuildSidebar(string query, Func<string, Symbol?>? symbolOf = null)
+    {
+        var resolveSymbol = symbolOf ?? _symbolOf;
+        var activeId = _model.Selected?.Id;
         _building = true;
-        foreach (var slot in SettingsSidebarLayout.Build(_model.Entries))
+        Pages.Items.Clear();
+        _items.Clear();
+        foreach (var slot in SettingsSidebarLayout.Filter(_model.Entries, query))
         {
             if (slot.Entry is { } entry)
             {
-                var item = PageItem(entry, symbolOf);
+                var item = PageItem(entry, resolveSymbol);
                 Pages.Items.Add(item);
                 _items.Add((entry, item));
             }
@@ -51,6 +90,11 @@ internal sealed partial class SettingsWindow
             {
                 Pages.Items.Add(GroupItem(slot.Group));
             }
+        }
+        SidebarEmpty.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (activeId is not null && _items.Find(i => i.Entry.Id == activeId) is { Item: { } current })
+        {
+            Pages.SelectedItem = current;
         }
         _building = false;
     }
@@ -84,6 +128,9 @@ internal sealed partial class SettingsWindow
             // The keyboard focus ring's width.
             BorderThickness = new Thickness(SettingsLayout.Border),
         };
+        // Only show the focus ring on genuine keyboard navigation, never on pointer click or programmatic focus.
+        item.GotFocus += (_, _) => _ = VisualStateManager.GoToState(item, item.FocusState == FocusState.Keyboard ? "KeyboardFocused" : "NoKeyboardFocus", false);
+        item.LostFocus += (_, _) => _ = VisualStateManager.GoToState(item, "NoKeyboardFocus", false);
         AutomationProperties.SetAutomationId(item, "flash.settings.sidebar." + entry.Id);
         AutomationProperties.SetName(item, entry.Title);
         return item;
