@@ -62,7 +62,6 @@ internal sealed partial class AiPage
             RefreshPersonalization();
         };
         var add = Field("", "Something to remember, like I prefer metric units", "flash.settings.ai.memory-text");
-        add.MinWidth = WideField;
         void Add()
         {
             if (_model.AddMemory(add.Text))
@@ -79,13 +78,16 @@ internal sealed partial class AiPage
             }
         };
         _memoryCount = new TextBlock { Style = StyleOf("SettingsNote"), VerticalAlignment = VerticalAlignment.Center };
+        var addButton = Button("Add Memory", Add, primary: true, automationId: "flash.settings.ai.memory-add");
+        addButton.MinWidth = FlashTokens.Settings.ControlMinWidth;
+        var clearButton = Button("Clear All", () => _ = ConfirmAsync("Delete every memory?", "This cannot be undone.", "Delete All", () => _model.ClearMemories()),
+            automationId: "flash.settings.ai.memory-clear");
+        clearButton.MinWidth = FlashTokens.Settings.ControlMinWidth;
         panel.Children.Add(Heading("Memory"));
         panel.Children.Add(Card(
             Row("Use Memories", _memorySwitch, Note("Off by default. When on, the memories below go into every prompt. They stay on this PC.")),
-            Row("Add", Buttons(add, Button("Add Memory", Add, primary: true, automationId: "flash.settings.ai.memory-add")), null),
-            Row("Saved", Buttons(_memorySearch, _memoryCount,
-                Button("Clear All", () => _ = ConfirmAsync("Delete every memory?", "This cannot be undone.", "Delete All", () => _model.ClearMemories()),
-                    automationId: "flash.settings.ai.memory-clear")), null),
+            StackedRow("Add", null, FieldWithActions(add, addButton)),
+            StackedRow("Saved", null, FieldWithActions(_memorySearch, _memoryCount, clearButton)),
             _memoryRows));
 
         _personalLine = StatusLine();

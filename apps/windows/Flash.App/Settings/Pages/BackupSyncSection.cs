@@ -49,7 +49,6 @@ internal static class BackupSyncSection
         var dirField = Field(b.Directory, b.ResolvedDirectory, "flash.settings.backup.directory");
         var dirButtons = new List<UIElement>
         {
-            dirField,
             Button("Save Folder", () => _ = model.SetBackupDirectory(dirField.Text), automationId: "flash.settings.backup.dir-save"),
         };
         if (pickFolder is not null)
@@ -62,13 +61,13 @@ internal static class BackupSyncSection
                 }
             }, automationId: "flash.settings.backup.dir-browse"));
         }
-        rows.Add(Row("Backup folder", Buttons(dirButtons.ToArray()),
-            Note(string.IsNullOrEmpty(b.ResolvedDirectory) ? "Default: <data_dir>/backups/scheduled" : $"Effective folder: {b.ResolvedDirectory}")));
+        rows.Add(StackedRow("Backup folder",
+            Note(string.IsNullOrEmpty(b.ResolvedDirectory) ? "Default: <data_dir>/backups/scheduled" : $"Effective folder: {b.ResolvedDirectory}"),
+            FieldWithActions(dirField, dirButtons.ToArray())));
 
         var passBox = SecretField("Enter backup passphrase (8+ characters)", "flash.settings.backup.passphrase");
         var passButtons = new List<UIElement>
         {
-            passBox,
             Button("Save Passphrase", () =>
             {
                 if (model.SaveBackupPassphrase(passBox.Password))
@@ -81,12 +80,13 @@ internal static class BackupSyncSection
         {
             passButtons.Add(Button("Clear Saved", () => _ = model.ClearBackupPassphrase(), automationId: "flash.settings.backup.passphrase-clear"));
         }
-        rows.Add(Row("Backup passphrase", Buttons(passButtons.ToArray()),
+        rows.Add(StackedRow("Backup passphrase",
             model.ErrorOf("backup_passphrase") is { } passErr
                 ? Error(passErr)
                 : Note(b.HasSavedPassphrase
                     ? "Passphrase saved in Windows Credential Manager."
-                    : "No saved passphrase yet. Enter one to save for scheduled backups or run a manual snapshot.")));
+                    : "No saved passphrase yet. Enter one to save for scheduled backups or run a manual snapshot."),
+            FieldWithActions(passBox, passButtons.ToArray())));
 
         rows.Add(Row("Manual encrypted snapshot",
             Button("Backup Now", () =>
@@ -132,14 +132,13 @@ internal static class BackupSyncSection
     {
         var s = model.ByoSync;
         var folderField = Field(s.Folder, "OneDrive, Dropbox, Syncthing, or local Git folder", "flash.settings.byo.folder");
-        var folderControls = new List<UIElement>
+        var folderButtons = new List<UIElement>
         {
-            folderField,
             Button("Set Folder", () => _ = model.SetByoFolder(folderField.Text, enabled: true), automationId: "flash.settings.byo.set-folder"),
         };
         if (pickFolder is not null)
         {
-            folderControls.Add(Button("Browse…", async () =>
+            folderButtons.Add(Button("Browse…", async () =>
             {
                 if (await pickFolder() is { Length: > 0 } picked)
                 {
@@ -153,14 +152,15 @@ internal static class BackupSyncSection
             Row("Enable BYO-Folder Sync",
                 Switch(s.Enabled, "Enable BYO-Folder Sync", model.SetByoEnabled, "flash.settings.byo.enabled"),
                 Note("Zero-cloud sync through any user-chosen folder with Last-Write-Wins merging and lossless conflict copies.")),
-            Row("Sync folder", Buttons(folderControls.ToArray()),
+            StackedRow("Sync folder",
                 model.ErrorOf("byo_sync") is { } err
                     ? Error(err)
                     : Note(s.Watching
                         ? $"Watching folder · Device {s.DeviceId}"
                         : string.IsNullOrEmpty(s.Folder)
                             ? "No sync folder configured yet."
-                            : $"Configured · Device {s.DeviceId}")),
+                            : $"Configured · Device {s.DeviceId}"),
+                FieldWithActions(folderField, folderButtons.ToArray())),
             Row("Watch folder automatically",
                 Switch(s.AutoWatch, "Watch folder automatically", model.SetByoAutoWatch, "flash.settings.byo.auto-watch")),
             Row("Sync settings", Switch(s.Settings, "Sync settings", on => model.SetByoScope("settings", on), "flash.settings.byo.scope-settings")),
@@ -211,24 +211,26 @@ internal static class BackupSyncSection
         {
             var keyBox = Field(model.DisplayedRecoveryKey, "Recovery Key", "flash.settings.e2ee.recovery-key-display");
             keyBox.IsReadOnly = true;
-            rows.Add(Row("Recovery Key (save securely)", Buttons(
-                keyBox,
-                Button("Copy Key", model.CopyDisplayedRecoveryKey, primary: true, automationId: "flash.settings.e2ee.copy-key"),
-                Button("Hide", model.ClearDisplayedRecoveryKey, automationId: "flash.settings.e2ee.hide-key")),
-                Warning("Store this Recovery Key offline (e.g. in your password manager). Flash Cloud never sees your key and cannot recover encrypted data without it.")));
+            rows.Add(StackedRow("Recovery Key (save securely)",
+                Warning("Store this Recovery Key offline (e.g. in your password manager). Flash Cloud never sees your key and cannot recover encrypted data without it."),
+                FieldWithActions(
+                    keyBox,
+                    Button("Copy Key", model.CopyDisplayedRecoveryKey, primary: true, automationId: "flash.settings.e2ee.copy-key"),
+                    Button("Hide", model.ClearDisplayedRecoveryKey, automationId: "flash.settings.e2ee.hide-key"))));
         }
 
         var unlockBox = SecretField("FLSH-XXXX-XXXX-…", "flash.settings.e2ee.unlock-input");
-        rows.Add(Row("Unlock on this device", Buttons(
-            unlockBox,
-            Button("Unlock with Recovery Key", () =>
-            {
-                if (model.UnlockE2ee(unlockBox.Password))
+        rows.Add(StackedRow("Unlock on this device",
+            Note("Paste your Crockford Base32 Recovery Key to restore your 256-bit Master Key into Windows Credential Manager."),
+            FieldWithActions(
+                unlockBox,
+                Button("Unlock with Recovery Key", () =>
                 {
-                    unlockBox.Password = "";
-                }
-            }, automationId: "flash.settings.e2ee.unlock")),
-            Note("Paste your Crockford Base32 Recovery Key to restore your 256-bit Master Key into Windows Credential Manager.")));
+                    if (model.UnlockE2ee(unlockBox.Password))
+                    {
+                        unlockBox.Password = "";
+                    }
+                }, automationId: "flash.settings.e2ee.unlock"))));
 
         return Card(rows.ToArray());
     }

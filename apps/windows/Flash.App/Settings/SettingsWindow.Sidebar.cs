@@ -22,14 +22,14 @@ internal sealed partial class SettingsWindow
         SidebarBody.Padding = new Thickness(SettingsLayout.SidebarPanePadding, 0, SettingsLayout.SidebarPanePadding, SettingsLayout.SidebarPanePadding);
         Brand.Height = SettingsLayout.BrandHeight;
         Brand.Spacing = SettingsLayout.BrandGap;
-        Brand.Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0);
+        Brand.Padding = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.ColumnGap, 0);
         AccountCard.BorderThickness = border;
-        AccountCard.Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0);
+        AccountCard.Padding = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.ColumnGap, 0);
         AccountCard.Margin = new Thickness(0, 0, 0, SettingsLayout.AccountGap);
         AccountText.Margin = new Thickness(SettingsLayout.BrandGap, 0, 0, 0);
         AvatarDisc.StrokeThickness = SettingsLayout.Border;
         NavCapsule.BorderThickness = border;
-        NavCapsule.Margin = new Thickness(SettingsLayout.HeaderGap, 0, SettingsLayout.HeaderGap, 0);
+        NavCapsule.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.HeaderGap, 0);
         BackButton.BorderThickness = border;
         ForwardButton.BorderThickness = border;
         HeroBadge.Margin = new Thickness(SettingsLayout.ControlGap, 0, 0, 0);
@@ -97,7 +97,7 @@ internal sealed partial class SettingsWindow
         {
             Text = group.ToUpperInvariant(),
             Style = SettingsUi.StyleOf("SettingsSidebarGroup"),
-            Margin = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, SettingsLayout.KeycapGap),
+            Margin = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.ColumnGap, SettingsLayout.KeycapGap),
         };
         var item = new ListViewItem { Style = SettingsUi.StyleOf("SettingsSidebarHeaderItem"), Content = label, IsEnabled = false };
         AutomationProperties.SetAccessibilityView(item, AccessibilityView.Raw);

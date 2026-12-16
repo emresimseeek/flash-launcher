@@ -126,13 +126,14 @@ internal sealed partial class McpPage : UserControl
         return Card(
             Row("Live Watch Capture", Choices("mcpCaptureMode", McpValues.CaptureModes, s.CaptureMode, v => _ = _model.SetCaptureMode(v), "flash.settings.mcp.capture-mode"),
                 _model.ErrorOf("capture_mode") is { } cErr ? Error(cErr) : Note("Redacts secrets before truncating to 2048B in daily traffic JSONL.")),
-            Row("Config Path", Buttons(pathField, Button("Save Path", () =>
-            {
-                if (_model.SetConfigPath(_configPathDraft ?? pathField.Text))
+            StackedRow("Config Path",
+                _model.ErrorOf("config_path") is { } cpErr ? Error(cpErr) : Note($"Active config: {s.ConfigPath}"),
+                FieldWithActions(pathField, Button("Save Path", () =>
                 {
-                    _configPathDraft = null;
-                }
-            }, automationId: "flash.settings.mcp.config-path-save")),
-                _model.ErrorOf("config_path") is { } cpErr ? Error(cpErr) : Note($"Active config: {s.ConfigPath}")));
+                    if (_model.SetConfigPath(_configPathDraft ?? pathField.Text))
+                    {
+                        _configPathDraft = null;
+                    }
+                }, automationId: "flash.settings.mcp.config-path-save"))));
     }
 }

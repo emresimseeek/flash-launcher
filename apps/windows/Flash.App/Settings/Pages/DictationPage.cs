@@ -138,9 +138,8 @@ internal sealed partial class DictationPage : UserControl
         stack.Children.Add(rules.Count == 0 ? Note("No rules.") : list);
         stack.Children.Add(app);
         var style = Choices("dictationNewStyle", DictationValues.Styles, "formal", _ => { }, "flash.settings.dictation.style-choice");
-        style.HorizontalAlignment = HorizontalAlignment.Left;
-        stack.Children.Add(style);
-        stack.Children.Add(Buttons(
+        stack.Children.Add(ActionBar(
+            style,
             Button("Add Rule", () => _model.SetAppStyle(app.Text, CheckedValue(style, DictationValues.Styles, "formal")), automationId: "flash.settings.dictation.style-add"),
             Button("Remove", () =>
             {
@@ -167,7 +166,7 @@ internal sealed partial class DictationPage : UserControl
             ? "Your terms are spelled exactly as written here."
             : $"{builtIn.Count} technical terms are built in ({string.Join(", ", builtIn.Take(6))}…). Add your own below."));
         stack.Children.Add(terms.Count == 0 ? Note("No custom terms.") : list);
-        stack.Children.Add(Buttons(
+        stack.Children.Add(FieldWithActions(
             field,
             Button("Add", () => _model.AddTerm(field.Text), automationId: "flash.settings.dictation.term-add"),
             Button("Remove", () =>

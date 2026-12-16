@@ -231,18 +231,19 @@ internal sealed partial class ThemeStudioPage : UserControl
         var jsonField = Field(_importDraft ?? "", "Paste canonical .flashtheme JSON here", "flash.settings.theme_studio.import-json");
         jsonField.TextChanged += (_, _) => _importDraft = jsonField.Text;
         return Card(
-            Row("Import JSON", Buttons(
-                jsonField,
-                Button("Import Theme", () =>
-                {
-                    if (_model.ImportTheme(_importDraft ?? jsonField.Text))
-                    {
-                        _importDraft = null;
-                    }
-                }, automationId: "flash.settings.theme_studio.import-run")),
+            StackedRow("Import JSON",
                 _model.ErrorOf("import") is { } importErr
                     ? Error(importErr)
-                    : Note("Strictly validated in Rust (max 64 KiB, version 1 schema, reserved built-in IDs refused).")));
+                    : Note("Strictly validated in Rust (max 64 KiB, version 1 schema, reserved built-in IDs refused)."),
+                FieldWithActions(
+                    jsonField,
+                    Button("Import Theme", () =>
+                    {
+                        if (_model.ImportTheme(_importDraft ?? jsonField.Text))
+                        {
+                            _importDraft = null;
+                        }
+                    }, automationId: "flash.settings.theme_studio.import-run"))));
     }
 
     private static UIElement SwatchControl(string? hex, TextBox field)

@@ -77,7 +77,6 @@ internal sealed partial class WidgetsPage
             MinHeight = FlashTokens.Settings.RowHeight,
             Padding = new Thickness(SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical, SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical),
             ColumnSpacing = SettingsLayout.ColumnGap,
-            RowSpacing = SettingsLayout.ControlGap,
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

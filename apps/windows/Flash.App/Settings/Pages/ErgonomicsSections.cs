@@ -101,16 +101,16 @@ internal static class ErgonomicsSections
         AppPasteMode? picked = null;
         var modes = Choices("pasteMode", AppPasteModes.Choices.Select(m => (AppPasteModes.Value(m), AppPasteModes.Title(m))).ToList(),
             "", v => picked = AppPasteModes.Parse(v), automationId: "flash.settings.pasteMode");
-        modes.HorizontalAlignment = HorizontalAlignment.Left;
         stack.Children.Add(app);
-        stack.Children.Add(modes);
-        stack.Children.Add(Button("Add", () =>
-        {
-            if (picked is { } mode)
+        stack.Children.Add(ActionBar(
+            modes,
+            Button("Add", () =>
             {
-                _ = model.SetPasteRule(app.Text, mode);
-            }
-        }, automationId: "flash.settings.pasteAdd"));
+                if (picked is { } mode)
+                {
+                    _ = model.SetPasteRule(app.Text, mode);
+                }
+            }, automationId: "flash.settings.pasteAdd")));
         stack.Children.Add(Error(model.ErrorOf("paste")));
         return Card(stack);
     }
@@ -142,15 +142,16 @@ internal static class ErgonomicsSections
         }
         var app = Field("", "App id", "flash.settings.timeoutApp");
         var minutes = Field("", "Minutes (1 to 1440)", "flash.settings.timeoutMinutes");
-        stack.Children.Add(app);
-        stack.Children.Add(minutes);
-        stack.Children.Add(Button("Add", () =>
-        {
-            if (int.TryParse(minutes.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var m))
+        stack.Children.Add(FieldsWithActions(
+            app, new GridLength(2, GridUnitType.Star),
+            minutes, new GridLength(1, GridUnitType.Star),
+            Button("Add", () =>
             {
-                _ = model.SetAppTimeout(app.Text, m);
-            }
-        }, automationId: "flash.settings.timeoutAdd"));
+                if (int.TryParse(minutes.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var m))
+                {
+                    _ = model.SetAppTimeout(app.Text, m);
+                }
+            }, automationId: "flash.settings.timeoutAdd")));
         stack.Children.Add(Error(model.ErrorOf("timeouts")));
         return stack;
     }
@@ -164,8 +165,7 @@ internal static class ErgonomicsSections
             stack.Children.Add(InlineRow(id, Button("Remove", () => remove(id))));
         }
         var field = Field("", "App id (notepad.exe or an app's AUMID)", automationId);
-        stack.Children.Add(field);
-        stack.Children.Add(Button("Add", () => add(field.Text), automationId: automationId + ".add"));
+        stack.Children.Add(FieldWithActions(field, Button("Add", () => add(field.Text), automationId: automationId + ".add")));
         stack.Children.Add(Error(error));
         return stack;
     }
