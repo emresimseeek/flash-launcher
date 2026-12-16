@@ -22,7 +22,7 @@ internal static class AppearancePicker
     private const string ThemeGroup = "theme", AccentGroup = "accent";
 
     /// <summary>The Theme row: the chosen theme's name and what it does, with the gallery under it.</summary>
-    public static Grid ThemeRow(GeneralPageModel model, UIElement? error)
+    public static Grid ThemeRow(IAppearanceSettingsModel model, UIElement? error)
     {
         var theme = ThemeCatalog.ParseTheme(model.Theme);
         var under = new StackPanel { Spacing = FlashTokens.Space.Xs };
@@ -35,7 +35,7 @@ internal static class AppearancePicker
     }
 
     /// <summary>The Accent row: the swatch strip, with the chosen accent's name under it.</summary>
-    public static Grid AccentRow(GeneralPageModel model, UIElement? error)
+    public static Grid AccentRow(IAppearanceSettingsModel model, UIElement? error)
     {
         var accent = ThemeCatalog.ParseAccent(model.Accent);
         var under = new StackPanel { Spacing = FlashTokens.Space.Xs };
@@ -62,7 +62,7 @@ internal static class AppearancePicker
     };
 
     // A wrapping grid, so the tiles keep their size and flow to a second line in a narrow window.
-    private static VariableSizedWrapGrid Gallery(GeneralPageModel model)
+    private static VariableSizedWrapGrid Gallery(IAppearanceSettingsModel model)
     {
         var ring = FlashTokens.Settings.ThemeTileRingGap + FlashTokens.Settings.SwatchStrokeWidth;
         var grid = new VariableSizedWrapGrid
@@ -209,7 +209,7 @@ internal static class AppearancePicker
     };
 
     /// <summary>One round swatch per accent; Default shows the chosen theme's own accent and Windows the live one.</summary>
-    private static StackPanel Accents(GeneralPageModel model)
+    private static StackPanel Accents(IAppearanceSettingsModel model)
     {
         var shown = ThemeResolution.FromSettings(model.Theme, model.Accent);
         var chosenAccent = ThemeCatalog.ParseAccent(model.Accent);

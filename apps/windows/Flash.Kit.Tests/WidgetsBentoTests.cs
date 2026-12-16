@@ -293,4 +293,52 @@ public sealed class WidgetsBentoTests
         Assert.All(WidgetLayout.Partition(page.Widgets.Cards, WidgetValues.LayoutGrid).SelectMany(p => p),
             row => Assert.Equal(WidgetValues.Columns, row.Sum(WidgetLayout.SpanOf)));
     }
+
+    [Fact]
+    public void SettingsPreviewActivatesLiveCoordinatorAndDeactivatesOnDispose()
+    {
+        using var scratch = new Scratch("studio-widgets-preview-live");
+        var start = CoreStart.Open(scratch.Path, _ => { }, null, SecretVault.InMemory());
+        Assert.Null(start.Error);
+        using var core = start.Core!;
+        var client = new CoreClient(core);
+        var controller = new StudioController(new CoreStudio(client), new FakeStudioHost(), _ => { });
+        var ticker = new ManualTicker();
+        var samples = 0;
+        var live = new WidgetLiveCoordinator(ticker, new WidgetLiveSources
+        {
+            SampleSystem = () =>
+            {
+                samples++;
+                return new TrayMonitorSnapshot(42, 64, 1, 2);
+            },
+            SampleExtras = () => new WidgetSystemExtras(51, 88, Charging: true),
+        });
+        var page = new WidgetsPageModel(client, new SettingsServices
+        {
+            Studio = controller,
+            CopyText = _ => { },
+            WidgetLive = live,
+            SetWidgetPreviewLive = (visible, snap) => live.SetActive(visible, snap),
+        });
+        page.Reload();
+        Assert.Same(live, page.WidgetLive);
+        Assert.False(live.IsActive);
+
+        Assert.True(page.SetWidgetsEnabled(true));
+        if (!page.IsActive("system_monitor"))
+        {
+            Assert.True(page.AddWidget("system_monitor"));
+        }
+
+        page.SetPreviewLive(true);
+        Assert.True(live.IsActive);
+        Assert.Equal(42, live.System?.CpuPercent);
+        Assert.Equal(64, live.System?.RamPercent);
+        Assert.True(samples >= 1);
+
+        page.Dispose();
+        Assert.False(live.IsActive);
+        Assert.False(live.HasRunningWork);
+    }
 }

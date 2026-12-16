@@ -44,10 +44,10 @@ public sealed class LookTests
     {
         Assert.Equal(0x0B0B0Bu, FlashTokens.Color.Bg.Window.Dark);
         Assert.Equal(0x0A0A0Au, FlashTokens.Color.Bg.Sidebar.Dark);
-        Assert.Equal(0x0C0C0Cu, FlashTokens.Color.Bg.Elevated.Dark);
-        Assert.Equal(0x0F0F0Fu, FlashTokens.Color.Bg.Card.Dark);
-        Assert.Equal(0x1D1D1Du, FlashTokens.Color.Fill.Selected.Dark);
-        Assert.Equal(0x2D2D2Du, FlashTokens.Color.Fill.Keycap.Dark);
+        Assert.Equal(0x1B1B1Bu, FlashTokens.Color.Bg.Elevated.Dark);
+        Assert.Equal(0x161616u, FlashTokens.Color.Bg.Card.Dark);
+        Assert.Equal(0x252525u, FlashTokens.Color.Fill.Selected.Dark);
+        Assert.Equal(0x353535u, FlashTokens.Color.Fill.Keycap.Dark);
         Assert.Equal(0xD6CFC2u, FlashTokens.Color.Accent.Fill.Dark);
         Assert.Equal(0x060606u, FlashTokens.Color.Accent.OnFill.Dark);
         Assert.Equal(0xE5DEC9u, FlashTokens.Color.Accent.Text.Dark);

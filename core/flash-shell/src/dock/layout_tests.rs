@@ -195,3 +195,47 @@ fn slots_make_room_for_95_percent_of_a_cell_per_unit_of_scale() {
     assert!((l.length - l.rest_length - 0.42 * m.cell * SLOT_GROWTH).abs() < 1e-3);
     assert!((l.slots[1].lift - 4.0).abs() < 1e-4);
 }
+
+#[test]
+fn dock_endcap_padding_divider_spacing_and_monitor_centering_are_symmetric() {
+    let kinds = [
+        SlotKind::Icon,
+        SlotKind::Icon,
+        SlotKind::Divider,
+        SlotKind::Icon,
+        SlotKind::Divider,
+        SlotKind::Icon,
+    ];
+    for p in PROFILES {
+        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+            let m = Metrics::new(p.icon, crate::dock::config::SPACING, scale);
+            let l = lay_out(&kinds, &m, 0.42, None, 0.0);
+            let (pad_left, pad_right) = pad_ends(&l, m.icon).expect("non-empty layout");
+            assert!(
+                (pad_left - pad_right).abs() < 1e-3,
+                "endcap asymmetry: left={pad_left} right={pad_right} profile={p:?} scale={scale}"
+            );
+            // Every divider sits at the exact midpoint between its adjacent icon edges.
+            for idx in [2_usize, 4] {
+                let prev_right = l.slots[idx - 1].center + m.icon / 2.0;
+                let next_left = l.slots[idx + 1].center - m.icon / 2.0;
+                let left_gap = l.slots[idx].center - prev_right;
+                let right_gap = next_left - l.slots[idx].center;
+                assert!(
+                    (left_gap - right_gap).abs() < 1e-3,
+                    "divider {idx} asymmetry: left={left_gap} right={right_gap}"
+                );
+            }
+            // Centered monitor placement keeps |left_gap - right_gap| <= 1 px across even and odd widths.
+            for span in [1280.0_f32, 1365.0, 1366.0, 1920.0, 2560.0, 3440.0, 3840.0] {
+                let left_gap = centered_origin(span, l.rest_length);
+                let right_gap = span - (left_gap + l.rest_length);
+                assert!(
+                    (left_gap - right_gap).abs() <= 1.0 + 1e-3,
+                    "dock centering off by >1px: span={span} len={} left={left_gap} right={right_gap}",
+                    l.rest_length
+                );
+            }
+        }
+    }
+}

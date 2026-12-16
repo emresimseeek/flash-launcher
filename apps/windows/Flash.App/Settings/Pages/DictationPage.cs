@@ -135,11 +135,10 @@ internal sealed partial class DictationPage : UserControl
         var list = List(rules.Count, i => (rules[i].AppId, DictationValues.Label(rules[i].Value, DictationValues.Styles), false), "flash.settings.dictation.styles");
         var app = Field("", "App id (winword.exe)", "flash.settings.dictation.style-app");
         var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
-        stack.Children.Add(Row("Style by app", Switch(_model.Settings.AutoStyling, "Style by app", _model.SetAutoStyling, "flash.settings.dictation.auto-styling"),
-            Note("Mail and documents get Formal, chat Casual, terminals and editors Code. Rules below win.")));
         stack.Children.Add(rules.Count == 0 ? Note("No rules.") : list);
         stack.Children.Add(app);
         var style = Choices("dictationNewStyle", DictationValues.Styles, "formal", _ => { }, "flash.settings.dictation.style-choice");
+        style.HorizontalAlignment = HorizontalAlignment.Left;
         stack.Children.Add(style);
         stack.Children.Add(Buttons(
             Button("Add Rule", () => _model.SetAppStyle(app.Text, CheckedValue(style, DictationValues.Styles, "formal")), automationId: "flash.settings.dictation.style-add"),
@@ -151,7 +150,10 @@ internal sealed partial class DictationPage : UserControl
                 }
             }, automationId: "flash.settings.dictation.style-remove")));
         stack.Children.Add(Error(_model.ErrorOf("styles")));
-        return Card(stack);
+        return Card(
+            Row("Style by app", Switch(_model.Settings.AutoStyling, "Style by app", _model.SetAutoStyling, "flash.settings.dictation.auto-styling"),
+                Note("Mail and documents get Formal, chat Casual, terminals and editors Code. Rules below win.")),
+            stack);
     }
 
     private UIElement VocabularyCard()
@@ -184,8 +186,6 @@ internal sealed partial class DictationPage : UserControl
         var items = _model.History;
         var list = List(items.Count, i => (items[i].Text, Caption(items[i]), false), "flash.settings.dictation.history");
         var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
-        stack.Children.Add(Row("Keep history", Switch(_model.Settings.KeepHistory, "Keep history", _model.SetKeepHistory, "flash.settings.dictation.keep-history"),
-            Note("Kept only on this PC.")));
         stack.Children.Add(items.Count == 0 ? Note("No dictations yet.") : list);
         stack.Children.Add(Buttons(
             Button("Copy Text", () => _model.Copy(list.SelectedIndex), automationId: "flash.settings.dictation.history-copy"),
@@ -193,7 +193,10 @@ internal sealed partial class DictationPage : UserControl
             Button("Delete Entry", () => _model.DeleteHistory(list.SelectedIndex), automationId: "flash.settings.dictation.history-delete"),
             Button("Clear All", () => _model.ClearHistory(), automationId: "flash.settings.dictation.history-clear")));
         stack.Children.Add(Error(_model.ErrorOf("history")));
-        return Card(stack);
+        return Card(
+            Row("Keep history", Switch(_model.Settings.KeepHistory, "Keep history", _model.SetKeepHistory, "flash.settings.dictation.keep-history"),
+                Note("Kept only on this PC.")),
+            stack);
     }
 
     private static string Caption(DictationHistoryItem item)

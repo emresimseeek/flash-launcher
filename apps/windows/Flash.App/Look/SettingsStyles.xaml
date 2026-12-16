@@ -163,7 +163,7 @@
                         <Border
                             x:Name="Face"
                             Background="{ThemeResource FlashBgCardBrush}"
-                            BorderBrush="{ThemeResource FlashStrokeDividerBrush}"
+                            BorderBrush="{ThemeResource FlashStrokeControlBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource FlashRadiusRow}">
                             <ContentPresenter
@@ -304,6 +304,8 @@
         <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusControl}" />
         <Setter Property="MinWidth" Value="{StaticResource FlashSettingsControlMinWidth}" />
         <Setter Property="MinHeight" Value="{StaticResource FlashSettingsControlHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Background" Value="{ThemeResource FlashFillControlBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource FlashTextOnControlBrush}" />
@@ -357,7 +359,7 @@
 
     <Style x:Key="SettingsCard" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource FlashBgCardBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeDividerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FlashStrokeControlBrush}" />
         <Setter Property="CornerRadius" Value="{StaticResource FlashRadiusCard}" />
     </Style>
     <Style x:Key="SettingsDivider" TargetType="Border">

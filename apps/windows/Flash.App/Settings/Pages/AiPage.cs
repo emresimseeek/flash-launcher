@@ -38,7 +38,7 @@ internal sealed partial class AiPage : UserControl
     private readonly Action? _openMcpHub;
     private readonly StackPanel _body = new() { Spacing = SettingsLayout.HeadingGap };
     private readonly Dictionary<string, StackPanel> _panels = new(StringComparer.Ordinal);
-    private readonly StackPanel _tabBar;
+    private readonly Border _tabBar;
     private readonly ToggleButton _enabled;
     private string _tab = "providers";
 
@@ -48,13 +48,7 @@ internal sealed partial class AiPage : UserControl
         _model = model;
         _recorder = recorder;
         _openMcpHub = openMcpHub;
-        _tabBar = Segments("aiTabs", _tabs, _tab, ShowTab, "flash.settings.ai.tabs");
-        _tabBar.HorizontalAlignment = HorizontalAlignment.Stretch;
-        foreach (var segment in _tabBar.Children.OfType<RadioButton>())
-        {
-            segment.HorizontalAlignment = HorizontalAlignment.Stretch;
-            segment.HorizontalContentAlignment = HorizontalAlignment.Center;
-        }
+        _tabBar = EqualSegments("aiTabs", _tabs, _tab, ShowTab, "flash.settings.ai.tabs");
         _enabled = Switch(model.State.Enabled, "Flash AI", model.SetEnabled, "flash.settings.ai.enabled");
         _body.Children.Add(Card(Row("Flash AI", _enabled,
             Note("Free and private: local models and CLI agents on this PC, or your own key. Prompts and answers are never logged."))));
@@ -169,6 +163,43 @@ internal sealed partial class AiPage : UserControl
                 radios[i].IsChecked = i == index;
             }
         }
+    }
+
+    // Equal-width segmented tab bar: each tab gets a 1* column inside a single segmented frame so tabs fill
+    // the card width symmetrically with centered labels and no trailing gap.
+    private static Border EqualSegments(string group, IReadOnlyList<(string Value, string Label)> options, string selected, Action<string> picked, string automationId)
+    {
+        var grid = new Grid { ColumnSpacing = SettingsLayout.SegmentInset };
+        for (var i = 0; i < options.Count; i++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var (value, label) = options[i];
+            var choice = new RadioButton
+            {
+                Style = StyleOf("SettingsChoice"),
+                GroupName = group,
+                Content = label,
+                IsChecked = value == selected,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Padding = new Thickness(SettingsLayout.ButtonPadding, 0, SettingsLayout.ButtonPadding, 0),
+                BorderThickness = new Thickness(SettingsLayout.Border),
+            };
+            AutomationProperties.SetAutomationId(choice, $"{automationId}.{value}");
+            choice.Click += (_, _) => picked(value);
+            Grid.SetColumn(choice, i);
+            grid.Children.Add(choice);
+        }
+        var frame = new Border
+        {
+            Style = StyleOf("SettingsSegmentedFrame"),
+            Padding = new Thickness(SettingsLayout.SegmentInset - SettingsLayout.Border),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Child = grid,
+        };
+        AutomationProperties.SetAutomationId(frame, automationId);
+        return frame;
     }
 
     // A segmented choice built once and kept: every click reports its value, since the page outlives the value it

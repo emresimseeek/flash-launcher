@@ -51,7 +51,7 @@ internal sealed partial class WidgetsPage
         title.Children.Add(Note(WidgetValues.Builtin(id)?.Description ?? "Plugin widget"));
 
         var size = Ided(Choices($"widgetSize.{id}", Options(WidgetValues.Sizes), w.SizeOf(id), v => _ = _model.SetSize(id, v), $"flash.settings.widgets.size.{id}"), $"flash.settings.widgets.size.{id}", WidgetValues.Sizes);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SettingsLayout.ControlGap, VerticalAlignment = VerticalAlignment.Center };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SettingsLayout.ControlGap, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         // Configure leads, so the size pills and the move buttons line up from row to row.
         if (WidgetValues.IsConfigurable(id))
         {

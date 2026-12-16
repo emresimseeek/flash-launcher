@@ -286,6 +286,9 @@ internal sealed partial class PluginsPage
                 {
                     PlaceholderText = setting.IsSecretProvided ? "Stored" : setting.Placeholder,
                     MinWidth = FlashTokens.Settings.ControlMinWidth,
+                    Height = FlashTokens.Settings.ControlHeight,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    BorderThickness = new Thickness(SettingsLayout.Border),
                 };
                 AutomationProperties.SetName(pwd, label);
                 var saveSecret = SettingsUi.Button("Save", () => _ = _model.SaveSetting(pluginId, setting.Key, setting.Kind, pwd.Password));

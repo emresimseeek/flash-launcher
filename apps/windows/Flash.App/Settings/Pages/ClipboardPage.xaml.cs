@@ -82,7 +82,7 @@ internal sealed partial class ClipboardPage : UserControl
         foreach (var rule in _model.AppTagRules)
         {
             var title = _nameOf(rule.AppId) ?? rule.AppId;
-            stack.Children.Add(Row(title, Buttons(Text(rule.Value), Button("Remove", () => _model.RemoveAppTagRule(rule.AppId)))));
+            stack.Children.Add(InlineRow(title, Buttons(Text(rule.Value), Button("Remove", () => _model.RemoveAppTagRule(rule.AppId)))));
         }
         var app = Field("", "App id (code.exe or an app's AUMID)", "flash.settings.clipboard-tag-app");
         var tags = Field("", "Tags, separated by commas", "flash.settings.clipboard-tag-tags");

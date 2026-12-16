@@ -22,6 +22,15 @@ public sealed record SettingsTarget(string PageId, string ItemKey, SettingsFocus
     /// <summary>A new quicklink's name and address the editor opens with, or null.</summary>
     public QuicklinkDraft? Draft { get; init; }
 
+    /// <summary>The general settings page.</summary>
+    public const string GeneralPage = "general";
+
+    /// <summary>The appearance settings page (theme, accent, window sizing and chrome).</summary>
+    public const string AppearancePage = "appearance";
+
+    /// <summary>The desktop shell settings page (Flash Dock, Top Bar, Flash Island and taskbar recovery).</summary>
+    public const string DesktopShellPage = "desktop_shell";
+
     /// <summary>The page for aliases and shortcuts.</summary>
     public const string CommandsPage = "commands";
 

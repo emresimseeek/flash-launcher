@@ -451,10 +451,10 @@ public static class FlashTokens
         public static class Bg
         {
             /// <summary>Grouped cards in settings and store.</summary>
-            public static readonly ThemedColor Card = new(0xF2EDE3, 0x0F0F0F, "SystemColorWindowColor");
+            public static readonly ThemedColor Card = new(0xF2EDE3, 0x161616, "SystemColorWindowColor");
 
             /// <summary>Actions panel and elevated menus.</summary>
-            public static readonly ThemedColor Elevated = new(0xFAF7F0, 0x0C0C0C, "SystemColorWindowColor");
+            public static readonly ThemedColor Elevated = new(0xFAF7F0, 0x1B1B1B, "SystemColorWindowColor");
 
             /// <summary>Settings and calendar deep obsidian sidebar.</summary>
             public static readonly ThemedColor Sidebar = new(0xF2EDE3, 0x0A0A0A, "SystemColorWindowColor");
@@ -552,25 +552,25 @@ public static class FlashTokens
             public static readonly ThemedColor Code = new(0xF5F0E6, 0x0E0E0E, "SystemColorWindowColor");
 
             /// <summary>Buttons and switch tracks when off; text on it uses the onControl roles.</summary>
-            public static readonly ThemedColor Control = new(0xE9E3D5, 0x171717, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor Control = new(0xE9E3D5, 0x202020, "SystemColorButtonFaceColor");
 
             /// <summary>Button or keycap while pressed.</summary>
-            public static readonly ThemedColor ControlPressed = new(0xDFD8C8, 0x202020, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor ControlPressed = new(0xDFD8C8, 0x292929, "SystemColorButtonFaceColor");
 
             /// <summary>Text fields in settings.</summary>
             public static readonly ThemedColor Field = new(0xFFFFFF, 0x0E0E0E, "SystemColorWindowColor");
 
             /// <summary>Row under the pointer, not selected; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor Hover = new(0xF2EDE3, 0x161616, "SystemColorHighlightColor");
+            public static readonly ThemedColor Hover = new(0xF2EDE3, 0x1E1E1E, "SystemColorHighlightColor");
 
             /// <summary>Keycaps; lighter than every surface a keycap sits on, selected rows included.</summary>
-            public static readonly ThemedColor Keycap = new(0xD5CEBE, 0x2D2D2D, "SystemColorButtonFaceColor");
+            public static readonly ThemedColor Keycap = new(0xD5CEBE, 0x353535, "SystemColorButtonFaceColor");
 
             /// <summary>Selected or pressed row in the launcher and the sidebar; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor Selected = new(0xE9E3D5, 0x1D1D1D, "SystemColorHighlightColor");
+            public static readonly ThemedColor Selected = new(0xE9E3D5, 0x252525, "SystemColorHighlightColor");
 
             /// <summary>Selected row inside the Actions panel; its text uses the onSelection roles.</summary>
-            public static readonly ThemedColor SelectedElevated = new(0xE9E3D5, 0x232323, "SystemColorHighlightColor");
+            public static readonly ThemedColor SelectedElevated = new(0xE9E3D5, 0x2B2B2B, "SystemColorHighlightColor");
         }
 
         /// <summary>The hud tokens.</summary>
@@ -736,16 +736,16 @@ public static class FlashTokens
         public static class Stroke
         {
             /// <summary>1 px border of buttons, fields, keycaps and switch tracks; carries the shape where a fill matches its background.</summary>
-            public static readonly ThemedColor Control = new(0xDCD4C3, 0x262626, "SystemColorButtonTextColor");
+            public static readonly ThemedColor Control = new(0xDCD4C3, 0x2E2E2E, "SystemColorButtonTextColor");
 
             /// <summary>Separator lines: under the search row, above the footer and the Actions filter, between footer actions.</summary>
-            public static readonly ThemedColor Divider = new(0xE0D9CA, 0x1C1C1C, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Divider = new(0xE0D9CA, 0x232323, "SystemColorWindowTextColor");
 
             /// <summary>Keyboard focus ring, 2 px outside the control.</summary>
             public static readonly ThemedColor Focus = new(0x264B8C, 0xD6CFC2, "SystemColorWindowTextColor");
 
             /// <summary>1 px glass rim border of the launcher, Actions panel and menus.</summary>
-            public static readonly ThemedColor Overlay = new(0xD5CDBB, 0x2C2C2C, "SystemColorWindowTextColor");
+            public static readonly ThemedColor Overlay = new(0xD5CDBB, 0x363636, "SystemColorWindowTextColor");
         }
 
         /// <summary>The text tokens.</summary>
@@ -1931,7 +1931,7 @@ public static class FlashTokens
         public static class Dark
         {
             /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
-            public const double CardVeil = 0.8;
+            public const double CardVeil = 0.86;
 
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.92;
@@ -1947,7 +1947,7 @@ public static class FlashTokens
         public static class FlashClassic
         {
             /// <summary>Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast.</summary>
-            public const double CardVeil = 0.8;
+            public const double CardVeil = 0.86;
 
             /// <summary>The launcher acrylic luminosity layer for this theme.</summary>
             public const double LuminosityOpacity = 0.9;

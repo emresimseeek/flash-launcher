@@ -864,9 +864,9 @@
             <SolidColorBrush x:Key="FlashBadgeWarningBgBrush" Color="{StaticResource FlashBadgeWarningBgColor}" />
             <Color x:Key="FlashBadgeWarningFgColor">#FFFFD166</Color>
             <SolidColorBrush x:Key="FlashBadgeWarningFgBrush" Color="{StaticResource FlashBadgeWarningFgColor}" />
-            <Color x:Key="FlashBgCardColor">#FF0F0F0F</Color>
+            <Color x:Key="FlashBgCardColor">#FF161616</Color>
             <SolidColorBrush x:Key="FlashBgCardBrush" Color="{StaticResource FlashBgCardColor}" />
-            <Color x:Key="FlashBgElevatedColor">#FF0C0C0C</Color>
+            <Color x:Key="FlashBgElevatedColor">#FF1B1B1B</Color>
             <SolidColorBrush x:Key="FlashBgElevatedBrush" Color="{StaticResource FlashBgElevatedColor}" />
             <Color x:Key="FlashBgSidebarColor">#FF0A0A0A</Color>
             <SolidColorBrush x:Key="FlashBgSidebarBrush" Color="{StaticResource FlashBgSidebarColor}" />
@@ -918,19 +918,19 @@
             <SolidColorBrush x:Key="FlashConfettiWhiteBrush" Color="{StaticResource FlashConfettiWhiteColor}" />
             <Color x:Key="FlashFillCodeColor">#FF0E0E0E</Color>
             <SolidColorBrush x:Key="FlashFillCodeBrush" Color="{StaticResource FlashFillCodeColor}" />
-            <Color x:Key="FlashFillControlColor">#FF171717</Color>
+            <Color x:Key="FlashFillControlColor">#FF202020</Color>
             <SolidColorBrush x:Key="FlashFillControlBrush" Color="{StaticResource FlashFillControlColor}" />
-            <Color x:Key="FlashFillControlPressedColor">#FF202020</Color>
+            <Color x:Key="FlashFillControlPressedColor">#FF292929</Color>
             <SolidColorBrush x:Key="FlashFillControlPressedBrush" Color="{StaticResource FlashFillControlPressedColor}" />
             <Color x:Key="FlashFillFieldColor">#FF0E0E0E</Color>
             <SolidColorBrush x:Key="FlashFillFieldBrush" Color="{StaticResource FlashFillFieldColor}" />
-            <Color x:Key="FlashFillHoverColor">#FF161616</Color>
+            <Color x:Key="FlashFillHoverColor">#FF1E1E1E</Color>
             <SolidColorBrush x:Key="FlashFillHoverBrush" Color="{StaticResource FlashFillHoverColor}" />
-            <Color x:Key="FlashFillKeycapColor">#FF2D2D2D</Color>
+            <Color x:Key="FlashFillKeycapColor">#FF353535</Color>
             <SolidColorBrush x:Key="FlashFillKeycapBrush" Color="{StaticResource FlashFillKeycapColor}" />
-            <Color x:Key="FlashFillSelectedColor">#FF1D1D1D</Color>
+            <Color x:Key="FlashFillSelectedColor">#FF252525</Color>
             <SolidColorBrush x:Key="FlashFillSelectedBrush" Color="{StaticResource FlashFillSelectedColor}" />
-            <Color x:Key="FlashFillSelectedElevatedColor">#FF232323</Color>
+            <Color x:Key="FlashFillSelectedElevatedColor">#FF2B2B2B</Color>
             <SolidColorBrush x:Key="FlashFillSelectedElevatedBrush" Color="{StaticResource FlashFillSelectedElevatedColor}" />
             <Color x:Key="FlashHudBgColor">#FF111113</Color>
             <SolidColorBrush x:Key="FlashHudBgBrush" Color="{StaticResource FlashHudBgColor}" />
@@ -1022,13 +1022,13 @@
             <SolidColorBrush x:Key="FlashStatusSuccessBrush" Color="{StaticResource FlashStatusSuccessColor}" />
             <Color x:Key="FlashStatusWarningColor">#FFFFC531</Color>
             <SolidColorBrush x:Key="FlashStatusWarningBrush" Color="{StaticResource FlashStatusWarningColor}" />
-            <Color x:Key="FlashStrokeControlColor">#FF262626</Color>
+            <Color x:Key="FlashStrokeControlColor">#FF2E2E2E</Color>
             <SolidColorBrush x:Key="FlashStrokeControlBrush" Color="{StaticResource FlashStrokeControlColor}" />
-            <Color x:Key="FlashStrokeDividerColor">#FF1C1C1C</Color>
+            <Color x:Key="FlashStrokeDividerColor">#FF232323</Color>
             <SolidColorBrush x:Key="FlashStrokeDividerBrush" Color="{StaticResource FlashStrokeDividerColor}" />
             <Color x:Key="FlashStrokeFocusColor">#FFD6CFC2</Color>
             <SolidColorBrush x:Key="FlashStrokeFocusBrush" Color="{StaticResource FlashStrokeFocusColor}" />
-            <Color x:Key="FlashStrokeOverlayColor">#FF2C2C2C</Color>
+            <Color x:Key="FlashStrokeOverlayColor">#FF363636</Color>
             <SolidColorBrush x:Key="FlashStrokeOverlayBrush" Color="{StaticResource FlashStrokeOverlayColor}" />
             <Color x:Key="FlashTextDisabledColor">#FF555555</Color>
             <SolidColorBrush x:Key="FlashTextDisabledBrush" Color="{StaticResource FlashTextDisabledColor}" />
@@ -2759,11 +2759,11 @@
     <x:Double x:Key="FlashWidgetsTitleFontSize">13</x:Double>
     <FontFamily x:Key="FlashFontFamilyMono">Cascadia Mono, Consolas</FontFamily>
     <FontFamily x:Key="FlashFontFamilyUi">Segoe UI Variable, Segoe UI</FontFamily>
-    <x:Double x:Key="FlashGlassDarkCardVeil">0.8</x:Double>
+    <x:Double x:Key="FlashGlassDarkCardVeil">0.86</x:Double>
     <x:Double x:Key="FlashGlassDarkLuminosityOpacity">0.92</x:Double>
     <x:Double x:Key="FlashGlassDarkMicaVeil">0.62</x:Double>
     <x:Double x:Key="FlashGlassDarkTintOpacity">0.8</x:Double>
-    <x:Double x:Key="FlashGlassFlashClassicCardVeil">0.8</x:Double>
+    <x:Double x:Key="FlashGlassFlashClassicCardVeil">0.86</x:Double>
     <x:Double x:Key="FlashGlassFlashClassicLuminosityOpacity">0.9</x:Double>
     <x:Double x:Key="FlashGlassFlashClassicMicaVeil">0.66</x:Double>
     <x:Double x:Key="FlashGlassFlashClassicTintOpacity">0.78</x:Double>

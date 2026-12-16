@@ -244,6 +244,8 @@ public partial class App : IAnnouncerHost, IRowActionHost
         OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
         OpenCalendarWindow = () => OpenCalendarWindow(""),
         Studio = _studio,
+        WidgetLive = _widgetLive,
+        SetWidgetPreviewLive = SetSettingsWidgetsLive,
         Updates = _updater,
     };
 

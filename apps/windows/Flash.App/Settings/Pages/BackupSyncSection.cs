@@ -241,6 +241,8 @@ internal static class BackupSyncSection
             Padding = new Thickness(SettingsLayout.FieldPadding),
             BorderThickness = new Thickness(SettingsLayout.Border),
             MinWidth = FlashTokens.Settings.ControlMinWidth,
+            Height = FlashTokens.Settings.ControlHeight,
+            VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(box, placeholder);
         AutomationProperties.SetAutomationId(box, automationId);

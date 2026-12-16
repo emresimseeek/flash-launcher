@@ -27,7 +27,8 @@ public interface IUpdateInstaller
 /// dev build does.</param>
 /// <param name="StagingRoot">The folder downloads are staged under.</param>
 /// <param name="RunningTag">Optional full release version or tag (e.g. <c>0.3.3-nightly.20261215.41</c> or <c>nightly</c>) when running a pre-release build.</param>
-public sealed record UpdateEnvironment(ReleaseChannel Channel, PackageIdentity Running, bool RequireSignature, string StagingRoot, string? RunningTag = null)
+/// <param name="IsStoreManaged">True when running as a packaged Microsoft Store build: external self-update and track switching are disabled per Store Policy 10.2.7.</param>
+public sealed record UpdateEnvironment(ReleaseChannel Channel, PackageIdentity Running, bool RequireSignature, string StagingRoot, string? RunningTag = null, bool IsStoreManaged = false)
 {
     /// <summary>The running version as a release tag compares it.</summary>
     public SemVer RunningVersion => new(Running.Version.Major, Running.Version.Minor, Math.Max(0, Running.Version.Build));
@@ -103,6 +104,12 @@ public sealed class UpdateService
     /// <summary>True when <see cref="SelectedTrack"/> differs from <see cref="InstalledChannel"/>.</summary>
     public bool IsChannelSwitch => SelectedTrack != _env.Channel;
 
+    /// <summary>True when updates are managed by the Microsoft Store and in-app self-update is disabled.</summary>
+    public bool IsStoreManaged => _env.IsStoreManaged;
+
+    /// <summary>True when the user may switch between Stable and Nightly update tracks.</summary>
+    public bool CanSwitchTrack => !_env.IsStoreManaged;
+
     /// <summary>The running version.</summary>
     public SemVer RunningVersion => _env.RunningVersion;
 
@@ -122,6 +129,10 @@ public sealed class UpdateService
     /// <summary>Persists the selected update track and optionally checks the new track immediately.</summary>
     public void SetSelectedTrack(ReleaseChannel track, bool triggerCheck = true)
     {
+        if (_env.IsStoreManaged)
+        {
+            return;
+        }
         ReleaseChannels.SetSelectedTrack(_store, track);
         if (SelectedTrack == track)
         {
@@ -147,7 +158,7 @@ public sealed class UpdateService
     /// <summary>Clears staging folders left by an earlier run and schedules the quiet checks.</summary>
     public void Start()
     {
-        if (_poll is not null)
+        if (_env.IsStoreManaged || _poll is not null)
         {
             return;
         }
@@ -168,7 +179,7 @@ public sealed class UpdateService
     /// <summary>One check: feed, channel gate, assets, download and verification.</summary>
     public async Task CheckAsync(bool userInitiated)
     {
-        if (_busy || State.Phase is UpdatePhase.Installing)
+        if (_env.IsStoreManaged || _busy || State.Phase is UpdatePhase.Installing)
         {
             return;
         }
@@ -204,7 +215,7 @@ public sealed class UpdateService
     /// <summary>Hands the staged update to Windows. An MSIX update closes Flash and Windows starts it again.</summary>
     public async Task InstallAsync()
     {
-        if (State.Ready is not { } ready || State.Phase != UpdatePhase.Ready)
+        if (_env.IsStoreManaged || State.Ready is not { } ready || State.Phase != UpdatePhase.Ready)
         {
             return;
         }

@@ -1,4 +1,3 @@
-using Flash.Kit.Launcher;
 using Flash.Kit.Settings;
 using Flash.Kit.Settings.Pages;
 using Flash.Kit.Update;
@@ -9,13 +8,14 @@ using static Flash.App.Settings.SettingsUi;
 
 namespace Flash.App.Settings.Pages;
 
-/// <summary>General: the launcher shortcut, login, appearance and the empty window.</summary>
+/// <summary>General: launcher shortcut, startup, updates &amp; track, launcher behavior and backup/reset.</summary>
 internal sealed partial class GeneralPage : UserControl
 {
     private readonly SettingsPageHost _host;
     private readonly GeneralPageModel _model;
     private readonly ShortcutRecorder _recorder;
     private ShortcutRecorderControl? _shortcut;
+    private TextBlock? _updateTitle;
     private TextBlock? _updateLine;
     private Button? _updateButton;
 
@@ -31,8 +31,17 @@ internal sealed partial class GeneralPage : UserControl
         if (model.Updates is { } updates)
         {
             void Changed(UpdateState state) => DispatcherQueue.TryEnqueue(() => ShowUpdate(state));
-            Loaded += (_, _) => updates.Changed += Changed;
-            Unloaded += (_, _) => updates.Changed -= Changed;
+            void TrackChanged(ReleaseChannel _) => DispatcherQueue.TryEnqueue(() => ShowUpdate(updates.State));
+            Loaded += (_, _) =>
+            {
+                updates.Changed += Changed;
+                updates.TrackChanged += TrackChanged;
+            };
+            Unloaded += (_, _) =>
+            {
+                updates.Changed -= Changed;
+                updates.TrackChanged -= TrackChanged;
+            };
         }
         Build();
     }
@@ -58,14 +67,30 @@ internal sealed partial class GeneralPage : UserControl
             Row("Launcher shortcut", _shortcut, shortcutNote),
             Row("Open Flash at login", loginToggle, Note(loginSwitch.Note))));
 
-        if (_model.Updates is { } updater)
+        // Store Policy 10.2.7: packaged Microsoft Store builds delegate updates to the Store and hide external
+        // self-update controls and Stable/Nightly track switching.
+        if (_model.Updates is { } updater && UpdateRow.ShowsSelfUpdater(updater.IsStoreManaged))
         {
             Body.Children.Add(Heading("Updates"));
-            Body.Children.Add(Card(UpdateRowView(updater)));
+            Body.Children.Add(UpdateCard(updater));
         }
 
         Body.Children.Add(Heading("Launcher"));
         Body.Children.Add(ErgonomicsSections.EscapeCard(_model.Ergonomics));
+
+        var count = Field(_model.SuggestionCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "Number of suggestions", "flash.settings.suggestion-count");
+        count.LostFocus += (_, _) =>
+        {
+            if (int.TryParse(count.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n != _model.SuggestionCount)
+            {
+                _model.SetSuggestionCount(n);
+            }
+        };
+        Body.Children.Add(Heading("Home & Suggestions"));
+        Body.Children.Add(Card(
+            Row("Show suggestions", Switch(_model.ShowSuggestions, "Show suggestions", _model.SetShowSuggestions, "flash.settings.show-suggestions"), Error(_model.ErrorOf(GeneralPageModel.SuggestionsControl))),
+            Row("Number of suggestions", count, Error(_model.ErrorOf(GeneralPageModel.CountControl))),
+            PinsRow()));
 
         if (_model.GameMode is { } guard)
         {
@@ -81,66 +106,26 @@ internal sealed partial class GeneralPage : UserControl
                     Note("Press Space on a file in File Explorer to preview it. Never while renaming, in a dialog or in a game."))));
         }
 
-        if (_model.DesktopShell is { } shell)
-        {
-            Body.Children.Add(Heading("Desktop Shell"));
-            Body.Children.Add(DesktopShellCard(shell));
-            Body.Children.Add(Heading("Flash Dock"));
-            Body.Children.Add(DockCard(shell));
-        }
-
-        // As on the Mac, appearance follows the shortcut and login section, the window size before the tone.
-        Body.Children.Add(Heading("Appearance"));
+        Body.Children.Add(Heading("Backup & Reset"));
         Body.Children.Add(Card(
-            AppearancePicker.ThemeRow(_model, Error(_model.ErrorOf(GeneralPageModel.ThemeControl))),
-            AppearancePicker.AccentRow(_model, Error(_model.ErrorOf(GeneralPageModel.AccentControl))),
-            Row("Window size", Choices("windowsize", GeneralPageModel.WindowSizes, _model.WindowSize, _model.SetWindowSize, "flash.settings.window-size"), Error(_model.ErrorOf(GeneralPageModel.WindowSizeControl))),
-            Row("Emoji skin tone", SkinToneRow(), Error(_model.ErrorOf(GeneralPageModel.SkinToneControl)))));
-
-        Body.Children.Add(Heading("Empty window"));
-        var count = Field(_model.SuggestionCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "Number of suggestions", "flash.settings.suggestion-count");
-        count.LostFocus += (_, _) =>
-        {
-            if (int.TryParse(count.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n != _model.SuggestionCount)
-            {
-                _model.SetSuggestionCount(n);
-            }
-        };
-        Body.Children.Add(Card(
-            Row("Window", Choices("mode", new (string, string)[] { ("expanded", "Expanded"), ("compact", "Compact") }, _model.WindowMode, _model.SetWindowMode), Error(_model.ErrorOf(GeneralPageModel.ModeControl))),
-            Row("Show suggestions", Switch(_model.ShowSuggestions, "Show suggestions", _model.SetShowSuggestions), Error(_model.ErrorOf(GeneralPageModel.SuggestionsControl))),
-            Row("Number of suggestions", count, Error(_model.ErrorOf(GeneralPageModel.CountControl))),
-            PinsRow(),
-            Row("Hidden suggestions", Disabled(Button("Reset Hidden Suggestions", _model.ResetHidden), !_model.CanResetHidden), Error(_model.ErrorOf(GeneralPageModel.HiddenControl))),
+            Row("Backup & Sync",
+                Button("Open Backup & Sync", () => _host.ShowPage?.Invoke(SettingsTarget.AdvancedPage), automationId: "flash.settings.general.backup-sync"),
+                Note("Encrypted local backups, folder sync, migration and Cloud E2EE live in Advanced.")),
+            Row("Hidden suggestions", Disabled(Button("Reset Hidden Suggestions", _model.ResetHidden, automationId: "flash.settings.reset-hidden"), !_model.CanResetHidden), Error(_model.ErrorOf(GeneralPageModel.HiddenControl))),
             Row("Search history", Button("Clear…", ConfirmClear, automationId: "flash.settings.clear-history"), Error(_model.ErrorOf(GeneralPageModel.HistoryControl)))));
     }
 
-    // A waving hand alone does not say which tone it is to a screen reader, so each pill carries the tone's
-    // name; the pills are square, as the Mac's tone buttons are.
-    private StackPanel SkinToneRow()
+    private Border UpdateCard(UpdateService updater)
     {
-        var tones = EmojiGrid.SkinTones;
-        var options = new List<(string, string)>();
-        foreach (var tone in tones)
+        var rows = new List<UIElement> { UpdateRowView(updater) };
+        if (UpdateRow.ShowsTrackSelector(updater.IsStoreManaged))
         {
-            options.Add((tone.Value, tone.Sample));
+            rows.Add(Row("Update track",
+                Choices("update-track", ReleaseChannels.TrackOptions, ReleaseChannels.Name(updater.SelectedTrack),
+                    value => updater.SetSelectedTrack(ReleaseChannels.Parse(value)), "flash.settings.update-track"),
+                Note("Switch between Stable releases and daily Nightly builds.")));
         }
-        var row = Choices("skintone", options, _model.EmojiSkinTone, _model.SetEmojiSkinTone, "flash.settings.skin-tone");
-        row.Spacing = Flash.Design.FlashTokens.Space.Xs;
-        for (var i = 0; i < row.Children.Count && i < tones.Count; i++)
-        {
-            if (row.Children[i] is RadioButton pill)
-            {
-                pill.Width = Flash.Design.FlashTokens.Settings.TonePillSize;
-                pill.Height = Flash.Design.FlashTokens.Settings.TonePillSize;
-                pill.Padding = new Thickness(0);
-                pill.FontSize = Flash.Design.FlashTokens.Emoji.PreviewGlyphSize;
-                AutomationProperties.SetAutomationId(pill, $"flash.settings.skin-tone.{tones[i].Value}");
-                AutomationProperties.SetName(pill, tones[i].Title);
-                ToolTipService.SetToolTip(pill, tones[i].Title);
-            }
-        }
-        return row;
+        return Card(rows.ToArray());
     }
 
     // The list is saved when the field loses focus, as the suggestion count is.
@@ -174,8 +159,10 @@ internal sealed partial class GeneralPage : UserControl
     {
         _updateLine = Note("");
         _updateButton = Button("Check for Updates", () => PressUpdate(updater), automationId: "flash.settings.update");
+        var row = Row(UpdateRow.Title(updater.RunningVersion, updater.Channel), _updateButton, _updateLine);
+        _updateTitle = RowTitle(row);
         ShowUpdate(updater.State);
-        return Row(UpdateRow.Title(updater.RunningVersion, updater.Channel), _updateButton, _updateLine);
+        return row;
     }
 
     private void ShowUpdate(UpdateState state)
@@ -183,6 +170,10 @@ internal sealed partial class GeneralPage : UserControl
         if (_updateLine is null || _updateButton is null || _model.Updates is not { } updater)
         {
             return;
+        }
+        if (_updateTitle is not null)
+        {
+            _updateTitle.Text = UpdateRow.Title(updater.RunningVersion, updater.Channel);
         }
         _updateLine.Text = UpdateRow.Line(state, updater.Channel);
         var (label, _, enabled) = UpdateRow.Button(state);

@@ -7,8 +7,8 @@
         Style="{StaticResource SettingsSecondaryButton}"
         MinWidth="{StaticResource FlashSettingsControlMinWidth}">
         <Grid x:Name="FaceContent">
-            <StackPanel x:Name="Caps" Orientation="Horizontal" />
-            <TextBlock x:Name="Prompt" Style="{StaticResource SettingsNote}" Visibility="Collapsed" VerticalAlignment="Center" />
+            <StackPanel x:Name="Caps" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <TextBlock x:Name="Prompt" Style="{StaticResource SettingsNote}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Grid>
     </Button>
 </UserControl>

@@ -9,13 +9,13 @@ fn space_black_matte_values_are_exact() {
     let expected = [
         (DEEPEST, "#060606"),
         (OBSIDIAN, "#0B0B0B"),
-        (ELEVATED, "#0C0C0C"),
-        (HUD_BG, "#0D0D0F"),
-        (CARD, "#0F0F0F"),
-        (CONTROL, "#171717"),
-        (DIVIDER, "#1A1A1A"),
-        (STROKE_CONTROL, "#262626"),
-        (STROKE_OVERLAY, "#2C2C2C"),
+        (ELEVATED, "#1B1B1B"),
+        (HUD_BG, "#111113"),
+        (CARD, "#161616"),
+        (CONTROL, "#202020"),
+        (DIVIDER, "#232323"),
+        (STROKE_CONTROL, "#2E2E2E"),
+        (STROKE_OVERLAY, "#363636"),
         (HUD_BORDER, "#2E2E34"),
         (CHAMPAGNE, "#D6CFC2"),
         (CHAMPAGNE_TEXT, "#E5DEC9"),
@@ -44,7 +44,7 @@ fn dark_surfaces_are_neutral_obsidian() {
         DARK.divider,
     ] {
         assert!(chroma(rgb) <= 6, "{} is tinted", hex(rgb));
-        assert!(rgb.iter().all(|&c| c <= 0x2E), "{} is not deep", hex(rgb));
+        assert!(rgb.iter().all(|&c| c <= 0x36), "{} is not deep", hex(rgb));
     }
 }
 

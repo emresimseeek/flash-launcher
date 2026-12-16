@@ -21,6 +21,7 @@ internal sealed partial class WidgetsPage : UserControl
     private readonly WidgetsPageModel _model;
     private readonly StackPanel _body = new();
     private readonly WidgetStripControl _preview = new(interactive: false, inset: 0);
+    private readonly List<Flash.App.Launcher.Widgets.WidgetCardView> _galleryViews = [];
     private readonly Border _canvas;
     private Border _field = null!;
     private readonly Border _disabledPill;
@@ -28,11 +29,14 @@ internal sealed partial class WidgetsPage : UserControl
     private string _fingerprint = "";
     private bool _flyoutOpen;
     private bool _rebuildPending;
+    private bool _liveSubscribed;
 
     public WidgetsPage(SettingsPageHost host, WidgetsPageModel model)
     {
         _ = host;
         _model = model;
+        _preview.Context.Live = model.WidgetLive;
+        _galleryContext.Live = model.WidgetLive;
         _disabledPill = EnablePill();
         _canvas = Canvas();
         PaintCanvas();
@@ -40,6 +44,8 @@ internal sealed partial class WidgetsPage : UserControl
         _body.Children.Add(_sections);
         Content = _body;
         model.Changed += () => DispatcherQueue.TryEnqueue(Refresh);
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
         // The canvas, board and gallery paint brushes in code; a theme switch builds them again.
         ActualThemeChanged += (_, _) =>
         {
@@ -48,6 +54,38 @@ internal sealed partial class WidgetsPage : UserControl
             Refresh();
         };
         Refresh();
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_liveSubscribed && _model.WidgetLive is { } live)
+        {
+            live.Changed += OnLiveChanged;
+            _liveSubscribed = true;
+        }
+        _model.SetPreviewLive(true);
+        TickLiveViews();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_liveSubscribed && _model.WidgetLive is { } live)
+        {
+            live.Changed -= OnLiveChanged;
+            _liveSubscribed = false;
+        }
+        _model.SetPreviewLive(false);
+    }
+
+    private void OnLiveChanged() => DispatcherQueue.TryEnqueue(TickLiveViews);
+
+    private void TickLiveViews()
+    {
+        _preview.Tick();
+        foreach (var view in _galleryViews)
+        {
+            view.Tick();
+        }
     }
 
     private void Refresh()
@@ -70,6 +108,7 @@ internal sealed partial class WidgetsPage : UserControl
 
     private void Build(WidgetsSnapshot w)
     {
+        _galleryViews.Clear();
         _sections.Children.Clear();
         _sections.Children.Add(Heading("Display"));
         _sections.Children.Add(DisplayCard(w));

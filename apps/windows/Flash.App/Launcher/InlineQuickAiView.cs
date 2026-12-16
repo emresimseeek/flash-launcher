@@ -255,7 +255,7 @@ internal sealed class InlineQuickAiView
     {
         var root = new Grid
         {
-            Padding = new Thickness(FlashTokens.Space.L, FlashTokens.Space.S, FlashTokens.Space.L, FlashTokens.Space.S),
+            Padding = new Thickness(FlashTokens.Launcher.ContentInset, FlashTokens.Space.S, FlashTokens.Launcher.ContentInset, FlashTokens.Space.S),
             RowSpacing = FlashTokens.Space.S,
         };
         AutomationProperties.SetAutomationId(root, "flash.launcher.ai");
@@ -267,6 +267,8 @@ internal sealed class InlineQuickAiView
         var top = new Grid { ColumnSpacing = FlashTokens.Space.S };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _chips.VerticalAlignment = VerticalAlignment.Center;
+        _pill.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(_pill, 1);
         top.Children.Add(_chips);
         top.Children.Add(_pill);
@@ -282,7 +284,8 @@ internal sealed class InlineQuickAiView
         var bar = new Grid { ColumnSpacing = FlashTokens.Space.S };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
         actions.Children.Add(Action("flash.launcher.ai.paste", "Paste Reply", ["Enter"], Paste));
         actions.Children.Add(Action("flash.launcher.ai.copy", "Copy Reply", ["Ctrl", "C"], Copy));
         actions.Children.Add(Action("flash.launcher.ai.continue", "Continue in Chat", ["Ctrl", "Enter"], ContinueInChat));
@@ -332,7 +335,7 @@ internal sealed class InlineQuickAiView
     // One action: its words and its keycaps, as the launcher footer names a row action.
     private static Button Action(string automationId, string title, string[] caps, Action click)
     {
-        var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
+        var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs, VerticalAlignment = VerticalAlignment.Center };
         face.Children.Add(NotesLook.Line(title, "SettingsBody", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
         if (caps.Length > 0)
         {

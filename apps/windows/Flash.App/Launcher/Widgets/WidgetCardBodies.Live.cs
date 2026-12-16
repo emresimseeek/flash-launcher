@@ -28,16 +28,38 @@ internal static partial class WidgetCardBodies
         left.Spacing = FlashTokens.Space.S;
         hero.Visibility = configured ? Visibility.Visible : Visibility.Collapsed;
 
+        var width = WidgetLook.WidthOf(card);
+        var maxHourly = width switch
+        {
+            WidgetWidth.Wide => 4,
+            WidgetWidth.Medium => 3,
+            _ => 0,
+        };
+        Grid? hourlyGrid = null;
         UIElement? right = null;
         if (!configured && WidgetLook.ActionOf(card, "open_widget_config") is { } setup)
         {
             right = WidgetLook.Inline(card, setup, ctx);
+        }
+        else if (configured && maxHourly > 0)
+        {
+            hourlyGrid = new Grid
+            {
+                ColumnSpacing = FlashTokens.Space.S,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed,
+            };
+            right = hourlyGrid;
         }
 
         string Live()
         {
             if (ctx.Live?.Weather is not { } w || !string.Equals(ctx.Live.WeatherCity, city, StringComparison.Ordinal))
             {
+                if (hourlyGrid is not null)
+                {
+                    hourlyGrid.Visibility = Visibility.Collapsed;
+                }
                 return configured ? "" : card.Badge;
             }
             hero.Text = Temperature(w.TempC, unit);
@@ -45,10 +67,40 @@ internal static partial class WidgetCardBodies
             range.Text = w.HighC is { } hi && w.LowC is { } lo
                 ? $"{w.City}  ·  H {Temperature(hi, unit)}  L {Temperature(lo, unit)}"
                 : w.City;
+            if (hourlyGrid is not null)
+            {
+                UpdateHourlyStrip(hourlyGrid, w.Hourly, maxHourly, unit);
+            }
             return "Now";
         }
 
         return new WidgetCardBody(WidgetLook.Split(left, right), Live);
+    }
+
+    private static void UpdateHourlyStrip(Grid grid, IReadOnlyList<Flash.Kit.DesktopShell.ShellWeatherHour>? hourly, int maxSlots, string unit)
+    {
+        if (hourly is not { Count: > 0 } || maxSlots <= 0)
+        {
+            grid.Visibility = Visibility.Collapsed;
+            return;
+        }
+        grid.Children.Clear();
+        grid.ColumnDefinitions.Clear();
+        var column = 0;
+        foreach (var slot in hourly.Take(maxSlots))
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var time = WidgetLook.Line(slot.Hour, FlashTokens.Widgets.MicroFontSize, "FlashTextTertiaryBrush");
+            time.HorizontalAlignment = HorizontalAlignment.Center;
+            var temp = WidgetLook.Line(Temperature(slot.TempC, unit), FlashTokens.Widgets.MicroFontSize, "FlashTextPrimaryBrush", strong: true);
+            temp.HorizontalAlignment = HorizontalAlignment.Center;
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            stack.Children.Add(time);
+            stack.Children.Add(temp);
+            Grid.SetColumn(stack, column++);
+            grid.Children.Add(stack);
+        }
+        grid.Visibility = column > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static string Temperature(double celsius, string unit)

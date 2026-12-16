@@ -53,6 +53,7 @@ internal sealed partial class WidgetsPage
         { Slot = 0, ColSpan = WidgetValues.Columns / 2 };
         var view = new WidgetCardView(_galleryContext);
         view.Update(card, WidgetValues.ShortcutsOff, altHeld: false);
+        _galleryViews.Add(view);
         var preview = view.Root;
         var full = !active && _model.ActiveIds.Count >= StudioValues.MaxWidgetSlots;
         var action = Button(active ? "Remove" : "Add", () => _ = active ? _model.RemoveWidget(id) : _model.AddWidget(id),
@@ -66,13 +67,23 @@ internal sealed partial class WidgetsPage
         footer.Children.Add(state);
         Grid.SetColumn(action, 1);
         footer.Children.Add(action);
-        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap };
-        stack.Children.Add(preview);
-        stack.Children.Add(footer);
+        var layout = new Grid { RowSpacing = SettingsLayout.ControlGap };
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        preview.VerticalAlignment = VerticalAlignment.Stretch;
+        layout.Children.Add(preview);
+        Grid.SetRow(footer, 1);
+        layout.Children.Add(footer);
         var body = new Grid();
         body.Children.Add(CardFill());
-        body.Children.Add(new Border { Padding = new Thickness(SettingsLayout.RowPadding), Child = stack });
-        var frame = new Border { Style = StyleOf("SettingsCardFrame"), BorderThickness = new Thickness(SettingsLayout.Border), Child = body };
+        body.Children.Add(new Border { Padding = new Thickness(SettingsLayout.RowPadding), Child = layout });
+        var frame = new Border
+        {
+            Style = StyleOf("SettingsCardFrame"),
+            BorderThickness = new Thickness(SettingsLayout.Border),
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Child = body,
+        };
         AutomationProperties.SetAutomationId(frame, $"flash.settings.widgets.tile.{id}");
         AutomationProperties.SetName(frame, label);
         return frame;

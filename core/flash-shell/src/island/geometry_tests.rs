@@ -53,3 +53,33 @@ fn the_hit_test_is_tight_around_the_island() {
     assert!(!hit(s, l - 10.0, t + 1.0, 4.0));
     assert!(!hit(s, l + 1.0, t + s.h + 10.0, 4.0));
 }
+
+#[test]
+fn island_is_horizontally_symmetric_inside_window_and_on_every_monitor() {
+    let win = window();
+    for live in ALL {
+        for s in [compact(live), expanded(live)] {
+            let (l, _) = place(s);
+            let r = win.w - (l + s.w);
+            assert!(
+                (l - r).abs() < 1e-4,
+                "island not centred in window: left={l} right={r} live={live:?} size={s:?}"
+            );
+            for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+                let win_w_px = (win.w * scale).round();
+                let pill_w_px = (s.w * scale).round();
+                for monitor_w in [
+                    1280.0_f32, 1365.0, 1366.0, 1440.0, 1920.0, 2560.0, 3440.0, 3840.0,
+                ] {
+                    let win_left = center_in_span(monitor_w, win_w_px);
+                    let pill_left = win_left + (win_w_px - pill_w_px) / 2.0;
+                    let pill_right_margin = monitor_w - (pill_left + pill_w_px);
+                    assert!(
+                        (pill_left - pill_right_margin).abs() <= 1.0 + 1e-3,
+                        "island monitor asymmetry > 1px: mon={monitor_w} scale={scale} left={pill_left} right={pill_right_margin}"
+                    );
+                }
+            }
+        }
+    }
+}

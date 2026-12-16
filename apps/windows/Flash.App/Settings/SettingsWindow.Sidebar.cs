@@ -22,7 +22,7 @@ internal sealed partial class SettingsWindow
         SidebarBody.Padding = new Thickness(SettingsLayout.SidebarPanePadding, 0, SettingsLayout.SidebarPanePadding, SettingsLayout.SidebarPanePadding);
         Brand.Height = SettingsLayout.BrandHeight;
         Brand.Spacing = SettingsLayout.BrandGap;
-        Brand.Padding = new Thickness(SettingsLayout.SidebarPadding, 0, 0, 0);
+        Brand.Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0);
         AccountCard.BorderThickness = border;
         AccountCard.Padding = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, 0);
         AccountCard.Margin = new Thickness(0, 0, 0, SettingsLayout.AccountGap);
@@ -73,7 +73,7 @@ internal sealed partial class SettingsWindow
         {
             Orientation = Orientation.Horizontal,
             Spacing = SettingsLayout.ColumnGap,
-            Padding = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.SidebarPadding, 0),
+            Padding = new Thickness(SettingsLayout.ColumnGap, 0, SettingsLayout.ColumnGap, 0),
         };
         content.Children.Add(tile);
         content.Children.Add(title);
@@ -97,7 +97,7 @@ internal sealed partial class SettingsWindow
         {
             Text = group.ToUpperInvariant(),
             Style = SettingsUi.StyleOf("SettingsSidebarGroup"),
-            Margin = new Thickness(SettingsLayout.SidebarPadding, 0, 0, SettingsLayout.KeycapGap),
+            Margin = new Thickness(SettingsLayout.SidebarPadding, 0, SettingsLayout.SidebarPadding, SettingsLayout.KeycapGap),
         };
         var item = new ListViewItem { Style = SettingsUi.StyleOf("SettingsSidebarHeaderItem"), Content = label, IsEnabled = false };
         AutomationProperties.SetAccessibilityView(item, AccessibilityView.Raw);

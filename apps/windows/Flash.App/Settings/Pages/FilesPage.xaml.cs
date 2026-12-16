@@ -60,9 +60,11 @@ internal sealed partial class FilesPage : UserControl
         nameStack.Children.Add(Error(_model.ErrorOf("skip")));
         Body.Children.Add(Card(nameStack));
 
-        Body.Children.Add(Card(
+        var hiddenCard = Card(
             Row(FilesPageModel.HiddenLabel, Switch(_model.SkipHidden, FilesPageModel.HiddenLabel, on => _model.SetSkipHidden(on), "flash.settings.files.skip-hidden"),
-                _model.ErrorOf("hidden") is { } hidden ? Error(hidden) : Note(_model.HiddenNote))));
+                _model.ErrorOf("hidden") is { } hidden ? Error(hidden) : Note(_model.HiddenNote)));
+        hiddenCard.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
+        Body.Children.Add(hiddenCard);
     }
 
     private async void AddFolder()

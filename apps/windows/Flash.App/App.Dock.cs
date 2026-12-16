@@ -192,7 +192,7 @@ public partial class App
                 _desktopShell?.UpdateDock(d => ShellDockPatch.Apply(d, message.Payload, DockPinForPath) ?? d);
                 break;
             case ShellHelperMessageKind.Action when message.Code == "open_settings":
-                OpenSettingsWindow();
+                OpenSettingsWindow(new Flash.Kit.Settings.SettingsTarget(Flash.Kit.Settings.SettingsTarget.DesktopShellPage, "", Flash.Kit.Settings.SettingsFocus.Plugin));
                 break;
             case ShellHelperMessageKind.Action when message.Code == "open_launcher":
                 // The dock's Search button: a click like the tray icon's.

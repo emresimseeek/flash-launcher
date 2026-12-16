@@ -81,6 +81,7 @@ internal sealed partial class AiChatWindow
         FrameworkElement[] cells = [_attach, _picker, _toolsButton, _status, dictate, _sendButton];
         for (var i = 0; i < cells.Length; i++)
         {
+            cells[i].VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(cells[i], i);
             bottomBar.Children.Add(cells[i]);
         }

@@ -27,16 +27,17 @@ public partial class App
         {
             return;
         }
-        var env = new UpdateEnvironment(BuildChannel, running.Identity, running.Signed, Path.Combine(_paths.Cache, "updates"));
+        var env = new UpdateEnvironment(BuildChannel, running.Identity, running.Signed, Path.Combine(_paths.Cache, "updates"), IsStoreManaged: running.StoreManaged);
         _updateTransport = new HttpUpdateTransport(env.UserAgent);
         _updater = new UpdateService(env, _updateTransport, new Win32UpdateTrust(), new MsixUpdateInstaller(RevealUpdate), _appState, _timers);
         _updater.Changed += OnUpdateState;
-        // A developer registration (just win-app) still checks when asked in Settings, never on its own.
-        if (!running.Development)
+        // Packaged Microsoft Store builds delegate updates to Microsoft Store (Policy 10.2.7);
+        // developer registrations (just win-app) still check when asked in Settings, never on their own.
+        if (!running.Development && !running.StoreManaged)
         {
             _updater.Start();
         }
-        AppLog.Info($"updater ready channel={ReleaseChannels.Name(BuildChannel)} signed={running.Signed} polling={!running.Development}");
+        AppLog.Info($"updater ready channel={ReleaseChannels.Name(BuildChannel)} signed={running.Signed} store={running.StoreManaged} polling={!running.Development && !running.StoreManaged}");
     }
 
     private void StopUpdater()
@@ -62,9 +63,10 @@ public partial class App
 
     private string? RevealUpdate(string path) => ((IActionPerformers)this).RevealFile(path);
 
-    // The running package's identity, whether it is signed (any signature kind but none) and whether it is a
-    // loose-file developer registration; null when Flash runs without package identity.
-    private static (PackageIdentity Identity, bool Signed, bool Development)? RunningPackage()
+    // The running package's identity, whether it is signed (any signature kind but none), whether it is a
+    // loose-file developer registration, and whether it was installed from the Microsoft Store; null when Flash
+    // runs without package identity.
+    private static (PackageIdentity Identity, bool Signed, bool Development, bool StoreManaged)? RunningPackage()
     {
         try
         {
@@ -80,7 +82,7 @@ public partial class App
                 _ => "unknown",
             };
             var identity = new PackageIdentity(id.Name, id.Publisher, new Version(v.Major, v.Minor, v.Build, v.Revision), arch);
-            return (identity, package.SignatureKind != PackageSignatureKind.None, package.IsDevelopmentMode);
+            return (identity, package.SignatureKind != PackageSignatureKind.None, package.IsDevelopmentMode, package.SignatureKind == PackageSignatureKind.Store);
         }
         catch (InvalidOperationException)
         {

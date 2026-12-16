@@ -124,6 +124,12 @@ public sealed class SettingsServices
 
     /// <summary>The shared Milestone M7 Studio controller; null lets the settings pages create one directly over the core.</summary>
     public Flash.Kit.Studio.StudioController? Studio { get; init; }
+
+    /// <summary>Live feed coordinator for Root Search widget cards (System Monitor, Weather, Now Playing, Focus Timer).</summary>
+    public Flash.Kit.Studio.WidgetLiveCoordinator? WidgetLive { get; init; }
+
+    /// <summary>Notifies the app when the Settings → Widgets live preview becomes visible or hidden so feeds stay zero-idle.</summary>
+    public Action<bool, Flash.Kit.Studio.WidgetsSnapshot?>? SetWidgetPreviewLive { get; init; }
 }
 
 /// <summary>The common part of every page model: the change event and the error line per control.</summary>

@@ -30,7 +30,7 @@
       "tintOpacity": { "$value": 0.8, "$description": "Space Black Matte: deep obsidian smoked glass. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.92, "$description": "The launcher acrylic luminosity layer for this theme." },
       "micaVeil": { "$value": 0.62, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
-      "cardVeil": { "$value": 0.8, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
+      "cardVeil": { "$value": 0.86, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "light": {
       "tintOpacity": { "$value": 0.66, "$description": "Warm Cream: airy warm frost. The launcher acrylic tint of the theme window colour." },
@@ -72,7 +72,7 @@
       "tintOpacity": { "$value": 0.78, "$description": "Flash Classic: smoked glass. The launcher acrylic tint of the theme window colour." },
       "luminosityOpacity": { "$value": 0.9, "$description": "The launcher acrylic luminosity layer for this theme." },
       "micaVeil": { "$value": 0.66, "$description": "Opacity of the theme window colour laid over the settings Mica: low enough that Mica breathes through, high enough that the theme keeps its identity and contrast." },
-      "cardVeil": { "$value": 0.8, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
+      "cardVeil": { "$value": 0.86, "$description": "Opacity of the theme card colour laid over the settings Mica veil: the cards stay translucent so Mica breathes through while text keeps its contrast." }
     },
     "flashLight": {
       "tintOpacity": { "$value": 0.68, "$description": "Flash Light: neutral frost. The launcher acrylic tint of the theme window colour." },

@@ -57,6 +57,14 @@ public sealed class ShellChipsTests
             "Istanbul");
         Assert.Equal(new ShellWeather(8.8, "Partly cloudy", "Istanbul", 9.0, 0.8), w);
         Assert.Null(ShellWeatherReader.ParseForecast("""{"current":{}}""", "X"));
+
+        var withHourly = ShellWeatherReader.ParseForecast(
+            """{"current":{"time":"2026-12-15T15:30","temperature_2m":12.4,"weather_code":0},"hourly":{"time":["2026-12-15T16:00","2026-12-15T17:00","2026-12-15T18:00","2026-12-15T19:00","2026-12-15T20:00"],"temperature_2m":[13.1,12.5,11.0,10.2,9.4],"weather_code":[0,1,2,3,61]},"daily":{"time":["2026-12-15"],"temperature_2m_max":[14.0],"temperature_2m_min":[6.0]}}""",
+            "Istanbul");
+        Assert.NotNull(withHourly?.Hourly);
+        Assert.Equal(4, withHourly!.Hourly!.Count);
+        Assert.Equal(new ShellWeatherHour("16:00", 13.1, "Clear"), withHourly.Hourly[0]);
+        Assert.Equal(new ShellWeatherHour("19:00", 10.2, "Overcast"), withHourly.Hourly[3]);
     }
 
     [Fact]
@@ -67,6 +75,8 @@ public sealed class ShellChipsTests
             ShellWeatherReader.GeocodeUri("  New York ").AbsoluteUri);
         var forecast = ShellWeatherReader.ForecastUri(41.01384, 28.94966).AbsoluteUri;
         Assert.Contains("latitude=41.0138&longitude=28.9497", forecast, StringComparison.Ordinal);
+        Assert.Contains("hourly=temperature_2m,weather_code", forecast, StringComparison.Ordinal);
+        Assert.Contains("forecast_hours=4", forecast, StringComparison.Ordinal);
         Assert.Equal("Thunderstorm", ShellWeatherReader.Condition(95));
         Assert.Equal("", ShellWeatherReader.Condition(7));
     }

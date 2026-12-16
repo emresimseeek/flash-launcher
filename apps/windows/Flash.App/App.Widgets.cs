@@ -28,6 +28,9 @@ public partial class App
     private string? _widgetArtKey;
     private ImageSource? _widgetArt;
     private bool _widgetMediaWatch;
+    private bool _launcherWidgetsLive;
+    private bool _settingsWidgetsLive;
+    private WidgetsSnapshot? _settingsWidgetsSnapshot;
 
     private void StartWidgets()
     {
@@ -56,7 +59,11 @@ public partial class App
         ctx.Live = _widgetLive;
         ctx.Artwork = WidgetArtwork;
         ctx.InlineInvoked = (card, action) => _studio?.RunWidgetAction(card.Id, action.Id, action.Target);
-        window.WidgetsLiveChanged += live => _widgetLive?.SetActive(live, window.WidgetsSnapshot);
+        window.WidgetsLiveChanged += live =>
+        {
+            _launcherWidgetsLive = live;
+            SyncWidgetLive();
+        };
         if (_nowPlaying is { } feed)
         {
             feed.Updated += () => _widgetLive?.MediaChanged();
@@ -66,9 +73,37 @@ public partial class App
     private void OnWidgetsSnapshot(WidgetsSnapshot snapshot)
     {
         _window?.UpdateWidgets(snapshot);
-        if (_widgetLive is { IsActive: true } live)
+        if (_settingsWidgetsLive)
         {
-            live.SetActive(visible: true, snapshot);
+            _settingsWidgetsSnapshot = snapshot;
+        }
+        SyncWidgetLive();
+    }
+
+    private void SetSettingsWidgetsLive(bool visible, WidgetsSnapshot? snapshot)
+    {
+        _settingsWidgetsLive = visible;
+        _settingsWidgetsSnapshot = visible ? snapshot : null;
+        SyncWidgetLive();
+    }
+
+    private void SyncWidgetLive()
+    {
+        if (_widgetLive is not { } live)
+        {
+            return;
+        }
+        if (_launcherWidgetsLive)
+        {
+            live.SetActive(visible: true, _window?.WidgetsSnapshot);
+        }
+        else if (_settingsWidgetsLive)
+        {
+            live.SetActive(visible: true, _settingsWidgetsSnapshot ?? _window?.WidgetsSnapshot);
+        }
+        else
+        {
+            live.Deactivate();
         }
     }
 
@@ -220,6 +255,9 @@ public partial class App
 
     private void StopWidgets()
     {
+        _launcherWidgetsLive = false;
+        _settingsWidgetsLive = false;
+        _settingsWidgetsSnapshot = null;
         _widgetLive?.Deactivate();
         _widgetLive = null;
     }

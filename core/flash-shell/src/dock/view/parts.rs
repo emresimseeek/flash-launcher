@@ -121,7 +121,7 @@ impl View {
         }
         let (dx, dy) = self.local(main, m.margin + m.dot);
         let place = if self.edge.horizontal() {
-            Matrix3x2::translation((dx - cx).round(), dy - cy)
+            Matrix3x2::translation((dx - cx).round(), (dy - cy).round())
         } else {
             // Side docks turn the bar a quarter so it runs along the dock.
             Matrix3x2 {
@@ -129,7 +129,7 @@ impl View {
                 M12: 1.0,
                 M21: -1.0,
                 M22: 0.0,
-                M31: dx + cy,
+                M31: (dx + cy).round(),
                 M32: (dy - cx).round(),
             }
         };

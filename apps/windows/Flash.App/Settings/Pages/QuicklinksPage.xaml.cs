@@ -81,7 +81,7 @@ internal sealed partial class QuicklinksPage : UserControl
         var canOpenInFlash = QuicklinksPageModel.CanOpenInFlash(link);
         var openIn = Switch(opensInFlash && canOpenInFlash, "Open in Flash", on => opensInFlash = on, "flash.settings.quicklink.opensIn");
         openIn.IsEnabled = canOpenInFlash;
-        sheet.Children.Add(Row("Open in Flash", openIn));
+        sheet.Children.Add(InlineRow("Open in Flash", openIn));
         _sheetError = Error(null, "flash.settings.quicklink.error");
         sheet.Children.Add(_sheetError);
         sheet.Children.Add(Buttons(

@@ -8,6 +8,8 @@ public sealed class BadgeTonesTests
 {
     [Theory]
     [InlineData("general", BadgeTone.Slate)]
+    [InlineData("appearance", BadgeTone.Rose)]
+    [InlineData("desktop_shell", BadgeTone.Sky)]
     [InlineData("commands", BadgeTone.Violet)]
     [InlineData("ai", BadgeTone.Magenta)]
     [InlineData("clipboard", BadgeTone.Indigo)]

@@ -83,6 +83,13 @@ pub fn place(size: Size) -> (f32, f32) {
     ((win.w - size.w) / 2.0, TOP_GAP)
 }
 
+/// The horizontal offset placing an item of `item` pixels inside a monitor span of `span` pixels,
+/// rounded consistently so `|left_margin - right_margin| <= 1.0`.
+#[must_use]
+pub fn center_in_span(span: f32, item: f32) -> f32 {
+    ((span - item) / 2.0).round()
+}
+
 /// Whether the window point `(x, y)` (DIPs) is on an island of `size`, with `slack` DIPs around it.
 #[must_use]
 pub fn hit(size: Size, x: f32, y: f32, slack: f32) -> bool {
