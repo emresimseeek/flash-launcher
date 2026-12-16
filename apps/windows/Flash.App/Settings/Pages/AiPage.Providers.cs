@@ -138,23 +138,27 @@ internal sealed partial class AiPage
         words.Children.Add(statusRow);
 
         var test = Button("Test", () => _ = RunAsync(() => _model.TestProviderAsync(id)), automationId: $"flash.settings.ai.test.{id}");
+        test.MinWidth = FlashTokens.Settings.ControlHeight + FlashTokens.Settings.ControlHeight + FlashTokens.Space.L;
         ToolTipService.SetToolTip(test, "Test Connection");
         var fetch = provider.IsCli ? null : Button("Fetch Models", () => _ = RunAsync(() => _model.FetchModelsAsync(id)), automationId: $"flash.settings.ai.fetch.{id}");
+        if (fetch is not null)
+        {
+            fetch.MinWidth = FlashTokens.Settings.ControlMinWidth;
+        }
         var use = Button("Use for Chat", () => _ = _model.SetDefaultProvider(id), automationId: $"flash.settings.ai.use.{id}");
+        use.MinWidth = FlashTokens.Settings.ControlMinWidth;
         var actions = fetch is null ? Buttons(test, use) : Buttons(test, fetch, use);
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
         actions.VerticalAlignment = VerticalAlignment.Center;
 
         var grid = new Grid
         {
-            Padding = new Thickness(FlashTokens.Ai.ProviderCardPad + SettingsLayout.ListInset, FlashTokens.Ai.ProviderCardPad, FlashTokens.Ai.ProviderCardPad + SettingsLayout.ListInset, FlashTokens.Ai.ProviderCardPad),
+            Padding = new Thickness(SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical, SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical),
             ColumnSpacing = SettingsLayout.ColumnGap,
-            RowSpacing = SettingsLayout.ControlGap,
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetColumn(words, 1);
         Grid.SetColumn(actions, 2);
@@ -170,9 +174,10 @@ internal sealed partial class AiPage
         if (provider.IsLocal && !provider.IsCli)
         {
             url = Field(provider.BaseUrl, "http://127.0.0.1", $"flash.settings.ai.url.{id}");
-            url.MinWidth = WideField;
             var field = url;
-            config = Buttons(field, Button("Save Address", () => _ = _model.SetLocalUrl(id, field.Text), automationId: $"flash.settings.ai.url-save.{id}"));
+            var saveUrl = Button("Save Address", () => _ = _model.SetLocalUrl(id, field.Text), automationId: $"flash.settings.ai.url-save.{id}");
+            saveUrl.MinWidth = FlashTokens.Settings.ControlMinWidth;
+            config = FieldWithActions(field, saveUrl);
         }
         else if (!provider.IsCli && !provider.IsLocal)
         {
@@ -185,18 +190,25 @@ internal sealed partial class AiPage
                 box.Password = "";
                 _ = _model.SaveApiKey(id, typed);
             }, automationId: $"flash.settings.ai.key-save.{id}");
+            save.MinWidth = FlashTokens.Settings.ControlMinWidth;
             deleteKey = Button("Delete Key", () => _model.DeleteApiKey(id), automationId: $"flash.settings.ai.key-delete.{id}");
-            config = Buttons(box, save, deleteKey);
+            deleteKey.MinWidth = FlashTokens.Settings.ControlMinWidth;
+            config = FieldWithActions(box, save, deleteKey);
         }
+        var nextRow = 1;
         if (config is FrameworkElement c)
         {
-            Grid.SetRow(c, 1);
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            c.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
+            Grid.SetRow(c, nextRow++);
             Grid.SetColumn(c, 1);
             Grid.SetColumnSpan(c, 2);
             grid.Children.Add(c);
         }
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var error = StatusLine();
-        Grid.SetRow(error, 2);
+        error.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
+        Grid.SetRow(error, nextRow);
         Grid.SetColumn(error, 1);
         Grid.SetColumnSpan(error, 2);
         grid.Children.Add(error);
@@ -225,7 +237,6 @@ internal sealed partial class AiPage
         var box = new PasswordBox
         {
             PlaceholderText = provider.HasKey ? "Replace the saved key" : "Paste your API key",
-            MinWidth = WideField,
             Height = FlashTokens.Settings.ControlHeight,
             VerticalAlignment = VerticalAlignment.Center,
             BorderThickness = new Thickness(SettingsLayout.Border),
@@ -274,11 +285,15 @@ internal sealed partial class AiPage
         var routing = _model.State.Routing;
         _customName = Field(routing.CustomOpenAiName, "Name, like Groq", "flash.settings.ai.custom.name");
         _customUrl = Field(routing.CustomOpenAiUrl, "https://api.example.com/v1", "flash.settings.ai.custom.url");
-        _customUrl.MinWidth = WideField;
         var save = Button("Save Endpoint", () => _ = _model.SaveCustomOpenAi(_customName.Text, _customUrl.Text), primary: true, automationId: "flash.settings.ai.custom.save");
+        save.MinWidth = FlashTokens.Settings.ControlMinWidth;
+        var bar = FieldsWithActions(
+            _customName, new GridLength(1, GridUnitType.Star),
+            _customUrl, new GridLength(2, GridUnitType.Star),
+            save);
         var stack = Padded(
             Note("Any OpenAI-compatible service (Groq, DeepSeek, Together, Mistral, LiteLLM): an https address, and a key if it needs one."),
-            Buttons(_customName, _customUrl, save));
+            bar);
         stack.Children.Add(_customError);
         var rows = new StackPanel();
         rows.Children.Add(stack);

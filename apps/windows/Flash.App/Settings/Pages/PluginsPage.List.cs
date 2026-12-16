@@ -33,8 +33,6 @@ internal sealed partial class PluginsPage
         rail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         // The list takes the height the rest leaves, so it scrolls and virtualizes inside the column.
         rail.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        rail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        rail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         rail.Children.Add(_header);
 
@@ -59,6 +57,8 @@ internal sealed partial class PluginsPage
 
         if (_media is { } media)
         {
+            rail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            rail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var divider = new Border { Style = SettingsUi.StyleOf("SettingsDivider") };
             Grid.SetRow(divider, 3);
             rail.Children.Add(divider);

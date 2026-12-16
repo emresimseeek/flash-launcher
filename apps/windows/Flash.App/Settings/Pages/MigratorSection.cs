@@ -41,10 +41,10 @@ internal static class MigratorSection
             model.SetPassphrase(passBox.Password);
         }
 
-        var pathControls = new List<UIElement> { pathField };
+        var pathButtons = new List<UIElement>();
         if (pickFile is not null)
         {
-            pathControls.Add(Button("Browse…", async () =>
+            pathButtons.Add(Button("Browse…", async () =>
             {
                 if (await pickFile() is { Length: > 0 } picked)
                 {
@@ -57,9 +57,9 @@ internal static class MigratorSection
 
         var rows = new List<UIElement>
         {
-            Row("Source archive",
-                Buttons(pathControls.ToArray()),
-                Note("Supports external launcher JSON/ZIP/gzip archives, snippet bundles, CSV tables, and local backup exports (up to 16 MiB).")),
+            StackedRow("Source archive",
+                Note("Supports external launcher JSON/ZIP/gzip archives, snippet bundles, CSV tables, and local backup exports (up to 16 MiB)."),
+                FieldWithActions(pathField, pathButtons.ToArray())),
         };
 
         var formats = model.Formats;

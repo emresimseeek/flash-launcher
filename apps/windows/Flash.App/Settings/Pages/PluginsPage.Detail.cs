@@ -292,7 +292,7 @@ internal sealed partial class PluginsPage
                 };
                 AutomationProperties.SetName(pwd, label);
                 var saveSecret = SettingsUi.Button("Save", () => _ = _model.SaveSetting(pluginId, setting.Key, setting.Kind, pwd.Password));
-                return Labeled(label, SettingsUi.Buttons(pwd, saveSecret), note);
+                return Labeled(label, SettingsUi.FieldWithActions(pwd, saveSecret), note);
 
             default:
                 var currentValue = PluginsPageModel.DecodeTomlFragment(setting.Kind, setting.Value);
@@ -300,7 +300,7 @@ internal sealed partial class PluginsPage
                 var field = SettingsUi.Field(currentValue, setting.Placeholder.Length > 0 ? setting.Placeholder : defaultDisplay);
                 AutomationProperties.SetName(field, label);
                 var save = SettingsUi.Button("Save", () => _ = _model.SaveSetting(pluginId, setting.Key, setting.Kind, field.Text));
-                return Labeled(label, SettingsUi.Buttons(field, save), note);
+                return Labeled(label, SettingsUi.FieldWithActions(field, save), note);
         }
     }
 }

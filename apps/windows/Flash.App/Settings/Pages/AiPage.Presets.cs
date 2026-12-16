@@ -26,20 +26,19 @@ internal sealed partial class AiPage
     private void BuildPresets(StackPanel panel)
     {
         _presetSearch = Field("", "Search presets or /slug", "flash.settings.ai.presets.search");
-        _presetSearch.MinWidth = WideField;
         _presetSearch.TextChanged += (_, _) =>
         {
             _presetShape = "";
             RefreshPresets();
         };
-        var tools = Buttons(
+        var tools = FieldWithActions(
             _presetSearch,
             Button("New Preset", () => _ = EditPresetAsync(null), primary: true, automationId: "flash.settings.ai.presets.new"),
             Button("Import…", () => _ = ImportAsync(), automationId: "flash.settings.ai.import"),
             Button("Export…", () => _ = ExportAsync(), automationId: "flash.settings.ai.export"));
         panel.Children.Add(Heading("Presets"));
         panel.Children.Add(Card(
-            Row("Find or Add", tools, Note("Presets run from the launcher, Quick AI, the Selection AI palette and /slug in AI Chat. Prompts use {selection}, {clipboard} and {argument}.")),
+            StackedRow("Find or Add", Note("Presets run from the launcher, Quick AI, the Selection AI palette and /slug in AI Chat. Prompts use {selection}, {clipboard} and {argument}."), tools),
             _presetRows));
         panel.Children.Add(_presetLine);
     }
@@ -186,7 +185,7 @@ internal sealed partial class AiPage
     {
         var stack = new StackPanel { Spacing = SettingsLayout.PillGap };
         stack.Children.Add(Text(label, "SettingsBodyMedium"));
-        if (control is FrameworkElement element)
+        if (control is FrameworkElement element && element is TextBox or PasswordBox or ComboBox or Grid)
         {
             element.HorizontalAlignment = HorizontalAlignment.Stretch;
         }

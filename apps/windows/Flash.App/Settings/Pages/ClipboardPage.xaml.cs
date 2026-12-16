@@ -47,7 +47,7 @@ internal sealed partial class ClipboardPage : UserControl
         stack.Children.Add(Note(ClipboardPageModel.IgnoredNote));
         stack.Children.Add(ignored.Count == 0 ? Note("No ignored apps.") : list);
         var field = Field("", "App id or program name (app.exe)", "flash.settings.ignored-field");
-        stack.Children.Add(Buttons(
+        stack.Children.Add(FieldWithActions(
             field,
             Button("Add", () =>
             {
@@ -86,9 +86,10 @@ internal sealed partial class ClipboardPage : UserControl
         }
         var app = Field("", "App id (code.exe or an app's AUMID)", "flash.settings.clipboard-tag-app");
         var tags = Field("", "Tags, separated by commas", "flash.settings.clipboard-tag-tags");
-        stack.Children.Add(app);
-        stack.Children.Add(tags);
-        stack.Children.Add(Button("Add", () => _ = _model.SetAppTagRule(app.Text, tags.Text), automationId: "flash.settings.clipboard-tag-add"));
+        stack.Children.Add(FieldsWithActions(
+            app, new GridLength(1, GridUnitType.Star),
+            tags, new GridLength(1, GridUnitType.Star),
+            Button("Add", () => _ = _model.SetAppTagRule(app.Text, tags.Text), automationId: "flash.settings.clipboard-tag-add")));
         stack.Children.Add(Error(_model.ErrorOf("appTags")));
         return stack;
     }

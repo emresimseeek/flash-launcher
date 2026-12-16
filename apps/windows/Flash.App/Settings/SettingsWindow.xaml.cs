@@ -28,6 +28,7 @@ internal sealed partial class SettingsWindow : Window
     private readonly Microsoft.UI.System.ThemeSettings _contrast;
     private bool _building;
     private bool _quitting;
+    private bool _isCenteredPage = true;
 
     /// <summary>Raised when the window was destroyed, which only quitting does; the owner drops it.</summary>
     public event Action? Gone;
@@ -262,11 +263,19 @@ internal sealed partial class SettingsWindow : Window
     }
 
     // The caption buttons are drawn over the header's right end: its last column keeps their width free,
-    // so the title never runs under them.
+    // so the title never runs under them. On wide panes where the page's cards centre within ContentMaxWidth,
+    // the header aligns its left rail with the cards directly below it.
     private void FitTitleBar()
     {
         var scale = Root.XamlRoot?.RasterizationScale ?? 1;
         CaptionColumn.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
+        var leftInset = SettingsLayout.PageInset;
+        if (_isCenteredPage && DetailHeader.ActualWidth > SettingsLayout.ContentMaxWidth + SettingsLayout.PageInset + SettingsLayout.PageInset)
+        {
+            leftInset = Math.Floor((DetailHeader.ActualWidth - SettingsLayout.ContentMaxWidth) / 2);
+        }
+        NavCapsule.Margin = new Thickness(leftInset, 0, SettingsLayout.HeaderGap, 0);
+        CoreLine.Margin = new Thickness(leftInset, 0, leftInset, SettingsLayout.HeadingGap);
     }
 
     private void Show(SettingsPageEntry entry)
@@ -287,6 +296,8 @@ internal sealed partial class SettingsWindow : Window
             view.Margin = new Thickness(SettingsLayout.PageInset, SettingsLayout.PageTop, SettingsLayout.PageInset, SettingsLayout.PageInset);
             // Disabled sets the content's height to the viewport's; every other page keeps scrolling as a whole.
             var isSelfScrolling = entry.IsSelfScrolling;
+            _isCenteredPage = !isSelfScrolling || (view is UserControl { Content: FrameworkElement inner } && !double.IsInfinity(inner.MaxWidth));
+            FitTitleBar();
             // The cards keep a readable width and centre in a wide pane while filling the full column up to
             // ContentMaxWidth, so every non-self-scrolling page shares identical left/right margins; the
             // Plugins page's two columns take the whole pane.

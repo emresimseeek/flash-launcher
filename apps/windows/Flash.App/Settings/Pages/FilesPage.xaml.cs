@@ -47,7 +47,7 @@ internal sealed partial class FilesPage : UserControl
         nameStack.Children.Add(Note(FilesPageModel.SkipNote));
         nameStack.Children.Add(names.Count == 0 ? Note("No skipped names.") : nameList);
         var field = Field("", "Folder name", "flash.settings.files.skip-field");
-        nameStack.Children.Add(Buttons(
+        nameStack.Children.Add(FieldWithActions(
             field,
             Button("Add", () =>
             {

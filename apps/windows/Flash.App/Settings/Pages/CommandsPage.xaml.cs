@@ -67,12 +67,13 @@ internal sealed partial class CommandsPage : UserControl
     // Offsets a Thickness or a grid column carries, which XAML cannot take from a token.
     private void LayOut()
     {
-        Body.RowSpacing = SettingsLayout.ControlGap;
         Search.Padding = new Thickness(SettingsLayout.RowPadding + Flash.Design.FlashTokens.Settings.SidebarGlyphSize + SettingsLayout.ControlGap,
             SettingsLayout.KeycapPadding, SettingsLayout.FieldPadding, SettingsLayout.KeycapPadding);
         Search.BorderThickness = new Thickness(SettingsLayout.Border);
         SearchGlyphBox.Margin = new Thickness(SettingsLayout.RowPadding, 0, 0, 0);
+        FilterBar.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
         Filters.Spacing = SettingsLayout.ControlGap;
+        Dangling.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
         Card.BorderThickness = new Thickness(SettingsLayout.Border);
         Card.Margin = new Thickness(0, SettingsLayout.HeadingGap, 0, 0);
         var fill = CardFill();

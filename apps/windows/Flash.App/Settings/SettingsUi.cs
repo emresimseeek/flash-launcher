@@ -271,6 +271,119 @@ internal static class SettingsUi
         control.Margin = under ? new Thickness(0, SettingsLayout.ControlGap, 0, 0) : new Thickness(0);
     }
 
+    /// <summary>A card row whose full-width control bar sits below its title and optional description,
+    /// matching <see cref="Row"/>'s exact left, right and vertical rails without wrapping awkwardly.</summary>
+    public static StackPanel StackedRow(string label, UIElement? description, FrameworkElement body)
+    {
+        var stack = new StackPanel
+        {
+            MinHeight = Flash.Design.FlashTokens.Settings.RowHeight,
+            Padding = new Thickness(SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical, SettingsLayout.RowPadding, SettingsLayout.RowPaddingVertical),
+        };
+        var header = new StackPanel();
+        header.Children.Add(Text(label));
+        if (description is not null)
+        {
+            header.Children.Add(description);
+        }
+        stack.Children.Add(header);
+        body.HorizontalAlignment = HorizontalAlignment.Stretch;
+        body.Margin = new Thickness(0, SettingsLayout.ControlGap, 0, 0);
+        stack.Children.Add(body);
+        return stack;
+    }
+
+    /// <summary>A full-width stretched input paired with right-aligned action controls on the right rail.</summary>
+    public static Grid FieldWithActions(FrameworkElement field, params UIElement[] actions)
+    {
+        var grid = new Grid
+        {
+            ColumnSpacing = SettingsLayout.ControlGap,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        field.HorizontalAlignment = HorizontalAlignment.Stretch;
+        field.VerticalAlignment = VerticalAlignment.Center;
+        field.MinWidth = 0;
+        grid.Children.Add(field);
+        if (actions.Length > 0)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var trailing = actions.Length == 1 && actions[0] is FrameworkElement single
+                ? single
+                : Buttons(actions);
+            trailing.HorizontalAlignment = HorizontalAlignment.Right;
+            trailing.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(trailing, 1);
+            grid.Children.Add(trailing);
+        }
+        return grid;
+    }
+
+    /// <summary>Two full-width stretched inputs paired with right-aligned action controls on the right rail.</summary>
+    public static Grid FieldsWithActions(
+        FrameworkElement first,
+        GridLength firstWidth,
+        FrameworkElement second,
+        GridLength secondWidth,
+        params UIElement[] actions)
+    {
+        var grid = new Grid
+        {
+            ColumnSpacing = SettingsLayout.ControlGap,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = firstWidth });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = secondWidth });
+        first.HorizontalAlignment = HorizontalAlignment.Stretch;
+        first.VerticalAlignment = VerticalAlignment.Center;
+        first.MinWidth = 0;
+        second.HorizontalAlignment = HorizontalAlignment.Stretch;
+        second.VerticalAlignment = VerticalAlignment.Center;
+        second.MinWidth = 0;
+        grid.Children.Add(first);
+        Grid.SetColumn(second, 1);
+        grid.Children.Add(second);
+        if (actions.Length > 0)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var trailing = actions.Length == 1 && actions[0] is FrameworkElement single
+                ? single
+                : Buttons(actions);
+            trailing.HorizontalAlignment = HorizontalAlignment.Right;
+            trailing.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(trailing, 2);
+            grid.Children.Add(trailing);
+        }
+        return grid;
+    }
+
+    /// <summary>A full-width bar placing <paramref name="leading"/> on the left rail and <paramref name="actions"/> flush right.</summary>
+    public static Grid ActionBar(FrameworkElement leading, params UIElement[] actions)
+    {
+        var grid = new Grid
+        {
+            ColumnSpacing = SettingsLayout.ControlGap,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        leading.HorizontalAlignment = HorizontalAlignment.Left;
+        leading.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(leading);
+        if (actions.Length > 0)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var trailing = actions.Length == 1 && actions[0] is FrameworkElement single
+                ? single
+                : Buttons(actions);
+            trailing.HorizontalAlignment = HorizontalAlignment.Right;
+            trailing.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(trailing, 1);
+            grid.Children.Add(trailing);
+        }
+        return grid;
+    }
+
     /// <summary>A row nested inside an already-padded card stack or sheet: keeps symmetric vertical padding
     /// without adding duplicate left/right insets.</summary>
     public static Grid InlineRow(string label, UIElement? control, UIElement? under = null)
@@ -420,6 +533,7 @@ internal static class SettingsUi
         Spacing = SettingsLayout.SegmentInset,
         Padding = new Thickness(SettingsLayout.SegmentInset - SettingsLayout.Border),
         BorderThickness = new Thickness(SettingsLayout.Border),
+        HorizontalAlignment = HorizontalAlignment.Left,
     };
 
     /// <summary>The value of the radio checked now in a <see cref="Choices"/> group, or <paramref name="fallback"/>: read at

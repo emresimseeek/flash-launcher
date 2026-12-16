@@ -29,9 +29,6 @@ internal sealed partial class AiPage : UserControl
         ("personal", "Personalization"),
     ];
 
-    // A field for an address or a key: two control widths, so it reads whole.
-    private const double WideField = FlashTokens.Settings.ControlMinWidth + FlashTokens.Settings.ControlMinWidth;
-
     private readonly SettingsPageHost _host;
     private readonly AiPageModel _model;
     private readonly ShortcutRecorder _recorder;
