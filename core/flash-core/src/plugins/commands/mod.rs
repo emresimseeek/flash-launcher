@@ -27,6 +27,7 @@ mod pack36_d_defs;
 mod pack36_e_defs;
 mod pack36_f_defs;
 mod personal_defs;
+mod sparks_defs;
 mod table;
 mod table_mac;
 mod table_win;

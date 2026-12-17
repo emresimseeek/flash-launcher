@@ -92,6 +92,7 @@ public final class AiChatModel {
     @ObservationIgnored public var onPasteToLastApp: (@MainActor (String) -> Void)?
     @ObservationIgnored public var onOpenSettings: (@MainActor () -> Void)?
     @ObservationIgnored public var onPinChanged: (@MainActor (Bool) -> Void)?
+    @ObservationIgnored public var onPromoteToSparks: (@MainActor (String) -> Void)?
 
     public init(ai: AiController, capture: AiScreenCapturing?) {
         self.ai = ai
@@ -601,6 +602,7 @@ public final class AiChatWindowController {
     public var onDictate: (@MainActor () -> Void)?
     public var onPasteToLastApp: (@MainActor (String) -> Void)?
     public var onOpenSettings: (@MainActor () -> Void)?
+    public var onPromoteToSparks: (@MainActor (String) -> Void)?
 
     public var orderFront: @MainActor (NSWindow) -> Void {
         get { hosted.orderFront }
@@ -645,6 +647,7 @@ public final class AiChatWindowController {
             active.onPasteToLastApp = { [weak self] text in self?.onPasteToLastApp?(text) }
             active.onOpenSettings = { [weak self] in self?.onOpenSettings?() }
             active.onPinChanged = { [weak self] pinned in self?.applyPinLevel(pinned) }
+            active.onPromoteToSparks = { [weak self] chatID in self?.onPromoteToSparks?(chatID) }
             model = active
         }
         ai.ensureLoaded()

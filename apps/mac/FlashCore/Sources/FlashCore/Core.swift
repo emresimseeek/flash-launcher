@@ -71,6 +71,8 @@ public enum FlashEvent: Sendable {
     case browserBridgeChanged
     /// Theme Studio, Root Search Widgets, Encrypted Backups, BYO-Folder Sync, or Cloud E2EE changed.
     case studioChanged
+    /// Flash Sparks (Agents) state, runs, stream events, approvals, or automations changed.
+    case agentsChanged
 }
 
 /// Visual style for a plugin toast notification.
@@ -166,6 +168,8 @@ private func decodeEvent(kind: UInt32, payload: UnsafeRawPointer?) -> FlashEvent
         return .browserBridgeChanged
     case FLASH_EVENT_KIND_STUDIO_CHANGED.rawValue:
         return .studioChanged
+    case FLASH_EVENT_KIND_AGENTS_CHANGED.rawValue:
+        return .agentsChanged
     case FLASH_EVENT_KIND_PLUGIN_HOST_CALL.rawValue:
         guard let payload else { return nil }
         let structSize = payload.load(as: UInt32.self)
@@ -509,6 +513,8 @@ public final class Core: @unchecked Sendable {
         public static let pack30D = Features(flags2: UInt64(FLASH_CONFIG_FLAG2_PACK30_D))
         /// Searchable launcher commands for native host overlay & utility tools (`FLASH_CONFIG_FLAG2_HOST_TOOLS`).
         public static let hostTools = Features(flags2: UInt64(FLASH_CONFIG_FLAG2_HOST_TOOLS))
+        /// Flash Sparks autonomous multi-agent coding workspace (`FLASH_CONFIG_FLAG2_AGENTS`).
+        public static let agents = Features(flags2: UInt64(FLASH_CONFIG_FLAG2_AGENTS))
     }
 
     let handle: OpaquePointer

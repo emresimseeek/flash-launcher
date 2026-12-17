@@ -403,6 +403,10 @@ const MAC_VERBS: [(&str, &str); MAC_COUNT] = [
     ("ai.friendly_tone", "Run Command"),
     ("ai.make_concise", "Run Command"),
     ("ai.selection_palette", "Open Selection AI"),
+    ("sparks.open", "Open Flash Sparks"),
+    ("sparks.new", "New Thread"),
+    ("sparks.automations", "Open Automations"),
+    ("sparks.mcp", "Open MCP Scope"),
 ];
 
 pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
@@ -419,6 +423,10 @@ pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
                         | "contacts.search"
                         | "reminders.search"
                         | "reminders.add"
+                        | "sparks.open"
+                        | "sparks.new"
+                        | "sparks.automations"
+                        | "sparks.mcp"
                 )
         })
         .collect();

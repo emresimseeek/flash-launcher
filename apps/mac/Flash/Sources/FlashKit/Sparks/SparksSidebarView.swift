@@ -1,0 +1,302 @@
+import SwiftUI
+
+/// Left sidebar for Flash Sparks: brand header, workspace picker, navigation tabs, inbox filters,
+/// and nested parent -> child thread hierarchy.
+struct SparksSidebarView: View {
+    @Bindable var model: SparksWorkspaceModel
+    private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider().overlay(FlashStyle.strokeDivider)
+            navTabs
+            Divider().overlay(FlashStyle.strokeDivider)
+            projectSelector
+            if model.sidebarTab == .threads {
+                filterBar
+                threadList
+            } else {
+                Spacer(minLength: 0)
+            }
+            footerBar
+        }
+        .background(FlashStyle.bgSidebar)
+    }
+
+    private var header: some View {
+        HStack(spacing: SparksMetrics.spaceS) {
+            FlashStyle.clear.frame(width: SparksMetrics.trafficLightClearance)
+            SparksEmblemView(size: SparksMetrics.emblemSize)
+            Text("Flash Sparks")
+                .font(SparksMetrics.titleFont)
+                .foregroundStyle(FlashStyle.textPrimary)
+                .lineLimit(SparksMetrics.singleLine)
+            Spacer(minLength: 0)
+            Button {
+                model.createNewThread()
+            } label: {
+                Image(systemName: "square.and.pencil")
+                    .font(SparksMetrics.subtitleFont)
+                    .foregroundStyle(FlashStyle.textSecondary)
+                    .frame(width: SparksMetrics.iconButtonSize, height: SparksMetrics.iconButtonSize)
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .help("New Thread")
+            .accessibilityIdentifier("flash.sparks.newThread")
+        }
+        .padding(.horizontal, SparksMetrics.spaceM)
+        .frame(height: SparksMetrics.toolbarHeight)
+    }
+
+    private var navTabs: some View {
+        HStack(spacing: SparksMetrics.spaceXS) {
+            ForEach(SparksSidebarTab.allCases) { tab in
+                let active = model.sidebarTab == tab
+                Button {
+                    model.sidebarTab = tab
+                    if tab == .mcp || tab == .skills {
+                        model.reloadProjectAux()
+                    }
+                } label: {
+                    Image(systemName: tab.symbol)
+                        .font(SparksMetrics.subtitleFont)
+                        .foregroundStyle(active ? FlashStyle.accentText : FlashStyle.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: SparksMetrics.iconButtonSize)
+                        .background(
+                            RoundedRectangle(cornerRadius: SparksMetrics.controlRadius, style: .continuous)
+                                .fill(SparksMetrics.rowFill(selected: active, dark: isDark))
+                        )
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+                .help(tab.rawValue)
+                .accessibilityIdentifier("flash.sparks.tab.\(tab.rawValue.lowercased())")
+            }
+        }
+        .padding(.horizontal, SparksMetrics.spaceS)
+        .padding(.vertical, SparksMetrics.spaceXS)
+    }
+
+    private var projectSelector: some View {
+        HStack(spacing: SparksMetrics.spaceXS) {
+            Menu {
+                Button("All Workspaces") { model.selectProject(nil) }
+                Divider()
+                ForEach(model.controller.projects) { project in
+                    Button(project.name) { model.selectProject(project.id) }
+                }
+                Divider()
+                Button("Add Workspace Folder\u{2026}") { model.pickAndAddProject() }
+            } label: {
+                HStack(spacing: SparksMetrics.spaceXS) {
+                    Image(systemName: "folder.fill")
+                        .font(SparksMetrics.captionFont)
+                        .foregroundStyle(FlashStyle.accentText)
+                    Text(model.activeProject?.name ?? "Select Workspace")
+                        .font(SparksMetrics.subtitleFont)
+                        .foregroundStyle(FlashStyle.textPrimary)
+                        .lineLimit(SparksMetrics.singleLine)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(SparksMetrics.microFont)
+                        .foregroundStyle(FlashStyle.textTertiary)
+                }
+                .padding(.horizontal, SparksMetrics.spaceS)
+                .padding(.vertical, SparksMetrics.spaceXS)
+                .background(
+                    RoundedRectangle(cornerRadius: SparksMetrics.controlRadius, style: .continuous)
+                        .fill(SparksMetrics.cardFill(dark: isDark))
+                )
+            }
+            .menuStyle(.borderlessButton)
+
+            Button {
+                model.pickAndAddProject()
+            } label: {
+                Image(systemName: "plus")
+                    .font(SparksMetrics.captionFont)
+                    .foregroundStyle(FlashStyle.textSecondary)
+                    .frame(width: SparksMetrics.iconButtonSize, height: SparksMetrics.iconButtonSize)
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .help("Add Workspace Folder")
+            .accessibilityIdentifier("flash.sparks.addProject")
+        }
+        .padding(.horizontal, SparksMetrics.spaceS)
+        .padding(.vertical, SparksMetrics.spaceS)
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: SparksMetrics.spaceXS) {
+            ForEach(SparksInboxFilter.allCases) { filter in
+                let active = model.inboxFilter == filter
+                Button {
+                    model.inboxFilter = filter
+                } label: {
+                    Text(filter.rawValue)
+                        .font(SparksMetrics.microFont)
+                        .foregroundStyle(active ? FlashStyle.accentText : FlashStyle.textSecondary)
+                        .padding(.horizontal, SparksMetrics.spaceS)
+                        .padding(.vertical, SparksMetrics.spaceTiny)
+                        .background(
+                            RoundedRectangle(cornerRadius: SparksMetrics.badgeRadius, style: .continuous)
+                                .fill(SparksMetrics.rowFill(selected: active, dark: isDark))
+                        )
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SparksMetrics.spaceS)
+        .padding(.bottom, SparksMetrics.spaceXS)
+    }
+
+    private var threadList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: SparksMetrics.spaceTiny) {
+                if model.filteredRootThreads.isEmpty {
+                    Text(model.controller.projects.isEmpty ? "Add a workspace to start." : "No threads yet.")
+                        .font(SparksMetrics.captionFont)
+                        .foregroundStyle(FlashStyle.textTertiary)
+                        .padding(SparksMetrics.spaceM)
+                } else {
+                    ForEach(model.filteredRootThreads) { thread in
+                        threadRow(thread, isChild: false)
+                        ForEach(model.visibleChildren(of: thread.id)) { child in
+                            threadRow(child, isChild: true)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, SparksMetrics.spaceS)
+            .padding(.vertical, SparksMetrics.spaceXS)
+        }
+    }
+
+    private func threadRow(_ thread: SparksThread, isChild: Bool) -> some View {
+        let selected = model.selectedThreadId == thread.id
+        return Button {
+            model.selectThread(thread.id)
+        } label: {
+            HStack(spacing: SparksMetrics.spaceS) {
+                Circle()
+                    .fill(statusColor(for: thread.status))
+                    .frame(width: SparksMetrics.statusDotSize, height: SparksMetrics.statusDotSize)
+
+                VStack(alignment: .leading, spacing: SparksMetrics.spaceTiny) {
+                    HStack(spacing: SparksMetrics.spaceXS) {
+                        if let role = thread.role, !role.isEmpty {
+                            Text(role)
+                                .font(SparksMetrics.microFont)
+                                .foregroundStyle(FlashStyle.accentText)
+                                .padding(.horizontal, SparksMetrics.spaceXS)
+                                .background(
+                                    RoundedRectangle(cornerRadius: SparksMetrics.badgeRadius, style: .continuous)
+                                        .fill(SparksMetrics.badgeFill(FlashStyle.accentText))
+                                )
+                        }
+                        Text(thread.title)
+                            .font(SparksMetrics.subtitleFont)
+                            .foregroundStyle(FlashStyle.textPrimary)
+                            .lineLimit(SparksMetrics.singleLine)
+                    }
+                    HStack(spacing: SparksMetrics.spaceXS) {
+                        Text(driverShortLabel(thread.driver))
+                            .font(SparksMetrics.microFont)
+                            .foregroundStyle(FlashStyle.textTertiary)
+                        if thread.effectiveMode == "plan" {
+                            Text("Read-Only")
+                                .font(SparksMetrics.microFont)
+                                .foregroundStyle(FlashStyle.statusWarning)
+                        }
+                        if thread.linkedPrUrl != nil {
+                            Text("PR")
+                                .font(SparksMetrics.microFont)
+                                .foregroundStyle(FlashStyle.statusSuccess)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                if thread.unread {
+                    Circle()
+                        .fill(FlashStyle.accentText)
+                        .frame(width: SparksMetrics.statusDotSize, height: SparksMetrics.statusDotSize)
+                }
+            }
+            .padding(.leading, isChild ? SparksMetrics.childIndent : SparksMetrics.spaceS)
+            .padding(.trailing, SparksMetrics.spaceS)
+            .padding(.vertical, SparksMetrics.spaceS)
+            .background(
+                RoundedRectangle(cornerRadius: SparksMetrics.controlRadius, style: .continuous)
+                    .fill(SparksMetrics.rowFill(selected: selected, dark: isDark))
+            )
+        }
+        .buttonStyle(StitchPlainButtonStyle())
+        .contextMenu {
+            Button(thread.pinned ? "Unpin Thread" : "Pin Thread") {
+                _ = model.controller.updateThread(threadId: thread.id, pinned: !thread.pinned)
+            }
+            Button("Archive Thread") {
+                _ = model.controller.updateThread(threadId: thread.id, archived: true)
+                if model.selectedThreadId == thread.id { model.selectThread(nil) }
+            }
+            Divider()
+            Button("Delete Thread", role: .destructive) {
+                _ = model.controller.deleteThread(threadId: thread.id, force: true)
+                if model.selectedThreadId == thread.id { model.selectThread(nil) }
+            }
+        }
+    }
+
+    private var footerBar: some View {
+        HStack(spacing: SparksMetrics.spaceS) {
+            if let presence = model.controller.presence {
+                Circle()
+                    .fill(presence.isIdle ? FlashStyle.textTertiary : FlashStyle.statusSuccess)
+                    .frame(width: SparksMetrics.statusDotSize, height: SparksMetrics.statusDotSize)
+                Text(presence.pillLabel.isEmpty ? "Idle" : presence.pillLabel)
+                    .font(SparksMetrics.captionFont)
+                    .foregroundStyle(FlashStyle.textSecondary)
+                    .lineLimit(SparksMetrics.singleLine)
+            }
+            Spacer(minLength: 0)
+            if let openSettings = model.onOpenSettings {
+                Button {
+                    openSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(SparksMetrics.captionFont)
+                        .foregroundStyle(FlashStyle.textSecondary)
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+                .help("Agents Settings")
+            }
+        }
+        .padding(.horizontal, SparksMetrics.spaceM)
+        .padding(.vertical, SparksMetrics.spaceS)
+        .overlay(alignment: .top) {
+            Rectangle().fill(FlashStyle.strokeDivider).frame(height: SparksMetrics.dividerWidth)
+        }
+    }
+
+    private func statusColor(for status: String) -> Color {
+        switch status {
+        case "running": return FlashStyle.accentText
+        case "waiting_approval": return FlashStyle.statusWarning
+        case "completed": return FlashStyle.statusSuccess
+        case "failed": return FlashStyle.statusDanger
+        default: return FlashStyle.textTertiary
+        }
+    }
+
+    private func driverShortLabel(_ driver: String) -> String {
+        switch driver {
+        case "claude_cli": return "Claude CLI"
+        case "codex_cli": return "Codex CLI"
+        case "agy_cli": return "Agy CLI"
+        case "acp_stdio": return "ACP"
+        default: return "Native"
+        }
+    }
+}
