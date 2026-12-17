@@ -612,35 +612,91 @@ impl McpService {
         is_tool_allowed(&cfg, server, Some(AI_CLIENT_ID), tool)
     }
 
-    /// Returns whether the local `/s/flash` MCP server currently permits mutating write tools.
+    /// Returns the sorted names of all currently enabled upstream MCP servers in the Global Hub.
     #[must_use]
-    pub(crate) fn local_server_write_enabled(&self) -> bool {
-        let g = lock(&self.inner);
-        g.settings.local_server_write_enabled
+    pub(crate) fn enabled_server_names(&self) -> Vec<String> {
+        let cfg = {
+            let g = lock(&self.inner);
+            if !g.settings.enabled {
+                return Vec::new();
+            }
+            g.config.load_full()
+        };
+        cfg.servers
+            .iter()
+            .filter(|(_, srv)| srv.enabled)
+            .map(|(name, _)| name.clone())
+            .collect()
     }
 
-    /// Returns the local `/s/flash` loopback MCP endpoint URL and optional bearer token when the
-    /// MCP Hub gateway is running and the local server is enabled (for BYOS CLI auto-bridging).
+    /// Builds loopback MCP Gateway proxy endpoints (`/s/<server>`) for a Sparks run, starting or
+    /// attaching the embedded loopback gateway lazily on demand if `>= 1` endpoints are required.
+    ///
+    /// Upstream API keys, OAuth credentials, and stdio env vars never leave `flash-mcp`.
+    /// When `allow_write` is `false` (e.g. `InteractionMode::Plan`, `ApprovalPolicy::ReadOnly`,
+    /// or `mcp_write_enabled == false`), upstream `/s/<name>` endpoints are withheld so external
+    /// CLI/ACP drivers cannot bypass Flash's read-only ceiling via mutating upstream MCP tools.
     #[must_use]
-    pub(crate) fn local_flash_mcp_endpoint(&self) -> Option<(String, Option<String>)> {
-        let (enabled, mode, bind_host, port, paths) = {
+    pub(crate) fn build_agent_gateway_endpoints(
+        &self,
+        server_names: &[String],
+        allow_write: bool,
+    ) -> Vec<flash_agents::McpGatewayEndpoint> {
+        let attach_upstream = allow_write && !server_names.is_empty();
+        let (enabled, include_flash, is_stopped) = {
+            let g = lock(&self.inner);
+            let include_flash = g.settings.local_server_enabled
+                && (!g.settings.local_server_write_enabled || allow_write);
+            (
+                g.settings.enabled,
+                include_flash,
+                g.mode == GatewayMode::Stopped,
+            )
+        };
+        if !enabled || (!include_flash && !attach_upstream) {
+            return Vec::new();
+        }
+        if is_stopped && self.start_gateway_internal(None).is_err() {
+            return Vec::new();
+        }
+        let (mode, bind_host, port, paths, cfg) = {
             let g = lock(&self.inner);
             (
-                g.settings.enabled && g.settings.local_server_enabled,
                 g.mode,
                 g.settings.bind_host.clone(),
                 g.active_port,
                 g.paths.clone(),
+                g.config.load_full(),
             )
         };
-        if !enabled || mode == GatewayMode::Stopped {
-            return None;
+        if mode == GatewayMode::Stopped {
+            return Vec::new();
         }
         let token = read_token(&paths)
             .ok()
             .flatten()
             .map(|t| t.expose().to_owned());
-        Some((format!("http://{bind_host}:{port}/s/flash"), token))
+
+        let mut endpoints = Vec::new();
+        if include_flash {
+            endpoints.push(flash_agents::McpGatewayEndpoint {
+                name: "flash".to_owned(),
+                url: format!("http://{bind_host}:{port}/s/flash"),
+                bearer_token: token.clone(),
+            });
+        }
+        if attach_upstream {
+            for name in server_names {
+                if cfg.servers.get(name).is_some_and(|s| s.enabled) {
+                    endpoints.push(flash_agents::McpGatewayEndpoint {
+                        name: name.clone(),
+                        url: format!("http://{bind_host}:{port}/s/{name}"),
+                        bearer_token: token.clone(),
+                    });
+                }
+            }
+        }
+        endpoints
     }
 
     pub(super) fn start_gateway_internal(

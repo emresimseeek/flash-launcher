@@ -11,7 +11,9 @@
 
 mod convert;
 mod ops;
+mod pr_ops;
 mod runner;
+mod sparks_ops;
 #[cfg(test)]
 mod tests;
 mod workspace_ops;
@@ -25,12 +27,14 @@ use std::time::{Duration, Instant};
 
 use flash_agents::{
     AgentApproval, AgentAutomation, AgentEvent, AgentPresenceSummary, AgentProject, AgentRun,
-    AgentThread, ApprovalDecision, ApprovalGate, AutomationScheduler, DriverKind, RunStatus,
-    ThreadStatus, compute_presence, evaluate_due_schedule,
+    AgentThread, ApprovalDecision, ApprovalGate, AutomationScheduler, DriverKind,
+    ProjectMcpOverride, ProjectMcpTrust, RunStatus, SecretGate, ThreadStatus, compute_presence,
+    evaluate_due_schedule,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::{
-    AgentApprovalRow, AgentAutomationRow, AgentProjectRow, AgentRunRow, AgentThreadRow, WriteOp,
+    AgentApprovalRow, AgentAutomationRow, AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow,
+    AgentProjectRow, AgentRunRow, AgentThreadRow, WriteOp,
 };
 use serde_json::{Value as JsonValue, json};
 use tracing::warn;
@@ -46,9 +50,11 @@ use crate::sync::lock;
 use crate::writer::WriterHandle;
 
 use self::convert::{
-    approval_from_row, automation_from_row, automation_to_row, project_from_row, run_from_row,
-    run_to_row, thread_from_row, thread_to_row, to_json,
+    approval_from_row, automation_from_row, automation_to_row, mcp_override_from_row,
+    mcp_trust_from_row, project_from_row, run_from_row, run_to_row, thread_from_row, thread_to_row,
+    to_json,
 };
+use self::ops::StartRunOptions;
 
 const DELTA_EMIT_COALESCE_MS: u64 = 30;
 const AUTOMATION_GRACE_WINDOW_MS: i64 = 15 * 60 * 1_000;
@@ -56,8 +62,10 @@ const SHUTDOWN_JOIN_CAP: Duration = Duration::from_millis(1_800);
 
 pub(super) struct ActiveRunHandle {
     pub(super) thread_id: String,
+    pub(super) is_automation: bool,
     pub(super) stop: Arc<RunStop>,
     pub(super) gate: Arc<ApprovalGate>,
+    pub(super) secret_gate: Arc<SecretGate>,
     pub(super) worker: Option<JoinHandle<()>>,
 }
 
@@ -74,6 +82,8 @@ pub(super) struct AgentsInner {
     pub(super) runs: Vec<AgentRun>,
     pub(super) approvals: Vec<AgentApproval>,
     pub(super) automations: Vec<AgentAutomation>,
+    pub(super) mcp_overrides: Vec<ProjectMcpOverride>,
+    pub(super) mcp_trusts: Vec<ProjectMcpTrust>,
     pub(super) active_runs: HashMap<String, ActiveRunHandle>,
     pub(super) live_events: HashMap<String, Vec<AgentEvent>>,
     pub(super) live_text: HashMap<String, String>,
@@ -108,6 +118,8 @@ impl AgentsService {
                 runs: Vec::new(),
                 approvals: Vec::new(),
                 automations: Vec::new(),
+                mcp_overrides: Vec::new(),
+                mcp_trusts: Vec::new(),
                 active_runs: HashMap::new(),
                 live_events: HashMap::new(),
                 live_text: HashMap::new(),
@@ -138,6 +150,8 @@ impl AgentsService {
         runs: Vec<AgentRunRow>,
         approvals: Vec<AgentApprovalRow>,
         automations: Vec<AgentAutomationRow>,
+        mcp_overrides: Vec<AgentProjectMcpOverrideRow>,
+        mcp_trusts: Vec<AgentProjectMcpTrustRow>,
     ) {
         settings.enabled &= host_enabled;
         let now_ms = self.clock.now_ms();
@@ -163,6 +177,15 @@ impl AgentsService {
                 .into_iter()
                 .filter_map(automation_from_row)
                 .collect();
+            g.mcp_overrides = mcp_overrides
+                .into_iter()
+                .map(mcp_override_from_row)
+                .collect();
+            g.mcp_trusts = mcp_trusts.into_iter().map(mcp_trust_from_row).collect();
+
+            if g.threads.iter().any(|t| t.archived) {
+                startup_ops.push(WriteOp::AgentEventsPruneArchived { cutoff_ms });
+            }
 
             if g.threads.iter().any(|t| t.archived) {
                 startup_ops.push(WriteOp::AgentEventsPruneArchived { cutoff_ms });
@@ -247,16 +270,24 @@ impl AgentsService {
                 json!({
                     "id": t.id,
                     "project_id": t.project_id,
+                    "parent_thread_id": t.parent_thread_id,
+                    "environment_id": t.environment_id,
+                    "role": t.role,
                     "title": t.title,
                     "status": t.status,
                     "driver": t.driver,
                     "model": t.model,
+                    "interaction_mode": t.interaction_mode,
+                    "reasoning_effort": t.reasoning_effort,
                     "worktree_mode": t.worktree_mode,
                     "approval_policy": t.approval_policy,
                     "worktree_path": t.worktree_path,
                     "branch_name": t.branch_name,
                     "base_commit": t.base_commit,
                     "has_session": !t.driver_sessions.is_empty(),
+                    "linked_pr_url": t.linked_pr_url,
+                    "pr_watch_enabled": t.pr_watch_enabled,
+                    "pr_last_state_json": t.pr_last_state_json,
                     "unread": t.unread,
                     "pinned": t.pinned,
                     "archived": t.archived,
@@ -285,6 +316,7 @@ impl AgentsService {
                     "default_driver": p.default_driver,
                     "default_model": p.default_model,
                     "mcp_write_enabled": p.mcp_write_enabled,
+                    "environment_id": p.environment_id,
                     "created_at_ms": p.created_at_ms,
                     "updated_at_ms": p.updated_at_ms,
                 })
@@ -334,6 +366,10 @@ impl AgentsService {
             "project_remove" => self.op_project_remove(&v),
             "project_memory_get" => self.op_project_memory_get(&v),
             "project_memory_save" => self.op_project_memory_save(&v),
+            "project_mcp_status" => self.op_project_mcp_status(&v),
+            "project_mcp_override" => self.op_project_mcp_override(&v),
+            "project_mcp_trust_approve" => self.op_project_mcp_trust_approve(&v),
+            "project_mcp_trust_revoke" => self.op_project_mcp_trust_revoke(&v),
 
             "thread_list" | "thread_inbox" => self.op_thread_list(&v),
             "thread_get" => self.op_thread_get(&v),
@@ -342,10 +378,20 @@ impl AgentsService {
             "thread_switch_driver" => self.op_thread_switch_driver(&v),
             "thread_delete" => self.op_thread_delete(&v),
             "thread_promote_from_chat" => self.op_thread_promote_from_chat(&v),
+            "thread_delegate" => self.op_thread_delegate(&v),
+            "thread_children" => self.op_thread_children(&v),
+            "child_cancel" => self.op_child_cancel(&v),
+            "thread_link_pr" => self.op_thread_link_pr(&v),
+            "thread_watch_pr" => self.op_thread_watch_pr(&v),
+            "pr_status" => self.op_pr_status(&v),
+            "pr_create" => self.op_pr_create(&v),
 
             "run_start" => self.op_run_start(&v),
             "run_cancel" => self.op_run_cancel(&v),
+            "run_multi_review" => self.op_run_multi_review(&v),
             "approval_decide" => self.op_approval_decide(&v),
+            "secret_submit" => self.op_secret_submit(&v),
+            "secret_deny" => self.op_secret_deny(&v),
 
             "diff_summary" => self.op_diff_summary(&v),
             "diff_file" => self.op_diff_file(&v),
@@ -462,7 +508,7 @@ impl AgentsService {
             .ok_or(Error::Internal {
                 message: "creating agent thread".to_owned(),
             })?;
-        let run = match self.start_run_internal(thread_id, prompt, None, false) {
+        let run = match self.start_run_internal(thread_id, prompt, StartRunOptions::default()) {
             Ok(r) => r,
             Err(err) => {
                 let _ = self.op_thread_delete(&json!({ "thread_id": thread_id, "force": true }));
@@ -476,7 +522,43 @@ impl AgentsService {
         }))
     }
 
-    fn ensure_run_capacity(&self) -> Result<(), Error> {
+    /// Spawns a child subagent thread via `/s/flash` MCP `flash_agents_delegate_task`.
+    ///
+    /// Strips any caller-supplied `approval_policy` and forces non-escalating delegation so an
+    /// external agent cannot self-escalate to `FullAccess` over MCP.
+    pub(crate) fn mcp_delegate_task(&self, args: &JsonValue) -> Result<JsonValue, Error> {
+        let mut sanitized = args.clone();
+        if let Some(obj) = sanitized.as_object_mut() {
+            obj.remove("approval_policy");
+            obj.insert("_from_mcp".to_owned(), JsonValue::Bool(true));
+        }
+        let raw = self.op_thread_delegate(&sanitized)?;
+        serde_json::from_str(&raw).map_err(|_| Error::Internal {
+            message: "parsing delegate_task response".to_owned(),
+        })
+    }
+
+    /// Lists direct children of a thread via `/s/flash` MCP `flash_agents_child_list`.
+    pub(crate) fn mcp_child_list(&self, parent_thread_id: &str) -> Result<JsonValue, Error> {
+        let raw = self.op_thread_children(&json!({ "parent_thread_id": parent_thread_id }))?;
+        serde_json::from_str(&raw).map_err(|_| Error::Internal {
+            message: "parsing child_list response".to_owned(),
+        })
+    }
+
+    /// Cancels a child thread tree via `/s/flash` MCP `flash_agents_child_cancel`.
+    pub(crate) fn mcp_child_cancel(&self, child_thread_id: &str) -> Result<JsonValue, Error> {
+        let raw = self.op_child_cancel(&json!({ "child_thread_id": child_thread_id }))?;
+        serde_json::from_str(&raw).map_err(|_| Error::Internal {
+            message: "parsing child_cancel response".to_owned(),
+        })
+    }
+
+    pub(super) fn ensure_run_capacity(&self) -> Result<(), Error> {
+        self.ensure_run_capacity_for(1)
+    }
+
+    pub(super) fn ensure_run_capacity_for(&self, needed: usize) -> Result<(), Error> {
         let g = lock(&self.inner);
         if g.shutting_down {
             return Err(Error::InvalidArgument {
@@ -488,7 +570,7 @@ impl AgentsService {
                 what: "agents feature is disabled",
             });
         }
-        if g.active_runs.len() >= g.settings.max_concurrent_runs {
+        if g.active_runs.len().saturating_add(needed) > g.settings.max_concurrent_runs {
             return Err(Error::InvalidArgument {
                 what: "max_concurrent_runs reached",
             });
@@ -508,6 +590,7 @@ impl AgentsService {
         for handle in &handles {
             handle.stop.stop();
             handle.gate.cancel_all();
+            handle.secret_gate.cancel_all();
         }
         let deadline = Instant::now() + SHUTDOWN_JOIN_CAP;
         for mut handle in handles {
@@ -582,7 +665,14 @@ impl AgentsService {
                 message: "creating automation thread".to_owned(),
             })?
             .to_owned();
-        let run = match self.start_run_internal(&thread_id, &auto.prompt, None, true) {
+        let run = match self.start_run_internal(
+            &thread_id,
+            &auto.prompt,
+            StartRunOptions {
+                is_automation: true,
+                ..StartRunOptions::default()
+            },
+        ) {
             Ok(r) => r,
             Err(err) => {
                 let _ = self.op_thread_delete(&json!({ "thread_id": thread_id, "force": true }));

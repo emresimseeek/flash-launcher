@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AgentError;
 pub use crate::events::{AgentEvent, ReviewFinding, ReviewReport, ReviewSeverity};
+use crate::sparks_types::{InteractionMode, ReasoningEffort, default_environment_id};
 
 /// Execution driver backing an agent thread or run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -411,6 +412,9 @@ pub struct AgentProject {
     pub default_model: String,
     /// Opt-in flag enabling MCP write bridge access for external CLI drivers.
     pub mcp_write_enabled: bool,
+    /// Target execution environment (`"local"` default; reserves Phase 2 remote node routing).
+    #[serde(default = "default_environment_id")]
+    pub environment_id: String,
     /// Creation timestamp (Unix ms).
     pub created_at_ms: i64,
     /// Last update timestamp (Unix ms).
@@ -419,16 +423,29 @@ pub struct AgentProject {
 
 redacted_debug!(AgentProject {
     id, name, default_branch, worktree_mode, approval_policy, default_driver, default_model,
-    mcp_write_enabled, created_at_ms, updated_at_ms ; root_path
+    mcp_write_enabled, environment_id, created_at_ms, updated_at_ms ; root_path
 });
 
 /// Persistent conversation thread bound to a project and optional isolated git worktree.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent thread inbox and PR watch boolean flags"
+)]
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentThread {
     /// Stable thread identifier.
     pub id: String,
     /// Owning project identifier.
     pub project_id: String,
+    /// Optional parent thread identifier when spawned via subagent delegation.
+    #[serde(default)]
+    pub parent_thread_id: Option<String>,
+    /// Target execution environment (`"local"` default).
+    #[serde(default = "default_environment_id")]
+    pub environment_id: String,
+    /// Optional functional role label for child threads (e.g. `"Review"`, `"Research"`).
+    #[serde(default)]
+    pub role: String,
     /// Thread display title (redacted in `Debug`).
     pub title: String,
     /// Current high-level status.
@@ -437,6 +454,12 @@ pub struct AgentThread {
     pub driver: DriverKind,
     /// Currently selected model identifier.
     pub model: String,
+    /// Active interaction mode (`Default` vs hard-enforced read-only `Plan`).
+    #[serde(default)]
+    pub interaction_mode: InteractionMode,
+    /// Default reasoning effort level for runs in this thread.
+    #[serde(default)]
+    pub reasoning_effort: ReasoningEffort,
     /// Effective worktree mode for this thread.
     pub worktree_mode: WorktreeMode,
     /// Effective approval policy for this thread.
@@ -450,6 +473,15 @@ pub struct AgentThread {
     /// Per-driver resumable session IDs enabling seamless mid-thread driver/model switching.
     #[serde(default)]
     pub driver_sessions: BTreeMap<DriverKind, String>,
+    /// Optional linked pull request URL (redacted in `Debug`).
+    #[serde(default)]
+    pub linked_pr_url: Option<String>,
+    /// True while CI/review status polling is active for [`Self::linked_pr_url`].
+    #[serde(default)]
+    pub pr_watch_enabled: bool,
+    /// Cached JSON snapshot of the latest PR status check (redacted in `Debug`).
+    #[serde(default)]
+    pub pr_last_state_json: Option<String>,
     /// True when the thread has unseen completion/failure updates.
     pub unread: bool,
     /// True when pinned to the top of the inbox.
@@ -463,9 +495,10 @@ pub struct AgentThread {
 }
 
 redacted_debug!(AgentThread {
-    id, project_id, status, driver, model, worktree_mode, approval_policy, branch_name,
-    base_commit, unread, pinned, archived, created_at_ms, updated_at_ms ;
-    title, worktree_path, driver_sessions
+    id, project_id, parent_thread_id, environment_id, role, status, driver, model,
+    interaction_mode, reasoning_effort, worktree_mode, approval_policy, branch_name,
+    base_commit, pr_watch_enabled, unread, pinned, archived, created_at_ms, updated_at_ms ;
+    title, worktree_path, driver_sessions, linked_pr_url, pr_last_state_json
 });
 
 impl AgentThread {
@@ -495,6 +528,12 @@ pub struct AgentRun {
     pub driver: DriverKind,
     /// Model identifier used for this run.
     pub model: String,
+    /// Effective interaction mode for this run.
+    #[serde(default)]
+    pub interaction_mode: InteractionMode,
+    /// Effective reasoning effort for this run.
+    #[serde(default)]
+    pub reasoning_effort: ReasoningEffort,
     /// Current or terminal run status.
     pub status: RunStatus,
     /// User prompt or automation trigger prompt (redacted in `Debug`).
@@ -512,8 +551,8 @@ pub struct AgentRun {
 }
 
 redacted_debug!(AgentRun {
-    id, thread_id, driver, model, status, input_tokens, output_tokens, started_at_ms,
-    finished_at_ms ; prompt, error_message
+    id, thread_id, driver, model, interaction_mode, reasoning_effort, status, input_tokens,
+    output_tokens, started_at_ms, finished_at_ms ; prompt, error_message
 });
 
 /// Persisted event log row for an [`AgentRun`].

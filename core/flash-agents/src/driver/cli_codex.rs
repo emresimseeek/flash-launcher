@@ -11,12 +11,17 @@ use serde_json::Value;
 use crate::AgentError;
 use crate::driver::cli_common::{
     CollectedCliState, DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest,
-    finalize_cli_run, is_valid_cli_token, run_streaming_cli, sanitize_single_line,
+    finalize_cli_run, is_valid_cli_token, run_streaming_cli_with_env, sanitize_single_line,
     validate_cli_token,
 };
 use crate::model::{AgentEvent, ApprovalPolicy, ApprovalRisk, RunStatus, ToolSource};
 use crate::policy::effective_policy;
 use crate::runtime::AgentEventSink;
+use crate::sparks_types::InteractionMode;
+
+/// Process-scoped env var holding the loopback MCP gateway bearer token for Codex CLI (keeps token
+/// out of CLI argv / process listings).
+const CODEX_MCP_TOKEN_ENV: &str = "FLASH_MCP_GATEWAY_TOKEN";
 
 /// BYOS driver invoking the user's installed `codex` CLI binary in structured JSONL mode.
 pub struct CodexCliDriver;
@@ -35,7 +40,11 @@ impl CodexCliDriver {
     #[must_use]
     pub fn build_args(req: &ExternalCliRequest) -> Vec<OsString> {
         let mut args: Vec<OsString> = vec!["exec".into()];
-        let eff = effective_policy(req.policy, req.is_automation);
+        let eff = if req.interaction_mode == InteractionMode::Plan {
+            ApprovalPolicy::ReadOnly
+        } else {
+            effective_policy(req.policy, req.is_automation)
+        };
         let sandbox = match eff {
             ApprovalPolicy::ReadOnly => "read-only",
             ApprovalPolicy::AskOnWrite | ApprovalPolicy::WorkspaceAuto => "workspace-write",
@@ -51,6 +60,15 @@ impl CodexCliDriver {
             args.push("resume".into());
             args.push("-c".into());
             args.push(format!("sandbox_mode=\"{sandbox}\"").into());
+            args.push("-c".into());
+            args.push(
+                format!(
+                    "model_reasoning_effort=\"{}\"",
+                    req.reasoning_effort.codex_value()
+                )
+                .into(),
+            );
+            append_codex_mcp_args(&mut args, &req.mcp_servers);
             args.push("--json".into());
             let model = req.model.trim();
             if !model.is_empty()
@@ -71,6 +89,15 @@ impl CodexCliDriver {
             args.push(req.worktree_root.as_os_str().to_os_string());
             args.push("--sandbox".into());
             args.push(sandbox.into());
+            args.push("-c".into());
+            args.push(
+                format!(
+                    "model_reasoning_effort=\"{}\"",
+                    req.reasoning_effort.codex_value()
+                )
+                .into(),
+            );
+            append_codex_mcp_args(&mut args, &req.mcp_servers);
             let model = req.model.trim();
             if !model.is_empty()
                 && !model.eq_ignore_ascii_case("default")
@@ -120,11 +147,22 @@ impl CodexCliDriver {
             detail: None,
         });
 
+        let mut extra_env = Vec::new();
+        if let Some(tok) = req
+            .mcp_servers
+            .iter()
+            .find_map(|s| s.bearer_token.as_deref())
+            .filter(|s| !s.is_empty())
+        {
+            extra_env.push((CODEX_MCP_TOKEN_ENV.to_owned(), tok.to_owned()));
+        }
+
         let mut state = CodexStreamState::default();
-        let report = run_streaming_cli(
+        let report = run_streaming_cli_with_env(
             &bin,
             &args,
             &req.worktree_root,
+            &extra_env,
             &req.prompt,
             req.timeout.unwrap_or(DEFAULT_CLI_TIMEOUT),
             stop,
@@ -149,6 +187,37 @@ impl CodexCliDriver {
                 stream_error: state.stream_error,
             },
         ))
+    }
+}
+
+fn append_codex_mcp_args(
+    args: &mut Vec<OsString>,
+    servers: &[crate::sparks_types::McpGatewayEndpoint],
+) {
+    for srv in servers {
+        if !srv
+            .name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            || srv.name.is_empty()
+        {
+            continue;
+        }
+        if srv.url.contains('"') || srv.url.contains('\n') || srv.url.contains('\r') {
+            continue;
+        }
+        args.push("-c".into());
+        args.push(format!("mcp_servers.{}.url=\"{}\"", srv.name, srv.url).into());
+        if srv.bearer_token.as_deref().is_some_and(|t| !t.is_empty()) {
+            args.push("-c".into());
+            args.push(
+                format!(
+                    "mcp_servers.{}.bearer_token_env_var=\"{CODEX_MCP_TOKEN_ENV}\"",
+                    srv.name
+                )
+                .into(),
+            );
+        }
     }
 }
 

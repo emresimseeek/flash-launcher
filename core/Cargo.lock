@@ -613,6 +613,7 @@ dependencies = [
  "getrandom 0.4.3",
  "jiff",
  "pulldown-cmark",
+ "ring",
  "same-file",
  "serde",
  "serde_json",

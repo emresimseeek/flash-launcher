@@ -18,12 +18,15 @@ use serde_json::{Value, json};
 use crate::AgentError;
 use crate::driver::cli_common::{
     ChildSlot, DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest, MAX_STDIO_LINE_BYTES,
-    ScopeChildGuard, build_cli_command, emit_post_run_diff, emit_terminal_events, kill_child,
-    read_bounded_line, sanitize_single_line, spawn_stderr_drain,
+    ScopeChildGuard, build_acp_mcp_servers_json, build_cli_command, emit_post_run_diff,
+    emit_terminal_events, kill_child, read_bounded_line, sanitize_single_line, spawn_stderr_drain,
 };
-use crate::model::{AgentEvent, ApprovalDecision, ApprovalRisk, RunStatus, ToolSource};
+use crate::model::{
+    AgentEvent, ApprovalDecision, ApprovalPolicy, ApprovalRisk, RunStatus, ToolSource,
+};
 use crate::policy::{CommandGuard, PolicyDecision, evaluate_tool_policy};
 use crate::runtime::{AgentEventSink, ApprovalGate, allocate_id};
+use crate::sparks_types::InteractionMode;
 
 /// Launch configuration for a generic ACP stdio agent server.
 #[derive(Clone)]
@@ -313,6 +316,7 @@ fn establish_acp_session<R: std::io::BufRead>(
     state: &mut AcpSessionState,
 ) -> Result<String, String> {
     let cwd_str = req.worktree_root.to_string_lossy().into_owned();
+    let mcp_servers_json = build_acp_mcp_servers_json(&req.mcp_servers);
     let sess_rpc_id = state.alloc_rpc_id();
     if let Some(existing_sid) = state
         .session_id
@@ -330,7 +334,7 @@ fn establish_acp_session<R: std::io::BufRead>(
                 "params": {
                     "sessionId": existing_sid,
                     "cwd": cwd_str,
-                    "mcpServers": []
+                    "mcpServers": mcp_servers_json
                 }
             }),
         )?;
@@ -359,7 +363,7 @@ fn establish_acp_session<R: std::io::BufRead>(
             "method": "session/new",
             "params": {
                 "cwd": cwd_str,
-                "mcpServers": []
+                "mcpServers": mcp_servers_json
             }
         }),
     )?;
@@ -689,7 +693,12 @@ fn handle_server_request(
         .cloned()
         .unwrap_or_default();
 
-    let decision = match evaluate_tool_policy(req.policy, risk, req.is_automation) {
+    let effective_policy = if req.interaction_mode == InteractionMode::Plan {
+        ApprovalPolicy::ReadOnly
+    } else {
+        req.policy
+    };
+    let decision = match evaluate_tool_policy(effective_policy, risk, req.is_automation) {
         PolicyDecision::Allow => ApprovalDecision::AllowOnce,
         PolicyDecision::Deny { .. } => ApprovalDecision::Deny,
         PolicyDecision::RequireApproval { can_allow_thread } => {

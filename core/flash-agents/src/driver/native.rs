@@ -53,7 +53,16 @@ impl NativeDriver {
         let skills = discover_skills(&req.worktree_root, &req.data_dir).unwrap_or_default();
         let mcp_tools = mcp_bridge.map_or_else(Vec::new, McpToolBridge::list_tools);
         let registry = ToolRegistry::build(mcp_tools);
-        let system_prompt = build_system_prompt(req, &skills);
+        let mut system_prompt = build_system_prompt(req, &skills);
+        let effective_policy = if req.interaction_mode == crate::sparks_types::InteractionMode::Plan
+        {
+            system_prompt.push_str(
+                "\n\n## Plan Mode (Read-Only)\nYou are in Plan Mode. Only inspect files, search, and propose a clear step-by-step plan. Do not attempt to edit files, run shell commands, or call mutating tools.",
+            );
+            crate::model::ApprovalPolicy::ReadOnly
+        } else {
+            req.policy
+        };
         let max_steps = if req.max_steps == 0 {
             DEFAULT_MAX_STEPS
         } else {
@@ -85,7 +94,7 @@ impl NativeDriver {
             thread_id: &req.thread_id,
             run_id: &req.run_id,
             confine: &confine,
-            policy: req.policy,
+            policy: effective_policy,
             is_automation: req.is_automation,
             base_commit: req.base_commit.as_deref(),
             stop,

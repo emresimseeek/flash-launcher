@@ -13,6 +13,7 @@ use flash_ai::{AiMessageInput, AiProviderConfig, AiProviderKind, ReasoningEffort
 use flash_types::redacted_debug;
 
 use crate::model::{ApprovalPolicy, RunStatus};
+use crate::sparks_types::InteractionMode;
 
 /// Default maximum autonomous tool-call turns per run.
 pub const DEFAULT_MAX_STEPS: u32 = 24;
@@ -37,6 +38,8 @@ pub struct DriverRunRequest {
     pub base_commit: Option<String>,
     /// Thread approval policy.
     pub policy: ApprovalPolicy,
+    /// Interaction mode (`Default` or hard-enforced read-only `Plan`).
+    pub interaction_mode: InteractionMode,
     /// True when triggered by a scheduled automation (enforces no-`FullAccess` ceiling).
     pub is_automation: bool,
     /// Backing AI provider (local HTTP or BYOK cloud for `NativeDriver`).
@@ -62,8 +65,8 @@ pub struct DriverRunRequest {
 }
 
 redacted_debug!(DriverRunRequest {
-    run_id, thread_id, project_id, base_commit, policy, is_automation, provider, model,
-    temperature, reasoning_effort, max_steps ;
+    run_id, thread_id, project_id, base_commit, policy, interaction_mode, is_automation, provider,
+    model, temperature, reasoning_effort, max_steps ;
     worktree_root, data_dir, provider_config, user_prompt, history, global_memories,
     handoff_context
 });

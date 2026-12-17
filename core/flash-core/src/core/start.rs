@@ -527,6 +527,8 @@ impl Core {
         }
         let approvals = reader.load_pending_agent_approvals()?;
         let automations = reader.load_agent_automations()?;
+        let mcp_overrides = reader.load_agent_project_mcp_overrides()?;
+        let mcp_trusts = reader.load_agent_project_mcp_trusts()?;
         let snap = self.settings.snapshot();
         let mut agents_cfg = crate::settings::AgentsSettings::from_snapshot(&snap);
         if !self.agents_enabled {
@@ -544,6 +546,8 @@ impl Core {
             runs,
             approvals,
             automations,
+            mcp_overrides,
+            mcp_trusts,
         );
         let agents_for_hook = Arc::clone(&self.agents);
         self.settings.set_agents_hook(Arc::new(move |next_snap| {

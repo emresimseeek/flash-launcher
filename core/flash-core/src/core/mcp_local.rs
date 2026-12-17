@@ -528,6 +528,26 @@ impl FlashLocalMcpServer {
                     .map_err(|e| core_err(&e))?;
                 ok_json(&started)
             }
+            "flash_agents_delegate_task" => {
+                self.require_write(name)?;
+                let res = agents.mcp_delegate_task(args).map_err(|e| core_err(&e))?;
+                ok_json(&res)
+            }
+            "flash_agents_child_list" => {
+                let parent_thread_id = require_str(args, "parent_thread_id")?;
+                let res = agents
+                    .mcp_child_list(parent_thread_id)
+                    .map_err(|e| core_err(&e))?;
+                ok_json(&res)
+            }
+            "flash_agents_child_cancel" => {
+                self.require_write(name)?;
+                let child_thread_id = require_str(args, "child_thread_id")?;
+                let res = agents
+                    .mcp_child_cancel(child_thread_id)
+                    .map_err(|e| core_err(&e))?;
+                ok_json(&res)
+            }
             _ => Err(McpError::NotFound(name.to_owned())),
         }
     }
@@ -724,6 +744,16 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                 }),
                 false,
             ),
+            tool_def(
+                "flash_agents_child_list",
+                "List direct delegated child threads under a parent Flash Sparks thread.",
+                json!({
+                    "type": "object",
+                    "properties": { "parent_thread_id": { "type": "string" } },
+                    "required": ["parent_thread_id"]
+                }),
+                false,
+            ),
         ];
 
         if allow_write {
@@ -791,6 +821,35 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                         "prompt": { "type": "string" }
                     },
                     "required": ["project_id", "prompt"]
+                }),
+                true,
+            ));
+            tools.push(tool_def(
+                "flash_agents_delegate_task",
+                "Spawn a delegated child subagent thread under parent_thread_id with optional driver, model, role, and isolation.",
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "parent_thread_id": { "type": "string" },
+                        "prompt": { "type": "string" },
+                        "role": { "type": "string" },
+                        "driver": { "type": "string" },
+                        "model": { "type": "string" },
+                        "isolation": { "type": "string", "enum": ["shared", "worktree"] },
+                        "interaction_mode": { "type": "string", "enum": ["default", "plan"] },
+                        "reasoning_effort": { "type": "string", "enum": ["low", "medium", "high", "xhigh"] }
+                    },
+                    "required": ["parent_thread_id", "prompt"]
+                }),
+                true,
+            ));
+            tools.push(tool_def(
+                "flash_agents_child_cancel",
+                "Cancel a delegated child thread and its active descendants.",
+                json!({
+                    "type": "object",
+                    "properties": { "child_thread_id": { "type": "string" } },
+                    "required": ["child_thread_id"]
                 }),
                 true,
             ));

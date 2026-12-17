@@ -6,8 +6,9 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use flash_agents::{
-    AgentAutomation, AgentProject, AgentThread, ApprovalPolicy, DriverKind, MissPolicy,
-    ScheduleKind, allocate_id, check_apply_patch, compute_next_run_ms, diff_file, diff_summary,
+    AgentAutomation, AgentProject, AgentRun, AgentThread, ApprovalPolicy, DriverKind,
+    InteractionMode, MissPolicy, ReasoningEffort, RunStatus, ScheduleKind, allocate_id,
+    append_project_memory, check_apply_patch, compute_next_run_ms, diff_file, diff_summary,
     discover_skills, is_dirty, load_skill_body, scrubbed_env_keys_from_current,
     validate_automation_policy,
 };
@@ -19,12 +20,146 @@ use serde_json::{Value as JsonValue, json};
 use crate::error::Error;
 use crate::sync::lock;
 
-use super::convert::{automation_to_row, map_agent_err, opt_str, require_str, to_json};
+use super::convert::{automation_to_row, map_agent_err, opt_str, require_str, run_to_row, to_json};
 use super::{AgentsService, commit_op, emit_agents_changed_force};
 
 const GIT_COMMIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl AgentsService {
+    pub(super) fn op_thread_promote_from_chat(&self, v: &JsonValue) -> Result<String, Error> {
+        let chat_id = require_str(v, "chat_id")?;
+        let project_id = require_str(v, "project_id")?;
+        let ai_svc = lock(&self.inner)
+            .ai
+            .clone()
+            .ok_or(Error::NotFound { what: "ai service" })?;
+        let (title, _provider, model, messages) = ai_svc.chat_transcript_for_promote(chat_id)?;
+        let create_req = json!({
+            "project_id": project_id,
+            "title": title,
+            "model": opt_str(v, "model").unwrap_or(&model),
+            "worktree_mode": opt_str(v, "worktree_mode"),
+            "driver": opt_str(v, "driver"),
+        });
+        let created_raw = self.op_thread_create(&create_req)?;
+        let created_val: JsonValue = serde_json::from_str(&created_raw).unwrap_or_default();
+        let thread_id = created_val
+            .get("thread")
+            .and_then(|t| t.get("id"))
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default()
+            .to_owned();
+
+        // Seed promoted AI transcript as a completed context run so follow-up runs inherit it.
+        if !thread_id.is_empty() && !messages.is_empty() {
+            let now = self.clock.now_ms();
+            let mut transcript = String::new();
+            for (role, content) in &messages {
+                transcript.push_str(role);
+                transcript.push_str(": ");
+                transcript.push_str(content);
+                transcript.push_str("\n\n");
+            }
+            let seed_run = AgentRun {
+                id: allocate_id("run"),
+                thread_id: thread_id.clone(),
+                driver: DriverKind::Native,
+                model,
+                interaction_mode: InteractionMode::Default,
+                reasoning_effort: ReasoningEffort::Medium,
+                status: RunStatus::Completed,
+                prompt: format!("Promoted from AI Chat: {title}"),
+                error_message: None,
+                input_tokens: 0,
+                output_tokens: 0,
+                started_at_ms: now,
+                finished_at_ms: Some(now),
+            };
+            let (writer, shared) = {
+                let mut g = lock(&self.inner);
+                g.live_text.insert(seed_run.id.clone(), transcript);
+                g.runs.push(seed_run.clone());
+                (g.writer.clone(), g.shared.clone())
+            };
+            commit_op(writer, WriteOp::AgentRunPut(run_to_row(&seed_run)))?;
+            emit_agents_changed_force(shared.as_ref());
+        }
+        Ok(created_raw)
+    }
+
+    pub(super) fn op_project_memory_get(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_id = require_str(v, "project_id")?;
+        let exists = lock(&self.inner)
+            .projects
+            .iter()
+            .any(|p| p.id == project_id);
+        if !exists {
+            return Err(Error::NotFound {
+                what: "agent project",
+            });
+        }
+        let path = self
+            .data_dir
+            .join("agents")
+            .join("projects")
+            .join(project_id)
+            .join("memory.md");
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        to_json(&json!({ "project_id": project_id, "content": content }))
+    }
+
+    pub(super) fn op_project_memory_save(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_id = require_str(v, "project_id")?;
+        let exists = lock(&self.inner)
+            .projects
+            .iter()
+            .any(|p| p.id == project_id);
+        if !exists {
+            return Err(Error::NotFound {
+                what: "agent project",
+            });
+        }
+        let append = v
+            .get("append")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let content = v
+            .get("content")
+            .and_then(JsonValue::as_str)
+            .ok_or(Error::InvalidArgument { what: "content" })?;
+        let saved = if append {
+            let _ = append_project_memory(&self.data_dir, project_id, content)
+                .map_err(|e| map_agent_err(&e))?;
+            let path = self
+                .data_dir
+                .join("agents")
+                .join("projects")
+                .join(project_id)
+                .join("memory.md");
+            std::fs::read_to_string(&path).unwrap_or_default()
+        } else {
+            let dir = self
+                .data_dir
+                .join("agents")
+                .join("projects")
+                .join(project_id);
+            std::fs::create_dir_all(&dir).map_err(|source| Error::Io {
+                context: "creating project memory directory",
+                source,
+            })?;
+            let clamped: String = content
+                .chars()
+                .take(flash_agents::MAX_PROJECT_MEMORY_BYTES)
+                .collect();
+            std::fs::write(dir.join("memory.md"), &clamped).map_err(|source| Error::Io {
+                context: "writing project memory",
+                source,
+            })?;
+            clamped
+        };
+        to_json(&json!({ "project_id": project_id, "content": saved }))
+    }
+
     pub(super) fn op_diff_summary(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let (thread, project) = self.find_thread_and_project(thread_id)?;
@@ -398,17 +533,24 @@ impl AgentsService {
         thread: &AgentThread,
         project: Option<&AgentProject>,
     ) -> Result<flash_agents::DiffSummary, Error> {
-        let root = thread
-            .worktree_path
-            .as_deref()
-            .or_else(|| project.map(|p| p.root_path.as_str()))
-            .ok_or(Error::NotFound {
-                what: "agent workspace",
-            })?;
-        let stop = RunStop::new();
-        diff_summary(Path::new(root), thread.base_commit.as_deref(), &stop)
-            .map_err(|e| map_agent_err(&e))
+        compute_thread_diff_summary_pub(thread, project)
     }
+}
+
+pub(super) fn compute_thread_diff_summary_pub(
+    thread: &AgentThread,
+    project: Option<&AgentProject>,
+) -> Result<flash_agents::DiffSummary, Error> {
+    let root = thread
+        .worktree_path
+        .as_deref()
+        .or_else(|| project.map(|p| p.root_path.as_str()))
+        .ok_or(Error::NotFound {
+            what: "agent workspace",
+        })?;
+    let stop = RunStop::new();
+    diff_summary(Path::new(root), thread.base_commit.as_deref(), &stop)
+        .map_err(|e| map_agent_err(&e))
 }
 
 fn run_git_cmd(

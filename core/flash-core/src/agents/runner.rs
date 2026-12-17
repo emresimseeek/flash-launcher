@@ -1,6 +1,7 @@
 //! Background agent run execution worker, event persistence, approval gate wiring, and
 //! automation triggering.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -11,13 +12,13 @@ use flash_agents::{
     AcpServerConfig, AcpStdioDriver, AgentApproval, AgentError, AgentEvent, AgentEventSink,
     AgentRun, AgyCliDriver, ApprovalDecision, ApprovalGate, ApprovalPolicy, ClaudeCliDriver,
     CodexCliDriver, DriverKind, DriverRunRequest, ExternalCliRequest, HandoffContextInput,
-    HandoffTurn, McpToolBridge, NativeDriver, RunStatus, ThreadStatus,
-    build_driver_handoff_context,
+    HandoffTurn, InteractionMode, McpToolBridge, NativeDriver, ProjectMcpOverride, ProjectMcpTrust,
+    ReasoningEffort, RunStatus, ThreadStatus, build_driver_handoff_context,
+    inspect_repo_mcp_manifest, resolve_effective_mcp_plan,
 };
 use flash_ai::{AiMessageInput, AiRole};
 use flash_plugin_host::program::RunStop;
 use flash_store::WriteOp;
-use serde_json::json;
 use tracing::{info, warn};
 
 use crate::ai::AiService;
@@ -35,10 +36,13 @@ const MAX_RETAINED_LIVE_EVENTS: usize = 200;
 pub(super) struct RunLaunch {
     pub(super) run: AgentRun,
     pub(super) project_id: String,
+    pub(super) project_root: PathBuf,
     pub(super) worktree_root: PathBuf,
     pub(super) data_dir: PathBuf,
     pub(super) base_commit: Option<String>,
     pub(super) policy: ApprovalPolicy,
+    pub(super) interaction_mode: InteractionMode,
+    pub(super) reasoning_effort: ReasoningEffort,
     pub(super) is_automation: bool,
     pub(super) provider_override: Option<String>,
     pub(super) resume_session_id: Option<String>,
@@ -46,6 +50,10 @@ pub(super) struct RunLaunch {
     pub(super) handoff_turns: Vec<HandoffTurn>,
     pub(super) switched_from: Option<DriverKind>,
     pub(super) mcp_write_enabled: bool,
+    pub(super) mcp_overrides: Vec<ProjectMcpOverride>,
+    pub(super) mcp_trusts: Vec<ProjectMcpTrust>,
+    pub(super) thread_mcp_pinned: Vec<String>,
+    pub(super) thread_mcp_disabled: Vec<String>,
     pub(super) settings: AgentsSettings,
     pub(super) stop: Arc<RunStop>,
     pub(super) gate: Arc<ApprovalGate>,
@@ -293,21 +301,59 @@ fn execute_run_worker(
         })
     });
 
+    let effective_mcp_plan = if launch.settings.mcp_bridge_enabled {
+        let global_servers = mcp.map_or_else(Vec::new, |svc| svc.enabled_server_names());
+        let repo_manifest = inspect_repo_mcp_manifest(&launch.project_root)
+            .ok()
+            .flatten();
+        let plan = resolve_effective_mcp_plan(
+            &global_servers,
+            repo_manifest,
+            &launch.mcp_trusts,
+            &launch.mcp_overrides,
+            &launch.thread_mcp_pinned,
+            &launch.thread_mcp_disabled,
+        );
+        if let Some(ref untrusted) = plan.untrusted_manifest {
+            sink.emit(AgentEvent::RepoMcpTrustRequired {
+                project_id: launch.project_id.clone(),
+                rel_path: untrusted.rel_path.clone(),
+                sha256_hex: untrusted.sha256_hex.clone(),
+                server_count: u32::try_from(untrusted.servers.len()).unwrap_or(u32::MAX),
+            });
+        }
+        Some(plan)
+    } else {
+        None
+    };
+
+    let allow_mcp_write = launch.mcp_write_enabled
+        && launch.interaction_mode != InteractionMode::Plan
+        && launch.policy != ApprovalPolicy::ReadOnly;
+    let allowed_server_set: Option<BTreeSet<String>> = effective_mcp_plan
+        .as_ref()
+        .map(|p| p.active_servers.iter().cloned().collect());
     let mcp_bridge: Option<Box<dyn McpToolBridge>> = if launch.settings.mcp_bridge_enabled {
         mcp.map(|svc| {
             Box::new(CoreMcpBridge::new(
                 Arc::clone(svc),
-                launch.mcp_write_enabled,
+                allow_mcp_write,
+                allowed_server_set,
             )) as Box<dyn McpToolBridge>
         })
     } else {
         None
     };
 
-    let cli_mcp_config = if launch.settings.mcp_bridge_enabled {
-        mcp.and_then(|svc| build_cli_mcp_config(svc, launch.mcp_write_enabled))
+    let gateway_mcp_servers = if launch.settings.mcp_bridge_enabled {
+        mcp.map_or_else(Vec::new, |svc| {
+            let names = effective_mcp_plan
+                .as_ref()
+                .map_or(&[][..], |p| p.active_servers.as_slice());
+            svc.build_agent_gateway_endpoints(names, allow_mcp_write)
+        })
     } else {
-        None
+        Vec::new()
     };
 
     let final_status: RunStatus;
@@ -359,7 +405,7 @@ fn execute_run_worker(
                     (!launch.settings.default_model.is_empty())
                         .then_some(launch.settings.default_model.as_str())
                 });
-            let (provider, resolved_model, provider_config, reasoning_effort, temperature) =
+            let (provider, resolved_model, provider_config, _default_effort, temperature) =
                 ai_svc.resolve_agent_provider(provider_hint, model_hint);
 
             let req = DriverRunRequest {
@@ -370,12 +416,13 @@ fn execute_run_worker(
                 data_dir: launch.data_dir.clone(),
                 base_commit: launch.base_commit.clone(),
                 policy: launch.policy,
+                interaction_mode: launch.interaction_mode,
                 is_automation: launch.is_automation,
                 provider,
                 provider_config,
                 model: resolved_model,
                 temperature,
-                reasoning_effort,
+                reasoning_effort: launch.reasoning_effort.to_ai_effort(),
                 user_prompt: launch.run.prompt.clone(),
                 history: launch.prior_history,
                 global_memories: Vec::new(),
@@ -418,11 +465,14 @@ fn execute_run_worker(
                 model: launch.run.model.clone(),
                 resume_session_id: launch.resume_session_id.clone(),
                 policy: launch.policy,
+                interaction_mode: launch.interaction_mode,
+                reasoning_effort: launch.reasoning_effort,
                 is_automation: launch.is_automation,
                 base_commit: launch.base_commit.clone(),
                 binary_override: None,
                 extra_args: Vec::new(),
-                mcp_config_json: cli_mcp_config,
+                mcp_config_json: None,
+                mcp_servers: gateway_mcp_servers,
                 timeout: Some(Duration::from_millis(launch.settings.run_timeout_ms)),
             };
             let res = match driver {
@@ -553,6 +603,7 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
             }
         }
 
+        let mut completed_parent_info: Option<(String, String)> = None;
         if let Some(thread) = g.threads.iter_mut().find(|t| t.id == params.thread_id) {
             if let Some(sid) = params.captured_session
                 && !sid.trim().is_empty()
@@ -570,7 +621,43 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
                 thread.unread = true;
             }
             thread.updated_at_ms = now_ms;
+            if let Some(pid) = thread.parent_thread_id.clone() {
+                completed_parent_info = Some((pid, thread.role.clone()));
+            }
             ops.push(WriteOp::AgentThreadPut(thread_to_row(thread)));
+        }
+
+        // Reactive parent notification when a delegated child run reaches a terminal status.
+        if let Some((parent_id, child_role)) = completed_parent_info {
+            let summary_excerpt: String = params.final_text.chars().take(1_000).collect();
+            let ev = AgentEvent::ChildCompleted {
+                parent_thread_id: parent_id.clone(),
+                child_thread_id: params.thread_id.clone(),
+                child_run_id: params.run_id.clone(),
+                role: child_role,
+                status: params.status,
+                summary: summary_excerpt,
+            };
+            let parent_run_id = g
+                .runs
+                .iter()
+                .filter(|r| r.thread_id == parent_id)
+                .max_by_key(|r| r.started_at_ms)
+                .map(|r| r.id.clone());
+            if let Some(prid) = parent_run_id {
+                g.live_events
+                    .entry(prid.clone())
+                    .or_default()
+                    .push(ev.clone());
+                if let Some(row) = event_to_row(&prid, &parent_id, now_ms, &ev, now_ms) {
+                    ops.push(WriteOp::AgentEventPut(row));
+                }
+            }
+            if let Some(parent) = g.threads.iter_mut().find(|t| t.id == parent_id) {
+                parent.unread = true;
+                parent.updated_at_ms = now_ms;
+                ops.push(WriteOp::AgentThreadPut(thread_to_row(parent)));
+            }
         }
         (g.writer.clone(), g.shared.clone())
     };
@@ -581,28 +668,6 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
         }
     }
     emit_agents_changed_force(shared.as_ref());
-}
-
-fn build_cli_mcp_config(mcp: &McpService, allow_write: bool) -> Option<String> {
-    // Never hand a write-enabled `/s/flash` endpoint to external CLI drivers unless the project
-    // explicitly opted into `mcp_write_enabled`.
-    if mcp.local_server_write_enabled() && !allow_write {
-        return None;
-    }
-    let (url, token) = mcp.local_flash_mcp_endpoint()?;
-    let mut headers = serde_json::Map::new();
-    if let Some(tok) = token {
-        headers.insert("Authorization".to_owned(), json!(format!("Bearer {tok}")));
-    }
-    let cfg = json!({
-        "mcpServers": {
-            "flash": {
-                "url": url,
-                "headers": headers,
-            }
-        }
-    });
-    serde_json::to_string(&cfg).ok()
 }
 
 fn sanitize_driver_err(err: &AgentError) -> String {

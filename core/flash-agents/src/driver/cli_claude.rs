@@ -12,12 +12,13 @@ use serde_json::Value;
 use crate::AgentError;
 use crate::driver::cli_common::{
     CollectedCliState, DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest,
-    TempMcpConfigFile, finalize_cli_run, is_valid_cli_token, run_streaming_cli,
-    sanitize_single_line, validate_cli_token,
+    TempMcpConfigFile, build_claude_mcp_json, finalize_cli_run, is_valid_cli_token,
+    run_streaming_cli, sanitize_single_line, validate_cli_token,
 };
 use crate::model::{AgentEvent, ApprovalPolicy, ApprovalRisk, RunStatus, ToolSource};
 use crate::policy::effective_policy;
 use crate::runtime::AgentEventSink;
+use crate::sparks_types::InteractionMode;
 
 /// BYOS driver invoking the user's installed `claude` CLI binary in structured `stream-json` mode.
 pub struct ClaudeCliDriver;
@@ -48,7 +49,11 @@ impl ClaudeCliDriver {
             "--include-partial-messages".into(),
         ];
 
-        let eff = effective_policy(req.policy, req.is_automation);
+        let eff = if req.interaction_mode == InteractionMode::Plan {
+            ApprovalPolicy::ReadOnly
+        } else {
+            effective_policy(req.policy, req.is_automation)
+        };
         let perm_mode = match eff {
             ApprovalPolicy::ReadOnly => "plan",
             ApprovalPolicy::AskOnWrite => "default",
@@ -57,6 +62,8 @@ impl ClaudeCliDriver {
         };
         args.push("--permission-mode".into());
         args.push(perm_mode.into());
+        args.push("--effort".into());
+        args.push(req.reasoning_effort.claude_flag().into());
 
         let model = req.model.trim();
         if !model.is_empty() && !model.eq_ignore_ascii_case("default") && is_valid_cli_token(model)
@@ -105,9 +112,15 @@ impl ClaudeCliDriver {
                 AgentError::InvalidInput("claude CLI binary was not found in PATH".to_owned())
             })?,
         };
+        let generated_mcp = if req.mcp_config_json.is_some() {
+            None
+        } else {
+            build_claude_mcp_json(&req.mcp_servers)
+        };
         let mcp_file = req
             .mcp_config_json
             .as_deref()
+            .or(generated_mcp.as_deref())
             .filter(|s| !s.trim().is_empty())
             .map(TempMcpConfigFile::create)
             .transpose()?;

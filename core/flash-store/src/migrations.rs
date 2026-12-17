@@ -633,6 +633,42 @@ CREATE TABLE agent_automations (
 
 CREATE INDEX idx_agent_automations_due ON agent_automations(enabled, next_run_at ASC);",
     },
+    Step {
+        owner: "agents",
+        sql: "\
+ALTER TABLE agent_projects ADD COLUMN environment_id TEXT NOT NULL DEFAULT 'local';
+
+ALTER TABLE agent_threads ADD COLUMN parent_thread_id TEXT REFERENCES agent_threads(id) ON DELETE SET NULL;
+ALTER TABLE agent_threads ADD COLUMN environment_id TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE agent_threads ADD COLUMN role TEXT NOT NULL DEFAULT '';
+ALTER TABLE agent_threads ADD COLUMN interaction_mode TEXT NOT NULL DEFAULT 'default';
+ALTER TABLE agent_threads ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium';
+ALTER TABLE agent_threads ADD COLUMN linked_pr_url TEXT;
+ALTER TABLE agent_threads ADD COLUMN pr_watch_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agent_threads ADD COLUMN pr_last_state_json TEXT;
+
+ALTER TABLE agent_runs ADD COLUMN interaction_mode TEXT NOT NULL DEFAULT 'default';
+ALTER TABLE agent_runs ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium';
+
+CREATE INDEX idx_agent_threads_parent ON agent_threads(parent_thread_id, updated_at DESC);
+CREATE INDEX idx_agent_threads_pr_watch ON agent_threads(pr_watch_enabled, updated_at DESC);
+
+CREATE TABLE agent_project_mcp_overrides (
+    project_id  TEXT    NOT NULL REFERENCES agent_projects(id) ON DELETE CASCADE,
+    server_name TEXT    NOT NULL,
+    enabled     INTEGER NOT NULL DEFAULT 1,
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (project_id, server_name)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE agent_project_mcp_trust (
+    project_id      TEXT    NOT NULL REFERENCES agent_projects(id) ON DELETE CASCADE,
+    config_rel_path TEXT    NOT NULL,
+    sha256_hex      TEXT    NOT NULL,
+    approved_at     INTEGER NOT NULL,
+    PRIMARY KEY (project_id, config_rel_path)
+) STRICT, WITHOUT ROWID;",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -695,6 +731,7 @@ mod tests {
         (29, 0xfd70_77e1_44ba_a423),
         (30, 0x5285_002c_91cb_a7b7),
         (31, 0x3392_f3fa_8329_1f83),
+        (32, 0xaa2c_b205_9097_7dbf),
     ];
 
     #[test]
@@ -762,10 +799,11 @@ mod tests {
         assert_eq!(STEPS[24].owner, "plugins");
         assert_eq!(STEPS[25].owner, "clipboard");
         assert_eq!(STEPS[30].owner, "agents");
+        assert_eq!(STEPS[31].owner, "agents");
     }
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 31);
+        assert_eq!(super::known(), 32);
     }
 }
