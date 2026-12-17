@@ -151,27 +151,29 @@ impl<T: TaskbarOps> Controller<T> {
     /// Temporarily shows Explorer's taskbar while keeping `hidden`, `prior` and the on-disk
     /// recovery journal intact so crash recovery remains 100% safe.
     ///
-    /// Clears `AUTO_HIDE` before showing so Explorer lays the taskbar out on-screen instead of
-    /// keeping it retracted at the monitor edge.
+    /// Clears `AUTO_HIDE` before showing and verifies visibility through [`restore_verified`] so
+    /// Explorer finishes its auto-hide-off transition and renders the taskbar on-screen.
     pub fn peek_show(&mut self) -> bool {
         if !self.hidden || self.peeking {
             return false;
         }
         self.peeking = true;
         self.peek_cleared_state = None;
-        if let Some(prior) = self.prior {
-            let _ = self
-                .ops
-                .write_state((prior & journal::STATE_MASK) & !AUTO_HIDE);
+        let state = if let Some(prior) = self.prior {
+            Some((prior & journal::STATE_MASK) & !AUTO_HIDE)
         } else if let Some(now) = self.ops.read_state()
             && now & AUTO_HIDE != 0
         {
             let masked = now & journal::STATE_MASK;
-            if self.ops.write_state(masked & !AUTO_HIDE) {
-                self.peek_cleared_state = Some(masked);
-            }
+            self.peek_cleared_state = Some(masked);
+            Some(masked & !AUTO_HIDE)
+        } else {
+            None
+        };
+        let report = restore_verified(&mut self.ops, state);
+        if self.prior.is_none() && !report.state_set {
+            self.peek_cleared_state = None;
         }
-        let _ = self.ops.show_all();
         true
     }
 

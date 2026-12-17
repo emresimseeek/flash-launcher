@@ -442,3 +442,23 @@ fn peek_clears_and_restores_auto_hide_when_prior_state_is_unknown() {
     assert!(!c.ops().windows_visible);
     assert_eq!(c.ops().log, ["set 1", "hide"]);
 }
+
+#[test]
+fn peek_show_retries_when_explorer_ignores_first_show_after_state_change() {
+    let scratch = Scratch::new("peek-slow-explorer");
+    let mut c = Controller::new(Fake::shown(0), scratch.journal(), 10);
+    c.hide().unwrap();
+    c.ops().shows_ignored = 1;
+    c.ops().log.clear();
+
+    assert!(c.peek_show());
+    assert!(c.is_peeking());
+    assert!(c.is_hidden());
+    assert_eq!(c.ops().state, 0);
+    assert!(c.ops().windows_visible);
+    assert_eq!(c.ops().log, ["set 0", "show", "set 0", "show"]);
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, Some(0)))
+    );
+}
