@@ -13,7 +13,8 @@ use crate::gfx;
 use crate::glass::math::{self, Fill, Style};
 use crate::top::Top;
 use crate::topbar::tray_popup::{TrayAnchor, TrayOutcome, TrayPopup};
-use crate::tray::dispatch;
+use crate::tray::dispatch::{self, ClickKind};
+use crate::tray::menu_watch::{self, MENU_WATCH_POLL_MS, MenuAction, MenuWatch};
 use crate::tray::model::TrayStore;
 use crate::tray::peek::{self, CORNER_HEIGHT_DIP, CORNER_WIDTH_DIP, CornerTrigger, PeekMachine};
 use crate::tray::proxy::{self, TrayProxy};
@@ -23,6 +24,7 @@ use crate::units;
 const TIMER_TRAY_PRUNE: usize = 0x91;
 const TIMER_PEEK_WATCH: usize = 0x92;
 const TIMER_CORNER_PEEK: usize = 0x93;
+const TIMER_MENU_WATCH: usize = 0x94;
 
 const PRUNE_MS: u32 = 5_000;
 const PEEK_WATCH_MS: u32 = 150;
@@ -36,6 +38,7 @@ pub struct Root {
     tray_proxy: Option<TrayProxy>,
     tray_store: TrayStore,
     tray_popup: Option<TrayPopup>,
+    menu_watch: MenuWatch,
     peek: PeekMachine,
     corner: CornerTrigger,
     started_at: Instant,
@@ -53,6 +56,7 @@ impl Root {
             tray_proxy: None,
             tray_store: TrayStore::new(),
             tray_popup: None,
+            menu_watch: MenuWatch::default(),
             peek: PeekMachine::default(),
             corner: CornerTrigger::default(),
             started_at: Instant::now(),
@@ -130,8 +134,16 @@ impl Root {
     }
 
     fn close_tray_popup(&mut self, ui: &Ui) {
+        self.stop_menu_watch(ui);
         if self.tray_popup.take().is_some() {
             ui::kill_timer(ui.control, TIMER_TRAY_PRUNE);
+        }
+    }
+
+    fn stop_menu_watch(&mut self, ui: &Ui) {
+        if self.menu_watch.is_active() {
+            self.menu_watch.stop();
+            ui::kill_timer(ui.control, TIMER_MENU_WATCH);
         }
     }
 
@@ -146,9 +158,31 @@ impl Root {
     fn handle_tray_outcome(&mut self, ui: &Ui, outcome: TrayOutcome) {
         match outcome {
             TrayOutcome::Stay => {}
+            TrayOutcome::Click(icon, ClickKind::RightClick, pos) => {
+                // Keep the Glass Tray Popover open behind the app's native context menu (matching
+                // Windows 11 overflow UX). Lower our Z-order band to HWND_NOTOPMOST before
+                // dispatching so topmost `#32768` and custom menus always render cleanly above it.
+                let Some(owner_pid) = dispatch::owner_pid(&icon) else {
+                    if self.tray_store.prune_dead(proxy::is_window_alive) {
+                        self.refresh_tray_popup();
+                    }
+                    return;
+                };
+                if let Some(popup) = &mut self.tray_popup {
+                    popup.set_topmost(false);
+                }
+                if dispatch::send(&icon, ClickKind::RightClick, pos) {
+                    self.menu_watch.start(self.now_ms(), owner_pid);
+                    ui::set_timer(ui.control, TIMER_MENU_WATCH, MENU_WATCH_POLL_MS);
+                } else if !self.menu_watch.is_active()
+                    && let Some(popup) = &mut self.tray_popup
+                {
+                    popup.set_topmost(true);
+                }
+            }
             TrayOutcome::Click(icon, kind, pos) => {
                 // Close our TOPMOST glass popover first so it never steals focus or Z-order from
-                // the app's own menu or restored window.
+                // the app's own restored window.
                 self.close_tray_popup(ui);
                 let _ = dispatch::send(&icon, kind, pos);
             }
@@ -224,7 +258,12 @@ impl Root {
                     .map_or(TrayOutcome::Stay, |p| p.on_timer(id));
                 self.handle_tray_outcome(ui, outcome);
             }
-            Event::Activate(_, false) | Event::Close(_) | Event::Key(_, 0x1B) => {
+            Event::Activate(_, false) => {
+                if !self.menu_watch.is_active() {
+                    self.close_tray_popup(ui);
+                }
+            }
+            Event::Close(_) | Event::Key(_, 0x1B) => {
                 self.close_tray_popup(ui);
             }
             _ => {}
@@ -237,6 +276,29 @@ impl Root {
             TIMER_TRAY_PRUNE => {
                 if self.tray_store.prune_dead(proxy::is_window_alive) {
                     self.refresh_tray_popup();
+                }
+                true
+            }
+            TIMER_MENU_WATCH => {
+                let (Some(popup_hwnd), Some(owner_pid)) = (
+                    self.tray_popup.as_ref().map(|p| p.hwnd),
+                    self.menu_watch.owner_pid(),
+                ) else {
+                    self.stop_menu_watch(ui);
+                    return true;
+                };
+                let probe = menu_watch::probe(self.now_ms(), popup_hwnd, owner_pid);
+                match self.menu_watch.step(probe) {
+                    MenuAction::KeepWatching => {}
+                    MenuAction::ReturnToPopup => {
+                        ui::kill_timer(ui.control, TIMER_MENU_WATCH);
+                        if let Some(popup) = &mut self.tray_popup {
+                            popup.set_topmost(true);
+                        }
+                    }
+                    MenuAction::ClosePopup => {
+                        self.close_tray_popup(ui);
+                    }
                 }
                 true
             }
@@ -303,6 +365,7 @@ impl Surfaces for Root {
                 ui::kill_timer(ui.control, TIMER_CORNER_PEEK);
                 ui::kill_timer(ui.control, TIMER_PEEK_WATCH);
                 ui::kill_timer(ui.control, TIMER_TRAY_PRUNE);
+                ui::kill_timer(ui.control, TIMER_MENU_WATCH);
                 self.top.apply(ui, ShellConfig::default());
                 self.dock.command(ui, Command::Quit)
             }

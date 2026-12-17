@@ -176,9 +176,9 @@ mod win {
         IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        DestroyWindow, GetCursorPos, HWND_TOPMOST, KillTimer, SWP_SHOWWINDOW, SetForegroundWindow,
-        SetTimer, SetWindowPos, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_POPUP,
+        DestroyWindow, GetCursorPos, HWND_NOTOPMOST, HWND_TOPMOST, KillTimer, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetTimer,
+        SetWindowPos, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     };
     use windows::core::Result;
 
@@ -217,7 +217,8 @@ mod win {
     pub enum TrayOutcome {
         /// Stay open.
         Stay,
-        /// Close the popover and dispatch this click to the tray icon's owning window.
+        /// Dispatch this click to the tray icon's owning window (left/double-click closes the
+        /// popover; right-click keeps it open behind the app's native context menu).
         Click(TrayIconData, ClickKind, (i32, i32)),
         /// Close the popover and enter crash-safe native Windows taskbar peek.
         OpenWindowsTray,
@@ -234,6 +235,7 @@ mod win {
         fill: Fill,
         hover: Hit,
         pending_click: Option<(usize, (i32, i32))>,
+        topmost: bool,
         _layer: Layer,
         pane: Pane,
         _target: IDCompositionTarget,
@@ -281,6 +283,7 @@ mod win {
                 fill,
                 hover: Hit::None,
                 pending_click: None,
+                topmost: true,
                 _layer: layer,
                 pane,
                 _target: target,
@@ -325,6 +328,31 @@ mod win {
             let _ = self.render(gfx);
         }
 
+        /// Lowers or restores the popover's topmost Z-order without moving or activating it.
+        pub fn set_topmost(&mut self, topmost: bool) {
+            if self.topmost == topmost {
+                return;
+            }
+            self.topmost = topmost;
+            let z = if topmost {
+                HWND_TOPMOST
+            } else {
+                HWND_NOTOPMOST
+            };
+            // SAFETY: updating our own popup window's Z-order band without moving or activating it.
+            let _ = unsafe {
+                SetWindowPos(
+                    self.hwnd,
+                    Some(z),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                )
+            };
+        }
+
         fn place(&self, activate: bool) {
             let (wi, hi) = (
                 i32::try_from(self.size.0).unwrap_or(0),
@@ -338,9 +366,19 @@ mod win {
                 self.anchor.scale,
                 self.anchor.above,
             );
-            // SAFETY: positioning and showing our own topmost popup window.
+            let (insert_after, flags) = if activate {
+                let z = if self.topmost {
+                    HWND_TOPMOST
+                } else {
+                    HWND_NOTOPMOST
+                };
+                (Some(z), SWP_SHOWWINDOW)
+            } else {
+                (None, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER)
+            };
+            // SAFETY: positioning and showing our own popup window without raising above an open menu.
             unsafe {
-                let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x, y, wi, hi, SWP_SHOWWINDOW);
+                let _ = SetWindowPos(self.hwnd, insert_after, x, y, wi, hi, flags);
                 if activate {
                     let _ = SetForegroundWindow(self.hwnd);
                 }

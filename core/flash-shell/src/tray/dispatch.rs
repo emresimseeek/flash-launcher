@@ -48,6 +48,28 @@ fn make_lparam(event: u32, uid: u32) -> LPARAM {
     LPARAM(((hi << 16) | lo) as isize)
 }
 
+/// Returns the live owning process ID of `icon`'s window, or `None` if the window handle is gone.
+#[must_use]
+pub fn owner_pid(icon: &TrayIconData) -> Option<u32> {
+    if icon.key.hwnd == 0 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "hwnd was sign-extended from a Win32 handle on this platform"
+    )]
+    let hwnd = HWND(icon.key.hwnd as usize as *mut _);
+    // SAFETY: IsWindow only checks the OS window table; `pid` is live for the query.
+    unsafe {
+        if !IsWindow(Some(hwnd)).as_bool() {
+            return None;
+        }
+        let mut pid = 0u32;
+        let tid = GetWindowThreadProcessId(hwnd, Some(&raw mut pid));
+        (tid != 0 && pid != 0).then_some(pid)
+    }
+}
+
 /// Dispatches `kind` to `icon`'s owning window at `screen_pos`. Returns `false` if the target
 /// window is gone or has no callback message.
 #[must_use]
@@ -65,14 +87,10 @@ pub fn send(icon: &TrayIconData, kind: ClickKind, screen_pos: (i32, i32)) -> boo
         return false;
     }
 
-    let mut pid = 0u32;
-    // SAFETY: `pid` is live for the call; AllowSetForegroundWindow permits the target app to raise
-    // its window or popup menu in response to the user's click.
-    unsafe {
-        let _ = GetWindowThreadProcessId(hwnd, Some(&raw mut pid));
-        if pid != 0 {
-            let _ = AllowSetForegroundWindow(pid);
-        }
+    if let Some(pid) = owner_pid(icon) {
+        // SAFETY: AllowSetForegroundWindow permits the target app to raise its window or popup
+        // menu in response to the user's click.
+        let _ = unsafe { AllowSetForegroundWindow(pid) };
     }
 
     let cb = icon.callback_message;
