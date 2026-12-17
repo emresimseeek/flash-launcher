@@ -12,9 +12,11 @@ use crate::AgentError;
 use crate::driver::cli_claude::{ClaudeStreamState, parse_claude_stream_line};
 use crate::driver::cli_common::{
     CollectedCliState, DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest,
-    finalize_cli_run, run_streaming_cli, sanitize_single_line,
+    finalize_cli_run, is_valid_cli_token, run_streaming_cli, sanitize_single_line,
+    validate_cli_token,
 };
-use crate::model::{AgentEvent, RunStatus};
+use crate::model::{AgentEvent, ApprovalPolicy, RunStatus};
+use crate::policy::effective_policy;
 use crate::runtime::AgentEventSink;
 
 /// BYOS driver invoking the user's installed `agy` CLI binary in structured `stream-json` mode.
@@ -29,19 +31,38 @@ impl AgyCliDriver {
             "--output-format".into(),
             "stream-json".into(),
         ];
+        let eff = effective_policy(req.policy, req.is_automation);
+        match eff {
+            ApprovalPolicy::ReadOnly => {
+                args.push("--mode".into());
+                args.push("plan".into());
+                args.push("--sandbox".into());
+            }
+            ApprovalPolicy::AskOnWrite => {
+                args.push("--mode".into());
+                args.push("default".into());
+            }
+            ApprovalPolicy::WorkspaceAuto => {
+                args.push("--mode".into());
+                args.push("accept-edits".into());
+            }
+            ApprovalPolicy::FullAccess => {
+                args.push("--mode".into());
+                args.push("auto".into());
+            }
+        }
         let model = req.model.trim();
-        if !model.is_empty() && !model.eq_ignore_ascii_case("default") {
-            args.push("--model".into());
-            args.push(model.into());
+        if !model.is_empty() && !model.eq_ignore_ascii_case("default") && is_valid_cli_token(model)
+        {
+            args.push(format!("--model={model}").into());
         }
         if let Some(session_id) = req
             .resume_session_id
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .filter(|s| is_valid_cli_token(s))
         {
-            args.push("--resume".into());
-            args.push(session_id.into());
+            args.push(format!("--resume={session_id}").into());
         }
         for extra in &req.extra_args {
             args.push(extra.into());
@@ -55,6 +76,18 @@ impl AgyCliDriver {
         stop: &RunStop,
         sink: &dyn AgentEventSink,
     ) -> Result<ExternalCliOutcome, AgentError> {
+        let model = req.model.trim();
+        if !model.is_empty() && !model.eq_ignore_ascii_case("default") {
+            validate_cli_token("model", model)?;
+        }
+        if let Some(sid) = req
+            .resume_session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            validate_cli_token("resume_session_id", sid)?;
+        }
         let bin: PathBuf = match &req.binary_override {
             Some(p) => p.clone(),
             None => resolve_cli_binary(AiProviderKind::AgyCli).ok_or_else(|| {
@@ -116,9 +149,10 @@ pub(crate) fn parse_agy_stream_line(
     };
     if let Some(sid) = v
         .get("session_id")
-        .or_else(|| v.get("conversation_id"))
         .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
+        .or_else(|| v.get("conversation_id").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|s| is_valid_cli_token(s))
     {
         state.session_id = Some(sid.to_owned());
     }

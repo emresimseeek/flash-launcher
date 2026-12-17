@@ -42,7 +42,7 @@ fn cli_argv_builders_enforce_policies_and_automation_ceiling() {
         .collect();
     assert!(claude_args.contains(&"stream-json".to_owned()));
     assert!(claude_args.contains(&"acceptEdits".to_owned()));
-    assert!(claude_args.contains(&"sonnet".to_owned()));
+    assert!(claude_args.contains(&"--model=sonnet".to_owned()));
     assert!(!claude_args.iter().any(|a| a.contains("Inspect repo")));
 
     req.policy = ApprovalPolicy::FullAccess;
@@ -69,15 +69,28 @@ fn cli_argv_builders_enforce_policies_and_automation_ceiling() {
         .into_iter()
         .map(|s| s.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(&codex_resume[..3], &["exec", "resume", "thr_abc123"]);
+    assert_eq!(&codex_resume[..2], &["exec", "resume"]);
+    assert!(codex_resume.contains(&"sandbox_mode=\"workspace-write\"".to_owned()));
+    assert!(codex_resume.contains(&"--".to_owned()));
+    assert!(codex_resume.contains(&"thr_abc123".to_owned()));
 
-    // Agy CLI: includes `--print`, `--output-format stream-json`, `--resume`
+    // Agy CLI: includes `--print`, `--output-format stream-json`, `--mode`, `--resume=...`
     let agy_args: Vec<String> = AgyCliDriver::build_args(&req)
         .into_iter()
         .map(|s| s.to_string_lossy().into_owned())
         .collect();
     assert!(agy_args.contains(&"--print".to_owned()));
-    assert!(agy_args.contains(&"thr_abc123".to_owned()));
+    assert!(agy_args.contains(&"accept-edits".to_owned()));
+    assert!(agy_args.contains(&"--resume=thr_abc123".to_owned()));
+
+    // Agy ReadOnly includes `--mode plan --sandbox`
+    req.policy = ApprovalPolicy::ReadOnly;
+    let agy_ro: Vec<String> = AgyCliDriver::build_args(&req)
+        .into_iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect();
+    assert!(agy_ro.contains(&"plan".to_owned()));
+    assert!(agy_ro.contains(&"--sandbox".to_owned()));
 }
 
 #[test]
@@ -289,5 +302,65 @@ esac
         aevents
             .iter()
             .any(|e| matches!(e, AgentEvent::ReasoningDelta { .. }))
+    );
+}
+
+#[test]
+fn cli_and_acp_security_invariants_reject_flag_injection_and_permission_escalation() {
+    use crate::driver::acp::{classify_acp_permission_risk, map_decision_to_acp_outcome};
+    use serde_json::json;
+
+    // 1. Flag injection in `resume_session_id` and `model` is rejected by `run` and dropped by `build_args`.
+    let mut bad = sample_cli_request(PathBuf::from("/tmp/wt"));
+    bad.resume_session_id = Some("--dangerously-skip-permissions".to_owned());
+    let sink = VecEventSink::new();
+    let stop = RunStop::new();
+    assert!(ClaudeCliDriver::run(&bad, &stop, &sink).is_err());
+    assert!(CodexCliDriver::run(&bad, &stop, &sink).is_err());
+    assert!(AgyCliDriver::run(&bad, &stop, &sink).is_err());
+    assert!(
+        !ClaudeCliDriver::build_args(&bad, None)
+            .iter()
+            .any(|a| a.to_string_lossy().contains("dangerously"))
+    );
+
+    // 2. Claude stream deduplicates `ToolCallStarted` across `stream_event` and finalized `assistant`.
+    let sink_dedup = VecEventSink::new();
+    let mut cstate = ClaudeStreamState::default();
+    parse_claude_stream_line(
+        r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"tu_dup","name":"Bash"}}}"#,
+        "r-dedup",
+        &sink_dedup,
+        &mut cstate,
+    );
+    parse_claude_stream_line(
+        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu_dup","name":"Bash"}]}}"#,
+        "r-dedup",
+        &sink_dedup,
+        &mut cstate,
+    );
+    let started_count = sink_dedup
+        .snapshot()
+        .iter()
+        .filter(|e| matches!(e, AgentEvent::ToolCallStarted { .. }))
+        .count();
+    assert_eq!(started_count, 1);
+
+    // 3. ACP permission risk never downgrades `kind: "delete"` even if `rawInput.command` is `ls`.
+    let tc = json!({ "kind": "delete", "rawInput": { "command": "ls" } });
+    assert_eq!(
+        classify_acp_permission_risk("delete", Some(&tc)),
+        ApprovalRisk::Destructive
+    );
+
+    // 4. ACP never maps `AllowOnce` or `AllowThread` to `allow_always`.
+    let only_always = vec![json!({ "optionId": "opt_always", "kind": "allow_always" })];
+    assert_eq!(
+        map_decision_to_acp_outcome(ApprovalDecision::AllowOnce, &only_always)["outcome"],
+        "cancelled"
+    );
+    assert_eq!(
+        map_decision_to_acp_outcome(ApprovalDecision::AllowThread, &only_always)["outcome"],
+        "cancelled"
     );
 }

@@ -3,22 +3,23 @@
 //! first-class bidirectional `session/request_permission` routed through Flash's [`ApprovalGate`].
 
 use std::ffi::OsString;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Write};
 use std::path::PathBuf;
-use std::process::Child;
+use std::process::ChildStdin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use flash_plugin_host::program::RunStop;
+use flash_plugin_host::program::{RunStop, spawn_contained};
 use flash_types::redacted_debug;
 use serde_json::{Value, json};
 
 use crate::AgentError;
 use crate::driver::cli_common::{
-    DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest, MAX_STDIO_LINE_BYTES,
-    build_cli_command, emit_post_run_diff, emit_terminal_events, kill_child, read_bounded_line,
-    sanitize_single_line,
+    ChildSlot, DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest, MAX_STDIO_LINE_BYTES,
+    ScopeChildGuard, build_cli_command, emit_post_run_diff, emit_terminal_events, kill_child,
+    read_bounded_line, sanitize_single_line, spawn_stderr_drain,
 };
 use crate::model::{AgentEvent, ApprovalDecision, ApprovalRisk, RunStatus, ToolSource};
 use crate::policy::{CommandGuard, PolicyDecision, evaluate_tool_policy};
@@ -68,6 +69,10 @@ impl AcpStdioDriver {
     /// Executes one full ACP turn (`initialize` -> `session/new` or `session/load` ->
     /// `session/prompt`), handling live `session/update` notifications and bidirectional
     /// `session/request_permission` requests via `approval_gate`.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "orchestrates contained ACP subprocess spawn, cooperative cancel watchdog, and cleanup"
+    )]
     pub fn run(
         server: &AcpServerConfig,
         req: &ExternalCliRequest,
@@ -76,6 +81,18 @@ impl AcpStdioDriver {
         sink: &dyn AgentEventSink,
     ) -> Result<ExternalCliOutcome, AgentError> {
         let started_at = Instant::now();
+        if stop.is_stopped() {
+            emit_terminal_events(req, sink, started_at, RunStatus::Cancelled, None, None);
+            return Ok(ExternalCliOutcome {
+                status: RunStatus::Cancelled,
+                final_text: String::new(),
+                session_id: req.resume_session_id.clone(),
+                input_tokens: 0,
+                output_tokens: 0,
+                error_message: None,
+            });
+        }
+
         sink.emit(AgentEvent::StatusChanged {
             run_id: req.run_id.clone(),
             thread_id: req.thread_id.clone(),
@@ -84,14 +101,14 @@ impl AcpStdioDriver {
         });
 
         let os_args: Vec<OsString> = server.args.iter().map(OsString::from).collect();
-        let mut child = build_cli_command(&server.command, &os_args, &req.worktree_root)
-            .spawn()
-            .map_err(|source| AgentError::Io {
-                context: "spawning ACP stdio server",
-                source,
-            })?;
+        let mut cmd = build_cli_command(&server.command, &os_args, &req.worktree_root);
+        let (mut child, tree) = spawn_contained(&mut cmd).map_err(|source| AgentError::Io {
+            context: "spawning ACP stdio server",
+            source,
+        })?;
 
-        let Some(mut stdin) = child.stdin.take() else {
+        let Some(stdin) = child.stdin.take() else {
+            let _ = tree.kill_tree();
             let _ = child.kill();
             let _ = child.wait();
             return Err(AgentError::InvalidInput(
@@ -99,6 +116,7 @@ impl AcpStdioDriver {
             ));
         };
         let Some(stdout) = child.stdout.take() else {
+            let _ = tree.kill_tree();
             let _ = child.kill();
             let _ = child.wait();
             return Err(AgentError::InvalidInput(
@@ -107,9 +125,13 @@ impl AcpStdioDriver {
         };
         let stderr_handle = spawn_stderr_drain(child.stderr.take());
 
-        let child_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(Some(child)));
-        let done_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let timed_out_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let child_slot: ChildSlot = Arc::new(Mutex::new(Some((child, tree))));
+        let stdin_slot: Arc<Mutex<Option<ChildStdin>>> = Arc::new(Mutex::new(Some(stdin)));
+        let active_session_id: Arc<Mutex<Option<String>>> =
+            Arc::new(Mutex::new(req.resume_session_id.clone()));
+        let done_flag = Arc::new(AtomicBool::new(false));
+        let timed_out_flag = Arc::new(AtomicBool::new(false));
+        let gate_stop = Arc::new(RunStop::new());
         let timeout = req.timeout.unwrap_or(DEFAULT_CLI_TIMEOUT);
         let deadline = Instant::now() + timeout;
 
@@ -119,29 +141,41 @@ impl AcpStdioDriver {
 
         thread::scope(|s| {
             let wd_child = Arc::clone(&child_slot);
+            let wd_stdin = Arc::clone(&stdin_slot);
+            let wd_sid = Arc::clone(&active_session_id);
             let wd_done = Arc::clone(&done_flag);
             let wd_timeout = Arc::clone(&timed_out_flag);
+            let wd_gate_stop = Arc::clone(&gate_stop);
             let stop_flag = stop.cancel_flag();
             let wd = s.spawn(move || {
-                while !wd_done.load(std::sync::atomic::Ordering::Acquire) {
-                    if stop_flag.load(std::sync::atomic::Ordering::Acquire) {
+                while !wd_done.load(Ordering::Acquire) {
+                    if stop_flag.load(Ordering::Acquire) {
+                        wd_gate_stop.stop();
+                        send_cancel_locked(&wd_stdin, &wd_sid);
+                        let grace_end = Instant::now() + Duration::from_millis(200);
+                        while !wd_done.load(Ordering::Acquire) && Instant::now() < grace_end {
+                            thread::sleep(Duration::from_millis(20));
+                        }
                         kill_child(&wd_child);
                         return;
                     }
                     if Instant::now() >= deadline {
-                        wd_timeout.store(true, std::sync::atomic::Ordering::Release);
+                        wd_timeout.store(true, Ordering::Release);
+                        wd_gate_stop.stop();
                         kill_child(&wd_child);
                         return;
                     }
                     thread::sleep(Duration::from_millis(25));
                 }
             });
+            let _guard = ScopeChildGuard::new(Arc::clone(&done_flag), Arc::clone(&child_slot));
 
             if let Err(err) = run_acp_protocol(
-                &mut stdin,
+                &stdin_slot,
+                &active_session_id,
                 &mut reader,
                 req,
-                stop,
+                &gate_stop,
                 approval_gate,
                 sink,
                 &mut state,
@@ -149,12 +183,13 @@ impl AcpStdioDriver {
                 run_error = Some(err);
             }
 
-            send_cancel_if_stopped(&mut stdin, stop, &state);
-            drop(stdin);
-            done_flag.store(true, std::sync::atomic::Ordering::Release);
+            if let Ok(mut g) = stdin_slot.lock() {
+                let _ = g.take();
+            }
+            done_flag.store(true, Ordering::Release);
             let _ = wd.join();
             kill_child(&child_slot);
-            if let Some(mut c) = child_slot
+            if let Some((mut c, _tree)) = child_slot
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .take()
@@ -169,7 +204,7 @@ impl AcpStdioDriver {
             stop,
             sink,
             started_at,
-            timed_out_flag.load(std::sync::atomic::Ordering::Acquire),
+            timed_out_flag.load(Ordering::Acquire),
             run_error,
             &stderr_tail,
             state,
@@ -257,11 +292,16 @@ fn finalize_acp_run(
     }
 }
 
-fn establish_acp_session<W: Write, R: std::io::BufRead>(
-    stdin: &mut W,
+#[expect(
+    clippy::too_many_arguments,
+    reason = "establishes or resumes an ACP session without replaying prior history into live events"
+)]
+fn establish_acp_session<R: std::io::BufRead>(
+    stdin_slot: &Mutex<Option<ChildStdin>>,
+    active_session_id: &Mutex<Option<String>>,
     reader: &mut R,
     req: &ExternalCliRequest,
-    stop: &RunStop,
+    gate_stop: &RunStop,
     approval_gate: &ApprovalGate,
     sink: &dyn AgentEventSink,
     state: &mut AcpSessionState,
@@ -275,8 +315,8 @@ fn establish_acp_session<W: Write, R: std::io::BufRead>(
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
     {
-        write_json_line(
-            stdin,
+        write_json_line_locked(
+            stdin_slot,
             &json!({
                 "jsonrpc": "2.0",
                 "id": sess_rpc_id,
@@ -289,20 +329,24 @@ fn establish_acp_session<W: Write, R: std::io::BufRead>(
             }),
         )?;
         let _ = await_rpc_response(
-            stdin,
+            stdin_slot,
             reader,
             sess_rpc_id,
+            false,
             req,
-            stop,
+            gate_stop,
             approval_gate,
             sink,
             state,
         )?;
+        if let Ok(mut g) = active_session_id.lock() {
+            *g = Some(existing_sid.clone());
+        }
         return Ok(existing_sid);
     }
 
-    write_json_line(
-        stdin,
+    write_json_line_locked(
+        stdin_slot,
         &json!({
             "jsonrpc": "2.0",
             "id": sess_rpc_id,
@@ -314,11 +358,12 @@ fn establish_acp_session<W: Write, R: std::io::BufRead>(
         }),
     )?;
     let res = await_rpc_response(
-        stdin,
+        stdin_slot,
         reader,
         sess_rpc_id,
+        false,
         req,
-        stop,
+        gate_stop,
         approval_gate,
         sink,
         state,
@@ -330,22 +375,30 @@ fn establish_acp_session<W: Write, R: std::io::BufRead>(
         .ok_or_else(|| "ACP session/new response missing sessionId".to_owned())?
         .to_owned();
     state.session_id = Some(sid.clone());
+    if let Ok(mut g) = active_session_id.lock() {
+        *g = Some(sid.clone());
+    }
     Ok(sid)
 }
 
-fn run_acp_protocol<W: Write, R: std::io::BufRead>(
-    stdin: &mut W,
+#[expect(
+    clippy::too_many_arguments,
+    reason = "runs the three-step ACP JSON-RPC 2.0 session handshake and prompt turn"
+)]
+fn run_acp_protocol<R: std::io::BufRead>(
+    stdin_slot: &Mutex<Option<ChildStdin>>,
+    active_session_id: &Mutex<Option<String>>,
     reader: &mut R,
     req: &ExternalCliRequest,
-    stop: &RunStop,
+    gate_stop: &RunStop,
     approval_gate: &ApprovalGate,
     sink: &dyn AgentEventSink,
     state: &mut AcpSessionState,
 ) -> Result<(), String> {
     // 1. initialize
     let init_id = state.alloc_rpc_id();
-    write_json_line(
-        stdin,
+    write_json_line_locked(
+        stdin_slot,
         &json!({
             "jsonrpc": "2.0",
             "id": init_id,
@@ -358,23 +411,33 @@ fn run_acp_protocol<W: Write, R: std::io::BufRead>(
         }),
     )?;
     let _ = await_rpc_response(
-        stdin,
+        stdin_slot,
         reader,
         init_id,
+        false,
         req,
-        stop,
+        gate_stop,
         approval_gate,
         sink,
         state,
     )?;
 
-    // 2. session/load or session/new
-    let session_id = establish_acp_session(stdin, reader, req, stop, approval_gate, sink, state)?;
+    // 2. session/load or session/new (history replay notifications suppressed)
+    let session_id = establish_acp_session(
+        stdin_slot,
+        active_session_id,
+        reader,
+        req,
+        gate_stop,
+        approval_gate,
+        sink,
+        state,
+    )?;
 
-    // 3. session/prompt
+    // 3. session/prompt (live updates enabled)
     let prompt_rpc_id = state.alloc_rpc_id();
-    write_json_line(
-        stdin,
+    write_json_line_locked(
+        stdin_slot,
         &json!({
             "jsonrpc": "2.0",
             "id": prompt_rpc_id,
@@ -386,11 +449,12 @@ fn run_acp_protocol<W: Write, R: std::io::BufRead>(
         }),
     )?;
     let prompt_res = await_rpc_response(
-        stdin,
+        stdin_slot,
         reader,
         prompt_rpc_id,
+        true,
         req,
-        stop,
+        gate_stop,
         approval_gate,
         sink,
         state,
@@ -424,19 +488,20 @@ fn run_acp_protocol<W: Write, R: std::io::BufRead>(
     clippy::too_many_arguments,
     reason = "bidirectional JSON-RPC 2.0 loop dispatching notifications and permission requests"
 )]
-fn await_rpc_response<W: Write, R: std::io::BufRead>(
-    stdin: &mut W,
+fn await_rpc_response<R: std::io::BufRead>(
+    stdin_slot: &Mutex<Option<ChildStdin>>,
     reader: &mut R,
     expected_id: u64,
+    emit_updates: bool,
     req: &ExternalCliRequest,
-    stop: &RunStop,
+    gate_stop: &RunStop,
     approval_gate: &ApprovalGate,
     sink: &dyn AgentEventSink,
     state: &mut AcpSessionState,
 ) -> Result<Value, String> {
     let mut buf = Vec::new();
     loop {
-        if stop.is_stopped() {
+        if gate_stop.is_stopped() {
             return Err("cancelled".to_owned());
         }
         buf.clear();
@@ -454,20 +519,20 @@ fn await_rpc_response<W: Write, R: std::io::BufRead>(
             continue;
         };
 
-        // Incoming server-to-client RPC request (has both `id` and `method`).
+        // Incoming server-to-client RPC request (has both non-null `id` and `method`).
         if let Some(method) = msg.get("method").and_then(Value::as_str) {
-            if let Some(rpc_id) = msg.get("id") {
+            if let Some(rpc_id) = msg.get("id").filter(|v| !v.is_null()) {
                 handle_server_request(
-                    stdin,
+                    stdin_slot,
                     rpc_id,
                     method,
                     msg.get("params"),
                     req,
-                    stop,
+                    gate_stop,
                     approval_gate,
                     sink,
                 )?;
-            } else {
+            } else if emit_updates {
                 handle_server_notification(method, msg.get("params"), &req.run_id, sink, state);
             }
             continue;
@@ -475,7 +540,7 @@ fn await_rpc_response<W: Write, R: std::io::BufRead>(
 
         // Response to one of our outgoing requests.
         if msg.get("id").and_then(Value::as_u64) == Some(expected_id) {
-            if let Some(err) = msg.get("error") {
+            if let Some(err) = msg.get("error").filter(|v| !v.is_null()) {
                 let err_msg = err.get("message").and_then(Value::as_str).map_or_else(
                     || "ACP RPC error".to_owned(),
                     |s| sanitize_single_line(s, 240),
@@ -574,19 +639,19 @@ fn handle_server_notification(
     clippy::too_many_arguments,
     reason = "handles bidirectional ACP permission requests through policy and ApprovalGate"
 )]
-fn handle_server_request<W: Write>(
-    stdin: &mut W,
+fn handle_server_request(
+    stdin_slot: &Mutex<Option<ChildStdin>>,
     rpc_id: &Value,
     method: &str,
     params: Option<&Value>,
     req: &ExternalCliRequest,
-    stop: &RunStop,
+    gate_stop: &RunStop,
     approval_gate: &ApprovalGate,
     sink: &dyn AgentEventSink,
 ) -> Result<(), String> {
     if method != "session/request_permission" {
-        return write_json_line(
-            stdin,
+        return write_json_line_locked(
+            stdin_slot,
             &json!({
                 "jsonrpc": "2.0",
                 "id": rpc_id,
@@ -626,6 +691,7 @@ fn handle_server_request<W: Write>(
                 ApprovalDecision::AllowOnce
             } else {
                 let approval_id = allocate_id("apr");
+                approval_gate.register_pending(&approval_id);
                 sink.emit(AgentEvent::StatusChanged {
                     run_id: req.run_id.clone(),
                     thread_id: req.thread_id.clone(),
@@ -647,17 +713,14 @@ fn handle_server_request<W: Write>(
                     ToolSource::CliDriver,
                     &title,
                     risk,
-                    stop,
+                    gate_stop,
                 );
                 sink.emit(AgentEvent::ApprovalResolved {
                     run_id: req.run_id.clone(),
                     approval_id,
                     decision: dec,
                 });
-                if matches!(
-                    dec,
-                    ApprovalDecision::AllowOnce | ApprovalDecision::AllowThread
-                ) {
+                if dec != ApprovalDecision::Cancelled {
                     sink.emit(AgentEvent::StatusChanged {
                         run_id: req.run_id.clone(),
                         thread_id: req.thread_id.clone(),
@@ -671,8 +734,8 @@ fn handle_server_request<W: Write>(
     };
 
     let outcome_json = map_decision_to_acp_outcome(decision, &options);
-    write_json_line(
-        stdin,
+    write_json_line_locked(
+        stdin_slot,
         &json!({
             "jsonrpc": "2.0",
             "id": rpc_id,
@@ -681,23 +744,39 @@ fn handle_server_request<W: Write>(
     )
 }
 
-fn classify_acp_permission_risk(kind: &str, tool_call: Option<&Value>) -> ApprovalRisk {
+const fn risk_severity(risk: ApprovalRisk) -> u8 {
+    match risk {
+        ApprovalRisk::Read => 0,
+        ApprovalRisk::WorkspaceWrite => 1,
+        ApprovalRisk::ExternalWrite => 2,
+        ApprovalRisk::ShellExec => 3,
+        ApprovalRisk::Destructive => 4,
+    }
+}
+
+pub(crate) fn classify_acp_permission_risk(kind: &str, tool_call: Option<&Value>) -> ApprovalRisk {
+    let kind_risk = match kind {
+        "read" | "search" => ApprovalRisk::Read,
+        "edit" | "write" => ApprovalRisk::WorkspaceWrite,
+        "delete" => ApprovalRisk::Destructive,
+        _ => ApprovalRisk::ShellExec,
+    };
     if let Some(cmd) = tool_call
         .and_then(|tc| tc.get("rawInput"))
         .and_then(|raw| raw.get("command"))
         .and_then(Value::as_str)
     {
-        return CommandGuard::risk_for_command(cmd);
+        let cmd_risk = CommandGuard::risk_for_command(cmd);
+        return if risk_severity(cmd_risk) >= risk_severity(kind_risk) {
+            cmd_risk
+        } else {
+            kind_risk
+        };
     }
-    match kind {
-        "read" | "search" => ApprovalRisk::Read,
-        "edit" | "write" => ApprovalRisk::WorkspaceWrite,
-        "delete" => ApprovalRisk::Destructive,
-        _ => ApprovalRisk::ShellExec,
-    }
+    kind_risk
 }
 
-fn map_decision_to_acp_outcome(decision: ApprovalDecision, options: &[Value]) -> Value {
+pub(crate) fn map_decision_to_acp_outcome(decision: ApprovalDecision, options: &[Value]) -> Value {
     let find_option = |kinds: &[&str]| -> Option<String> {
         for wanted in kinds {
             for opt in options {
@@ -712,15 +791,14 @@ fn map_decision_to_acp_outcome(decision: ApprovalDecision, options: &[Value]) ->
     };
 
     match decision {
-        ApprovalDecision::AllowOnce => {
-            let opt_id = find_option(&["allow_once", "allow_always"])
-                .unwrap_or_else(|| "allow_once".to_owned());
-            json!({ "outcome": "selected", "optionId": opt_id })
-        }
-        ApprovalDecision::AllowThread => {
-            let opt_id = find_option(&["allow_always", "allow_once"])
-                .unwrap_or_else(|| "allow_always".to_owned());
-            json!({ "outcome": "selected", "optionId": opt_id })
+        // Never delegate `allow_always` to the ACP server — `ApprovalGate` remains the sole
+        // authority for thread-scoped approvals so `CommandGuard` destructive checks stay active.
+        ApprovalDecision::AllowOnce | ApprovalDecision::AllowThread => {
+            if let Some(opt_id) = find_option(&["allow_once"]) {
+                json!({ "outcome": "selected", "optionId": opt_id })
+            } else {
+                json!({ "outcome": "cancelled" })
+            }
         }
         ApprovalDecision::Deny => {
             if let Some(opt_id) = find_option(&["reject_once", "reject_always"]) {
@@ -738,19 +816,23 @@ fn map_decision_to_acp_outcome(decision: ApprovalDecision, options: &[Value]) ->
 fn extract_acp_text(update: &Value) -> Option<String> {
     update
         .get("content")
-        .and_then(|c| c.get("text").or(Some(c)))
-        .or_else(|| update.get("text"))
-        .and_then(Value::as_str)
+        .and_then(|c| c.get("text").and_then(Value::as_str).or_else(|| c.as_str()))
+        .or_else(|| update.get("text").and_then(Value::as_str))
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
 }
 
-fn send_cancel_if_stopped<W: Write>(stdin: &mut W, stop: &RunStop, state: &AcpSessionState) {
-    if stop.is_stopped()
-        && let Some(sid) = state.session_id.as_deref()
-    {
-        let _ = write_json_line(
-            stdin,
+fn send_cancel_locked(
+    stdin_slot: &Mutex<Option<ChildStdin>>,
+    active_session_id: &Mutex<Option<String>>,
+) {
+    let sid = active_session_id
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Some(sid) = sid {
+        let _ = write_json_line_locked(
+            stdin_slot,
             &json!({
                 "jsonrpc": "2.0",
                 "method": "session/cancel",
@@ -760,21 +842,17 @@ fn send_cancel_if_stopped<W: Write>(stdin: &mut W, stop: &RunStop, state: &AcpSe
     }
 }
 
-fn spawn_stderr_drain(
-    stderr_pipe: Option<std::process::ChildStderr>,
-) -> thread::JoinHandle<String> {
-    thread::spawn(move || -> String {
-        let Some(stderr) = stderr_pipe else {
-            return String::new();
-        };
-        let mut buf = Vec::new();
-        let _ = stderr.take(32 * 1024).read_to_end(&mut buf);
-        sanitize_single_line(&String::from_utf8_lossy(&buf), 240)
-    })
-}
-
-fn write_json_line<W: Write>(writer: &mut W, payload: &Value) -> Result<(), String> {
+fn write_json_line_locked(
+    stdin_slot: &Mutex<Option<ChildStdin>>,
+    payload: &Value,
+) -> Result<(), String> {
     let serialized = serde_json::to_string(payload).map_err(|e| format!("serializing RPC: {e}"))?;
+    let mut guard = stdin_slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(writer) = guard.as_mut() else {
+        return Err("ACP stdin closed".to_owned());
+    };
     writer
         .write_all(serialized.as_bytes())
         .and_then(|()| writer.write_all(b"\n"))

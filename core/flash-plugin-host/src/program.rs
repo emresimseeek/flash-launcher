@@ -404,6 +404,32 @@ fn spawn_with_stdio(
     }
 }
 
+/// Safe handle owning process-tree containment (Unix process group / Windows Job Object).
+pub struct ProcessTree {
+    target: KillTarget,
+}
+
+impl ProcessTree {
+    /// Terminates the spawned process and all descendants in its process group or Job Object.
+    pub fn kill_tree(&self) -> io::Result<()> {
+        self.target.kill_tree()
+    }
+}
+
+/// Spawns `command` inside an isolated Unix process group or Windows Job Object with kill-on-close.
+pub fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTree)> {
+    os::prepare(command);
+    let mut child = command.spawn()?;
+    match os::contain(&child) {
+        Ok(target) => Ok((child, ProcessTree { target })),
+        Err(err) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(err)
+        }
+    }
+}
+
 fn wait_no_capture(
     child: &mut Child,
     stop: &RunStop,

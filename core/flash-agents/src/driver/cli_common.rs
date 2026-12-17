@@ -6,12 +6,13 @@ use std::fmt::Write as _;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use flash_plugin_host::program::RunStop;
+use flash_plugin_host::program::{ProcessTree, RunStop, spawn_contained};
 use flash_types::redacted_debug;
 
 use crate::AgentError;
@@ -85,6 +86,34 @@ redacted_debug!(ExternalCliOutcome {
     status, input_tokens, output_tokens ; final_text, session_id, error_message
 });
 
+/// Shared handle to a spawned child and its process-tree containment group/job.
+pub(crate) type ChildSlot = Arc<Mutex<Option<(Child, ProcessTree)>>>;
+
+/// Maximum byte length for CLI option tokens (`model`, `resume_session_id`).
+const MAX_CLI_TOKEN_BYTES: usize = 256;
+
+/// Returns `true` when `token` is safe to pass as a CLI model or session-id value (non-empty,
+/// no leading `-`, no whitespace or control characters, bounded length).
+pub(crate) fn is_valid_cli_token(token: &str) -> bool {
+    !token.is_empty()
+        && token.len() <= MAX_CLI_TOKEN_BYTES
+        && !token.starts_with('-')
+        && !token
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '\0')
+}
+
+/// Validates a non-empty CLI model or session-id token before constructing subprocess argv.
+pub(crate) fn validate_cli_token<'a>(label: &str, raw: &'a str) -> Result<&'a str, AgentError> {
+    let trimmed = raw.trim();
+    if !is_valid_cli_token(trimmed) {
+        return Err(AgentError::InvalidInput(format!(
+            "invalid {label}: must not start with '-' or contain whitespace/control characters"
+        )));
+    }
+    Ok(trimmed)
+}
+
 /// Ephemeral `0600` temporary JSON file used to pass loopback `/s/flash` MCP configs to CLIs.
 pub(crate) struct TempMcpConfigFile {
     path: PathBuf,
@@ -114,6 +143,7 @@ impl TempMcpConfigFile {
             match opts.open(&path) {
                 Ok(mut file) => {
                     if let Err(source) = file.write_all(json_body.as_bytes()) {
+                        drop(file);
                         let _ = std::fs::remove_file(&path);
                         return Err(AgentError::Io {
                             context: "writing temporary MCP config file",
@@ -238,7 +268,6 @@ pub(crate) fn finalize_cli_run(
     }
     if let Some(status) = report.exit_status
         && !status.success()
-        && collected.text.is_empty()
     {
         let msg = if report.stderr_tail.is_empty() {
             format!(
@@ -263,11 +292,66 @@ pub(crate) fn finalize_cli_run(
     }
 }
 
+/// RAII guard inside `thread::scope` ensuring panics signal the watchdog, terminate the child
+/// process tree, and reap the child so `thread::scope` never hangs waiting for `deadline`.
+pub(crate) struct ScopeChildGuard {
+    done: Arc<AtomicBool>,
+    child_slot: ChildSlot,
+}
+
+impl ScopeChildGuard {
+    pub(crate) const fn new(done: Arc<AtomicBool>, child_slot: ChildSlot) -> Self {
+        Self { done, child_slot }
+    }
+}
+
+impl Drop for ScopeChildGuard {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::Release);
+        kill_child(&self.child_slot);
+        if let Some((mut c, _tree)) = self
+            .child_slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            let _ = c.wait();
+        }
+    }
+}
+
+/// Drains `stderr` completely to EOF (avoiding `SIGPIPE`/`EPIPE` on verbose CLIs/ACP servers)
+/// while retaining at most `MAX_STDERR_BYTES` for sanitized error diagnostics.
+pub(crate) fn spawn_stderr_drain(stderr_pipe: Option<ChildStderr>) -> thread::JoinHandle<String> {
+    thread::spawn(move || -> String {
+        let Some(mut stderr) = stderr_pipe else {
+            return String::new();
+        };
+        let mut captured = Vec::new();
+        let mut chunk = [0u8; 4096];
+        loop {
+            match stderr.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let room = MAX_STDERR_BYTES.saturating_sub(captured.len());
+                    if room > 0 {
+                        captured.extend_from_slice(&chunk[..n.min(room)]);
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        sanitize_single_line(&String::from_utf8_lossy(&captured), 240)
+    })
+}
+
 fn stream_stdout_lines<F>(
     stdout: std::process::ChildStdout,
-    child_slot: &Mutex<Option<Child>>,
+    child_slot: &ChildSlot,
     deadline: Instant,
     stop: &RunStop,
+    timed_out_flag: &AtomicBool,
     on_line: &mut F,
 ) where
     F: FnMut(&str) -> bool,
@@ -275,7 +359,12 @@ fn stream_stdout_lines<F>(
     let mut reader = BufReader::new(stdout);
     let mut line_buf = Vec::new();
     loop {
-        if stop.is_stopped() || Instant::now() >= deadline {
+        if stop.is_stopped() {
+            kill_child(child_slot);
+            break;
+        }
+        if Instant::now() >= deadline {
+            timed_out_flag.store(true, Ordering::Release);
             kill_child(child_slot);
             break;
         }
@@ -317,12 +406,11 @@ where
         });
     }
 
-    let mut child = build_cli_command(bin, args, cwd)
-        .spawn()
-        .map_err(|source| AgentError::Io {
-            context: "spawning external agent CLI",
-            source,
-        })?;
+    let mut cmd = build_cli_command(bin, args, cwd);
+    let (mut child, tree) = spawn_contained(&mut cmd).map_err(|source| AgentError::Io {
+        context: "spawning external agent CLI",
+        source,
+    })?;
 
     let stdin_pipe = child.stdin.take();
     let stdout_pipe = child.stdout.take();
@@ -335,20 +423,12 @@ where
             let _ = stdin.flush();
         }
     });
-    let stderr_handle = thread::spawn(move || -> String {
-        let Some(stderr) = stderr_pipe else {
-            return String::new();
-        };
-        let mut buf = Vec::new();
-        let limit = u64::try_from(MAX_STDERR_BYTES).unwrap_or(u64::MAX);
-        let _ = stderr.take(limit).read_to_end(&mut buf);
-        sanitize_single_line(&String::from_utf8_lossy(&buf), 240)
-    });
+    let stderr_handle = spawn_stderr_drain(stderr_pipe);
 
-    let child_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(Some(child)));
-    let watcher_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let timed_out_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let cancelled_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let child_slot: ChildSlot = Arc::new(Mutex::new(Some((child, tree))));
+    let watcher_done = Arc::new(AtomicBool::new(false));
+    let timed_out_flag = Arc::new(AtomicBool::new(false));
+    let cancelled_flag = Arc::new(AtomicBool::new(false));
     let stop_flag = stop.cancel_flag();
     let deadline = Instant::now() + timeout;
 
@@ -359,28 +439,36 @@ where
         let wd_timeout = Arc::clone(&timed_out_flag);
         let wd_cancelled = Arc::clone(&cancelled_flag);
         let wd = s.spawn(move || {
-            while !wd_done.load(std::sync::atomic::Ordering::Acquire) {
-                if stop_flag.load(std::sync::atomic::Ordering::Acquire) {
-                    wd_cancelled.store(true, std::sync::atomic::Ordering::Release);
+            while !wd_done.load(Ordering::Acquire) {
+                if stop_flag.load(Ordering::Acquire) {
+                    wd_cancelled.store(true, Ordering::Release);
                     kill_child(&wd_child);
                     return;
                 }
                 if Instant::now() >= deadline {
-                    wd_timeout.store(true, std::sync::atomic::Ordering::Release);
+                    wd_timeout.store(true, Ordering::Release);
                     kill_child(&wd_child);
                     return;
                 }
                 thread::sleep(Duration::from_millis(25));
             }
         });
+        let _guard = ScopeChildGuard::new(Arc::clone(&watcher_done), Arc::clone(&child_slot));
 
         if let Some(stdout) = stdout_pipe {
-            stream_stdout_lines(stdout, &child_slot, deadline, stop, &mut on_line);
+            stream_stdout_lines(
+                stdout,
+                &child_slot,
+                deadline,
+                stop,
+                &timed_out_flag,
+                &mut on_line,
+            );
         }
 
-        watcher_done.store(true, std::sync::atomic::Ordering::Release);
+        watcher_done.store(true, Ordering::Release);
         let _ = wd.join();
-        if let Some(mut c) = child_slot
+        if let Some((mut c, _tree)) = child_slot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
@@ -394,8 +482,8 @@ where
     Ok(ProcessRunReport {
         exit_status,
         stderr_tail,
-        cancelled: cancelled_flag.load(std::sync::atomic::Ordering::Acquire) || stop.is_stopped(),
-        timed_out: timed_out_flag.load(std::sync::atomic::Ordering::Acquire),
+        cancelled: cancelled_flag.load(Ordering::Acquire) || stop.is_stopped(),
+        timed_out: timed_out_flag.load(Ordering::Acquire),
     })
 }
 
@@ -408,7 +496,11 @@ pub(crate) fn read_bounded_line<R: BufRead>(
 ) -> std::io::Result<usize> {
     let mut total = 0usize;
     loop {
-        let available = reader.fill_buf()?;
+        let available = match reader.fill_buf() {
+            Ok(buf) => buf,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
         if available.is_empty() {
             return Ok(total);
         }
@@ -427,11 +519,12 @@ pub(crate) fn read_bounded_line<R: BufRead>(
     }
 }
 
-pub(crate) fn kill_child(slot: &Mutex<Option<Child>>) {
+pub(crate) fn kill_child(slot: &ChildSlot) {
     let mut guard = slot
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(child) = guard.as_mut() {
+    if let Some((child, tree)) = guard.as_mut() {
+        let _ = tree.kill_tree();
         let _ = child.kill();
     }
 }

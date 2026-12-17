@@ -11,7 +11,8 @@ use serde_json::Value;
 use crate::AgentError;
 use crate::driver::cli_common::{
     CollectedCliState, DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest,
-    finalize_cli_run, run_streaming_cli, sanitize_single_line,
+    finalize_cli_run, is_valid_cli_token, run_streaming_cli, sanitize_single_line,
+    validate_cli_token,
 };
 use crate::model::{AgentEvent, ApprovalPolicy, ApprovalRisk, RunStatus, ToolSource};
 use crate::policy::effective_policy;
@@ -34,39 +35,54 @@ impl CodexCliDriver {
     #[must_use]
     pub fn build_args(req: &ExternalCliRequest) -> Vec<OsString> {
         let mut args: Vec<OsString> = vec!["exec".into()];
+        let eff = effective_policy(req.policy, req.is_automation);
+        let sandbox = match eff {
+            ApprovalPolicy::ReadOnly => "read-only",
+            ApprovalPolicy::AskOnWrite | ApprovalPolicy::WorkspaceAuto => "workspace-write",
+            ApprovalPolicy::FullAccess => "danger-full-access",
+        };
         let resume = req
             .resume_session_id
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty());
+            .filter(|s| is_valid_cli_token(s));
 
         if let Some(session_id) = resume {
             args.push("resume".into());
-            args.push(session_id.into());
+            args.push("-c".into());
+            args.push(format!("sandbox_mode=\"{sandbox}\"").into());
             args.push("--json".into());
+            let model = req.model.trim();
+            if !model.is_empty()
+                && !model.eq_ignore_ascii_case("default")
+                && is_valid_cli_token(model)
+            {
+                args.push(format!("--model={model}").into());
+            }
+            for extra in &req.extra_args {
+                args.push(extra.into());
+            }
+            args.push("--".into());
+            args.push(session_id.into());
+            args.push("-".into());
         } else {
             args.push("--json".into());
             args.push("--cd".into());
             args.push(req.worktree_root.as_os_str().to_os_string());
-            let eff = effective_policy(req.policy, req.is_automation);
-            let sandbox = match eff {
-                ApprovalPolicy::ReadOnly => "read-only",
-                ApprovalPolicy::AskOnWrite | ApprovalPolicy::WorkspaceAuto => "workspace-write",
-                ApprovalPolicy::FullAccess => "danger-full-access",
-            };
             args.push("--sandbox".into());
             args.push(sandbox.into());
+            let model = req.model.trim();
+            if !model.is_empty()
+                && !model.eq_ignore_ascii_case("default")
+                && is_valid_cli_token(model)
+            {
+                args.push(format!("--model={model}").into());
+            }
+            for extra in &req.extra_args {
+                args.push(extra.into());
+            }
+            args.push("-".into());
         }
-
-        let model = req.model.trim();
-        if !model.is_empty() && !model.eq_ignore_ascii_case("default") {
-            args.push("-m".into());
-            args.push(model.into());
-        }
-        for extra in &req.extra_args {
-            args.push(extra.into());
-        }
-        args.push("-".into());
         args
     }
 
@@ -76,6 +92,18 @@ impl CodexCliDriver {
         stop: &RunStop,
         sink: &dyn AgentEventSink,
     ) -> Result<ExternalCliOutcome, AgentError> {
+        let model = req.model.trim();
+        if !model.is_empty() && !model.eq_ignore_ascii_case("default") {
+            validate_cli_token("model", model)?;
+        }
+        if let Some(sid) = req
+            .resume_session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            validate_cli_token("resume_session_id", sid)?;
+        }
         let bin: PathBuf = match &req.binary_override {
             Some(p) => p.clone(),
             None => resolve_cli_binary(AiProviderKind::CodexCli).ok_or_else(|| {
@@ -139,7 +167,8 @@ pub(crate) fn parse_codex_jsonl_line(
             if let Some(tid) = v
                 .get("thread_id")
                 .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
+                .map(str::trim)
+                .filter(|s| is_valid_cli_token(s))
             {
                 state.thread_id = Some(tid.to_owned());
             }

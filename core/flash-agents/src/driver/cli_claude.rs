@@ -1,5 +1,6 @@
 //! External BYOS Claude CLI (`claude -p --output-format stream-json`) execution driver.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -11,7 +12,8 @@ use serde_json::Value;
 use crate::AgentError;
 use crate::driver::cli_common::{
     CollectedCliState, DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest,
-    TempMcpConfigFile, finalize_cli_run, run_streaming_cli, sanitize_single_line,
+    TempMcpConfigFile, finalize_cli_run, is_valid_cli_token, run_streaming_cli,
+    sanitize_single_line, validate_cli_token,
 };
 use crate::model::{AgentEvent, ApprovalPolicy, ApprovalRisk, RunStatus, ToolSource};
 use crate::policy::effective_policy;
@@ -25,6 +27,7 @@ pub(crate) struct ClaudeStreamState {
     pub(crate) session_id: Option<String>,
     pub(crate) text: String,
     pub(crate) saw_stream_delta: bool,
+    pub(crate) seen_tool_calls: HashSet<String>,
     pub(crate) input_tokens: u64,
     pub(crate) output_tokens: u64,
     pub(crate) stream_error: Option<String>,
@@ -56,18 +59,17 @@ impl ClaudeCliDriver {
         args.push(perm_mode.into());
 
         let model = req.model.trim();
-        if !model.is_empty() && !model.eq_ignore_ascii_case("default") {
-            args.push("--model".into());
-            args.push(model.into());
+        if !model.is_empty() && !model.eq_ignore_ascii_case("default") && is_valid_cli_token(model)
+        {
+            args.push(format!("--model={model}").into());
         }
         if let Some(session_id) = req
             .resume_session_id
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .filter(|s| is_valid_cli_token(s))
         {
-            args.push("--resume".into());
-            args.push(session_id.into());
+            args.push(format!("--resume={session_id}").into());
         }
         if let Some(mcp_path) = mcp_config_path {
             args.push("--mcp-config".into());
@@ -85,6 +87,18 @@ impl ClaudeCliDriver {
         stop: &RunStop,
         sink: &dyn AgentEventSink,
     ) -> Result<ExternalCliOutcome, AgentError> {
+        let model = req.model.trim();
+        if !model.is_empty() && !model.eq_ignore_ascii_case("default") {
+            validate_cli_token("model", model)?;
+        }
+        if let Some(sid) = req
+            .resume_session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            validate_cli_token("resume_session_id", sid)?;
+        }
         let bin: PathBuf = match &req.binary_override {
             Some(p) => p.clone(),
             None => resolve_cli_binary(AiProviderKind::ClaudeCli).ok_or_else(|| {
@@ -152,7 +166,8 @@ pub(crate) fn parse_claude_stream_line(
     if let Some(sid) = v
         .get("session_id")
         .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
+        .map(str::trim)
+        .filter(|s| is_valid_cli_token(s))
     {
         state.session_id = Some(sid.to_owned());
     }
@@ -188,19 +203,21 @@ pub(crate) fn parse_claude_stream_line(
                                 .and_then(Value::as_str)
                                 .unwrap_or("cli_tool")
                                 .to_owned();
-                            let name = block
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .unwrap_or("tool")
-                                .to_owned();
-                            sink.emit(AgentEvent::ToolCallStarted {
-                                run_id: run_id.to_owned(),
-                                call_id,
-                                tool_name: name.clone(),
-                                source: ToolSource::CliDriver,
-                                risk: ApprovalRisk::ShellExec,
-                                summary: name,
-                            });
+                            if state.seen_tool_calls.insert(call_id.clone()) {
+                                let name = block
+                                    .get("name")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("tool")
+                                    .to_owned();
+                                sink.emit(AgentEvent::ToolCallStarted {
+                                    run_id: run_id.to_owned(),
+                                    call_id,
+                                    tool_name: name.clone(),
+                                    source: ToolSource::CliDriver,
+                                    risk: ApprovalRisk::ShellExec,
+                                    summary: name,
+                                });
+                            }
                         }
                         _ => {}
                     }
@@ -261,19 +278,21 @@ fn handle_claude_stream_event(
                     .and_then(Value::as_str)
                     .unwrap_or("cli_tool")
                     .to_owned();
-                let name = cb
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("tool")
-                    .to_owned();
-                sink.emit(AgentEvent::ToolCallStarted {
-                    run_id: run_id.to_owned(),
-                    call_id,
-                    tool_name: name.clone(),
-                    source: ToolSource::CliDriver,
-                    risk: ApprovalRisk::ShellExec,
-                    summary: name,
-                });
+                if state.seen_tool_calls.insert(call_id.clone()) {
+                    let name = cb
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("tool")
+                        .to_owned();
+                    sink.emit(AgentEvent::ToolCallStarted {
+                        run_id: run_id.to_owned(),
+                        call_id,
+                        tool_name: name.clone(),
+                        source: ToolSource::CliDriver,
+                        risk: ApprovalRisk::ShellExec,
+                        summary: name,
+                    });
+                }
             }
         }
         _ => {}
