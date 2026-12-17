@@ -34,6 +34,7 @@ public sealed class DockWaveTwoSettingsTests
 
         Assert.True(d.Enabled);
         Assert.False(d.ShowStartButton);
+        Assert.False(d.ShowFileExplorerButton);
         Assert.False(d.ShowSearchButton);
         Assert.False(d.ShowTaskViewButton);
         Assert.False(d.ShowDesktopButton);
@@ -49,6 +50,7 @@ public sealed class DockWaveTwoSettingsTests
         var d = DockSettings.Default with
         {
             ShowStartButton = true,
+            ShowFileExplorerButton = true,
             ShowTaskViewButton = true,
             ShowDesktopButton = true,
             SearchOpens = DockSearchTarget.Windows,
@@ -62,6 +64,7 @@ public sealed class DockWaveTwoSettingsTests
         using (doc)
         {
             Assert.True(dock.GetProperty("start_button").GetBoolean());
+            Assert.True(dock.GetProperty("file_explorer_button").GetBoolean());
             Assert.False(dock.GetProperty("search_button").GetBoolean());
             Assert.True(dock.GetProperty("task_view_button").GetBoolean());
             Assert.True(dock.GetProperty("show_desktop_button").GetBoolean());
@@ -79,6 +82,7 @@ public sealed class DockWaveTwoSettingsTests
         DockSettings[] changed =
         [
             a with { ShowStartButton = true },
+            a with { ShowFileExplorerButton = true },
             a with { ShowSearchButton = true },
             a with { ShowTaskViewButton = true },
             a with { ShowDesktopButton = true },
@@ -97,9 +101,10 @@ public sealed class DockWaveTwoSettingsTests
     [Fact]
     public void MistypedValuesKeepTheirDefaults()
     {
-        var d = Read("""{"start_button":"yes","search_opens":"Bing","icon_animation":3,"genie":1}""");
+        var d = Read("""{"start_button":"yes","file_explorer_button":1,"search_opens":"Bing","icon_animation":3,"genie":1}""");
 
         Assert.False(d.ShowStartButton);
+        Assert.False(d.ShowFileExplorerButton);
         Assert.Equal(DockSearchTarget.Flash, d.SearchOpens);
         Assert.Equal(DockIconAnimation.Subtle, d.IconAnimation);
         Assert.False(d.GenieMinimize);

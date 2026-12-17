@@ -23,7 +23,9 @@ public sealed class ShellSurfacesTests
         var root = doc.RootElement;
 
         Assert.True(root.GetProperty("theme").GetProperty("dark").GetBoolean());
-        Assert.True(root.GetProperty("dock").ValueKind == JsonValueKind.Object);
+        var dock = root.GetProperty("dock");
+        Assert.True(dock.ValueKind == JsonValueKind.Object);
+        Assert.False(dock.GetProperty("file_explorer_button").GetBoolean());
         var island = root.GetProperty("island");
         Assert.True(island.GetProperty("enabled").GetBoolean());
         Assert.False(island.GetProperty("hide_idle").GetBoolean());
@@ -175,5 +177,20 @@ public sealed class ShellSurfacesTests
         Assert.False(s.IslandHoverExpand || s.IslandAmbient || s.TopBarAppName || s.ShowBatteryChip);
         Assert.True(s.ShowBrightnessChip && s.ShowWeatherChip && s.ShowNotificationsChip && s.ShowCalendarChip && s.ShowNetworkChip);
         Assert.True(s.ShowPrivacyDots && s.ShowKeepAwakeChip && s.ShowWirelessBatteryChip);
+    }
+
+    [Fact]
+    public void DockFileExplorerButtonReachesTheHelper()
+    {
+        var shell = DesktopShellSettings.Default with
+        {
+            Dock = DockSettings.Default with { ShowStartButton = true, ShowFileExplorerButton = true },
+        };
+
+        using var doc = JsonDocument.Parse(ShellHelperProtocol.Settings(shell, dark: true, icons: null));
+        var dock = doc.RootElement.GetProperty("dock");
+
+        Assert.True(dock.GetProperty("start_button").GetBoolean());
+        Assert.True(dock.GetProperty("file_explorer_button").GetBoolean());
     }
 }

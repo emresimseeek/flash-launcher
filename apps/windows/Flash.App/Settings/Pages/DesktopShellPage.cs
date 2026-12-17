@@ -72,6 +72,7 @@ internal sealed partial class DesktopShellPage : UserControl
             Row("Glass tint", Pick("dockGlassTint", Indexed(DockPresets.GlassTints), DockPresets.Nearest(DockPresets.GlassTints, d.GlassOpacity),
                 i => shell.UpdateDock(s => s with { GlassOpacity = DockPresets.GlassTints[i].Value }), "flash.settings.dock-glass-tint")),
             Row("Start button", Switch(d.ShowStartButton, "Show a Start button on the dock", v => shell.UpdateDock(s => s with { ShowStartButton = v }), "flash.settings.dock-start-button")),
+            Row("File Explorer button", Switch(d.ShowFileExplorerButton, "Show a File Explorer button on the dock", v => shell.UpdateDock(s => s with { ShowFileExplorerButton = v }), "flash.settings.dock-file-explorer-button")),
             Row("Search button", Switch(d.ShowSearchButton, "Show a Search button on the dock", v => shell.UpdateDock(s => s with { ShowSearchButton = v }), "flash.settings.dock-search-button")),
             Row("Search opens", Pick("dockSearchOpens", DockPresets.SearchTargets, d.SearchOpens, v => shell.UpdateDock(s => s with { SearchOpens = v }), "flash.settings.dock-search-opens")),
             Row("Task View button", Switch(d.ShowTaskViewButton, "Show a Task View button on the dock", v => shell.UpdateDock(s => s with { ShowTaskViewButton = v }), "flash.settings.dock-task-view-button")),

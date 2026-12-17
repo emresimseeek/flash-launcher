@@ -148,6 +148,9 @@ public sealed record DockSettings
     /// <summary>Whether a Start button leads the dock.</summary>
     public bool ShowStartButton { get; init; }
 
+    /// <summary>Whether a File Explorer button leads the dock.</summary>
+    public bool ShowFileExplorerButton { get; init; }
+
     /// <summary>Whether a Search button leads the dock.</summary>
     public bool ShowSearchButton { get; init; }
 
@@ -177,7 +180,7 @@ public sealed record DockSettings
 
     /// <summary>The state only, for the log (counts, never a path or a name).</summary>
     public string LogFields() => string.Create(CultureInfo.InvariantCulture,
-        $"dock={Enabled} edge={Edge} monitors={Monitors} auto_hide={AutoHide} reserve={ReserveSpace} hide_taskbar={HideNativeTaskbar} tray_peek={TrayPeek} glass={Glass} buttons={ShowStartButton}/{ShowSearchButton}/{ShowTaskViewButton}/{ShowDesktopButton} search={SearchOpens} animation={IconAnimation} genie={GenieMinimize} pins={Pins.Count} stacks={Stacks.Count}");
+        $"dock={Enabled} edge={Edge} monitors={Monitors} auto_hide={AutoHide} reserve={ReserveSpace} hide_taskbar={HideNativeTaskbar} tray_peek={TrayPeek} glass={Glass} buttons={ShowStartButton}/{ShowFileExplorerButton}/{ShowSearchButton}/{ShowTaskViewButton}/{ShowDesktopButton} search={SearchOpens} animation={IconAnimation} genie={GenieMinimize} pins={Pins.Count} stacks={Stacks.Count}");
 
     /// <inheritdoc />
     public bool Equals(DockSettings? other) =>
@@ -197,6 +200,7 @@ public sealed record DockSettings
         && Glass == other.Glass
         && GlassOpacity.Equals(other.GlassOpacity)
         && ShowStartButton == other.ShowStartButton
+        && ShowFileExplorerButton == other.ShowFileExplorerButton
         && ShowSearchButton == other.ShowSearchButton
         && ShowTaskViewButton == other.ShowTaskViewButton
         && ShowDesktopButton == other.ShowDesktopButton
@@ -225,6 +229,7 @@ public sealed record DockSettings
         hash.Add(Glass);
         hash.Add(GlassOpacity);
         hash.Add(ShowStartButton);
+        hash.Add(ShowFileExplorerButton);
         hash.Add(ShowSearchButton);
         hash.Add(ShowTaskViewButton);
         hash.Add(ShowDesktopButton);
@@ -269,6 +274,7 @@ public static class DockSettingsJson
             Pins = ReadPins(dock),
             Stacks = ReadStacks(dock),
             ShowStartButton = Flag(dock, "start_button", d.ShowStartButton),
+            ShowFileExplorerButton = Flag(dock, "file_explorer_button", d.ShowFileExplorerButton),
             ShowSearchButton = Flag(dock, "search_button", d.ShowSearchButton),
             ShowTaskViewButton = Flag(dock, "task_view_button", d.ShowTaskViewButton),
             ShowDesktopButton = Flag(dock, "show_desktop_button", d.ShowDesktopButton),
@@ -303,6 +309,7 @@ public static class DockSettingsJson
         writer.WriteString("glass", settings.Glass.ToString());
         writer.WriteNumber("glass_opacity", settings.GlassOpacity);
         writer.WriteBoolean("start_button", settings.ShowStartButton);
+        writer.WriteBoolean("file_explorer_button", settings.ShowFileExplorerButton);
         writer.WriteBoolean("search_button", settings.ShowSearchButton);
         writer.WriteBoolean("task_view_button", settings.ShowTaskViewButton);
         writer.WriteBoolean("show_desktop_button", settings.ShowDesktopButton);

@@ -86,8 +86,7 @@ impl Root {
     }
 
     fn sync_tray_services(&mut self, ui: &Ui) {
-        let want_proxy = self.config.top_bar.enabled
-            || (self.config.dock.enabled && self.config.dock.hide_taskbar);
+        let want_proxy = want_tray_proxy(&self.config);
         match (want_proxy, self.tray_proxy.is_some()) {
             (true, false) => {
                 self.tray_proxy = TrayProxy::start(ui.courier.clone());
@@ -381,5 +380,59 @@ impl Surfaces for Root {
             self.dock_busy = self.dock.frame(ui, now);
         }
         top || self.dock_busy
+    }
+}
+
+/// Whether the `Shell_TrayWnd` mirror proxy should run for `config`.
+///
+/// The proxy runs whenever a surface that can open the Glass System Tray Popover is active:
+/// the Top Bar, a Dock replacing the native taskbar (which auto-enables the Dock `^` button when
+/// the Top Bar is off), or a Dock whose `^` tray button is explicitly enabled.
+#[must_use]
+pub(crate) fn want_tray_proxy(config: &ShellConfig) -> bool {
+    config.top_bar.enabled
+        || (config.dock.enabled && (config.dock.hide_taskbar || config.dock.buttons.tray))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn want_tray_proxy_covers_all_surface_combinations() {
+        for top_bar in [false, true] {
+            for dock in [false, true] {
+                for hide_taskbar in [false, true] {
+                    for tray_button in [false, true] {
+                        let mut config = ShellConfig::default();
+                        config.top_bar.enabled = top_bar;
+                        config.dock.enabled = dock;
+                        config.dock.hide_taskbar = hide_taskbar;
+                        config.dock.buttons.tray = tray_button;
+
+                        let expected = top_bar || (dock && (hide_taskbar || tray_button));
+                        assert_eq!(
+                            want_tray_proxy(&config),
+                            expected,
+                            "top_bar={top_bar} dock={dock} hide_taskbar={hide_taskbar} tray_button={tray_button}"
+                        );
+                    }
+                }
+            }
+        }
+
+        // Explicitly enabling the Dock `^` tray button without Top Bar or taskbar hiding keeps
+        // the proxy alive so live tray icons are captured.
+        let mut dock_tray_only = ShellConfig::default();
+        dock_tray_only.top_bar.enabled = false;
+        dock_tray_only.dock.enabled = true;
+        dock_tray_only.dock.hide_taskbar = false;
+        dock_tray_only.dock.buttons.tray = true;
+        assert!(want_tray_proxy(&dock_tray_only));
+
+        // Disabled dock never starts the proxy even if its tray button or hide_taskbar is set.
+        dock_tray_only.dock.enabled = false;
+        dock_tray_only.dock.hide_taskbar = true;
+        assert!(!want_tray_proxy(&dock_tray_only));
     }
 }

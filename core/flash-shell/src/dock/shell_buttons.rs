@@ -1,6 +1,7 @@
-//! The shell buttons the dock can carry: Start, Search and Task View before the pins, Show
-//! Desktop at the far end. Each one is a switch of its own. Pure: which buttons show, where they
-//! go and which keys the system shortcut uses; pressing them is Windows glue.
+//! The shell buttons the dock can carry: Start, File Explorer, Search and Task View before the
+//! pins, System Tray and Show Desktop at the far end. Each one is a switch of its own. Pure:
+//! which buttons show, where they go and which keys the system shortcut uses; pressing them is
+//! Windows glue.
 
 use super::config::{Buttons, SearchTarget};
 use super::model::{IconSource, Item, ItemKind};
@@ -10,6 +11,8 @@ use super::model::{IconSource, Item, ItemKind};
 pub enum ShellButton {
     /// Opens Start.
     Start,
+    /// Opens File Explorer.
+    FileExplorer,
     /// Opens search (Flash's launcher or Windows Search).
     Search,
     /// Opens Task View.
@@ -24,6 +27,8 @@ pub enum ShellButton {
 pub const VK_LWIN: u16 = 0x5B;
 /// `VK_TAB`.
 pub const VK_TAB: u16 = 0x09;
+/// The E key.
+pub const VK_E: u16 = 0x45;
 /// The S key.
 pub const VK_S: u16 = 0x53;
 /// The D key.
@@ -31,8 +36,9 @@ pub const VK_D: u16 = 0x44;
 
 impl ShellButton {
     /// Every button in dock order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Start,
+        Self::FileExplorer,
         Self::Search,
         Self::TaskView,
         Self::Tray,
@@ -44,6 +50,7 @@ impl ShellButton {
     pub fn key(self) -> &'static str {
         match self {
             Self::Start => "button:start",
+            Self::FileExplorer => "button:file-explorer",
             Self::Search => "button:search",
             Self::TaskView => "button:task-view",
             Self::Tray => "button:tray",
@@ -56,6 +63,7 @@ impl ShellButton {
     pub fn label(self) -> &'static str {
         match self {
             Self::Start => "Start",
+            Self::FileExplorer => "File Explorer",
             Self::Search => "Search",
             Self::TaskView => "Task View",
             Self::Tray => "System tray",
@@ -74,6 +82,7 @@ impl ShellButton {
     pub fn enabled(self, b: &Buttons) -> bool {
         match self {
             Self::Start => b.start,
+            Self::FileExplorer => b.file_explorer,
             Self::Search => b.search,
             Self::TaskView => b.task_view,
             Self::Tray => b.tray,
@@ -87,6 +96,7 @@ impl ShellButton {
     pub fn keys(self, search: SearchTarget) -> Option<&'static [u16]> {
         match (self, search) {
             (Self::Start, _) => Some(&[VK_LWIN]),
+            (Self::FileExplorer, _) => Some(&[VK_LWIN, VK_E]),
             (Self::Search, SearchTarget::Flash) | (Self::Tray, _) => None,
             (Self::Search, SearchTarget::Windows) => Some(&[VK_LWIN, VK_S]),
             (Self::TaskView, _) => Some(&[VK_LWIN, VK_TAB]),
@@ -177,6 +187,7 @@ mod tests {
     fn leading_buttons_then_divider_then_items_then_show_desktop() {
         let all = Buttons {
             start: true,
+            file_explorer: true,
             search: true,
             task_view: true,
             show_desktop: true,
@@ -187,6 +198,7 @@ mod tests {
             keys(&out),
             vec![
                 "button:start",
+                "button:file-explorer",
                 "button:search",
                 "button:task-view",
                 "divider",
@@ -196,12 +208,17 @@ mod tests {
             ]
         );
         assert!(matches!(out[0].kind, ItemKind::Button(ShellButton::Start)));
+        assert!(matches!(
+            out[1].kind,
+            ItemKind::Button(ShellButton::FileExplorer)
+        ));
 
         let with_tray = Buttons { tray: true, ..all };
         assert_eq!(
             keys(&decorate(vec![app("a")], &with_tray)),
             vec![
                 "button:start",
+                "button:file-explorer",
                 "button:search",
                 "button:task-view",
                 "divider",
@@ -243,6 +260,10 @@ mod tests {
             ShellButton::Start.keys(SearchTarget::Flash),
             Some(&[VK_LWIN][..])
         );
+        assert_eq!(
+            ShellButton::FileExplorer.keys(SearchTarget::Flash),
+            Some(&[VK_LWIN, VK_E][..])
+        );
         assert_eq!(ShellButton::Search.keys(SearchTarget::Flash), None);
         assert_eq!(
             ShellButton::Search.keys(SearchTarget::Windows),
@@ -252,6 +273,7 @@ mod tests {
             ShellButton::TaskView.keys(SearchTarget::Flash),
             Some(&[VK_LWIN, VK_TAB][..])
         );
+        assert_eq!(ShellButton::Tray.keys(SearchTarget::Flash), None);
         assert_eq!(
             ShellButton::ShowDesktop.keys(SearchTarget::Windows),
             Some(&[VK_LWIN, 0x44][..])

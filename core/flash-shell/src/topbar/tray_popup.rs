@@ -26,6 +26,9 @@ pub const TIP_H: f32 = 24.0;
 pub const SEP_GAP: f32 = 10.0;
 /// Height of the bottom "Open Windows tray" button in DIPs.
 pub const BTN_H: f32 = 30.0;
+/// Extra vertical clearance in DIPs when anchoring above a bottom Dock `^` button so the
+/// magnified tile rim keeps crisp breathing space below the popover.
+pub const DOCK_ABOVE_CLEARANCE_DIP: f32 = 10.0;
 
 /// Hit-test target inside the popover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,8 +56,8 @@ pub struct TrayGridLayout {
     pub grid_h: f32,
     /// Number of icons shown (capped at `COLS * MAX_ROWS`).
     pub shown: usize,
-    /// Top Y of the 1-line tooltip footer in DIPs.
-    pub tip_top: f32,
+    /// Top Y of the 1-line tooltip footer in DIPs (`None` in the empty state).
+    pub tip_top: Option<f32>,
     /// Y of the hairline separator in DIPs.
     pub sep_y: f32,
     /// Top Y of the bottom fallback button in DIPs.
@@ -77,8 +80,12 @@ impl TrayGridLayout {
             let rows_f = crate::units::fz(rows);
             rows_f * TILE + (rows_f - 1.0) * GAP
         };
-        let tip_top = grid_top + grid_h + 6.0;
-        let sep_y = tip_top + TIP_H + SEP_GAP * 0.5;
+        let (tip_top, sep_y) = if shown == 0 {
+            (None, grid_top + grid_h + SEP_GAP * 0.5)
+        } else {
+            let tip = grid_top + grid_h + 6.0;
+            (Some(tip), tip + TIP_H + SEP_GAP * 0.5)
+        };
         let btn_top = sep_y + SEP_GAP * 0.5;
         let height = btn_top + BTN_H + PAD;
         Self {
@@ -132,6 +139,29 @@ impl TrayGridLayout {
         }
         Hit::None
     }
+}
+
+/// Computes the clamped top-left pixel origin `(x, y)` of the popover inside `work`
+/// `(left, top, right, bottom)`.
+#[must_use]
+pub fn popover_origin(
+    anchor: (i32, i32),
+    size: (i32, i32),
+    work: (i32, i32, i32, i32),
+    scale: f32,
+    above: bool,
+) -> (i32, i32) {
+    let (ax, ay) = anchor;
+    let (width, height) = size;
+    let (left, top, right, bottom) = work;
+    let x = (ax - width / 2).clamp(left + 6, (right - width - 6).max(left + 6));
+    let raw_y = if above {
+        ay - height - crate::units::px(DOCK_ABOVE_CLEARANCE_DIP * scale)
+    } else {
+        ay
+    };
+    let y = raw_y.clamp(top + 6, (bottom - height - 6).max(top + 6));
+    (x, y)
 }
 
 #[cfg(windows)]
@@ -301,13 +331,13 @@ mod win {
                 i32::try_from(self.size.1).unwrap_or(0),
             );
             let w = self.anchor.work;
-            let x = (self.anchor.x - wi / 2).clamp(w.left + 6, (w.right - wi - 6).max(w.left + 6));
-            let raw_y = if self.anchor.above {
-                self.anchor.y - hi
-            } else {
-                self.anchor.y
-            };
-            let y = raw_y.clamp(w.top + 6, (w.bottom - hi - 6).max(w.top + 6));
+            let (x, y) = super::popover_origin(
+                (self.anchor.x, self.anchor.y),
+                (wi, hi),
+                (w.left, w.top, w.right, w.bottom),
+                self.anchor.scale,
+                self.anchor.above,
+            );
             // SAFETY: positioning and showing our own topmost popup window.
             unsafe {
                 let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x, y, wi, hi, SWP_SHOWWINDOW);
@@ -536,27 +566,29 @@ mod win {
                     }
                 }
 
-                // Live 1-line tooltip footer.
-                let tip_y = (self.layout.tip_top + super::TIP_H * 0.5) * k;
-                let (tip_str, tip_color) = match self.hover {
-                    Hit::Tile(i) => {
-                        let label = self
-                            .icons
-                            .get(i)
-                            .map(TrayIconData::single_line_label)
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or("Background app");
-                        (label, ink_c(0.88))
-                    }
-                    _ => ("Right-click for app menu", of(p.text_secondary, 0.62)),
-                };
-                let tip_font = Font {
-                    size: 11.5 * k,
-                    weight: REGULAR,
-                    tabular: false,
-                };
-                let tip_lbl = ink::label(gfx, tip_str, tip_font, inner)?;
-                ink::text(dc, &tip_lbl, x, tip_y - tip_lbl.height * 0.5, tip_color)?;
+                // Live 1-line tooltip footer (omitted in the empty state where there are no icons).
+                if let Some(tip_top) = self.layout.tip_top {
+                    let tip_y = (tip_top + super::TIP_H * 0.5) * k;
+                    let (tip_str, tip_color) = match self.hover {
+                        Hit::Tile(i) => {
+                            let label = self
+                                .icons
+                                .get(i)
+                                .map(TrayIconData::single_line_label)
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or("Background app");
+                            (label, ink_c(0.88))
+                        }
+                        _ => ("Right-click for app menu", of(p.text_secondary, 0.62)),
+                    };
+                    let tip_font = Font {
+                        size: 11.5 * k,
+                        weight: REGULAR,
+                        tabular: false,
+                    };
+                    let tip_lbl = ink::label(gfx, tip_str, tip_font, inner)?;
+                    ink::text(dc, &tip_lbl, x, tip_y - tip_lbl.height * 0.5, tip_color)?;
+                }
 
                 // Hairline separator.
                 let sep_y = (self.layout.sep_y * k).round() + 0.5;
@@ -647,7 +679,10 @@ mod tests {
     fn layout_grows_by_five_column_rows_and_hits_tiles_and_button() {
         let empty = TrayGridLayout::compute(0);
         assert_eq!(empty.shown, 0);
+        assert_eq!(empty.tip_top, None);
         assert_eq!(empty.tile_rect(0), None);
+        let expected_empty_h = PAD + HEADER_H + 6.0 + EMPTY_H + SEP_GAP + BTN_H + PAD;
+        assert!((empty.height - expected_empty_h).abs() < 1e-4);
         let (bl, bt, br, bb) = empty.button_rect();
         assert_eq!(
             empty.hit(f32::midpoint(bl, br), f32::midpoint(bt, bb)),
@@ -656,6 +691,8 @@ mod tests {
         assert_eq!(empty.hit(0.0, 0.0), Hit::None);
 
         let one_row = TrayGridLayout::compute(5);
+        assert!(one_row.tip_top.is_some());
+        assert!(one_row.height > empty.height);
         let two_rows = TrayGridLayout::compute(6);
         assert!(two_rows.height > one_row.height);
         let (l, t, r, b) = two_rows.tile_rect(5).expect("6th tile on row 2");
@@ -668,6 +705,30 @@ mod tests {
         assert_eq!(
             two_rows.hit(r0 + GAP * 0.5, f32::midpoint(t0, b0)),
             Hit::None
+        );
+    }
+
+    #[test]
+    fn popover_origin_adds_dock_clearance_when_above() {
+        let work = (0, 0, 1920, 1080);
+        // Top bar (`above = false`) anchors directly at `anchor.y`.
+        assert_eq!(
+            popover_origin((1700, 38), (252, 170), work, 1.0, false),
+            (1574, 38)
+        );
+        // Bottom dock (`above = true`) lifts by an extra `DOCK_ABOVE_CLEARANCE_DIP * scale`.
+        assert_eq!(
+            popover_origin((960, 1010), (252, 170), work, 1.0, true),
+            (834, 1010 - 170 - 10)
+        );
+        assert_eq!(
+            popover_origin((960, 1010), (378, 255), work, 1.5, true),
+            (771, 1010 - 255 - 15)
+        );
+        // Clamps to monitor edges.
+        assert_eq!(
+            popover_origin((1910, 38), (252, 170), work, 1.0, false),
+            (1920 - 252 - 6, 38)
         );
     }
 }

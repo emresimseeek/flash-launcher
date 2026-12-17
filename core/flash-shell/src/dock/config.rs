@@ -5,7 +5,8 @@
 //! `{"dock": {"enabled", "edge", "monitors", "icon_size", "spacing", "magnify", "magnification",
 //! "auto_hide", "reserve", "hide_taskbar", "recycle_bin", "glass", "glass_opacity",
 //! "pins": [{"target", "match", "label", "icon"}], "stacks": [path], "start_button",
-//! "search_button", "task_view_button", "show_desktop_button", "search_opens", "icon_animation",
+//! "file_explorer_button", "search_button", "task_view_button", "show_desktop_button",
+//! "search_opens", "icon_animation",
 //! "effects": {"mouseover", "launch", "restore", "attention"}, "genie"},
 //! "theme": {"dark", "transparency"}, "island": {..}, "top_bar": {..}}` (the last two are read by
 //! `island::config` and `topbar::config`).
@@ -68,6 +69,8 @@ pub enum AutoHide {
 pub struct Buttons {
     /// Start.
     pub start: bool,
+    /// File Explorer.
+    pub file_explorer: bool,
     /// Search.
     pub search: bool,
     /// Task View.
@@ -82,6 +85,7 @@ impl Buttons {
     /// No buttons.
     pub const NONE: Self = Self {
         start: false,
+        file_explorer: false,
         search: false,
         task_view: false,
         show_desktop: false,
@@ -318,6 +322,7 @@ fn read_dock(v: &Value) -> DockConfig {
         stacks: read_stacks(v),
         buttons: Buttons {
             start: flag(v, "start_button").unwrap_or(d.buttons.start),
+            file_explorer: flag(v, "file_explorer_button").unwrap_or(d.buttons.file_explorer),
             search: flag(v, "search_button").unwrap_or(d.buttons.search),
             task_view: flag(v, "task_view_button").unwrap_or(d.buttons.task_view),
             show_desktop: flag(v, "show_desktop_button").unwrap_or(d.buttons.show_desktop),
