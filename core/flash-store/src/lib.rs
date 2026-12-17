@@ -7,6 +7,9 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod agents;
+#[cfg(test)]
+mod agents_tests;
 mod ai;
 mod calc_history;
 mod calendar;
@@ -33,6 +36,10 @@ mod web_history;
 mod windows;
 mod write;
 
+pub use crate::agents::{
+    AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectRow, AgentRunRow,
+    AgentThreadRow,
+};
 pub use crate::ai::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
     MAX_AI_MEMORIES, MAX_AI_QUICK_HISTORY,

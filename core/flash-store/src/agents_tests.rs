@@ -1,0 +1,325 @@
+use crate::agents::{
+    AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectRow, AgentRunRow,
+    AgentThreadRow,
+};
+use crate::migrations;
+use crate::open::{open, open_reader};
+use crate::test_support::{DAY, temp_dir};
+use crate::write::WriteOp;
+
+fn sample_project(id: &str) -> AgentProjectRow {
+    AgentProjectRow {
+        id: id.to_owned(),
+        name: "Flash Launcher".to_owned(),
+        root_path: "/tmp/flash-launcher".to_owned(),
+        default_branch: "main".to_owned(),
+        worktree_mode: "isolated".to_owned(),
+        approval_policy: "workspace_auto".to_owned(),
+        default_driver: "native".to_owned(),
+        default_model: "gpt-5".to_owned(),
+        mcp_write_enabled: false,
+        created_at: 1_000,
+        updated_at: 1_000,
+    }
+}
+
+fn sample_thread(id: &str, project_id: &str) -> AgentThreadRow {
+    AgentThreadRow {
+        id: id.to_owned(),
+        project_id: project_id.to_owned(),
+        title: "Build foundation crate".to_owned(),
+        status: "running".to_owned(),
+        driver: "claude_cli".to_owned(),
+        model: "claude-sonnet".to_owned(),
+        worktree_mode: "isolated".to_owned(),
+        approval_policy: "workspace_auto".to_owned(),
+        worktree_path: "/tmp/wt/t1".to_owned(),
+        branch_name: "flash-agent/t1".to_owned(),
+        base_commit: "deadbeef".to_owned(),
+        driver_sessions_json: r#"{"claude_cli":"sess-a","codex_cli":"sess-b"}"#.to_owned(),
+        unread: true,
+        pinned: false,
+        archived: false,
+        created_at: 2_000,
+        updated_at: 2_500,
+    }
+}
+
+fn sample_run(id: &str, thread_id: &str, status: &str, started_at: i64) -> AgentRunRow {
+    AgentRunRow {
+        id: id.to_owned(),
+        thread_id: thread_id.to_owned(),
+        driver: "claude_cli".to_owned(),
+        model: "claude-sonnet".to_owned(),
+        status: status.to_owned(),
+        prompt: "Implement PR 1".to_owned(),
+        error_message: String::new(),
+        input_tokens: 1200,
+        output_tokens: 450,
+        started_at,
+        finished_at: None,
+    }
+}
+
+fn sample_event(run_id: &str, thread_id: &str, seq: i64, created_at: i64) -> AgentEventRow {
+    AgentEventRow {
+        id: 0,
+        run_id: run_id.to_owned(),
+        thread_id: thread_id.to_owned(),
+        seq,
+        kind: "text_delta".to_owned(),
+        payload_json: format!(r#"{{"type":"text_delta","run_id":"{run_id}","seq":{seq}}}"#),
+        created_at,
+    }
+}
+
+fn sample_approval(id: &str, run_id: &str, thread_id: &str) -> AgentApprovalRow {
+    AgentApprovalRow {
+        id: id.to_owned(),
+        run_id: run_id.to_owned(),
+        thread_id: thread_id.to_owned(),
+        call_id: "call-1".to_owned(),
+        tool_name: "shell_exec".to_owned(),
+        source: "builtin".to_owned(),
+        risk: "shell_exec".to_owned(),
+        summary: "Run cargo test".to_owned(),
+        arguments_json: r#"{"cmd":"cargo test"}"#.to_owned(),
+        can_allow_thread: true,
+        decision: "pending".to_owned(),
+        created_at: 3_100,
+        resolved_at: None,
+    }
+}
+
+fn sample_automation(
+    id: &str,
+    project_id: &str,
+    enabled: bool,
+    next_run_at: i64,
+) -> AgentAutomationRow {
+    AgentAutomationRow {
+        id: id.to_owned(),
+        project_id: project_id.to_owned(),
+        name: "Daily triage".to_owned(),
+        prompt: "Check failing CI".to_owned(),
+        driver: "native".to_owned(),
+        model: "gpt-5".to_owned(),
+        approval_policy: "workspace_auto".to_owned(),
+        schedule_kind: "daily".to_owned(),
+        schedule_json: r#"{"kind":"daily","hour":9,"minute":0,"tz":"UTC"}"#.to_owned(),
+        miss_policy: "run_once".to_owned(),
+        enabled,
+        next_run_at: Some(next_run_at),
+        last_run_at: None,
+        last_thread_id: String::new(),
+        created_at: 1_000,
+        updated_at: 1_000,
+    }
+}
+
+#[test]
+fn migration_step_31_creates_tables_indexes_and_defaults() {
+    let dir = temp_dir("agents-migration-31");
+    let opened = open(&dir, DAY).unwrap();
+
+    let version: u32 = opened
+        .writer
+        .conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 31);
+    assert_eq!(migrations::known(), 31);
+
+    opened
+        .writer
+        .conn
+        .execute(
+            "INSERT INTO agent_projects (id, name, root_path, created_at, updated_at)
+             VALUES ('p-default', 'Default', '/tmp/default', 10, 10)",
+            [],
+        )
+        .unwrap();
+    let row = opened
+        .writer
+        .get_agent_project("p-default")
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.worktree_mode, "isolated");
+    assert_eq!(row.approval_policy, "workspace_auto");
+    assert_eq!(row.default_driver, "native");
+    assert!(!row.mcp_write_enabled);
+
+    let mut stmt = opened
+        .writer
+        .conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_agent_%'")
+        .unwrap();
+    let mut indexes: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    indexes.sort();
+    assert_eq!(
+        indexes,
+        vec![
+            "idx_agent_approvals_pending",
+            "idx_agent_automations_due",
+            "idx_agent_events_run",
+            "idx_agent_runs_thread",
+            "idx_agent_threads_inbox",
+            "idx_agent_threads_project",
+        ]
+    );
+}
+
+#[test]
+fn full_crud_driver_sessions_inbox_approvals_and_automations() {
+    let dir = temp_dir("agents-crud");
+    let mut opened = open(&dir, DAY).unwrap();
+    let reader = open_reader(&dir).unwrap();
+
+    let proj = sample_project("proj-1");
+    let mut t_active = sample_thread("t-active", "proj-1");
+    let mut t_pinned = sample_thread("t-pinned", "proj-1");
+    t_pinned.pinned = true;
+    t_pinned.unread = false;
+    t_pinned.updated_at = 2_100;
+    let mut t_archived = sample_thread("t-archived", "proj-1");
+    t_archived.archived = true;
+    t_archived.unread = false;
+    t_archived.updated_at = 1_500;
+
+    opened
+        .writer
+        .apply(&[
+            WriteOp::AgentProjectPut(proj.clone()),
+            WriteOp::AgentThreadPut(t_active.clone()),
+            WriteOp::AgentThreadPut(t_pinned),
+            WriteOp::AgentThreadPut(t_archived),
+            WriteOp::AgentRunPut(sample_run(
+                "run-active",
+                "t-active",
+                "waiting_approval",
+                3_000,
+            )),
+            WriteOp::AgentEventPut(sample_event("run-active", "t-active", 1, 500)),
+            WriteOp::AgentApprovalPut(sample_approval("ap-1", "run-active", "t-active")),
+            WriteOp::AgentAutomationPut(sample_automation("auto-due", "proj-1", true, 4_000)),
+            WriteOp::AgentAutomationPut(sample_automation("auto-off", "proj-1", false, 1_000)),
+        ])
+        .unwrap();
+
+    assert_eq!(reader.load_agent_projects().unwrap(), vec![proj.clone()]);
+    assert_eq!(
+        reader.get_agent_thread("t-active").unwrap(),
+        Some(t_active.clone())
+    );
+
+    // Parent upserts must use ON CONFLICT DO UPDATE and never cascade-delete children.
+    t_active.driver = "codex_cli".to_owned();
+    t_active.driver_sessions_json = r#"{"claude_cli":"sess-a","codex_cli":"sess-b-2"}"#.to_owned();
+    opened
+        .writer
+        .apply(&[
+            WriteOp::AgentProjectPut(AgentProjectRow {
+                mcp_write_enabled: true,
+                updated_at: 9_000,
+                ..proj
+            }),
+            WriteOp::AgentThreadPut(t_active),
+        ])
+        .unwrap();
+    assert_eq!(reader.load_agent_runs("t-active").unwrap().len(), 1);
+    assert_eq!(reader.load_agent_events("run-active").unwrap().len(), 1);
+    assert_eq!(reader.load_pending_agent_approvals().unwrap().len(), 1);
+    assert_eq!(
+        reader
+            .get_agent_thread("t-active")
+            .unwrap()
+            .unwrap()
+            .driver_sessions_json,
+        r#"{"claude_cli":"sess-a","codex_cli":"sess-b-2"}"#
+    );
+
+    // Inbox ordering: pinned first, then unread; archived excluded when include_archived == false.
+    let inbox = reader.load_agent_inbox_threads(false).unwrap();
+    let inbox_ids: Vec<&str> = inbox.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(inbox_ids, vec!["t-pinned", "t-active"]);
+    assert_eq!(reader.load_agent_inbox_threads(true).unwrap().len(), 3);
+
+    // Approval resolution removes it from pending list.
+    opened
+        .writer
+        .apply(&[WriteOp::AgentApprovalResolve {
+            id: "ap-1".to_owned(),
+            decision: "allow_once".to_owned(),
+            resolved_at: 3_500,
+        }])
+        .unwrap();
+    assert_eq!(reader.load_pending_agent_approvals().unwrap().len(), 0);
+    let thread_approvals = reader.load_agent_approvals_for_thread("t-active").unwrap();
+    assert_eq!(thread_approvals[0].decision, "allow_once");
+    assert_eq!(thread_approvals[0].resolved_at, Some(3_500));
+
+    // Due automations query returns only enabled & next_run_at <= now_ms.
+    assert_eq!(reader.load_due_agent_automations(3_999).unwrap().len(), 0);
+    let due = reader.load_due_agent_automations(4_000).unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].id, "auto-due");
+}
+
+#[test]
+fn archived_event_pruning_and_cascade_deletes() {
+    let dir = temp_dir("agents-prune-cascade");
+    let mut opened = open(&dir, DAY).unwrap();
+    let reader = open_reader(&dir).unwrap();
+
+    let proj = sample_project("proj-1");
+    let t_active = sample_thread("t-active", "proj-1");
+    let mut t_archived = sample_thread("t-archived", "proj-1");
+    t_archived.archived = true;
+
+    opened
+        .writer
+        .apply(&[
+            WriteOp::AgentProjectPut(proj),
+            WriteOp::AgentThreadPut(t_active),
+            WriteOp::AgentThreadPut(t_archived),
+            WriteOp::AgentRunPut(sample_run("run-active", "t-active", "running", 1_000)),
+            WriteOp::AgentRunPut(sample_run("run-archived", "t-archived", "completed", 1_000)),
+            WriteOp::AgentEventPut(sample_event("run-active", "t-active", 1, 500)),
+            WriteOp::AgentEventPut(sample_event("run-archived", "t-archived", 1, 500)),
+            WriteOp::AgentEventPut(sample_event("run-archived", "t-archived", 2, 5_000)),
+            WriteOp::AgentApprovalPut(sample_approval("ap-1", "run-active", "t-active")),
+            WriteOp::AgentAutomationPut(sample_automation("auto-1", "proj-1", true, 4_000)),
+        ])
+        .unwrap();
+
+    // Retention pruning deletes only archived thread events strictly older than cutoff_ms.
+    assert_eq!(opened.writer.prune_archived_agent_events(2_000).unwrap(), 1);
+    assert_eq!(reader.load_agent_events("run-active").unwrap().len(), 1);
+    let remaining_archived = reader.load_agent_events("run-archived").unwrap();
+    assert_eq!(remaining_archived.len(), 1);
+    assert_eq!(remaining_archived[0].seq, 2);
+
+    // Cascade delete on project removes threads, runs, events, approvals, and automations.
+    opened
+        .writer
+        .apply(&[WriteOp::AgentProjectDelete {
+            id: "proj-1".to_owned(),
+        }])
+        .unwrap();
+    assert_eq!(reader.load_agent_projects().unwrap().len(), 0);
+    assert_eq!(reader.load_agent_inbox_threads(true).unwrap().len(), 0);
+    assert_eq!(reader.load_agent_runs("t-active").unwrap().len(), 0);
+    assert_eq!(reader.load_agent_events("run-active").unwrap().len(), 0);
+    assert_eq!(
+        reader
+            .load_agent_approvals_for_thread("t-active")
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(reader.load_agent_automations().unwrap().len(), 0);
+}
