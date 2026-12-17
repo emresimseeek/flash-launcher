@@ -18,12 +18,12 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetWindowThreadProcessId, HICON, HWND_BROADCAST, HWND_TOPMOST, IsWindow, MSG, PostMessageW,
-    PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG, SMTO_BLOCK,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SendNotifyMessageW, SetWindowPos,
-    TranslateMessage, UnregisterClassW, WM_APP, WM_COPYDATA, WM_DESTROY, WNDCLASSEXW, WS_CHILD,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetMessageW, GetWindowThreadProcessId, HICON, HWND_BROADCAST, HWND_TOPMOST, IsWindow, MSG,
+    MSGFLT_ALLOW, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW,
+    SMTO_ABORTIFHUNG, SMTO_BLOCK, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW,
+    SendNotifyMessageW, SetWindowPos, TranslateMessage, UnregisterClassW, WM_APP, WM_COPYDATA,
+    WM_DESTROY, WNDCLASSEXW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
@@ -202,6 +202,10 @@ fn run_proxy(courier: Courier, ready: &mpsc::Sender<Option<isize>>) {
             self_hwnd: hwnd,
         });
     });
+
+    // Allow `WM_COPYDATA` from any integrity level (including Low-integrity / AppContainer apps)
+    // so UIPI never drops tray registrations before our proxy forwards them to Explorer.
+    let _ = allow_copydata_through_uipi(hwnd);
 
     // Place at top of HWND_TOPMOST band so `FindWindowW("Shell_TrayWnd", NULL)` resolves here first.
     // SAFETY: positioning our own hidden 0x0 window without activating or resizing.
@@ -434,10 +438,52 @@ fn process_exe_path(hwnd: u64) -> Option<String> {
     }
 }
 
+fn allow_copydata_through_uipi(hwnd: HWND) -> bool {
+    // SAFETY: configuring the UIPI message filter on a window handle returns an error for invalid
+    // handles and never dereferences unmanaged memory when `pChangeFilterStruct` is `None`.
+    unsafe { ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, None) }.is_ok()
+}
+
 fn exe_display_name(path: &str) -> Option<String> {
     let stem = Path::new(path).file_stem()?.to_str()?.trim();
     if stem.is_empty() {
         return None;
     }
     Some(stem.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE};
+
+    use super::*;
+
+    #[test]
+    fn allow_copydata_through_uipi_succeeds_for_owned_window_and_rejects_null() {
+        assert!(!allow_copydata_through_uipi(HWND::default()));
+
+        // SAFETY: creating and immediately destroying a private message-only test window.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                w!(""),
+                WINDOW_STYLE::default(),
+                0,
+                0,
+                0,
+                0,
+                Some(HWND_MESSAGE),
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("message-only test window");
+
+        let allowed = allow_copydata_through_uipi(hwnd);
+        // SAFETY: destroying the private test window created above.
+        let _ = unsafe { DestroyWindow(hwnd) };
+        assert!(allowed);
+    }
 }
