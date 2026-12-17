@@ -305,9 +305,13 @@ struct SparksInspectorView: View {
                     .textFieldStyle(.roundedBorder)
                     .font(SparksMetrics.monoFont)
                     .onSubmit { model.runTerminalCommand() }
-                Button("Run") { model.runTerminalCommand() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.isRunningTerminalCommand || model.activeWorktreeDirectory == nil)
+                if model.isRunningTerminalCommand {
+                    Button("Stop", role: .destructive) { model.cancelTerminalCommand() }
+                } else {
+                    Button("Run") { model.runTerminalCommand() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.activeWorktreeDirectory == nil)
+                }
             }
             .padding(SparksMetrics.spaceS)
         }

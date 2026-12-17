@@ -163,7 +163,7 @@ struct SparksSidebarView: View {
                 } else {
                     ForEach(model.filteredRootThreads) { thread in
                         threadRow(thread, isChild: false)
-                        ForEach(model.directChildren(of: thread.id)) { child in
+                        ForEach(model.visibleChildren(of: thread.id)) { child in
                             threadRow(child, isChild: true)
                         }
                     }

@@ -44,6 +44,8 @@ public enum SparksMetrics {
     public static let childIndent: CGFloat = 18
     public static let terminalOutputHeight: CGFloat = 260
     public static let terminalOutputMaxBytes: Int = 64 * 1024
+    public static let terminalReadChunkBytes: Int = 4096
+    public static let terminalTimeoutNanoseconds: UInt64 = 60_000_000_000
     public static let secondsPerHour: UInt64 = 3600
     public static let diffListMaxHeight: CGFloat = 220
     public static let hudTopMargin: CGFloat = 12

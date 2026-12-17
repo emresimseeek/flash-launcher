@@ -423,6 +423,30 @@ public struct SparksThreadDetail: Codable, Equatable, Sendable {
         case liveText = "live_text"
         case diff
     }
+
+    /// Merges persisted SQLite events (`eventsByRun`) with the in-memory live tail (`liveEvents`)
+    /// without duplicating overlapping events.
+    public func mergedEvents(forRunId runId: String) -> [SparksAgentEvent] {
+        let persisted = eventsByRun[runId] ?? []
+        let live = liveEvents[runId] ?? []
+        if persisted.isEmpty { return live }
+        if live.isEmpty { return persisted }
+        if live.count <= persisted.count {
+            let maxStart = persisted.count - live.count
+            for start in stride(from: maxStart, through: 0, by: -1) {
+                if persisted[start..<(start + live.count)].elementsEqual(live) {
+                    return persisted
+                }
+            }
+        }
+        let maxOverlap = min(persisted.count, live.count)
+        for overlap in stride(from: maxOverlap, through: 1, by: -1) {
+            if persisted.suffix(overlap).elementsEqual(live.prefix(overlap)) {
+                return persisted + Array(live.dropFirst(overlap))
+            }
+        }
+        return persisted + live
+    }
 }
 
 /// Workspace diff summary returned by `diff_summary` / `thread_get(include_diff: true)`.

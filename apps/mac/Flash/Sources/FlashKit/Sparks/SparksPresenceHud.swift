@@ -9,14 +9,21 @@ import SwiftUI
 public final class SparksPresenceHudController {
     private var panel: NSPanel?
     private var hosting: NSHostingView<SparksPresencePillView>?
+    private var screenObserver: NSObjectProtocol?
     public var onOpenSparks: (@MainActor (_ threadId: String?) -> Void)?
     public var onQuickApprove: (@MainActor (_ approvalId: String, _ decision: String) -> Void)?
+
+    public var isPanelCreated: Bool { panel != nil }
 
     public init() {}
 
     public func update(presence: SparksPresence?, enabled: Bool) {
         guard enabled, let presence, !presence.isIdle else {
-            hide()
+            close()
+            return
+        }
+        guard NSScreen.main ?? NSScreen.screens.first != nil else {
+            close()
             return
         }
         let view = SparksPresencePillView(
@@ -38,6 +45,8 @@ public final class SparksPresenceHudController {
             backing: .buffered,
             defer: false
         )
+        p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
         p.isFloatingPanel = true
         p.level = .statusBar
         p.backgroundColor = .clear
@@ -49,16 +58,40 @@ public final class SparksPresenceHudController {
         p.orderFrontRegardless()
         self.panel = p
         self.hosting = host
+        installScreenObserver()
     }
 
     public func hide() {
-        panel?.orderOut(nil)
+        close()
     }
 
     public func close() {
+        if let obs = screenObserver {
+            NotificationCenter.default.removeObserver(obs)
+            screenObserver = nil
+        }
+        panel?.orderOut(nil)
         panel?.close()
         panel = nil
         hosting = nil
+    }
+
+    private func installScreenObserver() {
+        guard screenObserver == nil else { return }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel else { return }
+                guard NSScreen.main ?? NSScreen.screens.first != nil else {
+                    self.close()
+                    return
+                }
+                self.reposition(panel)
+            }
+        }
     }
 
     private func reposition(_ panel: NSPanel) {

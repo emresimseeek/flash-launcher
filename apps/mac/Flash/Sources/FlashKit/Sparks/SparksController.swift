@@ -13,7 +13,7 @@ public final class SparksController {
     @ObservationIgnored private var core: (any CoreClient)?
     @ObservationIgnored private let log: LogSink
 
-    public private(set) var state: SparksState?
+    public internal(set) var state: SparksState?
     public private(set) var drivers: [SparksDriverInfo] = []
     public var errorText: String?
 

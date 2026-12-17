@@ -187,7 +187,7 @@ struct SparksStreamView: View {
     }
 
     private func runBlock(run: SparksRun, detail: SparksThreadDetail) -> some View {
-        let events = (detail.eventsByRun[run.id] ?? []) + (detail.liveEvents[run.id] ?? [])
+        let events = detail.mergedEvents(forRunId: run.id)
         let reasoning = events.filter { $0.type == "reasoning_delta" }.compactMap(\.delta).joined()
         let tools = events.filter { $0.type == "tool_call_started" || $0.type == "tool_call_completed" }
         let children = events.filter { $0.type == "child_spawned" || $0.type == "child_completed" }
@@ -242,7 +242,7 @@ struct SparksStreamView: View {
             }
 
             // Structured tool call cards
-            ForEach(tools) { ev in
+            ForEach(Array(tools.enumerated()), id: \.offset) { _, ev in
                 HStack(spacing: SparksMetrics.spaceS) {
                     Image(
                         systemName: ev.type == "tool_call_completed"
@@ -270,7 +270,7 @@ struct SparksStreamView: View {
             }
 
             // Subagent delegation cards
-            ForEach(children) { ev in
+            ForEach(Array(children.enumerated()), id: \.offset) { _, ev in
                 HStack(spacing: SparksMetrics.spaceS) {
                     Image(systemName: "point.3.connected.trianglepath.dotted")
                         .font(SparksMetrics.captionFont)
@@ -375,12 +375,18 @@ struct SparksStreamView: View {
                 .font(SparksMetrics.microFont)
                 .foregroundStyle(FlashStyle.textTertiary)
             HStack(spacing: SparksMetrics.spaceS) {
-                SecureField("Enter private secret\u{2026}", text: $model.secretDraft)
-                    .textFieldStyle(.roundedBorder)
+                SecureField(
+                    "Enter private secret\u{2026}",
+                    text: Binding(
+                        get: { model.secretDraft(for: prompt.id) },
+                        set: { model.setSecretDraft($0, for: prompt.id) }
+                    )
+                )
+                .textFieldStyle(.roundedBorder)
                 Button("Deny") { model.denySecretPrompt(prompt) }
                 Button("Submit") { model.submitSecretPrompt(prompt) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.secretDraft.isEmpty)
+                    .disabled(model.secretDraft(for: prompt.id).isEmpty)
             }
         }
         .padding(SparksMetrics.spaceM)

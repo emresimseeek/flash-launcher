@@ -45,6 +45,7 @@ extension AppDelegate {
         self.sparks = controller
         self.sparksWindow = window
         self.sparksHud = hud
+        controller.refresh()
     }
 
     /// `.agentsChanged`: refreshes Sparks state, open window, Menu Bar inbox summary, and opt-in HUD.

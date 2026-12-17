@@ -160,4 +160,240 @@ struct SparksTests {
         winCtrl.close()
         #expect(!winCtrl.isOpen)
     }
+
+    @Test("mergedEvents deduplicates persisted and live event overlaps without doubling deltas")
+    func mergedEventsDeduplicatesOverlaps() throws {
+        let e1 = SparksAgentEvent(type: "reasoning_delta", runId: "r1", delta: "step 1 ")
+        let e2 = SparksAgentEvent(type: "reasoning_delta", runId: "r1", delta: "step 2")
+        let e3 = SparksAgentEvent(type: "tool_call_started", runId: "r1", callId: "c1", toolName: "read_file")
+        let e4 = SparksAgentEvent(
+            type: "tool_call_completed", runId: "r1", callId: "c1", toolName: "read_file", ok: true)
+
+        let thread = SparksThread(
+            id: "t1",
+            projectId: "p1",
+            title: "Test",
+            status: "running",
+            driver: "native",
+            model: "default",
+            worktreeMode: "in_place",
+            approvalPolicy: "ask_on_write",
+            unread: false,
+            pinned: false,
+            archived: false,
+            createdAtMs: 0,
+            updatedAtMs: 0
+        )
+
+        // Identical overlap (persisted == live) -> zero duplicates.
+        let same = SparksThreadDetail(
+            thread: thread,
+            project: nil,
+            runs: [],
+            approvals: [],
+            eventsByRun: ["r1": [e1, e2, e3]],
+            liveEvents: ["r1": [e1, e2, e3]],
+            liveText: [:],
+            diff: nil
+        )
+        #expect(same.mergedEvents(forRunId: "r1") == [e1, e2, e3])
+
+        // Live slightly ahead of persisted -> appends only the new tail event.
+        let ahead = SparksThreadDetail(
+            thread: thread,
+            project: nil,
+            runs: [],
+            approvals: [],
+            eventsByRun: ["r1": [e1, e2, e3]],
+            liveEvents: ["r1": [e2, e3, e4]],
+            liveText: [:],
+            diff: nil
+        )
+        #expect(ahead.mergedEvents(forRunId: "r1") == [e1, e2, e3, e4])
+
+        // Persisted contains live as a subslice -> zero duplicates.
+        let persistedAhead = SparksThreadDetail(
+            thread: thread,
+            project: nil,
+            runs: [],
+            approvals: [],
+            eventsByRun: ["r1": [e1, e2, e3, e4]],
+            liveEvents: ["r1": [e2, e3]],
+            liveText: [:],
+            diff: nil
+        )
+        #expect(persistedAhead.mergedEvents(forRunId: "r1") == [e1, e2, e3, e4])
+    }
+
+    @Test("pendingSecretPrompts filters out terminal runs, keeps order, and isolates drafts")
+    func pendingSecretPromptsAndDraftIsolation() throws {
+        let f = try SparksCoreFixture("sparks-secrets")
+        let model = SparksWorkspaceModel(controller: f.controller)
+        let thread = SparksThread(
+            id: "t1",
+            projectId: "p1",
+            title: "Secrets",
+            status: "running",
+            driver: "native",
+            model: "default",
+            worktreeMode: "in_place",
+            approvalPolicy: "ask_on_write",
+            unread: false,
+            pinned: false,
+            archived: false,
+            createdAtMs: 0,
+            updatedAtMs: 0
+        )
+        let deadRun = SparksRun(
+            id: "r-dead",
+            threadId: "t1",
+            driver: "native",
+            model: "default",
+            status: "failed",
+            prompt: "old",
+            inputTokens: 0,
+            outputTokens: 0,
+            startedAtMs: 1
+        )
+        let liveRun = SparksRun(
+            id: "r-live",
+            threadId: "t1",
+            driver: "native",
+            model: "default",
+            status: "running",
+            prompt: "current",
+            inputTokens: 0,
+            outputTokens: 0,
+            startedAtMs: 2
+        )
+        model.threadDetail = SparksThreadDetail(
+            thread: thread,
+            project: nil,
+            runs: [deadRun, liveRun],
+            approvals: [],
+            eventsByRun: [
+                "r-dead": [
+                    SparksAgentEvent(type: "secret_requested", runId: "r-dead", requestId: "req-stale", label: "Stale")
+                ],
+                "r-live": [
+                    SparksAgentEvent(type: "secret_requested", runId: "r-live", requestId: "req-1", label: "First"),
+                    SparksAgentEvent(type: "secret_requested", runId: "r-live", requestId: "req-2", label: "Second"),
+                ],
+            ],
+            liveEvents: [:],
+            liveText: [:],
+            diff: nil
+        )
+
+        let prompts = model.pendingSecretPrompts
+        #expect(prompts.map(\.requestId) == ["req-1", "req-2"])
+
+        model.setSecretDraft("alpha", for: prompts[0].id)
+        model.setSecretDraft("beta", for: prompts[1].id)
+        #expect(model.secretDraft(for: prompts[0].id) == "alpha")
+        #expect(model.secretDraft(for: prompts[1].id) == "beta")
+
+        model.selectThread(nil)
+        #expect(model.secretDrafts.isEmpty)
+    }
+
+    @Test("presence HUD tears down panel when idle or disabled")
+    func presenceHudZeroIdleTeardown() {
+        let hud = SparksPresenceHudController()
+        let idle = SparksPresence(
+            attention: "idle",
+            runningCount: 0,
+            pendingApprovalCount: 0,
+            completedUnreadCount: 0,
+            failedUnreadCount: 0,
+            pillTitle: "Idle",
+            pillSubtitle: ""
+        )
+        hud.update(presence: idle, enabled: true)
+        #expect(!hud.isPanelCreated)
+        hud.close()
+        #expect(!hud.isPanelCreated)
+    }
+
+    @Test("switching threads across projects clears diff state and refreshes project MCP status")
+    func threadSwitchRefreshesProjectAux() throws {
+        let f = try SparksCoreFixture("sparks-switch")
+        let tempRoot = FileManager.default.temporaryDirectory.appending(
+            path: "flash-sparks-nongit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let p1 = try #require(
+            f.controller.addProject(rootPath: f.repoURL.path(percentEncoded: false), worktreeMode: "in_place")
+        )
+        let p2 = try #require(
+            f.controller.addProject(rootPath: tempRoot.path(percentEncoded: false), worktreeMode: "in_place")
+        )
+        let t1 = try #require(f.controller.createThread(projectId: p1.id, title: "One", worktreeMode: "in_place"))
+        let t2 = try #require(f.controller.createThread(projectId: p2.id, title: "Two", worktreeMode: "in_place"))
+
+        let model = SparksWorkspaceModel(controller: f.controller)
+        model.selectThread(t1.id)
+        #expect(model.projectMcpStatus?.projectId == p1.id)
+        #expect(model.projectMcpStatus?.untrustedManifest != nil)
+
+        model.selectThread(t2.id)
+        #expect(model.selectedProjectId == p2.id)
+        #expect(model.projectMcpStatus?.projectId == p2.id)
+        #expect(model.projectMcpStatus?.untrustedManifest == nil)
+        #expect(model.diffSummary == nil)
+        #expect(model.selectedDiffPath == nil)
+    }
+
+    @Test("inbox filters keep root threads visible when a delegated child thread matches")
+    func inboxFilterMatchesChildThreads() throws {
+        let f = try SparksCoreFixture("sparks-filter-children")
+        let root = SparksThread(
+            id: "root-1",
+            projectId: "p1",
+            title: "Parent",
+            status: "idle",
+            driver: "native",
+            model: "default",
+            worktreeMode: "in_place",
+            approvalPolicy: "ask_on_write",
+            unread: false,
+            pinned: false,
+            archived: false,
+            createdAtMs: 1,
+            updatedAtMs: 1
+        )
+        let child = SparksThread(
+            id: "child-1",
+            projectId: "p1",
+            parentThreadId: "root-1",
+            role: "Security",
+            title: "Review Child",
+            status: "running",
+            driver: "native",
+            model: "default",
+            worktreeMode: "in_place",
+            approvalPolicy: "read_only",
+            unread: true,
+            pinned: false,
+            archived: false,
+            createdAtMs: 2,
+            updatedAtMs: 2
+        )
+        f.controller.ensureLoaded()
+        if var state = f.controller.state {
+            state.inbox = [root, child]
+            f.controller.state = state
+        }
+        let model = SparksWorkspaceModel(controller: f.controller)
+        model.inboxFilter = .running
+        #expect(model.filteredRootThreads.map(\.id) == ["root-1"])
+        #expect(model.visibleChildren(of: "root-1").map(\.id) == ["child-1"])
+
+        model.inboxFilter = .unread
+        #expect(model.filteredRootThreads.map(\.id) == ["root-1"])
+
+        model.inboxFilter = .approval
+        #expect(model.filteredRootThreads.isEmpty)
+    }
 }
