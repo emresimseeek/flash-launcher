@@ -145,14 +145,11 @@ impl ApprovalGate {
         risk: ApprovalRisk,
         stop: &RunStop,
     ) -> ApprovalDecision {
-        if stop.is_stopped() {
-            return ApprovalDecision::Cancelled;
-        }
         let mut guard = self
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if guard.cancelled {
+        if stop.is_stopped() || guard.cancelled {
             guard.pending.remove(approval_id);
             return ApprovalDecision::Cancelled;
         }

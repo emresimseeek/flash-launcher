@@ -106,7 +106,7 @@ impl NativeDriver {
                 match run_inference_step(req, &system_prompt, &messages, &registry, stop, sink) {
                     Ok(res) => res,
                     Err(msg) => {
-                        return if stop.is_stopped() {
+                        return if stop.is_stopped() || approval_gate.is_cancelled() {
                             Ok(finish_cancelled(req, sink, counters))
                         } else {
                             Ok(finish_failed(req, sink, counters, "provider_error", msg))
