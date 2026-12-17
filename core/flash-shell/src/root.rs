@@ -16,7 +16,9 @@ use crate::topbar::tray_popup::{TrayAnchor, TrayOutcome, TrayPopup};
 use crate::tray::dispatch::{self, ClickKind};
 use crate::tray::menu_watch::{self, MENU_WATCH_POLL_MS, MenuAction, MenuWatch};
 use crate::tray::model::TrayStore;
-use crate::tray::peek::{self, CORNER_HEIGHT_DIP, CORNER_WIDTH_DIP, CornerTrigger, PeekMachine};
+use crate::tray::peek::{
+    self, CORNER_HEIGHT_DIP, CORNER_WIDTH_DIP, CornerTrigger, PeekAction, PeekMachine,
+};
 use crate::tray::proxy::{self, TrayProxy};
 use crate::ui::{self, Command, Delivery, Event, Report, Surfaces, Ui};
 use crate::units;
@@ -303,7 +305,7 @@ impl Root {
                 true
             }
             TIMER_PEEK_WATCH => {
-                if !self.peek.step(peek::probe(self.now_ms())) {
+                if self.peek.step(peek::probe(self.now_ms())) == PeekAction::Dismiss {
                     self.end_peek(ui);
                 }
                 true

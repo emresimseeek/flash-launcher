@@ -331,6 +331,7 @@ fn peek_shows_without_clearing_journal_and_reconcile_does_not_fight_it() {
 
     c.hide().unwrap();
     assert!(c.is_hidden());
+    assert_eq!(c.ops().state, AUTO_HIDE);
     assert_eq!(
         journal::read(&scratch.journal()),
         Some(Journal::new(10, Some(0)))
@@ -340,7 +341,10 @@ fn peek_shows_without_clearing_journal_and_reconcile_does_not_fight_it() {
     assert!(c.peek_show());
     assert!(c.is_peeking());
     assert!(c.is_hidden());
+    // AUTO_HIDE is cleared before showing so Explorer lays the taskbar out on-screen.
+    assert_eq!(c.ops().state, 0);
     assert!(c.ops().windows_visible);
+    assert_eq!(c.ops().log, ["set 0", "show"]);
     // Journal remains on disk untouched for crash recovery!
     assert_eq!(
         journal::read(&scratch.journal()),
@@ -350,11 +354,14 @@ fn peek_shows_without_clearing_journal_and_reconcile_does_not_fight_it() {
     assert!(!c.reconcile());
     assert!(c.ops().windows_visible);
 
-    // Ending peek hides the taskbar again while preserving the journal.
+    // Ending peek re-applies AUTO_HIDE and hides the taskbar again while preserving the journal.
+    c.ops().log.clear();
     assert!(c.peek_end());
     assert!(!c.is_peeking());
     assert!(c.is_hidden());
+    assert_eq!(c.ops().state, AUTO_HIDE);
     assert!(!c.ops().windows_visible);
+    assert_eq!(c.ops().log, ["read", "set 1", "hide"]);
     assert_eq!(
         journal::read(&scratch.journal()),
         Some(Journal::new(10, Some(0)))
@@ -364,4 +371,74 @@ fn peek_shows_without_clearing_journal_and_reconcile_does_not_fight_it() {
     assert!(c.restore().unwrap().verified());
     assert_eq!(c.ops().state, 0);
     assert_eq!(journal::read(&scratch.journal()), None);
+}
+
+#[test]
+fn peek_round_trips_native_auto_hide_taskbar_cleanly() {
+    let scratch = Scratch::new("peek-autohide");
+    let mut c = Controller::new(Fake::shown(AUTO_HIDE), scratch.journal(), 10);
+    c.hide().unwrap();
+    assert_eq!(c.ops().state, AUTO_HIDE);
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, Some(AUTO_HIDE)))
+    );
+
+    // Peeking temporarily clears AUTO_HIDE so the taskbar renders visibly on-screen.
+    c.ops().log.clear();
+    assert!(c.peek_show());
+    assert!(c.is_peeking());
+    assert_eq!(c.ops().state, 0);
+    assert!(c.ops().windows_visible);
+    assert_eq!(c.ops().log, ["set 0", "show"]);
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, Some(AUTO_HIDE)))
+    );
+
+    // Ending peek restores AUTO_HIDE even though prior already had AUTO_HIDE set natively.
+    c.ops().log.clear();
+    assert!(c.peek_end());
+    assert!(!c.is_peeking());
+    assert_eq!(c.ops().state, AUTO_HIDE);
+    assert!(!c.ops().windows_visible);
+    assert_eq!(c.ops().log, ["read", "set 1", "hide"]);
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, Some(AUTO_HIDE)))
+    );
+
+    // Final restore preserves the user's native AUTO_HIDE setting and removes the journal.
+    assert!(c.restore().unwrap().verified());
+    assert_eq!(c.ops().state, AUTO_HIDE);
+    assert!(c.ops().windows_visible);
+    assert_eq!(journal::read(&scratch.journal()), None);
+}
+
+#[test]
+fn peek_clears_and_restores_auto_hide_when_prior_state_is_unknown() {
+    let scratch = Scratch::new("peek-unknown-prior");
+    let mut fake = Fake::shown(AUTO_HIDE);
+    fake.missing = true;
+    let mut c = Controller::new(fake, scratch.journal(), 10);
+    c.hide().unwrap();
+    assert_eq!(
+        journal::read(&scratch.journal()),
+        Some(Journal::new(10, None))
+    );
+
+    // Explorer comes back with AUTO_HIDE enabled.
+    c.ops().missing = false;
+    c.ops().windows_visible = false;
+    c.ops().log.clear();
+    assert!(c.peek_show());
+    assert_eq!(c.ops().state, 0);
+    assert!(c.ops().windows_visible);
+    assert_eq!(c.ops().log, ["read", "set 0", "show"]);
+
+    c.ops().log.clear();
+    assert!(c.peek_end());
+    assert_eq!(c.ops().state, AUTO_HIDE);
+    assert!(!c.ops().windows_visible);
+    assert_eq!(c.ops().log, ["set 1", "hide"]);
 }

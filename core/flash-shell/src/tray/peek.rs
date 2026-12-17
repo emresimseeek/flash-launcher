@@ -47,6 +47,15 @@ pub struct PeekProbe {
     pub escape_pressed: bool,
 }
 
+/// Decision returned by [`PeekMachine::step`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeekAction {
+    /// Keep the native taskbar peek open and continue polling.
+    Keep,
+    /// Dismiss the peek; the caller must perform teardown and call [`PeekMachine::stop`].
+    Dismiss,
+}
+
 /// Pure auto-dismiss state machine for native Windows taskbar peek.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct PeekMachine {
@@ -81,44 +90,41 @@ impl PeekMachine {
         self.left_at_ms = None;
     }
 
-    /// Advances the state machine using `probe`; returns `true` if peek should remain active, or
-    /// `false` when it has dismissed.
-    pub fn step(&mut self, probe: PeekProbe) -> bool {
+    /// Advances the state machine using `probe` without clearing `active`; callers invoke
+    /// [`Self::stop`] inside their teardown path when [`PeekAction::Dismiss`] is returned.
+    #[must_use]
+    pub fn step(&mut self, probe: PeekProbe) -> PeekAction {
         if !self.active {
-            return false;
+            return PeekAction::Dismiss;
         }
         if probe.escape_pressed {
-            self.stop();
-            return false;
+            return PeekAction::Dismiss;
         }
         if probe.cursor_in_tray || probe.tray_popup_visible || probe.foreground_is_tray {
             if probe.cursor_in_tray || probe.tray_popup_visible {
                 self.entered_tray = true;
             }
             self.left_at_ms = None;
-            return true;
+            return PeekAction::Keep;
         }
         let elapsed = probe.now_ms.saturating_sub(self.started_ms);
         if elapsed >= CLICK_AWAY_MIN_MS
             && probe.foreground_hwnd != 0
             && probe.foreground_hwnd != self.initial_fg
         {
-            self.stop();
-            return false;
+            return PeekAction::Dismiss;
         }
         if !self.entered_tray {
             if elapsed >= OPEN_GRACE_MS {
-                self.stop();
-                return false;
+                return PeekAction::Dismiss;
             }
-            return true;
+            return PeekAction::Keep;
         }
         let since = *self.left_at_ms.get_or_insert(probe.now_ms);
         if probe.now_ms.saturating_sub(since) >= LEAVE_GRACE_MS {
-            self.stop();
-            return false;
+            return PeekAction::Dismiss;
         }
-        true
+        PeekAction::Keep
     }
 }
 
@@ -341,96 +347,144 @@ mod tests {
         assert!(m.is_active());
 
         // Stays active while moving toward tray within open grace.
-        assert!(m.step(PeekProbe {
-            now_ms: 2_000,
-            foreground_hwnd: 42,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 2_000,
+                foreground_hwnd: 42,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
 
         // Enters tray -> stays active indefinitely.
-        assert!(m.step(PeekProbe {
-            now_ms: 5_000,
-            cursor_in_tray: true,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 5_000,
+                cursor_in_tray: true,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
 
         // Cursor leaves tray, but a `#32768` menu or overflow island is visible -> stays active!
-        assert!(m.step(PeekProbe {
-            now_ms: 9_000,
-            tray_popup_visible: true,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 9_000,
+                tray_popup_visible: true,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
 
         // Foreground is tray / flyout -> stays active!
-        assert!(m.step(PeekProbe {
-            now_ms: 12_000,
-            foreground_is_tray: true,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 12_000,
+                foreground_is_tray: true,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
     }
 
     #[test]
-    fn dismisses_after_leave_grace_or_escape_or_click_away() {
+    fn dismisses_after_leave_grace_or_escape_or_click_away_until_caller_stops() {
         let mut m = PeekMachine::default();
         m.start(100, 10);
         // Enter tray first.
-        assert!(m.step(PeekProbe {
-            now_ms: 200,
-            cursor_in_tray: true,
-            foreground_hwnd: 10,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 200,
+                cursor_in_tray: true,
+                foreground_hwnd: 10,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
         // Leave tray: grace starts at 300.
-        assert!(m.step(PeekProbe {
-            now_ms: 300,
-            foreground_hwnd: 10,
-            ..PeekProbe::default()
-        }));
-        assert!(m.step(PeekProbe {
-            now_ms: 300 + LEAVE_GRACE_MS - 1,
-            foreground_hwnd: 10,
-            ..PeekProbe::default()
-        }));
-        // Past leave grace -> dismisses.
-        assert!(!m.step(PeekProbe {
-            now_ms: 300 + LEAVE_GRACE_MS,
-            foreground_hwnd: 10,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 300,
+                foreground_hwnd: 10,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 300 + LEAVE_GRACE_MS - 1,
+                foreground_hwnd: 10,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
+        // Past leave grace -> returns Dismiss while staying active so end_peek() runs teardown!
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 300 + LEAVE_GRACE_MS,
+                foreground_hwnd: 10,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Dismiss
+        );
+        assert!(m.is_active());
+        m.stop();
         assert!(!m.is_active());
 
-        // Escape dismisses immediately.
+        // Escape dismisses immediately while leaving active=true for caller teardown.
         m.start(1_000, 10);
-        assert!(!m.step(PeekProbe {
-            now_ms: 1_050,
-            cursor_in_tray: true,
-            escape_pressed: true,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 1_050,
+                cursor_in_tray: true,
+                escape_pressed: true,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Dismiss
+        );
+        assert!(m.is_active());
+        m.stop();
+        assert!(!m.is_active());
 
-        // Clicking a different normal app dismisses immediately after brief settle.
+        // Clicking a different normal app dismisses immediately after brief settle while leaving
+        // active=true for caller teardown.
         m.start(2_000, 10);
-        assert!(!m.step(PeekProbe {
-            now_ms: 2_300,
-            foreground_hwnd: 99,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 2_300,
+                foreground_hwnd: 99,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Dismiss
+        );
+        assert!(m.is_active());
+        m.stop();
+        assert!(!m.is_active());
     }
 
     #[test]
     fn open_grace_expires_if_user_never_moves_to_taskbar() {
         let mut m = PeekMachine::default();
         m.start(1_000, 5);
-        assert!(m.step(PeekProbe {
-            now_ms: 1_000 + OPEN_GRACE_MS - 1,
-            foreground_hwnd: 5,
-            ..PeekProbe::default()
-        }));
-        assert!(!m.step(PeekProbe {
-            now_ms: 1_000 + OPEN_GRACE_MS,
-            foreground_hwnd: 5,
-            ..PeekProbe::default()
-        }));
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 1_000 + OPEN_GRACE_MS - 1,
+                foreground_hwnd: 5,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Keep
+        );
+        assert_eq!(
+            m.step(PeekProbe {
+                now_ms: 1_000 + OPEN_GRACE_MS,
+                foreground_hwnd: 5,
+                ..PeekProbe::default()
+            }),
+            PeekAction::Dismiss
+        );
+        assert!(m.is_active());
+        m.stop();
+        assert!(!m.is_active());
     }
 
     #[test]

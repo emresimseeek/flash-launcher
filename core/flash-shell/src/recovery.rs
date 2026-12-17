@@ -94,6 +94,7 @@ pub struct Controller<T> {
     hidden: bool,
     peeking: bool,
     prior: Option<u32>,
+    peek_cleared_state: Option<u32>,
 }
 
 impl<T: TaskbarOps> Controller<T> {
@@ -106,6 +107,7 @@ impl<T: TaskbarOps> Controller<T> {
             hidden: false,
             peeking: false,
             prior: None,
+            peek_cleared_state: None,
         }
     }
 
@@ -140,6 +142,7 @@ impl<T: TaskbarOps> Controller<T> {
             self.hidden = true;
         }
         self.peeking = false;
+        self.peek_cleared_state = None;
         self.release_strip();
         let _ = self.ops.hide_all();
         Ok(())
@@ -147,11 +150,27 @@ impl<T: TaskbarOps> Controller<T> {
 
     /// Temporarily shows Explorer's taskbar while keeping `hidden`, `prior` and the on-disk
     /// recovery journal intact so crash recovery remains 100% safe.
+    ///
+    /// Clears `AUTO_HIDE` before showing so Explorer lays the taskbar out on-screen instead of
+    /// keeping it retracted at the monitor edge.
     pub fn peek_show(&mut self) -> bool {
         if !self.hidden || self.peeking {
             return false;
         }
         self.peeking = true;
+        self.peek_cleared_state = None;
+        if let Some(prior) = self.prior {
+            let _ = self
+                .ops
+                .write_state((prior & journal::STATE_MASK) & !AUTO_HIDE);
+        } else if let Some(now) = self.ops.read_state()
+            && now & AUTO_HIDE != 0
+        {
+            let masked = now & journal::STATE_MASK;
+            if self.ops.write_state(masked & !AUTO_HIDE) {
+                self.peek_cleared_state = Some(masked);
+            }
+        }
         let _ = self.ops.show_all();
         true
     }
@@ -162,8 +181,21 @@ impl<T: TaskbarOps> Controller<T> {
             return false;
         }
         self.peeking = false;
+        let cleared_unknown = self.peek_cleared_state.take();
         if self.hidden {
-            self.release_strip();
+            if let Some(prior) = self.prior {
+                if self
+                    .ops
+                    .read_state()
+                    .is_some_and(|now| now & AUTO_HIDE == 0)
+                {
+                    let _ = self
+                        .ops
+                        .write_state((prior & journal::STATE_MASK) | AUTO_HIDE);
+                }
+            } else if let Some(saved) = cleared_unknown {
+                let _ = self.ops.write_state(saved | AUTO_HIDE);
+            }
             let _ = self.ops.hide_all();
             true
         } else {
@@ -222,6 +254,7 @@ impl<T: TaskbarOps> Controller<T> {
         self.hidden = false;
         self.peeking = false;
         self.prior = None;
+        self.peek_cleared_state = None;
         if report.verified() {
             let _ = journal::clear(&self.journal);
         }
