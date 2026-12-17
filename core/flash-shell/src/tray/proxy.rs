@@ -18,17 +18,19 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetWindowThreadProcessId, HICON, HWND_BROADCAST, HWND_TOPMOST, IsWindow, MSG, PostMessageW,
-    PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG, SMTO_BLOCK,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SendNotifyMessageW, SetWindowPos,
-    TranslateMessage, UnregisterClassW, WM_APP, WM_COPYDATA, WM_DESTROY, WNDCLASSEXW, WS_CHILD,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetMessageW, GetWindowThreadProcessId, HICON, HWND_BROADCAST, HWND_TOPMOST, IsWindow, MSG,
+    MSGFLT_ALLOW, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW,
+    SMTO_ABORTIFHUNG, SMTO_BLOCK, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW,
+    SendNotifyMessageW, SetWindowPos, TranslateMessage, UnregisterClassW, WM_APP, WM_COPYDATA,
+    WM_DESTROY, WNDCLASSEXW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
-use super::model::{COPYDATA_TRAY_ICON, TrayBitmap, TrayCommand, TrayUpdate, parse_shelltraydata};
-use crate::icon_fit;
+use super::model::{
+    COPYDATA_TRAY_ICON, TrayBitmap, TrayCommand, TrayUpdate, normalize_tray_bitmap,
+    parse_shelltraydata,
+};
 use crate::icon_res;
 use crate::taskbar;
 use crate::ui::{Courier, Delivery};
@@ -38,7 +40,8 @@ const CLASS_NOTIFY: PCWSTR = w!("TrayNotifyWnd");
 const WM_PROXY_STOP: u32 = WM_APP + 0x21;
 const WM_PROXY_RAISE: u32 = WM_APP + 0x22;
 const FORWARD_TIMEOUT_MS: u32 = 250;
-const ICON_PX: u32 = 32;
+/// Preferred resource extraction size when falling back to an executable's PE icon group.
+const EXE_FALLBACK_ICON_PX: u32 = 32;
 
 /// Win32 `COPYDATASTRUCT` (`winuser.h`) received via `WM_COPYDATA`.
 #[repr(C)]
@@ -199,6 +202,10 @@ fn run_proxy(courier: Courier, ready: &mpsc::Sender<Option<isize>>) {
             self_hwnd: hwnd,
         });
     });
+
+    // Allow `WM_COPYDATA` from any integrity level (including Low-integrity / AppContainer apps)
+    // so UIPI never drops tray registrations before our proxy forwards them to Explorer.
+    let _ = allow_copydata_through_uipi(hwnd);
 
     // Place at top of HWND_TOPMOST band so `FindWindowW("Shell_TrayWnd", NULL)` resolves here first.
     // SAFETY: positioning our own hidden 0x0 window without activating or resizing.
@@ -391,21 +398,12 @@ fn decode_hicon(raw: i64) -> Option<TrayBitmap> {
     }
     // SAFETY: `hicon` is owned by the calling app during this synchronous `WM_COPYDATA` call.
     let img = unsafe { icon_res::icon_pixels(hicon) }?;
-    fit_tray_bitmap(&img.pixels, img.width, img.height)
+    normalize_tray_bitmap(&img.pixels, img.width, img.height)
 }
 
 fn decode_exe_icon(exe_path: &str) -> Option<TrayBitmap> {
-    let img = icon_res::from_resources(exe_path, 0, ICON_PX)?;
-    fit_tray_bitmap(&img.pixels, img.width, img.height)
-}
-
-fn fit_tray_bitmap(pixels: &[u8], width: u32, height: u32) -> Option<TrayBitmap> {
-    let fitted = icon_fit::fit(pixels, width, height, ICON_PX)?;
-    Some(TrayBitmap {
-        width: ICON_PX,
-        height: ICON_PX,
-        pixels: fitted,
-    })
+    let img = icon_res::from_resources(exe_path, 0, EXE_FALLBACK_ICON_PX)?;
+    normalize_tray_bitmap(&img.pixels, img.width, img.height)
 }
 
 fn process_exe_path(hwnd: u64) -> Option<String> {
@@ -440,10 +438,52 @@ fn process_exe_path(hwnd: u64) -> Option<String> {
     }
 }
 
+fn allow_copydata_through_uipi(hwnd: HWND) -> bool {
+    // SAFETY: configuring the UIPI message filter on a window handle returns an error for invalid
+    // handles and never dereferences unmanaged memory when `pChangeFilterStruct` is `None`.
+    unsafe { ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, None) }.is_ok()
+}
+
 fn exe_display_name(path: &str) -> Option<String> {
     let stem = Path::new(path).file_stem()?.to_str()?.trim();
     if stem.is_empty() {
         return None;
     }
     Some(stem.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE};
+
+    use super::*;
+
+    #[test]
+    fn allow_copydata_through_uipi_succeeds_for_owned_window_and_rejects_null() {
+        assert!(!allow_copydata_through_uipi(HWND::default()));
+
+        // SAFETY: creating and immediately destroying a private message-only test window.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                w!(""),
+                WINDOW_STYLE::default(),
+                0,
+                0,
+                0,
+                0,
+                Some(HWND_MESSAGE),
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("message-only test window");
+
+        let allowed = allow_copydata_through_uipi(hwnd);
+        // SAFETY: destroying the private test window created above.
+        let _ = unsafe { DestroyWindow(hwnd) };
+        assert!(allowed);
+    }
 }

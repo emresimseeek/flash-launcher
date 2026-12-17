@@ -105,6 +105,13 @@ impl Top {
         self.bar.as_mut().and_then(Bar::take_tray_request)
     }
 
+    /// Cancels any pending or visible top-bar chip hover tooltip.
+    pub fn dismiss_tip(&mut self) {
+        if let Some(b) = &mut self.bar {
+            b.dismiss_tip();
+        }
+    }
+
     /// Whether a decoded image is the cover this side asked for.
     #[must_use]
     pub fn wants(&self, loaded: &Loaded) -> bool {
@@ -328,6 +335,11 @@ impl Top {
                 }
                 if let Some(b) = self.bar.as_mut().filter(|b| b.hwnd() == hwnd) {
                     b.on_leave();
+                }
+            }
+            Event::CaptureLost(hwnd) => {
+                if let Some(b) = &mut self.bar {
+                    b.on_capture_lost(hwnd);
                 }
             }
             Event::Timer(hwnd, id) => self.on_timer(ui, hwnd, id),

@@ -16,6 +16,7 @@ use crate::topbar::tray_popup::{TrayAnchor, TrayOutcome, TrayPopup};
 use crate::tray::dispatch::{self, ClickKind};
 use crate::tray::menu_watch::{self, MENU_WATCH_POLL_MS, MenuAction, MenuWatch};
 use crate::tray::model::TrayStore;
+use crate::tray::overflow::{NativeOverflow, ToggleOutcome};
 use crate::tray::peek::{
     self, CORNER_HEIGHT_DIP, CORNER_WIDTH_DIP, CornerTrigger, PeekAction, PeekMachine,
 };
@@ -27,6 +28,7 @@ const TIMER_TRAY_PRUNE: usize = 0x91;
 const TIMER_PEEK_WATCH: usize = 0x92;
 const TIMER_CORNER_PEEK: usize = 0x93;
 const TIMER_MENU_WATCH: usize = 0x94;
+const TIMER_OVERFLOW_ANCHOR: usize = 0x95;
 
 const PRUNE_MS: u32 = 5_000;
 const PEEK_WATCH_MS: u32 = 150;
@@ -40,6 +42,7 @@ pub struct Root {
     tray_proxy: Option<TrayProxy>,
     tray_store: TrayStore,
     tray_popup: Option<TrayPopup>,
+    overflow: NativeOverflow,
     menu_watch: MenuWatch,
     peek: PeekMachine,
     corner: CornerTrigger,
@@ -58,6 +61,7 @@ impl Root {
             tray_proxy: None,
             tray_store: TrayStore::new(),
             tray_popup: None,
+            overflow: NativeOverflow::new(ui.courier.clone(), TIMER_OVERFLOW_ANCHOR),
             menu_watch: MenuWatch::default(),
             peek: PeekMachine::default(),
             corner: CornerTrigger::default(),
@@ -118,10 +122,19 @@ impl Root {
     }
 
     fn toggle_tray_popup(&mut self, ui: &Ui, anchor: TrayAnchor) {
+        self.top.dismiss_tip();
         if self.tray_popup.is_some() {
             self.close_tray_popup(ui);
             return;
         }
+        if self.overflow.toggle(ui.control, self.now_ms(), anchor) == ToggleOutcome::FallbackToGlass
+        {
+            self.open_glass_tray_popup(ui, anchor);
+        }
+    }
+
+    fn open_glass_tray_popup(&mut self, ui: &Ui, anchor: TrayAnchor) {
+        self.top.dismiss_tip();
         let _ = self.tray_store.prune_dead(proxy::is_window_alive);
         let Ok((gfx, host)) = gfx::shared() else {
             return;
@@ -330,6 +343,12 @@ impl Root {
                 }
                 true
             }
+            TIMER_OVERFLOW_ANCHOR => {
+                if let Some(anchor) = self.overflow.on_timer(ui.control, self.now_ms()) {
+                    self.open_glass_tray_popup(ui, anchor);
+                }
+                true
+            }
             _ => false,
         }
     }
@@ -349,6 +368,7 @@ impl Surfaces for Root {
             Command::GameMode(on) => {
                 if on {
                     self.close_tray_popup(ui);
+                    self.overflow.close_if_open(ui.control, self.now_ms());
                     self.end_peek(ui);
                 }
                 self.top.game(ui, on);
@@ -362,12 +382,14 @@ impl Surfaces for Root {
             Command::Quit => {
                 self.end_peek(ui);
                 self.close_tray_popup(ui);
+                self.overflow.disarm(ui.control);
                 self.tray_proxy = None;
                 self.tray_store.clear();
                 ui::kill_timer(ui.control, TIMER_CORNER_PEEK);
                 ui::kill_timer(ui.control, TIMER_PEEK_WATCH);
                 ui::kill_timer(ui.control, TIMER_TRAY_PRUNE);
                 ui::kill_timer(ui.control, TIMER_MENU_WATCH);
+                ui::kill_timer(ui.control, TIMER_OVERFLOW_ANCHOR);
                 self.top.apply(ui, ShellConfig::default());
                 self.dock.command(ui, Command::Quit)
             }
@@ -430,6 +452,11 @@ impl Surfaces for Root {
                     self.refresh_tray_popup();
                 }
             }
+            Delivery::OverflowFailed(seq) => {
+                if let Some(anchor) = self.overflow.on_invoke_failed(ui.control, seq) {
+                    self.open_glass_tray_popup(ui, anchor);
+                }
+            }
             Delivery::Icon(loaded) if self.top.wants(&loaded) => self.top.art(loaded),
             Delivery::Chips(answer) => self.top.answer(answer),
             other => {
@@ -444,7 +471,8 @@ impl Surfaces for Root {
         if self.dock_busy {
             self.dock_busy = self.dock.frame(ui, now);
         }
-        top || self.dock_busy
+        let overflow = self.overflow.frame(ui.control, self.now_ms());
+        top || self.dock_busy || overflow
     }
 }
 

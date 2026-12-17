@@ -44,7 +44,9 @@ internal sealed partial class PluginsPage
 
     private void EditAliases(PluginEntryRow entry) =>
         _ = _host.OpenSheet(AliasSheet.Build(_host, entry.Title, entry.Aliases,
-            alias => _model.AddAlias(entry.ItemKey, alias), alias => _ = _model.RemoveAlias(entry.ItemKey, alias)));
+            alias => _model.AddAlias(entry.ItemKey, alias),
+            alias => _ = _model.RemoveAlias(entry.ItemKey, alias),
+            () => _model.ErrorOf(PageModel.AliasControl(entry.ItemKey))));
 
     // The sheet stays open while the clone runs and says how it went, as the Mac's does; only a clone that
     // brought something to review closes it, for the review sheet to take its place.

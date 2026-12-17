@@ -11,6 +11,7 @@ use windows::Win32::Foundation::{E_FAIL, HWND, RECT};
 use windows::Win32::Graphics::DirectComposition::{
     IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
     WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
@@ -363,6 +364,8 @@ impl Card {
                 Some((i, _)) => match self.rows[i] {
                     Row::Slider(id, ..) => {
                         self.dragging = Some(id);
+                        // SAFETY: capturing pointer moves on our own popup window while dragging.
+                        let _ = unsafe { SetCapture(self.hwnd) };
                         Outcome::Slider(id, self.slider_value(fx))
                     }
                     Row::Toggle(id, ..) => Outcome::Toggle(id),
@@ -386,7 +389,10 @@ impl Card {
                 Outcome::Slider(id, self.slider_value(fx))
             }),
             Mouse::LeftUp => {
-                self.dragging = None;
+                if self.dragging.take().is_some() {
+                    // SAFETY: releasing pointer capture acquired on LeftDown.
+                    let _ = unsafe { ReleaseCapture() };
+                }
                 Outcome::Stay
             }
             Mouse::Wheel(delta) => {
@@ -401,6 +407,11 @@ impl Card {
             _ => Outcome::Stay,
         }
     }
+
+    /// Clears active slider drag state if another window takes pointer capture.
+    pub fn on_capture_lost(&mut self) {
+        self.dragging = None;
+    }
 }
 
 fn slider_span(x: f32, inner: f32, k: f32) -> (f32, f32) {
@@ -410,6 +421,10 @@ fn slider_span(x: f32, inner: f32, k: f32) -> (f32, f32) {
 
 impl Drop for Card {
     fn drop(&mut self) {
+        if self.dragging.take().is_some() {
+            // SAFETY: releasing pointer capture before destroying our own window.
+            let _ = unsafe { ReleaseCapture() };
+        }
         // SAFETY: destroying our own window once.
         let _ = unsafe { DestroyWindow(self.hwnd) };
     }

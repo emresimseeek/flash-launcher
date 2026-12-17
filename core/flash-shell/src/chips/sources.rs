@@ -388,24 +388,44 @@ impl Audio {
         None
     }
 
-    /// Sets the volume (0..1); a change also unmutes, like the volume keys.
+    /// Sets the volume (0..1); a change also unmutes, like the volume keys. Lazily opens the
+    /// default output (and retries once if the device changed) so writes work even when periodic
+    /// reads run on the background worker thread.
     pub fn set(&mut self, level: f32) -> Option<Volume> {
-        let e = self.endpoint.as_ref()?;
-        // SAFETY: plain writes on a live endpoint; no event context.
-        unsafe {
-            let _ = e.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null());
-            let _ = e.SetMute(false, std::ptr::null());
+        let level = level.clamp(0.0, 1.0);
+        for _ in 0..2 {
+            if self.endpoint.is_none() {
+                self.endpoint = Self::open();
+            }
+            let e = self.endpoint.as_ref()?;
+            // SAFETY: plain writes on a live endpoint; no event context.
+            let res = unsafe {
+                e.SetMasterVolumeLevelScalar(level, std::ptr::null())
+                    .and_then(|()| e.SetMute(false, std::ptr::null()))
+            };
+            match res {
+                Ok(()) => return self.read(),
+                Err(_) => self.endpoint = None,
+            }
         }
-        self.read()
+        None
     }
 
-    /// Mutes or unmutes.
+    /// Mutes or unmutes. Lazily opens the default output (and retries once if the device changed)
+    /// so writes work even when periodic reads run on the background worker thread.
     pub fn set_muted(&mut self, muted: bool) -> Option<Volume> {
-        let e = self.endpoint.as_ref()?;
-        // SAFETY: a plain write on a live endpoint; no event context.
-        unsafe {
-            let _ = e.SetMute(muted, std::ptr::null());
+        for _ in 0..2 {
+            if self.endpoint.is_none() {
+                self.endpoint = Self::open();
+            }
+            let e = self.endpoint.as_ref()?;
+            // SAFETY: a plain write on a live endpoint; no event context.
+            let res = unsafe { e.SetMute(muted, std::ptr::null()) };
+            match res {
+                Ok(()) => return self.read(),
+                Err(_) => self.endpoint = None,
+            }
         }
-        self.read()
+        None
     }
 }

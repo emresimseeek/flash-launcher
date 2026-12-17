@@ -20,6 +20,14 @@ pub mod model;
     windows,
     expect(
         unsafe_code,
+        reason = "Win32 UIA chevron invocation and SetWinEventHook anchoring for Windows 11 native overflow"
+    )
+)]
+pub mod overflow;
+#[cfg_attr(
+    windows,
+    expect(
+        unsafe_code,
         reason = "Win32 cursor, foreground and tray-window visibility queries for peek auto-dismiss"
     )
 )]

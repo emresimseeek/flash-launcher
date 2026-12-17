@@ -37,6 +37,7 @@ internal sealed partial class CommandsPage : UserControl
     private readonly Dictionary<string, BitmapImage> _appIcons = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _brokenIcons = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<RadioButton> _pills = [];
+    private readonly Action _onModelChanged;
     private CommandSource? _source;
 
     public CommandsPage(SettingsPageHost host, CommandsPageModel model, ShortcutRecorder recorder)
@@ -44,6 +45,7 @@ internal sealed partial class CommandsPage : UserControl
         _host = host;
         _model = model;
         _recorder = recorder;
+        _onModelChanged = () => _ = DispatcherQueue.TryEnqueue(Refresh);
         InitializeComponent();
         LayOut();
         BuildFilters();
@@ -52,8 +54,12 @@ internal sealed partial class CommandsPage : UserControl
         Rows.ItemContainerStyle = StyleOf("SettingsCommandItem");
         Rows.ContainerContentChanging += OnContainerContentChanging;
         Search.TextChanged += (_, _) => Refresh();
-        model.Changed += () => DispatcherQueue.TryEnqueue(Refresh);
-        Unloaded += (_, _) => CancelRecording();
+        model.Changed += _onModelChanged;
+        Unloaded += (_, _) =>
+        {
+            _model.Changed -= _onModelChanged;
+            CancelRecording();
+        };
         Refresh();
     }
 
@@ -448,5 +454,7 @@ internal sealed partial class CommandsPage : UserControl
 
     private void EditAliases(CommandRow row) =>
         _ = _host.OpenSheet(AliasSheet.Build(_host, row.Title, row.Aliases,
-            alias => _model.AddAlias(row.ItemKey, alias), alias => _ = _model.RemoveAlias(row.ItemKey, alias)));
+            alias => _model.AddAlias(row.ItemKey, alias),
+            alias => _ = _model.RemoveAlias(row.ItemKey, alias),
+            () => _model.ErrorOf(PageModel.AliasControl(row.ItemKey))));
 }

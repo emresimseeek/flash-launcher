@@ -9,11 +9,11 @@ pub const PAD: f32 = 14.0;
 /// Columns in the icon grid.
 pub const COLS: usize = 5;
 /// Tile width and height in DIPs.
-pub const TILE: f32 = 40.0;
+pub const TILE: f32 = 36.0;
 /// Gap between tiles in DIPs.
 pub const GAP: f32 = 6.0;
-/// Drawn icon side in DIPs inside each tile.
-pub const ICON_DRAW: f32 = 20.0;
+/// Drawn icon side in DIPs inside each tile (matches native Windows 11 16×16 DIP tray glyphs).
+pub const ICON_DRAW: f32 = 16.0;
 /// Maximum rows shown without overflowing vertically.
 pub const MAX_ROWS: usize = 6;
 /// Header row height in DIPs.
@@ -171,7 +171,9 @@ pub use win::{TrayAnchor, TrayOutcome, TrayPopup};
 mod win {
     use windows::Win32::Foundation::{E_FAIL, HWND, POINT, RECT};
     use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-    use windows::Win32::Graphics::Direct2D::D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC;
+    use windows::Win32::Graphics::Direct2D::{
+        D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    };
     use windows::Win32::Graphics::DirectComposition::{
         IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2,
     };
@@ -547,9 +549,9 @@ mod win {
                             ink::fill(dc, rect(tl, tt, tr, tb), 8.0 * k, hover_bg)?;
                         }
                         let icon = &self.icons[i];
-                        let side = ICON_DRAW * k;
-                        let ix = tl + (tr - tl - side) * 0.5;
-                        let iy = tt + (tb - tt - side) * 0.5;
+                        let side = (ICON_DRAW * k).round().max(1.0);
+                        let ix = (tl + (tr - tl - side) * 0.5).round();
+                        let iy = (tt + (tb - tt - side) * 0.5).round();
                         if let Some(bmp) = &icon.icon
                             && bmp.width > 0
                             && bmp.height > 0
@@ -557,11 +559,35 @@ mod win {
                             && let Ok(d2d_bmp) =
                                 gfx::bitmap(dc, bmp.width, bmp.height, &bmp.pixels, bmp.width * 4)
                         {
+                            let (dw, dh) = match bmp.width.cmp(&bmp.height) {
+                                std::cmp::Ordering::Equal => (side, side),
+                                std::cmp::Ordering::Greater => (
+                                    side,
+                                    (side * units::fu(bmp.height) / units::fu(bmp.width))
+                                        .round()
+                                        .max(1.0),
+                                ),
+                                std::cmp::Ordering::Less => (
+                                    (side * units::fu(bmp.width) / units::fu(bmp.height))
+                                        .round()
+                                        .max(1.0),
+                                    side,
+                                ),
+                            };
+                            let dx = (tl + (tr - tl - dw) * 0.5).round();
+                            let dy = (tt + (tb - tt - dh) * 0.5).round();
                             let dst = D2D_RECT_F {
-                                left: ix,
-                                top: iy,
-                                right: ix + side,
-                                bottom: iy + side,
+                                left: dx,
+                                top: dy,
+                                right: dx + dw,
+                                bottom: dy + dh,
+                            };
+                            let exact_1to1 =
+                                bmp.width == units::size(dw) && bmp.height == units::size(dh);
+                            let interp = if exact_1to1 {
+                                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
+                            } else {
+                                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
                             };
                             // SAFETY: drawing a live bitmap created on `dc` inside BeginDraw/EndDraw.
                             unsafe {
@@ -569,7 +595,7 @@ mod win {
                                     &d2d_bmp,
                                     Some(&raw const dst),
                                     1.0,
-                                    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                                    interp,
                                     None,
                                     None,
                                 );

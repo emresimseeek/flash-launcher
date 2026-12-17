@@ -116,7 +116,7 @@ impl Surfaces for Dock {
                 }
             }
             Delivery::Jump(app, entries) => self.jump_read(&app, entries),
-            Delivery::Chips(_) | Delivery::Tray(_) => {}
+            Delivery::Chips(_) | Delivery::Tray(_) | Delivery::OverflowFailed(_) => {}
         }
     }
 

@@ -151,17 +151,39 @@ public sealed class CommandsPageModel(ICoreClient core, SettingsServices service
         };
     }
 
-    /// <summary>The rows <paramref name="query"/> matches in a title, an alias or a hotkey (case ignored), inside
-    /// <paramref name="source"/> when one is given, in page order.</summary>
+    /// <summary>The rows <paramref name="query"/> matches in a title, an alias, a hotkey or a category (case
+    /// ignored), inside <paramref name="source"/> when one is given; direct title/alias/hotkey matches rank ahead
+    /// of category-only matches, keeping page order within each group.</summary>
     public static IReadOnlyList<CommandRow> Filter(IReadOnlyList<CommandRow> rows, string? query, CommandSource? source)
     {
         var needle = query?.Trim() ?? "";
-        return rows.Where(r => (source is null || r.Source == source) && (needle.Length == 0 || Matches(r, needle))).ToList();
+        if (needle.Length == 0)
+        {
+            return rows.Where(r => source is null || r.Source == source).ToList();
+        }
+        var direct = new List<CommandRow>();
+        var categoryOnly = new List<CommandRow>();
+        foreach (var r in rows)
+        {
+            if (source is not null && r.Source != source)
+            {
+                continue;
+            }
+            if (MatchesDirect(r, needle))
+            {
+                direct.Add(r);
+            }
+            else if (r.Category.Contains(needle, StringComparison.OrdinalIgnoreCase))
+            {
+                categoryOnly.Add(r);
+            }
+        }
+        direct.AddRange(categoryOnly);
+        return direct;
     }
 
-    private static bool Matches(CommandRow row, string needle) =>
+    private static bool MatchesDirect(CommandRow row, string needle) =>
         row.Title.Contains(needle, StringComparison.OrdinalIgnoreCase)
-        || row.Category.Contains(needle, StringComparison.OrdinalIgnoreCase)
         || row.Aliases.Any(a => a.Contains(needle, StringComparison.OrdinalIgnoreCase))
         || (row.Hotkey is { } combo && combo.Display.Contains(needle, StringComparison.OrdinalIgnoreCase));
 

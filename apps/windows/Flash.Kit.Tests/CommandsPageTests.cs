@@ -56,4 +56,29 @@ public sealed class CommandsPageTests
         Assert.True(model.Rows.Single().Enabled);
         Assert.Null(model.ErrorOf(CommandsPageModel.EnabledControl("commands:system.lock")));
     }
+
+    [Fact]
+    public void CaptureCommandsRankAheadOfCategoryMatchesAndSupportAliases()
+    {
+        _core.CommandEntries.Add(new CommandEntry("commands:color.pick", "Pick Color", "color.pick", ""));
+        _core.CommandEntries.Add(new CommandEntry("commands:capture.area", "Capture Area", "capture.area", ""));
+        _core.CommandEntries.Add(new CommandEntry("commands:capture.copy", "Capture Area to Clipboard", "capture.copy", ""));
+        var model = new CommandsPageModel(_core, new SettingsServices());
+        model.Reload();
+
+        var filtered = CommandsPageModel.Filter(model.Rows, "capture", null);
+        Assert.Equal(
+            ["commands:capture.area", "commands:capture.copy", "commands:color.pick"],
+            filtered.Select(r => r.ItemKey));
+
+        Assert.False(model.AddAlias("commands:capture.area", "   "));
+        Assert.True(model.AddAlias("commands:capture.area", " captest "));
+        Assert.Equal(["captest"], model.Rows.Single(r => r.ItemKey == "commands:capture.area").Aliases);
+
+        var byAlias = CommandsPageModel.Filter(model.Rows, "captest", null);
+        Assert.Equal(["commands:capture.area"], byAlias.Select(r => r.ItemKey));
+
+        Assert.True(model.RemoveAlias("commands:capture.area", "captest"));
+        Assert.Empty(model.Rows.Single(r => r.ItemKey == "commands:capture.area").Aliases);
+    }
 }
