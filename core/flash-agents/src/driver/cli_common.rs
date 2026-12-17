@@ -1,0 +1,499 @@
+//! Shared subprocess spawning, scrubbed environment, bounded NDJSON/JSON-RPC stdio I/O, and
+//! ephemeral `0600` loopback MCP config helpers for external CLI & ACP drivers.
+
+use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use flash_plugin_host::program::RunStop;
+use flash_types::redacted_debug;
+
+use crate::AgentError;
+use crate::model::{AgentEvent, ApprovalPolicy, RunStatus};
+use crate::policy::scrubbed_env_keys_from_current;
+use crate::runtime::AgentEventSink;
+use crate::workspace::diff::diff_summary;
+
+/// Default wall-time deadline for one external CLI or ACP turn (10 minutes).
+pub const DEFAULT_CLI_TIMEOUT: Duration = Duration::from_secs(600);
+/// Hard cap on one stdout line read from an external CLI/ACP process (2 MiB).
+pub const MAX_STDIO_LINE_BYTES: usize = 2 * 1024 * 1024;
+/// Hard cap on captured stderr bytes from an external CLI/ACP process (32 KiB).
+const MAX_STDERR_BYTES: usize = 32 * 1024;
+
+/// Common request parameters for external BYOS CLI drivers (`ClaudeCli`, `CodexCli`, `AgyCli`)
+/// and [`crate::driver::acp::AcpStdioDriver`].
+#[derive(Clone)]
+pub struct ExternalCliRequest {
+    /// Stable run identifier.
+    pub run_id: String,
+    /// Owning thread identifier.
+    pub thread_id: String,
+    /// Active working directory (isolated worktree or project root; redacted in `Debug`).
+    pub worktree_root: PathBuf,
+    /// Prompt text delivered via stdin / JSON-RPC (never argv; redacted in `Debug`).
+    pub prompt: String,
+    /// Optional model override (empty for CLI default).
+    pub model: String,
+    /// Optional external session/thread identifier for `--resume` / `session/load` (redacted).
+    pub resume_session_id: Option<String>,
+    /// Active approval policy.
+    pub policy: ApprovalPolicy,
+    /// True when triggered by a scheduled automation (clamps `FullAccess`).
+    pub is_automation: bool,
+    /// Optional base commit SHA for post-turn `DiffUpdated` emission.
+    pub base_commit: Option<String>,
+    /// Optional explicit binary path override (primarily for tests or custom installs; redacted).
+    pub binary_override: Option<PathBuf>,
+    /// Optional extra non-secret CLI arguments prepended before prompt handling.
+    pub extra_args: Vec<String>,
+    /// Optional MCP config JSON written to an ephemeral `0600` temp file (redacted).
+    pub mcp_config_json: Option<String>,
+    /// Wall-time deadline (`None` uses [`DEFAULT_CLI_TIMEOUT`]).
+    pub timeout: Option<Duration>,
+}
+
+redacted_debug!(ExternalCliRequest {
+    run_id, thread_id, model, policy, is_automation, base_commit, timeout ;
+    worktree_root, prompt, resume_session_id, binary_override, extra_args, mcp_config_json
+});
+
+/// Terminal outcome returned by an external CLI or ACP driver turn.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ExternalCliOutcome {
+    /// Final run lifecycle status.
+    pub status: RunStatus,
+    /// Accumulated assistant output text (redacted in `Debug`).
+    pub final_text: String,
+    /// Captured external session/thread identifier for subsequent `--resume` calls (redacted).
+    pub session_id: Option<String>,
+    /// Reported prompt/input tokens.
+    pub input_tokens: u64,
+    /// Reported completion/output tokens.
+    pub output_tokens: u64,
+    /// Optional sanitized error detail when `status == RunStatus::Failed` (redacted).
+    pub error_message: Option<String>,
+}
+
+redacted_debug!(ExternalCliOutcome {
+    status, input_tokens, output_tokens ; final_text, session_id, error_message
+});
+
+/// Ephemeral `0600` temporary JSON file used to pass loopback `/s/flash` MCP configs to CLIs.
+pub(crate) struct TempMcpConfigFile {
+    path: PathBuf,
+}
+
+impl TempMcpConfigFile {
+    pub(crate) fn create(json_body: &str) -> Result<Self, AgentError> {
+        let dir = std::env::temp_dir();
+        for _ in 0..8 {
+            let mut raw = [0u8; 16];
+            getrandom::fill(&mut raw).map_err(|_| AgentError::Io {
+                context: "generating temporary MCP config filename",
+                source: std::io::Error::other("OS random generator failed"),
+            })?;
+            let mut hex = String::with_capacity(32);
+            for b in raw {
+                let _ = write!(hex, "{b:02x}");
+            }
+            let path = dir.join(format!("flash-agent-mcp-{hex}.json"));
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            match opts.open(&path) {
+                Ok(mut file) => {
+                    if let Err(source) = file.write_all(json_body.as_bytes()) {
+                        let _ = std::fs::remove_file(&path);
+                        return Err(AgentError::Io {
+                            context: "writing temporary MCP config file",
+                            source,
+                        });
+                    }
+                    return Ok(Self { path });
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(source) => {
+                    return Err(AgentError::Io {
+                        context: "creating temporary MCP config file",
+                        source,
+                    });
+                }
+            }
+        }
+        Err(AgentError::Io {
+            context: "creating temporary MCP config file",
+            source: std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "failed to allocate unique temporary MCP config file",
+            ),
+        })
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempMcpConfigFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// Builds a silent, environment-scrubbed `std::process::Command` anchored in `cwd`.
+pub(crate) fn build_cli_command(bin: &Path, args: &[OsString], cwd: &Path) -> Command {
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("CI", "1")
+        .env("NO_COLOR", "1");
+    for key in scrubbed_env_keys_from_current() {
+        cmd.env_remove(key);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Outcome of streaming a one-shot stdin->stdout CLI process.
+pub(crate) struct ProcessRunReport {
+    pub(crate) exit_status: Option<ExitStatus>,
+    pub(crate) stderr_tail: String,
+    pub(crate) cancelled: bool,
+    pub(crate) timed_out: bool,
+}
+
+pub(crate) struct CollectedCliState {
+    pub(crate) text: String,
+    pub(crate) session_id: Option<String>,
+    pub(crate) input_tokens: u64,
+    pub(crate) output_tokens: u64,
+    pub(crate) stream_error: Option<String>,
+}
+
+/// Maps a completed [`ProcessRunReport`] + parsed stream state into an [`ExternalCliOutcome`],
+/// emitting post-run diff and terminal events consistently across CLI drivers.
+pub(crate) fn finalize_cli_run(
+    cli_label: &str,
+    req: &ExternalCliRequest,
+    stop: &RunStop,
+    sink: &dyn AgentEventSink,
+    started_at: Instant,
+    report: ProcessRunReport,
+    collected: CollectedCliState,
+) -> ExternalCliOutcome {
+    if report.cancelled {
+        emit_terminal_events(req, sink, started_at, RunStatus::Cancelled, None, None);
+        return ExternalCliOutcome {
+            status: RunStatus::Cancelled,
+            final_text: collected.text,
+            session_id: collected.session_id,
+            input_tokens: collected.input_tokens,
+            output_tokens: collected.output_tokens,
+            error_message: None,
+        };
+    }
+    let fail = |code: &str, msg: String| {
+        emit_terminal_events(
+            req,
+            sink,
+            started_at,
+            RunStatus::Failed,
+            Some(code),
+            Some(&msg),
+        );
+        ExternalCliOutcome {
+            status: RunStatus::Failed,
+            final_text: collected.text.clone(),
+            session_id: collected.session_id.clone(),
+            input_tokens: collected.input_tokens,
+            output_tokens: collected.output_tokens,
+            error_message: Some(msg),
+        }
+    };
+    if report.timed_out {
+        return fail("timeout", format!("{cli_label} timed out"));
+    }
+    if let Some(err) = collected.stream_error {
+        return fail("cli_stream_error", err);
+    }
+    if let Some(status) = report.exit_status
+        && !status.success()
+        && collected.text.is_empty()
+    {
+        let msg = if report.stderr_tail.is_empty() {
+            format!(
+                "{cli_label} exited with status {}",
+                status.code().unwrap_or(-1)
+            )
+        } else {
+            report.stderr_tail
+        };
+        return fail("cli_exit_nonzero", msg);
+    }
+
+    emit_post_run_diff(req, stop, sink);
+    emit_terminal_events(req, sink, started_at, RunStatus::Completed, None, None);
+    ExternalCliOutcome {
+        status: RunStatus::Completed,
+        final_text: collected.text,
+        session_id: collected.session_id,
+        input_tokens: collected.input_tokens,
+        output_tokens: collected.output_tokens,
+        error_message: None,
+    }
+}
+
+fn stream_stdout_lines<F>(
+    stdout: std::process::ChildStdout,
+    child_slot: &Mutex<Option<Child>>,
+    deadline: Instant,
+    stop: &RunStop,
+    on_line: &mut F,
+) where
+    F: FnMut(&str) -> bool,
+{
+    let mut reader = BufReader::new(stdout);
+    let mut line_buf = Vec::new();
+    loop {
+        if stop.is_stopped() || Instant::now() >= deadline {
+            kill_child(child_slot);
+            break;
+        }
+        line_buf.clear();
+        match read_bounded_line(&mut reader, &mut line_buf, MAX_STDIO_LINE_BYTES) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                let line = String::from_utf8_lossy(&line_buf);
+                let trimmed = line.trim();
+                if !trimmed.is_empty() && !on_line(trimmed) {
+                    kill_child(child_slot);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// Spawns `bin`, writes `stdin_payload` and closes stdin, streams stdout line-by-line into
+/// `on_line`, enforces `timeout` and `stop`, and guarantees the child is reaped before returning.
+pub(crate) fn run_streaming_cli<F>(
+    bin: &Path,
+    args: &[OsString],
+    cwd: &Path,
+    stdin_payload: &str,
+    timeout: Duration,
+    stop: &RunStop,
+    mut on_line: F,
+) -> Result<ProcessRunReport, AgentError>
+where
+    F: FnMut(&str) -> bool,
+{
+    if stop.is_stopped() {
+        return Ok(ProcessRunReport {
+            exit_status: None,
+            stderr_tail: String::new(),
+            cancelled: true,
+            timed_out: false,
+        });
+    }
+
+    let mut child = build_cli_command(bin, args, cwd)
+        .spawn()
+        .map_err(|source| AgentError::Io {
+            context: "spawning external agent CLI",
+            source,
+        })?;
+
+    let stdin_pipe = child.stdin.take();
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+
+    let payload = stdin_payload.as_bytes().to_vec();
+    let stdin_handle = thread::spawn(move || {
+        if let Some(mut stdin) = stdin_pipe {
+            let _ = stdin.write_all(&payload);
+            let _ = stdin.flush();
+        }
+    });
+    let stderr_handle = thread::spawn(move || -> String {
+        let Some(stderr) = stderr_pipe else {
+            return String::new();
+        };
+        let mut buf = Vec::new();
+        let limit = u64::try_from(MAX_STDERR_BYTES).unwrap_or(u64::MAX);
+        let _ = stderr.take(limit).read_to_end(&mut buf);
+        sanitize_single_line(&String::from_utf8_lossy(&buf), 240)
+    });
+
+    let child_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(Some(child)));
+    let watcher_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let timed_out_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let cancelled_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_flag = stop.cancel_flag();
+    let deadline = Instant::now() + timeout;
+
+    let mut exit_status = None;
+    thread::scope(|s| {
+        let wd_child = Arc::clone(&child_slot);
+        let wd_done = Arc::clone(&watcher_done);
+        let wd_timeout = Arc::clone(&timed_out_flag);
+        let wd_cancelled = Arc::clone(&cancelled_flag);
+        let wd = s.spawn(move || {
+            while !wd_done.load(std::sync::atomic::Ordering::Acquire) {
+                if stop_flag.load(std::sync::atomic::Ordering::Acquire) {
+                    wd_cancelled.store(true, std::sync::atomic::Ordering::Release);
+                    kill_child(&wd_child);
+                    return;
+                }
+                if Instant::now() >= deadline {
+                    wd_timeout.store(true, std::sync::atomic::Ordering::Release);
+                    kill_child(&wd_child);
+                    return;
+                }
+                thread::sleep(Duration::from_millis(25));
+            }
+        });
+
+        if let Some(stdout) = stdout_pipe {
+            stream_stdout_lines(stdout, &child_slot, deadline, stop, &mut on_line);
+        }
+
+        watcher_done.store(true, std::sync::atomic::Ordering::Release);
+        let _ = wd.join();
+        if let Some(mut c) = child_slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            exit_status = c.wait().ok();
+        }
+    });
+
+    let _ = stdin_handle.join();
+    let stderr_tail = stderr_handle.join().unwrap_or_default();
+    Ok(ProcessRunReport {
+        exit_status,
+        stderr_tail,
+        cancelled: cancelled_flag.load(std::sync::atomic::Ordering::Acquire) || stop.is_stopped(),
+        timed_out: timed_out_flag.load(std::sync::atomic::Ordering::Acquire),
+    })
+}
+
+/// Reads one newline-delimited line up to `cap_bytes` (draining any excess bytes up to `\n` so
+/// subsequent lines stay aligned without unbounded memory growth).
+pub(crate) fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    out: &mut Vec<u8>,
+    cap_bytes: usize,
+) -> std::io::Result<usize> {
+    let mut total = 0usize;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return Ok(total);
+        }
+        let newline_pos = available.iter().position(|&b| b == b'\n');
+        let consume = newline_pos.map_or(available.len(), |pos| pos + 1);
+        let remaining_cap = cap_bytes.saturating_sub(out.len());
+        let copy_len = consume.min(remaining_cap);
+        if copy_len > 0 {
+            out.extend_from_slice(&available[..copy_len]);
+        }
+        reader.consume(consume);
+        total = total.saturating_add(consume);
+        if newline_pos.is_some() {
+            return Ok(total);
+        }
+    }
+}
+
+pub(crate) fn kill_child(slot: &Mutex<Option<Child>>) {
+    let mut guard = slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(child) = guard.as_mut() {
+        let _ = child.kill();
+    }
+}
+
+pub(crate) fn sanitize_single_line(raw: &str, max_chars: usize) -> String {
+    raw.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(max_chars)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+pub(crate) fn emit_post_run_diff(
+    req: &ExternalCliRequest,
+    stop: &RunStop,
+    sink: &dyn AgentEventSink,
+) {
+    if stop.is_stopped() {
+        return;
+    }
+    if let Ok(summary) = diff_summary(&req.worktree_root, req.base_commit.as_deref(), stop)
+        && !summary.files.is_empty()
+    {
+        let files_changed = u32::try_from(summary.files.len()).unwrap_or(u32::MAX);
+        sink.emit(AgentEvent::DiffUpdated {
+            run_id: req.run_id.clone(),
+            thread_id: req.thread_id.clone(),
+            files_changed,
+            insertions: summary.total_insertions,
+            deletions: summary.total_deletions,
+        });
+    }
+}
+
+pub(crate) fn emit_terminal_events(
+    req: &ExternalCliRequest,
+    sink: &dyn AgentEventSink,
+    started_at: Instant,
+    status: RunStatus,
+    error_code: Option<&str>,
+    error_message: Option<&str>,
+) {
+    let duration_ms = u64::try_from(started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+    if let Some(msg) = error_message {
+        sink.emit(AgentEvent::Error {
+            run_id: req.run_id.clone(),
+            code: error_code.unwrap_or("cli_error").to_owned(),
+            message: msg.to_owned(),
+            recoverable: false,
+        });
+    }
+    sink.emit(AgentEvent::TurnCompleted {
+        run_id: req.run_id.clone(),
+        thread_id: req.thread_id.clone(),
+        status,
+        duration_ms,
+    });
+    sink.emit(AgentEvent::StatusChanged {
+        run_id: req.run_id.clone(),
+        thread_id: req.thread_id.clone(),
+        status,
+        detail: error_code.map(str::to_owned),
+    });
+}

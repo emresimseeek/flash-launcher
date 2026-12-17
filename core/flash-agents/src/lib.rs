@@ -6,6 +6,8 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(test)]
+mod cli_acp_tests;
 pub mod command_guard;
 pub mod driver;
 pub mod events;
@@ -29,6 +31,11 @@ mod workspace_tests;
 
 use thiserror::Error;
 
+pub use crate::driver::acp::{AcpServerConfig, AcpStdioDriver};
+pub use crate::driver::cli_agy::AgyCliDriver;
+pub use crate::driver::cli_claude::ClaudeCliDriver;
+pub use crate::driver::cli_codex::CodexCliDriver;
+pub use crate::driver::cli_common::{DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest};
 pub use crate::driver::native::NativeDriver;
 pub use crate::driver::{DEFAULT_MAX_STEPS, DriverRunOutcome, DriverRunRequest, HARD_MAX_STEPS};
 pub use crate::model::{
