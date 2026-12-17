@@ -47,6 +47,8 @@ pub fn has_resources(path: &str) -> bool {
 }
 
 #[cfg(windows)]
+pub(crate) use win::icon_pixels;
+#[cfg(windows)]
 pub use win::{from_resources, stock_recycle_bin};
 
 #[cfg(windows)]
@@ -211,11 +213,13 @@ mod win {
         image
     }
 
-    /// The colour bitmap of `icon` with its alpha fixed; an icon without alpha takes its mask.
+    /// The colour bitmap of `icon` with its alpha fixed; an icon without alpha takes its mask,
+    /// and a monochrome icon (no colour bitmap) builds its alpha and pixels from the double-height
+    /// mask bitmap.
     ///
     /// # Safety
     /// `icon` must be a live icon handle.
-    unsafe fn icon_pixels(icon: HICON) -> Option<Image> {
+    pub(crate) unsafe fn icon_pixels(icon: HICON) -> Option<Image> {
         let mut info = ICONINFO::default();
         // SAFETY: GetIconInfo fills `info`; both bitmaps it makes are deleted below.
         unsafe {
@@ -228,14 +232,44 @@ mod win {
                 .flatten();
             let _ = DeleteObject(HGDIOBJ(info.hbmColor.0));
             let _ = DeleteObject(HGDIOBJ(info.hbmMask.0));
-            let mut image = colour?;
-            match mask {
-                Some(m) if super::alpha_less(&image.pixels) => {
-                    super::apply_mask(&mut image.pixels, &m.pixels);
+            if let Some(mut image) = colour {
+                match mask {
+                    Some(m) if super::alpha_less(&image.pixels) => {
+                        super::apply_mask(&mut image.pixels, &m.pixels);
+                    }
+                    _ => fix_alpha(&mut image.pixels),
                 }
-                _ => fix_alpha(&mut image.pixels),
+                return Some(image);
             }
-            Some(image)
+            // Monochrome icon: `hbmMask` holds the AND mask in the top half and XOR in the bottom.
+            let m = mask?;
+            if m.height < 2 || m.height % 2 != 0 {
+                return None;
+            }
+            let h = m.height / 2;
+            let half = (m.width * h * 4) as usize;
+            let and = m.pixels.get(..half)?;
+            let xor = m.pixels.get(half..half * 2)?;
+            let mut pixels = vec![0u8; half];
+            for ((dst, a), x) in pixels
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(and.as_chunks::<4>().0)
+                .zip(xor.as_chunks::<4>().0)
+            {
+                if a[0] > 127 {
+                    *dst = [0; 4];
+                } else {
+                    let v = if x[0] > 127 { 255 } else { 0 };
+                    *dst = [v, v, v, 255];
+                }
+            }
+            Some(Image {
+                width: m.width,
+                height: h,
+                pixels,
+            })
         }
     }
 }

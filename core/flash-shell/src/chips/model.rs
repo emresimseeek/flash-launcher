@@ -22,6 +22,8 @@ pub enum Chip {
     Timer,
     /// Opens Flash AI.
     Ai,
+    /// System tray icons popover.
+    Tray,
     /// Master volume and mute.
     Audio,
     /// Battery level and charging.
@@ -36,7 +38,7 @@ pub enum Chip {
 
 impl Chip {
     /// Every chip in bar order, left to right.
-    pub const ORDER: [Self; 14] = [
+    pub const ORDER: [Self; 15] = [
         Self::Weather,
         Self::Calendar,
         Self::Telemetry,
@@ -46,6 +48,7 @@ impl Chip {
         Self::KeepAwake,
         Self::Timer,
         Self::Ai,
+        Self::Tray,
         Self::Audio,
         Self::Battery,
         Self::Notifications,
@@ -66,6 +69,7 @@ impl Chip {
             Self::KeepAwake => "keep_awake",
             Self::Timer => "timer",
             Self::Ai => "ai",
+            Self::Tray => "tray",
             Self::Audio => "audio",
             Self::Battery => "battery",
             Self::Notifications => "notifications",
@@ -74,11 +78,11 @@ impl Chip {
         }
     }
 
-    /// Whether a new bar shows it: only volume, battery (hidden without one) and the clock, so the
-    /// bar starts calm; every other chip is switched on in settings.
+    /// Whether a new bar shows it: system tray, volume, battery (hidden without one) and the
+    /// clock, so the bar starts calm; every other chip is switched on in settings.
     #[must_use]
     pub fn on_by_default(self) -> bool {
-        matches!(self, Self::Audio | Self::Battery | Self::Clock)
+        matches!(self, Self::Tray | Self::Audio | Self::Battery | Self::Clock)
     }
 
     /// Whether a click flips it instead of opening its card.
@@ -103,8 +107,9 @@ impl Chip {
             Self::Brightness => 9,
             Self::Battery => 10,
             Self::Audio => 11,
-            Self::Privacy => 12,
-            Self::Clock => 13,
+            Self::Tray => 12,
+            Self::Privacy => 13,
+            Self::Clock => 14,
         }
     }
 
@@ -121,6 +126,7 @@ impl Chip {
             Self::KeepAwake => "Keep awake",
             Self::Timer => "Timer",
             Self::Ai => "Flash AI",
+            Self::Tray => "System tray",
             Self::Audio => "Volume",
             Self::Battery => "Battery",
             Self::Notifications => "Notifications",

@@ -13,6 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::cards;
 use super::config::TopBarConfig;
 use super::paint::{self, Drawn, Face, Readings, Scene, Spot};
+use super::tray_popup::TrayAnchor;
 use super::view::{self, View};
 use crate::appbar::{self, Rect};
 use crate::chips::card::{Card, Outcome};
@@ -80,6 +81,7 @@ pub struct Bar {
     devices: Vec<Device>,
     awake: Awake,
     pop: cards::Pop,
+    tray_request: Option<TrayAnchor>,
 }
 
 impl Bar {
@@ -111,6 +113,7 @@ impl Bar {
             devices: Vec::new(),
             awake: Awake::default(),
             pop: cards::Pop::default(),
+            tray_request: None,
         })
     }
 
@@ -158,6 +161,11 @@ impl Bar {
             self.app = app;
             self.dirty = true;
         }
+    }
+
+    /// Takes a pending Glass Tray Popover anchor requested by clicking the `^` chip.
+    pub fn take_tray_request(&mut self) -> Option<TrayAnchor> {
+        self.tray_request.take()
     }
 
     /// Shows or hides the bar and holds or gives back its strip.
@@ -468,6 +476,19 @@ impl Bar {
             (Mouse::LeftUp, Spot::Mark) => send(ctx.ui, "open_launcher"),
             (Mouse::RightUp, Spot::Mark) => self.open_menu(ctx, left),
             (Mouse::LeftUp, Spot::Chip(chip)) if chip.is_switch() => self.flip_awake(),
+            (Mouse::LeftUp, Spot::Chip(Chip::Tray)) => {
+                self.tip = None;
+                self.card = None;
+                self.menu = None;
+                let (sl, sr, sb) = self.screen_span((left, right));
+                self.tray_request = Some(TrayAnchor {
+                    x: i32::midpoint(sl, sr),
+                    y: sb + px(6.0 * self.view.scale),
+                    work: self.screen(),
+                    scale: self.view.scale,
+                    above: false,
+                });
+            }
             (Mouse::LeftUp, Spot::Chip(Chip::Ai)) => {
                 self.tip = None;
                 self.card = None;

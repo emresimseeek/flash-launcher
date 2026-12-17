@@ -70,6 +70,7 @@ pub mod theme;
 #[cfg(windows)]
 pub mod top;
 pub mod topbar;
+pub mod tray;
 #[cfg(windows)]
 #[expect(
     unsafe_code,

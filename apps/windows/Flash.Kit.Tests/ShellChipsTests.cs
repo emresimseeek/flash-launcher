@@ -106,6 +106,27 @@ public sealed class ShellChipsTests
             DesktopShellSettings.Default with { ShowAiChip = true, ShowTimerChip = false }, dark: true, icons: null));
         var chips = doc.RootElement.GetProperty("top_bar").GetProperty("chips");
         Assert.True(chips.GetProperty("ai").GetBoolean());
+        Assert.True(chips.GetProperty("tray").GetBoolean());
         Assert.False(chips.GetProperty("timer").GetBoolean());
+    }
+
+    [Fact]
+    public void TrayChipAndCornerPeekDefaultsAndRoundTrip()
+    {
+        Assert.True(DesktopShellSettings.Default.ShowTrayChip);
+        Assert.False(DesktopShellSettings.Default.Dock.TrayPeek);
+
+        var store = new InMemoryDesktopShellStore();
+        var shell = new DesktopShellSession(store);
+        shell.SetTrayChip(false);
+        shell.UpdateDock(d => d with { TrayPeek = true });
+
+        var roundTripped = FileDesktopShellStore.Parse(FileDesktopShellStore.Serialize(store.Settings));
+        Assert.False(roundTripped.ShowTrayChip);
+        Assert.True(roundTripped.Dock.TrayPeek);
+
+        using var doc = JsonDocument.Parse(ShellHelperProtocol.Settings(roundTripped, dark: true, icons: null));
+        Assert.False(doc.RootElement.GetProperty("top_bar").GetProperty("chips").GetProperty("tray").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("dock").GetProperty("tray_peek").GetBoolean());
     }
 }

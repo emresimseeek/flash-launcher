@@ -359,6 +359,8 @@ pub enum Glyph {
     /// The privacy dots: microphone (caution colour) and camera (success colour) in use. Drawn in
     /// their status colours whatever colour is asked for.
     Dots(bool, bool),
+    /// An upward chevron for the system tray popover.
+    Tray,
 }
 
 /// Draws `g` inside the square at `(x, y)` of side `s`.
@@ -608,7 +610,8 @@ pub fn glyph(
         | Glyph::Headphones
         | Glyph::Dots(..)
         | Glyph::Sparkle
-        | Glyph::Timer => extra(gfx, dc, g, (x, y, s), c),
+        | Glyph::Timer
+        | Glyph::Tray => extra(gfx, dc, g, (x, y, s), c),
         Glyph::Cloud => {
             dot(dc, x + s * 0.36, y + s * 0.56, s * 0.2, c)?;
             dot(dc, x + s * 0.58, y + s * 0.46, s * 0.26, c)?;
@@ -745,6 +748,11 @@ fn extra(
                 dot(dc, first + gap * crate::units::fz(i), mid, r, of(rgb, 1.0))?;
             }
             Ok(())
+        }
+        Glyph::Tray => {
+            let w = (s * 0.13).max(1.3);
+            line(dc, p(0.20, 0.64), p(0.50, 0.34), w, c)?;
+            line(dc, p(0.50, 0.34), p(0.80, 0.64), w, c)
         }
         _ => Ok(()),
     }

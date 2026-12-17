@@ -72,6 +72,7 @@ internal sealed partial class DesktopShellPage : UserControl
             Row("Glass tint", Pick("dockGlassTint", Indexed(DockPresets.GlassTints), DockPresets.Nearest(DockPresets.GlassTints, d.GlassOpacity),
                 i => shell.UpdateDock(s => s with { GlassOpacity = DockPresets.GlassTints[i].Value }), "flash.settings.dock-glass-tint")),
             Row("Start button", Switch(d.ShowStartButton, "Show a Start button on the dock", v => shell.UpdateDock(s => s with { ShowStartButton = v }), "flash.settings.dock-start-button")),
+            Row("File Explorer button", Switch(d.ShowFileExplorerButton, "Show a File Explorer button on the dock", v => shell.UpdateDock(s => s with { ShowFileExplorerButton = v }), "flash.settings.dock-file-explorer-button")),
             Row("Search button", Switch(d.ShowSearchButton, "Show a Search button on the dock", v => shell.UpdateDock(s => s with { ShowSearchButton = v }), "flash.settings.dock-search-button")),
             Row("Search opens", Pick("dockSearchOpens", DockPresets.SearchTargets, d.SearchOpens, v => shell.UpdateDock(s => s with { SearchOpens = v }), "flash.settings.dock-search-opens")),
             Row("Task View button", Switch(d.ShowTaskViewButton, "Show a Task View button on the dock", v => shell.UpdateDock(s => s with { ShowTaskViewButton = v }), "flash.settings.dock-task-view-button")),
@@ -86,10 +87,15 @@ internal sealed partial class DesktopShellPage : UserControl
     private static Border TaskbarCard(DesktopShellSession shell)
     {
         var d = shell.Settings.Dock;
+        var hideInfo = new StackPanel { Spacing = SettingsLayout.ControlGap };
+        hideInfo.Children.Add(Note("Background tray apps appear in the Top Bar ^ popover (or Dock ^ when Top Bar is off), with a one-click \"Open Windows tray\" fallback for elevated apps."));
+        hideInfo.Children.Add(Warning("The taskbar comes back when the dock or this switch is turned off and when Flash quits. If it ever stays hidden, run Flash with \u2011\u2011restore\u2011taskbar.", "flash.settings.dock-hide-taskbar-warning"));
         return Card(
             // Non-breaking hyphens keep the --restore-taskbar switch whole instead of breaking it after its dashes.
             Row("Hide Windows taskbar", Switch(d.HideNativeTaskbar, "Hide the Windows taskbar while the dock shows", v => shell.UpdateDock(s => s with { HideNativeTaskbar = v }), "flash.settings.dock-hide-taskbar"),
-                Warning("The taskbar comes back when the dock or this switch is turned off and when Flash quits. If it ever stays hidden, run Flash with \u2011\u2011restore\u2011taskbar.", "flash.settings.dock-hide-taskbar-warning")));
+                hideInfo),
+            Row("Peek Windows taskbar at bottom-right corner", Switch(d.TrayPeek, "Peek the native Windows taskbar when the pointer rests at the bottom-right corner", v => shell.UpdateDock(s => s with { TrayPeek = v }), "flash.settings.dock-tray-peek"),
+                Note("Optional shortcut while the taskbar is hidden.")));
     }
 
     private static Border IslandCard(DesktopShellSession shell)
@@ -124,6 +130,7 @@ internal sealed partial class DesktopShellPage : UserControl
                 Note("The space is given back when the bar hides, during games and when Flash quits.")),
             Row("Show on all monitors", Switch(s.TopBarAllMonitors, "Show a bar on every monitor", shell.SetAllMonitors, "flash.settings.top-bar-all-monitors")),
             Row("App name", Switch(s.TopBarAppName, "Show the name of the app in front", shell.SetTopBarAppName, "flash.settings.top-bar-app-name")),
+            Row("System tray", Switch(s.ShowTrayChip, "Show background tray apps in a glass popover on the bar", shell.SetTrayChip, "flash.settings.top-bar-tray")),
             Row("Audio", Switch(s.ShowAudioChip, "Show the volume on the bar", shell.SetAudioChip, "flash.settings.top-bar-audio")),
             Row("Battery", Switch(s.ShowBatteryChip, "Show the battery on the bar", shell.SetBatteryChip, "flash.settings.top-bar-battery"),
                 Note("Hidden on computers without a battery.")),

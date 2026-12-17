@@ -1,6 +1,6 @@
-//! Flash's own art for the shell buttons (Start, Search, Task View, Show Desktop) and the
-//! customize-mode remove badge: a glass bubble with a crisp line glyph, painted once per size and
-//! theme like every other icon.
+//! Flash's own art for the shell buttons (Start, File Explorer, Search, Task View, System Tray,
+//! Show Desktop) and the customize-mode remove badge: a glass bubble with a crisp line glyph,
+//! painted once per size and theme like every other icon.
 
 #![expect(
     clippy::many_single_char_names,
@@ -62,10 +62,7 @@ fn round_caps(dc: &ID2D1DeviceContext) -> Result<ID2D1StrokeStyle> {
 
 /// A shell button's icon: a rounded glass bubble filling the `size` square at `(x, y)` with the
 /// button's glyph centred on it.
-#[expect(
-    clippy::too_many_lines,
-    reason = "four small glyphs drawn side by side"
-)]
+#[expect(clippy::too_many_lines, reason = "six small glyphs drawn side by side")]
 pub fn shell_button(
     dc: &ID2D1DeviceContext,
     x: f32,
@@ -105,6 +102,38 @@ pub fn shell_button(
                     let tp = cy - g / 2.0 + dy * (t + gap);
                     dc.FillRoundedRectangle(&rounded(l, tp, l + t, tp + t, t * 0.22), &ink);
                 }
+            }
+            ShellButton::FileExplorer => {
+                // A crisp rounded folder with an angled top-left tab and clean interior.
+                let (w, h) = (s * 0.42, s * 0.36);
+                let (l, tp) = (cx - w / 2.0, cy - h / 2.0);
+                let body_top = tp + h * 0.30;
+                let r = s * 0.045;
+                let tab_x = l + w * 0.36;
+                let join_x = l + w * 0.48;
+                dc.DrawLine(
+                    Vector2::new(l, body_top + r),
+                    Vector2::new(l, tp),
+                    &ink,
+                    line,
+                    &caps,
+                );
+                dc.DrawLine(
+                    Vector2::new(l, tp),
+                    Vector2::new(tab_x, tp),
+                    &ink,
+                    line,
+                    &caps,
+                );
+                dc.DrawLine(
+                    Vector2::new(tab_x, tp),
+                    Vector2::new(join_x, body_top),
+                    &ink,
+                    line,
+                    &caps,
+                );
+                let folder = rounded(l, body_top, l + w, tp + h, r);
+                dc.DrawRoundedRectangle(&raw const folder, &ink, line, None);
             }
             ShellButton::Search => {
                 let r = s * 0.15;
@@ -148,6 +177,24 @@ pub fn shell_button(
                 );
                 dc.FillRoundedRectangle(&raw const front, &body);
                 dc.DrawRoundedRectangle(&raw const front, &ink, line, None);
+            }
+            ShellButton::Tray => {
+                // Crisp upward chevron `^` centred inside the bubble.
+                let (w, h) = (s * 0.17, s * 0.10);
+                dc.DrawLine(
+                    Vector2::new(cx - w, cy + h),
+                    Vector2::new(cx, cy - h),
+                    &ink,
+                    line * 1.15,
+                    &caps,
+                );
+                dc.DrawLine(
+                    Vector2::new(cx, cy - h),
+                    Vector2::new(cx + w, cy + h),
+                    &ink,
+                    line * 1.15,
+                    &caps,
+                );
             }
             ShellButton::ShowDesktop => {
                 // A screen on a stand.

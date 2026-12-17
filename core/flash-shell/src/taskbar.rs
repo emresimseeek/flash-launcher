@@ -89,11 +89,29 @@ fn find(class: *const u16, after: HWND) -> HWND {
 }
 
 fn primary() -> Option<Tray> {
-    let hwnd = find(PRIMARY, null_mut());
-    if hwnd.is_null() {
-        return None;
+    let mine = std::process::id();
+    let mut after: HWND = null_mut();
+    // Skip any `Shell_TrayWnd` owned by this process (our tray proxy) so Explorer's real taskbar
+    // is always targeted; bounded so a changing window list can never loop forever.
+    for _ in 0..64 {
+        let hwnd = find(PRIMARY, after);
+        if hwnd.is_null() {
+            return None;
+        }
+        if let Some(pid) = owner_pid(hwnd)
+            && pid != mine
+        {
+            return Some(Tray { hwnd, pid });
+        }
+        after = hwnd;
     }
-    owner_pid(hwnd).map(|pid| Tray { hwnd, pid })
+    None
+}
+
+/// Explorer's real primary taskbar window handle (never our own tray proxy).
+#[must_use]
+pub fn primary_hwnd() -> Option<HWND> {
+    primary().map(|t| t.hwnd)
 }
 
 /// The primary taskbar and then every secondary one, each with its lease.

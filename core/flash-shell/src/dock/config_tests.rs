@@ -83,8 +83,9 @@ fn magnify_off_means_no_magnification() {
 fn shell_buttons_effects_and_genie_read_back() {
     let c = ShellConfig::read(&json!({
         "dock": {
-            "start_button": true, "search_button": true, "task_view_button": false,
-            "show_desktop_button": true, "search_opens": "Windows",
+            "start_button": true, "file_explorer_button": true, "search_button": true, "task_view_button": false,
+            "show_desktop_button": true, "tray_button": true, "tray_peek": true,
+            "search_opens": "Windows",
             "icon_animation": "Playful", "genie": true,
             "effects": {"mouseover": "Spin", "attention": "None", "launch": "Nope"}
         }
@@ -94,11 +95,14 @@ fn shell_buttons_effects_and_genie_read_back() {
         d.buttons,
         Buttons {
             start: true,
+            file_explorer: true,
             search: true,
             task_view: false,
-            show_desktop: true
+            show_desktop: true,
+            tray: true,
         }
     );
+    assert!(d.tray_peek);
     assert_eq!(d.search, SearchTarget::Windows);
     assert_eq!(d.animation, Preset::Playful);
     assert!(d.genie);
@@ -116,7 +120,7 @@ fn shell_buttons_effects_and_genie_read_back() {
 #[test]
 fn new_fields_default_when_missing_or_mistyped() {
     let c = ShellConfig::read(&json!({
-        "dock": {"start_button": "yes", "search_opens": 3, "icon_animation": "Wild", "genie": 1}
+        "dock": {"start_button": "yes", "file_explorer_button": 1, "search_opens": 3, "icon_animation": "Wild", "genie": 1}
     }));
     let d = &c.dock;
     assert_eq!(d.buttons, Buttons::NONE);
