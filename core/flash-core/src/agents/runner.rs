@@ -27,9 +27,7 @@ use crate::settings::AgentsSettings;
 use crate::sync::lock;
 
 use super::convert::{CoreMcpBridge, approval_to_row, event_to_row, run_to_row, thread_to_row};
-use super::{
-    ActiveRunHandle, AgentsInner, emit_agents_changed_force, emit_agents_changed_throttled,
-};
+use super::{AgentsInner, emit_agents_changed_force, emit_agents_changed_throttled};
 
 const MAX_RETAINED_LIVE_EVENTS: usize = 200;
 
@@ -216,19 +214,15 @@ impl AgentEventSink for CoreAgentEventSink {
     }
 }
 
-/// Spawns one background worker thread for `launch` and registers it in `inner.active_runs`.
+/// Spawns one background worker thread for `launch` whose slot was pre-reserved in `active_runs`.
 pub(super) fn spawn_run_worker(
     inner: &Arc<Mutex<AgentsInner>>,
     clock: &Arc<CoreClock>,
     ai: Option<Arc<AiService>>,
     mcp: Option<Arc<McpService>>,
     launch: RunLaunch,
-) {
+) -> Result<(), crate::error::Error> {
     let run_id = launch.run.id.clone();
-    let thread_id = launch.run.thread_id.clone();
-    let stop = Arc::clone(&launch.stop);
-    let gate = Arc::clone(&launch.gate);
-
     let worker_inner = Arc::clone(inner);
     let worker_clock = Arc::clone(clock);
     let worker_run_id = run_id.clone();
@@ -243,18 +237,25 @@ pub(super) fn spawn_run_worker(
                 launch,
             );
         })
-        .ok();
+        .map_err(|source| crate::error::Error::Io {
+            context: "spawning agent run worker thread",
+            source,
+        })?;
 
-    let mut g = lock(inner);
-    g.active_runs.insert(
-        worker_run_id,
-        ActiveRunHandle {
-            thread_id,
-            stop,
-            gate,
-            worker: handle,
-        },
-    );
+    let mut finished_handle = None;
+    {
+        let mut g = lock(inner);
+        if let Some(slot) = g.active_runs.get_mut(&worker_run_id) {
+            slot.worker = Some(handle);
+        } else {
+            // Worker already completed & removed itself from `active_runs` (or shutdown drained it).
+            finished_handle = Some(handle);
+        }
+    }
+    if let Some(h) = finished_handle {
+        let _ = h.join();
+    }
+    Ok(())
 }
 
 #[expect(
@@ -293,7 +294,12 @@ fn execute_run_worker(
     });
 
     let mcp_bridge: Option<Box<dyn McpToolBridge>> = if launch.settings.mcp_bridge_enabled {
-        mcp.map(|svc| Box::new(CoreMcpBridge::new(Arc::clone(svc))) as Box<dyn McpToolBridge>)
+        mcp.map(|svc| {
+            Box::new(CoreMcpBridge::new(
+                Arc::clone(svc),
+                launch.mcp_write_enabled,
+            )) as Box<dyn McpToolBridge>
+        })
     } else {
         None
     };
@@ -577,7 +583,12 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
     emit_agents_changed_force(shared.as_ref());
 }
 
-fn build_cli_mcp_config(mcp: &McpService, _allow_write: bool) -> Option<String> {
+fn build_cli_mcp_config(mcp: &McpService, allow_write: bool) -> Option<String> {
+    // Never hand a write-enabled `/s/flash` endpoint to external CLI drivers unless the project
+    // explicitly opted into `mcp_write_enabled`.
+    if mcp.local_server_write_enabled() && !allow_write {
+        return None;
+    }
     let (url, token) = mcp.local_flash_mcp_endpoint()?;
     let mut headers = serde_json::Map::new();
     if let Some(tok) = token {

@@ -537,6 +537,7 @@ impl Core {
             Arc::clone(&self.search),
             Arc::clone(&self.ai),
             Arc::clone(&self.mcp),
+            self.agents_enabled,
             agents_cfg,
             projects,
             threads,

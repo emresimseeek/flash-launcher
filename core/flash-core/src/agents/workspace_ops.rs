@@ -104,26 +104,40 @@ impl AgentsService {
                 what: "agent workspace",
             })?;
         let stop = RunStop::new();
-        let _ = run_git_cmd(
+        let reset_out = run_git_cmd(
             Path::new(root),
             &["reset", "--hard", "HEAD"],
             "agents.git.reset",
             &stop,
         );
-        let _ = run_git_cmd(
+        if !matches!(reset_out.outcome, RunOutcome::Exited(0)) {
+            return Err(Error::Internal {
+                message: "git reset failed".to_owned(),
+            });
+        }
+        let clean_out = run_git_cmd(
             Path::new(root),
             &["clean", "-fd"],
             "agents.git.clean",
             &stop,
         );
-        let dirty = is_dirty(Path::new(root), &stop).unwrap_or(false);
+        if !matches!(clean_out.outcome, RunOutcome::Exited(0)) {
+            return Err(Error::Internal {
+                message: "git clean failed".to_owned(),
+            });
+        }
+        let dirty = is_dirty(Path::new(root), &stop).map_err(|e| map_agent_err(&e))?;
         emit_agents_changed_force(lock(&self.inner).shared.as_ref());
         to_json(&json!({ "ok": !dirty, "dirty": dirty }))
     }
 
     pub(super) fn op_worktree_apply_patch_check(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
-        let patch = require_str(v, "patch")?;
+        let patch = v
+            .get("patch")
+            .and_then(JsonValue::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .ok_or(Error::InvalidArgument { what: "patch" })?;
         let (thread, project) = self.find_thread_and_project(thread_id)?;
         let root = project
             .as_ref()
@@ -199,6 +213,15 @@ impl AgentsService {
 
         let now = self.clock.now_ms();
         let next_run_at_ms = compute_next_run_ms(&schedule, now).map_err(|e| map_agent_err(&e))?;
+        let enabled = v
+            .get("enabled")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(true);
+        if enabled && next_run_at_ms.is_none() {
+            return Err(Error::InvalidArgument {
+                what: "schedule has no future fire time",
+            });
+        }
         let driver = opt_str(v, "driver")
             .and_then(|s| s.parse::<DriverKind>().ok())
             .unwrap_or(DriverKind::Native);
@@ -211,10 +234,6 @@ impl AgentsService {
         let miss_policy = opt_str(v, "miss_policy")
             .and_then(|s| s.parse::<MissPolicy>().ok())
             .unwrap_or(MissPolicy::Skip);
-        let enabled = v
-            .get("enabled")
-            .and_then(JsonValue::as_bool)
-            .unwrap_or(true);
         let id = opt_str(v, "id").map_or_else(|| allocate_id("auto"), str::to_owned);
 
         let (writer, shared, saved) = {
@@ -283,12 +302,20 @@ impl AgentsService {
                 .ok_or(Error::NotFound {
                     what: "agent automation",
                 })?;
-            auto.enabled = enabled;
-            auto.next_run_at_ms = if enabled {
-                compute_next_run_ms(&auto.schedule, now).map_err(|e| map_agent_err(&e))?
+            let next_run = if enabled {
+                let computed =
+                    compute_next_run_ms(&auto.schedule, now).map_err(|e| map_agent_err(&e))?;
+                if computed.is_none() {
+                    return Err(Error::InvalidArgument {
+                        what: "schedule has no future fire time",
+                    });
+                }
+                computed
             } else {
                 None
             };
+            auto.enabled = enabled;
+            auto.next_run_at_ms = next_run;
             auto.updated_at_ms = now;
             let updated = auto.clone();
             (g.writer.clone(), g.shared.clone(), updated)

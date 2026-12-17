@@ -107,6 +107,7 @@ fn resolve_timezone(raw: &str) -> Result<TimeZone, AgentError> {
 
 struct SchedulerState {
     enabled_count: usize,
+    worker_running: bool,
     shutdown: bool,
     generation: u64,
 }
@@ -132,6 +133,7 @@ impl AutomationScheduler {
             shared: Arc::new((
                 Mutex::new(SchedulerState {
                     enabled_count: 0,
+                    worker_running: false,
                     shutdown: false,
                     generation: 0,
                 }),
@@ -153,7 +155,11 @@ impl AutomationScheduler {
         F: Fn() -> Option<Duration> + Send + 'static,
     {
         let (lock, cv) = &*self.shared;
-        {
+        let handle_to_join = {
+            let mut worker_guard = self
+                .worker
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut st = lock
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -163,30 +169,26 @@ impl AutomationScheduler {
             st.enabled_count = enabled_count;
             st.generation = st.generation.wrapping_add(1);
             cv.notify_all();
-        }
 
-        let mut worker_guard = self
-            .worker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if enabled_count == 0 {
-            if let Some(handle) = worker_guard.take() {
-                let _ = handle.join();
+            if st.enabled_count == 0 {
+                worker_guard.take()
+            } else if !st.worker_running {
+                let old = worker_guard.take();
+                let shared = Arc::clone(&self.shared);
+                if let Ok(spawned) = thread::Builder::new()
+                    .name("flash-agent-sched".to_owned())
+                    .spawn(move || scheduler_loop(&shared, tick))
+                {
+                    st.worker_running = true;
+                    *worker_guard = Some(spawned);
+                }
+                old
+            } else {
+                None
             }
-            return;
-        }
-        if worker_guard.as_ref().is_some_and(JoinHandle::is_finished)
-            && let Some(old) = worker_guard.take()
-        {
-            let _ = old.join();
-        }
-        if worker_guard.is_none() {
-            let shared = Arc::clone(&self.shared);
-            let spawned = thread::Builder::new()
-                .name("flash-agent-sched".to_owned())
-                .spawn(move || scheduler_loop(&shared, tick))
-                .ok();
-            *worker_guard = spawned;
+        };
+        if let Some(handle) = handle_to_join {
+            let _ = handle.join();
         }
     }
 
@@ -203,29 +205,28 @@ impl AutomationScheduler {
     /// Returns `true` when the background scheduler thread is currently alive.
     #[must_use]
     pub fn is_running(&self) -> bool {
-        let guard = self
-            .worker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard.as_ref().is_some_and(|h| !h.is_finished())
+        let (lock, _) = &*self.shared;
+        lock.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .worker_running
     }
 
     /// Signals shutdown and joins the scheduler thread cleanly.
     pub fn shutdown(&self) {
         let (lock, cv) = &*self.shared;
-        {
+        let handle = {
+            let mut worker_guard = self
+                .worker
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut st = lock
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             st.shutdown = true;
             st.enabled_count = 0;
             cv.notify_all();
-        }
-        let handle = self
-            .worker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+            worker_guard.take()
+        };
         if let Some(h) = handle {
             let _ = h.join();
         }
@@ -238,11 +239,23 @@ impl Drop for AutomationScheduler {
     }
 }
 
+struct WorkerRunningGuard<'a>(&'a Mutex<SchedulerState>);
+
+impl Drop for WorkerRunningGuard<'_> {
+    fn drop(&mut self) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .worker_running = false;
+    }
+}
+
 fn scheduler_loop<F>(shared: &(Mutex<SchedulerState>, Condvar), tick: F)
 where
     F: Fn() -> Option<Duration>,
 {
     let (lock, cv) = shared;
+    let _running_guard = WorkerRunningGuard(lock);
     loop {
         let seen_gen = {
             let st = lock

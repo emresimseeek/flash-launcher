@@ -612,6 +612,13 @@ impl McpService {
         is_tool_allowed(&cfg, server, Some(AI_CLIENT_ID), tool)
     }
 
+    /// Returns whether the local `/s/flash` MCP server currently permits mutating write tools.
+    #[must_use]
+    pub(crate) fn local_server_write_enabled(&self) -> bool {
+        let g = lock(&self.inner);
+        g.settings.local_server_write_enabled
+    }
+
     /// Returns the local `/s/flash` loopback MCP endpoint URL and optional bearer token when the
     /// MCP Hub gateway is running and the local server is enabled (for BYOS CLI auto-bridging).
     #[must_use]

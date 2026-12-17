@@ -22,12 +22,13 @@ use crate::error::Error;
 /// Bridges `flash_core::core::mcp::McpService` into `flash_agents::McpToolBridge`.
 pub(super) struct CoreMcpBridge {
     mcp: Arc<McpService>,
+    allow_write: bool,
 }
 
 impl CoreMcpBridge {
     #[must_use]
-    pub(super) fn new(mcp: Arc<McpService>) -> Self {
-        Self { mcp }
+    pub(super) fn new(mcp: Arc<McpService>, allow_write: bool) -> Self {
+        Self { mcp, allow_write }
     }
 }
 
@@ -36,6 +37,7 @@ impl McpToolBridge for CoreMcpBridge {
         self.mcp
             .list_ai_tools(None)
             .into_iter()
+            .filter(|t| self.allow_write || !t.is_mutating)
             .map(|t| McpBridgeTool {
                 server_id: t.server,
                 tool_name: t.tool,
@@ -58,6 +60,19 @@ impl McpToolBridge for CoreMcpBridge {
             return Err(AgentError::PolicyDenied {
                 reason: "run cancelled".to_owned(),
             });
+        }
+        if !self.allow_write {
+            let is_mutating = self
+                .mcp
+                .list_ai_tools(None)
+                .iter()
+                .find(|t| t.server == server_id && t.tool == tool_name)
+                .is_none_or(|t| t.is_mutating);
+            if is_mutating {
+                return Err(AgentError::PolicyDenied {
+                    reason: "mutating MCP tools are disabled for this project".to_owned(),
+                });
+            }
         }
         self.mcp
             .call_ai_tool(server_id, tool_name, arguments)

@@ -373,12 +373,9 @@ impl AgentsService {
                     what: "agent project",
                 })?
         };
-        let worktree_mode = opt_str(v, "worktree_mode")
-            .and_then(|s| s.parse::<WorktreeMode>().ok())
-            .unwrap_or(project.worktree_mode);
-        let approval_policy = opt_str(v, "approval_policy")
-            .and_then(|s| s.parse::<ApprovalPolicy>().ok())
-            .unwrap_or_else(|| ApprovalPolicy::default_for_worktree_mode(worktree_mode));
+        let requested_mode =
+            opt_str(v, "worktree_mode").and_then(|s| s.parse::<WorktreeMode>().ok());
+        let worktree_mode = requested_mode.unwrap_or(project.worktree_mode);
         let driver = opt_str(v, "driver")
             .and_then(|s| s.parse::<DriverKind>().ok())
             .unwrap_or(project.default_driver);
@@ -411,6 +408,24 @@ impl AgentsService {
         } else {
             (None, None, None, WorktreeMode::InPlace)
         };
+
+        // Resolve default approval policy AFTER effective_mode so non-git Isolated -> InPlace
+        // degradation clamps WorkspaceAuto down to AskOnWrite and explicit project policies
+        // (e.g. ReadOnly) are never silently escalated.
+        let approval_policy = opt_str(v, "approval_policy")
+            .and_then(|s| s.parse::<ApprovalPolicy>().ok())
+            .unwrap_or_else(|| {
+                if requested_mode.is_some_and(|m| m != project.worktree_mode) {
+                    ApprovalPolicy::default_for_worktree_mode(effective_mode)
+                } else if worktree_mode == WorktreeMode::Isolated
+                    && effective_mode == WorktreeMode::InPlace
+                    && project.approval_policy == ApprovalPolicy::WorkspaceAuto
+                {
+                    ApprovalPolicy::AskOnWrite
+                } else {
+                    project.approval_policy
+                }
+            });
 
         let now = self.clock.now_ms();
         let thread = AgentThread {
@@ -645,6 +660,10 @@ impl AgentsService {
         to_json(&json!({ "run": run }))
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "atomically validates limits, reserves active_runs slot, persists, and spawns or rolls back"
+    )]
     pub(super) fn start_run_internal(
         &self,
         thread_id: &str,
@@ -653,8 +672,13 @@ impl AgentsService {
         is_automation: bool,
     ) -> Result<AgentRun, Error> {
         let now = self.clock.now_ms();
-        let (launch, writer, shared, ai, mcp, ops) = {
+        let (launch, writer, shared, ai, mcp, ops, prev_thread) = {
             let mut g = lock(&self.inner);
+            if g.shutting_down {
+                return Err(Error::InvalidArgument {
+                    what: "agents service is shutting down",
+                });
+            }
             if !g.settings.enabled {
                 return Err(Error::InvalidArgument {
                     what: "agents feature is disabled",
@@ -690,6 +714,7 @@ impl AgentsService {
                 build_prior_history(&g.runs, &g.live_text, thread_id);
             let switched_from = g.pending_handoffs.remove(thread_id);
 
+            let prev_thread = g.threads[thread_idx].clone();
             let thread = &mut g.threads[thread_idx];
             if thread.title == "New Thread" {
                 thread.title = truncate_title(prompt);
@@ -723,6 +748,20 @@ impl AgentsService {
             ];
             let base_commit = thread.base_commit.clone();
             let policy = thread.approval_policy;
+            let stop = Arc::new(RunStop::new());
+            let gate = Arc::new(ApprovalGate::new());
+
+            // Reserve `active_runs` atomically before dropping lock so concurrent `run_start`
+            // cannot bypass `max_concurrent_runs` and fast worker exits never leave zombies.
+            g.active_runs.insert(
+                run.id.clone(),
+                super::ActiveRunHandle {
+                    thread_id: run.thread_id.clone(),
+                    stop: Arc::clone(&stop),
+                    gate: Arc::clone(&gate),
+                    worker: None,
+                },
+            );
             g.runs.push(run.clone());
 
             let launch = RunLaunch {
@@ -740,8 +779,8 @@ impl AgentsService {
                 switched_from,
                 mcp_write_enabled: project.mcp_write_enabled,
                 settings: g.settings.clone(),
-                stop: Arc::new(RunStop::new()),
-                gate: Arc::new(ApprovalGate::new()),
+                stop,
+                gate,
             };
             (
                 launch,
@@ -750,14 +789,38 @@ impl AgentsService {
                 g.ai.clone(),
                 g.mcp.clone(),
                 ops,
+                prev_thread,
             )
         };
 
         let run_copy = launch.run.clone();
-        commit_ops(writer, ops)?;
-        spawn_run_worker(&self.inner, &self.clock, ai, mcp, launch);
+        if let Err(err) = commit_ops(writer, ops) {
+            self.rollback_failed_run_start(&run_copy.id, prev_thread, launch.switched_from);
+            return Err(err);
+        }
+        if let Err(err) = spawn_run_worker(&self.inner, &self.clock, ai, mcp, launch) {
+            self.rollback_failed_run_start(&run_copy.id, prev_thread, None);
+            return Err(err);
+        }
         emit_agents_changed_force(shared.as_ref());
         Ok(run_copy)
+    }
+
+    fn rollback_failed_run_start(
+        &self,
+        run_id: &str,
+        prev_thread: AgentThread,
+        switched_from: Option<DriverKind>,
+    ) {
+        let mut g = lock(&self.inner);
+        g.active_runs.remove(run_id);
+        g.runs.retain(|r| r.id != run_id);
+        if let Some(slot) = g.threads.iter_mut().find(|t| t.id == prev_thread.id) {
+            *slot = prev_thread.clone();
+        }
+        if let Some(prev_driver) = switched_from {
+            g.pending_handoffs.insert(prev_thread.id, prev_driver);
+        }
     }
 
     pub(super) fn op_run_cancel(&self, v: &JsonValue) -> Result<String, Error> {
@@ -798,7 +861,7 @@ impl AgentsService {
             return Err(Error::InvalidArgument { what: "decision" });
         }
         let now = self.clock.now_ms();
-        let (gate, writer, shared) =
+        let (effective, gate, writer, shared) =
             {
                 let mut g = lock(&self.inner);
                 let approval = g.approvals.iter_mut().find(|a| a.id == approval_id).ok_or(
@@ -806,6 +869,11 @@ impl AgentsService {
                         what: "agent approval",
                     },
                 )?;
+                if approval.decision != ApprovalDecision::Pending {
+                    return Err(Error::InvalidArgument {
+                        what: "approval already resolved",
+                    });
+                }
                 let effective =
                     if decision == ApprovalDecision::AllowThread && !approval.can_allow_thread {
                         ApprovalDecision::AllowOnce
@@ -816,14 +884,14 @@ impl AgentsService {
                 approval.resolved_at_ms = Some(now);
                 let run_id = approval.run_id.clone();
                 let gate = g.active_runs.get(&run_id).map(|h| Arc::clone(&h.gate));
-                (gate, g.writer.clone(), g.shared.clone())
+                (effective, gate, g.writer.clone(), g.shared.clone())
             };
-        let resolved_live = gate.is_some_and(|g| g.resolve(approval_id, decision));
+        let resolved_live = gate.is_some_and(|g| g.resolve(approval_id, effective));
         commit_op(
             writer,
             WriteOp::AgentApprovalResolve {
                 id: approval_id.to_owned(),
-                decision: decision.as_str().to_owned(),
+                decision: effective.as_str().to_owned(),
                 resolved_at: now,
             },
         )?;

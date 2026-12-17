@@ -62,6 +62,8 @@ pub(super) struct ActiveRunHandle {
 }
 
 pub(super) struct AgentsInner {
+    pub(super) host_enabled: bool,
+    pub(super) shutting_down: bool,
     pub(super) settings: AgentsSettings,
     pub(super) writer: Option<WriterHandle>,
     pub(super) shared: Option<Arc<Shared>>,
@@ -94,6 +96,8 @@ impl AgentsService {
             data_dir,
             clock,
             inner: Arc::new(Mutex::new(AgentsInner {
+                host_enabled: true,
+                shutting_down: false,
                 settings: AgentsSettings::default(),
                 writer: None,
                 shared: None,
@@ -127,13 +131,15 @@ impl AgentsService {
         shared: Arc<Shared>,
         ai: Arc<AiService>,
         mcp: Arc<McpService>,
-        settings: AgentsSettings,
+        host_enabled: bool,
+        mut settings: AgentsSettings,
         projects: Vec<AgentProjectRow>,
         threads: Vec<AgentThreadRow>,
         runs: Vec<AgentRunRow>,
         approvals: Vec<AgentApprovalRow>,
         automations: Vec<AgentAutomationRow>,
     ) {
+        settings.enabled &= host_enabled;
         let now_ms = self.clock.now_ms();
         let retention_ms = i64::from(settings.retention_days).saturating_mul(86_400_000);
         let cutoff_ms = now_ms.saturating_sub(retention_ms);
@@ -142,6 +148,8 @@ impl AgentsService {
         let writer_for_startup = writer.clone();
         {
             let mut g = lock(&self.inner);
+            g.host_enabled = host_enabled;
+            g.shutting_down = false;
             g.writer = Some(writer);
             g.shared = Some(shared);
             g.ai = Some(ai);
@@ -197,7 +205,9 @@ impl AgentsService {
     pub fn on_settings_changed(self: &Arc<Self>, snap: &SettingsSnapshot) {
         let shared = {
             let mut g = lock(&self.inner);
-            g.settings = AgentsSettings::from_snapshot(snap);
+            let mut next = AgentsSettings::from_snapshot(snap);
+            next.enabled &= g.host_enabled;
+            g.settings = next;
             g.shared.clone()
         };
         self.sync_scheduler();
@@ -215,15 +225,42 @@ impl AgentsService {
     /// Returns a redacted top-level JSON snapshot for the Agents workspace, inbox, and ambient
     /// surfaces (never contains API keys, raw session tokens, or full event logs).
     pub fn state_json(&self) -> Result<String, Error> {
+        let scheduler_running = self.scheduler.is_running();
         let g = lock(&self.inner);
         let presence = compute_presence(&g.threads, &g.approvals);
-        let mut inbox: Vec<&AgentThread> = g.threads.iter().filter(|t| !t.archived).collect();
-        inbox.sort_by(|a, b| {
+        let mut inbox_threads: Vec<&AgentThread> =
+            g.threads.iter().filter(|t| !t.archived).collect();
+        inbox_threads.sort_by(|a, b| {
             b.pinned
                 .cmp(&a.pinned)
                 .then_with(|| b.unread.cmp(&a.unread))
                 .then_with(|| b.updated_at_ms.cmp(&a.updated_at_ms))
         });
+        // Redact `driver_sessions` so raw external session tokens never cross the state snapshot.
+        let inbox: Vec<JsonValue> = inbox_threads
+            .into_iter()
+            .map(|t| {
+                json!({
+                    "id": t.id,
+                    "project_id": t.project_id,
+                    "title": t.title,
+                    "status": t.status,
+                    "driver": t.driver,
+                    "model": t.model,
+                    "worktree_mode": t.worktree_mode,
+                    "approval_policy": t.approval_policy,
+                    "worktree_path": t.worktree_path,
+                    "branch_name": t.branch_name,
+                    "base_commit": t.base_commit,
+                    "has_session": !t.driver_sessions.is_empty(),
+                    "unread": t.unread,
+                    "pinned": t.pinned,
+                    "archived": t.archived,
+                    "created_at_ms": t.created_at_ms,
+                    "updated_at_ms": t.updated_at_ms,
+                })
+            })
+            .collect();
         let pending_approvals: Vec<&AgentApproval> = g
             .approvals
             .iter()
@@ -265,9 +302,9 @@ impl AgentsService {
                 "archived_threads": g.threads.iter().filter(|t| t.archived).count(),
                 "active_runs": g.active_runs.len(),
                 "pending_approvals": pending_approvals.len(),
-                "enabled_automations": g.automations.iter().filter(|a| a.enabled).count(),
+                "enabled_automations": g.automations.iter().filter(|a| a.enabled && a.next_run_at_ms.is_some()).count(),
             },
-            "scheduler_running": self.scheduler.is_running(),
+            "scheduler_running": scheduler_running,
         }))
     }
 
@@ -411,6 +448,7 @@ impl AgentsService {
         project_id: &str,
         prompt: &str,
     ) -> Result<JsonValue, Error> {
+        self.ensure_run_capacity()?;
         let created_raw = self.op_thread_create(&json!({ "project_id": project_id }))?;
         let created: JsonValue = serde_json::from_str(&created_raw).unwrap_or_default();
         let thread_id = created
@@ -420,12 +458,38 @@ impl AgentsService {
             .ok_or(Error::Internal {
                 message: "creating agent thread".to_owned(),
             })?;
-        let run = self.start_run_internal(thread_id, prompt, None, false)?;
+        let run = match self.start_run_internal(thread_id, prompt, None, false) {
+            Ok(r) => r,
+            Err(err) => {
+                let _ = self.op_thread_delete(&json!({ "thread_id": thread_id, "force": true }));
+                return Err(err);
+            }
+        };
         Ok(json!({
             "thread_id": thread_id,
             "run_id": run.id,
             "status": run.status,
         }))
+    }
+
+    fn ensure_run_capacity(&self) -> Result<(), Error> {
+        let g = lock(&self.inner);
+        if g.shutting_down {
+            return Err(Error::InvalidArgument {
+                what: "agents service is shutting down",
+            });
+        }
+        if !g.settings.enabled {
+            return Err(Error::InvalidArgument {
+                what: "agents feature is disabled",
+            });
+        }
+        if g.active_runs.len() >= g.settings.max_concurrent_runs {
+            return Err(Error::InvalidArgument {
+                what: "max_concurrent_runs reached",
+            });
+        }
+        Ok(())
     }
 
     /// Cancels all active runs, approval gates, and the lazy scheduler during Core shutdown,
@@ -434,6 +498,7 @@ impl AgentsService {
         self.scheduler.shutdown();
         let handles: Vec<ActiveRunHandle> = {
             let mut g = lock(&self.inner);
+            g.shutting_down = true;
             g.active_runs.drain().map(|(_, h)| h).collect()
         };
         for handle in &handles {
@@ -464,8 +529,11 @@ impl AgentsService {
     pub(super) fn sync_scheduler(&self) {
         let enabled_count = {
             let g = lock(&self.inner);
-            if g.settings.enabled {
-                g.automations.iter().filter(|a| a.enabled).count()
+            if g.settings.enabled && !g.shutting_down {
+                g.automations
+                    .iter()
+                    .filter(|a| a.enabled && a.next_run_at_ms.is_some())
+                    .count()
             } else {
                 0
             }
@@ -493,6 +561,7 @@ impl AgentsService {
                     what: "agent automation",
                 })?
         };
+        self.ensure_run_capacity()?;
         let created_raw = self.op_thread_create(&json!({
             "project_id": auto.project_id,
             "title": auto.name,
@@ -509,7 +578,13 @@ impl AgentsService {
                 message: "creating automation thread".to_owned(),
             })?
             .to_owned();
-        let run = self.start_run_internal(&thread_id, &auto.prompt, None, true)?;
+        let run = match self.start_run_internal(&thread_id, &auto.prompt, None, true) {
+            Ok(r) => r,
+            Err(err) => {
+                let _ = self.op_thread_delete(&json!({ "thread_id": thread_id, "force": true }));
+                return Err(err);
+            }
+        };
 
         let (writer, updated_auto) = {
             let mut g = lock(&self.inner);
@@ -550,7 +625,6 @@ fn scheduler_tick(
             if !auto.enabled {
                 continue;
             }
-            any_enabled = true;
             let Some(scheduled) = auto.next_run_at_ms else {
                 continue;
             };
@@ -582,10 +656,12 @@ fn scheduler_tick(
                         ));
                     }
                     if let Some(n) = next_after {
+                        any_enabled = true;
                         min_next_ms = Some(min_next_ms.map_or(n, |cur| cur.min(n)));
                     }
                 }
             } else {
+                any_enabled = true;
                 min_next_ms = Some(min_next_ms.map_or(scheduled, |cur| cur.min(scheduled)));
             }
         }

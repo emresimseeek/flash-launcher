@@ -142,3 +142,30 @@ fn lazy_scheduler_spawns_only_when_enabled_and_exits_at_zero() {
     sched.sync_enabled(0, || None);
     assert!(!sched.is_running());
 }
+
+#[test]
+fn cron_dst_fallback_preserves_cadence_and_dow_steps_exclude_sunday_alias_seven() {
+    use crate::CronSchedule;
+    use jiff::tz::TimeZone;
+
+    // 1. `dow` `1/2` must match Mon(1), Wed(3), Fri(5) — NOT Sun(0) via alias 7.
+    let odd_weekdays = CronSchedule::parse("0 9 * * 1/2").unwrap();
+    assert!(!odd_weekdays.dow.contains(0));
+    assert!(odd_weekdays.dow.contains(1));
+    assert!(!odd_weekdays.dow.contains(2));
+    assert!(odd_weekdays.dow.contains(3));
+    assert!(!odd_weekdays.dow.contains(4));
+    assert!(odd_weekdays.dow.contains(5));
+    assert!(!odd_weekdays.dow.contains(6));
+
+    // 2. DST fall-back (America/New_York 2026-11-01 02:00 EDT -> 01:00 EST):
+    // `*/15 * * * *` after 01:45 EDT (05:45Z) must fire at 01:00 EST (06:00Z), 15 min later.
+    let ny = TimeZone::get("America/New_York").unwrap();
+    let every_15 = CronSchedule::parse("*/15 * * * *").unwrap();
+    let at_0145_edt: Timestamp = "2026-11-01T01:45:00-04:00".parse().unwrap();
+    let expected_0100_est: Timestamp = "2026-11-01T01:00:00-05:00".parse().unwrap();
+    assert_eq!(
+        every_15.next_run_ms(at_0145_edt.as_millisecond(), &ny),
+        Some(expected_0100_est.as_millisecond())
+    );
+}

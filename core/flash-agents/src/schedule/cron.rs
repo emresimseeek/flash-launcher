@@ -57,11 +57,11 @@ impl CronSchedule {
             )));
         }
         Ok(Self {
-            minute: parse_field(parts[0], 0, 59, "minute", None)?,
-            hour: parse_field(parts[1], 0, 23, "hour", None)?,
-            dom: parse_field(parts[2], 1, 31, "day-of-month", None)?,
-            month: parse_field(parts[3], 1, 12, "month", Some(parse_month_name))?,
-            dow: parse_field(parts[4], 0, 7, "day-of-week", Some(parse_dow_name))
+            minute: parse_field(parts[0], 0, 59, 59, "minute", None)?,
+            hour: parse_field(parts[1], 0, 23, 23, "hour", None)?,
+            dom: parse_field(parts[2], 1, 31, 31, "day-of-month", None)?,
+            month: parse_field(parts[3], 1, 12, 12, "month", Some(parse_month_name))?,
+            dow: parse_field(parts[4], 0, 7, 6, "day-of-week", Some(parse_dow_name))
                 .map(normalize_sunday)?,
         })
     }
@@ -121,24 +121,16 @@ impl CronSchedule {
         &self,
         date: Date,
         is_start_day: bool,
-        cursor_dt: DateTime,
+        _cursor_dt: DateTime,
         next_min_ts: Timestamp,
         tz: &TimeZone,
     ) -> Option<Timestamp> {
-        let cur_hour = u32::try_from(cursor_dt.hour()).unwrap_or(0);
-        let cur_min = u32::try_from(cursor_dt.minute()).unwrap_or(0);
-        let min_hour = if is_start_day { cur_hour } else { 0 };
-
-        for hour in min_hour..=23 {
+        let mut best: Option<Timestamp> = None;
+        for hour in 0..=23 {
             if !self.hour.contains(hour) {
                 continue;
             }
-            let min_minute = if is_start_day && hour == cur_hour {
-                cur_min
-            } else {
-                0
-            };
-            for minute in min_minute..=59 {
+            for minute in 0..=59 {
                 if !self.minute.contains(minute) {
                     continue;
                 }
@@ -156,11 +148,16 @@ impl CronSchedule {
                 if let Some(resolved_ts) = resolve_ambiguous_dt(dt, next_min_ts, tz)
                     && resolved_ts >= next_min_ts
                 {
-                    return Some(resolved_ts);
+                    if !is_start_day {
+                        return Some(resolved_ts);
+                    }
+                    if best.is_none_or(|prev| resolved_ts < prev) {
+                        best = Some(resolved_ts);
+                    }
                 }
             }
         }
-        None
+        best
     }
 }
 
@@ -203,6 +200,7 @@ fn parse_field(
     token: &str,
     min: u32,
     max: u32,
+    implicit_max: u32,
     label: &str,
     named: Option<fn(&str) -> Option<u32>>,
 ) -> Result<CronField, AgentError> {
@@ -231,7 +229,7 @@ fn parse_field(
             if step == 1 {
                 is_wildcard = true;
             }
-            (min, max)
+            (min, implicit_max)
         } else if let Some((lo_s, hi_s)) = range_part.split_once('-') {
             let lo = parse_val(lo_s, min, max, label, named)?;
             let hi = parse_val(hi_s, min, max, label, named)?;
@@ -243,7 +241,12 @@ fn parse_field(
             (lo, hi)
         } else {
             let v = parse_val(range_part, min, max, label, named)?;
-            if part.contains('/') { (v, max) } else { (v, v) }
+            if part.contains('/') {
+                let normalized_v = if v > implicit_max { min } else { v };
+                (normalized_v, implicit_max)
+            } else {
+                (v, v)
+            }
         };
         let mut cur = start;
         while cur <= end {
