@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+flash-ai = { workspace = true }
 flash-plugin-host = { workspace = true }
 flash-types = { workspace = true }
 getrandom = { workspace = true }
@@ -21,4 +22,5 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+flash-http = { workspace = true }
 flash-testkit = { workspace = true }

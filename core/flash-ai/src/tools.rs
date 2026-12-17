@@ -30,6 +30,34 @@ pub struct AiToolCall {
     pub arguments_json: String,
 }
 
+/// Token usage statistics reported by an AI provider for one turn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiUsage {
+    /// Prompt / input tokens consumed.
+    pub input_tokens: u64,
+    /// Completion / output tokens generated.
+    pub output_tokens: u64,
+}
+
+impl AiUsage {
+    /// Merges non-zero usage fields from `other` (used when providers split input/output across
+    /// `message_start` and `message_delta` events).
+    pub const fn merge(&mut self, other: Self) {
+        if other.input_tokens > 0 {
+            self.input_tokens = other.input_tokens;
+        }
+        if other.output_tokens > 0 {
+            self.output_tokens = other.output_tokens;
+        }
+    }
+
+    /// True when at least one token counter is non-zero.
+    #[must_use]
+    pub const fn is_non_zero(self) -> bool {
+        self.input_tokens > 0 || self.output_tokens > 0
+    }
+}
+
 /// Result of one streaming completion round with optional tool calls.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StreamTurnResult {
@@ -37,6 +65,8 @@ pub struct StreamTurnResult {
     pub finished: bool,
     /// Completed tool calls emitted by the model during this turn (empty for plain text turns).
     pub tool_calls: Vec<AiToolCall>,
+    /// Token usage reported by the provider for this turn, if available.
+    pub usage: Option<AiUsage>,
 }
 
 /// Accumulates incremental `ToolCallStart` / `ToolCallArgumentsDelta` / `ToolCallComplete` deltas

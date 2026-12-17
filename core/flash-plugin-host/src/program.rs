@@ -253,6 +253,12 @@ impl RunStop {
         self.stopped.load(Ordering::Acquire)
     }
 
+    /// Returns the underlying cancellation flag for cooperative streaming clients.
+    #[must_use]
+    pub const fn cancel_flag(&self) -> &AtomicBool {
+        &self.stopped
+    }
+
     /// True once the run has entered its slow poll phase.
     #[cfg(feature = "test-hooks")]
     #[must_use]

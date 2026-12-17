@@ -20,12 +20,14 @@ use thiserror::Error;
 pub use cli::{
     CliProviderInfo, detect_cli_provider, detect_cli_providers, resolve_cli_binary, stream_cli_chat,
 };
-pub use client::{discover_local_models, stream_chat, stream_chat_with_tools};
+pub use client::{
+    discover_local_models, stream_chat, stream_chat_with_callbacks, stream_chat_with_tools,
+};
 pub use discover::{
     custom_openai_endpoint, discover_cloud_models, parse_custom_openai_base,
     test_provider_connection,
 };
-pub use tools::{AiToolCall, AiToolDefinition, StreamTurnResult};
+pub use tools::{AiToolCall, AiToolDefinition, AiUsage, StreamTurnResult};
 
 /// Supported local HTTP, local CLI agent, and BYOK cloud AI providers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -573,6 +575,10 @@ pub struct AiProviderConfig {
 pub enum StreamDelta {
     /// Assistant output text chunk.
     Text(String),
+    /// Incremental reasoning / thinking trace chunk from reasoning-capable models.
+    Reasoning(String),
+    /// Token usage metadata emitted during or at the end of a turn.
+    Usage(AiUsage),
     /// Start of a streamed tool invocation (`OpenAI` / Anthropic).
     ToolCallStart {
         /// Streamed tool-call slot index.

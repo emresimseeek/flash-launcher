@@ -13,7 +13,8 @@ use crate::tools::{
     gemini_tools_json, ollama_message_json, openai_message_json, openai_tools_json,
 };
 use crate::{
-    AiError, AiModel, AiProviderConfig, AiProviderKind, AiRequest, StreamDelta, StreamTurnResult,
+    AiError, AiModel, AiProviderConfig, AiProviderKind, AiRequest, AiUsage, StreamDelta,
+    StreamTurnResult,
 };
 
 const STREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -403,10 +404,26 @@ pub fn stream_chat_with_tools<F>(
     req: &AiRequest,
     cfg: &AiProviderConfig,
     cancel: &AtomicBool,
-    mut on_text: F,
+    on_text: F,
 ) -> Result<StreamTurnResult, AiError>
 where
     F: FnMut(&str) -> bool,
+{
+    stream_chat_with_callbacks(req, cfg, cancel, on_text, |_| true)
+}
+
+/// Streams a chat completion with separate callbacks for output text and reasoning traces,
+/// returning assembled tool calls and optional token usage.
+pub fn stream_chat_with_callbacks<F, R>(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+    cancel: &AtomicBool,
+    mut on_text: F,
+    mut on_reasoning: R,
+) -> Result<StreamTurnResult, AiError>
+where
+    F: FnMut(&str) -> bool,
+    R: FnMut(&str) -> bool,
 {
     if req.provider.is_cli() {
         return crate::cli::stream_cli_chat(req, cancel, on_text);
@@ -420,6 +437,7 @@ where
     let mut got_done = false;
     let mut callback_stopped = false;
     let mut assembler = ToolCallAssembler::default();
+    let mut usage = AiUsage::default();
     let provider = req.provider;
     let mut line_handler = |line: &str| -> bool {
         match parse_stream_deltas(provider, line) {
@@ -431,6 +449,15 @@ where
                                 callback_stopped = true;
                                 return false;
                             }
+                        }
+                        StreamDelta::Reasoning(chunk) => {
+                            if !on_reasoning(&chunk) {
+                                callback_stopped = true;
+                                return false;
+                            }
+                        }
+                        StreamDelta::Usage(u) => {
+                            usage.merge(u);
                         }
                         StreamDelta::ToolCallStart { index, id, name } => {
                             assembler.on_start(index, id, name);
@@ -482,6 +509,7 @@ where
     Ok(StreamTurnResult {
         finished,
         tool_calls: assembler.finish(),
+        usage: usage.is_non_zero().then_some(usage),
     })
 }
 

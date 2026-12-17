@@ -7,23 +7,30 @@
 #![deny(missing_docs)]
 
 pub mod command_guard;
+pub mod driver;
 pub mod events;
 pub mod model;
+#[cfg(test)]
+mod native_driver_tests;
 pub mod policy;
 #[cfg(test)]
 mod policy_tests;
 pub mod presence;
 #[cfg(test)]
 mod presence_tests;
+pub mod runtime;
 pub mod skills;
 #[cfg(test)]
 mod skills_tests;
+pub mod tools;
 pub mod workspace;
 #[cfg(test)]
 mod workspace_tests;
 
 use thiserror::Error;
 
+pub use crate::driver::native::NativeDriver;
+pub use crate::driver::{DEFAULT_MAX_STEPS, DriverRunOutcome, DriverRunRequest, HARD_MAX_STEPS};
 pub use crate::model::{
     AgentApproval, AgentAutomation, AgentEvent, AgentEventRecord, AgentProject, AgentRun,
     AgentThread, ApprovalDecision, ApprovalPolicy, ApprovalRisk, DriverKind, MissPolicy,
@@ -38,10 +45,15 @@ pub use crate::policy::{
 pub use crate::presence::{
     AgentPresenceSummary, PresenceApprovalPreview, PresenceAttention, compute_presence,
 };
+pub use crate::runtime::{
+    AgentEventSink, ApprovalGate, McpBridgeTool, McpToolBridge, NoopEventSink,
+    ToolExecutionContext, ToolOutput, VecEventSink, allocate_id,
+};
 pub use crate::skills::{
     MAX_SKILL_BODY_BYTES, MAX_SKILLS_IN_INDEX, MAX_SKILLS_INDEX_BYTES, SkillDocument, SkillScope,
     SkillSummary, discover_skills, format_skills_index, load_skill_body,
 };
+pub use crate::tools::{MAX_TOOL_OUTPUT_BYTES, ToolRegistry};
 pub use crate::workspace::diff::{
     DiffFileEntry, DiffFilePatch, DiffFileStatus, DiffSummary, MAX_FILE_DIFF_BYTES,
     MAX_UNTRACKED_DIFF_BYTES, diff_file, diff_summary,
