@@ -291,6 +291,37 @@ fn an_alias_change_sends_one_stale_event_and_one_notice() {
     assert_eq!((stale, notices), (1, 1), "{seen:?}");
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn capture_command_alias_persists_ranks_first_and_removes_cleanly() {
+    const CAPTURE_AREA: &str = "commands:capture.area";
+    let dir = temp_dir("capture-alias");
+    let (events, rx) = channel_sink();
+    let mut cfg = config(&dir, Some(events), &Arc::new(CoreClock::fixed(T0)));
+    cfg.capture = true;
+    let core = Core::new(cfg).unwrap();
+    let f = Fixture { core, rx, dir };
+
+    f.core.alias_add(CAPTURE_AREA, "captest").unwrap();
+    assert!(
+        f.file().contains(CAPTURE_AREA) && f.file().contains("captest"),
+        "alias must persist to config.toml: {}",
+        f.file()
+    );
+    assert_eq!(
+        f.core.aliases().unwrap(),
+        [("captest".to_owned(), CAPTURE_AREA.to_owned())]
+    );
+
+    let (_, rows) = f.search("captest");
+    assert_eq!(rows[0].title, "Capture Area");
+    assert_eq!(rows[0].tier(), 6, "Alias tier");
+
+    f.core.alias_remove("captest").unwrap();
+    assert_eq!(f.core.aliases().unwrap().len(), 0);
+    assert!(!f.file().contains(CAPTURE_AREA));
+}
+
 // --- [commands] settings ----------------------------------------------------------------------------
 
 fn line_of(err: Error) -> u32 {

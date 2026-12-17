@@ -18,6 +18,12 @@ public static partial class SettingErrors
     /// <summary>The core's message when a hotkey write names a combo the launcher or another item holds.</summary>
     public const string ComboTakenMessage = "invalid argument: combo";
 
+    /// <summary>The core's message when an alias write fails validation or conflicts with another item.</summary>
+    public const string AliasRejectedMessage = "invalid argument: alias";
+
+    /// <summary>The line shown when an alias is rejected by the core.</summary>
+    public const string AliasRejectedText = "That alias is already in use or invalid.";
+
     /// <summary>The most pins the core keeps.</summary>
     public const int PinCap = 20;
 
@@ -33,6 +39,7 @@ public static partial class SettingErrors
             FlashErrorKind.Io => IoText,
             // The core's refusal of a combo another item holds; the pages check first, this is the backstop.
             FlashErrorKind.InvalidArgument when e.Message == ComboTakenMessage => ShortcutCheck.TakenText,
+            FlashErrorKind.InvalidArgument when e.Message == AliasRejectedMessage => AliasRejectedText,
             _ => e.Message,
         };
     }

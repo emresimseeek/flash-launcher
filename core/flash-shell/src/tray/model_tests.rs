@@ -343,3 +343,109 @@ fn single_line_label_falls_back_to_process_name() {
     };
     assert_eq!(item.single_line_label(), "AudioTool");
 }
+
+#[test]
+fn normalize_tray_bitmap_preserves_native_small_icons_without_upscaling_or_cropping() {
+    // 16×16 bitmap with intentional transparent 2px margin around a single solid center pixel.
+    let mut pixels = vec![0u8; 16 * 16 * 4];
+    let center = ((8 * 16 + 8) * 4) as usize;
+    pixels[center..center + 4].copy_from_slice(&[10, 20, 30, 255]);
+
+    let norm = normalize_tray_bitmap(&pixels, 16, 16).expect("valid 16×16 bitmap");
+    assert_eq!(norm.width, 16);
+    assert_eq!(norm.height, 16);
+    assert_eq!(norm.pixels, pixels);
+
+    // Native 32×32 and 48×48 icons also stay exact.
+    for side in [20u32, 24, 32, 48] {
+        let mut buf = vec![0u8; (side * side * 4) as usize];
+        buf[0..4].copy_from_slice(&[200, 150, 100, 255]);
+        let kept = normalize_tray_bitmap(&buf, side, side).expect("native size kept");
+        assert_eq!((kept.width, kept.height), (side, side));
+        assert_eq!(kept.pixels, buf);
+    }
+
+    // Fully transparent or zero-sized bitmaps are rejected.
+    assert_eq!(normalize_tray_bitmap(&vec![0u8; 16 * 16 * 4], 16, 16), None);
+    assert_eq!(normalize_tray_bitmap(&[], 0, 16), None);
+}
+
+#[test]
+fn normalize_tray_bitmap_downscales_oversized_icons_preserving_aspect_ratio() {
+    // 128×128 solid premultiplied BGRA bitmap downscales cleanly to MAX_TRAY_ICON_PX square.
+    let mut big = vec![0u8; 128 * 128 * 4];
+    for px in big.as_chunks_mut::<4>().0 {
+        *px = [64, 128, 192, 255];
+    }
+    let down = normalize_tray_bitmap(&big, 128, 128).expect("downscaled 128×128");
+    assert_eq!(
+        (down.width, down.height),
+        (MAX_TRAY_ICON_PX, MAX_TRAY_ICON_PX)
+    );
+    assert_eq!(
+        down.pixels.len(),
+        (MAX_TRAY_ICON_PX * MAX_TRAY_ICON_PX * 4) as usize
+    );
+    assert_eq!(&down.pixels[0..4], &[64, 128, 192, 255]);
+
+    // Non-square 96×48 bitmap preserves 2:1 aspect ratio -> 48×24.
+    let mut wide = vec![0u8; 96 * 48 * 4];
+    for px in wide.as_chunks_mut::<4>().0 {
+        *px = [10, 20, 30, 255];
+    }
+    let down_wide = normalize_tray_bitmap(&wide, 96, 48).expect("downscaled 96×48");
+    assert_eq!((down_wide.width, down_wide.height), (48, 24));
+}
+
+#[test]
+fn store_filters_explorer_quick_settings_guids_and_keeps_real_apps() {
+    let mut store = TrayStore::new();
+    let entries: &[(u32, u32, &str, Option<[u8; 16]>)] = &[
+        (0x100, 1, "Speakers: 80%", Some(SHELL_VOLUME_GUID)),
+        (0x100, 2, "Ethernet", Some(SHELL_NETWORK_GUID)),
+        (0x100, 3, "Battery", Some(SHELL_POWER_GUID)),
+        (
+            0x200,
+            1,
+            "Bluetooth Devices",
+            Some(guid_le(
+                0x1111_2222,
+                0x3333,
+                0x4444,
+                [0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC],
+            )),
+        ),
+        (0x300, 1, "Chat Client", None),
+    ];
+
+    for &(hwnd, uid, tip, guid) in entries {
+        let flags = NIF_TIP | if guid.is_some() { NIF_GUID } else { 0 };
+        let cmd = parse_shelltraydata(&make_packet(
+            NIM_ADD,
+            956,
+            hwnd,
+            uid,
+            flags,
+            0x401,
+            0,
+            tip,
+            (0, 0),
+            4,
+            guid,
+        ))
+        .unwrap();
+        assert!(store.apply(TrayUpdate {
+            command: cmd,
+            bitmap: None,
+            fallback_name: None,
+        }));
+    }
+
+    let visible: Vec<&str> = store
+        .visible_icons()
+        .into_iter()
+        .map(|i| i.tooltip.as_str())
+        .collect();
+    assert_eq!(visible, vec!["Bluetooth Devices", "Chat Client"]);
+    assert_eq!(store.visible_snapshot().len(), 2);
+}

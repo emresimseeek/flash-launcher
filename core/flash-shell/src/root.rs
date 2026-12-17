@@ -122,6 +122,7 @@ impl Root {
             self.close_tray_popup(ui);
             return;
         }
+        self.top.dismiss_tip();
         let _ = self.tray_store.prune_dead(proxy::is_window_alive);
         let Ok((gfx, host)) = gfx::shared() else {
             return;

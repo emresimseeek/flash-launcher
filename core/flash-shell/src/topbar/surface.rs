@@ -168,6 +168,22 @@ impl Bar {
         self.tray_request.take()
     }
 
+    /// Cancels any pending or visible chip hover tooltip (e.g. before opening the tray popover).
+    pub fn dismiss_tip(&mut self) {
+        self.tip = None;
+        // SAFETY: stopping our own hover tooltip timer (no-op if not armed).
+        let _ = unsafe { KillTimer(Some(self.view.hwnd), TIMER_TIP) };
+    }
+
+    /// Clears slider capture state on the active detail card when Windows ends capture.
+    pub fn on_capture_lost(&mut self, hwnd: HWND) {
+        if let Some((card, _)) = &mut self.card
+            && card.hwnd == hwnd
+        {
+            card.on_capture_lost();
+        }
+    }
+
     /// Shows or hides the bar and holds or gives back its strip.
     pub fn show(&mut self, ui: &Ui, on: bool, reserve: bool) {
         let was = self.view.shown();
@@ -477,7 +493,7 @@ impl Bar {
             (Mouse::RightUp, Spot::Mark) => self.open_menu(ctx, left),
             (Mouse::LeftUp, Spot::Chip(chip)) if chip.is_switch() => self.flip_awake(),
             (Mouse::LeftUp, Spot::Chip(Chip::Tray)) => {
-                self.tip = None;
+                self.dismiss_tip();
                 self.card = None;
                 self.menu = None;
                 let (sl, sr, sb) = self.screen_span((left, right));
@@ -490,12 +506,12 @@ impl Bar {
                 });
             }
             (Mouse::LeftUp, Spot::Chip(Chip::Ai)) => {
-                self.tip = None;
+                self.dismiss_tip();
                 self.card = None;
                 send(ctx.ui, "open_ai");
             }
             (Mouse::LeftUp, Spot::Chip(Chip::Notifications)) => {
-                self.tip = None;
+                self.dismiss_tip();
                 self.card = None;
                 if !crate::chips::shell_keys::notification_center() {
                     self.open_card(ctx, activity, Chip::Notifications, (left, right));
@@ -595,12 +611,17 @@ impl Bar {
     }
 
     fn open_card(&mut self, ctx: &Ctx, activity: &Activity, chip: Chip, span: (f32, f32)) {
-        self.tip = None;
+        self.dismiss_tip();
         if self.card.as_ref().is_some_and(|c| c.1 == chip) {
             self.card = None;
             return;
         }
         let (sl, sr, sb) = self.screen_span(span);
+        if chip == Chip::Audio
+            && let Some(v) = self.audio.read()
+        {
+            self.readings.volume = Some(v);
+        }
         if chip == Chip::Network
             && let Some(w) = ctx.worker
         {
@@ -642,7 +663,7 @@ impl Bar {
     }
 
     fn open_menu(&mut self, ctx: &Ctx, left: f32) {
-        self.tip = None;
+        self.dismiss_tip();
         let (sl, _, sb) = self.screen_span((left, left));
         let entries = vec![
             Entry::row("Open Flash", MENU_OPEN),

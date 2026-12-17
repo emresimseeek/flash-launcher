@@ -39,6 +39,145 @@ pub const NIF_GUID: u32 = 0x0000_0020;
 /// `NIS_HIDDEN`.
 pub const NIS_HIDDEN: u32 = 0x0000_0001;
 
+/// Maximum pixel dimension kept for a decoded tray icon bitmap. Icons up to this size (including
+/// native 16×16, 20×20, 24×24, 32×32, 40×40 and 48×48 DPI-scaled HICONs) are preserved
+/// pixel-for-pixel without upscaling or padding crops; oversized icons are downscaled cleanly.
+pub const MAX_TRAY_ICON_PX: u32 = 48;
+
+/// Encodes a standard Windows `GUID` into its 16-byte little-endian binary representation.
+#[must_use]
+pub const fn guid_le(d1: u32, d2: u16, d3: u16, d4: [u8; 8]) -> [u8; 16] {
+    let b1 = d1.to_le_bytes();
+    let b2 = d2.to_le_bytes();
+    let b3 = d3.to_le_bytes();
+    [
+        b1[0], b1[1], b1[2], b1[3], b2[0], b2[1], b3[0], b3[1], d4[0], d4[1], d4[2], d4[3], d4[4],
+        d4[5], d4[6], d4[7],
+    ]
+}
+
+/// Windows Explorer built-in Volume (`SndVolSSO`) tray icon GUID:
+/// `{7820AE73-23E3-4229-82C1-E41CB67D5B9C}`.
+pub const SHELL_VOLUME_GUID: [u8; 16] = guid_le(
+    0x7820_AE73,
+    0x23E3,
+    0x4229,
+    [0x82, 0xC1, 0xE4, 0x1C, 0xB6, 0x7D, 0x5B, 0x9C],
+);
+
+/// Windows Explorer built-in Network (`pnidui`) tray icon GUID:
+/// `{7820AE74-23E3-4229-82C1-E41CB67D5B9C}`.
+pub const SHELL_NETWORK_GUID: [u8; 16] = guid_le(
+    0x7820_AE74,
+    0x23E3,
+    0x4229,
+    [0x82, 0xC1, 0xE4, 0x1C, 0xB6, 0x7D, 0x5B, 0x9C],
+);
+
+/// Windows Explorer built-in Power/Battery (`batmeter`) tray icon GUID:
+/// `{7820AE75-23E3-4229-82C1-E41CB67D5B9C}`.
+pub const SHELL_POWER_GUID: [u8; 16] = guid_le(
+    0x7820_AE75,
+    0x23E3,
+    0x4229,
+    [0x82, 0xC1, 0xE4, 0x1C, 0xB6, 0x7D, 0x5B, 0x9C],
+);
+
+/// Returns `true` for Windows Explorer's built-in Quick Settings shell icons (Volume, Network,
+/// Power/Battery) which Windows 11 hides from its own `^` overflow grid and which ignore
+/// `PostMessageW` tray click callbacks.
+#[must_use]
+pub fn is_explorer_quick_settings_guid(guid: Option<[u8; 16]>) -> bool {
+    matches!(
+        guid,
+        Some(SHELL_VOLUME_GUID | SHELL_NETWORK_GUID | SHELL_POWER_GUID)
+    )
+}
+
+/// Normalizes a decoded premultiplied-BGRA tray bitmap without ever upscaling or cropping
+/// intentional transparent padding.
+///
+/// - Bitmaps with `width <= MAX_TRAY_ICON_PX && height <= MAX_TRAY_ICON_PX` are preserved at their
+///   exact native dimensions for razor-sharp 1:1 rendering.
+/// - Oversized bitmaps are cleanly area-averaged down to fit within `MAX_TRAY_ICON_PX` while
+///   preserving aspect ratio.
+/// - Empty or fully transparent bitmaps return `None`.
+#[must_use]
+pub fn normalize_tray_bitmap(pixels: &[u8], width: u32, height: u32) -> Option<TrayBitmap> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let len = usize::try_from(width)
+        .ok()?
+        .checked_mul(usize::try_from(height).ok()?)?
+        .checked_mul(4)?;
+    let src = pixels.get(..len)?;
+    if !src.as_chunks::<4>().0.iter().any(|p| p[3] > 0) {
+        return None;
+    }
+    if width <= MAX_TRAY_ICON_PX && height <= MAX_TRAY_ICON_PX {
+        return Some(TrayBitmap {
+            width,
+            height,
+            pixels: src.to_vec(),
+        });
+    }
+    let (dst_w, dst_h) = if width >= height {
+        let scaled_h = (u64::from(height) * u64::from(MAX_TRAY_ICON_PX) + u64::from(width) / 2)
+            / u64::from(width);
+        let h = u32::try_from(scaled_h.clamp(1, u64::from(MAX_TRAY_ICON_PX))).unwrap_or(1);
+        (MAX_TRAY_ICON_PX, h)
+    } else {
+        let scaled_w = (u64::from(width) * u64::from(MAX_TRAY_ICON_PX) + u64::from(height) / 2)
+            / u64::from(height);
+        let w = u32::try_from(scaled_w.clamp(1, u64::from(MAX_TRAY_ICON_PX))).unwrap_or(1);
+        (w, MAX_TRAY_ICON_PX)
+    };
+    Some(TrayBitmap {
+        width: dst_w,
+        height: dst_h,
+        pixels: downscale_area(src, (width, height), (dst_w, dst_h)),
+    })
+}
+
+fn downscale_area(src: &[u8], (sw, sh): (u32, u32), (dw, dh): (u32, u32)) -> Vec<u8> {
+    let mut out = vec![0u8; (dw * dh * 4) as usize];
+    let scale_x = crate::units::fu(sw) / crate::units::fu(dw);
+    let scale_y = crate::units::fu(sh) / crate::units::fu(dh);
+    let area = scale_x * scale_y;
+    for dy in 0..dh {
+        let y0 = crate::units::fu(dy) * scale_y;
+        let y1 = (y0 + scale_y).min(crate::units::fu(sh));
+        for dx in 0..dw {
+            let x0 = crate::units::fu(dx) * scale_x;
+            let x1 = (x0 + scale_x).min(crate::units::fu(sw));
+            let mut acc = [0.0f32; 4];
+            let mut sy = y0.floor();
+            while sy < y1 {
+                let wy = (sy + 1.0).min(y1) - sy.max(y0);
+                let row_idx = crate::units::to_u32(sy).min(sh - 1);
+                let mut sx = x0.floor();
+                while sx < x1 {
+                    let wx = (sx + 1.0).min(x1) - sx.max(x0);
+                    let col_idx = crate::units::to_u32(sx).min(sw - 1);
+                    let at = ((row_idx * sw + col_idx) * 4) as usize;
+                    let w = wx * wy;
+                    for c in 0..4 {
+                        acc[c] += f32::from(src[at + c]) * w;
+                    }
+                    sx += 1.0;
+                }
+                sy += 1.0;
+            }
+            let dst_at = ((dy * dw + dx) * 4) as usize;
+            for c in 0..4 {
+                out[dst_at + c] = crate::units::to_u8(acc[c] / area);
+            }
+        }
+    }
+    out
+}
+
 /// `NOTIFYICONDATA32` fixed header before `szTip` (`cbSize`, `hWnd`, `uID`, `uFlags`,
 /// `uCallbackMessage`, `hIcon`).
 const HEADER_LEN: usize = 24;
@@ -316,16 +455,24 @@ impl TrayStore {
         self.items.is_empty()
     }
 
-    /// All non-hidden icons in stable insertion order.
+    /// All non-hidden user/app tray icons in stable insertion order (excluding Explorer's built-in
+    /// Quick Settings shell icons which Windows 11 hides from its own `^` overflow grid).
     #[must_use]
     pub fn visible_icons(&self) -> Vec<&TrayIconData> {
-        self.items.iter().filter(|i| !i.hidden).collect()
+        self.items
+            .iter()
+            .filter(|i| !i.hidden && !is_explorer_quick_settings_guid(i.guid))
+            .collect()
     }
 
-    /// Cloned snapshot of all non-hidden icons in stable insertion order.
+    /// Cloned snapshot of all non-hidden user/app tray icons in stable insertion order.
     #[must_use]
     pub fn visible_snapshot(&self) -> Vec<TrayIconData> {
-        self.items.iter().filter(|i| !i.hidden).cloned().collect()
+        self.items
+            .iter()
+            .filter(|i| !i.hidden && !is_explorer_quick_settings_guid(i.guid))
+            .cloned()
+            .collect()
     }
 
     /// Finds an icon by GUID first, then by `(hwnd, uid)`.

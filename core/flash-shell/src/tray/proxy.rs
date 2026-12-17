@@ -27,8 +27,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
-use super::model::{COPYDATA_TRAY_ICON, TrayBitmap, TrayCommand, TrayUpdate, parse_shelltraydata};
-use crate::icon_fit;
+use super::model::{
+    COPYDATA_TRAY_ICON, TrayBitmap, TrayCommand, TrayUpdate, normalize_tray_bitmap,
+    parse_shelltraydata,
+};
 use crate::icon_res;
 use crate::taskbar;
 use crate::ui::{Courier, Delivery};
@@ -38,7 +40,8 @@ const CLASS_NOTIFY: PCWSTR = w!("TrayNotifyWnd");
 const WM_PROXY_STOP: u32 = WM_APP + 0x21;
 const WM_PROXY_RAISE: u32 = WM_APP + 0x22;
 const FORWARD_TIMEOUT_MS: u32 = 250;
-const ICON_PX: u32 = 32;
+/// Preferred resource extraction size when falling back to an executable's PE icon group.
+const EXE_FALLBACK_ICON_PX: u32 = 32;
 
 /// Win32 `COPYDATASTRUCT` (`winuser.h`) received via `WM_COPYDATA`.
 #[repr(C)]
@@ -391,21 +394,12 @@ fn decode_hicon(raw: i64) -> Option<TrayBitmap> {
     }
     // SAFETY: `hicon` is owned by the calling app during this synchronous `WM_COPYDATA` call.
     let img = unsafe { icon_res::icon_pixels(hicon) }?;
-    fit_tray_bitmap(&img.pixels, img.width, img.height)
+    normalize_tray_bitmap(&img.pixels, img.width, img.height)
 }
 
 fn decode_exe_icon(exe_path: &str) -> Option<TrayBitmap> {
-    let img = icon_res::from_resources(exe_path, 0, ICON_PX)?;
-    fit_tray_bitmap(&img.pixels, img.width, img.height)
-}
-
-fn fit_tray_bitmap(pixels: &[u8], width: u32, height: u32) -> Option<TrayBitmap> {
-    let fitted = icon_fit::fit(pixels, width, height, ICON_PX)?;
-    Some(TrayBitmap {
-        width: ICON_PX,
-        height: ICON_PX,
-        pixels: fitted,
-    })
+    let img = icon_res::from_resources(exe_path, 0, EXE_FALLBACK_ICON_PX)?;
+    normalize_tray_bitmap(&img.pixels, img.width, img.height)
 }
 
 fn process_exe_path(hwnd: u64) -> Option<String> {
