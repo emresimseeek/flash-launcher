@@ -424,9 +424,8 @@ struct SparksTests {
     }
 
     @Test("SparksTerminalRunner kills entire child process group on cancel without hanging")
-    func terminalRunnerKillsChildProcessGroup() async throws {
+    nonisolated func terminalRunnerKillsChildProcessGroup() async throws {
         let handle = SparksTerminalHandle()
-        let start = ContinuousClock.now
         let finished = expectationFlag()
 
         SparksTerminalRunner.run(
@@ -440,12 +439,30 @@ struct SparksTests {
         }
 
         try await Task.sleep(for: .milliseconds(150))
+        let cancelStart = ContinuousClock.now
         handle.cancel()
 
         let output = await finished.wait()
-        let elapsed = ContinuousClock.now - start
-        #expect(elapsed < .seconds(5))
+        let elapsed = ContinuousClock.now - cancelStart
+        #expect(elapsed < .seconds(3))
         #expect(!output.contains("should_not_print"))
+    }
+
+    @Test("all four Sparks launcher commands have valid SF Symbols and amber tone")
+    func sparksCommandsHaveValidSymbolsAndTone() {
+        let expected: [(key: String, symbol: String)] = [
+            ("sparks.open", "bolt.square.fill"),
+            ("sparks.new", "square.and.pencil"),
+            ("sparks.automations", "clock.arrow.2.circlepath"),
+            ("sparks.mcp", "server.rack"),
+        ]
+        for entry in expected {
+            #expect(CommandSymbols.ownSymbol(forIconKey: entry.key) == entry.symbol)
+            #expect(NSImage(systemSymbolName: entry.symbol, accessibilityDescription: nil) != nil)
+            let row = ResultRow(title: entry.key, iconKey: entry.key, kind: ResultRow.commandKind)
+            #expect(FlashIconTone.forResultRow(row) == .amber)
+        }
+        #expect(CommandSymbols.symbol(forIconKey: "sparks.future_command") == "bolt.square.fill")
     }
 }
 
