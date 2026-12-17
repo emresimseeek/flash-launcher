@@ -2,7 +2,8 @@
 //! and child-process environment scrubbing.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
+use std::sync::Arc;
 
 use flash_types::redacted_debug;
 use serde::{Deserialize, Serialize};
@@ -101,10 +102,11 @@ const WINDOWS_RESERVED_DEVICES: &[&str] = &[
 #[derive(Clone)]
 pub struct PathConfine {
     active_root: PathBuf,
+    root_handle: Arc<same_file::Handle>,
     allow_sensitive_writes: bool,
 }
 
-redacted_debug!(PathConfine { allow_sensitive_writes ; active_root });
+redacted_debug!(PathConfine { allow_sensitive_writes ; active_root, root_handle });
 
 impl PathConfine {
     /// Creates a confiner anchored to the canonicalized `active_root` directory.
@@ -118,8 +120,14 @@ impl PathConfine {
                 reason: "workspace root must be an existing directory".to_owned(),
             });
         }
+        let root_handle =
+            same_file::Handle::from_path(&canonical).map_err(|source| AgentError::Io {
+                context: "capturing workspace root identity",
+                source,
+            })?;
         Ok(Self {
             active_root: canonical,
+            root_handle: Arc::new(root_handle),
             allow_sensitive_writes: false,
         })
     }
@@ -166,11 +174,14 @@ impl PathConfine {
     ) -> Result<PathBuf, AgentError> {
         validate_raw_candidate(candidate)?;
 
-        let joined = if candidate.is_absolute() {
+        let raw_joined = if candidate.is_absolute() {
             candidate.to_path_buf()
         } else {
             self.active_root.join(candidate)
         };
+        // Strip trailing separators and `.` segments before any `lstat`/`exists` call so
+        // `src/link/` or `src/link/.` cannot bypass `symlink_metadata` detection.
+        let joined = normalize_without_symlinks(&raw_joined);
 
         // Guard against dangling symlinks whose target points outside `active_root`.
         if let Ok(meta) = std::fs::symlink_metadata(&joined)
@@ -246,6 +257,13 @@ impl PathConfine {
                 reason: "resolved target escaped workspace root".to_owned(),
             });
         }
+        if let Ok(meta) = std::fs::symlink_metadata(&resolved)
+            && meta.file_type().is_symlink()
+        {
+            return Err(AgentError::PathViolation {
+                reason: "reconstructed target is a symlink".to_owned(),
+            });
+        }
         Ok(resolved)
     }
 
@@ -256,8 +274,8 @@ impl PathConfine {
             });
         }
 
-        // Cross-check root identity using `same-file` (device+inode / volume+file-index) so
-        // mount-point or symlink tricks cannot spoof prefix equality.
+        // Cross-check root identity against the handle captured at `PathConfine::new` so a
+        // swapped or remounted workspace root cannot spoof prefix equality.
         let matched_root = canonical_target
             .ancestors()
             .find(|anc| *anc == self.active_root.as_path())
@@ -265,18 +283,32 @@ impl PathConfine {
                 reason: "workspace root is not an ancestor of target".to_owned(),
             })?;
 
-        let same = same_file::is_same_file(&self.active_root, matched_root).map_err(|source| {
-            AgentError::Io {
+        let current_handle =
+            same_file::Handle::from_path(matched_root).map_err(|source| AgentError::Io {
                 context: "verifying workspace root identity",
                 source,
-            }
-        })?;
-        if !same {
+            })?;
+        if *self.root_handle != current_handle {
             return Err(AgentError::PathViolation {
                 reason: "workspace root identity mismatch".to_owned(),
             });
         }
         Ok(())
+    }
+}
+
+fn normalize_without_symlinks(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        path.to_path_buf()
+    } else {
+        out
     }
 }
 
@@ -295,28 +327,62 @@ pub(crate) fn validate_raw_candidate(candidate: &Path) -> Result<(), AgentError>
     }
 
     let lossy = raw.to_string_lossy();
-    if lossy.starts_with(r"\\.\") || lossy.starts_with(r"\\?\") {
+    if lossy.starts_with(r"\\.\")
+        || lossy.starts_with(r"\\?\")
+        || lossy.starts_with("//./")
+        || lossy.starts_with("//?/")
+        || lossy.starts_with(r"\??\")
+    {
         return Err(AgentError::PathViolation {
-            reason: "Windows device namespace prefix is forbidden".to_owned(),
+            reason: "Windows device or NT namespace prefix is forbidden".to_owned(),
+        });
+    }
+    if lossy.starts_with(r"\\") || lossy.starts_with("//") {
+        return Err(AgentError::PathViolation {
+            reason: "UNC network paths are forbidden".to_owned(),
         });
     }
 
-    for component in candidate.components() {
+    let mut comps = candidate.components().peekable();
+    while let Some(component) = comps.next() {
         match component {
             Component::ParentDir => {
                 return Err(AgentError::PathViolation {
                     reason: "parent directory traversal ('..') is forbidden".to_owned(),
                 });
             }
+            Component::Prefix(prefix) => match prefix.kind() {
+                Prefix::Disk(_) | Prefix::VerbatimDisk(_) => {
+                    if !matches!(comps.peek(), Some(Component::RootDir)) {
+                        return Err(AgentError::PathViolation {
+                            reason: "drive-relative Windows path is forbidden".to_owned(),
+                        });
+                    }
+                }
+                Prefix::UNC(_, _)
+                | Prefix::VerbatimUNC(_, _)
+                | Prefix::Verbatim(_)
+                | Prefix::DeviceNS(_) => {
+                    return Err(AgentError::PathViolation {
+                        reason: "UNC, verbatim, or device namespace path is forbidden".to_owned(),
+                    });
+                }
+            },
             Component::Normal(seg) => {
                 let seg_str = seg.to_string_lossy();
+                if seg_str.contains(':') {
+                    return Err(AgentError::PathViolation {
+                        reason: "colon in path segment (NTFS ADS or drive syntax) is forbidden"
+                            .to_owned(),
+                    });
+                }
                 if is_windows_reserved_device(&seg_str) {
                     return Err(AgentError::PathViolation {
                         reason: "Windows reserved device name is forbidden".to_owned(),
                     });
                 }
             }
-            Component::Prefix(_) | Component::RootDir | Component::CurDir => {}
+            Component::RootDir | Component::CurDir => {}
         }
     }
     Ok(())
@@ -326,9 +392,17 @@ fn os_str_contains_nul(value: &OsStr) -> bool {
     value.as_encoded_bytes().contains(&0)
 }
 
+fn normalize_segment_base(segment: &str) -> &str {
+    segment
+        .split(':')
+        .next()
+        .unwrap_or(segment)
+        .trim_end_matches([' ', '.'])
+}
+
 fn is_windows_reserved_device(segment: &str) -> bool {
-    let trimmed = segment.trim_end_matches([' ', '.']);
-    let stem = trimmed.split('.').next().unwrap_or(trimmed);
+    let base = normalize_segment_base(segment);
+    let stem = base.split('.').next().unwrap_or(base);
     WINDOWS_RESERVED_DEVICES
         .iter()
         .any(|reserved| stem.eq_ignore_ascii_case(reserved))
@@ -338,7 +412,8 @@ fn check_sensitive_write_target(relative: &Path) -> Result<(), AgentError> {
     for component in relative.components() {
         if let Component::Normal(seg) = component {
             let name = seg.to_string_lossy();
-            if name.eq_ignore_ascii_case(".git") {
+            let base = normalize_segment_base(&name);
+            if base.eq_ignore_ascii_case(".git") {
                 return Err(AgentError::PathViolation {
                     reason: "writes inside .git/ are forbidden by default".to_owned(),
                 });
@@ -346,7 +421,8 @@ fn check_sensitive_write_target(relative: &Path) -> Result<(), AgentError> {
         }
     }
     if let Some(file_name) = relative.file_name() {
-        let lower = file_name.to_string_lossy().to_ascii_lowercase();
+        let name = file_name.to_string_lossy();
+        let lower = normalize_segment_base(&name).to_ascii_lowercase();
         if lower == ".env" || lower.starts_with(".env.") || lower.starts_with(".env") {
             return Err(AgentError::PathViolation {
                 reason: "writes to .env* files are forbidden by default".to_owned(),

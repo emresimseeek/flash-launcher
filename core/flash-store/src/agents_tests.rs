@@ -164,13 +164,90 @@ fn migration_step_31_creates_tables_indexes_and_defaults() {
         indexes,
         vec![
             "idx_agent_approvals_pending",
+            "idx_agent_approvals_run",
+            "idx_agent_approvals_thread",
             "idx_agent_automations_due",
             "idx_agent_events_run",
+            "idx_agent_events_thread",
             "idx_agent_runs_thread",
             "idx_agent_threads_inbox",
             "idx_agent_threads_project",
         ]
     );
+
+    // Verify key queries use the Step 31 indexes rather than full table scans.
+    let explain = |sql: &str| -> String {
+        let mut s = opened
+            .writer
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap();
+        s.query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    let inbox_plan = explain(
+        "SELECT id FROM agent_threads WHERE archived = 0 ORDER BY pinned DESC, unread DESC, updated_at DESC",
+    );
+    assert!(
+        inbox_plan.contains("idx_agent_threads_inbox"),
+        "expected idx_agent_threads_inbox, got: {inbox_plan}"
+    );
+    let due_plan = explain(
+        "SELECT id FROM agent_automations WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= 100 ORDER BY next_run_at ASC",
+    );
+    assert!(
+        due_plan.contains("idx_agent_automations_due"),
+        "expected idx_agent_automations_due, got: {due_plan}"
+    );
+    let events_thread_plan =
+        explain("SELECT id FROM agent_events WHERE thread_id = 't1' AND created_at < 100");
+    assert!(
+        events_thread_plan.contains("idx_agent_events_thread"),
+        "expected idx_agent_events_thread, got: {events_thread_plan}"
+    );
+}
+
+#[test]
+fn agent_rows_redact_sensitive_fields_in_debug() {
+    let project = sample_project("p-secret");
+    let mut thread = sample_thread("t-secret", "p-secret");
+    thread.title = "PRIVATE_THREAD_TITLE".to_owned();
+    thread.worktree_path = "/Users/private/wt-secret".to_owned();
+    thread.driver_sessions_json = r#"{"claude_cli":"SECRET_SESSION_TOKEN"}"#.to_owned();
+    let mut run = sample_run("r-secret", "t-secret", "failed", 10);
+    run.prompt = "PRIVATE_USER_PROMPT".to_owned();
+    run.error_message = "PRIVATE_STDERR_LINE".to_owned();
+    let mut event = sample_event("r-secret", "t-secret", 1, 10);
+    event.payload_json = r#"{"text":"PRIVATE_DELTA"}"#.to_owned();
+    let mut approval = sample_approval("a-secret", "r-secret", "t-secret");
+    approval.summary = "PRIVATE_SUMMARY".to_owned();
+    approval.arguments_json = r#"{"secret":"PRIVATE_ARG"}"#.to_owned();
+    let mut automation = sample_automation("au-secret", "p-secret", true, 10);
+    automation.prompt = "PRIVATE_AUTOMATION_PROMPT".to_owned();
+
+    let combined =
+        format!("{project:?}\n{thread:?}\n{run:?}\n{event:?}\n{approval:?}\n{automation:?}");
+    for forbidden in [
+        "/tmp/flash-launcher",
+        "PRIVATE_THREAD_TITLE",
+        "wt-secret",
+        "SECRET_SESSION_TOKEN",
+        "PRIVATE_USER_PROMPT",
+        "PRIVATE_STDERR_LINE",
+        "PRIVATE_DELTA",
+        "PRIVATE_SUMMARY",
+        "PRIVATE_ARG",
+        "PRIVATE_AUTOMATION_PROMPT",
+    ] {
+        assert!(
+            !combined.contains(forbidden),
+            "Debug leaked {forbidden:?} in:\n{combined}"
+        );
+    }
+    assert!(combined.contains("***"));
 }
 
 #[test]

@@ -3,13 +3,18 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use flash_types::redacted_debug;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
+use crate::policy::PathConfine;
 use crate::{AgentError, truncate_utf8_bytes};
+
+/// Maximum bytes read from a single `SKILL.md` file (frontmatter + body budget: 48 KiB).
+const MAX_SKILL_FILE_READ_BYTES: usize = MAX_SKILL_BODY_BYTES + 16 * 1024;
 
 /// Maximum number of skills included in the formatted system-prompt index.
 pub const MAX_SKILLS_IN_INDEX: usize = 50;
@@ -87,24 +92,42 @@ pub fn discover_skills(
     project_root: &Path,
     data_dir: &Path,
 ) -> Result<Vec<SkillSummary>, AgentError> {
-    let roots = [
+    let project_confine = project_root
+        .is_dir()
+        .then(|| PathConfine::new(project_root))
+        .transpose()?;
+    let data_confine = data_dir
+        .is_dir()
+        .then(|| PathConfine::new(data_dir))
+        .transpose()?;
+
+    let roots: [(SkillScope, Option<&PathConfine>, &Path); 3] = [
         (
             SkillScope::ProjectFlash,
-            project_root.join(".flash").join("skills"),
+            project_confine.as_ref(),
+            Path::new(".flash/skills"),
         ),
         (
             SkillScope::ProjectAgents,
-            project_root.join(".agents").join("skills"),
+            project_confine.as_ref(),
+            Path::new(".agents/skills"),
         ),
         (
             SkillScope::UserGlobal,
-            data_dir.join("agents").join("skills"),
+            data_confine.as_ref(),
+            Path::new("agents/skills"),
         ),
     ];
 
     let mut by_key: BTreeMap<String, SkillSummary> = BTreeMap::new();
 
-    for (scope, root_dir) in roots {
+    for (scope, confine_opt, rel_root) in roots {
+        let Some(confine) = confine_opt else {
+            continue;
+        };
+        let Ok(root_dir) = confine.resolve_read(rel_root) else {
+            continue;
+        };
         if !root_dir.is_dir() {
             continue;
         }
@@ -120,15 +143,24 @@ pub fn discover_skills(
                 source,
             })?;
             let path = entry.path();
-            if path.is_dir() {
+            let Ok(resolved_dir) = confine.resolve_read(&path) else {
+                continue;
+            };
+            if resolved_dir.is_dir() {
                 dirs.push(path);
             }
         }
         dirs.sort();
 
         for dir in dirs {
-            let skill_file = dir.join("SKILL.md");
-            if !skill_file.is_file() {
+            let candidate_file = dir.join("SKILL.md");
+            let Ok(resolved_file) = confine.resolve_read(&candidate_file) else {
+                continue;
+            };
+            let Ok(meta) = std::fs::metadata(&resolved_file) else {
+                continue;
+            };
+            if !meta.is_file() {
                 continue;
             }
             let dir_slug = dir
@@ -136,11 +168,8 @@ pub fn discover_skills(
                 .and_then(|n| n.to_str())
                 .unwrap_or("skill")
                 .to_owned();
-            let raw = std::fs::read_to_string(&skill_file).map_err(|source| AgentError::Io {
-                context: "reading SKILL.md",
-                source,
-            })?;
-            let summary = parse_skill_summary(&dir_slug, scope, skill_file, &raw);
+            let raw = read_bounded_skill_file(&resolved_file)?;
+            let summary = parse_skill_summary(&dir_slug, scope, resolved_file, &raw);
             let dedup_key = summary.id.to_ascii_lowercase();
             by_key.entry(dedup_key).or_insert(summary);
         }
@@ -188,10 +217,21 @@ pub fn format_skills_index(skills: &[SkillSummary]) -> String {
 /// Lazily reads and returns the Markdown body of `summary`, stripping frontmatter and capping
 /// at [`MAX_SKILL_BODY_BYTES`] (32 KiB).
 pub fn load_skill_body(summary: &SkillSummary) -> Result<SkillDocument, AgentError> {
-    let raw = std::fs::read_to_string(&summary.path).map_err(|source| AgentError::Io {
-        context: "loading skill body",
+    let link_meta = std::fs::symlink_metadata(&summary.path).map_err(|source| AgentError::Io {
+        context: "inspecting skill body",
         source,
     })?;
+    if link_meta.file_type().is_symlink() {
+        return Err(AgentError::PathViolation {
+            reason: "skill path must not be an uncanonicalized symlink".to_owned(),
+        });
+    }
+    if !link_meta.is_file() {
+        return Err(AgentError::InvalidInput(
+            "skill path is not a regular file".to_owned(),
+        ));
+    }
+    let raw = read_bounded_skill_file(&summary.path)?;
     let (_, body_slice) = split_frontmatter(&raw);
     let trimmed = body_slice.trim();
     let (bounded, truncated) = truncate_utf8_bytes(trimmed, MAX_SKILL_BODY_BYTES);
@@ -200,6 +240,22 @@ pub fn load_skill_body(summary: &SkillSummary) -> Result<SkillDocument, AgentErr
         body: bounded.to_owned(),
         truncated,
     })
+}
+
+fn read_bounded_skill_file(path: &Path) -> Result<String, AgentError> {
+    let file = std::fs::File::open(path).map_err(|source| AgentError::Io {
+        context: "opening SKILL.md",
+        source,
+    })?;
+    let mut buf = Vec::new();
+    let limit = u64::try_from(MAX_SKILL_FILE_READ_BYTES.saturating_add(1)).unwrap_or(u64::MAX);
+    file.take(limit)
+        .read_to_end(&mut buf)
+        .map_err(|source| AgentError::Io {
+            context: "reading SKILL.md",
+            source,
+        })?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 fn parse_skill_summary(

@@ -144,10 +144,11 @@ fn path_confine_enforces_traversal_devices_symlinks_and_sensitive_files() {
             .is_err()
     );
 
-    // Windows reserved device names & prefixes rejected everywhere
+    // Windows reserved device names, device namespaces, UNC, ADS, and drive-relative rejected
     for bad in [
         "CON",
         "con.txt",
+        "CON:$DATA",
         "PRN",
         "AUX",
         "NUL",
@@ -158,6 +159,13 @@ fn path_confine_enforces_traversal_devices_symlinks_and_sensitive_files() {
         "lpt9.txt",
         r"\\.\PhysicalDrive0",
         r"\\?\C:\Windows",
+        "//./PhysicalDrive0",
+        "//?/C:/Windows",
+        r"\??\C:\Windows",
+        r"\\attacker\share\file.txt",
+        "//attacker/share/file.txt",
+        "foo:bar",
+        "C:relative.txt",
     ] {
         assert!(
             confine.resolve_write(Path::new(bad)).is_err(),
@@ -165,52 +173,88 @@ fn path_confine_enforces_traversal_devices_symlinks_and_sensitive_files() {
         );
     }
 
-    // `.git/` internals and `.env*` writes blocked by default
-    assert!(confine.resolve_write(Path::new(".git/config")).is_err());
-    assert!(
-        confine
-            .resolve_write(Path::new(".git/hooks/pre-commit"))
-            .is_err()
-    );
-    assert!(confine.resolve_write(Path::new(".env")).is_err());
-    assert!(confine.resolve_write(Path::new(".env.local")).is_err());
-    assert!(
-        confine
-            .resolve_write(Path::new("sub/.env.production"))
-            .is_err()
-    );
+    // `.git/` internals (including trailing dot/space/ADS) and `.env*` writes blocked by default
+    for sensitive in [
+        ".git/config",
+        ".git/hooks/pre-commit",
+        ".git./config",
+        ".git /config",
+        ".git::$INDEX_ALLOCATION/config",
+        ".env",
+        ".env.",
+        ".env ",
+        ".env.local",
+        "sub/.env.production",
+    ] {
+        assert!(
+            confine.resolve_write(Path::new(sensitive)).is_err(),
+            "expected sensitive target {sensitive:?} to be rejected"
+        );
+    }
 
     // Allowed only when explicitly permitted
     let permissive = confine.clone().with_sensitive_writes(true);
     assert!(permissive.resolve_write(Path::new(".env.local")).is_ok());
     assert!(permissive.resolve_write(Path::new(".git/config")).is_ok());
+}
 
-    // Symlink escape guard on Unix
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::symlink;
-        let escape_link = root.join("src/escape_link");
-        symlink(&outside, &escape_link).unwrap();
-        assert!(
-            confine
-                .resolve_read(Path::new("src/escape_link/secret.txt"))
-                .is_err()
-        );
-        assert!(
-            confine
-                .resolve_write(Path::new("src/escape_link/new.txt"))
-                .is_err()
-        );
+#[cfg(unix)]
+#[test]
+fn path_confine_enforces_symlinks_trailing_slashes_and_root_swap() {
+    use std::os::unix::fs::symlink;
 
-        let dangling_link = root.join("src/dangling");
-        symlink(outside.join("does-not-exist"), &dangling_link).unwrap();
-        assert!(confine.resolve_write(Path::new("src/dangling")).is_err());
-        assert!(confine.resolve_read(Path::new("src/dangling")).is_err());
+    let scratch = flash_testkit::Scratch::new("flash-agents", "path-confine-symlinks");
+    let root = scratch.path().join("repo");
+    let outside = scratch.path().join("outside");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(outside.join("secret.txt"), "top-secret\n").unwrap();
 
-        let internal_link = root.join("src/local_link.rs");
-        symlink(root.join("src/main.rs"), &internal_link).unwrap();
-        assert!(confine.resolve_read(Path::new("src/local_link.rs")).is_ok());
-    }
+    let confine = PathConfine::new(&root).unwrap();
+
+    let escape_link = root.join("src/escape_link");
+    symlink(&outside, &escape_link).unwrap();
+    assert!(
+        confine
+            .resolve_read(Path::new("src/escape_link/secret.txt"))
+            .is_err()
+    );
+    assert!(
+        confine
+            .resolve_write(Path::new("src/escape_link/new.txt"))
+            .is_err()
+    );
+
+    let dangling_link = root.join("src/dangling");
+    symlink(outside.join("does-not-exist"), &dangling_link).unwrap();
+    assert!(confine.resolve_write(Path::new("src/dangling")).is_err());
+    assert!(confine.resolve_write(Path::new("src/dangling/")).is_err());
+    assert!(confine.resolve_write(Path::new("src/dangling/.")).is_err());
+    assert!(confine.resolve_read(Path::new("src/dangling")).is_err());
+
+    // Symlink to `.env` with trailing `/` or `/.` must still be blocked
+    std::fs::write(root.join(".env"), "SECRET=1\n").unwrap();
+    let env_link = root.join("src/env_link");
+    symlink(root.join(".env"), &env_link).unwrap();
+    assert!(confine.resolve_write(Path::new("src/env_link")).is_err());
+    assert!(confine.resolve_write(Path::new("src/env_link/")).is_err());
+    assert!(confine.resolve_write(Path::new("src/env_link/.")).is_err());
+
+    let internal_link = root.join("src/local_link.rs");
+    symlink(root.join("src/main.rs"), &internal_link).unwrap();
+    assert!(confine.resolve_read(Path::new("src/local_link.rs")).is_ok());
+
+    // Root identity handle catches swapped workspace root directory
+    let swapped = scratch.path().join("swapped");
+    std::fs::create_dir_all(swapped.join("src")).unwrap();
+    std::fs::write(swapped.join("src/main.rs"), "fn main() {}\n").unwrap();
+    let backup = scratch.path().join("repo_backup");
+    std::fs::rename(&root, &backup).unwrap();
+    std::fs::rename(&swapped, &root).unwrap();
+    assert!(confine.resolve_read(Path::new("src/main.rs")).is_err());
+    std::fs::rename(&root, &swapped).unwrap();
+    std::fs::rename(&backup, &root).unwrap();
 }
 
 #[test]
@@ -241,6 +285,16 @@ fn command_guard_classifies_safe_standard_and_destructive() {
         "cat $(which ls)",
         "find . -delete",
         "git branch -D old-branch",
+        "git branch evil-new-branch",
+        "git branch -f main HEAD~10",
+        "git -ccore.fsmonitor='sh -c id' status",
+        "git diff --output=/tmp/out.patch",
+        "git log --output=/tmp/out.log",
+        "sort -o /tmp/sorted.txt file.txt",
+        "rg --pre sh pattern src/",
+        "find . -fprintf /tmp/out.txt '%p'",
+        "env sh -c 'echo hi'",
+        "cat <(echo hi)",
         "rm temp.txt",
         "npm run build",
     ] {
@@ -260,6 +314,21 @@ fn command_guard_classifies_safe_standard_and_destructive() {
         "rm -r -f ./build",
         "rm --recursive --force dir",
         "rm -r /",
+        "(rm -rf /)",
+        "{ rm -rf /; }",
+        "! rm -rf /",
+        "echo $(rm -rf /)",
+        "echo `rm -rf /`",
+        "cat <(rm -rf /)",
+        "command rm -rf /",
+        "exec rm -rf /",
+        "env rm -rf /",
+        "nohup rm -rf /",
+        "sh -c 'rm -rf /'",
+        "bash -lc \"rm -rf /tmp/x\"",
+        "xargs rm -rf",
+        "xargs -I{} rm -rf {}",
+        "eval 'rm -rf /'",
         "git push --force origin main",
         "git push -f",
         "git push origin +main",

@@ -156,6 +156,119 @@ fn worktree_lifecycle_diff_and_patch_check_in_real_git_repo() {
 }
 
 #[test]
+fn diff_edge_cases_base_status_binary_text_rename_and_untracked_symlink() {
+    let scratch = flash_testkit::Scratch::new("flash-agents", "diff-edges");
+    let repo = scratch.path().join("repo");
+    let outside = scratch.path().join("outside");
+    let data_dir = scratch.path().join("data");
+    init_temp_repo(&repo);
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "top-secret-outside\n").unwrap();
+
+    // Commit a file in a subdirectory so we can test moving it to repo root (`{sub => }/moved.txt`)
+    std::fs::create_dir_all(repo.join("sub")).unwrap();
+    std::fs::write(repo.join("sub/moved.txt"), "alpha\nbeta\n").unwrap();
+    git_cmd(&repo, &["add", "sub/moved.txt"]);
+    git_cmd(&repo, &["commit", "-m", "add sub/moved.txt"]);
+
+    let stop = RunStop::new();
+    let info = create_worktree(&repo, &data_dir, "proj_2", "thread_2", None, &stop).unwrap();
+
+    // 1. Add a file mentioning literal `GIT binary patch`, commit it, then edit it in working tree:
+    //    - Must remain `Added` relative to `base_commit` (not overwritten as `Modified`)
+    //    - Must NOT trigger binary false positive because `GIT binary patch` is not a standalone line
+    std::fs::write(
+        info.worktree_path.join("literal.rs"),
+        "const TAG: &str = \"GIT binary patch\";\n",
+    )
+    .unwrap();
+    git_cmd(&info.worktree_path, &["add", "literal.rs"]);
+    git_cmd(&info.worktree_path, &["commit", "-m", "add literal.rs"]);
+    std::fs::write(
+        info.worktree_path.join("literal.rs"),
+        "const TAG: &str = \"GIT binary patch\";\nconst N: usize = 2;\n",
+    )
+    .unwrap();
+
+    // 2. Commit a change to README.md then revert it in working tree back to `base_commit`:
+    //    - Net diff vs `base_commit` must NOT keep README.md as `+0 / -0`
+    std::fs::write(info.worktree_path.join("README.md"), "# Changed\n").unwrap();
+    git_cmd(&info.worktree_path, &["add", "README.md"]);
+    git_cmd(&info.worktree_path, &["commit", "-m", "temp change"]);
+    std::fs::write(
+        info.worktree_path.join("README.md"),
+        "# Demo\nline 2\nline 3\n",
+    )
+    .unwrap();
+
+    // 3. Move `sub/moved.txt` -> `moved.txt` (`{sub => }/moved.txt` in numstat)
+    std::fs::rename(
+        info.worktree_path.join("sub/moved.txt"),
+        info.worktree_path.join("moved.txt"),
+    )
+    .unwrap();
+    std::fs::write(info.worktree_path.join("moved.txt"), "alpha\nbeta\ngamma\n").unwrap();
+    git_cmd(&info.worktree_path, &["add", "-A"]);
+
+    // 4. Untracked symlink pointing outside worktree must not leak target file contents
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(
+            outside.join("secret.txt"),
+            info.worktree_path.join("escape_link"),
+        )
+        .unwrap();
+    }
+
+    let summary = diff_summary(&info.worktree_path, Some(&info.base_commit), &stop).unwrap();
+    assert!(
+        summary.files.iter().all(|f| f.path != "README.md"),
+        "reverted file should not appear in base_commit diff summary: {:?}",
+        summary.files
+    );
+
+    let literal = summary
+        .files
+        .iter()
+        .find(|f| f.path == "literal.rs")
+        .unwrap();
+    assert_eq!(literal.status, DiffFileStatus::Added);
+    assert!(!literal.is_binary);
+    assert_eq!(literal.insertions, 2);
+
+    let literal_patch = diff_file(
+        &info.worktree_path,
+        "literal.rs",
+        Some(&info.base_commit),
+        &stop,
+    )
+    .unwrap();
+    assert!(!literal_patch.is_binary);
+    assert!(literal_patch.patch.contains("GIT binary patch"));
+
+    let moved = summary
+        .files
+        .iter()
+        .find(|f| f.path == "moved.txt")
+        .unwrap();
+    assert_eq!(moved.insertions, 1);
+
+    #[cfg(unix)]
+    {
+        let link_patch = diff_file(
+            &info.worktree_path,
+            "escape_link",
+            Some(&info.base_commit),
+            &stop,
+        )
+        .unwrap();
+        assert!(!link_patch.patch.contains("top-secret-outside"));
+    }
+
+    remove_worktree(&repo, &info.worktree_path, true, &stop).unwrap();
+}
+
+#[test]
 fn memory_composition_precedence_caps_and_handoff() {
     let scratch = flash_testkit::Scratch::new("flash-agents", "memory");
     let data_dir = scratch.path().join("data");
@@ -214,6 +327,17 @@ fn memory_composition_precedence_caps_and_handoff() {
     assert!(capped.truncated);
     assert!(capped.total_bytes <= MAX_TOTAL_INSTRUCTIONS_BYTES);
     assert_eq!(capped.total_bytes, capped.text.len());
+
+    // Repo instruction symlink escaping repo_root must be ignored (no secret exfiltration)
+    #[cfg(unix)]
+    {
+        let secret_outside = scratch.path().join("host_secret.txt");
+        std::fs::write(&secret_outside, "SUPER_SECRET_HOST_KEY").unwrap();
+        std::fs::remove_file(repo_root.join("AGENTS.md")).unwrap();
+        std::os::unix::fs::symlink(&secret_outside, repo_root.join("AGENTS.md")).unwrap();
+        let safe = compose_instructions(&data_dir, "proj_1", &repo_root, &[]).unwrap();
+        assert!(!safe.text.contains("SUPER_SECRET_HOST_KEY"));
+    }
 
     // Enforce 16 KiB rolling cap on project memory
     let chunk = "a".repeat(2000);

@@ -1,14 +1,29 @@
 //! Local SQLite persistence for Flash Agents (projects, threads, runs, event stream,
 //! tool approvals, and scheduled automations).
 
+use std::fmt;
+
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::error::StoreError;
 use crate::open::{ReaderConn, WriterConn};
 use crate::write::WriteOp;
 
+macro_rules! redact_row_debug {
+    ($name:ident { $($show:ident),* $(,)? ; $($hide:ident),* $(,)? }) => {
+        impl fmt::Debug for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                let mut s = f.debug_struct(stringify!($name));
+                $(s.field(stringify!($show), &self.$show);)*
+                $(let _ = &self.$hide; s.field(stringify!($hide), &"***");)*
+                s.finish()
+            }
+        }
+    };
+}
+
 /// One persisted agent project workspace (`agent_projects`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AgentProjectRow {
     /// Stable project identifier.
     pub id: String,
@@ -34,8 +49,13 @@ pub struct AgentProjectRow {
     pub updated_at: i64,
 }
 
+redact_row_debug!(AgentProjectRow {
+    id, name, default_branch, worktree_mode, approval_policy, default_driver, default_model,
+    mcp_write_enabled, created_at, updated_at ; root_path
+});
+
 /// One persisted agent conversation thread (`agent_threads`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AgentThreadRow {
     /// Stable thread identifier.
     pub id: String,
@@ -73,8 +93,14 @@ pub struct AgentThreadRow {
     pub updated_at: i64,
 }
 
+redact_row_debug!(AgentThreadRow {
+    id, project_id, status, driver, model, worktree_mode, approval_policy, branch_name,
+    base_commit, unread, pinned, archived, created_at, updated_at ;
+    title, worktree_path, driver_sessions_json
+});
+
 /// One persisted execution run inside an agent thread (`agent_runs`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AgentRunRow {
     /// Stable run identifier.
     pub id: String,
@@ -100,8 +126,13 @@ pub struct AgentRunRow {
     pub finished_at: Option<i64>,
 }
 
+redact_row_debug!(AgentRunRow {
+    id, thread_id, driver, model, status, input_tokens, output_tokens, started_at, finished_at ;
+    prompt, error_message
+});
+
 /// One persisted event record inside an agent run (`agent_events`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AgentEventRow {
     /// Row identifier (`0` on insert to auto-assign via `AUTOINCREMENT`).
     pub id: i64,
@@ -119,8 +150,12 @@ pub struct AgentEventRow {
     pub created_at: i64,
 }
 
+redact_row_debug!(AgentEventRow {
+    id, run_id, thread_id, seq, kind, created_at ; payload_json
+});
+
 /// One persisted tool approval request (`agent_approvals`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AgentApprovalRow {
     /// Stable approval identifier.
     pub id: String,
@@ -150,8 +185,13 @@ pub struct AgentApprovalRow {
     pub resolved_at: Option<i64>,
 }
 
+redact_row_debug!(AgentApprovalRow {
+    id, run_id, thread_id, call_id, tool_name, source, risk, can_allow_thread, decision,
+    created_at, resolved_at ; summary, arguments_json
+});
+
 /// One persisted scheduled agent automation (`agent_automations`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AgentAutomationRow {
     /// Stable automation identifier.
     pub id: String,
@@ -186,6 +226,12 @@ pub struct AgentAutomationRow {
     /// Last update timestamp (Unix ms).
     pub updated_at: i64,
 }
+
+redact_row_debug!(AgentAutomationRow {
+    id, project_id, name, driver, model, approval_policy, schedule_kind, schedule_json,
+    miss_policy, enabled, next_run_at, last_run_at, last_thread_id, created_at, updated_at ;
+    prompt
+});
 
 impl WriterConn {
     /// Loads all registered agent projects ordered by most recently updated.
@@ -264,7 +310,7 @@ impl WriterConn {
             .execute(
                 "DELETE FROM agent_events
                  WHERE created_at < ?1
-                   AND thread_id IN (SELECT id FROM agent_threads WHERE archived != 0)",
+                   AND thread_id IN (SELECT id FROM agent_threads WHERE archived = 1)",
                 params![cutoff_ms],
             )
             .map_err(|e| StoreError::sqlite("pruning archived agent_events", e))?;
@@ -606,7 +652,7 @@ fn load_due_agent_automations_conn(
     now_ms: i64,
 ) -> Result<Vec<AgentAutomationRow>, StoreError> {
     let sql = format!(
-        "{SELECT_AUTOMATIONS} WHERE enabled != 0 AND next_run_at IS NOT NULL AND next_run_at <= ?1 \
+        "{SELECT_AUTOMATIONS} WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?1 \
          ORDER BY next_run_at ASC, id ASC"
     );
     let mut stmt = conn
@@ -656,7 +702,7 @@ pub(crate) fn apply_agent_op(tx: &Transaction<'_>, op: &WriteOp) -> Result<(), S
             .execute(
                 "DELETE FROM agent_events
                  WHERE created_at < ?1
-                   AND thread_id IN (SELECT id FROM agent_threads WHERE archived != 0)",
+                   AND thread_id IN (SELECT id FROM agent_threads WHERE archived = 1)",
                 params![cutoff_ms],
             )
             .map(|_| ())

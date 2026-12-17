@@ -608,6 +608,7 @@ dependencies = [
  "flash-plugin-host",
  "flash-testkit",
  "flash-types",
+ "getrandom 0.4.3",
  "pulldown-cmark",
  "same-file",
  "serde",

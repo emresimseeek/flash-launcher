@@ -561,7 +561,7 @@ CREATE TABLE agent_threads (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX idx_agent_threads_project ON agent_threads(project_id, updated_at DESC);
-CREATE INDEX idx_agent_threads_inbox ON agent_threads(archived, unread, pinned DESC, updated_at DESC);
+CREATE INDEX idx_agent_threads_inbox ON agent_threads(archived, pinned DESC, unread DESC, updated_at DESC);
 
 CREATE TABLE agent_runs (
     id            TEXT    PRIMARY KEY,
@@ -590,6 +590,7 @@ CREATE TABLE agent_events (
 ) STRICT;
 
 CREATE INDEX idx_agent_events_run ON agent_events(run_id, seq ASC);
+CREATE INDEX idx_agent_events_thread ON agent_events(thread_id, created_at);
 
 CREATE TABLE agent_approvals (
     id               TEXT    PRIMARY KEY,
@@ -608,6 +609,8 @@ CREATE TABLE agent_approvals (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX idx_agent_approvals_pending ON agent_approvals(decision, created_at ASC);
+CREATE INDEX idx_agent_approvals_thread ON agent_approvals(thread_id, created_at);
+CREATE INDEX idx_agent_approvals_run ON agent_approvals(run_id);
 
 CREATE TABLE agent_automations (
     id              TEXT    PRIMARY KEY,
@@ -691,7 +694,7 @@ mod tests {
         (28, 0x78ba_56de_88f4_4cb1),
         (29, 0xfd70_77e1_44ba_a423),
         (30, 0x5285_002c_91cb_a7b7),
-        (31, 0x881a_0d5c_7db5_43cc),
+        (31, 0x3392_f3fa_8329_1f83),
     ];
 
     #[test]

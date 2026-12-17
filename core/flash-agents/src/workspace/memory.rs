@@ -2,12 +2,14 @@
 //! mid-thread driver handoff context generation.
 
 use std::fmt::Write as _;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use flash_types::redacted_debug;
 use serde::{Deserialize, Serialize};
 
 use crate::model::DriverKind;
+use crate::policy::PathConfine;
 use crate::workspace::diff::DiffSummary;
 use crate::{AgentError, truncate_utf8_bytes, validate_safe_segment};
 
@@ -84,9 +86,23 @@ pub fn compose_instructions(
         sections.push((InstructionLayer::GlobalMemories, block));
     }
 
+    let data_confine = data_dir
+        .is_dir()
+        .then(|| PathConfine::new(data_dir))
+        .transpose()?;
+    let repo_confine = repo_root
+        .is_dir()
+        .then(|| PathConfine::new(repo_root))
+        .transpose()?;
+
     // Layer 2: `<data_dir>/agents/MEMORY.md`.
-    let agents_memory_path = data_dir.join("agents").join("MEMORY.md");
-    if let Some(body) = read_optional_markdown(&agents_memory_path)? {
+    if let Some(confine) = data_confine.as_ref()
+        && let Some(body) = read_confined_optional_markdown(
+            confine,
+            Path::new("agents/MEMORY.md"),
+            MAX_TOTAL_INSTRUCTIONS_BYTES,
+        )?
+    {
         sections.push((
             InstructionLayer::AgentsGlobalMemory,
             format!("## Agents Memory\n{body}\n"),
@@ -95,13 +111,18 @@ pub fn compose_instructions(
 
     // Layer 3: Repository instruction files.
     let mut repo_combined = String::new();
-    for rel in REPO_INSTRUCTION_FILES {
-        let path = repo_root.join(rel);
-        if let Some(body) = read_optional_markdown(&path)? {
-            if !repo_combined.is_empty() {
-                repo_combined.push('\n');
+    if let Some(confine) = repo_confine.as_ref() {
+        for rel in REPO_INSTRUCTION_FILES {
+            if let Some(body) = read_confined_optional_markdown(
+                confine,
+                Path::new(rel),
+                MAX_TOTAL_INSTRUCTIONS_BYTES,
+            )? {
+                if !repo_combined.is_empty() {
+                    repo_combined.push('\n');
+                }
+                let _ = writeln!(repo_combined, "### {rel}\n{body}");
             }
-            let _ = writeln!(repo_combined, "### {rel}\n{body}");
         }
     }
     if !repo_combined.is_empty() {
@@ -112,8 +133,14 @@ pub fn compose_instructions(
     }
 
     // Layer 4: `<data_dir>/agents/projects/<project_id>/MEMORY.md`.
-    let project_memory_path = project_memory_file(data_dir, project_id)?;
-    if let Some(body) = read_optional_markdown(&project_memory_path)? {
+    let project_rel = PathBuf::from("agents")
+        .join("projects")
+        .join(project_id)
+        .join("MEMORY.md");
+    if let Some(confine) = data_confine.as_ref()
+        && let Some(body) =
+            read_confined_optional_markdown(confine, &project_rel, MAX_PROJECT_MEMORY_BYTES)?
+    {
         sections.push((
             InstructionLayer::ProjectMemory,
             format!("## Project Memory\n{body}\n"),
@@ -195,16 +222,11 @@ pub fn append_project_memory(
         })?;
     }
 
-    let existing = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(source) => {
-            return Err(AgentError::Io {
-                context: "reading project memory",
-                source,
-            });
-        }
-    };
+    let data_confine = PathConfine::new(data_dir)?;
+    let resolved_write = data_confine.resolve_write(&path)?;
+    let existing =
+        read_bounded_utf8_file(&resolved_write, MAX_PROJECT_MEMORY_BYTES.saturating_mul(2))?
+            .unwrap_or_default();
 
     let mut combined = String::with_capacity(existing.len().saturating_add(formatted.len()) + 1);
     combined.push_str(&existing);
@@ -214,7 +236,7 @@ pub fn append_project_memory(
     combined.push_str(&formatted);
 
     let bounded = trim_oldest_lines_to_cap(&combined, MAX_PROJECT_MEMORY_BYTES);
-    std::fs::write(&path, bounded.as_bytes()).map_err(|source| AgentError::Io {
+    std::fs::write(&resolved_write, bounded.as_bytes()).map_err(|source| AgentError::Io {
         context: "writing project memory",
         source,
     })?;
@@ -319,22 +341,63 @@ pub fn build_driver_handoff_context(input: &HandoffContextInput<'_>) -> String {
     bounded.to_owned()
 }
 
-fn read_optional_markdown(path: &Path) -> Result<Option<String>, AgentError> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => {
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
-                Ok(None)
-            } else {
-                Ok(Some(trimmed.to_owned()))
-            }
+fn read_confined_optional_markdown(
+    confine: &PathConfine,
+    rel_path: &Path,
+    max_bytes: usize,
+) -> Result<Option<String>, AgentError> {
+    let resolved = match confine.resolve_read(rel_path) {
+        Ok(path) => path,
+        Err(AgentError::PathViolation { .. }) => return Ok(None),
+        Err(AgentError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(None);
         }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(AgentError::Io {
+        Err(err) => return Err(err),
+    };
+    let Some(text) = read_bounded_utf8_file(&resolved, max_bytes.saturating_add(1))? else {
+        return Ok(None);
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(trimmed.to_owned()))
+    }
+}
+
+fn read_bounded_utf8_file(path: &Path, max_bytes: usize) -> Result<Option<String>, AgentError> {
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(AgentError::Io {
+                context: "inspecting instruction markdown",
+                source,
+            });
+        }
+    };
+    if !meta.is_file() {
+        return Ok(None);
+    }
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(AgentError::Io {
+                context: "opening instruction markdown",
+                source,
+            });
+        }
+    };
+    let mut buf = Vec::new();
+    let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
+    file.take(limit)
+        .read_to_end(&mut buf)
+        .map_err(|source| AgentError::Io {
             context: "reading instruction markdown",
             source,
-        }),
-    }
+        })?;
+    Ok(Some(String::from_utf8_lossy(&buf).into_owned()))
 }
 
 fn trim_oldest_lines_to_cap(text: &str, cap_bytes: usize) -> String {

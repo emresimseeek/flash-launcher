@@ -1,8 +1,10 @@
 //! Isolated git worktree management under `<data_dir>/agent-worktrees/<project_id>/<thread_id>`.
 
 use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::fs::OpenOptions;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use flash_plugin_host::program::{RunOutcome, RunStop};
 use flash_types::redacted_debug;
@@ -13,8 +15,6 @@ use crate::{AgentError, validate_safe_segment};
 
 /// Maximum accepted patch size for [`check_apply_patch`] (4 MiB).
 const MAX_CHECK_PATCH_BYTES: usize = 4 * 1024 * 1024;
-
-static PATCH_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Metadata returned when creating an isolated agent worktree.
 #[derive(Clone, PartialEq, Eq)]
@@ -136,16 +136,17 @@ pub fn is_dirty(worktree_path: &Path, stop: &RunStop) -> Result<bool, AgentError
         "--porcelain=v1",
         "-uall",
     ]);
-    let out = require_git_ok(
-        run_git(
-            worktree_path,
-            &args,
-            GIT_META_CAP_BYTES,
-            "agents.git.status",
-            stop,
-        )?,
-        "checking worktree cleanliness",
+    let res = run_git(
+        worktree_path,
+        &args,
+        GIT_META_CAP_BYTES,
+        "agents.git.status",
+        stop,
     )?;
+    if res.outcome == RunOutcome::OutputCapped {
+        return Ok(true);
+    }
+    let out = require_git_ok(res, "checking worktree cleanliness")?;
     Ok(!out.iter().all(u8::is_ascii_whitespace))
 }
 
@@ -264,14 +265,52 @@ struct TempPatchFile {
 
 impl TempPatchFile {
     fn create(patch: &str) -> Result<Self, AgentError> {
-        let seq = PATCH_SEQ.fetch_add(1, Ordering::Relaxed);
-        let pid = std::process::id();
-        let file_path = std::env::temp_dir().join(format!("flash-agent-patch-{pid}-{seq}.diff"));
-        std::fs::write(&file_path, patch.as_bytes()).map_err(|source| AgentError::Io {
-            context: "writing temporary patch file",
-            source,
-        })?;
-        Ok(Self { path: file_path })
+        let dir = std::env::temp_dir();
+        for _ in 0..8 {
+            let mut raw = [0u8; 16];
+            getrandom::fill(&mut raw).map_err(|_| AgentError::Io {
+                context: "generating temporary patch filename",
+                source: std::io::Error::other("OS random generator failed"),
+            })?;
+            let mut hex = String::with_capacity(32);
+            for byte in raw {
+                let _ = write!(hex, "{byte:02x}");
+            }
+            let file_path = dir.join(format!("flash-agent-patch-{hex}.diff"));
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            match opts.open(&file_path) {
+                Ok(mut file) => {
+                    if let Err(source) = file.write_all(patch.as_bytes()) {
+                        let _ = std::fs::remove_file(&file_path);
+                        return Err(AgentError::Io {
+                            context: "writing temporary patch file",
+                            source,
+                        });
+                    }
+                    return Ok(Self { path: file_path });
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(source) => {
+                    return Err(AgentError::Io {
+                        context: "creating temporary patch file",
+                        source,
+                    });
+                }
+            }
+        }
+        Err(AgentError::Io {
+            context: "creating temporary patch file",
+            source: std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "failed to allocate unique temporary patch file",
+            ),
+        })
     }
 }
 

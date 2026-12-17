@@ -132,15 +132,21 @@ pub fn diff_summary(
         )?,
         "reading git status",
     )?;
-    for parsed in parse_porcelain_v1(&String::from_utf8_lossy(&status_out)) {
-        entries.insert(parsed.path.clone(), parsed);
-    }
+    let status_entries = parse_porcelain_v1(&String::from_utf8_lossy(&status_out));
 
-    // 2. When comparing against a base commit, also include committed changes on the branch via
-    //    `git diff --name-status <base>`.
     if let Some(base) = base_ref {
-        let name_status_args =
-            str_args(&["-c", "core.quotepath=false", "diff", "--name-status", base]);
+        // When comparing against `base_commit`, build tracked entries directly from
+        // `git diff --name-status <base>` so net status against `base` is accurate (e.g.
+        // added-then-edited stays `Added`, committed-then-reverted is omitted), then overlay
+        // only `Untracked` and `Unmerged` working-tree entries from `git status`.
+        let name_status_args = str_args(&[
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--name-status",
+            base,
+            "--",
+        ]);
         let ns_out = require_git_ok(
             run_git(
                 worktree_path,
@@ -152,7 +158,22 @@ pub fn diff_summary(
             "reading git diff name-status",
         )?;
         for parsed in parse_name_status(&String::from_utf8_lossy(&ns_out)) {
-            entries.entry(parsed.path.clone()).or_insert(parsed);
+            entries.insert(parsed.path.clone(), parsed);
+        }
+        for parsed in status_entries {
+            match parsed.status {
+                DiffFileStatus::Untracked => {
+                    entries.entry(parsed.path.clone()).or_insert(parsed);
+                }
+                DiffFileStatus::Unmerged => {
+                    entries.insert(parsed.path.clone(), parsed);
+                }
+                _ => {}
+            }
+        }
+    } else {
+        for parsed in status_entries {
+            entries.insert(parsed.path.clone(), parsed);
         }
     }
 
@@ -183,16 +204,7 @@ pub fn diff_summary(
 
     for entry in entries.values_mut() {
         if entry.status == DiffFileStatus::Untracked {
-            if let Ok(resolved) = confine.resolve_read(Path::new(&entry.path))
-                && let Ok((bytes, _truncated)) =
-                    read_capped_bytes(&resolved, MAX_UNTRACKED_DIFF_BYTES)
-            {
-                if is_binary_bytes(&bytes) {
-                    entry.is_binary = true;
-                } else {
-                    entry.insertions = count_text_lines(&bytes);
-                }
-            }
+            populate_untracked_stat(&confine, entry);
         } else if let Some(stat) = numstats.get(&entry.path) {
             entry.insertions = stat.insertions;
             entry.deletions = stat.deletions;
@@ -208,6 +220,33 @@ pub fn diff_summary(
         total_insertions,
         total_deletions,
     })
+}
+
+fn populate_untracked_stat(confine: &PathConfine, entry: &mut DiffFileEntry) {
+    let rel = Path::new(&entry.path);
+    if validate_raw_candidate(rel).is_err() {
+        return;
+    }
+    let raw_path = confine.active_root().join(rel);
+    let Ok(meta) = std::fs::symlink_metadata(&raw_path) else {
+        return;
+    };
+    if meta.file_type().is_symlink() {
+        entry.insertions = 1;
+        return;
+    }
+    if !meta.is_file() {
+        return;
+    }
+    if let Ok(resolved) = confine.resolve_read(rel)
+        && let Ok((bytes, _truncated)) = read_capped_bytes(&resolved, MAX_UNTRACKED_DIFF_BYTES)
+    {
+        if is_binary_bytes(&bytes) {
+            entry.is_binary = true;
+        } else {
+            entry.insertions = count_text_lines(&bytes);
+        }
+    }
 }
 
 /// Returns a bounded unified diff patch (`<= 512 KiB` tracked, `<= 256 KiB` untracked synthetic)
@@ -291,10 +330,9 @@ pub fn diff_file(
 
     let text = String::from_utf8_lossy(&raw_bytes);
     if is_binary_bytes(&raw_bytes)
-        || text.contains("GIT binary patch")
-        || text
-            .lines()
-            .any(|l| l.starts_with("Binary files ") && l.ends_with(" differ"))
+        || text.lines().any(|l| {
+            l == "GIT binary patch" || (l.starts_with("Binary files ") && l.ends_with(" differ"))
+        })
     {
         return Ok(DiffFilePatch {
             path: rel_path.to_owned(),
@@ -320,6 +358,36 @@ fn build_untracked_patch(
     rel_path: &str,
 ) -> Result<DiffFilePatch, AgentError> {
     let confine = PathConfine::new(worktree_path)?;
+    let raw_path = confine.active_root().join(rel_path);
+    let meta = std::fs::symlink_metadata(&raw_path).map_err(|source| AgentError::Io {
+        context: "inspecting untracked path",
+        source,
+    })?;
+    if meta.file_type().is_symlink() {
+        let link_target = std::fs::read_link(&raw_path).map_err(|source| AgentError::Io {
+            context: "reading untracked symlink target",
+            source,
+        })?;
+        let mut patch = String::new();
+        patch.push_str("--- /dev/null\n");
+        let _ = writeln!(patch, "+++ b/{rel_path}");
+        let _ = writeln!(patch, "@@ -0,0 +1,1 @@");
+        let _ = writeln!(patch, "+{}", link_target.to_string_lossy());
+        let (bounded, patch_truncated) = truncate_utf8_bytes(&patch, MAX_FILE_DIFF_BYTES);
+        return Ok(DiffFilePatch {
+            path: rel_path.to_owned(),
+            status: DiffFileStatus::Untracked,
+            patch: bounded.to_owned(),
+            is_binary: false,
+            truncated: patch_truncated,
+        });
+    }
+    if !meta.is_file() {
+        return Err(AgentError::InvalidInput(
+            "untracked path is not a regular file".to_owned(),
+        ));
+    }
+
     let resolved = confine.resolve_read(Path::new(rel_path))?;
     let (bytes, file_truncated) = read_capped_bytes(&resolved, MAX_UNTRACKED_DIFF_BYTES)?;
 
@@ -515,7 +583,7 @@ fn split_rename_arrow(raw: &str) -> (Option<String>, String) {
 }
 
 fn normalize_numstat_rename(raw: &str) -> String {
-    // Handle `dir/{old.rs => new.rs}` or `old.rs => new.rs`.
+    // Handle `dir/{old.rs => new.rs}`, `{sub => }/file.rs`, or `old.rs => new.rs`.
     if let Some(open) = raw.find('{')
         && let Some(close) = raw[open..].find('}')
         && let Some((_, new_part)) = raw[open + 1..open + close].split_once(" => ")
@@ -523,10 +591,10 @@ fn normalize_numstat_rename(raw: &str) -> String {
         let prefix = &raw[..open];
         let suffix = &raw[open + close + 1..];
         let joined = format!("{prefix}{new_part}{suffix}");
-        return joined.replace("//", "/");
+        return joined.replace("//", "/").trim_start_matches('/').to_owned();
     }
     if let Some((_, new_path)) = raw.split_once(" => ") {
-        return new_path.to_owned();
+        return new_path.trim_start_matches('/').to_owned();
     }
     raw.to_owned()
 }

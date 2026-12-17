@@ -108,4 +108,17 @@ fn skills_index_and_body_enforce_byte_and_count_caps() {
     let doc = load_skill_body(big).unwrap();
     assert!(doc.truncated);
     assert!(doc.body.len() <= MAX_SKILL_BODY_BYTES);
+
+    // Symlink escaping project_root in `.flash/skills` must be skipped cleanly
+    #[cfg(unix)]
+    {
+        let outside = scratch.path().join("outside_secret.md");
+        std::fs::write(&outside, "# Secret\nSUPER_SECRET_SKILL_LEAK\n").unwrap();
+        let evil_dir = project_root.join(".flash/skills/evil-link");
+        std::fs::create_dir_all(&evil_dir).unwrap();
+        std::os::unix::fs::symlink(&outside, evil_dir.join("SKILL.md")).unwrap();
+
+        let filtered = discover_skills(&project_root, &data_dir).unwrap();
+        assert!(filtered.iter().all(|s| s.id != "evil-link"));
+    }
 }
