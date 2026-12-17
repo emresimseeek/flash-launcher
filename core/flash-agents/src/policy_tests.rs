@@ -383,6 +383,10 @@ fn scrub_child_env_strips_secrets_and_preserves_safe_vars() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end Debug redaction coverage across all core agent domain types"
+)]
 fn sensitive_structs_redact_prompts_paths_and_secrets_in_debug() {
     let project = AgentProject {
         id: "proj-1".to_owned(),
@@ -394,6 +398,7 @@ fn sensitive_structs_redact_prompts_paths_and_secrets_in_debug() {
         default_driver: DriverKind::Native,
         default_model: "gpt-5".to_owned(),
         mcp_write_enabled: false,
+        environment_id: "local".to_owned(),
         created_at_ms: 1,
         updated_at_ms: 2,
     };
@@ -406,16 +411,24 @@ fn sensitive_structs_redact_prompts_paths_and_secrets_in_debug() {
     let thread = AgentThread {
         id: "th-1".to_owned(),
         project_id: "proj-1".to_owned(),
+        parent_thread_id: None,
+        environment_id: "local".to_owned(),
+        role: String::new(),
         title: "Top secret prompt title".to_owned(),
         status: ThreadStatus::Running,
         driver: DriverKind::ClaudeCli,
         model: "claude-sonnet".to_owned(),
+        interaction_mode: crate::sparks_types::InteractionMode::Default,
+        reasoning_effort: crate::sparks_types::ReasoningEffort::Medium,
         worktree_mode: WorktreeMode::Isolated,
         approval_policy: ApprovalPolicy::WorkspaceAuto,
         worktree_path: Some("/Users/secret/wt-1".to_owned()),
         branch_name: Some("flash-agent/th-1".to_owned()),
         base_commit: Some("abc123".to_owned()),
         driver_sessions: sessions,
+        linked_pr_url: None,
+        pr_watch_enabled: false,
+        pr_last_state_json: None,
         unread: false,
         pinned: false,
         archived: false,
@@ -432,6 +445,8 @@ fn sensitive_structs_redact_prompts_paths_and_secrets_in_debug() {
         thread_id: "th-1".to_owned(),
         driver: DriverKind::Native,
         model: "m".to_owned(),
+        interaction_mode: crate::sparks_types::InteractionMode::Default,
+        reasoning_effort: crate::sparks_types::ReasoningEffort::Medium,
         status: RunStatus::Running,
         prompt: "super secret user prompt".to_owned(),
         error_message: Some("secret stderr detail".to_owned()),

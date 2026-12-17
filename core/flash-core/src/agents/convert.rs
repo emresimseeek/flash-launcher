@@ -1,17 +1,18 @@
 //! Row conversions, error mapping, JSON helpers, and MCP bridge adapter for Flash Agents.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use flash_agents::{
     AgentApproval, AgentAutomation, AgentError, AgentEvent, AgentProject, AgentRun, AgentThread,
-    ApprovalDecision, ApprovalPolicy, ApprovalRisk, DriverKind, McpBridgeTool, McpToolBridge,
-    MissPolicy, RunStatus, ScheduleKind, ThreadStatus, ToolSource, WorktreeMode,
+    ApprovalDecision, ApprovalPolicy, ApprovalRisk, DriverKind, InteractionMode, McpBridgeTool,
+    McpToolBridge, MissPolicy, ProjectMcpOverride, ProjectMcpTrust, ReasoningEffort, RunStatus,
+    ScheduleKind, ThreadStatus, ToolSource, WorktreeMode,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::{
-    AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectRow, AgentRunRow,
-    AgentThreadRow,
+    AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectMcpOverrideRow,
+    AgentProjectMcpTrustRow, AgentProjectRow, AgentRunRow, AgentThreadRow,
 };
 use serde::Serialize;
 use serde_json::Value as JsonValue;
@@ -19,16 +20,35 @@ use serde_json::Value as JsonValue;
 use crate::core::mcp::McpService;
 use crate::error::Error;
 
-/// Bridges `flash_core::core::mcp::McpService` into `flash_agents::McpToolBridge`.
+/// Bridges `flash_core::core::mcp::McpService` into `flash_agents::McpToolBridge`, enforcing
+/// per-project MCP enable/disable overrides and write gates.
 pub(super) struct CoreMcpBridge {
     mcp: Arc<McpService>,
     allow_write: bool,
+    allowed_servers: Option<BTreeSet<String>>,
 }
 
 impl CoreMcpBridge {
     #[must_use]
-    pub(super) fn new(mcp: Arc<McpService>, allow_write: bool) -> Self {
-        Self { mcp, allow_write }
+    pub(super) fn new(
+        mcp: Arc<McpService>,
+        allow_write: bool,
+        allowed_servers: Option<BTreeSet<String>>,
+    ) -> Self {
+        Self {
+            mcp,
+            allow_write,
+            allowed_servers,
+        }
+    }
+
+    fn server_permitted(&self, server: &str) -> bool {
+        if server == "flash" {
+            return true;
+        }
+        self.allowed_servers
+            .as_ref()
+            .is_none_or(|set| set.contains(server))
     }
 }
 
@@ -37,7 +57,7 @@ impl McpToolBridge for CoreMcpBridge {
         self.mcp
             .list_ai_tools(None)
             .into_iter()
-            .filter(|t| self.allow_write || !t.is_mutating)
+            .filter(|t| (self.allow_write || !t.is_mutating) && self.server_permitted(&t.server))
             .map(|t| McpBridgeTool {
                 server_id: t.server,
                 tool_name: t.tool,
@@ -59,6 +79,11 @@ impl McpToolBridge for CoreMcpBridge {
         if stop.is_stopped() {
             return Err(AgentError::PolicyDenied {
                 reason: "run cancelled".to_owned(),
+            });
+        }
+        if !self.server_permitted(server_id) {
+            return Err(AgentError::PolicyDenied {
+                reason: "MCP server is disabled for this project".to_owned(),
             });
         }
         if !self.allow_write {
@@ -103,6 +128,7 @@ pub(super) fn project_from_row(row: AgentProjectRow) -> AgentProject {
         default_driver,
         default_model: row.default_model,
         mcp_write_enabled: row.mcp_write_enabled,
+        environment_id: row.environment_id,
         created_at_ms: row.created_at,
         updated_at_ms: row.updated_at,
     }
@@ -119,6 +145,7 @@ pub(super) fn project_to_row(p: &AgentProject) -> AgentProjectRow {
         default_driver: p.default_driver.as_str().to_owned(),
         default_model: p.default_model.clone(),
         mcp_write_enabled: p.mcp_write_enabled,
+        environment_id: p.environment_id.clone(),
         created_at: p.created_at_ms,
         updated_at: p.updated_at_ms,
     }
@@ -137,6 +164,14 @@ pub(super) fn thread_from_row(row: AgentThreadRow) -> AgentThread {
         .driver
         .parse::<DriverKind>()
         .unwrap_or(DriverKind::Native);
+    let interaction_mode = row
+        .interaction_mode
+        .parse::<InteractionMode>()
+        .unwrap_or(InteractionMode::Default);
+    let reasoning_effort = row
+        .reasoning_effort
+        .parse::<ReasoningEffort>()
+        .unwrap_or(ReasoningEffort::Medium);
     let status = row
         .status
         .parse::<ThreadStatus>()
@@ -146,16 +181,24 @@ pub(super) fn thread_from_row(row: AgentThreadRow) -> AgentThread {
     AgentThread {
         id: row.id,
         project_id: row.project_id,
+        parent_thread_id: row.parent_thread_id,
+        environment_id: row.environment_id,
+        role: row.role,
         title: row.title,
         status,
         driver,
         model: row.model,
+        interaction_mode,
+        reasoning_effort,
         worktree_mode,
         approval_policy,
         worktree_path: (!row.worktree_path.is_empty()).then_some(row.worktree_path),
         branch_name: (!row.branch_name.is_empty()).then_some(row.branch_name),
         base_commit: (!row.base_commit.is_empty()).then_some(row.base_commit),
         driver_sessions,
+        linked_pr_url: row.linked_pr_url,
+        pr_watch_enabled: row.pr_watch_enabled,
+        pr_last_state_json: row.pr_last_state_json,
         unread: row.unread,
         pinned: row.pinned,
         archived: row.archived,
@@ -168,16 +211,24 @@ pub(super) fn thread_to_row(t: &AgentThread) -> AgentThreadRow {
     AgentThreadRow {
         id: t.id.clone(),
         project_id: t.project_id.clone(),
+        parent_thread_id: t.parent_thread_id.clone(),
+        environment_id: t.environment_id.clone(),
+        role: t.role.clone(),
         title: t.title.clone(),
         status: t.status.as_str().to_owned(),
         driver: t.driver.as_str().to_owned(),
         model: t.model.clone(),
+        interaction_mode: t.interaction_mode.as_str().to_owned(),
+        reasoning_effort: t.reasoning_effort.as_str().to_owned(),
         worktree_mode: t.worktree_mode.as_str().to_owned(),
         approval_policy: t.approval_policy.as_str().to_owned(),
         worktree_path: t.worktree_path.clone().unwrap_or_default(),
         branch_name: t.branch_name.clone().unwrap_or_default(),
         base_commit: t.base_commit.clone().unwrap_or_default(),
         driver_sessions_json: t.driver_sessions_json().unwrap_or_else(|_| "{}".to_owned()),
+        linked_pr_url: t.linked_pr_url.clone(),
+        pr_watch_enabled: t.pr_watch_enabled,
+        pr_last_state_json: t.pr_last_state_json.clone(),
         unread: t.unread,
         pinned: t.pinned,
         archived: t.archived,
@@ -195,6 +246,14 @@ pub(super) fn run_from_row(row: AgentRunRow) -> AgentRun {
             .parse::<DriverKind>()
             .unwrap_or(DriverKind::Native),
         model: row.model,
+        interaction_mode: row
+            .interaction_mode
+            .parse::<InteractionMode>()
+            .unwrap_or(InteractionMode::Default),
+        reasoning_effort: row
+            .reasoning_effort
+            .parse::<ReasoningEffort>()
+            .unwrap_or(ReasoningEffort::Medium),
         status: row.status.parse::<RunStatus>().unwrap_or(RunStatus::Failed),
         prompt: row.prompt,
         error_message: (!row.error_message.is_empty()).then_some(row.error_message),
@@ -211,6 +270,8 @@ pub(super) fn run_to_row(r: &AgentRun) -> AgentRunRow {
         thread_id: r.thread_id.clone(),
         driver: r.driver.as_str().to_owned(),
         model: r.model.clone(),
+        interaction_mode: r.interaction_mode.as_str().to_owned(),
+        reasoning_effort: r.reasoning_effort.as_str().to_owned(),
         status: r.status.as_str().to_owned(),
         prompt: r.prompt.clone(),
         error_message: r.error_message.clone().unwrap_or_default(),
@@ -218,6 +279,42 @@ pub(super) fn run_to_row(r: &AgentRun) -> AgentRunRow {
         output_tokens: i64::try_from(r.output_tokens).unwrap_or(i64::MAX),
         started_at: r.started_at_ms,
         finished_at: r.finished_at_ms,
+    }
+}
+
+pub(super) fn mcp_override_from_row(row: AgentProjectMcpOverrideRow) -> ProjectMcpOverride {
+    ProjectMcpOverride {
+        project_id: row.project_id,
+        server_name: row.server_name,
+        enabled: row.enabled,
+        updated_at_ms: row.updated_at,
+    }
+}
+
+pub(super) fn mcp_override_to_row(ov: &ProjectMcpOverride) -> AgentProjectMcpOverrideRow {
+    AgentProjectMcpOverrideRow {
+        project_id: ov.project_id.clone(),
+        server_name: ov.server_name.clone(),
+        enabled: ov.enabled,
+        updated_at: ov.updated_at_ms,
+    }
+}
+
+pub(super) fn mcp_trust_from_row(row: AgentProjectMcpTrustRow) -> ProjectMcpTrust {
+    ProjectMcpTrust {
+        project_id: row.project_id,
+        config_rel_path: row.config_rel_path,
+        sha256_hex: row.sha256_hex,
+        approved_at_ms: row.approved_at,
+    }
+}
+
+pub(super) fn mcp_trust_to_row(tr: &ProjectMcpTrust) -> AgentProjectMcpTrustRow {
+    AgentProjectMcpTrustRow {
+        project_id: tr.project_id.clone(),
+        config_rel_path: tr.config_rel_path.clone(),
+        sha256_hex: tr.sha256_hex.clone(),
+        approved_at: tr.approved_at_ms,
     }
 }
 

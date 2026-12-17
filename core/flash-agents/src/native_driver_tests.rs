@@ -198,6 +198,7 @@ fn base_request(
         data_dir: data_dir.to_path_buf(),
         base_commit: None,
         policy,
+        interaction_mode: crate::sparks_types::InteractionMode::Default,
         is_automation: false,
         provider: AiProviderKind::LmStudio,
         provider_config: AiProviderConfig {

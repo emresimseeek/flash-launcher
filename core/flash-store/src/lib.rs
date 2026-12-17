@@ -8,8 +8,10 @@
 #![deny(missing_docs)]
 
 mod agents;
+mod agents_mcp;
 #[cfg(test)]
 mod agents_tests;
+mod agents_write;
 mod ai;
 mod calc_history;
 mod calendar;
@@ -40,6 +42,7 @@ pub use crate::agents::{
     AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectRow, AgentRunRow,
     AgentThreadRow,
 };
+pub use crate::agents_mcp::{AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow};
 pub use crate::ai::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
     MAX_AI_MEMORIES, MAX_AI_QUICK_HISTORY,

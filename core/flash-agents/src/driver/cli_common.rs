@@ -19,6 +19,7 @@ use crate::AgentError;
 use crate::model::{AgentEvent, ApprovalPolicy, RunStatus};
 use crate::policy::scrubbed_env_keys_from_current;
 use crate::runtime::AgentEventSink;
+use crate::sparks_types::{InteractionMode, McpGatewayEndpoint, ReasoningEffort};
 use crate::workspace::diff::diff_summary;
 
 /// Default wall-time deadline for one external CLI or ACP turn (10 minutes).
@@ -46,6 +47,10 @@ pub struct ExternalCliRequest {
     pub resume_session_id: Option<String>,
     /// Active approval policy.
     pub policy: ApprovalPolicy,
+    /// Interaction mode (`Default` vs hard-enforced read-only `Plan`).
+    pub interaction_mode: InteractionMode,
+    /// Per-turn reasoning effort level.
+    pub reasoning_effort: ReasoningEffort,
     /// True when triggered by a scheduled automation (clamps `FullAccess`).
     pub is_automation: bool,
     /// Optional base commit SHA for post-turn `DiffUpdated` emission.
@@ -56,13 +61,17 @@ pub struct ExternalCliRequest {
     pub extra_args: Vec<String>,
     /// Optional MCP config JSON written to an ephemeral `0600` temp file (redacted).
     pub mcp_config_json: Option<String>,
+    /// Loopback MCP Gateway proxy endpoints attached to this run (redacted in `Debug`).
+    pub mcp_servers: Vec<McpGatewayEndpoint>,
     /// Wall-time deadline (`None` uses [`DEFAULT_CLI_TIMEOUT`]).
     pub timeout: Option<Duration>,
 }
 
 redacted_debug!(ExternalCliRequest {
-    run_id, thread_id, model, policy, is_automation, base_commit, timeout ;
-    worktree_root, prompt, resume_session_id, binary_override, extra_args, mcp_config_json
+    run_id, thread_id, model, policy, interaction_mode, reasoning_effort, is_automation,
+    base_commit, timeout ;
+    worktree_root, prompt, resume_session_id, binary_override, extra_args, mcp_config_json,
+    mcp_servers
 });
 
 /// Terminal outcome returned by an external CLI or ACP driver turn.
@@ -181,8 +190,69 @@ impl Drop for TempMcpConfigFile {
     }
 }
 
+/// Serializes loopback [`McpGatewayEndpoint`] entries into a Claude-compatible `--mcp-config` JSON
+/// document (`{"mcpServers": { "<name>": { "type": "http", "url": "...", "headers": {...} } }}`).
+pub(crate) fn build_claude_mcp_json(servers: &[McpGatewayEndpoint]) -> Option<String> {
+    if servers.is_empty() {
+        return None;
+    }
+    let mut map = serde_json::Map::new();
+    for srv in servers {
+        let mut headers = serde_json::Map::new();
+        if let Some(tok) = srv.bearer_token.as_deref().filter(|s| !s.is_empty()) {
+            headers.insert(
+                "Authorization".to_owned(),
+                serde_json::Value::String(format!("Bearer {tok}")),
+            );
+        }
+        map.insert(
+            srv.name.clone(),
+            serde_json::json!({
+                "type": "http",
+                "url": srv.url,
+                "headers": headers,
+            }),
+        );
+    }
+    serde_json::to_string(&serde_json::json!({ "mcpServers": map })).ok()
+}
+
+/// Serializes loopback [`McpGatewayEndpoint`] entries into the ACP `mcpServers` array format.
+pub(crate) fn build_acp_mcp_servers_json(servers: &[McpGatewayEndpoint]) -> serde_json::Value {
+    let items: Vec<serde_json::Value> = servers
+        .iter()
+        .map(|srv| {
+            let mut headers = Vec::new();
+            if let Some(tok) = srv.bearer_token.as_deref().filter(|s| !s.is_empty()) {
+                headers.push(serde_json::json!({
+                    "name": "Authorization",
+                    "value": format!("Bearer {tok}"),
+                }));
+            }
+            serde_json::json!({
+                "type": "http",
+                "name": srv.name,
+                "url": srv.url,
+                "headers": headers,
+            })
+        })
+        .collect();
+    serde_json::Value::Array(items)
+}
+
 /// Builds a silent, environment-scrubbed `std::process::Command` anchored in `cwd`.
 pub(crate) fn build_cli_command(bin: &Path, args: &[OsString], cwd: &Path) -> Command {
+    build_cli_command_with_env(bin, args, cwd, &[])
+}
+
+/// Builds a silent, environment-scrubbed `std::process::Command` anchored in `cwd` with explicit
+/// per-run extra env variables (e.g. session-scoped loopback MCP bearer token for Codex CLI).
+pub(crate) fn build_cli_command_with_env(
+    bin: &Path,
+    args: &[OsString],
+    cwd: &Path,
+    extra_env: &[(String, String)],
+) -> Command {
     let mut cmd = Command::new(bin);
     cmd.args(args)
         .current_dir(cwd)
@@ -194,6 +264,9 @@ pub(crate) fn build_cli_command(bin: &Path, args: &[OsString], cwd: &Path) -> Co
         .env("NO_COLOR", "1");
     for key in scrubbed_env_keys_from_current() {
         cmd.env_remove(key);
+    }
+    for (k, v) in extra_env {
+        cmd.env(k, v);
     }
     #[cfg(windows)]
     {
@@ -392,6 +465,27 @@ pub(crate) fn run_streaming_cli<F>(
     stdin_payload: &str,
     timeout: Duration,
     stop: &RunStop,
+    on_line: F,
+) -> Result<ProcessRunReport, AgentError>
+where
+    F: FnMut(&str) -> bool,
+{
+    run_streaming_cli_with_env(bin, args, cwd, &[], stdin_payload, timeout, stop, on_line)
+}
+
+/// Variant of [`run_streaming_cli`] accepting explicit per-run child environment variables.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper forwarding process launch parameters and streaming callback"
+)]
+pub(crate) fn run_streaming_cli_with_env<F>(
+    bin: &Path,
+    args: &[OsString],
+    cwd: &Path,
+    extra_env: &[(String, String)],
+    stdin_payload: &str,
+    timeout: Duration,
+    stop: &RunStop,
     mut on_line: F,
 ) -> Result<ProcessRunReport, AgentError>
 where
@@ -406,7 +500,7 @@ where
         });
     }
 
-    let mut cmd = build_cli_command(bin, args, cwd);
+    let mut cmd = build_cli_command_with_env(bin, args, cwd, extra_env);
     let (mut child, tree) = spawn_contained(&mut cmd).map_err(|source| AgentError::Io {
         context: "spawning external agent CLI",
         source,

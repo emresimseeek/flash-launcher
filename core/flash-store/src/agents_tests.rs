@@ -18,6 +18,7 @@ fn sample_project(id: &str) -> AgentProjectRow {
         default_driver: "native".to_owned(),
         default_model: "gpt-5".to_owned(),
         mcp_write_enabled: false,
+        environment_id: "local".to_owned(),
         created_at: 1_000,
         updated_at: 1_000,
     }
@@ -27,16 +28,24 @@ fn sample_thread(id: &str, project_id: &str) -> AgentThreadRow {
     AgentThreadRow {
         id: id.to_owned(),
         project_id: project_id.to_owned(),
+        parent_thread_id: None,
+        environment_id: "local".to_owned(),
+        role: String::new(),
         title: "Build foundation crate".to_owned(),
         status: "running".to_owned(),
         driver: "claude_cli".to_owned(),
         model: "claude-sonnet".to_owned(),
+        interaction_mode: "default".to_owned(),
+        reasoning_effort: "medium".to_owned(),
         worktree_mode: "isolated".to_owned(),
         approval_policy: "workspace_auto".to_owned(),
         worktree_path: "/tmp/wt/t1".to_owned(),
         branch_name: "flash-agent/t1".to_owned(),
         base_commit: "deadbeef".to_owned(),
         driver_sessions_json: r#"{"claude_cli":"sess-a","codex_cli":"sess-b"}"#.to_owned(),
+        linked_pr_url: None,
+        pr_watch_enabled: false,
+        pr_last_state_json: None,
         unread: true,
         pinned: false,
         archived: false,
@@ -51,6 +60,8 @@ fn sample_run(id: &str, thread_id: &str, status: &str, started_at: i64) -> Agent
         thread_id: thread_id.to_owned(),
         driver: "claude_cli".to_owned(),
         model: "claude-sonnet".to_owned(),
+        interaction_mode: "default".to_owned(),
+        reasoning_effort: "medium".to_owned(),
         status: status.to_owned(),
         prompt: "Implement PR 1".to_owned(),
         error_message: String::new(),
@@ -127,8 +138,8 @@ fn migration_step_31_creates_tables_indexes_and_defaults() {
         .conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 31);
-    assert_eq!(migrations::known(), 31);
+    assert_eq!(version, 32);
+    assert_eq!(migrations::known(), 32);
 
     opened
         .writer
@@ -171,6 +182,8 @@ fn migration_step_31_creates_tables_indexes_and_defaults() {
             "idx_agent_events_thread",
             "idx_agent_runs_thread",
             "idx_agent_threads_inbox",
+            "idx_agent_threads_parent",
+            "idx_agent_threads_pr_watch",
             "idx_agent_threads_project",
         ]
     );

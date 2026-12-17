@@ -7,8 +7,10 @@ use rusqlite::TransactionBehavior;
 
 use crate::agents::{
     AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectRow, AgentRunRow,
-    AgentThreadRow, apply_agent_op,
+    AgentThreadRow,
 };
+use crate::agents_mcp::{AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow};
+use crate::agents_write::apply_agent_op;
 use crate::ai::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
     clear_ai_memories, clear_ai_quick_history, delete_ai_chat, delete_ai_command, delete_ai_memory,
@@ -451,6 +453,24 @@ pub enum WriteOp {
         /// Automation identifier.
         id: String,
     },
+    /// Upserts one per-project MCP server enable/disable override.
+    AgentProjectMcpOverridePut(AgentProjectMcpOverrideRow),
+    /// Deletes one per-project MCP server override.
+    AgentProjectMcpOverrideDelete {
+        /// Project identifier.
+        project_id: String,
+        /// MCP server name.
+        server_name: String,
+    },
+    /// Records SHA-256 trust approval for a repository `.mcp.json` file.
+    AgentProjectMcpTrustPut(AgentProjectMcpTrustRow),
+    /// Revokes SHA-256 trust approval for a repository `.mcp.json` file.
+    AgentProjectMcpTrustDelete {
+        /// Project identifier.
+        project_id: String,
+        /// Project-relative config path (`".mcp.json"`).
+        config_rel_path: String,
+    },
 }
 
 impl WriteOp {
@@ -760,7 +780,11 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
         | WriteOp::AgentApprovalPut(_)
         | WriteOp::AgentApprovalResolve { .. }
         | WriteOp::AgentAutomationPut(_)
-        | WriteOp::AgentAutomationDelete { .. } => apply_agent_op(tx, op),
+        | WriteOp::AgentAutomationDelete { .. }
+        | WriteOp::AgentProjectMcpOverridePut(_)
+        | WriteOp::AgentProjectMcpOverrideDelete { .. }
+        | WriteOp::AgentProjectMcpTrustPut(_)
+        | WriteOp::AgentProjectMcpTrustDelete { .. } => apply_agent_op(tx, op),
         WriteOp::Frecency { .. }
         | WriteOp::Pick { .. }
         | WriteOp::FrecencyDelete { .. }

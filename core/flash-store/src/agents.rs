@@ -3,11 +3,10 @@
 
 use std::fmt;
 
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::error::StoreError;
 use crate::open::{ReaderConn, WriterConn};
-use crate::write::WriteOp;
 
 macro_rules! redact_row_debug {
     ($name:ident { $($show:ident),* $(,)? ; $($hide:ident),* $(,)? }) => {
@@ -43,6 +42,8 @@ pub struct AgentProjectRow {
     pub default_model: String,
     /// Opt-in flag enabling MCP write bridge for external CLI drivers.
     pub mcp_write_enabled: bool,
+    /// Target environment identifier (`"local"` default).
+    pub environment_id: String,
     /// Creation timestamp (Unix ms).
     pub created_at: i64,
     /// Last update timestamp (Unix ms).
@@ -51,16 +52,26 @@ pub struct AgentProjectRow {
 
 redact_row_debug!(AgentProjectRow {
     id, name, default_branch, worktree_mode, approval_policy, default_driver, default_model,
-    mcp_write_enabled, created_at, updated_at ; root_path
+    mcp_write_enabled, environment_id, created_at, updated_at ; root_path
 });
 
 /// One persisted agent conversation thread (`agent_threads`).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "SQLite table row mirror with independent boolean flags"
+)]
 #[derive(Clone, PartialEq, Eq)]
 pub struct AgentThreadRow {
     /// Stable thread identifier.
     pub id: String,
     /// Owning project identifier.
     pub project_id: String,
+    /// Optional parent thread identifier when delegated.
+    pub parent_thread_id: Option<String>,
+    /// Target environment identifier (`"local"` default).
+    pub environment_id: String,
+    /// Optional role label for child threads.
+    pub role: String,
     /// Thread display title.
     pub title: String,
     /// Thread status (`"idle"`, `"running"`, `"waiting_approval"`, `"completed"`, `"failed"`).
@@ -69,6 +80,10 @@ pub struct AgentThreadRow {
     pub driver: String,
     /// Active model identifier.
     pub model: String,
+    /// Interaction mode (`"default"` or `"plan"`).
+    pub interaction_mode: String,
+    /// Reasoning effort (`"low"`, `"medium"`, `"high"`, `"xhigh"`).
+    pub reasoning_effort: String,
     /// Effective worktree mode.
     pub worktree_mode: String,
     /// Effective approval policy.
@@ -81,6 +96,12 @@ pub struct AgentThreadRow {
     pub base_commit: String,
     /// JSON map of `{ driver_kind: session_id }` for mid-thread driver switching.
     pub driver_sessions_json: String,
+    /// Optional linked pull request URL.
+    pub linked_pr_url: Option<String>,
+    /// Whether PR CI/review watching is active.
+    pub pr_watch_enabled: bool,
+    /// Cached JSON of the last PR status poll.
+    pub pr_last_state_json: Option<String>,
     /// Whether the thread has unread results.
     pub unread: bool,
     /// Whether the thread is pinned to the top of the inbox.
@@ -94,9 +115,10 @@ pub struct AgentThreadRow {
 }
 
 redact_row_debug!(AgentThreadRow {
-    id, project_id, status, driver, model, worktree_mode, approval_policy, branch_name,
-    base_commit, unread, pinned, archived, created_at, updated_at ;
-    title, worktree_path, driver_sessions_json
+    id, project_id, parent_thread_id, environment_id, role, status, driver, model,
+    interaction_mode, reasoning_effort, worktree_mode, approval_policy, branch_name,
+    base_commit, pr_watch_enabled, unread, pinned, archived, created_at, updated_at ;
+    title, worktree_path, driver_sessions_json, linked_pr_url, pr_last_state_json
 });
 
 /// One persisted execution run inside an agent thread (`agent_runs`).
@@ -110,6 +132,10 @@ pub struct AgentRunRow {
     pub driver: String,
     /// Model used for this run.
     pub model: String,
+    /// Effective interaction mode (`"default"` or `"plan"`).
+    pub interaction_mode: String,
+    /// Effective reasoning effort (`"low"`, `"medium"`, `"high"`, `"xhigh"`).
+    pub reasoning_effort: String,
     /// Lifecycle status.
     pub status: String,
     /// Triggering prompt text.
@@ -127,8 +153,8 @@ pub struct AgentRunRow {
 }
 
 redact_row_debug!(AgentRunRow {
-    id, thread_id, driver, model, status, input_tokens, output_tokens, started_at, finished_at ;
-    prompt, error_message
+    id, thread_id, driver, model, interaction_mode, reasoning_effort, status, input_tokens,
+    output_tokens, started_at, finished_at ; prompt, error_message
 });
 
 /// One persisted event record inside an agent run (`agent_events`).
@@ -398,8 +424,9 @@ fn decode_project(row: &Row<'_>) -> rusqlite::Result<AgentProjectRow> {
         default_driver: row.get(6)?,
         default_model: row.get(7)?,
         mcp_write_enabled: row.get::<_, i64>(8)? != 0,
-        created_at: row.get(9)?,
-        updated_at: row.get(10)?,
+        environment_id: row.get(9)?,
+        created_at: row.get(10)?,
+        updated_at: row.get(11)?,
     })
 }
 
@@ -407,21 +434,29 @@ fn decode_thread(row: &Row<'_>) -> rusqlite::Result<AgentThreadRow> {
     Ok(AgentThreadRow {
         id: row.get(0)?,
         project_id: row.get(1)?,
-        title: row.get(2)?,
-        status: row.get(3)?,
-        driver: row.get(4)?,
-        model: row.get(5)?,
-        worktree_mode: row.get(6)?,
-        approval_policy: row.get(7)?,
-        worktree_path: row.get(8)?,
-        branch_name: row.get(9)?,
-        base_commit: row.get(10)?,
-        driver_sessions_json: row.get(11)?,
-        unread: row.get::<_, i64>(12)? != 0,
-        pinned: row.get::<_, i64>(13)? != 0,
-        archived: row.get::<_, i64>(14)? != 0,
-        created_at: row.get(15)?,
-        updated_at: row.get(16)?,
+        parent_thread_id: row.get(2)?,
+        environment_id: row.get(3)?,
+        role: row.get(4)?,
+        title: row.get(5)?,
+        status: row.get(6)?,
+        driver: row.get(7)?,
+        model: row.get(8)?,
+        interaction_mode: row.get(9)?,
+        reasoning_effort: row.get(10)?,
+        worktree_mode: row.get(11)?,
+        approval_policy: row.get(12)?,
+        worktree_path: row.get(13)?,
+        branch_name: row.get(14)?,
+        base_commit: row.get(15)?,
+        driver_sessions_json: row.get(16)?,
+        linked_pr_url: row.get(17)?,
+        pr_watch_enabled: row.get::<_, i64>(18)? != 0,
+        pr_last_state_json: row.get(19)?,
+        unread: row.get::<_, i64>(20)? != 0,
+        pinned: row.get::<_, i64>(21)? != 0,
+        archived: row.get::<_, i64>(22)? != 0,
+        created_at: row.get(23)?,
+        updated_at: row.get(24)?,
     })
 }
 
@@ -431,13 +466,15 @@ fn decode_run(row: &Row<'_>) -> rusqlite::Result<AgentRunRow> {
         thread_id: row.get(1)?,
         driver: row.get(2)?,
         model: row.get(3)?,
-        status: row.get(4)?,
-        prompt: row.get(5)?,
-        error_message: row.get(6)?,
-        input_tokens: row.get(7)?,
-        output_tokens: row.get(8)?,
-        started_at: row.get(9)?,
-        finished_at: row.get(10)?,
+        interaction_mode: row.get(4)?,
+        reasoning_effort: row.get(5)?,
+        status: row.get(6)?,
+        prompt: row.get(7)?,
+        error_message: row.get(8)?,
+        input_tokens: row.get(9)?,
+        output_tokens: row.get(10)?,
+        started_at: row.get(11)?,
+        finished_at: row.get(12)?,
     })
 }
 
@@ -493,12 +530,14 @@ fn decode_automation(row: &Row<'_>) -> rusqlite::Result<AgentAutomationRow> {
 }
 
 const SELECT_PROJECTS: &str = "SELECT id, name, root_path, default_branch, worktree_mode, \
-     approval_policy, default_driver, default_model, mcp_write_enabled, created_at, updated_at \
-     FROM agent_projects";
+     approval_policy, default_driver, default_model, mcp_write_enabled, environment_id, \
+     created_at, updated_at FROM agent_projects";
 
-const SELECT_THREADS: &str = "SELECT id, project_id, title, status, driver, model, worktree_mode, \
-     approval_policy, worktree_path, branch_name, base_commit, driver_sessions_json, unread, \
-     pinned, archived, created_at, updated_at FROM agent_threads";
+const SELECT_THREADS: &str = "SELECT id, project_id, parent_thread_id, environment_id, role, \
+     title, status, driver, model, interaction_mode, reasoning_effort, worktree_mode, \
+     approval_policy, worktree_path, branch_name, base_commit, driver_sessions_json, \
+     linked_pr_url, pr_watch_enabled, pr_last_state_json, unread, pinned, archived, \
+     created_at, updated_at FROM agent_threads";
 
 const SELECT_APPROVALS: &str = "SELECT id, run_id, thread_id, call_id, tool_name, source, risk, \
      summary, arguments_json, can_allow_thread, decision, created_at, resolved_at \
@@ -581,8 +620,8 @@ fn load_agent_runs_conn(
 ) -> Result<Vec<AgentRunRow>, StoreError> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, thread_id, driver, model, status, prompt, error_message,
-                    input_tokens, output_tokens, started_at, finished_at
+            "SELECT id, thread_id, driver, model, interaction_mode, reasoning_effort, status,
+                    prompt, error_message, input_tokens, output_tokens, started_at, finished_at
              FROM agent_runs WHERE thread_id = ?1 ORDER BY started_at DESC, id ASC",
         )
         .map_err(|e| StoreError::sqlite("preparing agent_runs query", e))?;
@@ -673,285 +712,4 @@ fn collect_rows<T>(
         out.push(item.map_err(|e| StoreError::sqlite(context, e))?);
     }
     Ok(out)
-}
-
-/// Applies any Flash Agents [`WriteOp`] inside the active writer transaction.
-///
-/// Upserts use `ON CONFLICT(id) DO UPDATE` rather than `INSERT OR REPLACE` so parent row
-/// updates never trigger `ON DELETE CASCADE` on child tables.
-pub(crate) fn apply_agent_op(tx: &Transaction<'_>, op: &WriteOp) -> Result<(), StoreError> {
-    let err = |e| StoreError::sqlite("writing agent rows", e);
-    match op {
-        WriteOp::AgentProjectPut(row) => put_agent_project(tx, row).map_err(err),
-        WriteOp::AgentProjectDelete { id } => tx
-            .execute("DELETE FROM agent_projects WHERE id = ?1", params![id])
-            .map(|_| ())
-            .map_err(err),
-        WriteOp::AgentThreadPut(row) => put_agent_thread(tx, row).map_err(err),
-        WriteOp::AgentThreadDelete { id } => tx
-            .execute("DELETE FROM agent_threads WHERE id = ?1", params![id])
-            .map(|_| ())
-            .map_err(err),
-        WriteOp::AgentRunPut(row) => put_agent_run(tx, row).map_err(err),
-        WriteOp::AgentRunDelete { id } => tx
-            .execute("DELETE FROM agent_runs WHERE id = ?1", params![id])
-            .map(|_| ())
-            .map_err(err),
-        WriteOp::AgentEventPut(row) => put_agent_event(tx, row).map_err(err),
-        WriteOp::AgentEventsPruneArchived { cutoff_ms } => tx
-            .execute(
-                "DELETE FROM agent_events
-                 WHERE created_at < ?1
-                   AND thread_id IN (SELECT id FROM agent_threads WHERE archived = 1)",
-                params![cutoff_ms],
-            )
-            .map(|_| ())
-            .map_err(err),
-        WriteOp::AgentApprovalPut(row) => put_agent_approval(tx, row).map_err(err),
-        WriteOp::AgentApprovalResolve {
-            id,
-            decision,
-            resolved_at,
-        } => tx
-            .execute(
-                "UPDATE agent_approvals SET decision = ?2, resolved_at = ?3 WHERE id = ?1",
-                params![id, decision, resolved_at],
-            )
-            .map(|_| ())
-            .map_err(err),
-        WriteOp::AgentAutomationPut(row) => put_agent_automation(tx, row).map_err(err),
-        WriteOp::AgentAutomationDelete { id } => tx
-            .execute("DELETE FROM agent_automations WHERE id = ?1", params![id])
-            .map(|_| ())
-            .map_err(err),
-        _ => Ok(()),
-    }
-}
-
-fn put_agent_project(tx: &Transaction<'_>, row: &AgentProjectRow) -> rusqlite::Result<()> {
-    tx.execute(
-        "INSERT INTO agent_projects
-         (id, name, root_path, default_branch, worktree_mode, approval_policy,
-          default_driver, default_model, mcp_write_enabled, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-         ON CONFLICT(id) DO UPDATE SET
-             name = excluded.name,
-             root_path = excluded.root_path,
-             default_branch = excluded.default_branch,
-             worktree_mode = excluded.worktree_mode,
-             approval_policy = excluded.approval_policy,
-             default_driver = excluded.default_driver,
-             default_model = excluded.default_model,
-             mcp_write_enabled = excluded.mcp_write_enabled,
-             updated_at = excluded.updated_at",
-        params![
-            row.id,
-            row.name,
-            row.root_path,
-            row.default_branch,
-            row.worktree_mode,
-            row.approval_policy,
-            row.default_driver,
-            row.default_model,
-            i64::from(row.mcp_write_enabled),
-            row.created_at,
-            row.updated_at,
-        ],
-    )?;
-    Ok(())
-}
-
-fn put_agent_thread(tx: &Transaction<'_>, row: &AgentThreadRow) -> rusqlite::Result<()> {
-    tx.execute(
-        "INSERT INTO agent_threads
-         (id, project_id, title, status, driver, model, worktree_mode, approval_policy,
-          worktree_path, branch_name, base_commit, driver_sessions_json, unread, pinned,
-          archived, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
-         ON CONFLICT(id) DO UPDATE SET
-             project_id = excluded.project_id,
-             title = excluded.title,
-             status = excluded.status,
-             driver = excluded.driver,
-             model = excluded.model,
-             worktree_mode = excluded.worktree_mode,
-             approval_policy = excluded.approval_policy,
-             worktree_path = excluded.worktree_path,
-             branch_name = excluded.branch_name,
-             base_commit = excluded.base_commit,
-             driver_sessions_json = excluded.driver_sessions_json,
-             unread = excluded.unread,
-             pinned = excluded.pinned,
-             archived = excluded.archived,
-             updated_at = excluded.updated_at",
-        params![
-            row.id,
-            row.project_id,
-            row.title,
-            row.status,
-            row.driver,
-            row.model,
-            row.worktree_mode,
-            row.approval_policy,
-            row.worktree_path,
-            row.branch_name,
-            row.base_commit,
-            row.driver_sessions_json,
-            i64::from(row.unread),
-            i64::from(row.pinned),
-            i64::from(row.archived),
-            row.created_at,
-            row.updated_at,
-        ],
-    )?;
-    Ok(())
-}
-
-fn put_agent_run(tx: &Transaction<'_>, row: &AgentRunRow) -> rusqlite::Result<()> {
-    tx.execute(
-        "INSERT INTO agent_runs
-         (id, thread_id, driver, model, status, prompt, error_message,
-          input_tokens, output_tokens, started_at, finished_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-         ON CONFLICT(id) DO UPDATE SET
-             driver = excluded.driver,
-             model = excluded.model,
-             status = excluded.status,
-             prompt = excluded.prompt,
-             error_message = excluded.error_message,
-             input_tokens = excluded.input_tokens,
-             output_tokens = excluded.output_tokens,
-             started_at = excluded.started_at,
-             finished_at = excluded.finished_at",
-        params![
-            row.id,
-            row.thread_id,
-            row.driver,
-            row.model,
-            row.status,
-            row.prompt,
-            row.error_message,
-            row.input_tokens,
-            row.output_tokens,
-            row.started_at,
-            row.finished_at,
-        ],
-    )?;
-    Ok(())
-}
-
-fn put_agent_event(tx: &Transaction<'_>, row: &AgentEventRow) -> rusqlite::Result<()> {
-    if row.id == 0 {
-        tx.execute(
-            "INSERT INTO agent_events (run_id, thread_id, seq, kind, payload_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                row.run_id,
-                row.thread_id,
-                row.seq,
-                row.kind,
-                row.payload_json,
-                row.created_at,
-            ],
-        )?;
-    } else {
-        tx.execute(
-            "INSERT INTO agent_events (id, run_id, thread_id, seq, kind, payload_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(id) DO UPDATE SET
-                 seq = excluded.seq,
-                 kind = excluded.kind,
-                 payload_json = excluded.payload_json,
-                 created_at = excluded.created_at",
-            params![
-                row.id,
-                row.run_id,
-                row.thread_id,
-                row.seq,
-                row.kind,
-                row.payload_json,
-                row.created_at,
-            ],
-        )?;
-    }
-    Ok(())
-}
-
-fn put_agent_approval(tx: &Transaction<'_>, row: &AgentApprovalRow) -> rusqlite::Result<()> {
-    tx.execute(
-        "INSERT INTO agent_approvals
-         (id, run_id, thread_id, call_id, tool_name, source, risk, summary,
-          arguments_json, can_allow_thread, decision, created_at, resolved_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-         ON CONFLICT(id) DO UPDATE SET
-             call_id = excluded.call_id,
-             tool_name = excluded.tool_name,
-             source = excluded.source,
-             risk = excluded.risk,
-             summary = excluded.summary,
-             arguments_json = excluded.arguments_json,
-             can_allow_thread = excluded.can_allow_thread,
-             decision = excluded.decision,
-             resolved_at = excluded.resolved_at",
-        params![
-            row.id,
-            row.run_id,
-            row.thread_id,
-            row.call_id,
-            row.tool_name,
-            row.source,
-            row.risk,
-            row.summary,
-            row.arguments_json,
-            i64::from(row.can_allow_thread),
-            row.decision,
-            row.created_at,
-            row.resolved_at,
-        ],
-    )?;
-    Ok(())
-}
-
-fn put_agent_automation(tx: &Transaction<'_>, row: &AgentAutomationRow) -> rusqlite::Result<()> {
-    tx.execute(
-        "INSERT INTO agent_automations
-         (id, project_id, name, prompt, driver, model, approval_policy,
-          schedule_kind, schedule_json, miss_policy, enabled, next_run_at,
-          last_run_at, last_thread_id, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
-         ON CONFLICT(id) DO UPDATE SET
-             project_id = excluded.project_id,
-             name = excluded.name,
-             prompt = excluded.prompt,
-             driver = excluded.driver,
-             model = excluded.model,
-             approval_policy = excluded.approval_policy,
-             schedule_kind = excluded.schedule_kind,
-             schedule_json = excluded.schedule_json,
-             miss_policy = excluded.miss_policy,
-             enabled = excluded.enabled,
-             next_run_at = excluded.next_run_at,
-             last_run_at = excluded.last_run_at,
-             last_thread_id = excluded.last_thread_id,
-             updated_at = excluded.updated_at",
-        params![
-            row.id,
-            row.project_id,
-            row.name,
-            row.prompt,
-            row.driver,
-            row.model,
-            row.approval_policy,
-            row.schedule_kind,
-            row.schedule_json,
-            row.miss_policy,
-            i64::from(row.enabled),
-            row.next_run_at,
-            row.last_run_at,
-            row.last_thread_id,
-            row.created_at,
-            row.updated_at,
-        ],
-    )?;
-    Ok(())
 }

@@ -429,3 +429,267 @@ fn native_run_executes_against_loopback_sse_and_persists_events() {
     let _ = Arc::strong_count(&core.agents);
     core.shutdown();
 }
+
+#[test]
+fn sparks_project_mcp_overrides_and_repo_trust_gate_roundtrip() {
+    let tmp = temp_dir("sparks-mcp");
+    let data = tmp.join("data");
+    let repo = tmp.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    init_temp_git_repo(&repo);
+    std::fs::write(
+        repo.join(".mcp.json"),
+        r#"{ "mcpServers": { "stitch": { "url": "https://stitch.example.com/mcp" } } }"#,
+    )
+    .unwrap();
+
+    let (core, _rx) = core_with_agents(&data);
+    let project_id = cmd(
+        &core,
+        &json!({ "op": "project_add", "root_path": repo.to_string_lossy() }),
+    )["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Initially .mcp.json is untrusted.
+    let status0 = cmd(
+        &core,
+        &json!({ "op": "project_mcp_status", "project_id": project_id }),
+    );
+    assert_eq!(status0["repo_manifest_trusted"], json!(false));
+    let sha = status0["untrusted_manifest"]["sha256_hex"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Wrong SHA-256 is rejected.
+    let bad_approve = core.agents_command_json(
+        &json!({
+            "op": "project_mcp_trust_approve",
+            "project_id": project_id,
+            "sha256_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        })
+        .to_string(),
+    );
+    assert!(bad_approve.is_err());
+
+    // Exact SHA-256 approves .mcp.json.
+    let ok_approve = cmd(
+        &core,
+        &json!({
+            "op": "project_mcp_trust_approve",
+            "project_id": project_id,
+            "sha256_hex": sha
+        }),
+    );
+    assert_eq!(ok_approve["ok"], json!(true));
+    let status1 = cmd(
+        &core,
+        &json!({ "op": "project_mcp_status", "project_id": project_id }),
+    );
+    assert_eq!(status1["repo_manifest_trusted"], json!(true));
+    assert!(
+        status1["active_servers"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("stitch"))
+    );
+
+    // Per-project override disables `stitch` even while manifest stays trusted.
+    let _ = cmd(
+        &core,
+        &json!({
+            "op": "project_mcp_override",
+            "project_id": project_id,
+            "server_name": "stitch",
+            "enabled": false
+        }),
+    );
+    let status2 = cmd(
+        &core,
+        &json!({ "op": "project_mcp_status", "project_id": project_id }),
+    );
+    assert!(
+        !status2["active_servers"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("stitch"))
+    );
+
+    // Revoking trust marks manifest untrusted again.
+    let _ = cmd(
+        &core,
+        &json!({ "op": "project_mcp_trust_revoke", "project_id": project_id }),
+    );
+    let status3 = cmd(
+        &core,
+        &json!({ "op": "project_mcp_status", "project_id": project_id }),
+    );
+    assert_eq!(status3["repo_manifest_trusted"], json!(false));
+    core.shutdown();
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end Sparks lifecycle test covering mode/effort, PR linking, delegation depth, and reactive parent wakeup"
+)]
+fn sparks_thread_pr_link_mode_effort_and_subagent_delegation_lifecycle() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock sse");
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        // Serve two quick child runs.
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Child review clean.\"}}]}\n\ndata: [DONE]\n\n";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+
+    let tmp = temp_dir("sparks-delegate");
+    let data = tmp.join("data");
+    let repo = tmp.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    init_temp_git_repo(&repo);
+
+    let (core, _rx) = core_with_agents(&data);
+    core.ai.set_test_settings(crate::ai::AiSettings {
+        default_provider: flash_ai::AiProviderKind::LmStudio,
+        default_model: "mock-agent".to_owned(),
+        lmstudio_url: format!("http://{addr}"),
+        ..Default::default()
+    });
+
+    let project_id = cmd(
+        &core,
+        &json!({ "op": "project_add", "root_path": repo.to_string_lossy() }),
+    )["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let parent_id = cmd(
+        &core,
+        &json!({
+            "op": "thread_create",
+            "project_id": project_id,
+            "worktree_mode": "in_place",
+            "model": "mock-agent",
+            "interaction_mode": "plan",
+            "reasoning_effort": "high"
+        }),
+    )["thread"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Verify mode & effort persisted and can be updated.
+    let updated = cmd(
+        &core,
+        &json!({
+            "op": "thread_update",
+            "thread_id": parent_id,
+            "interaction_mode": "default",
+            "reasoning_effort": "xhigh"
+        }),
+    );
+    assert_eq!(updated["thread"]["interaction_mode"], json!("default"));
+    assert_eq!(updated["thread"]["reasoning_effort"], json!("xhigh"));
+
+    // PR link validation and watch toggle.
+    assert!(
+        core.agents_command_json(
+            &json!({ "op": "thread_link_pr", "thread_id": parent_id, "url": "http://insecure.example/pr/1" })
+                .to_string()
+        )
+        .is_err()
+    );
+    assert!(
+        core.agents_command_json(
+            &json!({ "op": "thread_watch_pr", "thread_id": parent_id, "enabled": true })
+                .to_string()
+        )
+        .is_err()
+    );
+    let linked = cmd(
+        &core,
+        &json!({
+            "op": "thread_link_pr",
+            "thread_id": parent_id,
+            "url": "https://github.com/emresimseeek/flash-launcher/pull/99"
+        }),
+    );
+    assert_eq!(linked["ok"], json!(true));
+    let watched = cmd(
+        &core,
+        &json!({ "op": "thread_watch_pr", "thread_id": parent_id, "enabled": true }),
+    );
+    assert_eq!(watched["pr_watch_enabled"], json!(true));
+
+    // Delegate child -> grandchild works; depth 3 is rejected by MAX_SUBAGENT_DEPTH = 2.
+    let child1 = cmd(
+        &core,
+        &json!({
+            "op": "thread_delegate",
+            "parent_thread_id": parent_id,
+            "prompt": "Review core",
+            "role": "Reviewer",
+            "provider": "lmstudio"
+        }),
+    );
+    let child1_id = child1["child_thread_id"].as_str().unwrap().to_owned();
+    let child2 = cmd(
+        &core,
+        &json!({
+            "op": "thread_delegate",
+            "parent_thread_id": child1_id,
+            "prompt": "Check details",
+            "role": "Sub-Reviewer",
+            "provider": "lmstudio"
+        }),
+    );
+    let child2_id = child2["child_thread_id"].as_str().unwrap().to_owned();
+    let too_deep = core.agents_command_json(
+        &json!({
+            "op": "thread_delegate",
+            "parent_thread_id": child2_id,
+            "prompt": "Too deep"
+        })
+        .to_string(),
+    );
+    assert!(too_deep.is_err(), "depth > MAX_SUBAGENT_DEPTH must fail");
+
+    // Wait for child1 to finish and verify parent was reactively marked unread.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut child_done = false;
+    while Instant::now() < deadline {
+        let children = cmd(
+            &core,
+            &json!({ "op": "thread_children", "parent_thread_id": parent_id }),
+        );
+        if children["children"][0]["status"] == json!("completed") {
+            child_done = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert!(child_done, "delegated child run did not complete");
+    let parent_after = cmd(
+        &core,
+        &json!({ "op": "thread_get", "thread_id": parent_id }),
+    );
+    assert_eq!(parent_after["thread"]["unread"], json!(true));
+
+    let _ = server.join();
+    core.shutdown();
+}

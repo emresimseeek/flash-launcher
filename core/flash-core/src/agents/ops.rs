@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use flash_agents::{
     AgentEvent, AgentProject, AgentRun, AgentThread, ApprovalDecision, ApprovalGate,
-    ApprovalPolicy, DriverKind, RunStatus, ThreadStatus, WorktreeMode, allocate_id,
-    append_project_memory, create_worktree, remove_worktree,
+    ApprovalPolicy, DEFAULT_ENVIRONMENT_ID, DriverKind, InteractionMode, ReasoningEffort,
+    RunStatus, SecretGate, ThreadStatus, WorktreeMode, allocate_id, create_worktree,
+    remove_worktree,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::WriteOp;
@@ -23,6 +24,17 @@ use super::convert::{
 use super::runner::{RunLaunch, build_prior_history, spawn_run_worker};
 use super::workspace_ops::detect_git_branch;
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
+
+/// Optional per-run launch overrides passed to [`AgentsService::start_run_internal`].
+#[derive(Default)]
+pub(super) struct StartRunOptions {
+    pub(super) provider_override: Option<String>,
+    pub(super) is_automation: bool,
+    pub(super) interaction_mode: Option<InteractionMode>,
+    pub(super) reasoning_effort: Option<ReasoningEffort>,
+    pub(super) thread_mcp_pinned: Vec<String>,
+    pub(super) thread_mcp_disabled: Vec<String>,
+}
 
 impl AgentsService {
     pub(super) fn op_project_list(&self) -> Result<String, Error> {
@@ -74,6 +86,9 @@ impl AgentsService {
                 .get("mcp_write_enabled")
                 .and_then(JsonValue::as_bool)
                 .unwrap_or(false);
+            let environment_id = opt_str(v, "environment_id")
+                .unwrap_or(DEFAULT_ENVIRONMENT_ID)
+                .to_owned();
             let project = AgentProject {
                 id: allocate_id("proj"),
                 name,
@@ -84,6 +99,7 @@ impl AgentsService {
                 default_driver,
                 default_model,
                 mcp_write_enabled,
+                environment_id,
                 created_at_ms: now,
                 updated_at_ms: now,
             };
@@ -171,100 +187,36 @@ impl AgentsService {
                 .filter(|t| t.project_id == id)
                 .map(|t| t.id.clone())
                 .collect();
-            let stops: Vec<(Arc<RunStop>, Arc<ApprovalGate>)> = g
+            let stops: Vec<(Arc<RunStop>, Arc<ApprovalGate>, Arc<SecretGate>)> = g
                 .active_runs
                 .values()
                 .filter(|h| thread_ids.contains(&h.thread_id))
-                .map(|h| (Arc::clone(&h.stop), Arc::clone(&h.gate)))
+                .map(|h| {
+                    (
+                        Arc::clone(&h.stop),
+                        Arc::clone(&h.gate),
+                        Arc::clone(&h.secret_gate),
+                    )
+                })
                 .collect();
             g.projects.retain(|p| p.id != id);
             g.threads.retain(|t| t.project_id != id);
             g.runs.retain(|r| !thread_ids.contains(&r.thread_id));
             g.approvals.retain(|a| !thread_ids.contains(&a.thread_id));
             g.automations.retain(|a| a.project_id != id);
+            g.mcp_overrides.retain(|o| o.project_id != id);
+            g.mcp_trusts.retain(|t| t.project_id != id);
             (g.writer.clone(), g.shared.clone(), stops)
         };
-        for (stop, gate) in active_stops {
+        for (stop, gate, secret_gate) in active_stops {
             stop.stop();
             gate.cancel_all();
+            secret_gate.cancel_all();
         }
         commit_op(writer, WriteOp::AgentProjectDelete { id: id.to_owned() })?;
         self.sync_scheduler();
         emit_agents_changed_force(shared.as_ref());
         to_json(&json!({ "ok": true }))
-    }
-
-    pub(super) fn op_project_memory_get(&self, v: &JsonValue) -> Result<String, Error> {
-        let project_id = require_str(v, "project_id")?;
-        let exists = lock(&self.inner)
-            .projects
-            .iter()
-            .any(|p| p.id == project_id);
-        if !exists {
-            return Err(Error::NotFound {
-                what: "agent project",
-            });
-        }
-        let path = self
-            .data_dir
-            .join("agents")
-            .join("projects")
-            .join(project_id)
-            .join("memory.md");
-        let content = std::fs::read_to_string(&path).unwrap_or_default();
-        to_json(&json!({ "project_id": project_id, "content": content }))
-    }
-
-    pub(super) fn op_project_memory_save(&self, v: &JsonValue) -> Result<String, Error> {
-        let project_id = require_str(v, "project_id")?;
-        let exists = lock(&self.inner)
-            .projects
-            .iter()
-            .any(|p| p.id == project_id);
-        if !exists {
-            return Err(Error::NotFound {
-                what: "agent project",
-            });
-        }
-        let append = v
-            .get("append")
-            .and_then(JsonValue::as_bool)
-            .unwrap_or(false);
-        let content = v
-            .get("content")
-            .and_then(JsonValue::as_str)
-            .ok_or(Error::InvalidArgument { what: "content" })?;
-        let saved = if append {
-            let _ = append_project_memory(&self.data_dir, project_id, content)
-                .map_err(|e| map_agent_err(&e))?;
-            let path = self
-                .data_dir
-                .join("agents")
-                .join("projects")
-                .join(project_id)
-                .join("memory.md");
-            std::fs::read_to_string(&path).unwrap_or_default()
-        } else {
-            let dir = self
-                .data_dir
-                .join("agents")
-                .join("projects")
-                .join(project_id);
-            std::fs::create_dir_all(&dir).map_err(|source| Error::Io {
-                context: "creating project memory directory",
-                source,
-            })?;
-            let clamped: String = content
-                .chars()
-                .take(flash_agents::MAX_PROJECT_MEMORY_BYTES)
-                .collect();
-            std::fs::write(dir.join("memory.md"), &clamped).map_err(|source| Error::Io {
-                context: "writing project memory",
-                source,
-            })?;
-            clamped
-        };
-        to_json(&json!({ "project_id": project_id, "content": saved }))
     }
 
     pub(super) fn op_thread_list(&self, v: &JsonValue) -> Result<String, Error> {
@@ -361,6 +313,10 @@ impl AgentsService {
         }))
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "validates project, optionally creates worktree, resolves effective policy, persists thread"
+    )]
     pub(super) fn op_thread_create(&self, v: &JsonValue) -> Result<String, Error> {
         let project_id = require_str(v, "project_id")?;
         let project = {
@@ -431,20 +387,34 @@ impl AgentsService {
                 }
             });
 
+        let interaction_mode = opt_str(v, "interaction_mode")
+            .and_then(|s| s.parse::<InteractionMode>().ok())
+            .unwrap_or(InteractionMode::Default);
+        let reasoning_effort = opt_str(v, "reasoning_effort")
+            .and_then(|s| s.parse::<ReasoningEffort>().ok())
+            .unwrap_or(ReasoningEffort::Medium);
         let now = self.clock.now_ms();
         let thread = AgentThread {
             id: thread_id,
             project_id: project.id,
+            parent_thread_id: None,
+            environment_id: project.environment_id,
+            role: String::new(),
             title,
             status: ThreadStatus::Idle,
             driver,
             model,
+            interaction_mode,
+            reasoning_effort,
             worktree_mode: effective_mode,
             approval_policy,
             worktree_path,
             branch_name,
             base_commit,
             driver_sessions: BTreeMap::new(),
+            linked_pr_url: None,
+            pr_watch_enabled: false,
+            pr_last_state_json: None,
             unread: false,
             pinned: false,
             archived: false,
@@ -491,6 +461,20 @@ impl AgentsService {
                     pol.parse::<ApprovalPolicy>()
                         .map_err(|_| Error::InvalidArgument {
                             what: "approval_policy",
+                        })?;
+            }
+            if let Some(mode) = opt_str(v, "interaction_mode") {
+                thread.interaction_mode =
+                    mode.parse::<InteractionMode>()
+                        .map_err(|_| Error::InvalidArgument {
+                            what: "interaction_mode",
+                        })?;
+            }
+            if let Some(eff) = opt_str(v, "reasoning_effort") {
+                thread.reasoning_effort =
+                    eff.parse::<ReasoningEffort>()
+                        .map_err(|_| Error::InvalidArgument {
+                            what: "reasoning_effort",
                         })?;
             }
             thread.updated_at_ms = now;
@@ -564,12 +548,19 @@ impl AgentsService {
                 .active_runs
                 .values()
                 .find(|h| h.thread_id == thread_id)
-                .map(|h| (Arc::clone(&h.stop), Arc::clone(&h.gate)));
+                .map(|h| {
+                    (
+                        Arc::clone(&h.stop),
+                        Arc::clone(&h.gate),
+                        Arc::clone(&h.secret_gate),
+                    )
+                });
             (thread, project, active)
         };
-        if let Some((stop, gate)) = active_stop {
+        if let Some((stop, gate, secret_gate)) = active_stop {
             stop.stop();
             gate.cancel_all();
+            secret_gate.cancel_all();
         }
         if thread.worktree_mode == WorktreeMode::Isolated
             && let (Some(wt), Some(proj)) = (thread.worktree_path.as_deref(), project.as_ref())
@@ -597,70 +588,46 @@ impl AgentsService {
         to_json(&json!({ "ok": true }))
     }
 
-    pub(super) fn op_thread_promote_from_chat(&self, v: &JsonValue) -> Result<String, Error> {
-        let chat_id = require_str(v, "chat_id")?;
-        let project_id = require_str(v, "project_id")?;
-        let ai_svc = lock(&self.inner)
-            .ai
-            .clone()
-            .ok_or(Error::NotFound { what: "ai service" })?;
-        let (title, _provider, model, messages) = ai_svc.chat_transcript_for_promote(chat_id)?;
-        let create_req = json!({
-            "project_id": project_id,
-            "title": title,
-            "model": opt_str(v, "model").unwrap_or(&model),
-            "worktree_mode": opt_str(v, "worktree_mode"),
-            "driver": opt_str(v, "driver"),
-        });
-        let created_raw = self.op_thread_create(&create_req)?;
-        let created_val: JsonValue = serde_json::from_str(&created_raw).unwrap_or_default();
-        let thread_id = created_val
-            .get("thread")
-            .and_then(|t| t.get("id"))
-            .and_then(JsonValue::as_str)
-            .unwrap_or_default()
-            .to_owned();
-
-        // Seed promoted AI transcript as a completed context run so follow-up runs inherit it.
-        if !thread_id.is_empty() && !messages.is_empty() {
-            let now = self.clock.now_ms();
-            let mut transcript = String::new();
-            for (role, content) in &messages {
-                transcript.push_str(role);
-                transcript.push_str(": ");
-                transcript.push_str(content);
-                transcript.push_str("\n\n");
-            }
-            let seed_run = AgentRun {
-                id: allocate_id("run"),
-                thread_id: thread_id.clone(),
-                driver: DriverKind::Native,
-                model,
-                status: RunStatus::Completed,
-                prompt: format!("Promoted from AI Chat: {title}"),
-                error_message: None,
-                input_tokens: 0,
-                output_tokens: 0,
-                started_at_ms: now,
-                finished_at_ms: Some(now),
-            };
-            let (writer, shared) = {
-                let mut g = lock(&self.inner);
-                g.live_text.insert(seed_run.id.clone(), transcript);
-                g.runs.push(seed_run.clone());
-                (g.writer.clone(), g.shared.clone())
-            };
-            commit_op(writer, WriteOp::AgentRunPut(run_to_row(&seed_run)))?;
-            emit_agents_changed_force(shared.as_ref());
-        }
-        Ok(created_raw)
-    }
-
     pub(super) fn op_run_start(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let prompt = require_str(v, "prompt")?;
-        let provider_override = opt_str(v, "provider").map(str::to_owned);
-        let run = self.start_run_internal(thread_id, prompt, provider_override, false)?;
+        let interaction_mode = opt_str(v, "interaction_mode")
+            .map(|s| {
+                s.parse::<InteractionMode>()
+                    .map_err(|_| Error::InvalidArgument {
+                        what: "interaction_mode",
+                    })
+            })
+            .transpose()?;
+        let reasoning_effort = opt_str(v, "reasoning_effort")
+            .map(|s| {
+                s.parse::<ReasoningEffort>()
+                    .map_err(|_| Error::InvalidArgument {
+                        what: "reasoning_effort",
+                    })
+            })
+            .transpose()?;
+        let read_str_vec = |key: &str| -> Vec<String> {
+            v.get(key)
+                .and_then(JsonValue::as_array)
+                .map_or_default(|arr| {
+                    arr.iter()
+                        .filter_map(JsonValue::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                })
+        };
+        let opts = StartRunOptions {
+            provider_override: opt_str(v, "provider").map(str::to_owned),
+            is_automation: false,
+            interaction_mode,
+            reasoning_effort,
+            thread_mcp_pinned: read_str_vec("mcp_pinned"),
+            thread_mcp_disabled: read_str_vec("mcp_disabled"),
+        };
+        let run = self.start_run_internal(thread_id, prompt, opts)?;
         to_json(&json!({ "run": run }))
     }
 
@@ -672,11 +639,10 @@ impl AgentsService {
         &self,
         thread_id: &str,
         prompt: &str,
-        provider_override: Option<String>,
-        is_automation: bool,
+        launch_opts: StartRunOptions,
     ) -> Result<AgentRun, Error> {
         let now = self.clock.now_ms();
-        let (launch, writer, shared, ai, mcp, ops, prev_thread) = {
+        let (launch, writer, shared, ai, mcp, write_ops, prev_thread) = {
             let mut g = lock(&self.inner);
             if g.shutting_down {
                 return Err(Error::InvalidArgument {
@@ -732,11 +698,19 @@ impl AgentsService {
                 .worktree_path
                 .as_deref()
                 .map_or_else(|| PathBuf::from(&project.root_path), PathBuf::from);
+            let interaction_mode = launch_opts
+                .interaction_mode
+                .unwrap_or(thread.interaction_mode);
+            let reasoning_effort = launch_opts
+                .reasoning_effort
+                .unwrap_or(thread.reasoning_effort);
             let run = AgentRun {
                 id: allocate_id("run"),
                 thread_id: thread.id.clone(),
                 driver: thread.driver,
                 model: thread.model.clone(),
+                interaction_mode,
+                reasoning_effort,
                 status: RunStatus::Running,
                 prompt: prompt.to_owned(),
                 error_message: None,
@@ -746,14 +720,19 @@ impl AgentsService {
                 finished_at_ms: None,
             };
 
-            let ops = vec![
+            let write_ops = vec![
                 WriteOp::AgentThreadPut(thread_to_row(thread)),
                 WriteOp::AgentRunPut(run_to_row(&run)),
             ];
             let base_commit = thread.base_commit.clone();
-            let policy = thread.approval_policy;
+            let policy = if interaction_mode == InteractionMode::Plan {
+                ApprovalPolicy::ReadOnly
+            } else {
+                thread.approval_policy
+            };
             let stop = Arc::new(RunStop::new());
             let gate = Arc::new(ApprovalGate::new());
+            let secret_gate = Arc::new(SecretGate::new());
 
             // Reserve `active_runs` atomically before dropping lock so concurrent `run_start`
             // cannot bypass `max_concurrent_runs` and fast worker exits never leave zombies.
@@ -763,25 +742,45 @@ impl AgentsService {
                     thread_id: run.thread_id.clone(),
                     stop: Arc::clone(&stop),
                     gate: Arc::clone(&gate),
+                    secret_gate: Arc::clone(&secret_gate),
                     worker: None,
                 },
             );
             g.runs.push(run.clone());
+            let mcp_overrides: Vec<_> = g
+                .mcp_overrides
+                .iter()
+                .filter(|o| o.project_id == project.id)
+                .cloned()
+                .collect();
+            let mcp_trusts: Vec<_> = g
+                .mcp_trusts
+                .iter()
+                .filter(|t| t.project_id == project.id)
+                .cloned()
+                .collect();
 
             let launch = RunLaunch {
                 run,
                 project_id: project.id,
+                project_root: PathBuf::from(&project.root_path),
                 worktree_root,
                 data_dir: self.data_dir.clone(),
                 base_commit,
                 policy,
-                is_automation,
-                provider_override,
+                interaction_mode,
+                reasoning_effort,
+                is_automation: launch_opts.is_automation,
+                provider_override: launch_opts.provider_override,
                 resume_session_id,
                 prior_history,
                 handoff_turns,
                 switched_from,
                 mcp_write_enabled: project.mcp_write_enabled,
+                mcp_overrides,
+                mcp_trusts,
+                thread_mcp_pinned: launch_opts.thread_mcp_pinned,
+                thread_mcp_disabled: launch_opts.thread_mcp_disabled,
                 settings: g.settings.clone(),
                 stop,
                 gate,
@@ -792,13 +791,13 @@ impl AgentsService {
                 g.shared.clone(),
                 g.ai.clone(),
                 g.mcp.clone(),
-                ops,
+                write_ops,
                 prev_thread,
             )
         };
 
         let run_copy = launch.run.clone();
-        if let Err(err) = commit_ops(writer, ops) {
+        if let Err(err) = commit_ops(writer, write_ops) {
             self.rollback_failed_run_start(&run_copy.id, prev_thread, launch.switched_from);
             return Err(err);
         }
@@ -830,26 +829,47 @@ impl AgentsService {
     pub(super) fn op_run_cancel(&self, v: &JsonValue) -> Result<String, Error> {
         let run_id = opt_str(v, "run_id");
         let thread_id = opt_str(v, "thread_id");
+        let cascade = v
+            .get("cascade_children")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        if cascade && let Some(tid) = thread_id {
+            let count = self.cancel_thread_tree(tid);
+            return to_json(&json!({ "ok": count > 0, "cancelled_runs": count }));
+        }
         let target = {
             let g = lock(&self.inner);
             if let Some(rid) = run_id {
-                g.active_runs
-                    .get(rid)
-                    .map(|h| (rid.to_owned(), Arc::clone(&h.stop), Arc::clone(&h.gate)))
+                g.active_runs.get(rid).map(|h| {
+                    (
+                        rid.to_owned(),
+                        Arc::clone(&h.stop),
+                        Arc::clone(&h.gate),
+                        Arc::clone(&h.secret_gate),
+                    )
+                })
             } else if let Some(tid) = thread_id {
                 g.active_runs
                     .iter()
                     .find(|(_, h)| h.thread_id == tid)
-                    .map(|(rid, h)| (rid.clone(), Arc::clone(&h.stop), Arc::clone(&h.gate)))
+                    .map(|(rid, h)| {
+                        (
+                            rid.clone(),
+                            Arc::clone(&h.stop),
+                            Arc::clone(&h.gate),
+                            Arc::clone(&h.secret_gate),
+                        )
+                    })
             } else {
                 return Err(Error::InvalidArgument {
                     what: "run_id or thread_id",
                 });
             }
         };
-        if let Some((rid, stop, gate)) = target {
+        if let Some((rid, stop, gate, secret_gate)) = target {
             stop.stop();
             gate.cancel_all();
+            secret_gate.cancel_all();
             to_json(&json!({ "ok": true, "run_id": rid }))
         } else {
             to_json(&json!({ "ok": false }))

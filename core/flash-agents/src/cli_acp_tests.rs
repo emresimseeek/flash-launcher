@@ -12,6 +12,7 @@ use crate::driver::cli_codex::{CodexCliDriver, CodexStreamState, parse_codex_jso
 use crate::driver::cli_common::ExternalCliRequest;
 use crate::model::{AgentEvent, ApprovalDecision, ApprovalPolicy, ApprovalRisk, RunStatus};
 use crate::runtime::{ApprovalGate, VecEventSink};
+use crate::sparks_types::{InteractionMode, ReasoningEffort};
 
 fn sample_cli_request(worktree: PathBuf) -> ExternalCliRequest {
     ExternalCliRequest {
@@ -22,11 +23,14 @@ fn sample_cli_request(worktree: PathBuf) -> ExternalCliRequest {
         model: "sonnet".to_owned(),
         resume_session_id: None,
         policy: ApprovalPolicy::WorkspaceAuto,
+        interaction_mode: InteractionMode::Default,
+        reasoning_effort: ReasoningEffort::Medium,
         is_automation: false,
         base_commit: None,
         binary_override: None,
         extra_args: Vec::new(),
         mcp_config_json: None,
+        mcp_servers: Vec::new(),
         timeout: Some(Duration::from_secs(10)),
     }
 }

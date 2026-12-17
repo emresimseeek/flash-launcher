@@ -18,6 +18,7 @@ use crate::driver::cli_common::{
 use crate::model::{AgentEvent, ApprovalPolicy, RunStatus};
 use crate::policy::effective_policy;
 use crate::runtime::AgentEventSink;
+use crate::sparks_types::InteractionMode;
 
 /// BYOS driver invoking the user's installed `agy` CLI binary in structured `stream-json` mode.
 pub struct AgyCliDriver;
@@ -31,7 +32,11 @@ impl AgyCliDriver {
             "--output-format".into(),
             "stream-json".into(),
         ];
-        let eff = effective_policy(req.policy, req.is_automation);
+        let eff = if req.interaction_mode == InteractionMode::Plan {
+            ApprovalPolicy::ReadOnly
+        } else {
+            effective_policy(req.policy, req.is_automation)
+        };
         match eff {
             ApprovalPolicy::ReadOnly => {
                 args.push("--mode".into());
@@ -51,6 +56,8 @@ impl AgyCliDriver {
                 args.push("auto".into());
             }
         }
+        args.push("--effort".into());
+        args.push(req.reasoning_effort.as_str().into());
         let model = req.model.trim();
         if !model.is_empty() && !model.eq_ignore_ascii_case("default") && is_valid_cli_token(model)
         {

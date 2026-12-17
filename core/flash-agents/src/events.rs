@@ -6,6 +6,7 @@ use flash_types::redacted_debug;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{ApprovalDecision, ApprovalRisk, DriverKind, RunStatus, ToolSource};
+use crate::sparks_types::SecretDelivery;
 
 /// Unified event emitted by any agent driver during a run.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +145,82 @@ pub enum AgentEvent {
         /// Whether the run may recover or retry.
         recoverable: bool,
     },
+    /// Run paused requesting a private user secret (never stored in chat/SQLite/logs).
+    SecretRequested {
+        /// Run identifier.
+        run_id: String,
+        /// Secret request identifier.
+        request_id: String,
+        /// Human label shown on the masked Secret Card (redacted in `Debug`).
+        label: String,
+        /// Explanation of why the secret is needed (redacted in `Debug`).
+        reason: String,
+        /// How the secret will be delivered to the approved command (`env` or `file`).
+        delivery: SecretDelivery,
+        /// Optional environment variable key name when `delivery == Env`.
+        env_key: Option<String>,
+    },
+    /// A pending secret request was fulfilled, denied, or cancelled.
+    SecretResolved {
+        /// Run identifier.
+        run_id: String,
+        /// Secret request identifier.
+        request_id: String,
+        /// Whether a secret value was supplied (the value itself is never in the event).
+        fulfilled: bool,
+    },
+    /// A delegated child subagent thread was spawned from this thread.
+    ChildSpawned {
+        /// Parent run identifier (or empty when triggered out-of-band).
+        run_id: String,
+        /// Newly spawned child thread identifier.
+        child_thread_id: String,
+        /// Newly started child run identifier.
+        child_run_id: String,
+        /// Functional role label of the child.
+        role: String,
+        /// Driver assigned to the child.
+        driver: DriverKind,
+        /// Model assigned to the child.
+        model: String,
+    },
+    /// A delegated child thread reached a terminal status.
+    ChildCompleted {
+        /// Parent thread identifier.
+        parent_thread_id: String,
+        /// Completed child thread identifier.
+        child_thread_id: String,
+        /// Completed child run identifier.
+        child_run_id: String,
+        /// Functional role label of the child.
+        role: String,
+        /// Terminal status of the child run.
+        status: RunStatus,
+        /// Bounded non-secret summary excerpt (redacted in `Debug`).
+        summary: String,
+    },
+    /// A watched pull request's check or review status changed.
+    PrStatusChanged {
+        /// Thread identifier.
+        thread_id: String,
+        /// PR state (`OPEN` / `MERGED` / `CLOSED`).
+        state: String,
+        /// Aggregated checks state (`pending` / `success` / `failure` / `none`).
+        checks_state: String,
+        /// Review decision (`APPROVED` / `CHANGES_REQUESTED` / `REVIEW_REQUIRED` / `""`).
+        review_decision: String,
+    },
+    /// A repository `.mcp.json` requires explicit user trust approval before its servers can run.
+    RepoMcpTrustRequired {
+        /// Project identifier.
+        project_id: String,
+        /// Relative config path (`".mcp.json"`).
+        rel_path: String,
+        /// SHA-256 hex digest of the untrusted manifest.
+        sha256_hex: String,
+        /// Number of declared servers awaiting review.
+        server_count: u32,
+    },
 }
 
 impl AgentEvent {
@@ -162,6 +239,12 @@ impl AgentEvent {
             Self::UsageReported { .. } => "usage_reported",
             Self::TurnCompleted { .. } => "turn_completed",
             Self::Error { .. } => "error",
+            Self::SecretRequested { .. } => "secret_requested",
+            Self::SecretResolved { .. } => "secret_resolved",
+            Self::ChildSpawned { .. } => "child_spawned",
+            Self::ChildCompleted { .. } => "child_completed",
+            Self::PrStatusChanged { .. } => "pr_status_changed",
+            Self::RepoMcpTrustRequired { .. } => "repo_mcp_trust_required",
         }
     }
 }
@@ -310,6 +393,88 @@ impl fmt::Debug for AgentEvent {
                 .field("code", code)
                 .field("message", &"***")
                 .field("recoverable", recoverable)
+                .finish(),
+            Self::SecretRequested {
+                run_id,
+                request_id,
+                label: _,
+                reason: _,
+                delivery,
+                env_key,
+            } => f
+                .debug_struct("SecretRequested")
+                .field("run_id", run_id)
+                .field("request_id", request_id)
+                .field("label", &"***")
+                .field("reason", &"***")
+                .field("delivery", delivery)
+                .field("has_env_key", &env_key.is_some())
+                .finish(),
+            Self::SecretResolved {
+                run_id,
+                request_id,
+                fulfilled,
+            } => f
+                .debug_struct("SecretResolved")
+                .field("run_id", run_id)
+                .field("request_id", request_id)
+                .field("fulfilled", fulfilled)
+                .finish(),
+            Self::ChildSpawned {
+                run_id,
+                child_thread_id,
+                child_run_id,
+                role,
+                driver,
+                model,
+            } => f
+                .debug_struct("ChildSpawned")
+                .field("run_id", run_id)
+                .field("child_thread_id", child_thread_id)
+                .field("child_run_id", child_run_id)
+                .field("role", role)
+                .field("driver", driver)
+                .field("model", model)
+                .finish(),
+            Self::ChildCompleted {
+                parent_thread_id,
+                child_thread_id,
+                child_run_id,
+                role,
+                status,
+                summary: _,
+            } => f
+                .debug_struct("ChildCompleted")
+                .field("parent_thread_id", parent_thread_id)
+                .field("child_thread_id", child_thread_id)
+                .field("child_run_id", child_run_id)
+                .field("role", role)
+                .field("status", status)
+                .field("summary", &"***")
+                .finish(),
+            Self::PrStatusChanged {
+                thread_id,
+                state,
+                checks_state,
+                review_decision,
+            } => f
+                .debug_struct("PrStatusChanged")
+                .field("thread_id", thread_id)
+                .field("state", state)
+                .field("checks_state", checks_state)
+                .field("review_decision", review_decision)
+                .finish(),
+            Self::RepoMcpTrustRequired {
+                project_id,
+                rel_path,
+                sha256_hex,
+                server_count,
+            } => f
+                .debug_struct("RepoMcpTrustRequired")
+                .field("project_id", project_id)
+                .field("rel_path", rel_path)
+                .field("sha256_hex", sha256_hex)
+                .field("server_count", server_count)
                 .finish(),
         }
     }

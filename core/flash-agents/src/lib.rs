@@ -11,6 +11,7 @@ mod cli_acp_tests;
 pub mod command_guard;
 pub mod driver;
 pub mod events;
+pub mod mcp_repo;
 pub mod model;
 #[cfg(test)]
 mod native_driver_tests;
@@ -24,9 +25,13 @@ pub mod runtime;
 pub mod schedule;
 #[cfg(test)]
 mod schedule_tests;
+pub mod secret_gate;
 pub mod skills;
 #[cfg(test)]
 mod skills_tests;
+#[cfg(test)]
+mod sparks_tests;
+pub mod sparks_types;
 pub mod tools;
 pub mod workspace;
 #[cfg(test)]
@@ -41,6 +46,11 @@ pub use crate::driver::cli_codex::CodexCliDriver;
 pub use crate::driver::cli_common::{DEFAULT_CLI_TIMEOUT, ExternalCliOutcome, ExternalCliRequest};
 pub use crate::driver::native::NativeDriver;
 pub use crate::driver::{DEFAULT_MAX_STEPS, DriverRunOutcome, DriverRunRequest, HARD_MAX_STEPS};
+pub use crate::mcp_repo::{
+    EffectiveMcpPlan, REPO_MCP_CONFIG_REL_PATH, RepoMcpManifest, RepoMcpServerEntry,
+    RepoMcpTransport, inspect_repo_mcp_manifest, is_valid_mcp_server_name,
+    resolve_effective_mcp_plan,
+};
 pub use crate::model::{
     AgentApproval, AgentAutomation, AgentEvent, AgentEventRecord, AgentProject, AgentRun,
     AgentThread, ApprovalDecision, ApprovalPolicy, ApprovalRisk, DriverKind, MissPolicy,
@@ -64,9 +74,15 @@ pub use crate::schedule::{
     AutomationScheduler, MAX_CONSECUTIVE_FAILURES, MAX_SCHEDULER_SLEEP, MIN_INTERVAL_SECS,
     compute_next_run_ms, evaluate_due_schedule, failure_backoff_ms,
 };
+pub use crate::secret_gate::{SecretGate, SecretResolution, TempSecretFile};
 pub use crate::skills::{
     MAX_SKILL_BODY_BYTES, MAX_SKILLS_IN_INDEX, MAX_SKILLS_INDEX_BYTES, SkillDocument, SkillScope,
     SkillSummary, discover_skills, format_skills_index, load_skill_body,
+};
+pub use crate::sparks_types::{
+    DEFAULT_ENVIRONMENT_ID, InteractionMode, MAX_SUBAGENT_DEPTH, McpGatewayEndpoint,
+    PrStatusSnapshot, ProjectMcpOverride, ProjectMcpTrust, ReasoningEffort, SecretDelivery,
+    SubagentIsolation, default_environment_id,
 };
 pub use crate::tools::{MAX_TOOL_OUTPUT_BYTES, ToolRegistry};
 pub use crate::workspace::diff::{
