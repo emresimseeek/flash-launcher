@@ -396,4 +396,87 @@ struct SparksTests {
         model.inboxFilter = .approval
         #expect(model.filteredRootThreads.isEmpty)
     }
+
+    @Test("reloadAll aligns selectedProjectId with the most recent inbox thread")
+    func reloadAllAlignsProjectWithTopThread() throws {
+        let f = try SparksCoreFixture("sparks-reload-align")
+        let repo2 = FileManager.default.temporaryDirectory.appending(path: "flash-sparks-second-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: repo2, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo2) }
+
+        let firstProject = try #require(
+            f.controller.addProject(rootPath: f.repoURL.path(percentEncoded: false), worktreeMode: "in_place")
+        )
+        let secondProject = try #require(
+            f.controller.addProject(rootPath: repo2.path(percentEncoded: false), worktreeMode: "in_place")
+        )
+        _ = try #require(
+            f.controller.createThread(projectId: firstProject.id, title: "First Workspace", worktreeMode: "in_place"))
+        let secondThread = try #require(
+            f.controller.createThread(projectId: secondProject.id, title: "Second Workspace", worktreeMode: "in_place"))
+        #expect(f.controller.updateThread(threadId: secondThread.id, pinned: true))
+
+        let model = SparksWorkspaceModel(controller: f.controller)
+        model.reloadAll()
+        #expect(model.selectedThreadId == secondThread.id)
+        #expect(model.selectedProjectId == secondProject.id)
+        #expect(model.projectMcpStatus?.projectId == secondProject.id)
+    }
+
+    @Test("SparksTerminalRunner kills entire child process group on cancel without hanging")
+    func terminalRunnerKillsChildProcessGroup() async throws {
+        let handle = SparksTerminalHandle()
+        let start = ContinuousClock.now
+        let finished = expectationFlag()
+
+        SparksTerminalRunner.run(
+            command: "sleep 30; echo should_not_print",
+            cwd: "/tmp",
+            maxBytes: SparksMetrics.terminalOutputMaxBytes,
+            chunkBytes: SparksMetrics.terminalReadChunkBytes,
+            handle: handle
+        ) { output in
+            finished.complete(output)
+        }
+
+        try await Task.sleep(for: .milliseconds(150))
+        handle.cancel()
+
+        let output = await finished.wait()
+        let elapsed = ContinuousClock.now - start
+        #expect(elapsed < .seconds(5))
+        #expect(!output.contains("should_not_print"))
+    }
+}
+
+private final class TerminalWaiter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: String?
+    private var continuation: CheckedContinuation<String, Never>?
+
+    func complete(_ output: String) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        value = output
+        lock.unlock()
+        cont?.resume(returning: output)
+    }
+
+    func wait() async -> String {
+        await withCheckedContinuation { cont in
+            lock.lock()
+            if let existing = value {
+                lock.unlock()
+                cont.resume(returning: existing)
+            } else {
+                continuation = cont
+                lock.unlock()
+            }
+        }
+    }
+}
+
+private func expectationFlag() -> TerminalWaiter {
+    TerminalWaiter()
 }

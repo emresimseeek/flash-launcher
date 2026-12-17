@@ -152,7 +152,10 @@ struct SparksStreamView: View {
     private func timeline(for thread: SparksThread) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: SparksMetrics.spaceM) {
-                if let mcpStatus = model.projectMcpStatus, let untrusted = mcpStatus.untrustedManifest {
+                if let mcpStatus = model.projectMcpStatus,
+                    mcpStatus.projectId == thread.projectId,
+                    let untrusted = mcpStatus.untrustedManifest
+                {
                     repoMcpTrustBanner(projectId: mcpStatus.projectId, manifest: untrusted)
                 }
 

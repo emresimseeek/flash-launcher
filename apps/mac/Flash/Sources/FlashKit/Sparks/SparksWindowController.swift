@@ -14,56 +14,6 @@ public struct SparksPendingSecretPrompt: Equatable, Identifiable, Sendable {
     public var id: String { "\(runId):\(requestId)" }
 }
 
-/// Thread-safe handle for cancelling and bounding an on-demand worktree terminal command.
-private final class TerminalProcessHandle: @unchecked Sendable {
-    private let lock = NSLock()
-    private var process: Process?
-    private var cancelled = false
-    private var timedOut = false
-
-    func attach(_ process: Process) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if cancelled {
-            if process.isRunning { process.terminate() }
-            return false
-        }
-        self.process = process
-        return true
-    }
-
-    func cancel(timedOut: Bool = false) {
-        let target: Process?
-        lock.lock()
-        cancelled = true
-        if timedOut { self.timedOut = true }
-        target = process
-        process = nil
-        lock.unlock()
-        if let target, target.isRunning {
-            target.terminate()
-        }
-    }
-
-    var wasCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-    }
-
-    var wasTimedOut: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return timedOut
-    }
-
-    func clear() {
-        lock.lock()
-        process = nil
-        lock.unlock()
-    }
-}
-
 /// Interactive view-model for the standalone macOS Flash Sparks desktop window.
 @MainActor
 @Observable
@@ -71,7 +21,7 @@ public final class SparksWorkspaceModel {
     @ObservationIgnored public let controller: SparksController
     @ObservationIgnored public var onOpenSettings: (@MainActor () -> Void)?
     @ObservationIgnored private var lastObservedRunStatuses: [String: String] = [:]
-    @ObservationIgnored private var activeTerminalHandle: TerminalProcessHandle?
+    @ObservationIgnored private var activeTerminalHandle: SparksTerminalHandle?
     @ObservationIgnored private var activeTerminalTimeoutTask: Task<Void, Never>?
 
     public var sidebarTab: SparksSidebarTab = .threads
@@ -211,11 +161,15 @@ public final class SparksWorkspaceModel {
     public func reloadAll() {
         controller.refresh()
         controller.refreshDrivers()
-        if selectedProjectId == nil {
-            selectedProjectId = controller.projects.first?.id
-        }
         if selectedThreadId == nil {
-            selectedThreadId = controller.inbox.first?.id
+            if let pid = selectedProjectId {
+                selectedThreadId = controller.inbox.first { $0.projectId == pid }?.id
+            } else {
+                selectedThreadId = controller.inbox.first?.id
+            }
+        }
+        if selectedProjectId == nil {
+            selectedProjectId = activeThread?.projectId ?? controller.projects.first?.id
         }
         reloadSelectedThread()
         reloadProjectAux()
@@ -404,7 +358,7 @@ public final class SparksWorkspaceModel {
         isRunningTerminalCommand = true
         terminalOutput += "$ \(cmd)\n"
 
-        let handle = TerminalProcessHandle()
+        let handle = SparksTerminalHandle()
         activeTerminalHandle = handle
         let timeoutNanos = SparksMetrics.terminalTimeoutNanoseconds
         activeTerminalTimeoutTask?.cancel()
@@ -414,64 +368,14 @@ public final class SparksWorkspaceModel {
             handle.cancel(timedOut: true)
         }
 
-        Task.detached(priority: .userInitiated) { [weak self, handle] in
-            let maxBytes = SparksMetrics.terminalOutputMaxBytes
-            let chunkBytes = SparksMetrics.terminalReadChunkBytes
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            process.arguments = ["-lc", cmd]
-            process.currentDirectoryURL = URL(fileURLWithPath: cwd)
-            process.standardInput = FileHandle.nullDevice
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-
-            var output = ""
-            do {
-                try process.run()
-                try? pipe.fileHandleForWriting.close()
-                guard handle.attach(process) else {
-                    process.waitUntilExit()
-                    try? pipe.fileHandleForReading.close()
-                    return
-                }
-                var buffer = Data()
-                var truncated = false
-                let reader = pipe.fileHandleForReading
-                while true {
-                    guard let chunk = try? reader.read(upToCount: chunkBytes), !chunk.isEmpty else {
-                        break
-                    }
-                    if buffer.count < maxBytes {
-                        let remaining = maxBytes - buffer.count
-                        if chunk.count <= remaining {
-                            buffer.append(chunk)
-                        } else {
-                            buffer.append(chunk.prefix(remaining))
-                            truncated = true
-                        }
-                    } else {
-                        truncated = true
-                    }
-                }
-                try? reader.close()
-                process.waitUntilExit()
-                handle.clear()
-                output = String(decoding: buffer, as: UTF8.self)
-                if truncated {
-                    output += "\n[output truncated at 64 KiB]\n"
-                }
-                if handle.wasTimedOut {
-                    output += "\n[command timed out]\n"
-                }
-            } catch {
-                handle.clear()
-                try? pipe.fileHandleForWriting.close()
-                try? pipe.fileHandleForReading.close()
-                output = "[failed to launch command]\n"
-            }
-
-            await MainActor.run { [weak self] in
+        SparksTerminalRunner.run(
+            command: cmd,
+            cwd: cwd,
+            maxBytes: SparksMetrics.terminalOutputMaxBytes,
+            chunkBytes: SparksMetrics.terminalReadChunkBytes,
+            handle: handle
+        ) { [weak self] output in
+            Task { @MainActor [weak self] in
                 guard let self, self.activeTerminalHandle === handle else { return }
                 self.activeTerminalTimeoutTask?.cancel()
                 self.activeTerminalTimeoutTask = nil
