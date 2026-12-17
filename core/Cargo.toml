@@ -16,6 +16,7 @@ members = [
     "flash-pages",
     "flash-http",
     "flash-ai",
+    "flash-agents",
     "flash-mcp",
     "flash-box",
     "flash-cli",

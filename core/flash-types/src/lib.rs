@@ -28,7 +28,8 @@ mod error;
 pub mod oauth;
 pub mod oauth_relay;
 pub mod passkey;
-mod redact;
+#[doc(hidden)]
+pub mod redact;
 #[cfg(feature = "signed-index")]
 pub mod signed_index;
 pub mod store;

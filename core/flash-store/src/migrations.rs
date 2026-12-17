@@ -523,6 +523,116 @@ ALTER TABLE ai_messages ADD COLUMN tool_events_json TEXT NOT NULL DEFAULT '';
 ALTER TABLE ai_messages ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '';
 ",
     },
+    // Step 31: Flash Agents projects, threads, runs, event log, approvals, and automations.
+    Step {
+        owner: "agents",
+        sql: "CREATE TABLE agent_projects (
+    id                TEXT    PRIMARY KEY,
+    name              TEXT    NOT NULL,
+    root_path         TEXT    NOT NULL,
+    default_branch    TEXT    NOT NULL DEFAULT 'main',
+    worktree_mode     TEXT    NOT NULL DEFAULT 'isolated',
+    approval_policy   TEXT    NOT NULL DEFAULT 'workspace_auto',
+    default_driver    TEXT    NOT NULL DEFAULT 'native',
+    default_model     TEXT    NOT NULL DEFAULT '',
+    mcp_write_enabled INTEGER NOT NULL DEFAULT 0,
+    created_at        INTEGER NOT NULL,
+    updated_at        INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE agent_threads (
+    id                   TEXT    PRIMARY KEY,
+    project_id           TEXT    NOT NULL REFERENCES agent_projects(id) ON DELETE CASCADE,
+    title                TEXT    NOT NULL,
+    status               TEXT    NOT NULL DEFAULT 'idle',
+    driver               TEXT    NOT NULL DEFAULT 'native',
+    model                TEXT    NOT NULL DEFAULT '',
+    worktree_mode        TEXT    NOT NULL DEFAULT 'isolated',
+    approval_policy      TEXT    NOT NULL DEFAULT 'workspace_auto',
+    worktree_path        TEXT    NOT NULL DEFAULT '',
+    branch_name          TEXT    NOT NULL DEFAULT '',
+    base_commit          TEXT    NOT NULL DEFAULT '',
+    driver_sessions_json TEXT    NOT NULL DEFAULT '{}',
+    unread               INTEGER NOT NULL DEFAULT 0,
+    pinned               INTEGER NOT NULL DEFAULT 0,
+    archived             INTEGER NOT NULL DEFAULT 0,
+    created_at           INTEGER NOT NULL,
+    updated_at           INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_agent_threads_project ON agent_threads(project_id, updated_at DESC);
+CREATE INDEX idx_agent_threads_inbox ON agent_threads(archived, pinned DESC, unread DESC, updated_at DESC);
+
+CREATE TABLE agent_runs (
+    id            TEXT    PRIMARY KEY,
+    thread_id     TEXT    NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+    driver        TEXT    NOT NULL,
+    model         TEXT    NOT NULL DEFAULT '',
+    status        TEXT    NOT NULL DEFAULT 'queued',
+    prompt        TEXT    NOT NULL DEFAULT '',
+    error_message TEXT    NOT NULL DEFAULT '',
+    input_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    started_at    INTEGER NOT NULL,
+    finished_at   INTEGER
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_agent_runs_thread ON agent_runs(thread_id, started_at DESC);
+
+CREATE TABLE agent_events (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id       TEXT    NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+    thread_id    TEXT    NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+    seq          INTEGER NOT NULL,
+    kind         TEXT    NOT NULL,
+    payload_json TEXT    NOT NULL,
+    created_at   INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_agent_events_run ON agent_events(run_id, seq ASC);
+CREATE INDEX idx_agent_events_thread ON agent_events(thread_id, created_at);
+
+CREATE TABLE agent_approvals (
+    id               TEXT    PRIMARY KEY,
+    run_id           TEXT    NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+    thread_id        TEXT    NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+    call_id          TEXT    NOT NULL,
+    tool_name        TEXT    NOT NULL,
+    source           TEXT    NOT NULL DEFAULT 'builtin',
+    risk             TEXT    NOT NULL,
+    summary          TEXT    NOT NULL DEFAULT '',
+    arguments_json   TEXT    NOT NULL DEFAULT '{}',
+    can_allow_thread INTEGER NOT NULL DEFAULT 0,
+    decision         TEXT    NOT NULL DEFAULT 'pending',
+    created_at       INTEGER NOT NULL,
+    resolved_at      INTEGER
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_agent_approvals_pending ON agent_approvals(decision, created_at ASC);
+CREATE INDEX idx_agent_approvals_thread ON agent_approvals(thread_id, created_at);
+CREATE INDEX idx_agent_approvals_run ON agent_approvals(run_id);
+
+CREATE TABLE agent_automations (
+    id              TEXT    PRIMARY KEY,
+    project_id      TEXT    NOT NULL REFERENCES agent_projects(id) ON DELETE CASCADE,
+    name            TEXT    NOT NULL,
+    prompt          TEXT    NOT NULL,
+    driver          TEXT    NOT NULL DEFAULT 'native',
+    model           TEXT    NOT NULL DEFAULT '',
+    approval_policy TEXT    NOT NULL DEFAULT 'workspace_auto',
+    schedule_kind   TEXT    NOT NULL,
+    schedule_json   TEXT    NOT NULL,
+    miss_policy     TEXT    NOT NULL DEFAULT 'skip',
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    next_run_at     INTEGER,
+    last_run_at     INTEGER,
+    last_thread_id  TEXT    NOT NULL DEFAULT '',
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX idx_agent_automations_due ON agent_automations(enabled, next_run_at ASC);",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -584,6 +694,7 @@ mod tests {
         (28, 0x78ba_56de_88f4_4cb1),
         (29, 0xfd70_77e1_44ba_a423),
         (30, 0x5285_002c_91cb_a7b7),
+        (31, 0x3392_f3fa_8329_1f83),
     ];
 
     #[test]
@@ -650,10 +761,11 @@ mod tests {
         assert_eq!(STEPS[23].owner, "notes");
         assert_eq!(STEPS[24].owner, "plugins");
         assert_eq!(STEPS[25].owner, "clipboard");
+        assert_eq!(STEPS[30].owner, "agents");
     }
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 30);
+        assert_eq!(super::known(), 31);
     }
 }
