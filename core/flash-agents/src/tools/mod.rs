@@ -83,10 +83,15 @@ impl ToolRegistry {
             }
         };
 
-        // Re-evaluate dynamic risk for `run_shell` using the parsed `command` argument.
+        // Escalate `run_shell` to `Destructive` when `CommandGuard` flags the command, but never
+        // downgrade below `ShellExec` because unconfined shells can read outside `PathConfine`.
         let effective_risk = if source == ToolSource::Builtin && call.name == "run_shell" {
             let cmd = args.get("command").and_then(Value::as_str).unwrap_or("");
-            CommandGuard::risk_for_command(cmd)
+            if CommandGuard::risk_for_command(cmd) == ApprovalRisk::Destructive {
+                ApprovalRisk::Destructive
+            } else {
+                ApprovalRisk::ShellExec
+            }
         } else {
             risk
         };
@@ -194,6 +199,7 @@ fn authorize_tool_call(
                 return None;
             }
             let approval_id = allocate_id("apr");
+            ctx.approval_gate.register_pending(&approval_id);
             ctx.sink.emit(AgentEvent::StatusChanged {
                 run_id: ctx.run_id.to_owned(),
                 thread_id: ctx.thread_id.to_owned(),
@@ -223,16 +229,18 @@ fn authorize_tool_call(
                 approval_id,
                 decision,
             });
-            if matches!(
-                decision,
-                ApprovalDecision::AllowOnce | ApprovalDecision::AllowThread
-            ) {
+            if decision != ApprovalDecision::Cancelled {
                 ctx.sink.emit(AgentEvent::StatusChanged {
                     run_id: ctx.run_id.to_owned(),
                     thread_id: ctx.thread_id.to_owned(),
                     status: RunStatus::Running,
                     detail: None,
                 });
+            }
+            if matches!(
+                decision,
+                ApprovalDecision::AllowOnce | ApprovalDecision::AllowThread
+            ) {
                 None
             } else {
                 let msg = if decision == ApprovalDecision::Cancelled {

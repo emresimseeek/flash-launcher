@@ -79,25 +79,36 @@ pub(crate) fn exec_git_commit(ctx: &ToolExecutionContext<'_>, args: &Value) -> T
     }
 
     let mut add_args = str_args(&["add"]);
-    if let Some(paths_arr) = args.get("paths").and_then(Value::as_array)
-        && !paths_arr.is_empty()
-    {
-        add_args.push(OsString::from("--"));
-        for item in paths_arr {
-            let Some(rel) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) else {
-                return ToolOutput::err("all `paths` entries must be non-empty strings".to_owned());
-            };
-            if rel.starts_with('-') {
-                return ToolOutput::err("path entries must not start with '-'".to_owned());
-            }
-            // Validate every path stays inside the active workspace.
-            if let Err(err) = ctx.confine.resolve_write(Path::new(rel)) {
-                return ToolOutput::err(format!("cannot stage path: {err}"));
-            }
-            add_args.push(OsString::from(rel));
+    match args.get("paths") {
+        None | Some(Value::Null) => {
+            add_args.push(OsString::from("-A"));
         }
-    } else {
-        add_args.push(OsString::from("-A"));
+        Some(Value::Array(paths_arr)) if paths_arr.is_empty() => {
+            add_args.push(OsString::from("-A"));
+        }
+        Some(Value::Array(paths_arr)) => {
+            add_args.push(OsString::from("--"));
+            for item in paths_arr {
+                let Some(rel) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) else {
+                    return ToolOutput::err(
+                        "all `paths` entries must be non-empty strings".to_owned(),
+                    );
+                };
+                if rel.starts_with('-') {
+                    return ToolOutput::err("path entries must not start with '-'".to_owned());
+                }
+                // Validate every path stays inside the active workspace.
+                if let Err(err) = ctx.confine.resolve_write(Path::new(rel)) {
+                    return ToolOutput::err(format!("cannot stage path: {err}"));
+                }
+                add_args.push(OsString::from(rel));
+            }
+        }
+        Some(_) => {
+            return ToolOutput::err(
+                "`paths` must be an array of workspace-relative paths".to_owned(),
+            );
+        }
     }
 
     let stage_res = match run_git(

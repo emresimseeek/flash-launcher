@@ -96,7 +96,7 @@ impl NativeDriver {
         };
 
         for _ in 0..max_steps {
-            if stop.is_stopped() {
+            if stop.is_stopped() || approval_gate.is_cancelled() {
                 return Ok(finish_cancelled(req, sink, counters));
             }
             compact_messages_if_needed(&mut messages);
@@ -116,7 +116,7 @@ impl NativeDriver {
 
             record_usage(req, sink, &mut counters, &turn_result);
 
-            if stop.is_stopped() || !turn_result.finished {
+            if stop.is_stopped() || approval_gate.is_cancelled() || !turn_result.finished {
                 counters.final_text = step_text;
                 return Ok(finish_cancelled(req, sink, counters));
             }
@@ -134,6 +134,10 @@ impl NativeDriver {
             if execute_tool_batch(&registry, &tool_ctx, &turn_result.tool_calls, &mut messages) {
                 return Ok(finish_cancelled(req, sink, counters));
             }
+        }
+
+        if stop.is_stopped() || approval_gate.is_cancelled() {
+            return Ok(finish_cancelled(req, sink, counters));
         }
 
         let msg = format!("maximum agent step limit ({max_steps}) reached");
@@ -197,7 +201,7 @@ fn execute_tool_batch(
 ) -> bool {
     let mut workspace_mutated = false;
     for call in calls {
-        if tool_ctx.stop.is_stopped() {
+        if tool_ctx.stop.is_stopped() || tool_ctx.approval_gate.is_cancelled() {
             return true;
         }
         let output = registry.execute(tool_ctx, call);
@@ -214,10 +218,11 @@ fn execute_tool_batch(
             tool_name: Some(call.name.clone()),
         });
     }
-    if workspace_mutated && !tool_ctx.stop.is_stopped() {
+    let cancelled = tool_ctx.stop.is_stopped() || tool_ctx.approval_gate.is_cancelled();
+    if workspace_mutated && !cancelled {
         emit_diff_updated(tool_ctx);
     }
-    false
+    cancelled
 }
 
 fn record_usage(

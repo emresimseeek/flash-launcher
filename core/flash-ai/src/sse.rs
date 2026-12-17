@@ -134,13 +134,13 @@ fn parse_openai_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
         let usage = AiUsage {
             input_tokens: usage_obj
                 .get("prompt_tokens")
-                .or_else(|| usage_obj.get("input_tokens"))
                 .and_then(Value::as_u64)
+                .or_else(|| usage_obj.get("input_tokens").and_then(Value::as_u64))
                 .unwrap_or(0),
             output_tokens: usage_obj
                 .get("completion_tokens")
-                .or_else(|| usage_obj.get("output_tokens"))
                 .and_then(Value::as_u64)
+                .or_else(|| usage_obj.get("output_tokens").and_then(Value::as_u64))
                 .unwrap_or(0),
         };
         if usage.is_non_zero() {
@@ -157,8 +157,8 @@ fn parse_openai_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     };
     if let Some(reasoning) = delta
         .get("reasoning_content")
-        .or_else(|| delta.get("reasoning"))
         .and_then(Value::as_str)
+        .or_else(|| delta.get("reasoning").and_then(Value::as_str))
         && !reasoning.is_empty()
     {
         out.push(StreamDelta::Reasoning(reasoning.to_owned()));
@@ -600,6 +600,21 @@ mod tests {
                     input_tokens: 55,
                     output_tokens: 12
                 }),
+            ]
+        );
+
+        // OpenAI-compatible null primary fields must fall through to alternate field names.
+        let oa_null = r#"data: {"choices":[{"delta":{"reasoning_content":null,"reasoning":"step 1","content":"ok"}}],"usage":{"prompt_tokens":null,"input_tokens":19,"completion_tokens":null,"output_tokens":7}}"#;
+        let oa_null_d = parse_stream_deltas(AiProviderKind::OpenAi, oa_null).unwrap_or_default();
+        assert_eq!(
+            oa_null_d,
+            vec![
+                StreamDelta::Usage(AiUsage {
+                    input_tokens: 19,
+                    output_tokens: 7
+                }),
+                StreamDelta::Reasoning("step 1".into()),
+                StreamDelta::Text("ok".into()),
             ]
         );
     }

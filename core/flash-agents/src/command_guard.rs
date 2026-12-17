@@ -61,6 +61,22 @@ fn classify_inner(command: &str, depth: u8) -> CommandClass {
         }
     }
 
+    // Windows `cmd.exe` does NOT treat single quotes as delimiters, so `'x & rd /s /q ...'`
+    // splits at `&` / `|`. Inspect cmd.exe-style segments when single quotes contain operators.
+    if depth < MAX_CLASSIFY_DEPTH
+        && trimmed.contains('\'')
+        && (trimmed.contains('&') || trimmed.contains('|'))
+    {
+        for segment in split_shell_segments_inner(trimmed, false) {
+            let tokens = tokenize_segment_inner(&segment, false);
+            if !tokens.is_empty()
+                && classify_tokens(&tokens, depth + 1) == CommandClass::Destructive
+            {
+                return CommandClass::Destructive;
+            }
+        }
+    }
+
     let segments = split_shell_segments(trimmed);
     if segments.is_empty() {
         return CommandClass::StandardShell;
@@ -324,6 +340,10 @@ fn extract_embedded_substitutions(cmd: &str) -> Vec<String> {
 }
 
 fn split_shell_segments(cmd: &str) -> Vec<String> {
+    split_shell_segments_inner(cmd, true)
+}
+
+fn split_shell_segments_inner(cmd: &str, respect_single_quotes: bool) -> Vec<String> {
     let mut segments = Vec::new();
     let mut current = String::new();
     let mut in_single = false;
@@ -332,7 +352,7 @@ fn split_shell_segments(cmd: &str) -> Vec<String> {
 
     while let Some(c) = chars.next() {
         match c {
-            '\'' if !in_double => {
+            '\'' if respect_single_quotes && !in_double => {
                 in_single = !in_single;
                 current.push(c);
             }
@@ -369,6 +389,10 @@ fn split_shell_segments(cmd: &str) -> Vec<String> {
 }
 
 fn tokenize_segment(segment: &str) -> Vec<String> {
+    tokenize_segment_inner(segment, true)
+}
+
+fn tokenize_segment_inner(segment: &str, respect_single_quotes: bool) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut in_single = false;
@@ -377,7 +401,7 @@ fn tokenize_segment(segment: &str) -> Vec<String> {
 
     while let Some(c) = chars.next() {
         match c {
-            '\'' if !in_double => in_single = !in_single,
+            '\'' if respect_single_quotes && !in_double => in_single = !in_single,
             '"' if !in_single => in_double = !in_double,
             '\\' if !in_single => {
                 if let Some(next) = chars.next() {
@@ -572,7 +596,7 @@ fn is_destructive_command(program: &str, args: &[String]) -> bool {
         | "shred" | "shutdown" | "reboot" | "halt" | "poweroff" | "format" | "format.com" => true,
         p if p.starts_with("mkfs.") => true,
         "rm" => is_destructive_rm(&lower_args),
-        "rmdir" => lower_args.iter().any(|a| a == "/s"),
+        "rd" | "rmdir" => lower_args.iter().any(|a| a == "/s"),
         "del" | "erase" => {
             lower_args.iter().any(|a| a == "/f") && lower_args.iter().any(|a| a == "/s")
         }

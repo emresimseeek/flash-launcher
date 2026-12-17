@@ -282,6 +282,8 @@ impl RunStop {
 
     fn attach(&self, target: KillTarget) -> bool {
         let mut state = lock(&self.state);
+        state.reaped = false;
+        self.in_slow_phase.store(false, Ordering::Release);
         state.thread = Some(thread::current());
         if self.stopped.load(Ordering::Acquire) {
             let _ = target.kill_tree();

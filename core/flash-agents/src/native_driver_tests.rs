@@ -510,3 +510,127 @@ fn approval_gate_never_caches_allow_thread_for_destructive_risk() {
         ApprovalRisk::Destructive
     ));
 }
+
+#[test]
+fn approval_gate_register_pending_handles_synchronous_resolve_and_deny_restores_running() {
+    struct SyncDenySink {
+        gate: Arc<ApprovalGate>,
+        events: std::sync::Mutex<Vec<AgentEvent>>,
+    }
+    impl crate::AgentEventSink for SyncDenySink {
+        fn emit(&self, event: AgentEvent) {
+            if let AgentEvent::ApprovalRequested { approval_id, .. } = &event {
+                assert!(self.gate.resolve(approval_id, ApprovalDecision::Deny));
+            }
+            self.events.lock().unwrap().push(event);
+        }
+    }
+
+    let scratch = flash_testkit::Scratch::new("flash-agents", "sync-deny-status");
+    let repo = scratch.path().join("repo");
+    let data_dir = scratch.path().join("data");
+    init_git_repo(&repo);
+
+    // `run_shell` with `cat` must NOT downgrade to `Read`; under ReadOnly it is denied outright.
+    let (ro_url, ro_srv) = spawn_mock_sse_server(vec![
+        sse_tool_call(
+            "c-ro",
+            "run_shell",
+            &json!({ "command": "cat /etc/hosts" }),
+            None,
+        ),
+        sse_final_text("Blocked under read-only."),
+    ]);
+    let ro_req = base_request(ro_url, &repo, &data_dir, ApprovalPolicy::ReadOnly);
+    let ro_stop = RunStop::new();
+    let ro_gate = ApprovalGate::new();
+    let ro_sink = VecEventSink::new();
+    let ro_out = NativeDriver::run(&ro_req, &ro_stop, &ro_gate, &ro_sink, None).unwrap();
+    let _ = ro_srv.join().unwrap();
+    assert_eq!(ro_out.status, RunStatus::Completed);
+    assert!(
+        ro_sink
+            .snapshot()
+            .iter()
+            .any(|e| matches!(e, AgentEvent::ToolCallCompleted { ok: false, .. }))
+    );
+
+    // Under WorkspaceAuto, `run_shell` requests approval; synchronous Deny inside sink.emit must
+    // resolve immediately without deadlocking and emit `StatusChanged(Running)` afterwards.
+    let (url, srv) = spawn_mock_sse_server(vec![
+        sse_tool_call("c-deny", "run_shell", &json!({ "command": "ls -la" }), None),
+        sse_final_text("Denied, continuing."),
+    ]);
+    let req = base_request(url, &repo, &data_dir, ApprovalPolicy::WorkspaceAuto);
+    let stop = RunStop::new();
+    let gate = Arc::new(ApprovalGate::new());
+    let sink = SyncDenySink {
+        gate: Arc::clone(&gate),
+        events: std::sync::Mutex::new(Vec::new()),
+    };
+    let out = NativeDriver::run(&req, &stop, &gate, &sink, None).unwrap();
+    let _ = srv.join().unwrap();
+    assert_eq!(out.status, RunStatus::Completed);
+    let evs = sink.events.lock().unwrap();
+    let resolved_idx = evs
+        .iter()
+        .position(|e| {
+            matches!(
+                e,
+                AgentEvent::ApprovalResolved {
+                    decision: ApprovalDecision::Deny,
+                    ..
+                }
+            )
+        })
+        .expect("ApprovalResolved(Deny) emitted");
+    assert!(
+        evs[resolved_idx + 1..].iter().any(|e| matches!(
+            e,
+            AgentEvent::StatusChanged {
+                status: RunStatus::Running,
+                ..
+            }
+        )),
+        "expected StatusChanged(Running) after Deny"
+    );
+}
+
+#[test]
+fn git_commit_rejects_non_array_paths_without_staging_all() {
+    let scratch = flash_testkit::Scratch::new("flash-agents", "git-commit-nonarray");
+    let repo = scratch.path().join("repo");
+    let data_dir = scratch.path().join("data");
+    init_git_repo(&repo);
+    std::fs::write(repo.join("untracked.txt"), "do not stage\n").unwrap();
+
+    let (url, srv) = spawn_mock_sse_server(vec![
+        sse_tool_call(
+            "c-bad-paths",
+            "git_commit",
+            &json!({ "message": "should fail", "paths": "untracked.txt" }),
+            None,
+        ),
+        sse_final_text("Validation failed as expected."),
+    ]);
+    let req = base_request(url, &repo, &data_dir, ApprovalPolicy::WorkspaceAuto);
+    let stop = RunStop::new();
+    let gate = ApprovalGate::new();
+    let sink = VecEventSink::new();
+    let out = NativeDriver::run(&req, &stop, &gate, &sink, None).unwrap();
+    let _ = srv.join().unwrap();
+    assert_eq!(out.status, RunStatus::Completed);
+    assert!(
+        sink.snapshot()
+            .iter()
+            .any(|e| matches!(e, AgentEvent::ToolCallCompleted { ok: false, .. }))
+    );
+    // Verify untracked.txt was NOT committed.
+    let git = resolve_git_binary().unwrap();
+    let log = Command::new(git)
+        .current_dir(&repo)
+        .args(["log", "-n", "1", "--pretty=%s"])
+        .output()
+        .unwrap();
+    assert_ne!(String::from_utf8_lossy(&log.stdout).trim(), "should fail");
+}

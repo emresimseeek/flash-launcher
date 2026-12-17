@@ -110,6 +110,30 @@ impl ApprovalGate {
             .contains(&(source, tool_name.to_owned()))
     }
 
+    /// Registers `approval_id` as pending BEFORE publishing `ApprovalRequested` to event sinks so
+    /// synchronous or racing [`Self::resolve`] callers never miss the entry.
+    pub fn register_pending(&self, approval_id: &str) {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !guard.cancelled {
+            guard
+                .pending
+                .entry(approval_id.to_owned())
+                .or_insert(ApprovalDecision::Pending);
+        }
+    }
+
+    /// Returns `true` after [`Self::cancel_all`] has been called on this gate.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .cancelled
+    }
+
     /// Blocks the current worker thread until `approval_id` is resolved via [`Self::resolve`],
     /// [`Self::cancel_all`] is invoked, or `stop.is_stopped()` becomes `true`.
     #[must_use]
@@ -129,11 +153,13 @@ impl ApprovalGate {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if guard.cancelled {
+            guard.pending.remove(approval_id);
             return ApprovalDecision::Cancelled;
         }
         guard
             .pending
-            .insert(approval_id.to_owned(), ApprovalDecision::Pending);
+            .entry(approval_id.to_owned())
+            .or_insert(ApprovalDecision::Pending);
 
         loop {
             if stop.is_stopped() || guard.cancelled {
