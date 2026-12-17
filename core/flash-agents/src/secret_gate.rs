@@ -98,8 +98,10 @@ impl SecretGate {
 
     /// Submits a private secret value for a pending `request_id` and wakes the waiting worker.
     ///
-    /// Returns `true` when `request_id` was pending.
+    /// Returns `true` when `request_id` was pending. `value` is always wrapped in `SecretBytes`
+    /// so its heap memory is zeroized on drop even when `request_id` is unknown or already closed.
     pub fn submit(&self, request_id: &str, value: Vec<u8>) -> bool {
+        let secret = SecretBytes::from_vec(value);
         let mut guard = self
             .state
             .lock()
@@ -107,10 +109,11 @@ impl SecretGate {
         if let Some(slot) = guard.pending.get_mut(request_id)
             && matches!(slot, SecretSlot::Pending)
         {
-            *slot = SecretSlot::Fulfilled(SecretBytes::from_vec(value));
+            *slot = SecretSlot::Fulfilled(secret);
             self.cv.notify_all();
             return true;
         }
+        drop(secret);
         false
     }
 
@@ -130,7 +133,8 @@ impl SecretGate {
         false
     }
 
-    /// Cancels all pending secret requests and wakes waiting threads immediately.
+    /// Cancels all pending secret requests, drops any unconsumed secrets immediately, and wakes
+    /// waiting threads.
     pub fn cancel_all(&self) {
         let mut guard = self
             .state
@@ -138,9 +142,7 @@ impl SecretGate {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.cancelled = true;
         for slot in guard.pending.values_mut() {
-            if matches!(slot, SecretSlot::Pending) {
-                *slot = SecretSlot::Cancelled;
-            }
+            *slot = SecretSlot::Cancelled;
         }
         self.cv.notify_all();
     }
@@ -211,6 +213,7 @@ impl SecretGate {
 pub struct TempSecretFile {
     path: PathBuf,
     byte_len: usize,
+    file_handle: Option<same_file::Handle>,
 }
 
 impl fmt::Debug for TempSecretFile {
@@ -218,7 +221,7 @@ impl fmt::Debug for TempSecretFile {
         f.debug_struct("TempSecretFile")
             .field("path", &"***")
             .field("byte_len", &self.byte_len)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -255,9 +258,11 @@ impl TempSecretFile {
                             source,
                         });
                     }
+                    let file_handle = same_file::Handle::from_file(file).ok();
                     return Ok(Self {
                         path,
                         byte_len: bytes.len(),
+                        file_handle,
                     });
                 }
                 Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -287,12 +292,40 @@ impl TempSecretFile {
 
 impl Drop for TempSecretFile {
     fn drop(&mut self) {
+        let is_regular =
+            std::fs::symlink_metadata(&self.path).is_ok_and(|meta| meta.file_type().is_file());
+        if !is_regular {
+            return;
+        }
+        let matches_expected = |handle_opt: Option<same_file::Handle>| -> bool {
+            match (&self.file_handle, handle_opt) {
+                (Some(expected), Some(actual)) => *expected == actual,
+                _ => true,
+            }
+        };
         if let Ok(mut file) = OpenOptions::new().write(true).open(&self.path) {
-            let zeros = vec![0u8; self.byte_len.min(64 * 1024)];
-            let _ = file.write_all(&zeros);
-            let _ = file.flush();
+            let opened_ok = self.file_handle.as_ref().is_none_or(|expected| {
+                file.try_clone()
+                    .ok()
+                    .and_then(|dup| same_file::Handle::from_file(dup).ok())
+                    .is_some_and(|actual| *expected == actual)
+            });
+            if opened_ok {
+                let chunk = [0u8; 8 * 1024];
+                let mut remaining = self.byte_len;
+                while remaining > 0 {
+                    let n = remaining.min(chunk.len());
+                    if file.write_all(&chunk[..n]).is_err() {
+                        break;
+                    }
+                    remaining -= n;
+                }
+                let _ = file.flush();
+            }
             drop(file);
         }
-        let _ = std::fs::remove_file(&self.path);
+        if matches_expected(same_file::Handle::from_path(&self.path).ok()) {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }

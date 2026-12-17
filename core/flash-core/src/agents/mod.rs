@@ -11,6 +11,7 @@
 
 mod convert;
 mod ops;
+mod pr_ops;
 mod runner;
 mod sparks_ops;
 #[cfg(test)]
@@ -61,6 +62,7 @@ const SHUTDOWN_JOIN_CAP: Duration = Duration::from_millis(1_800);
 
 pub(super) struct ActiveRunHandle {
     pub(super) thread_id: String,
+    pub(super) is_automation: bool,
     pub(super) stop: Arc<RunStop>,
     pub(super) gate: Arc<ApprovalGate>,
     pub(super) secret_gate: Arc<SecretGate>,
@@ -521,8 +523,16 @@ impl AgentsService {
     }
 
     /// Spawns a child subagent thread via `/s/flash` MCP `flash_agents_delegate_task`.
+    ///
+    /// Strips any caller-supplied `approval_policy` and forces non-escalating delegation so an
+    /// external agent cannot self-escalate to `FullAccess` over MCP.
     pub(crate) fn mcp_delegate_task(&self, args: &JsonValue) -> Result<JsonValue, Error> {
-        let raw = self.op_thread_delegate(args)?;
+        let mut sanitized = args.clone();
+        if let Some(obj) = sanitized.as_object_mut() {
+            obj.remove("approval_policy");
+            obj.insert("_from_mcp".to_owned(), JsonValue::Bool(true));
+        }
+        let raw = self.op_thread_delegate(&sanitized)?;
         serde_json::from_str(&raw).map_err(|_| Error::Internal {
             message: "parsing delegate_task response".to_owned(),
         })
@@ -544,7 +554,11 @@ impl AgentsService {
         })
     }
 
-    fn ensure_run_capacity(&self) -> Result<(), Error> {
+    pub(super) fn ensure_run_capacity(&self) -> Result<(), Error> {
+        self.ensure_run_capacity_for(1)
+    }
+
+    pub(super) fn ensure_run_capacity_for(&self, needed: usize) -> Result<(), Error> {
         let g = lock(&self.inner);
         if g.shutting_down {
             return Err(Error::InvalidArgument {
@@ -556,7 +570,7 @@ impl AgentsService {
                 what: "agents feature is disabled",
             });
         }
-        if g.active_runs.len() >= g.settings.max_concurrent_runs {
+        if g.active_runs.len().saturating_add(needed) > g.settings.max_concurrent_runs {
             return Err(Error::InvalidArgument {
                 what: "max_concurrent_runs reached",
             });

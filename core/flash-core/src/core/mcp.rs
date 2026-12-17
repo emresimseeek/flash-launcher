@@ -633,23 +633,27 @@ impl McpService {
     /// attaching the embedded loopback gateway lazily on demand if `>= 1` endpoints are required.
     ///
     /// Upstream API keys, OAuth credentials, and stdio env vars never leave `flash-mcp`.
+    /// When `allow_write` is `false` (e.g. `InteractionMode::Plan`, `ApprovalPolicy::ReadOnly`,
+    /// or `mcp_write_enabled == false`), upstream `/s/<name>` endpoints are withheld so external
+    /// CLI/ACP drivers cannot bypass Flash's read-only ceiling via mutating upstream MCP tools.
     #[must_use]
     pub(crate) fn build_agent_gateway_endpoints(
         &self,
         server_names: &[String],
-        allow_flash_write: bool,
+        allow_write: bool,
     ) -> Vec<flash_agents::McpGatewayEndpoint> {
+        let attach_upstream = allow_write && !server_names.is_empty();
         let (enabled, include_flash, is_stopped) = {
             let g = lock(&self.inner);
             let include_flash = g.settings.local_server_enabled
-                && (!g.settings.local_server_write_enabled || allow_flash_write);
+                && (!g.settings.local_server_write_enabled || allow_write);
             (
                 g.settings.enabled,
                 include_flash,
                 g.mode == GatewayMode::Stopped,
             )
         };
-        if !enabled || (!include_flash && server_names.is_empty()) {
+        if !enabled || (!include_flash && !attach_upstream) {
             return Vec::new();
         }
         if is_stopped && self.start_gateway_internal(None).is_err() {
@@ -681,13 +685,15 @@ impl McpService {
                 bearer_token: token.clone(),
             });
         }
-        for name in server_names {
-            if cfg.servers.get(name).is_some_and(|s| s.enabled) {
-                endpoints.push(flash_agents::McpGatewayEndpoint {
-                    name: name.clone(),
-                    url: format!("http://{bind_host}:{port}/s/{name}"),
-                    bearer_token: token.clone(),
-                });
+        if attach_upstream {
+            for name in server_names {
+                if cfg.servers.get(name).is_some_and(|s| s.enabled) {
+                    endpoints.push(flash_agents::McpGatewayEndpoint {
+                        name: name.clone(),
+                        url: format!("http://{bind_host}:{port}/s/{name}"),
+                        bearer_token: token.clone(),
+                    });
+                }
             }
         }
         endpoints

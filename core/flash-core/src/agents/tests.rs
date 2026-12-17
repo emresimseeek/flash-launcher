@@ -693,3 +693,163 @@ fn sparks_thread_pr_link_mode_effort_and_subagent_delegation_lifecycle() {
     let _ = server.join();
     core.shutdown();
 }
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end safety regression test for shared child worktree, policy clamping, parent delete FK, and PR URL validation"
+)]
+fn sparks_shared_child_delete_preserves_parent_worktree_and_parent_delete_clears_fk() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock sse");
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let body =
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Done.\"}}]}\n\ndata: [DONE]\n\n";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+
+    let tmp = temp_dir("sparks-safety");
+    let data = tmp.join("data");
+    let repo = tmp.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    init_temp_git_repo(&repo);
+
+    let (core, _rx) = core_with_agents(&data);
+    core.ai.set_test_settings(crate::ai::AiSettings {
+        default_provider: flash_ai::AiProviderKind::LmStudio,
+        default_model: "mock-agent".to_owned(),
+        lmstudio_url: format!("http://{addr}"),
+        ..Default::default()
+    });
+
+    let project_id = cmd(
+        &core,
+        &json!({ "op": "project_add", "root_path": repo.to_string_lossy() }),
+    )["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Parent is Isolated + Plan + AskOnWrite.
+    let parent = cmd(
+        &core,
+        &json!({
+            "op": "thread_create",
+            "project_id": project_id,
+            "worktree_mode": "isolated",
+            "interaction_mode": "plan",
+            "approval_policy": "ask_on_write",
+            "model": "mock-agent"
+        }),
+    )["thread"]
+        .clone();
+    let parent_id = parent["id"].as_str().unwrap().to_owned();
+    let parent_wt = parent["worktree_path"].as_str().unwrap().to_owned();
+    assert!(Path::new(&parent_wt).exists());
+
+    // Delegate Shared child requesting escalation (default + full_access): MUST be clamped to Plan + ReadOnly!
+    let child1 = cmd(
+        &core,
+        &json!({
+            "op": "thread_delegate",
+            "parent_thread_id": parent_id,
+            "prompt": "Check",
+            "isolation": "shared",
+            "interaction_mode": "default",
+            "approval_policy": "full_access",
+            "provider": "lmstudio"
+        }),
+    );
+    assert_eq!(child1["thread"]["interaction_mode"], json!("plan"));
+    assert_eq!(child1["thread"]["approval_policy"], json!("read_only"));
+    let child1_id = child1["child_thread_id"].as_str().unwrap().to_owned();
+
+    // Wait briefly for child1, then delete child1 -> parent worktree MUST STILL EXIST!
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if cmd(
+            &core,
+            &json!({ "op": "thread_get", "thread_id": child1_id }),
+        )["thread"]["status"]
+            == json!("completed")
+        {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    let _ = cmd(
+        &core,
+        &json!({ "op": "thread_delete", "thread_id": child1_id, "force": true }),
+    );
+    assert!(
+        Path::new(&parent_wt).exists(),
+        "deleting a shared child must never destroy the parent's isolated worktree"
+    );
+
+    // Delegate second child, then delete parent -> child2 must have parent_thread_id cleared so updates succeed cleanly!
+    let child2 = cmd(
+        &core,
+        &json!({
+            "op": "thread_delegate",
+            "parent_thread_id": parent_id,
+            "prompt": "Check 2",
+            "isolation": "shared",
+            "provider": "lmstudio"
+        }),
+    );
+    let child2_id = child2["child_thread_id"].as_str().unwrap().to_owned();
+    let deadline2 = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline2 {
+        if cmd(
+            &core,
+            &json!({ "op": "thread_get", "thread_id": child2_id }),
+        )["thread"]["status"]
+            == json!("completed")
+        {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    let _ = cmd(
+        &core,
+        &json!({ "op": "thread_delete", "thread_id": parent_id, "force": true }),
+    );
+    let upd = cmd(
+        &core,
+        &json!({ "op": "thread_update", "thread_id": child2_id, "pinned": true }),
+    );
+    assert_eq!(upd["thread"]["pinned"], json!(true));
+    assert!(upd["thread"]["parent_thread_id"].is_null());
+
+    // Bare "https://" and control chars rejected in thread_link_pr.
+    assert!(
+        core.agents_command_json(
+            &json!({ "op": "thread_link_pr", "thread_id": child2_id, "url": "https://" })
+                .to_string()
+        )
+        .is_err()
+    );
+    assert!(
+        core.agents_command_json(
+            &json!({ "op": "thread_link_pr", "thread_id": child2_id, "url": "https://github.com/a/b/pull/1\u{0000}" })
+                .to_string()
+        )
+        .is_err()
+    );
+
+    let _ = server.join();
+    core.shutdown();
+}

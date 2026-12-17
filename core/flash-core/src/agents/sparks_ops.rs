@@ -2,23 +2,19 @@
 //! - Unified MCP scope & SHA-256 repo `.mcp.json` trust gate (`project_mcp_*`)
 //! - Subagent delegation & child lifecycle (`thread_delegate`, `thread_children`, `child_cancel`)
 //! - Zero-persistence `request_secret` Secret Card delivery (`secret_submit`, `secret_deny`)
-//! - Pull Request linking, creation & status checks (`thread_link_pr`, `thread_watch_pr`,
-//!   `pr_status`, `pr_create`)
 //! - Parallel multi-model `/review` orchestration (`run_multi_review`)
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::path::Path;
 
 use flash_agents::{
     AgentEvent, AgentThread, ApprovalPolicy, DriverKind, InteractionMode, MAX_SUBAGENT_DEPTH,
-    PrStatusSnapshot, ProjectMcpOverride, ProjectMcpTrust, REPO_MCP_CONFIG_REL_PATH,
-    ReasoningEffort, SubagentIsolation, ThreadStatus, WorktreeMode, allocate_id, create_worktree,
-    inspect_repo_mcp_manifest, is_valid_mcp_server_name, resolve_effective_mcp_plan,
-    scrubbed_env_keys_from_current,
+    ProjectMcpOverride, ProjectMcpTrust, REPO_MCP_CONFIG_REL_PATH, ReasoningEffort,
+    SubagentIsolation, ThreadStatus, WorktreeMode, allocate_id, create_worktree,
+    inspect_repo_mcp_manifest, is_valid_mcp_server_name, remove_worktree,
+    resolve_effective_mcp_plan,
 };
-use flash_plugin_host::program::{Capture, RunOutcome, RunSpec, RunStop, run as run_program};
+use flash_plugin_host::program::RunStop;
 use flash_store::WriteOp;
 use serde_json::{Value as JsonValue, json};
 
@@ -32,7 +28,6 @@ use super::convert::{
 use super::workspace_ops::compute_thread_diff_summary_pub;
 use super::{AgentsService, commit_op, emit_agents_changed_force};
 
-const GH_CLI_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_MULTI_REVIEWERS: usize = 3;
 
 impl AgentsService {
@@ -233,7 +228,7 @@ impl AgentsService {
             .unwrap_or(SubagentIsolation::Shared);
 
         self.ensure_run_capacity()?;
-        let (parent, project, depth) = {
+        let (parent, project, depth, parent_is_automation) = {
             let g = lock(&self.inner);
             let parent = g
                 .threads
@@ -251,6 +246,10 @@ impl AgentsService {
                 .ok_or(Error::NotFound {
                     what: "agent project",
                 })?;
+            let parent_auto = g
+                .active_runs
+                .values()
+                .any(|h| h.thread_id == parent_thread_id && h.is_automation);
             let mut d = 0_u8;
             let mut cur = parent.parent_thread_id.as_deref();
             while let Some(pid) = cur {
@@ -264,7 +263,7 @@ impl AgentsService {
                     .find(|t| t.id == pid)
                     .and_then(|t| t.parent_thread_id.as_deref());
             }
-            (parent, project, d)
+            (parent, project, d, parent_auto)
         };
         if depth >= MAX_SUBAGENT_DEPTH {
             return Err(Error::InvalidArgument {
@@ -272,29 +271,41 @@ impl AgentsService {
             });
         }
 
+        let from_mcp = v
+            .get("_from_mcp")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
         let driver = opt_str(v, "driver")
             .and_then(|s| s.parse::<DriverKind>().ok())
             .unwrap_or(parent.driver);
         let model = opt_str(v, "model").map_or_else(|| parent.model.clone(), str::to_owned);
-        let interaction_mode = opt_str(v, "interaction_mode")
+        let requested_mode = opt_str(v, "interaction_mode")
             .and_then(|s| s.parse::<InteractionMode>().ok())
             .unwrap_or(parent.interaction_mode);
+        let interaction_mode = if parent.interaction_mode == InteractionMode::Plan {
+            InteractionMode::Plan
+        } else {
+            requested_mode
+        };
         let reasoning_effort = opt_str(v, "reasoning_effort")
             .and_then(|s| s.parse::<ReasoningEffort>().ok())
             .unwrap_or(parent.reasoning_effort);
-        let approval_policy = opt_str(v, "approval_policy")
+        let requested_policy = opt_str(v, "approval_policy")
             .and_then(|s| s.parse::<ApprovalPolicy>().ok())
-            .unwrap_or(if interaction_mode == InteractionMode::Plan {
-                ApprovalPolicy::ReadOnly
-            } else {
-                parent.approval_policy
-            });
+            .unwrap_or(parent.approval_policy);
+        let approval_policy = clamp_child_policy(
+            requested_policy,
+            parent.approval_policy,
+            interaction_mode,
+            parent_is_automation || from_mcp,
+        );
         let title = opt_str(v, "title").map_or_else(
             || truncate_title(&format!("[{role}] {prompt}")),
             truncate_title,
         );
 
         let child_id = allocate_id("thr");
+        let mut created_dedicated_wt: Option<String> = None;
         let (worktree_path, branch_name, base_commit, effective_mode) = match isolation {
             SubagentIsolation::Shared => (
                 parent.worktree_path.clone(),
@@ -318,8 +329,10 @@ impl AgentsService {
                         &stop,
                     )
                     .map_err(|e| map_agent_err(&e))?;
+                    let wt_str = info.worktree_path.to_string_lossy().into_owned();
+                    created_dedicated_wt = Some(wt_str.clone());
                     (
-                        Some(info.worktree_path.to_string_lossy().into_owned()),
+                        Some(wt_str),
                         Some(info.branch_name),
                         Some(info.base_commit),
                         WorktreeMode::Isolated,
@@ -361,17 +374,35 @@ impl AgentsService {
 
         let (writer, shared) = {
             let mut g = lock(&self.inner);
+            if !g.threads.iter().any(|t| t.id == parent_thread_id) {
+                drop(g);
+                if let Some(ref wt) = created_dedicated_wt {
+                    let stop = RunStop::new();
+                    let _ =
+                        remove_worktree(Path::new(&project.root_path), Path::new(wt), true, &stop);
+                }
+                return Err(Error::NotFound {
+                    what: "parent agent thread",
+                });
+            }
             g.threads.insert(0, child.clone());
             (g.writer.clone(), g.shared.clone())
         };
-        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&child)))?;
+        if let Err(err) = commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&child))) {
+            lock(&self.inner).threads.retain(|t| t.id != child_id);
+            if let Some(ref wt) = created_dedicated_wt {
+                let stop = RunStop::new();
+                let _ = remove_worktree(Path::new(&project.root_path), Path::new(wt), true, &stop);
+            }
+            return Err(err);
+        }
 
         let run = match self.start_run_internal(
             &child_id,
             prompt,
             super::ops::StartRunOptions {
                 provider_override: opt_str(v, "provider").map(str::to_owned),
-                is_automation: false,
+                is_automation: parent_is_automation,
                 interaction_mode: Some(interaction_mode),
                 reasoning_effort: Some(reasoning_effort),
                 thread_mcp_pinned: Vec::new(),
@@ -534,218 +565,6 @@ impl AgentsService {
         to_json(&json!({ "ok": denied }))
     }
 
-    /// Links (or unlinks when `url` is empty) a GitHub Pull Request URL to a thread.
-    pub(super) fn op_thread_link_pr(&self, v: &JsonValue) -> Result<String, Error> {
-        let thread_id = require_str(v, "thread_id")?;
-        let url_opt = opt_str(v, "url").map(str::to_owned);
-        if let Some(ref url) = url_opt
-            && (!url.starts_with("https://") || url.contains(char::is_whitespace))
-        {
-            return Err(Error::InvalidArgument {
-                what: "url must be an https:// pull request URL",
-            });
-        }
-        let now = self.clock.now_ms();
-        let (writer, shared, updated) = {
-            let mut g = lock(&self.inner);
-            let thread =
-                g.threads
-                    .iter_mut()
-                    .find(|t| t.id == thread_id)
-                    .ok_or(Error::NotFound {
-                        what: "agent thread",
-                    })?;
-            thread.linked_pr_url = url_opt;
-            if thread.linked_pr_url.is_none() {
-                thread.pr_watch_enabled = false;
-                thread.pr_last_state_json = None;
-            }
-            thread.updated_at_ms = now;
-            let updated = thread.clone();
-            (g.writer.clone(), g.shared.clone(), updated)
-        };
-        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&updated)))?;
-        emit_agents_changed_force(shared.as_ref());
-        to_json(&json!({ "ok": true, "linked_pr_url": updated.linked_pr_url }))
-    }
-
-    /// Enables or disables PR CI/review watching for a thread with a linked PR URL.
-    pub(super) fn op_thread_watch_pr(&self, v: &JsonValue) -> Result<String, Error> {
-        let thread_id = require_str(v, "thread_id")?;
-        let enabled = v
-            .get("enabled")
-            .and_then(JsonValue::as_bool)
-            .ok_or(Error::InvalidArgument { what: "enabled" })?;
-        let now = self.clock.now_ms();
-        let (writer, shared, updated) = {
-            let mut g = lock(&self.inner);
-            let thread =
-                g.threads
-                    .iter_mut()
-                    .find(|t| t.id == thread_id)
-                    .ok_or(Error::NotFound {
-                        what: "agent thread",
-                    })?;
-            if enabled && thread.linked_pr_url.is_none() {
-                return Err(Error::InvalidArgument {
-                    what: "thread has no linked PR URL",
-                });
-            }
-            thread.pr_watch_enabled = enabled;
-            thread.updated_at_ms = now;
-            let updated = thread.clone();
-            (g.writer.clone(), g.shared.clone(), updated)
-        };
-        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&updated)))?;
-        emit_agents_changed_force(shared.as_ref());
-        to_json(&json!({ "ok": true, "pr_watch_enabled": updated.pr_watch_enabled }))
-    }
-
-    /// Queries the live status of a thread's linked PR via `gh pr view` (argv-only).
-    pub(super) fn op_pr_status(&self, v: &JsonValue) -> Result<String, Error> {
-        let thread_id = require_str(v, "thread_id")?;
-        let (pr_url, cwd) = {
-            let g = lock(&self.inner);
-            let thread = g
-                .threads
-                .iter()
-                .find(|t| t.id == thread_id)
-                .ok_or(Error::NotFound {
-                    what: "agent thread",
-                })?;
-            let url = thread.linked_pr_url.clone().ok_or(Error::NotFound {
-                what: "linked pull request",
-            })?;
-            let project_root = g
-                .projects
-                .iter()
-                .find(|p| p.id == thread.project_id)
-                .map(|p| p.root_path.clone());
-            let cwd = thread
-                .worktree_path
-                .clone()
-                .or(project_root)
-                .ok_or(Error::NotFound {
-                    what: "agent workspace",
-                })?;
-            (url, cwd)
-        };
-
-        let stop = RunStop::new();
-        let out = run_gh_cmd(
-            Path::new(&cwd),
-            &[
-                "pr",
-                "view",
-                &pr_url,
-                "--json",
-                "state,headRefOid,statusCheckRollup,reviewDecision",
-            ],
-            "agents.gh.pr_view",
-            &stop,
-        );
-        if !matches!(out.outcome, RunOutcome::Exited(0)) {
-            return Err(Error::Internal {
-                message: "gh pr view failed (ensure gh CLI is installed and authenticated)"
-                    .to_owned(),
-            });
-        }
-        let parsed: JsonValue =
-            serde_json::from_slice(&out.output).map_err(|_| Error::Internal {
-                message: "invalid JSON from gh pr view".to_owned(),
-            })?;
-        let now = self.clock.now_ms();
-        let snapshot = parse_gh_pr_snapshot(&pr_url, &parsed, now);
-        let snapshot_json = serde_json::to_string(&snapshot).unwrap_or_default();
-
-        let (writer, shared, updated) = {
-            let mut g = lock(&self.inner);
-            let thread =
-                g.threads
-                    .iter_mut()
-                    .find(|t| t.id == thread_id)
-                    .ok_or(Error::NotFound {
-                        what: "agent thread",
-                    })?;
-            let changed = thread.pr_last_state_json.as_deref() != Some(snapshot_json.as_str());
-            thread.pr_last_state_json = Some(snapshot_json);
-            if changed {
-                thread.updated_at_ms = now;
-            }
-            let updated = thread.clone();
-            (g.writer.clone(), g.shared.clone(), updated)
-        };
-        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&updated)))?;
-        emit_agents_changed_force(shared.as_ref());
-        to_json(&json!({ "pr": snapshot }))
-    }
-
-    /// Creates a GitHub Pull Request for a thread's worktree branch via `gh pr create` and links it.
-    pub(super) fn op_pr_create(&self, v: &JsonValue) -> Result<String, Error> {
-        let thread_id = require_str(v, "thread_id")?;
-        let title = require_str(v, "title")?;
-        let body = v
-            .get("body")
-            .and_then(JsonValue::as_str)
-            .unwrap_or("")
-            .to_owned();
-        let draft = v.get("draft").and_then(JsonValue::as_bool).unwrap_or(false);
-        let base_opt = opt_str(v, "base").map(str::to_owned);
-
-        let (cwd, default_branch) = {
-            let g = lock(&self.inner);
-            let thread = g
-                .threads
-                .iter()
-                .find(|t| t.id == thread_id)
-                .ok_or(Error::NotFound {
-                    what: "agent thread",
-                })?;
-            let project = g.projects.iter().find(|p| p.id == thread.project_id);
-            let cwd = thread
-                .worktree_path
-                .clone()
-                .or_else(|| project.map(|p| p.root_path.clone()))
-                .ok_or(Error::NotFound {
-                    what: "agent workspace",
-                })?;
-            let base = base_opt
-                .or_else(|| project.map(|p| p.default_branch.clone()))
-                .unwrap_or_else(|| "main".to_owned());
-            (cwd, base)
-        };
-
-        let mut args: Vec<&str> = vec![
-            "pr",
-            "create",
-            "--base",
-            &default_branch,
-            "--title",
-            title,
-            "--body",
-            &body,
-        ];
-        if draft {
-            args.push("--draft");
-        }
-        let stop = RunStop::new();
-        let out = run_gh_cmd(Path::new(&cwd), &args, "agents.gh.pr_create", &stop);
-        if !matches!(out.outcome, RunOutcome::Exited(0)) {
-            return Err(Error::Internal {
-                message: "gh pr create failed".to_owned(),
-            });
-        }
-        let url = String::from_utf8_lossy(&out.output)
-            .lines()
-            .find(|l| l.trim().starts_with("https://"))
-            .map(|l| l.trim().to_owned())
-            .ok_or(Error::Internal {
-                message: "gh pr create did not return a pull request URL".to_owned(),
-            })?;
-        let _ = self.op_thread_link_pr(&json!({ "thread_id": thread_id, "url": url }))?;
-        to_json(&json!({ "ok": true, "url": url }))
-    }
-
     /// Spawns 1..=3 parallel read-only child review runs (one per requested driver/model) against
     /// the thread's current workspace diff.
     pub(super) fn op_run_multi_review(&self, v: &JsonValue) -> Result<String, Error> {
@@ -758,6 +577,7 @@ impl AgentsService {
                 what: "reviewers (1..=3 items)",
             })?;
 
+        self.ensure_run_capacity_for(reviewers.len())?;
         let (thread, project) = {
             let g = lock(&self.inner);
             let thread = g
@@ -791,6 +611,7 @@ impl AgentsService {
         );
 
         let mut launched = Vec::new();
+        let mut launched_ids: Vec<String> = Vec::new();
         for (idx, item) in reviewers.iter().enumerate() {
             let driver = item
                 .get("driver")
@@ -806,7 +627,7 @@ impl AgentsService {
                 .filter(|s| !s.trim().is_empty())
                 .map_or_else(|| format!("Review #{}", idx + 1), str::to_owned);
 
-            let res_raw = self.op_thread_delegate(&json!({
+            let res_raw = match self.op_thread_delegate(&json!({
                 "parent_thread_id": thread_id,
                 "prompt": review_prompt,
                 "role": label,
@@ -816,8 +637,19 @@ impl AgentsService {
                 "interaction_mode": "plan",
                 "approval_policy": "read_only",
                 "reasoning_effort": "high",
-            }))?;
+            })) {
+                Ok(raw) => raw,
+                Err(err) => {
+                    for cid in launched_ids {
+                        let _ = self.op_thread_delete(&json!({ "thread_id": cid, "force": true }));
+                    }
+                    return Err(err);
+                }
+            };
             let res: JsonValue = serde_json::from_str(&res_raw).unwrap_or_default();
+            if let Some(cid) = res["child_thread_id"].as_str() {
+                launched_ids.push(cid.to_owned());
+            }
             launched.push(json!({
                 "child_thread_id": res["child_thread_id"],
                 "child_run_id": res["child_run_id"],
@@ -828,6 +660,35 @@ impl AgentsService {
         }
         to_json(&json!({ "review_threads": launched }))
     }
+}
+
+const fn policy_rank(policy: ApprovalPolicy) -> u8 {
+    match policy {
+        ApprovalPolicy::ReadOnly => 0,
+        ApprovalPolicy::AskOnWrite => 1,
+        ApprovalPolicy::WorkspaceAuto => 2,
+        ApprovalPolicy::FullAccess => 3,
+    }
+}
+
+fn clamp_child_policy(
+    requested: ApprovalPolicy,
+    parent: ApprovalPolicy,
+    mode: InteractionMode,
+    forbid_full_access: bool,
+) -> ApprovalPolicy {
+    if mode == InteractionMode::Plan {
+        return ApprovalPolicy::ReadOnly;
+    }
+    let mut eff = if policy_rank(requested) <= policy_rank(parent) {
+        requested
+    } else {
+        parent
+    };
+    if forbid_full_access && eff == ApprovalPolicy::FullAccess {
+        eff = ApprovalPolicy::WorkspaceAuto;
+    }
+    eff
 }
 
 fn string_array_arg(v: &JsonValue, key: &str) -> Vec<String> {
@@ -841,86 +702,4 @@ fn string_array_arg(v: &JsonValue, key: &str) -> Vec<String> {
                 .map(str::to_owned)
                 .collect()
         })
-}
-
-fn run_gh_cmd(
-    cwd: &Path,
-    args: &[&str],
-    purpose: &'static str,
-    stop: &RunStop,
-) -> flash_plugin_host::program::RunResult {
-    let spec = RunSpec {
-        program: PathBuf::from("gh"),
-        args: args.iter().map(OsString::from).collect(),
-        cwd: Some(cwd.to_path_buf()),
-        env_add: vec![
-            (OsString::from("GH_PROMPT_DISABLED"), OsString::from("1")),
-            (OsString::from("NO_COLOR"), OsString::from("1")),
-        ],
-        env_secret: Vec::new(),
-        env_remove: scrubbed_env_keys_from_current(),
-        deadline: GH_CLI_TIMEOUT,
-        capture: Some(Capture::plain(256 * 1024, false)),
-        purpose,
-        is_secret: false,
-    };
-    run_program(&spec, stop)
-}
-
-fn parse_gh_pr_snapshot(url: &str, v: &JsonValue, now_ms: i64) -> PrStatusSnapshot {
-    let state = v
-        .get("state")
-        .and_then(JsonValue::as_str)
-        .unwrap_or("UNKNOWN")
-        .to_owned();
-    let head_sha = v
-        .get("headRefOid")
-        .and_then(JsonValue::as_str)
-        .unwrap_or("")
-        .to_owned();
-    let review_decision = v
-        .get("reviewDecision")
-        .and_then(JsonValue::as_str)
-        .unwrap_or("")
-        .to_owned();
-    let mut passed = 0_u32;
-    let mut pending = 0_u32;
-    let mut failed = 0_u32;
-    if let Some(rollup) = v.get("statusCheckRollup").and_then(JsonValue::as_array) {
-        for item in rollup {
-            let conclusion = item
-                .get("conclusion")
-                .and_then(JsonValue::as_str)
-                .unwrap_or("");
-            let status = item.get("status").and_then(JsonValue::as_str).unwrap_or("");
-            if matches!(conclusion, "SUCCESS" | "NEUTRAL" | "SKIPPED") {
-                passed = passed.saturating_add(1);
-            } else if !conclusion.is_empty() {
-                failed = failed.saturating_add(1);
-            } else if !status.is_empty() {
-                pending = pending.saturating_add(1);
-            }
-        }
-    }
-    let checks_state = if failed > 0 {
-        "failure"
-    } else if pending > 0 {
-        "pending"
-    } else if passed > 0 {
-        "success"
-    } else {
-        "none"
-    }
-    .to_owned();
-    PrStatusSnapshot {
-        url: url.to_owned(),
-        state,
-        head_sha,
-        checks_state,
-        review_decision,
-        checks_passed: passed,
-        checks_pending: pending,
-        checks_failed: failed,
-        updated_at_ms: now_ms,
-    }
 }

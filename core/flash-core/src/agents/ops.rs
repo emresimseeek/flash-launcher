@@ -529,7 +529,7 @@ impl AgentsService {
     pub(super) fn op_thread_delete(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let force = v.get("force").and_then(JsonValue::as_bool).unwrap_or(false);
-        let (thread, project, active_stop) = {
+        let (thread, project, active_stop, worktree_shared) = {
             let g = lock(&self.inner);
             let thread = g
                 .threads
@@ -555,14 +555,20 @@ impl AgentsService {
                         Arc::clone(&h.secret_gate),
                     )
                 });
-            (thread, project, active)
+            let shared_wt = thread.worktree_path.as_deref().is_some_and(|wt| {
+                g.threads
+                    .iter()
+                    .any(|t| t.id != thread_id && t.worktree_path.as_deref() == Some(wt))
+            });
+            (thread, project, active, shared_wt)
         };
         if let Some((stop, gate, secret_gate)) = active_stop {
             stop.stop();
             gate.cancel_all();
             secret_gate.cancel_all();
         }
-        if thread.worktree_mode == WorktreeMode::Isolated
+        if !worktree_shared
+            && thread.worktree_mode == WorktreeMode::Isolated
             && let (Some(wt), Some(proj)) = (thread.worktree_path.as_deref(), project.as_ref())
             && Path::new(wt).exists()
         {
@@ -573,6 +579,11 @@ impl AgentsService {
         let (writer, shared) = {
             let mut g = lock(&self.inner);
             g.threads.retain(|t| t.id != thread_id);
+            for child in &mut g.threads {
+                if child.parent_thread_id.as_deref() == Some(thread_id) {
+                    child.parent_thread_id = None;
+                }
+            }
             g.runs.retain(|r| r.thread_id != thread_id);
             g.approvals.retain(|a| a.thread_id != thread_id);
             g.pending_handoffs.remove(thread_id);
@@ -740,6 +751,7 @@ impl AgentsService {
                 run.id.clone(),
                 super::ActiveRunHandle {
                     thread_id: run.thread_id.clone(),
+                    is_automation: launch_opts.is_automation,
                     stop: Arc::clone(&stop),
                     gate: Arc::clone(&gate),
                     secret_gate: Arc::clone(&secret_gate),

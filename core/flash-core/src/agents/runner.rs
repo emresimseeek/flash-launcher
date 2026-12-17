@@ -327,8 +327,9 @@ fn execute_run_worker(
         None
     };
 
-    let allow_mcp_write =
-        launch.mcp_write_enabled && launch.interaction_mode != InteractionMode::Plan;
+    let allow_mcp_write = launch.mcp_write_enabled
+        && launch.interaction_mode != InteractionMode::Plan
+        && launch.policy != ApprovalPolicy::ReadOnly;
     let allowed_server_set: Option<BTreeSet<String>> = effective_mcp_plan
         .as_ref()
         .map(|p| p.active_servers.iter().cloned().collect());
