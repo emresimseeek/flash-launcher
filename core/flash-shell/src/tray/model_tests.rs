@@ -404,6 +404,7 @@ fn store_filters_explorer_quick_settings_guids_and_keeps_real_apps() {
         (0x100, 1, "Speakers: 80%", Some(SHELL_VOLUME_GUID)),
         (0x100, 2, "Ethernet", Some(SHELL_NETWORK_GUID)),
         (0x100, 3, "Battery", Some(SHELL_POWER_GUID)),
+        (0x150, 1, "Flash", Some(FLASH_OWN_TRAY_GUID)),
         (
             0x200,
             1,

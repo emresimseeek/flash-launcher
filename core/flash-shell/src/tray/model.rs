@@ -83,6 +83,15 @@ pub const SHELL_POWER_GUID: [u8; 16] = guid_le(
     [0x82, 0xC1, 0xE4, 0x1C, 0xB6, 0x7D, 0x5B, 0x9C],
 );
 
+/// Flash's own notification-area icon GUID (`{B72CEE4A-7C3E-48A3-ABA6-3E319761AE48}`), excluded
+/// from the fallback popover so Flash never shows itself inside its own tray grid.
+pub const FLASH_OWN_TRAY_GUID: [u8; 16] = guid_le(
+    0xB72C_EE4A,
+    0x7C3E,
+    0x48A3,
+    [0xAB, 0xA6, 0x3E, 0x31, 0x97, 0x61, 0xAE, 0x48],
+);
+
 /// Returns `true` for Windows Explorer's built-in Quick Settings shell icons (Volume, Network,
 /// Power/Battery) which Windows 11 hides from its own `^` overflow grid and which ignore
 /// `PostMessageW` tray click callbacks.
@@ -92,6 +101,13 @@ pub fn is_explorer_quick_settings_guid(guid: Option<[u8; 16]>) -> bool {
         guid,
         Some(SHELL_VOLUME_GUID | SHELL_NETWORK_GUID | SHELL_POWER_GUID)
     )
+}
+
+/// Returns `true` for tray icon GUIDs excluded from Flash's fallback System Tray Popover:
+/// Explorer's Quick Settings shell icons and Flash's own notification-area icon.
+#[must_use]
+pub fn is_excluded_tray_guid(guid: Option<[u8; 16]>) -> bool {
+    is_explorer_quick_settings_guid(guid) || guid == Some(FLASH_OWN_TRAY_GUID)
 }
 
 /// Normalizes a decoded premultiplied-BGRA tray bitmap without ever upscaling or cropping
@@ -456,12 +472,12 @@ impl TrayStore {
     }
 
     /// All non-hidden user/app tray icons in stable insertion order (excluding Explorer's built-in
-    /// Quick Settings shell icons which Windows 11 hides from its own `^` overflow grid).
+    /// Quick Settings shell icons and Flash's own icon).
     #[must_use]
     pub fn visible_icons(&self) -> Vec<&TrayIconData> {
         self.items
             .iter()
-            .filter(|i| !i.hidden && !is_explorer_quick_settings_guid(i.guid))
+            .filter(|i| !i.hidden && !is_excluded_tray_guid(i.guid))
             .collect()
     }
 
@@ -470,7 +486,7 @@ impl TrayStore {
     pub fn visible_snapshot(&self) -> Vec<TrayIconData> {
         self.items
             .iter()
-            .filter(|i| !i.hidden && !is_explorer_quick_settings_guid(i.guid))
+            .filter(|i| !i.hidden && !is_excluded_tray_guid(i.guid))
             .cloned()
             .collect()
     }

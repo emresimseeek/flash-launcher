@@ -274,6 +274,8 @@ pub enum Delivery {
     Chips(crate::chips::worker::Answer),
     /// A system tray update captured by the `Shell_TrayWnd` proxy.
     Tray(crate::tray::model::TrayUpdate),
+    /// Asynchronous UIA invocation of Windows 11's native overflow chevron failed for this seq.
+    OverflowFailed(u64),
 }
 
 /// A worker's way back to the UI thread.
