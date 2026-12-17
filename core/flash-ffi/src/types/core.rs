@@ -127,6 +127,9 @@ use super::status::FlashStr;
 /// `FLASH_EVENT_KIND_STUDIO_CHANGED`: NULL. Theme Studio, Root Search Widgets, Scheduled Encrypted
 /// Backups, BYO-Folder Sync, or Cloud Sync E2EE state changed; re-read via `flash_studio_state_json`.
 ///
+/// `FLASH_EVENT_KIND_AGENTS_CHANGED`: NULL. Flash Agents projects, threads, runs, approvals,
+/// automations, or live ambient presence changed; re-read via `flash_agents_state_json`.
+///
 /// Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
 /// must be ignored and their payload neither read nor freed.
 pub type FlashEventCallback =
@@ -461,6 +464,9 @@ pub const FLASH_CONFIG_FLAG2_HOST_TOOLS: u64 = 67_108_864;
 /// (`Gauge`, `RangeBar`, `Compass`, `ArcGauge`, `Strip`, `Contrast`, `ImagePreview`, `Placement`,
 /// `Backdrop`, `Progress`, `Timeline`, `Countdown`, `DocumentPage`, `RowHierarchy`, multi-filter tabs, multiline input).
 pub const FLASH_CONFIG_FLAG2_PLUGIN_VISUALS: u64 = 134_217_728;
+/// `FlashConfig.flags2` bit 28 (`1 << 28`): enable Flash Agents workspace, background runs,
+/// automations, and live ambient presence (`flash_agents_*`, `FLASH_EVENT_KIND_AGENTS_CHANGED`).
+pub const FLASH_CONFIG_FLAG2_AGENTS: u64 = 268_435_456;
 /// Every `FLASH_CONFIG_FLAG2_*` bit this library knows.
 pub(crate) const FLASH_CONFIG_FLAGS2_KNOWN: u64 = FLASH_CONFIG_FLAG2_REMINDERS
     | FLASH_CONFIG_FLAG2_APP_NOTES
@@ -489,7 +495,8 @@ pub(crate) const FLASH_CONFIG_FLAGS2_KNOWN: u64 = FLASH_CONFIG_FLAG2_REMINDERS
     | FLASH_CONFIG_FLAG2_PACK30_C
     | FLASH_CONFIG_FLAG2_PACK30_D
     | FLASH_CONFIG_FLAG2_HOST_TOOLS
-    | FLASH_CONFIG_FLAG2_PLUGIN_VISUALS;
+    | FLASH_CONFIG_FLAG2_PLUGIN_VISUALS
+    | FLASH_CONFIG_FLAG2_AGENTS;
 /// Every `FLASH_CONFIG_FLAG_*` bit this library knows.
 pub(crate) const FLASH_CONFIG_FLAGS_KNOWN: u64 = FLASH_CONFIG_FLAG_FALLBACKS
     | FLASH_CONFIG_FLAG_SEED_WEB_SEARCHES
@@ -696,6 +703,9 @@ pub enum FlashEventKind {
     /// The payload is NULL: Theme Studio, Root Search Widgets, Scheduled Encrypted Backups,
     /// BYO-Folder Sync, or Cloud Sync E2EE state changed.
     StudioChanged = 31,
+    /// The payload is NULL: Flash Agents projects, threads, runs, approvals, automations, or
+    /// live ambient presence changed.
+    AgentsChanged = 32,
 }
 
 /// What a result row is.

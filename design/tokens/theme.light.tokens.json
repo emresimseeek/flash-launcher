@@ -447,6 +447,14 @@
     },
     "ai": {
       "heroGlow": { "$value": "{color.iconTone.magentaTop}" }
+    },
+    "diff": {
+      "addedBg": { "$value": "#E3F6EC" },
+      "addedText": { "$value": "#0E5C34" },
+      "removedBg": { "$value": "#FCE5E7" },
+      "removedText": { "$value": "#9E1622" },
+      "hunkBg": { "$value": "#E8F0FC" },
+      "hunkText": { "$value": "#1D4ED8" }
     }
   }
 }

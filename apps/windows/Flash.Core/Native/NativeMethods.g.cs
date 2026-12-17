@@ -746,6 +746,11 @@ namespace Flash.Core.Native
         /// </summary>
         internal const ulong FLASH_CONFIG_FLAG2_PLUGIN_VISUALS = 134217728;
         /// <summary>
+        ///  `FlashConfig.flags2` bit 28 (`1 &lt;&lt; 28`): enable Flash Agents workspace, background runs,
+        ///  automations, and live ambient presence (`flash_agents_*`, `FLASH_EVENT_KIND_AGENTS_CHANGED`).
+        /// </summary>
+        internal const ulong FLASH_CONFIG_FLAG2_AGENTS = 268435456;
+        /// <summary>
         ///  Size of the first `FlashConfig` (up to `ctx`); smaller `struct_size` values are rejected.
         /// </summary>
         internal const nuint FLASH_CONFIG_V1_SIZE = 40;
@@ -2270,6 +2275,29 @@ namespace Flash.Core.Native
         /// </summary>
         [DllImport(__DllName, EntryPoint = "flash_fallback_edit", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern FlashStatus flash_fallback_edit(FlashCore* core, byte* item_key, nuint item_key_len, uint edit, uint position, FlashError** out_err);
+
+        /// <summary>
+        ///  Writes the current redacted Flash Agents state snapshot (projects, inbox, ambient presence,
+        ///  active run ids, pending approvals, and automations) as UTF-8 JSON to `*out_json` (free with
+        ///  `flash_string_free`). Never contains API keys, raw session tokens, or private event bodies.
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+        ///  writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_agents_state_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_agents_state_json(FlashCore* core, FlashStr* out_json, FlashError** out_err);
+
+        /// <summary>
+        ///  Executes one JSON-encoded Flash Agents command (`cmd_json`) and writes the UTF-8 JSON response
+        ///  to `*out_json` (free with `flash_string_free`).
+        ///
+        ///  # Safety
+        ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+        ///  `out_json` and `out_err` must be NULL or valid for writing their target types.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_agents_command_json", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_agents_command_json(FlashCore* core, FlashStr cmd_json, FlashStr* out_json, FlashError** out_err);
 
         /// <summary>
         ///  Writes the current Flash AI state snapshot as a UTF-8 JSON string to `*out_json`
@@ -10804,6 +10832,11 @@ namespace Flash.Core.Native
         ///  BYO-Folder Sync, or Cloud Sync E2EE state changed.
         /// </summary>
         StudioChanged = 31,
+        /// <summary>
+        ///  The payload is NULL: Flash Agents projects, threads, runs, approvals, automations, or
+        ///  live ambient presence changed.
+        /// </summary>
+        AgentsChanged = 32,
     }
 
     /// <summary>

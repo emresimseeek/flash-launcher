@@ -35,6 +35,46 @@ public static class FlashTokens
         public const double TimeWidth = 120;
     }
 
+    /// <summary>The agents tokens.</summary>
+    public static class Agents
+    {
+        /// <summary>Corner radius of tool call cards and inline approval cards.</summary>
+        public const double CardRadius = 12;
+
+        /// <summary>Maximum auto-growing height of the thread prompt composer.</summary>
+        public const double ComposerMaxHeight = 180;
+
+        /// <summary>Minimum height of the thread prompt composer.</summary>
+        public const double ComposerMinHeight = 52;
+
+        /// <summary>Right collapsible Diff, Review, and Worktree drawer width.</summary>
+        public const double DiffDrawerWidth = 420;
+
+        /// <summary>Height of the floating ambient presence HUD pill.</summary>
+        public const double PillHeight = 34;
+
+        /// <summary>Maximum width of the floating ambient presence HUD pill.</summary>
+        public const double PillMaxWidth = 380;
+
+        /// <summary>Minimum width of the floating ambient presence HUD pill.</summary>
+        public const double PillMinWidth = 168;
+
+        /// <summary>Left Projects and Agent Inbox sidebar width.</summary>
+        public const double SidebarWidth = 264;
+
+        /// <summary>Default opening height of the Flash Agents workspace window.</summary>
+        public const double WindowHeight = 800;
+
+        /// <summary>Smallest height of the Flash Agents workspace window.</summary>
+        public const double WindowMinHeight = 600;
+
+        /// <summary>Smallest width of the Flash Agents workspace window.</summary>
+        public const double WindowMinWidth = 920;
+
+        /// <summary>Default opening width of the Flash Agents workspace window.</summary>
+        public const double WindowWidth = 1240;
+    }
+
     /// <summary>The ai tokens.</summary>
     public static class Ai
     {
@@ -543,6 +583,28 @@ public static class FlashTokens
 
             /// <summary>Onboarding confetti white particle colour.</summary>
             public static readonly ThemedColor White = new(0xFFFFFF, 0xFFFFFF, "SystemColorHighlightColor");
+        }
+
+        /// <summary>The diff tokens.</summary>
+        public static class Diff
+        {
+            /// <summary>Unified diff added-line background fill in Flash Agents.</summary>
+            public static readonly ThemedColor AddedBg = new(0xE3F6EC, 0x0F291A, "SystemColorWindowColor");
+
+            /// <summary>Unified diff added-line ink in Flash Agents.</summary>
+            public static readonly ThemedColor AddedText = new(0x0E5C34, 0x7CE3B0, "SystemColorWindowTextColor");
+
+            /// <summary>Unified diff hunk header background fill in Flash Agents.</summary>
+            public static readonly ThemedColor HunkBg = new(0xE8F0FC, 0x162033, "SystemColorWindowColor");
+
+            /// <summary>Unified diff hunk header ink in Flash Agents.</summary>
+            public static readonly ThemedColor HunkText = new(0x1D4ED8, 0x8EC5FF, "SystemColorWindowTextColor");
+
+            /// <summary>Unified diff removed-line background fill in Flash Agents.</summary>
+            public static readonly ThemedColor RemovedBg = new(0xFCE5E7, 0x2E1216, "SystemColorWindowColor");
+
+            /// <summary>Unified diff removed-line ink in Flash Agents.</summary>
+            public static readonly ThemedColor RemovedText = new(0x9E1622, 0xFF99A1, "SystemColorWindowTextColor");
         }
 
         /// <summary>The fill tokens.</summary>

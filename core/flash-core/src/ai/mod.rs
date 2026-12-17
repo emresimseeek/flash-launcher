@@ -21,7 +21,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use flash_ai::{AiMessageInput, AiModel, AiProviderKind, AiRole};
+use flash_ai::{
+    AiMessageInput, AiModel, AiProviderConfig, AiProviderKind, AiRole, ReasoningEffort,
+};
 use flash_store::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
     MAX_AI_MEMORIES, WriteOp,
@@ -851,4 +853,78 @@ impl AiService {
             .map(|c| (c.id.clone(), c.title.clone(), c.model.clone()));
         (count, latest)
     }
+
+    /// Resolves effective provider, model, provider config (including keychain API key),
+    /// reasoning effort, and temperature for a native Flash Agents run.
+    #[must_use]
+    pub(crate) fn resolve_agent_provider(
+        &self,
+        provider_override: Option<&str>,
+        model_override: Option<&str>,
+    ) -> (
+        AiProviderKind,
+        String,
+        AiProviderConfig,
+        ReasoningEffort,
+        f32,
+    ) {
+        let mut g = lock(&self.inner);
+        let (eff_provider, eff_model) = resolve_effective_provider_model(&mut g, false);
+        let provider = provider_override
+            .and_then(|raw| AiProviderKind::parse(raw.trim()))
+            .filter(|p| !p.is_cli())
+            .unwrap_or_else(|| {
+                if eff_provider.is_cli() {
+                    AiProviderKind::Ollama
+                } else {
+                    eff_provider
+                }
+            });
+        let model = model_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map_or(eff_model, str::to_owned);
+        let cfg = AiProviderConfig {
+            base_url: g.settings.base_url_for(provider),
+            api_key: self::types::read_provider_key(g.host.as_ref(), provider),
+            flash_version: g.flash_version.clone(),
+            proxy_choice: flash_http::ProxyChoice::default(),
+        };
+        (
+            provider,
+            model,
+            cfg,
+            g.settings.reasoning_effort,
+            g.settings.temperature,
+        )
+    }
+
+    /// Returns `(title, provider, model, Vec<(role, content)>)` for promoting an AI chat into an
+    /// Agent thread.
+    pub(crate) fn chat_transcript_for_promote(
+        &self,
+        chat_id: &str,
+    ) -> Result<PromoteChatTranscript, Error> {
+        let g = lock(&self.inner);
+        let chat = g
+            .chats
+            .iter()
+            .find(|c| c.id == chat_id)
+            .ok_or(Error::NotFound { what: "ai chat" })?;
+        let messages = g.messages_by_chat.get(chat_id).map_or_default(|rows| {
+            rows.iter()
+                .map(|m| (m.role.clone(), m.content.clone()))
+                .collect()
+        });
+        Ok((
+            chat.title.clone(),
+            chat.provider.clone(),
+            chat.model.clone(),
+            messages,
+        ))
+    }
 }
+
+/// `(title, provider, model, Vec<(role, content)>)` snapshot used when promoting an AI chat into
+/// an Agent thread.
+pub(crate) type PromoteChatTranscript = (String, String, String, Vec<(String, String)>);

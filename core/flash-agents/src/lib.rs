@@ -21,6 +21,9 @@ pub mod presence;
 #[cfg(test)]
 mod presence_tests;
 pub mod runtime;
+pub mod schedule;
+#[cfg(test)]
+mod schedule_tests;
 pub mod skills;
 #[cfg(test)]
 mod skills_tests;
@@ -55,6 +58,11 @@ pub use crate::presence::{
 pub use crate::runtime::{
     AgentEventSink, ApprovalGate, McpBridgeTool, McpToolBridge, NoopEventSink,
     ToolExecutionContext, ToolOutput, VecEventSink, allocate_id,
+};
+pub use crate::schedule::cron::CronSchedule;
+pub use crate::schedule::{
+    AutomationScheduler, MAX_CONSECUTIVE_FAILURES, MAX_SCHEDULER_SLEEP, MIN_INTERVAL_SECS,
+    compute_next_run_ms, evaluate_due_schedule, failure_backoff_ms,
 };
 pub use crate::skills::{
     MAX_SKILL_BODY_BYTES, MAX_SKILLS_IN_INDEX, MAX_SKILLS_INDEX_BYTES, SkillDocument, SkillScope,

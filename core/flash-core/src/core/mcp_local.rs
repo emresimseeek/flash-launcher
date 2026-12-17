@@ -32,6 +32,7 @@ pub(crate) struct LocalMcpDeps {
     pub(crate) snippets: Option<Arc<SnippetsPlugin>>,
     pub(crate) files: Option<Arc<FilesPlugin>>,
     pub(crate) windows: Option<Arc<WindowsPlugin>>,
+    pub(crate) agents: Option<Arc<crate::agents::AgentsService>>,
 }
 
 /// Built-in `"flash"` MCP server implementation backed directly by `Core` services.
@@ -486,6 +487,50 @@ impl FlashLocalMcpServer {
             _ => Err(McpError::NotFound(name.to_owned())),
         }
     }
+
+    fn call_agents_tool(&self, name: &str, args: &Value) -> Result<Value, McpError> {
+        let agents = self
+            .deps
+            .agents
+            .as_ref()
+            .ok_or_else(|| McpError::Disabled("Flash Agents service is unavailable".into()))?;
+        match name {
+            "flash_agents_projects_list" => {
+                let limit = read_limit(args, 20);
+                ok_json(&json!({ "projects": agents.mcp_projects_summary(limit) }))
+            }
+            "flash_agents_threads_list" => {
+                let limit = read_limit(args, 20);
+                let project_id = args
+                    .get("project_id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                ok_json(&json!({ "threads": agents.mcp_threads_summary(project_id, limit) }))
+            }
+            "flash_agents_inbox_status" => {
+                let presence = agents.presence_summary();
+                ok_json(&json!({ "presence": presence }))
+            }
+            "flash_agents_thread_summary" => {
+                let thread_id = require_str(args, "thread_id")?;
+                let summary = agents
+                    .mcp_thread_summary(thread_id)
+                    .map_err(|e| core_err(&e))?;
+                ok_json(&summary)
+            }
+            "flash_agents_thread_start" => {
+                self.require_write(name)?;
+                let project_id = require_str(args, "project_id")?;
+                let prompt = require_str(args, "prompt")?;
+                let started = agents
+                    .mcp_start_thread(project_id, prompt)
+                    .map_err(|e| core_err(&e))?;
+                ok_json(&started)
+            }
+            _ => Err(McpError::NotFound(name.to_owned())),
+        }
+    }
 }
 
 impl LocalMcpHandler for FlashLocalMcpServer {
@@ -642,6 +687,43 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                 json!({ "type": "object", "properties": {} }),
                 false,
             ),
+            tool_def(
+                "flash_agents_projects_list",
+                "List registered Flash Agents project workspaces (metadata only).",
+                json!({
+                    "type": "object",
+                    "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }
+                }),
+                false,
+            ),
+            tool_def(
+                "flash_agents_threads_list",
+                "List active Flash Agents threads, optionally filtered by project_id.",
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "project_id": { "type": "string" },
+                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+                    }
+                }),
+                false,
+            ),
+            tool_def(
+                "flash_agents_inbox_status",
+                "Read Flash Agents live inbox and ambient presence counts (active runs, pending approvals, unread threads).",
+                json!({ "type": "object", "properties": {} }),
+                false,
+            ),
+            tool_def(
+                "flash_agents_thread_summary",
+                "Read the status and latest reply excerpt of one Flash Agents thread by thread_id.",
+                json!({
+                    "type": "object",
+                    "properties": { "thread_id": { "type": "string" } },
+                    "required": ["thread_id"]
+                }),
+                false,
+            ),
         ];
 
         if allow_write {
@@ -699,6 +781,19 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                 }),
                 true,
             ));
+            tools.push(tool_def(
+                "flash_agents_thread_start",
+                "Create a new Flash Agents thread in a registered project and start a run.",
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "project_id": { "type": "string" },
+                        "prompt": { "type": "string" }
+                    },
+                    "required": ["project_id", "prompt"]
+                }),
+                true,
+            ));
         }
 
         tools
@@ -720,6 +815,8 @@ impl LocalMcpHandler for FlashLocalMcpServer {
             self.call_clipboard_tool(name, arguments)
         } else if name.starts_with("flash_snippets_") {
             self.call_snippets_tool(name, arguments)
+        } else if name.starts_with("flash_agents_") {
+            self.call_agents_tool(name, arguments)
         } else {
             self.call_files_or_windows(name, arguments)
         }

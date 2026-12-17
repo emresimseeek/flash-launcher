@@ -79,6 +79,7 @@ pub(crate) enum Got {
     McpChanged,
     BrowserBridgeChanged,
     StudioChanged,
+    AgentsChanged,
     #[expect(
         dead_code,
         reason = "matched in tests that inspect plugin host RPC calls"
@@ -139,6 +140,7 @@ pub(crate) fn got(event: Event) -> Got {
         Event::McpChanged => Got::McpChanged,
         Event::BrowserBridgeChanged => Got::BrowserBridgeChanged,
         Event::StudioChanged => Got::StudioChanged,
+        Event::AgentsChanged => Got::AgentsChanged,
         Event::PluginHostCall(req) => Got::PluginHostCall(req),
         Event::PluginToast(t) => Got::PluginToast(t),
     }

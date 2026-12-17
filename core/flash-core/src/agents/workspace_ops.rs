@@ -1,0 +1,454 @@
+//! JSON command handlers for workspace diffs, git worktrees, skills, automations, presence,
+//! and driver availability (`diff_*`, `worktree_*`, `skills_*`, `automation_*`, `presence_get`,
+//! `driver_status`).
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use flash_agents::{
+    AgentAutomation, AgentProject, AgentThread, ApprovalPolicy, DriverKind, MissPolicy,
+    ScheduleKind, allocate_id, check_apply_patch, compute_next_run_ms, diff_file, diff_summary,
+    discover_skills, is_dirty, load_skill_body, scrubbed_env_keys_from_current,
+    validate_automation_policy,
+};
+use flash_ai::{AiProviderKind, detect_cli_provider};
+use flash_plugin_host::program::{Capture, RunOutcome, RunSpec, RunStop, run as run_program};
+use flash_store::WriteOp;
+use serde_json::{Value as JsonValue, json};
+
+use crate::error::Error;
+use crate::sync::lock;
+
+use super::convert::{automation_to_row, map_agent_err, opt_str, require_str, to_json};
+use super::{AgentsService, commit_op, emit_agents_changed_force};
+
+const GIT_COMMIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+impl AgentsService {
+    pub(super) fn op_diff_summary(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let (thread, project) = self.find_thread_and_project(thread_id)?;
+        let summary = Self::compute_thread_diff_summary(&thread, project.as_ref())?;
+        to_json(&summary)
+    }
+
+    pub(super) fn op_diff_file(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let path = require_str(v, "path")?;
+        let (thread, project) = self.find_thread_and_project(thread_id)?;
+        let root = thread
+            .worktree_path
+            .as_deref()
+            .or_else(|| project.as_ref().map(|p| p.root_path.as_str()))
+            .ok_or(Error::NotFound {
+                what: "agent workspace",
+            })?;
+        let stop = RunStop::new();
+        let file_diff = diff_file(Path::new(root), path, thread.base_commit.as_deref(), &stop)
+            .map_err(|e| map_agent_err(&e))?;
+        to_json(&file_diff)
+    }
+
+    pub(super) fn op_worktree_commit(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let message = require_str(v, "message")?;
+        let (thread, project) = self.find_thread_and_project(thread_id)?;
+        let root = thread
+            .worktree_path
+            .as_deref()
+            .or_else(|| project.as_ref().map(|p| p.root_path.as_str()))
+            .ok_or(Error::NotFound {
+                what: "agent workspace",
+            })?;
+        let stop = RunStop::new();
+        let add_out = run_git_cmd(Path::new(root), &["add", "-A"], "agents.git.add", &stop);
+        if !matches!(add_out.outcome, RunOutcome::Exited(0)) {
+            return Err(Error::Internal {
+                message: "git add exited non-zero".to_owned(),
+            });
+        }
+        let commit_out = run_git_cmd(
+            Path::new(root),
+            &["commit", "-m", message],
+            "agents.git.commit",
+            &stop,
+        );
+        if !matches!(commit_out.outcome, RunOutcome::Exited(0)) {
+            return Err(Error::InvalidArgument {
+                what: "git commit failed (nothing to commit or hook refused)",
+            });
+        }
+        let sha_out = run_git_cmd(
+            Path::new(root),
+            &["rev-parse", "HEAD"],
+            "agents.git.rev_parse",
+            &stop,
+        );
+        let commit_sha = if matches!(sha_out.outcome, RunOutcome::Exited(0)) {
+            String::from_utf8_lossy(&sha_out.output).trim().to_owned()
+        } else {
+            String::new()
+        };
+        emit_agents_changed_force(lock(&self.inner).shared.as_ref());
+        to_json(&json!({ "ok": true, "commit": commit_sha }))
+    }
+
+    pub(super) fn op_worktree_discard(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let (thread, project) = self.find_thread_and_project(thread_id)?;
+        let root = thread
+            .worktree_path
+            .as_deref()
+            .or_else(|| project.as_ref().map(|p| p.root_path.as_str()))
+            .ok_or(Error::NotFound {
+                what: "agent workspace",
+            })?;
+        let stop = RunStop::new();
+        let reset_out = run_git_cmd(
+            Path::new(root),
+            &["reset", "--hard", "HEAD"],
+            "agents.git.reset",
+            &stop,
+        );
+        if !matches!(reset_out.outcome, RunOutcome::Exited(0)) {
+            return Err(Error::Internal {
+                message: "git reset failed".to_owned(),
+            });
+        }
+        let clean_out = run_git_cmd(
+            Path::new(root),
+            &["clean", "-fd"],
+            "agents.git.clean",
+            &stop,
+        );
+        if !matches!(clean_out.outcome, RunOutcome::Exited(0)) {
+            return Err(Error::Internal {
+                message: "git clean failed".to_owned(),
+            });
+        }
+        let dirty = is_dirty(Path::new(root), &stop).map_err(|e| map_agent_err(&e))?;
+        emit_agents_changed_force(lock(&self.inner).shared.as_ref());
+        to_json(&json!({ "ok": !dirty, "dirty": dirty }))
+    }
+
+    pub(super) fn op_worktree_apply_patch_check(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let patch = v
+            .get("patch")
+            .and_then(JsonValue::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .ok_or(Error::InvalidArgument { what: "patch" })?;
+        let (thread, project) = self.find_thread_and_project(thread_id)?;
+        let root = project
+            .as_ref()
+            .map(|p| p.root_path.as_str())
+            .or(thread.worktree_path.as_deref())
+            .ok_or(Error::NotFound {
+                what: "agent workspace",
+            })?;
+        let stop = RunStop::new();
+        let applies_cleanly =
+            check_apply_patch(Path::new(root), patch, &stop).map_err(|e| map_agent_err(&e))?;
+        to_json(&json!({ "applies_cleanly": applies_cleanly }))
+    }
+
+    pub(super) fn op_skills_list(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_root = opt_str(v, "project_id").and_then(|pid| {
+            lock(&self.inner)
+                .projects
+                .iter()
+                .find(|p| p.id == pid)
+                .map(|p| PathBuf::from(&p.root_path))
+        });
+        let root = project_root.as_deref().unwrap_or(&self.data_dir);
+        let skills = discover_skills(root, &self.data_dir).map_err(|e| map_agent_err(&e))?;
+        to_json(&json!({ "skills": skills }))
+    }
+
+    pub(super) fn op_skill_get(&self, v: &JsonValue) -> Result<String, Error> {
+        let skill_id = opt_str(v, "id")
+            .or_else(|| opt_str(v, "slug"))
+            .ok_or(Error::InvalidArgument { what: "id" })?;
+        let project_root = opt_str(v, "project_id").and_then(|pid| {
+            lock(&self.inner)
+                .projects
+                .iter()
+                .find(|p| p.id == pid)
+                .map(|p| PathBuf::from(&p.root_path))
+        });
+        let root = project_root.as_deref().unwrap_or(&self.data_dir);
+        let skills = discover_skills(root, &self.data_dir).map_err(|e| map_agent_err(&e))?;
+        let summary = skills
+            .iter()
+            .find(|s| s.id.eq_ignore_ascii_case(skill_id))
+            .ok_or(Error::NotFound { what: "skill" })?;
+        let doc = load_skill_body(summary).map_err(|e| map_agent_err(&e))?;
+        to_json(&json!({
+            "skill": {
+                "summary": doc.summary,
+                "body": doc.body,
+                "truncated": doc.truncated,
+            }
+        }))
+    }
+
+    pub(super) fn op_automation_list(&self) -> Result<String, Error> {
+        let automations = lock(&self.inner).automations.clone();
+        to_json(&json!({ "automations": automations }))
+    }
+
+    pub(super) fn op_automation_save(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_id = require_str(v, "project_id")?;
+        let name = require_str(v, "name")?;
+        let prompt = require_str(v, "prompt")?;
+        let schedule_val = v
+            .get("schedule")
+            .ok_or(Error::InvalidArgument { what: "schedule" })?;
+        let schedule: ScheduleKind = serde_json::from_value(schedule_val.clone())
+            .map_err(|_| Error::InvalidArgument { what: "schedule" })?;
+        let approval_policy = opt_str(v, "approval_policy")
+            .and_then(|s| s.parse::<ApprovalPolicy>().ok())
+            .unwrap_or(ApprovalPolicy::WorkspaceAuto);
+        validate_automation_policy(approval_policy).map_err(|e| map_agent_err(&e))?;
+
+        let now = self.clock.now_ms();
+        let next_run_at_ms = compute_next_run_ms(&schedule, now).map_err(|e| map_agent_err(&e))?;
+        let enabled = v
+            .get("enabled")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(true);
+        if enabled && next_run_at_ms.is_none() {
+            return Err(Error::InvalidArgument {
+                what: "schedule has no future fire time",
+            });
+        }
+        let driver = opt_str(v, "driver")
+            .and_then(|s| s.parse::<DriverKind>().ok())
+            .unwrap_or(DriverKind::Native);
+        let model = v
+            .get("model")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        let miss_policy = opt_str(v, "miss_policy")
+            .and_then(|s| s.parse::<MissPolicy>().ok())
+            .unwrap_or(MissPolicy::Skip);
+        let id = opt_str(v, "id").map_or_else(|| allocate_id("auto"), str::to_owned);
+
+        let (writer, shared, saved) = {
+            let mut g = lock(&self.inner);
+            if !g.projects.iter().any(|p| p.id == project_id) {
+                return Err(Error::NotFound {
+                    what: "agent project",
+                });
+            }
+            let (created_at_ms, last_run_at_ms, last_thread_id) = g
+                .automations
+                .iter()
+                .find(|a| a.id == id)
+                .map_or((now, None, None), |existing| {
+                    (
+                        existing.created_at_ms,
+                        existing.last_run_at_ms,
+                        existing.last_thread_id.clone(),
+                    )
+                });
+            let record = AgentAutomation {
+                id: id.clone(),
+                project_id: project_id.to_owned(),
+                name: name.to_owned(),
+                prompt: prompt.to_owned(),
+                driver,
+                model,
+                approval_policy,
+                schedule,
+                miss_policy,
+                enabled,
+                next_run_at_ms: if enabled { next_run_at_ms } else { None },
+                last_run_at_ms,
+                last_thread_id,
+                created_at_ms,
+                updated_at_ms: now,
+            };
+            if let Some(slot) = g.automations.iter_mut().find(|a| a.id == id) {
+                *slot = record.clone();
+            } else {
+                g.automations.push(record.clone());
+            }
+            (g.writer.clone(), g.shared.clone(), record)
+        };
+
+        let row = automation_to_row(&saved)?;
+        commit_op(writer, WriteOp::AgentAutomationPut(row))?;
+        self.sync_scheduler();
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "automation": saved }))
+    }
+
+    pub(super) fn op_automation_toggle(&self, v: &JsonValue) -> Result<String, Error> {
+        let id = require_str(v, "id")?;
+        let enabled = v
+            .get("enabled")
+            .and_then(JsonValue::as_bool)
+            .ok_or(Error::InvalidArgument { what: "enabled" })?;
+        let now = self.clock.now_ms();
+        let (writer, shared, updated) = {
+            let mut g = lock(&self.inner);
+            let auto = g
+                .automations
+                .iter_mut()
+                .find(|a| a.id == id)
+                .ok_or(Error::NotFound {
+                    what: "agent automation",
+                })?;
+            let next_run = if enabled {
+                let computed =
+                    compute_next_run_ms(&auto.schedule, now).map_err(|e| map_agent_err(&e))?;
+                if computed.is_none() {
+                    return Err(Error::InvalidArgument {
+                        what: "schedule has no future fire time",
+                    });
+                }
+                computed
+            } else {
+                None
+            };
+            auto.enabled = enabled;
+            auto.next_run_at_ms = next_run;
+            auto.updated_at_ms = now;
+            let updated = auto.clone();
+            (g.writer.clone(), g.shared.clone(), updated)
+        };
+        let row = automation_to_row(&updated)?;
+        commit_op(writer, WriteOp::AgentAutomationPut(row))?;
+        self.sync_scheduler();
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "automation": updated }))
+    }
+
+    pub(super) fn op_automation_delete(&self, v: &JsonValue) -> Result<String, Error> {
+        let id = require_str(v, "id")?;
+        let (writer, shared) = {
+            let mut g = lock(&self.inner);
+            let prev = g.automations.len();
+            g.automations.retain(|a| a.id != id);
+            if g.automations.len() == prev {
+                return Err(Error::NotFound {
+                    what: "agent automation",
+                });
+            }
+            (g.writer.clone(), g.shared.clone())
+        };
+        commit_op(writer, WriteOp::AgentAutomationDelete { id: id.to_owned() })?;
+        self.sync_scheduler();
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "ok": true }))
+    }
+
+    pub(super) fn op_automation_run_now(&self, v: &JsonValue) -> Result<String, Error> {
+        let id = require_str(v, "id")?;
+        let (thread_id, run) = self.fire_automation_by_id(id)?;
+        to_json(&json!({ "ok": true, "thread_id": thread_id, "run": run }))
+    }
+
+    pub(super) fn op_presence_get(&self) -> Result<String, Error> {
+        let summary = self.presence_summary();
+        to_json(&summary)
+    }
+
+    pub(super) fn op_driver_status(&self) -> Result<String, Error> {
+        let claude = detect_cli_provider(AiProviderKind::ClaudeCli);
+        let codex = detect_cli_provider(AiProviderKind::CodexCli);
+        let agy = detect_cli_provider(AiProviderKind::AgyCli);
+        let acp_configured = !lock(&self.inner).settings.acp_binary.trim().is_empty();
+        to_json(&json!({
+            "drivers": [
+                { "id": "native", "label": "Flash Native", "available": true },
+                { "id": "claude_cli", "label": "Claude Code CLI", "available": claude.installed },
+                { "id": "codex_cli", "label": "Codex CLI", "available": codex.installed },
+                { "id": "agy_cli", "label": "Agy CLI", "available": agy.installed },
+                { "id": "acp_stdio", "label": "ACP Stdio", "available": acp_configured },
+            ]
+        }))
+    }
+
+    fn find_thread_and_project(
+        &self,
+        thread_id: &str,
+    ) -> Result<(AgentThread, Option<AgentProject>), Error> {
+        let g = lock(&self.inner);
+        let thread = g
+            .threads
+            .iter()
+            .find(|t| t.id == thread_id)
+            .cloned()
+            .ok_or(Error::NotFound {
+                what: "agent thread",
+            })?;
+        let project = g
+            .projects
+            .iter()
+            .find(|p| p.id == thread.project_id)
+            .cloned();
+        Ok((thread, project))
+    }
+
+    pub(super) fn compute_thread_diff_summary(
+        thread: &AgentThread,
+        project: Option<&AgentProject>,
+    ) -> Result<flash_agents::DiffSummary, Error> {
+        let root = thread
+            .worktree_path
+            .as_deref()
+            .or_else(|| project.map(|p| p.root_path.as_str()))
+            .ok_or(Error::NotFound {
+                what: "agent workspace",
+            })?;
+        let stop = RunStop::new();
+        diff_summary(Path::new(root), thread.base_commit.as_deref(), &stop)
+            .map_err(|e| map_agent_err(&e))
+    }
+}
+
+fn run_git_cmd(
+    cwd: &Path,
+    args: &[&str],
+    purpose: &'static str,
+    stop: &RunStop,
+) -> flash_plugin_host::program::RunResult {
+    let spec = RunSpec {
+        program: PathBuf::from("git"),
+        args: args.iter().map(OsString::from).collect(),
+        cwd: Some(cwd.to_path_buf()),
+        env_add: vec![
+            (OsString::from("GIT_TERMINAL_PROMPT"), OsString::from("0")),
+            (OsString::from("LC_ALL"), OsString::from("C")),
+        ],
+        env_secret: Vec::new(),
+        env_remove: scrubbed_env_keys_from_current(),
+        deadline: GIT_COMMIT_TIMEOUT,
+        capture: Some(Capture::plain(256 * 1024, false)),
+        purpose,
+        is_secret: false,
+    };
+    run_program(&spec, stop)
+}
+
+pub(super) fn detect_git_branch(dir: &Path) -> Option<String> {
+    if !dir.join(".git").exists() {
+        return None;
+    }
+    let stop = RunStop::new();
+    let out = run_git_cmd(
+        dir,
+        &["rev-parse", "--abbrev-ref", "HEAD"],
+        "agents.git.detect_branch",
+        &stop,
+    );
+    if !matches!(out.outcome, RunOutcome::Exited(0)) {
+        return None;
+    }
+    let branch = String::from_utf8_lossy(&out.output).trim().to_owned();
+    (!branch.is_empty() && branch != "HEAD").then_some(branch)
+}

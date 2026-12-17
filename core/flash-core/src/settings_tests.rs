@@ -17,13 +17,13 @@ use crate::error::{Error, ErrorKind};
 use crate::image_text::TEXT_IN_IMAGES_SCHEMA;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::settings::{
-    AI_ROUTING_SCHEMA, AI_SCHEMA, AUTO_QUIT_SCHEMA, BACKUP_SCHEMA, BROWSER_EXTENSION_SCHEMA,
-    BYO_SYNC_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA, COMMANDS_SCHEMA, CORE_SCHEMA,
-    DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA,
-    LAUNCHER_SCHEMA, MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
-    ROOT_SCHEMA, SYNC_E2EE_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule,
-    THEME_STUDIO_SCHEMA, UI_SCHEMA, Value, WIDGETS_LAYOUT_SCHEMA, WIDGETS_SCHEMA, Warning,
-    default_file, parse,
+    AGENTS_SCHEMA, AI_ROUTING_SCHEMA, AI_SCHEMA, AUTO_QUIT_SCHEMA, BACKUP_SCHEMA,
+    BROWSER_EXTENSION_SCHEMA, BYO_SYNC_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA,
+    COMMANDS_SCHEMA, CORE_SCHEMA, DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA,
+    HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA, MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA,
+    PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_E2EE_SCHEMA, SYNC_SCHEMA, Schema,
+    SettingDescriptor, SyncRule, THEME_STUDIO_SCHEMA, UI_SCHEMA, Value, WIDGETS_LAYOUT_SCHEMA,
+    WIDGETS_SCHEMA, Warning, default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -172,6 +172,7 @@ const SCHEMAS: &[&Schema] = &[
     &DICTATION_LOCALE_SCHEMA,
     &AI_ROUTING_SCHEMA,
     &WIDGETS_LAYOUT_SCHEMA,
+    &AGENTS_SCHEMA,
 ];
 
 struct Fixture {
@@ -490,6 +491,21 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "widgets_layout.shortcut_display",
             "widgets_layout.sizes",
             "widgets_layout.config",
+            "agents.enabled",
+            "agents.default_driver",
+            "agents.default_provider",
+            "agents.default_model",
+            "agents.default_worktree_mode",
+            "agents.default_approval_policy",
+            "agents.max_concurrent_runs",
+            "agents.max_steps_per_run",
+            "agents.step_timeout_ms",
+            "agents.run_timeout_ms",
+            "agents.retention_days",
+            "agents.ambient_hud_enabled",
+            "agents.mcp_bridge_enabled",
+            "agents.acp_binary",
+            "agents.acp_args",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -1006,6 +1022,21 @@ fn describe_order_keeps_existing_indexes() {
             "widgets_layout.shortcut_display",
             "widgets_layout.sizes",
             "widgets_layout.config",
+            "agents.enabled",
+            "agents.default_driver",
+            "agents.default_provider",
+            "agents.default_model",
+            "agents.default_worktree_mode",
+            "agents.default_approval_policy",
+            "agents.max_concurrent_runs",
+            "agents.max_steps_per_run",
+            "agents.step_timeout_ms",
+            "agents.run_timeout_ms",
+            "agents.retention_days",
+            "agents.ambient_hud_enabled",
+            "agents.mcp_bridge_enabled",
+            "agents.acp_binary",
+            "agents.acp_args",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

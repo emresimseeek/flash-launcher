@@ -20,6 +20,32 @@ enum FlashTokens {
     enum Agenda {
         static let timeWidth: Double = 120
     }
+    enum Agents {
+        /// Corner radius of tool call cards and inline approval cards.
+        static let cardRadius: Double = 12
+        /// Maximum auto-growing height of the thread prompt composer.
+        static let composerMaxHeight: Double = 180
+        /// Minimum height of the thread prompt composer.
+        static let composerMinHeight: Double = 52
+        /// Right collapsible Diff, Review, and Worktree drawer width.
+        static let diffDrawerWidth: Double = 420
+        /// Height of the floating ambient presence HUD pill.
+        static let pillHeight: Double = 34
+        /// Maximum width of the floating ambient presence HUD pill.
+        static let pillMaxWidth: Double = 380
+        /// Minimum width of the floating ambient presence HUD pill.
+        static let pillMinWidth: Double = 168
+        /// Left Projects and Agent Inbox sidebar width.
+        static let sidebarWidth: Double = 264
+        /// Default opening height of the Flash Agents workspace window.
+        static let windowHeight: Double = 800
+        /// Smallest height of the Flash Agents workspace window.
+        static let windowMinHeight: Double = 600
+        /// Smallest width of the Flash Agents workspace window.
+        static let windowMinWidth: Double = 920
+        /// Default opening width of the Flash Agents workspace window.
+        static let windowWidth: Double = 1240
+    }
     enum Ai {
         static let actionCircleSize: Double = 30
         /// Square thumbnail size for attached images in the AI composer.
@@ -313,6 +339,20 @@ enum FlashTokens {
             static let violet = FlashThemedColor(light: 0xA78BFA, dark: 0xA78BFA)
             /// Onboarding confetti white particle colour.
             static let white = FlashThemedColor(light: 0xFFFFFF, dark: 0xFFFFFF)
+        }
+        enum Diff {
+            /// Unified diff added-line background fill in Flash Agents.
+            static let addedBg = FlashThemedColor(light: 0xE3F6EC, dark: 0x0F291A)
+            /// Unified diff added-line ink in Flash Agents.
+            static let addedText = FlashThemedColor(light: 0x0E5C34, dark: 0x7CE3B0)
+            /// Unified diff hunk header background fill in Flash Agents.
+            static let hunkBg = FlashThemedColor(light: 0xE8F0FC, dark: 0x162033)
+            /// Unified diff hunk header ink in Flash Agents.
+            static let hunkText = FlashThemedColor(light: 0x1D4ED8, dark: 0x8EC5FF)
+            /// Unified diff removed-line background fill in Flash Agents.
+            static let removedBg = FlashThemedColor(light: 0xFCE5E7, dark: 0x2E1216)
+            /// Unified diff removed-line ink in Flash Agents.
+            static let removedText = FlashThemedColor(light: 0x9E1622, dark: 0xFF99A1)
         }
         enum Fill {
             /// Code blocks in compiled plugin documents.
