@@ -363,6 +363,7 @@ impl Worker {
                     Notice::McpChanged => Event::McpChanged,
                     Notice::BrowserBridgeChanged => Event::BrowserBridgeChanged,
                     Notice::StudioChanged => Event::StudioChanged,
+                    Notice::AgentsChanged => Event::AgentsChanged,
                     Notice::TimersChanged => Event::PluginAction {
                         plugin: String::new(),
                         action: crate::action::Action::TimersChanged,

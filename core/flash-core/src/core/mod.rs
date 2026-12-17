@@ -320,6 +320,8 @@ pub struct Core {
     pub(super) focus: Arc<crate::focus::FocusService>,
     pub(super) dictation: Arc<crate::dictation::DictationService>,
     pub(super) ai: Arc<crate::ai::AiService>,
+    pub(super) agents: Arc<crate::agents::AgentsService>,
+    pub(super) agents_enabled: bool,
     pub(super) mcp: Arc<crate::core::mcp::McpService>,
     pub(super) browser_bridge: Arc<crate::browser_bridge::BrowserBridgeService>,
     pub(super) studio: Arc<self::studio::StudioService>,
@@ -735,6 +737,26 @@ impl Core {
     pub fn mcp_command_json(&self, raw: &str) -> Result<String, Error> {
         self.refuse_when_closing()?;
         self.mcp.handle_command_json(raw)
+    }
+
+    /// Returns whether `FLASH_CONFIG_FLAG2_AGENTS` was enabled by the host app.
+    #[must_use]
+    pub fn agents_enabled(&self) -> bool {
+        self.agents_enabled
+    }
+
+    /// Returns the redacted Flash Agents state snapshot (projects, inbox, presence, active runs,
+    /// pending approvals, and automations) as UTF-8 JSON.
+    pub fn agents_state_json(&self) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.agents.state_json()
+    }
+
+    /// Executes one JSON-encoded Flash Agents command (`{"op": ...}`) and returns its UTF-8 JSON
+    /// reply.
+    pub fn agents_command_json(&self, raw: &str) -> Result<String, Error> {
+        self.refuse_when_closing()?;
+        self.agents.handle_command_json(raw)
     }
 
     fn gather_ai_context(&self) -> crate::ai::context::AiContextInputs {

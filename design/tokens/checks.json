@@ -8,6 +8,9 @@
       ["color.text.primary", "color.bg.elevated", 4.5],
       ["color.text.primary", "color.fill.field", 4.5],
       ["color.text.primary", "color.fill.code", 4.5],
+      ["color.diff.addedText", "color.diff.addedBg", 4.5],
+      ["color.diff.removedText", "color.diff.removedBg", 4.5],
+      ["color.diff.hunkText", "color.diff.hunkBg", 4.5],
       ["color.text.secondary", "color.bg.window", 4.5],
       ["color.text.secondary", "color.bg.card", 4.5],
       ["color.text.secondary", "color.bg.sidebar", 4.5],
@@ -789,7 +792,13 @@
       "color.code.number": "SystemColorWindowTextColor",
       "color.code.attribute": "SystemColorWindowTextColor",
       "color.code.comment": "SystemColorGrayTextColor",
-      "color.ai.heroGlow": "SystemColorHighlightColor"
+      "color.ai.heroGlow": "SystemColorHighlightColor",
+      "color.diff.addedBg": "SystemColorWindowColor",
+      "color.diff.addedText": "SystemColorWindowTextColor",
+      "color.diff.removedBg": "SystemColorWindowColor",
+      "color.diff.removedText": "SystemColorWindowTextColor",
+      "color.diff.hunkBg": "SystemColorWindowColor",
+      "color.diff.hunkText": "SystemColorWindowTextColor"
     }
   }
 }

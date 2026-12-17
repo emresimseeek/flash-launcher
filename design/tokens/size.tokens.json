@@ -621,6 +621,22 @@
       "stripSize": { "$value": "20px", "$description": "In a strip tile between its label and its value." }
     }
   },
+  "agents": {
+    "$type": "dimension",
+    "$description": "Flash Agents desktop workspace window, diff drawer, composer, and ambient presence pill dimensions.",
+    "windowWidth": { "$value": "1240px", "$description": "Default opening width of the Flash Agents workspace window." },
+    "windowHeight": { "$value": "800px", "$description": "Default opening height of the Flash Agents workspace window." },
+    "windowMinWidth": { "$value": "920px", "$description": "Smallest width of the Flash Agents workspace window." },
+    "windowMinHeight": { "$value": "600px", "$description": "Smallest height of the Flash Agents workspace window." },
+    "sidebarWidth": { "$value": "264px", "$description": "Left Projects and Agent Inbox sidebar width." },
+    "diffDrawerWidth": { "$value": "420px", "$description": "Right collapsible Diff, Review, and Worktree drawer width." },
+    "composerMinHeight": { "$value": "52px", "$description": "Minimum height of the thread prompt composer." },
+    "composerMaxHeight": { "$value": "180px", "$description": "Maximum auto-growing height of the thread prompt composer." },
+    "cardRadius": { "$value": "12px", "$description": "Corner radius of tool call cards and inline approval cards." },
+    "pillHeight": { "$value": "34px", "$description": "Height of the floating ambient presence HUD pill." },
+    "pillMinWidth": { "$value": "168px", "$description": "Minimum width of the floating ambient presence HUD pill." },
+    "pillMaxWidth": { "$value": "380px", "$description": "Maximum width of the floating ambient presence HUD pill." }
+  },
   "font": {
     "size": {
       "$type": "dimension",

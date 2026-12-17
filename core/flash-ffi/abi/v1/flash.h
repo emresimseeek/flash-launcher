@@ -891,6 +891,12 @@
 #define FLASH_CONFIG_FLAG2_PLUGIN_VISUALS 134217728
 
 /**
+ * `FlashConfig.flags2` bit 28 (`1 << 28`): enable Flash Agents workspace, background runs,
+ * automations, and live ambient presence (`flash_agents_*`, `FLASH_EVENT_KIND_AGENTS_CHANGED`).
+ */
+#define FLASH_CONFIG_FLAG2_AGENTS 268435456
+
+/**
  * Size of the first `FlashFileBatch`; smaller `struct_size` values are rejected.
  */
 #define FLASH_FILE_BATCH_V1_SIZE 48
@@ -2687,6 +2693,11 @@ enum FlashEventKind
    * BYO-Folder Sync, or Cloud Sync E2EE state changed.
    */
   FLASH_EVENT_KIND_STUDIO_CHANGED = 31,
+  /**
+   * The payload is NULL: Flash Agents projects, threads, runs, approvals, automations, or
+   * live ambient presence changed.
+   */
+  FLASH_EVENT_KIND_AGENTS_CHANGED = 32,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum FlashEventKind FlashEventKind;
@@ -7256,6 +7267,9 @@ typedef struct FlashClipItem {
  * `FLASH_EVENT_KIND_STUDIO_CHANGED`: NULL. Theme Studio, Root Search Widgets, Scheduled Encrypted
  * Backups, BYO-Folder Sync, or Cloud Sync E2EE state changed; re-read via `flash_studio_state_json`.
  *
+ * `FLASH_EVENT_KIND_AGENTS_CHANGED`: NULL. Flash Agents projects, threads, runs, approvals,
+ * automations, or live ambient presence changed; re-read via `flash_agents_state_json`.
+ *
  * Wrappers copy borrowed payloads inside the callback, before any thread hop. Unknown kinds
  * must be ignored and their payload neither read nor freed.
  */
@@ -11210,6 +11224,32 @@ FlashStatus flash_fallback_edit(const struct FlashCore *core,
                                 uint32_t edit,
                                 uint32_t position,
                                 struct FlashError **out_err);
+
+/**
+ * Writes the current redacted Flash Agents state snapshot (projects, inbox, ambient presence,
+ * active run ids, pending approvals, and automations) as UTF-8 JSON to `*out_json` (free with
+ * `flash_string_free`). Never contains API keys, raw session tokens, or private event bodies.
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
+ * writing their target types.
+ */
+FlashStatus flash_agents_state_json(const struct FlashCore *core,
+                                    struct FlashStr *out_json,
+                                    struct FlashError **out_err);
+
+/**
+ * Executes one JSON-encoded Flash Agents command (`cmd_json`) and writes the UTF-8 JSON response
+ * to `*out_json` (free with `flash_string_free`).
+ *
+ * # Safety
+ * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
+ * `out_json` and `out_err` must be NULL or valid for writing their target types.
+ */
+FlashStatus flash_agents_command_json(const struct FlashCore *core,
+                                      struct FlashStr cmd_json,
+                                      struct FlashStr *out_json,
+                                      struct FlashError **out_err);
 
 /**
  * Writes the current Flash AI state snapshot as a UTF-8 JSON string to `*out_json`

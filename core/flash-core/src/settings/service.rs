@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use arc_swap::ArcSwap;
 use tracing::warn;
 
+use super::agents_schema::AGENTS_SCHEMA;
 use super::edit::{Written, put_keeping_decor, section_table};
 use super::late::{LATE_SECTIONS, late_section_entry};
 use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
@@ -60,6 +61,8 @@ pub(crate) type BrowserSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Syn
 /// Callback invoked when any M7 studio section (`[theme_studio]`, `[widgets]`, `[backup]`,
 /// `[byo_sync]`, `[sync_e2ee]`) changes.
 pub(crate) type StudioSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
+/// Callback invoked when `[agents]` settings change.
+pub(crate) type AgentsSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 
 /// Typed `[sync]` switches read from a [`SettingsSnapshot`].
 #[expect(
@@ -181,6 +184,8 @@ pub(crate) struct SettingsService {
     browser_hook: Mutex<Option<BrowserSettingsHook>>,
     // Notified when any M7 studio section changes.
     studio_hook: Mutex<Option<StudioSettingsHook>>,
+    // Notified when `[agents]` changes.
+    agents_hook: Mutex<Option<AgentsSettingsHook>>,
     core_id: u64,
 }
 
@@ -273,6 +278,7 @@ impl SettingsService {
             mcp_hook: Mutex::new(None),
             browser_hook: Mutex::new(None),
             studio_hook: Mutex::new(None),
+            agents_hook: Mutex::new(None),
             core_id,
         };
         service.load_initial();
@@ -305,6 +311,11 @@ impl SettingsService {
     /// Registers a callback invoked when any M7 studio section changes.
     pub(crate) fn set_studio_hook(&self, hook: StudioSettingsHook) {
         *crate::sync::lock(&self.studio_hook) = Some(hook);
+    }
+
+    /// Registers a callback invoked when `[agents]` settings change.
+    pub(crate) fn set_agents_hook(&self, hook: AgentsSettingsHook) {
+        *crate::sync::lock(&self.agents_hook) = Some(hook);
     }
 
     /// Returns whether `[text_in_images] enabled` is currently true.
@@ -772,6 +783,13 @@ impl SettingsService {
                 || s == BYO_SYNC_SCHEMA.section
                 || s == SYNC_E2EE_SCHEMA.section
         }) && let Some(hook) = crate::sync::lock(&self.studio_hook).clone()
+        {
+            hook(&current);
+        }
+        if changed
+            .iter()
+            .any(|&i| self.schemas[i].section == AGENTS_SCHEMA.section)
+            && let Some(hook) = crate::sync::lock(&self.agents_hook).clone()
         {
             hook(&current);
         }

@@ -93,6 +93,12 @@ Every value both apps use. Edit `design/tokens/*.tokens.json` and run `just toke
 | `color.confetti.sapphireLight` | `#FF6363` (brand.ember) | `#FF6363` (brand.ember) | Onboarding confetti champagne particle colour. |
 | `color.confetti.violet` | `#A78BFA` | `#A78BFA` | Onboarding confetti violet particle colour. |
 | `color.confetti.white` | `#FFFFFF` (brand.white) | `#FFFFFF` (brand.white) | Onboarding confetti white particle colour. |
+| `color.diff.addedBg` | `#E3F6EC` | `#0F291A` | Unified diff added-line background fill in Flash Agents. |
+| `color.diff.addedText` | `#0E5C34` | `#7CE3B0` | Unified diff added-line ink in Flash Agents. |
+| `color.diff.hunkBg` | `#E8F0FC` | `#162033` | Unified diff hunk header background fill in Flash Agents. |
+| `color.diff.hunkText` | `#1D4ED8` | `#8EC5FF` | Unified diff hunk header ink in Flash Agents. |
+| `color.diff.removedBg` | `#FCE5E7` | `#2E1216` | Unified diff removed-line background fill in Flash Agents. |
+| `color.diff.removedText` | `#9E1622` | `#FF99A1` | Unified diff removed-line ink in Flash Agents. |
 | `color.fill.code` | `#F5F0E6` | `#0E0E0E` (color.fill.field) | Code blocks in compiled plugin documents. |
 | `color.fill.control` | `#E9E3D5` | `#202020` | Buttons and switch tracks when off; text on it uses the onControl roles. |
 | `color.fill.controlPressed` | `#DFD8C8` | `#292929` | Button or keycap while pressed. |
@@ -391,6 +397,9 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `color.text.primary` | `color.bg.elevated` | 4.5 | 16.35 | 17.22 |
 | `color.text.primary` | `color.fill.field` | 4.5 | 17.49 | 19.30 |
 | `color.text.primary` | `color.fill.code` | 4.5 | 15.40 | 19.30 |
+| `color.diff.addedText` | `color.diff.addedBg` | 4.5 | 7.18 | 9.96 |
+| `color.diff.removedText` | `color.diff.removedBg` | 4.5 | 6.75 | 8.50 |
+| `color.diff.hunkText` | `color.diff.hunkBg` | 4.5 | 5.84 | 8.99 |
 | `color.text.secondary` | `color.bg.window` | 4.5 | 6.01 | 9.28 |
 | `color.text.secondary` | `color.bg.card` | 4.5 | 5.51 | 8.53 |
 | `color.text.secondary` | `color.bg.sidebar` | 4.5 | 5.51 | 9.34 |
@@ -811,6 +820,18 @@ WCAG 2 contrast ratio of every checked text/background pair. The build fails bel
 | `actions.offset` | 8 | From the launcher's right edge and from the top of its footer. |
 | `actions.width` | 350 |  |
 | `agenda.timeWidth` | 120 |  |
+| `agents.cardRadius` | 12 | Corner radius of tool call cards and inline approval cards. |
+| `agents.composerMaxHeight` | 180 | Maximum auto-growing height of the thread prompt composer. |
+| `agents.composerMinHeight` | 52 | Minimum height of the thread prompt composer. |
+| `agents.diffDrawerWidth` | 420 | Right collapsible Diff, Review, and Worktree drawer width. |
+| `agents.pillHeight` | 34 | Height of the floating ambient presence HUD pill. |
+| `agents.pillMaxWidth` | 380 | Maximum width of the floating ambient presence HUD pill. |
+| `agents.pillMinWidth` | 168 | Minimum width of the floating ambient presence HUD pill. |
+| `agents.sidebarWidth` | 264 | Left Projects and Agent Inbox sidebar width. |
+| `agents.windowHeight` | 800 | Default opening height of the Flash Agents workspace window. |
+| `agents.windowMinHeight` | 600 | Smallest height of the Flash Agents workspace window. |
+| `agents.windowMinWidth` | 920 | Smallest width of the Flash Agents workspace window. |
+| `agents.windowWidth` | 1240 | Default opening width of the Flash Agents workspace window. |
 | `ai.actionCircleSize` | 30 |  |
 | `ai.attachmentThumbSize` | 48 | Square thumbnail size for attached images in the AI composer. |
 | `ai.avatarSize` | 22 |  |

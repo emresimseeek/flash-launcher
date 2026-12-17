@@ -267,6 +267,7 @@ impl Core {
         self.attach_focus_and_dictation(writer_handle.clone())?;
         self.attach_ai(writer_handle.clone())?;
         self.attach_mcp();
+        self.attach_agents(writer_handle.clone())?;
         self.attach_browser_bridge();
         self.attach_studio();
         if let Some(store) = &self.store {
@@ -504,6 +505,7 @@ impl Core {
                 snippets: self.snippets.clone(),
                 files: self.files.clone(),
                 windows: self.windows.clone(),
+                agents: Some(Arc::clone(&self.agents)),
             },
         ));
         self.mcp
@@ -513,6 +515,40 @@ impl Core {
         self.settings.set_mcp_hook(Arc::new(move |next_snap| {
             mcp_for_hook.on_settings_changed(next_snap);
         }));
+    }
+
+    fn attach_agents(&self, writer: WriterHandle) -> Result<(), Error> {
+        let reader = flash_store::open_reader(&db_dir(&self.data_dir))?;
+        let projects = reader.load_agent_projects()?;
+        let threads = reader.load_agent_inbox_threads(true)?;
+        let mut runs = Vec::new();
+        for thread in &threads {
+            runs.extend(reader.load_agent_runs(&thread.id)?);
+        }
+        let approvals = reader.load_pending_agent_approvals()?;
+        let automations = reader.load_agent_automations()?;
+        let snap = self.settings.snapshot();
+        let mut agents_cfg = crate::settings::AgentsSettings::from_snapshot(&snap);
+        if !self.agents_enabled {
+            agents_cfg.enabled = false;
+        }
+        self.agents.attach(
+            writer,
+            Arc::clone(&self.search),
+            Arc::clone(&self.ai),
+            Arc::clone(&self.mcp),
+            agents_cfg,
+            projects,
+            threads,
+            runs,
+            approvals,
+            automations,
+        );
+        let agents_for_hook = Arc::clone(&self.agents);
+        self.settings.set_agents_hook(Arc::new(move |next_snap| {
+            agents_for_hook.on_settings_changed(next_snap);
+        }));
+        Ok(())
     }
 
     fn attach_browser_bridge(&self) {
@@ -598,6 +634,10 @@ fn build_core(
         Arc::clone(&clock),
         env!("CARGO_PKG_VERSION").to_owned(),
     ));
+    let agents = Arc::new(crate::agents::AgentsService::new(
+        config.data_dir.clone(),
+        Arc::clone(&clock),
+    ));
     let mcp = Arc::new(crate::core::mcp::McpService::new(
         env!("CARGO_PKG_VERSION").to_owned(),
     ));
@@ -670,6 +710,8 @@ fn build_core(
         focus,
         dictation,
         ai,
+        agents,
+        agents_enabled: config.agents,
         mcp,
         browser_bridge,
         studio,

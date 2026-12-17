@@ -251,6 +251,8 @@ pub struct CoreConfig {
     pub pack30_d: bool,
     /// Enables searchable launcher commands for native host overlay & utility tools (`FLASH_CONFIG_FLAG2_HOST_TOOLS`).
     pub host_tools: bool,
+    /// Enables Flash Agents workspace commands, background runner, and presence (`FLASH_CONFIG_FLAG2_AGENTS`).
+    pub agents: bool,
     /// 32-byte random key from the OS secure generator; required and non-zero when `dev_tools`,
     /// `snippet_templates`, `arguments`, or `sync` is set, ignored otherwise. Lives in RAM only.
     pub random_key: Option<[u8; crate::devtools::random::RANDOM_KEY_LEN]>,

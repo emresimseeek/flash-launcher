@@ -1,0 +1,854 @@
+//! JSON command handlers for Flash Agents (`project_*`, `thread_*`, `run_*`, `approval_*`).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use flash_agents::{
+    AgentEvent, AgentProject, AgentRun, AgentThread, ApprovalDecision, ApprovalGate,
+    ApprovalPolicy, DriverKind, RunStatus, ThreadStatus, WorktreeMode, allocate_id,
+    append_project_memory, create_worktree, remove_worktree,
+};
+use flash_plugin_host::program::RunStop;
+use flash_store::WriteOp;
+use serde_json::{Value as JsonValue, json};
+
+use crate::error::Error;
+use crate::sync::lock;
+
+use super::convert::{
+    map_agent_err, opt_str, project_to_row, require_str, run_to_row, thread_to_row, to_json,
+    truncate_title,
+};
+use super::runner::{RunLaunch, build_prior_history, spawn_run_worker};
+use super::workspace_ops::detect_git_branch;
+use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
+
+impl AgentsService {
+    pub(super) fn op_project_list(&self) -> Result<String, Error> {
+        let projects = lock(&self.inner).projects.clone();
+        to_json(&json!({ "projects": projects }))
+    }
+
+    pub(super) fn op_project_add(&self, v: &JsonValue) -> Result<String, Error> {
+        let root_raw = require_str(v, "root_path")?;
+        let root_path = Path::new(root_raw);
+        let canonical = std::fs::canonicalize(root_path).map_err(|source| Error::Io {
+            context: "resolving project root path",
+            source,
+        })?;
+        if !canonical.is_dir() {
+            return Err(Error::InvalidArgument {
+                what: "project root_path must be a directory",
+            });
+        }
+        let canonical_str = canonical.to_string_lossy().into_owned();
+        let default_name = canonical.file_name().map_or_else(
+            || "Workspace".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let name = opt_str(v, "name").unwrap_or(&default_name).to_owned();
+        let default_branch = opt_str(v, "default_branch")
+            .map(str::to_owned)
+            .or_else(|| detect_git_branch(&canonical))
+            .unwrap_or_else(|| "main".to_owned());
+
+        let now = self.clock.now_ms();
+        let (settings, writer, shared, project) = {
+            let mut g = lock(&self.inner);
+            if let Some(existing) = g.projects.iter().find(|p| p.root_path == canonical_str) {
+                return to_json(&json!({ "project": existing, "existing": true }));
+            }
+            let worktree_mode = opt_str(v, "worktree_mode")
+                .and_then(|s| s.parse::<WorktreeMode>().ok())
+                .unwrap_or(g.settings.default_worktree_mode);
+            let approval_policy = opt_str(v, "approval_policy")
+                .and_then(|s| s.parse::<ApprovalPolicy>().ok())
+                .unwrap_or_else(|| ApprovalPolicy::default_for_worktree_mode(worktree_mode));
+            let default_driver = opt_str(v, "default_driver")
+                .and_then(|s| s.parse::<DriverKind>().ok())
+                .unwrap_or(g.settings.default_driver);
+            let default_model = opt_str(v, "default_model")
+                .map_or_else(|| g.settings.default_model.clone(), str::to_owned);
+            let mcp_write_enabled = v
+                .get("mcp_write_enabled")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            let project = AgentProject {
+                id: allocate_id("proj"),
+                name,
+                root_path: canonical_str,
+                default_branch,
+                worktree_mode,
+                approval_policy,
+                default_driver,
+                default_model,
+                mcp_write_enabled,
+                created_at_ms: now,
+                updated_at_ms: now,
+            };
+            g.projects.insert(0, project.clone());
+            (
+                g.settings.clone(),
+                g.writer.clone(),
+                g.shared.clone(),
+                project,
+            )
+        };
+        let _ = settings;
+        commit_op(writer, WriteOp::AgentProjectPut(project_to_row(&project)))?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "project": project, "existing": false }))
+    }
+
+    pub(super) fn op_project_update(&self, v: &JsonValue) -> Result<String, Error> {
+        let id = require_str(v, "id")?;
+        let now = self.clock.now_ms();
+        let (writer, shared, updated) = {
+            let mut g = lock(&self.inner);
+            let proj = g
+                .projects
+                .iter_mut()
+                .find(|p| p.id == id)
+                .ok_or(Error::NotFound {
+                    what: "agent project",
+                })?;
+            if let Some(name) = opt_str(v, "name") {
+                name.clone_into(&mut proj.name);
+            }
+            if let Some(branch) = opt_str(v, "default_branch") {
+                branch.clone_into(&mut proj.default_branch);
+            }
+            if let Some(mode) = opt_str(v, "worktree_mode") {
+                proj.worktree_mode =
+                    mode.parse::<WorktreeMode>()
+                        .map_err(|_| Error::InvalidArgument {
+                            what: "worktree_mode",
+                        })?;
+            }
+            if let Some(pol) = opt_str(v, "approval_policy") {
+                proj.approval_policy =
+                    pol.parse::<ApprovalPolicy>()
+                        .map_err(|_| Error::InvalidArgument {
+                            what: "approval_policy",
+                        })?;
+            }
+            if let Some(drv) = opt_str(v, "default_driver") {
+                proj.default_driver =
+                    drv.parse::<DriverKind>()
+                        .map_err(|_| Error::InvalidArgument {
+                            what: "default_driver",
+                        })?;
+            }
+            if let Some(model) = v.get("default_model").and_then(JsonValue::as_str) {
+                model.trim().clone_into(&mut proj.default_model);
+            }
+            if let Some(mw) = v.get("mcp_write_enabled").and_then(JsonValue::as_bool) {
+                proj.mcp_write_enabled = mw;
+            }
+            proj.updated_at_ms = now;
+            let updated = proj.clone();
+            (g.writer.clone(), g.shared.clone(), updated)
+        };
+        commit_op(writer, WriteOp::AgentProjectPut(project_to_row(&updated)))?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "project": updated }))
+    }
+
+    pub(super) fn op_project_remove(&self, v: &JsonValue) -> Result<String, Error> {
+        let id = require_str(v, "id")?;
+        let (writer, shared, active_stops) = {
+            let mut g = lock(&self.inner);
+            let existed = g.projects.iter().any(|p| p.id == id);
+            if !existed {
+                return Err(Error::NotFound {
+                    what: "agent project",
+                });
+            }
+            let thread_ids: Vec<String> = g
+                .threads
+                .iter()
+                .filter(|t| t.project_id == id)
+                .map(|t| t.id.clone())
+                .collect();
+            let stops: Vec<(Arc<RunStop>, Arc<ApprovalGate>)> = g
+                .active_runs
+                .values()
+                .filter(|h| thread_ids.contains(&h.thread_id))
+                .map(|h| (Arc::clone(&h.stop), Arc::clone(&h.gate)))
+                .collect();
+            g.projects.retain(|p| p.id != id);
+            g.threads.retain(|t| t.project_id != id);
+            g.runs.retain(|r| !thread_ids.contains(&r.thread_id));
+            g.approvals.retain(|a| !thread_ids.contains(&a.thread_id));
+            g.automations.retain(|a| a.project_id != id);
+            (g.writer.clone(), g.shared.clone(), stops)
+        };
+        for (stop, gate) in active_stops {
+            stop.stop();
+            gate.cancel_all();
+        }
+        commit_op(writer, WriteOp::AgentProjectDelete { id: id.to_owned() })?;
+        self.sync_scheduler();
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "ok": true }))
+    }
+
+    pub(super) fn op_project_memory_get(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_id = require_str(v, "project_id")?;
+        let exists = lock(&self.inner)
+            .projects
+            .iter()
+            .any(|p| p.id == project_id);
+        if !exists {
+            return Err(Error::NotFound {
+                what: "agent project",
+            });
+        }
+        let path = self
+            .data_dir
+            .join("agents")
+            .join("projects")
+            .join(project_id)
+            .join("memory.md");
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        to_json(&json!({ "project_id": project_id, "content": content }))
+    }
+
+    pub(super) fn op_project_memory_save(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_id = require_str(v, "project_id")?;
+        let exists = lock(&self.inner)
+            .projects
+            .iter()
+            .any(|p| p.id == project_id);
+        if !exists {
+            return Err(Error::NotFound {
+                what: "agent project",
+            });
+        }
+        let append = v
+            .get("append")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let content = v
+            .get("content")
+            .and_then(JsonValue::as_str)
+            .ok_or(Error::InvalidArgument { what: "content" })?;
+        let saved = if append {
+            let _ = append_project_memory(&self.data_dir, project_id, content)
+                .map_err(|e| map_agent_err(&e))?;
+            let path = self
+                .data_dir
+                .join("agents")
+                .join("projects")
+                .join(project_id)
+                .join("memory.md");
+            std::fs::read_to_string(&path).unwrap_or_default()
+        } else {
+            let dir = self
+                .data_dir
+                .join("agents")
+                .join("projects")
+                .join(project_id);
+            std::fs::create_dir_all(&dir).map_err(|source| Error::Io {
+                context: "creating project memory directory",
+                source,
+            })?;
+            let clamped: String = content
+                .chars()
+                .take(flash_agents::MAX_PROJECT_MEMORY_BYTES)
+                .collect();
+            std::fs::write(dir.join("memory.md"), &clamped).map_err(|source| Error::Io {
+                context: "writing project memory",
+                source,
+            })?;
+            clamped
+        };
+        to_json(&json!({ "project_id": project_id, "content": saved }))
+    }
+
+    pub(super) fn op_thread_list(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_id = opt_str(v, "project_id");
+        let include_archived = v
+            .get("include_archived")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let threads: Vec<AgentThread> = {
+            let g = lock(&self.inner);
+            let mut list: Vec<AgentThread> = g
+                .threads
+                .iter()
+                .filter(|t| {
+                    (include_archived || !t.archived)
+                        && project_id.is_none_or(|p| t.project_id == p)
+                })
+                .cloned()
+                .collect();
+            list.sort_by(|a, b| {
+                b.pinned
+                    .cmp(&a.pinned)
+                    .then_with(|| b.unread.cmp(&a.unread))
+                    .then_with(|| b.updated_at_ms.cmp(&a.updated_at_ms))
+            });
+            list
+        };
+        to_json(&json!({ "threads": threads }))
+    }
+
+    pub(super) fn op_thread_get(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let include_diff = v
+            .get("include_diff")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let (thread, project, runs, approvals, live_events, live_text) = {
+            let g = lock(&self.inner);
+            let thread = g
+                .threads
+                .iter()
+                .find(|t| t.id == thread_id)
+                .cloned()
+                .ok_or(Error::NotFound {
+                    what: "agent thread",
+                })?;
+            let project = g
+                .projects
+                .iter()
+                .find(|p| p.id == thread.project_id)
+                .cloned();
+            let mut runs: Vec<AgentRun> = g
+                .runs
+                .iter()
+                .filter(|r| r.thread_id == thread_id)
+                .cloned()
+                .collect();
+            runs.sort_by_key(|r| r.started_at_ms);
+            let approvals: Vec<_> = g
+                .approvals
+                .iter()
+                .filter(|a| a.thread_id == thread_id)
+                .cloned()
+                .collect();
+            let mut events_map = serde_json::Map::new();
+            let mut text_map = serde_json::Map::new();
+            for r in &runs {
+                if let Some(ev) = g.live_events.get(&r.id) {
+                    events_map.insert(r.id.clone(), json!(ev));
+                }
+                if let Some(txt) = g.live_text.get(&r.id) {
+                    text_map.insert(r.id.clone(), json!(txt));
+                }
+            }
+            (thread, project, runs, approvals, events_map, text_map)
+        };
+
+        let persisted_events = self.load_persisted_events_for_runs(&runs);
+        let diff = if include_diff {
+            Self::compute_thread_diff_summary(&thread, project.as_ref()).ok()
+        } else {
+            None
+        };
+
+        to_json(&json!({
+            "thread": thread,
+            "project": project,
+            "runs": runs,
+            "approvals": approvals,
+            "events_by_run": persisted_events,
+            "live_events": live_events,
+            "live_text": live_text,
+            "diff": diff,
+        }))
+    }
+
+    pub(super) fn op_thread_create(&self, v: &JsonValue) -> Result<String, Error> {
+        let project_id = require_str(v, "project_id")?;
+        let project = {
+            let g = lock(&self.inner);
+            g.projects
+                .iter()
+                .find(|p| p.id == project_id)
+                .cloned()
+                .ok_or(Error::NotFound {
+                    what: "agent project",
+                })?
+        };
+        let worktree_mode = opt_str(v, "worktree_mode")
+            .and_then(|s| s.parse::<WorktreeMode>().ok())
+            .unwrap_or(project.worktree_mode);
+        let approval_policy = opt_str(v, "approval_policy")
+            .and_then(|s| s.parse::<ApprovalPolicy>().ok())
+            .unwrap_or_else(|| ApprovalPolicy::default_for_worktree_mode(worktree_mode));
+        let driver = opt_str(v, "driver")
+            .and_then(|s| s.parse::<DriverKind>().ok())
+            .unwrap_or(project.default_driver);
+        let model =
+            opt_str(v, "model").map_or_else(|| project.default_model.clone(), str::to_owned);
+        let title = opt_str(v, "title").map_or_else(|| "New Thread".to_owned(), truncate_title);
+
+        let thread_id = allocate_id("thr");
+        let (worktree_path, branch_name, base_commit, effective_mode) = if worktree_mode
+            == WorktreeMode::Isolated
+            && Path::new(&project.root_path).join(".git").exists()
+        {
+            let stop = RunStop::new();
+            match create_worktree(
+                Path::new(&project.root_path),
+                &self.data_dir,
+                &project.id,
+                &thread_id,
+                None,
+                &stop,
+            ) {
+                Ok(info) => (
+                    Some(info.worktree_path.to_string_lossy().into_owned()),
+                    Some(info.branch_name),
+                    Some(info.base_commit),
+                    WorktreeMode::Isolated,
+                ),
+                Err(err) => return Err(map_agent_err(&err)),
+            }
+        } else {
+            (None, None, None, WorktreeMode::InPlace)
+        };
+
+        let now = self.clock.now_ms();
+        let thread = AgentThread {
+            id: thread_id,
+            project_id: project.id,
+            title,
+            status: ThreadStatus::Idle,
+            driver,
+            model,
+            worktree_mode: effective_mode,
+            approval_policy,
+            worktree_path,
+            branch_name,
+            base_commit,
+            driver_sessions: BTreeMap::new(),
+            unread: false,
+            pinned: false,
+            archived: false,
+            created_at_ms: now,
+            updated_at_ms: now,
+        };
+
+        let (writer, shared) = {
+            let mut g = lock(&self.inner);
+            g.threads.insert(0, thread.clone());
+            (g.writer.clone(), g.shared.clone())
+        };
+        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&thread)))?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "thread": thread }))
+    }
+
+    pub(super) fn op_thread_update(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let now = self.clock.now_ms();
+        let (writer, shared, updated) = {
+            let mut g = lock(&self.inner);
+            let thread =
+                g.threads
+                    .iter_mut()
+                    .find(|t| t.id == thread_id)
+                    .ok_or(Error::NotFound {
+                        what: "agent thread",
+                    })?;
+            if let Some(title) = opt_str(v, "title") {
+                thread.title = truncate_title(title);
+            }
+            if let Some(pinned) = v.get("pinned").and_then(JsonValue::as_bool) {
+                thread.pinned = pinned;
+            }
+            if let Some(archived) = v.get("archived").and_then(JsonValue::as_bool) {
+                thread.archived = archived;
+            }
+            if let Some(unread) = v.get("unread").and_then(JsonValue::as_bool) {
+                thread.unread = unread;
+            }
+            if let Some(pol) = opt_str(v, "approval_policy") {
+                thread.approval_policy =
+                    pol.parse::<ApprovalPolicy>()
+                        .map_err(|_| Error::InvalidArgument {
+                            what: "approval_policy",
+                        })?;
+            }
+            thread.updated_at_ms = now;
+            let updated = thread.clone();
+            (g.writer.clone(), g.shared.clone(), updated)
+        };
+        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&updated)))?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "thread": updated }))
+    }
+
+    pub(super) fn op_thread_switch_driver(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let next_driver = require_str(v, "driver")?
+            .parse::<DriverKind>()
+            .map_err(|_| Error::InvalidArgument { what: "driver" })?;
+        let next_model = v
+            .get("model")
+            .and_then(JsonValue::as_str)
+            .map(|s| s.trim().to_owned());
+        let now = self.clock.now_ms();
+        let (writer, shared, updated, prev_driver) = {
+            let mut g = lock(&self.inner);
+            let thread =
+                g.threads
+                    .iter_mut()
+                    .find(|t| t.id == thread_id)
+                    .ok_or(Error::NotFound {
+                        what: "agent thread",
+                    })?;
+            let prev = thread.driver;
+            thread.driver = next_driver;
+            if let Some(m) = next_model {
+                thread.model = m;
+            }
+            thread.updated_at_ms = now;
+            let updated = thread.clone();
+            if prev != next_driver {
+                g.pending_handoffs.insert(updated.id.clone(), prev);
+            }
+            (g.writer.clone(), g.shared.clone(), updated, prev)
+        };
+        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&updated)))?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({
+            "thread": updated,
+            "previous_driver": prev_driver,
+            "driver": next_driver,
+        }))
+    }
+
+    pub(super) fn op_thread_delete(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let force = v.get("force").and_then(JsonValue::as_bool).unwrap_or(false);
+        let (thread, project, active_stop) = {
+            let g = lock(&self.inner);
+            let thread = g
+                .threads
+                .iter()
+                .find(|t| t.id == thread_id)
+                .cloned()
+                .ok_or(Error::NotFound {
+                    what: "agent thread",
+                })?;
+            let project = g
+                .projects
+                .iter()
+                .find(|p| p.id == thread.project_id)
+                .cloned();
+            let active = g
+                .active_runs
+                .values()
+                .find(|h| h.thread_id == thread_id)
+                .map(|h| (Arc::clone(&h.stop), Arc::clone(&h.gate)));
+            (thread, project, active)
+        };
+        if let Some((stop, gate)) = active_stop {
+            stop.stop();
+            gate.cancel_all();
+        }
+        if thread.worktree_mode == WorktreeMode::Isolated
+            && let (Some(wt), Some(proj)) = (thread.worktree_path.as_deref(), project.as_ref())
+            && Path::new(wt).exists()
+        {
+            let stop = RunStop::new();
+            remove_worktree(Path::new(&proj.root_path), Path::new(wt), force, &stop)
+                .map_err(|e| map_agent_err(&e))?;
+        }
+        let (writer, shared) = {
+            let mut g = lock(&self.inner);
+            g.threads.retain(|t| t.id != thread_id);
+            g.runs.retain(|r| r.thread_id != thread_id);
+            g.approvals.retain(|a| a.thread_id != thread_id);
+            g.pending_handoffs.remove(thread_id);
+            (g.writer.clone(), g.shared.clone())
+        };
+        commit_op(
+            writer,
+            WriteOp::AgentThreadDelete {
+                id: thread_id.to_owned(),
+            },
+        )?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "ok": true }))
+    }
+
+    pub(super) fn op_thread_promote_from_chat(&self, v: &JsonValue) -> Result<String, Error> {
+        let chat_id = require_str(v, "chat_id")?;
+        let project_id = require_str(v, "project_id")?;
+        let ai_svc = lock(&self.inner)
+            .ai
+            .clone()
+            .ok_or(Error::NotFound { what: "ai service" })?;
+        let (title, _provider, model, messages) = ai_svc.chat_transcript_for_promote(chat_id)?;
+        let create_req = json!({
+            "project_id": project_id,
+            "title": title,
+            "model": opt_str(v, "model").unwrap_or(&model),
+            "worktree_mode": opt_str(v, "worktree_mode"),
+            "driver": opt_str(v, "driver"),
+        });
+        let created_raw = self.op_thread_create(&create_req)?;
+        let created_val: JsonValue = serde_json::from_str(&created_raw).unwrap_or_default();
+        let thread_id = created_val
+            .get("thread")
+            .and_then(|t| t.get("id"))
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default()
+            .to_owned();
+
+        // Seed promoted AI transcript as a completed context run so follow-up runs inherit it.
+        if !thread_id.is_empty() && !messages.is_empty() {
+            let now = self.clock.now_ms();
+            let mut transcript = String::new();
+            for (role, content) in &messages {
+                transcript.push_str(role);
+                transcript.push_str(": ");
+                transcript.push_str(content);
+                transcript.push_str("\n\n");
+            }
+            let seed_run = AgentRun {
+                id: allocate_id("run"),
+                thread_id: thread_id.clone(),
+                driver: DriverKind::Native,
+                model,
+                status: RunStatus::Completed,
+                prompt: format!("Promoted from AI Chat: {title}"),
+                error_message: None,
+                input_tokens: 0,
+                output_tokens: 0,
+                started_at_ms: now,
+                finished_at_ms: Some(now),
+            };
+            let (writer, shared) = {
+                let mut g = lock(&self.inner);
+                g.live_text.insert(seed_run.id.clone(), transcript);
+                g.runs.push(seed_run.clone());
+                (g.writer.clone(), g.shared.clone())
+            };
+            commit_op(writer, WriteOp::AgentRunPut(run_to_row(&seed_run)))?;
+            emit_agents_changed_force(shared.as_ref());
+        }
+        Ok(created_raw)
+    }
+
+    pub(super) fn op_run_start(&self, v: &JsonValue) -> Result<String, Error> {
+        let thread_id = require_str(v, "thread_id")?;
+        let prompt = require_str(v, "prompt")?;
+        let provider_override = opt_str(v, "provider").map(str::to_owned);
+        let run = self.start_run_internal(thread_id, prompt, provider_override, false)?;
+        to_json(&json!({ "run": run }))
+    }
+
+    pub(super) fn start_run_internal(
+        &self,
+        thread_id: &str,
+        prompt: &str,
+        provider_override: Option<String>,
+        is_automation: bool,
+    ) -> Result<AgentRun, Error> {
+        let now = self.clock.now_ms();
+        let (launch, writer, shared, ai, mcp, ops) = {
+            let mut g = lock(&self.inner);
+            if !g.settings.enabled {
+                return Err(Error::InvalidArgument {
+                    what: "agents feature is disabled",
+                });
+            }
+            if g.active_runs.len() >= g.settings.max_concurrent_runs {
+                return Err(Error::InvalidArgument {
+                    what: "max_concurrent_runs reached",
+                });
+            }
+            if g.active_runs.values().any(|h| h.thread_id == thread_id) {
+                return Err(Error::InvalidArgument {
+                    what: "thread already has an active run",
+                });
+            }
+            let thread_idx =
+                g.threads
+                    .iter()
+                    .position(|t| t.id == thread_id)
+                    .ok_or(Error::NotFound {
+                        what: "agent thread",
+                    })?;
+            let project = g
+                .projects
+                .iter()
+                .find(|p| p.id == g.threads[thread_idx].project_id)
+                .cloned()
+                .ok_or(Error::NotFound {
+                    what: "agent project",
+                })?;
+
+            let (prior_history, handoff_turns) =
+                build_prior_history(&g.runs, &g.live_text, thread_id);
+            let switched_from = g.pending_handoffs.remove(thread_id);
+
+            let thread = &mut g.threads[thread_idx];
+            if thread.title == "New Thread" {
+                thread.title = truncate_title(prompt);
+            }
+            thread.status = ThreadStatus::Running;
+            thread.unread = false;
+            thread.updated_at_ms = now;
+            let resume_session_id = thread.driver_sessions.get(&thread.driver).cloned();
+
+            let worktree_root = thread
+                .worktree_path
+                .as_deref()
+                .map_or_else(|| PathBuf::from(&project.root_path), PathBuf::from);
+            let run = AgentRun {
+                id: allocate_id("run"),
+                thread_id: thread.id.clone(),
+                driver: thread.driver,
+                model: thread.model.clone(),
+                status: RunStatus::Running,
+                prompt: prompt.to_owned(),
+                error_message: None,
+                input_tokens: 0,
+                output_tokens: 0,
+                started_at_ms: now,
+                finished_at_ms: None,
+            };
+
+            let ops = vec![
+                WriteOp::AgentThreadPut(thread_to_row(thread)),
+                WriteOp::AgentRunPut(run_to_row(&run)),
+            ];
+            let base_commit = thread.base_commit.clone();
+            let policy = thread.approval_policy;
+            g.runs.push(run.clone());
+
+            let launch = RunLaunch {
+                run,
+                project_id: project.id,
+                worktree_root,
+                data_dir: self.data_dir.clone(),
+                base_commit,
+                policy,
+                is_automation,
+                provider_override,
+                resume_session_id,
+                prior_history,
+                handoff_turns,
+                switched_from,
+                mcp_write_enabled: project.mcp_write_enabled,
+                settings: g.settings.clone(),
+                stop: Arc::new(RunStop::new()),
+                gate: Arc::new(ApprovalGate::new()),
+            };
+            (
+                launch,
+                g.writer.clone(),
+                g.shared.clone(),
+                g.ai.clone(),
+                g.mcp.clone(),
+                ops,
+            )
+        };
+
+        let run_copy = launch.run.clone();
+        commit_ops(writer, ops)?;
+        spawn_run_worker(&self.inner, &self.clock, ai, mcp, launch);
+        emit_agents_changed_force(shared.as_ref());
+        Ok(run_copy)
+    }
+
+    pub(super) fn op_run_cancel(&self, v: &JsonValue) -> Result<String, Error> {
+        let run_id = opt_str(v, "run_id");
+        let thread_id = opt_str(v, "thread_id");
+        let target = {
+            let g = lock(&self.inner);
+            if let Some(rid) = run_id {
+                g.active_runs
+                    .get(rid)
+                    .map(|h| (rid.to_owned(), Arc::clone(&h.stop), Arc::clone(&h.gate)))
+            } else if let Some(tid) = thread_id {
+                g.active_runs
+                    .iter()
+                    .find(|(_, h)| h.thread_id == tid)
+                    .map(|(rid, h)| (rid.clone(), Arc::clone(&h.stop), Arc::clone(&h.gate)))
+            } else {
+                return Err(Error::InvalidArgument {
+                    what: "run_id or thread_id",
+                });
+            }
+        };
+        if let Some((rid, stop, gate)) = target {
+            stop.stop();
+            gate.cancel_all();
+            to_json(&json!({ "ok": true, "run_id": rid }))
+        } else {
+            to_json(&json!({ "ok": false }))
+        }
+    }
+
+    pub(super) fn op_approval_decide(&self, v: &JsonValue) -> Result<String, Error> {
+        let approval_id = require_str(v, "approval_id")?;
+        let decision = require_str(v, "decision")?
+            .parse::<ApprovalDecision>()
+            .map_err(|_| Error::InvalidArgument { what: "decision" })?;
+        if matches!(decision, ApprovalDecision::Pending) {
+            return Err(Error::InvalidArgument { what: "decision" });
+        }
+        let now = self.clock.now_ms();
+        let (gate, writer, shared) =
+            {
+                let mut g = lock(&self.inner);
+                let approval = g.approvals.iter_mut().find(|a| a.id == approval_id).ok_or(
+                    Error::NotFound {
+                        what: "agent approval",
+                    },
+                )?;
+                let effective =
+                    if decision == ApprovalDecision::AllowThread && !approval.can_allow_thread {
+                        ApprovalDecision::AllowOnce
+                    } else {
+                        decision
+                    };
+                approval.decision = effective;
+                approval.resolved_at_ms = Some(now);
+                let run_id = approval.run_id.clone();
+                let gate = g.active_runs.get(&run_id).map(|h| Arc::clone(&h.gate));
+                (gate, g.writer.clone(), g.shared.clone())
+            };
+        let resolved_live = gate.is_some_and(|g| g.resolve(approval_id, decision));
+        commit_op(
+            writer,
+            WriteOp::AgentApprovalResolve {
+                id: approval_id.to_owned(),
+                decision: decision.as_str().to_owned(),
+                resolved_at: now,
+            },
+        )?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({
+            "ok": true,
+            "approval_id": approval_id,
+            "resolved_live": resolved_live,
+        }))
+    }
+
+    fn load_persisted_events_for_runs(&self, runs: &[AgentRun]) -> JsonValue {
+        let Ok(reader) = flash_store::open_reader(&crate::core::db_dir(&self.data_dir)) else {
+            return json!({});
+        };
+        let mut map = serde_json::Map::new();
+        for run in runs {
+            if let Ok(rows) = reader.load_agent_events(&run.id) {
+                let parsed: Vec<AgentEvent> = rows
+                    .iter()
+                    .filter_map(|r| serde_json::from_str::<AgentEvent>(&r.payload_json).ok())
+                    .collect();
+                map.insert(run.id.clone(), json!(parsed));
+            }
+        }
+        JsonValue::Object(map)
+    }
+}

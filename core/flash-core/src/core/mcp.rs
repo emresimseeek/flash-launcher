@@ -612,6 +612,30 @@ impl McpService {
         is_tool_allowed(&cfg, server, Some(AI_CLIENT_ID), tool)
     }
 
+    /// Returns the local `/s/flash` loopback MCP endpoint URL and optional bearer token when the
+    /// MCP Hub gateway is running and the local server is enabled (for BYOS CLI auto-bridging).
+    #[must_use]
+    pub(crate) fn local_flash_mcp_endpoint(&self) -> Option<(String, Option<String>)> {
+        let (enabled, mode, bind_host, port, paths) = {
+            let g = lock(&self.inner);
+            (
+                g.settings.enabled && g.settings.local_server_enabled,
+                g.mode,
+                g.settings.bind_host.clone(),
+                g.active_port,
+                g.paths.clone(),
+            )
+        };
+        if !enabled || mode == GatewayMode::Stopped {
+            return None;
+        }
+        let token = read_token(&paths)
+            .ok()
+            .flatten()
+            .map(|t| t.expose().to_owned());
+        Some((format!("http://{bind_host}:{port}/s/flash"), token))
+    }
+
     pub(super) fn start_gateway_internal(
         &self,
         port_override: Option<u16>,

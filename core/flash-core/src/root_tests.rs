@@ -122,6 +122,7 @@ fn late_sections_keep_their_merge_order() {
             "dictation_locale",
             "ai_routing",
             "widgets_layout",
+            "agents",
         ]
     );
     let after_home: Vec<&str> = sections

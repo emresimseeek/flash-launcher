@@ -447,6 +447,14 @@
     },
     "ai": {
       "heroGlow": { "$value": "{color.iconTone.magentaTop}", "$description": "Ambient magenta studio glow behind Flash AI hero icons." }
+    },
+    "diff": {
+      "addedBg": { "$value": "#0F291A", "$description": "Unified diff added-line background fill in Flash Agents." },
+      "addedText": { "$value": "#7CE3B0", "$description": "Unified diff added-line ink in Flash Agents." },
+      "removedBg": { "$value": "#2E1216", "$description": "Unified diff removed-line background fill in Flash Agents." },
+      "removedText": { "$value": "#FF99A1", "$description": "Unified diff removed-line ink in Flash Agents." },
+      "hunkBg": { "$value": "#162033", "$description": "Unified diff hunk header background fill in Flash Agents." },
+      "hunkText": { "$value": "#8EC5FF", "$description": "Unified diff hunk header ink in Flash Agents." }
     }
   }
 }
