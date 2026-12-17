@@ -1,5 +1,10 @@
 //! Agent execution drivers (native autonomous loop, external BYOS CLIs, and ACP).
 
+pub mod acp;
+pub mod cli_agy;
+pub mod cli_claude;
+pub mod cli_codex;
+pub mod cli_common;
 pub mod native;
 
 use std::path::PathBuf;
