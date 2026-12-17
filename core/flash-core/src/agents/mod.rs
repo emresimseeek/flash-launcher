@@ -144,7 +144,7 @@ impl AgentsService {
         let retention_ms = i64::from(settings.retention_days).saturating_mul(86_400_000);
         let cutoff_ms = now_ms.saturating_sub(retention_ms);
 
-        let mut startup_ops = vec![WriteOp::AgentEventsPruneArchived { cutoff_ms }];
+        let mut startup_ops = Vec::new();
         let writer_for_startup = writer.clone();
         {
             let mut g = lock(&self.inner);
@@ -163,6 +163,10 @@ impl AgentsService {
                 .into_iter()
                 .filter_map(automation_from_row)
                 .collect();
+
+            if g.threads.iter().any(|t| t.archived) {
+                startup_ops.push(WriteOp::AgentEventsPruneArchived { cutoff_ms });
+            }
 
             // Reconcile any runs/approvals/threads left non-terminal from an unclean prior exit.
             for run in &mut g.runs {
