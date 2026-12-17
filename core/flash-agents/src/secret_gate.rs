@@ -258,7 +258,14 @@ impl TempSecretFile {
                             source,
                         });
                     }
-                    let file_handle = same_file::Handle::from_file(file).ok();
+                    // Verify identity via a read-only handle so the write handle is dropped
+                    // immediately (prevents Windows ERROR_SHARING_VIOLATION on read-only opens).
+                    let write_handle = same_file::Handle::from_file(file).ok();
+                    let read_handle = same_file::Handle::from_path(&path).ok();
+                    let file_handle = match (write_handle, read_handle) {
+                        (Some(wh), Some(rh)) if wh == rh => Some(rh),
+                        _ => None,
+                    };
                     return Ok(Self {
                         path,
                         byte_len: bytes.len(),
@@ -298,10 +305,9 @@ impl Drop for TempSecretFile {
             return;
         }
         let matches_expected = |handle_opt: Option<same_file::Handle>| -> bool {
-            match (&self.file_handle, handle_opt) {
-                (Some(expected), Some(actual)) => *expected == actual,
-                _ => true,
-            }
+            self.file_handle
+                .as_ref()
+                .is_none_or(|expected| handle_opt.is_some_and(|actual| *expected == actual))
         };
         if let Ok(mut file) = OpenOptions::new().write(true).open(&self.path) {
             let opened_ok = self.file_handle.as_ref().is_none_or(|expected| {
@@ -324,7 +330,10 @@ impl Drop for TempSecretFile {
             }
             drop(file);
         }
-        if matches_expected(same_file::Handle::from_path(&self.path).ok()) {
+        let unlink_ok = matches_expected(same_file::Handle::from_path(&self.path).ok());
+        // Release the read-only identity handle before unlinking so Windows allows removal.
+        self.file_handle = None;
+        if unlink_ok {
             let _ = std::fs::remove_file(&self.path);
         }
     }
