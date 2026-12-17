@@ -107,7 +107,8 @@ fn resolve_timezone(raw: &str) -> Result<TimeZone, AgentError> {
 
 struct SchedulerState {
     enabled_count: usize,
-    worker_running: bool,
+    active_worker_id: Option<u64>,
+    next_worker_id: u64,
     shutdown: bool,
     generation: u64,
 }
@@ -133,7 +134,8 @@ impl AutomationScheduler {
             shared: Arc::new((
                 Mutex::new(SchedulerState {
                     enabled_count: 0,
-                    worker_running: false,
+                    active_worker_id: None,
+                    next_worker_id: 1,
                     shutdown: false,
                     generation: 0,
                 }),
@@ -171,15 +173,20 @@ impl AutomationScheduler {
             cv.notify_all();
 
             if st.enabled_count == 0 {
+                // Retire the current worker id so it always exits even if another thread
+                // immediately re-enables and spawns a newer worker.
+                st.active_worker_id = None;
                 worker_guard.take()
-            } else if !st.worker_running {
+            } else if st.active_worker_id.is_none() {
                 let old = worker_guard.take();
+                let my_id = st.next_worker_id;
+                st.next_worker_id = st.next_worker_id.wrapping_add(1);
                 let shared = Arc::clone(&self.shared);
                 if let Ok(spawned) = thread::Builder::new()
                     .name("flash-agent-sched".to_owned())
-                    .spawn(move || scheduler_loop(&shared, tick))
+                    .spawn(move || scheduler_loop(&shared, my_id, tick))
                 {
-                    st.worker_running = true;
+                    st.active_worker_id = Some(my_id);
                     *worker_guard = Some(spawned);
                 }
                 old
@@ -208,7 +215,8 @@ impl AutomationScheduler {
         let (lock, _) = &*self.shared;
         lock.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .worker_running
+            .active_worker_id
+            .is_some()
     }
 
     /// Signals shutdown and joins the scheduler thread cleanly.
@@ -224,6 +232,7 @@ impl AutomationScheduler {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             st.shutdown = true;
             st.enabled_count = 0;
+            st.active_worker_id = None;
             cv.notify_all();
             worker_guard.take()
         };
@@ -239,35 +248,58 @@ impl Drop for AutomationScheduler {
     }
 }
 
-struct WorkerRunningGuard<'a>(&'a Mutex<SchedulerState>);
+struct WorkerRunningGuard<'a> {
+    lock: &'a Mutex<SchedulerState>,
+    my_id: u64,
+}
 
 impl Drop for WorkerRunningGuard<'_> {
     fn drop(&mut self) {
-        self.0
+        let mut st = self
+            .lock
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .worker_running = false;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if st.active_worker_id == Some(self.my_id) {
+            st.active_worker_id = None;
+        }
     }
 }
 
-fn scheduler_loop<F>(shared: &(Mutex<SchedulerState>, Condvar), tick: F)
+fn scheduler_loop<F>(shared: &(Mutex<SchedulerState>, Condvar), my_id: u64, tick: F)
 where
     F: Fn() -> Option<Duration>,
 {
     let (lock, cv) = shared;
-    let _running_guard = WorkerRunningGuard(lock);
+    let _running_guard = WorkerRunningGuard { lock, my_id };
+    let retire_if_mine = |st: &mut SchedulerState| {
+        if st.active_worker_id == Some(my_id) {
+            st.active_worker_id = None;
+        }
+    };
     loop {
         let seen_gen = {
-            let st = lock
+            let mut st = lock
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if st.shutdown || st.enabled_count == 0 {
+            if st.shutdown || st.enabled_count == 0 || st.active_worker_id != Some(my_id) {
+                retire_if_mine(&mut st);
                 return;
             }
             st.generation
         };
 
         let Some(wait_hint) = tick() else {
+            let mut st = lock
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !st.shutdown
+                && st.enabled_count > 0
+                && st.active_worker_id == Some(my_id)
+                && st.generation != seen_gen
+            {
+                continue;
+            }
+            retire_if_mine(&mut st);
             return;
         };
         let sleep_for = wait_hint.min(MAX_SCHEDULER_SLEEP);
@@ -275,7 +307,8 @@ where
         let mut st = lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if st.shutdown || st.enabled_count == 0 {
+        if st.shutdown || st.enabled_count == 0 || st.active_worker_id != Some(my_id) {
+            retire_if_mine(&mut st);
             return;
         }
         if st.generation != seen_gen {
@@ -285,7 +318,8 @@ where
             .wait_timeout(st, sleep_for)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         st = next_st;
-        if st.shutdown || st.enabled_count == 0 {
+        if st.shutdown || st.enabled_count == 0 || st.active_worker_id != Some(my_id) {
+            retire_if_mine(&mut st);
             return;
         }
     }

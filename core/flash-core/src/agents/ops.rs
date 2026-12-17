@@ -415,7 +415,11 @@ impl AgentsService {
         let approval_policy = opt_str(v, "approval_policy")
             .and_then(|s| s.parse::<ApprovalPolicy>().ok())
             .unwrap_or_else(|| {
-                if requested_mode.is_some_and(|m| m != project.worktree_mode) {
+                if project.approval_policy == ApprovalPolicy::ReadOnly {
+                    ApprovalPolicy::ReadOnly
+                } else if requested_mode.is_some_and(|m| m != project.worktree_mode)
+                    && effective_mode != project.worktree_mode
+                {
                     ApprovalPolicy::default_for_worktree_mode(effective_mode)
                 } else if worktree_mode == WorktreeMode::Isolated
                     && effective_mode == WorktreeMode::InPlace

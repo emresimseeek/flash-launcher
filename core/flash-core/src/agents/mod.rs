@@ -665,14 +665,13 @@ fn scheduler_tick(
                 min_next_ms = Some(min_next_ms.map_or(scheduled, |cur| cur.min(scheduled)));
             }
         }
-        if !any_enabled {
-            return None;
-        }
-        let wait = min_next_ms.map_or(Duration::from_secs(60), |target| {
-            let delta = target.saturating_sub(now_ms).max(100);
-            Duration::from_millis(u64::try_from(delta).unwrap_or(60_000))
+        let next_wait = any_enabled.then(|| {
+            min_next_ms.map_or(Duration::from_secs(60), |target| {
+                let delta = target.saturating_sub(now_ms).max(100);
+                Duration::from_millis(u64::try_from(delta).unwrap_or(60_000))
+            })
         });
-        (due_ids, wait, ops, g.writer.clone())
+        (due_ids, next_wait, ops, g.writer.clone())
     };
 
     if let Some(w) = writer {
@@ -700,7 +699,7 @@ fn scheduler_tick(
             }
         }
     }
-    Some(next_wait)
+    next_wait
 }
 
 pub(super) fn emit_agents_changed_force(shared: Option<&Arc<Shared>>) {
