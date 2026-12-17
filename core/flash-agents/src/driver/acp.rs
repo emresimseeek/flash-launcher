@@ -127,8 +127,7 @@ impl AcpStdioDriver {
 
         let child_slot: ChildSlot = Arc::new(Mutex::new(Some((child, tree))));
         let stdin_slot: Arc<Mutex<Option<ChildStdin>>> = Arc::new(Mutex::new(Some(stdin)));
-        let active_session_id: Arc<Mutex<Option<String>>> =
-            Arc::new(Mutex::new(req.resume_session_id.clone()));
+        let active_session_id: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let done_flag = Arc::new(AtomicBool::new(false));
         let timed_out_flag = Arc::new(AtomicBool::new(false));
         let gate_stop = Arc::new(RunStop::new());
@@ -151,12 +150,19 @@ impl AcpStdioDriver {
                 while !wd_done.load(Ordering::Acquire) {
                     if stop_flag.load(Ordering::Acquire) {
                         wd_gate_stop.stop();
-                        send_cancel_locked(&wd_stdin, &wd_sid);
+                        // Best-effort non-blocking `session/cancel` on a helper thread so a full
+                        // stdin pipe or held `stdin_slot` lock can never stall `kill_child`.
+                        let cancel_stdin = Arc::clone(&wd_stdin);
+                        let cancel_sid = Arc::clone(&wd_sid);
+                        let cancel_helper = thread::spawn(move || {
+                            send_cancel_try_lock(&cancel_stdin, &cancel_sid);
+                        });
                         let grace_end = Instant::now() + Duration::from_millis(200);
                         while !wd_done.load(Ordering::Acquire) && Instant::now() < grace_end {
                             thread::sleep(Duration::from_millis(20));
                         }
                         kill_child(&wd_child);
+                        let _ = cancel_helper.join();
                         return;
                     }
                     if Instant::now() >= deadline {
@@ -822,7 +828,7 @@ fn extract_acp_text(update: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn send_cancel_locked(
+fn send_cancel_try_lock(
     stdin_slot: &Mutex<Option<ChildStdin>>,
     active_session_id: &Mutex<Option<String>>,
 ) {
@@ -830,15 +836,23 @@ fn send_cancel_locked(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
-    if let Some(sid) = sid {
-        let _ = write_json_line_locked(
-            stdin_slot,
-            &json!({
-                "jsonrpc": "2.0",
-                "method": "session/cancel",
-                "params": { "sessionId": sid }
-            }),
-        );
+    let Some(sid) = sid else {
+        return;
+    };
+    let Ok(serialized) = serde_json::to_string(&json!({
+        "jsonrpc": "2.0",
+        "method": "session/cancel",
+        "params": { "sessionId": sid }
+    })) else {
+        return;
+    };
+    if let Ok(mut guard) = stdin_slot.try_lock()
+        && let Some(writer) = guard.as_mut()
+    {
+        let _ = writer
+            .write_all(serialized.as_bytes())
+            .and_then(|()| writer.write_all(b"\n"))
+            .and_then(|()| writer.flush());
     }
 }
 

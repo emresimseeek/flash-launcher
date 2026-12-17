@@ -416,12 +416,23 @@ impl ProcessTree {
     }
 }
 
-/// Spawns `command` inside an isolated Unix process group or Windows Job Object with kill-on-close.
+/// Spawns `command` inside an isolated Unix process group or Windows Job Object with kill-on-close,
+/// guarding piped `stdin` against `SIGPIPE` on macOS.
 pub fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTree)> {
     os::prepare(command);
     let mut child = command.spawn()?;
     match os::contain(&child) {
-        Ok(target) => Ok((child, ProcessTree { target })),
+        Ok(target) => {
+            if let Some(stdin) = child.stdin.as_ref()
+                && let Err(err) = os::guard_sigpipe(stdin)
+            {
+                let _ = target.kill_tree();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(err);
+            }
+            Ok((child, ProcessTree { target }))
+        }
         Err(err) => {
             let _ = child.kill();
             let _ = child.wait();
