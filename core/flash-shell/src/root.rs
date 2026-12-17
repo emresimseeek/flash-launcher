@@ -471,7 +471,8 @@ impl Surfaces for Root {
         if self.dock_busy {
             self.dock_busy = self.dock.frame(ui, now);
         }
-        top || self.dock_busy
+        let overflow = self.overflow.frame(ui.control, self.now_ms());
+        top || self.dock_busy || overflow
     }
 }
 
