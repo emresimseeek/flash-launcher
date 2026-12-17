@@ -370,6 +370,10 @@ public protocol CoreClient: AnyObject, Sendable, PluginMenuCore {
     func studioCommandJSON(_ commandJSON: String) throws(FlashError) -> String
     /// One `{"op": ...}` M8 30-Second Full Migrator command (`formats`, `preview`, or `apply`).
     func migratorCommandJSON(_ commandJSON: String) throws(FlashError) -> String
+    /// Redacted Flash Sparks (Agents) workspace, inbox, and ambient presence state JSON.
+    func agentsStateJSON() throws(FlashError) -> String
+    /// One `{"op": ...}` Flash Sparks (Agents) command; reply shape depends on the op.
+    func agentsCommandJSON(_ commandJSON: String) throws(FlashError) -> String
 }
 
 /// One clip as a paste or copy writes it back.

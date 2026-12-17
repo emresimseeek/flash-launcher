@@ -111,6 +111,10 @@ public struct MenuActions {
     /// Flash MCP Hub; set after `init`.
     public var openMcpHub: @MainActor () -> Void = {}
     public var toggleMcpGateway: @MainActor () -> Void = {}
+    /// Flash Sparks autonomous workspace & quick inline menu-bar approval; set after `init`.
+    public var openSparks: @MainActor () -> Void = {}
+    public var approveTopSparks: @MainActor () -> Void = {}
+    public var denyTopSparks: @MainActor () -> Void = {}
 
     public init(
         open: @escaping @MainActor () -> Void, settings: @escaping @MainActor () -> Void = {},

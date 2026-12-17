@@ -203,6 +203,15 @@ public final class AppModel {
     public var isMcpGatewayRunning = false
     /// Concise MCP Gateway status shown in the menu bar Tools submenu.
     public var mcpGatewaySummary = "MCP Gateway \u{00B7} Stopped"
+    /// Flash Sparks autonomous multi-agent workspace controller, standalone window, and opt-in HUD.
+    @ObservationIgnored public var sparks: SparksController?
+    @ObservationIgnored public var sparksWindow: SparksWindowController?
+    @ObservationIgnored public var sparksHud: SparksPresenceHudController?
+    /// Concise ambient presence summary shown in the menu bar.
+    public var sparksPresenceLabel = "Sparks \u{00B7} Idle"
+    public var sparksTopApprovalId: String?
+    public var sparksTopApprovalTool: String?
+    public var sparksPrimaryThreadId: String?
     /// Pastes Quick AI replies and Quick Fix results into the app that was in front.
     @ObservationIgnored public var aiInserter: DictationInserting?
     /// The app Quick AI was opened over, for ↩ Paste.
