@@ -490,3 +490,15 @@ fn sensitive_structs_redact_prompts_paths_and_secrets_in_debug() {
     let auto_dbg = format!("{automation:?}");
     assert!(!auto_dbg.contains("sensitive nightly prompt"), "{auto_dbg}");
 }
+
+#[test]
+fn command_guard_flags_windows_cmd_exe_single_quote_chains() {
+    assert_eq!(
+        CommandGuard::classify("echo 'x & rd /s /q C:\\target'"),
+        CommandClass::Destructive
+    );
+    assert_eq!(
+        CommandGuard::risk_for_command("echo 'x & rm -rf /'"),
+        ApprovalRisk::Destructive
+    );
+}

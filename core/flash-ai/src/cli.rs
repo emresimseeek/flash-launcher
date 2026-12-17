@@ -340,6 +340,7 @@ where
         return Ok(StreamTurnResult {
             finished: false,
             tool_calls: Vec::new(),
+            usage: None,
         });
     }
 
@@ -515,6 +516,7 @@ fn finalize_cli_stream(
         return Ok(StreamTurnResult {
             finished: false,
             tool_calls: Vec::new(),
+            usage: None,
         });
     }
     if timed_out {
@@ -548,6 +550,7 @@ fn finalize_cli_stream(
     Ok(StreamTurnResult {
         finished: true,
         tool_calls: Vec::new(),
+        usage: None,
     })
 }
 

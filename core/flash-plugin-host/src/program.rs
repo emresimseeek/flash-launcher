@@ -253,6 +253,12 @@ impl RunStop {
         self.stopped.load(Ordering::Acquire)
     }
 
+    /// Returns the underlying cancellation flag for cooperative streaming clients.
+    #[must_use]
+    pub const fn cancel_flag(&self) -> &AtomicBool {
+        &self.stopped
+    }
+
     /// True once the run has entered its slow poll phase.
     #[cfg(feature = "test-hooks")]
     #[must_use]
@@ -276,6 +282,8 @@ impl RunStop {
 
     fn attach(&self, target: KillTarget) -> bool {
         let mut state = lock(&self.state);
+        state.reaped = false;
+        self.in_slow_phase.store(false, Ordering::Release);
         state.thread = Some(thread::current());
         if self.stopped.load(Ordering::Acquire) {
             let _ = target.kill_tree();

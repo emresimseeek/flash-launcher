@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::{AiProviderKind, StreamDelta};
+use crate::{AiProviderKind, AiUsage, StreamDelta};
 
 /// Parses one streaming line from `provider` into zero or one [`StreamDelta`].
 ///
@@ -59,6 +59,11 @@ fn parse_ollama_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     }
     let mut out = Vec::new();
     if let Some(msg) = v.get("message") {
+        if let Some(thinking) = msg.get("thinking").and_then(Value::as_str)
+            && !thinking.is_empty()
+        {
+            out.push(StreamDelta::Reasoning(thinking.to_owned()));
+        }
         if let Some(content) = msg.get("content").and_then(Value::as_str)
             && !content.is_empty()
         {
@@ -95,6 +100,16 @@ fn parse_ollama_line(line: &str) -> Result<Vec<StreamDelta>, String> {
         }
     }
     if v.get("done").and_then(Value::as_bool) == Some(true) {
+        let usage = AiUsage {
+            input_tokens: v
+                .get("prompt_eval_count")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            output_tokens: v.get("eval_count").and_then(Value::as_u64).unwrap_or(0),
+        };
+        if usage.is_non_zero() {
+            out.push(StreamDelta::Usage(usage));
+        }
         out.push(StreamDelta::Done);
     }
     Ok(out)
@@ -115,6 +130,23 @@ fn parse_openai_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
         return Err(msg);
     }
     let mut out = Vec::new();
+    if let Some(usage_obj) = v.get("usage") {
+        let usage = AiUsage {
+            input_tokens: usage_obj
+                .get("prompt_tokens")
+                .and_then(Value::as_u64)
+                .or_else(|| usage_obj.get("input_tokens").and_then(Value::as_u64))
+                .unwrap_or(0),
+            output_tokens: usage_obj
+                .get("completion_tokens")
+                .and_then(Value::as_u64)
+                .or_else(|| usage_obj.get("output_tokens").and_then(Value::as_u64))
+                .unwrap_or(0),
+        };
+        if usage.is_non_zero() {
+            out.push(StreamDelta::Usage(usage));
+        }
+    }
     let Some(delta) = v
         .get("choices")
         .and_then(Value::as_array)
@@ -123,6 +155,14 @@ fn parse_openai_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     else {
         return Ok(out);
     };
+    if let Some(reasoning) = delta
+        .get("reasoning_content")
+        .and_then(Value::as_str)
+        .or_else(|| delta.get("reasoning").and_then(Value::as_str))
+        && !reasoning.is_empty()
+    {
+        out.push(StreamDelta::Reasoning(reasoning.to_owned()));
+    }
     if let Some(content) = delta.get("content").and_then(Value::as_str)
         && !content.is_empty()
     {
@@ -168,6 +208,24 @@ fn parse_openai_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     Ok(out)
 }
 
+fn extract_anthropic_usage(usage_obj: Option<&Value>) -> Vec<StreamDelta> {
+    let Some(obj) = usage_obj else {
+        return Vec::new();
+    };
+    let usage = AiUsage {
+        input_tokens: obj.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
+        output_tokens: obj
+            .get("output_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+    };
+    if usage.is_non_zero() {
+        vec![StreamDelta::Usage(usage)]
+    } else {
+        Vec::new()
+    }
+}
+
 fn parse_anthropic_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
     let Some(payload) = strip_sse_data(line) else {
         return Ok(Vec::new());
@@ -177,6 +235,10 @@ fn parse_anthropic_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
         Err(_) => return Ok(Vec::new()),
     };
     match v.get("type").and_then(Value::as_str) {
+        Some("message_start") => Ok(extract_anthropic_usage(
+            v.get("message").and_then(|m| m.get("usage")),
+        )),
+        Some("message_delta") => Ok(extract_anthropic_usage(v.get("usage"))),
         Some("content_block_start") => {
             let idx = v
                 .get("index")
@@ -211,6 +273,11 @@ fn parse_anthropic_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
                 .and_then(|n| usize::try_from(n).ok())
                 .unwrap_or(0);
             if let Some(delta) = v.get("delta") {
+                if let Some(thinking) = delta.get("thinking").and_then(Value::as_str)
+                    && !thinking.is_empty()
+                {
+                    return Ok(vec![StreamDelta::Reasoning(thinking.to_owned())]);
+                }
                 if let Some(text) = delta.get("text").and_then(Value::as_str)
                     && !text.is_empty()
                 {
@@ -256,10 +323,15 @@ fn parse_gemini_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
         .and_then(|c| c.get("parts"))
         .and_then(Value::as_array)
     {
-        let mut combined = String::new();
+        let mut combined_text = String::new();
+        let mut combined_reasoning = String::new();
         for part in parts {
             if let Some(text) = part.get("text").and_then(Value::as_str) {
-                combined.push_str(text);
+                if part.get("thought").and_then(Value::as_bool) == Some(true) {
+                    combined_reasoning.push_str(text);
+                } else {
+                    combined_text.push_str(text);
+                }
             }
             if let Some(fc) = part.get("functionCall")
                 && let Some(name) = fc.get("name").and_then(Value::as_str)
@@ -276,8 +348,26 @@ fn parse_gemini_sse_line(line: &str) -> Result<Vec<StreamDelta>, String> {
                 });
             }
         }
-        if !combined.is_empty() {
-            out.insert(0, StreamDelta::Text(combined));
+        if !combined_text.is_empty() {
+            out.insert(0, StreamDelta::Text(combined_text));
+        }
+        if !combined_reasoning.is_empty() {
+            out.insert(0, StreamDelta::Reasoning(combined_reasoning));
+        }
+    }
+    if let Some(meta) = v.get("usageMetadata") {
+        let usage = AiUsage {
+            input_tokens: meta
+                .get("promptTokenCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            output_tokens: meta
+                .get("candidatesTokenCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+        };
+        if usage.is_non_zero() {
+            out.push(StreamDelta::Usage(usage));
         }
     }
     Ok(out)
@@ -442,5 +532,90 @@ mod tests {
                 .first(),
             Some(StreamDelta::ToolCallComplete { .. })
         ));
+    }
+
+    #[test]
+    fn parses_reasoning_and_usage_across_all_four_wire_protocols() {
+        // OpenAI reasoning + usage
+        let oa = r#"data: {"choices":[{"delta":{"reasoning_content":"step 1"}}],"usage":{"prompt_tokens":42,"completion_tokens":18}}"#;
+        let oa_d = parse_stream_deltas(AiProviderKind::OpenAi, oa).unwrap_or_default();
+        assert_eq!(
+            oa_d,
+            vec![
+                StreamDelta::Usage(AiUsage {
+                    input_tokens: 42,
+                    output_tokens: 18
+                }),
+                StreamDelta::Reasoning("step 1".into()),
+            ]
+        );
+
+        // Ollama thinking + eval counts
+        let ol = r#"{"message":{"role":"assistant","thinking":"plan","content":""},"done":true,"prompt_eval_count":100,"eval_count":25}"#;
+        let ollama_deltas = parse_stream_deltas(AiProviderKind::Ollama, ol).unwrap_or_default();
+        assert_eq!(
+            ollama_deltas,
+            vec![
+                StreamDelta::Reasoning("plan".into()),
+                StreamDelta::Usage(AiUsage {
+                    input_tokens: 100,
+                    output_tokens: 25
+                }),
+                StreamDelta::Done,
+            ]
+        );
+
+        // Anthropic thinking + split usage
+        let an_start = r#"data: {"type":"message_start","message":{"usage":{"input_tokens":77,"output_tokens":0}}}"#;
+        let an_think = r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"deep thought"}}"#;
+        let an_delta = r#"data: {"type":"message_delta","usage":{"output_tokens":33}}"#;
+        assert_eq!(
+            parse_stream_deltas(AiProviderKind::Anthropic, an_start).unwrap_or_default(),
+            vec![StreamDelta::Usage(AiUsage {
+                input_tokens: 77,
+                output_tokens: 0
+            })]
+        );
+        assert_eq!(
+            parse_stream_deltas(AiProviderKind::Anthropic, an_think).unwrap_or_default(),
+            vec![StreamDelta::Reasoning("deep thought".into())]
+        );
+        assert_eq!(
+            parse_stream_deltas(AiProviderKind::Anthropic, an_delta).unwrap_or_default(),
+            vec![StreamDelta::Usage(AiUsage {
+                input_tokens: 0,
+                output_tokens: 33
+            })]
+        );
+
+        // Gemini thought part + usageMetadata
+        let gm = r#"data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"checking"},{"text":"answer"}]}}],"usageMetadata":{"promptTokenCount":55,"candidatesTokenCount":12}}"#;
+        let gm_d = parse_stream_deltas(AiProviderKind::Gemini, gm).unwrap_or_default();
+        assert_eq!(
+            gm_d,
+            vec![
+                StreamDelta::Reasoning("checking".into()),
+                StreamDelta::Text("answer".into()),
+                StreamDelta::Usage(AiUsage {
+                    input_tokens: 55,
+                    output_tokens: 12
+                }),
+            ]
+        );
+
+        // OpenAI-compatible null primary fields must fall through to alternate field names.
+        let oa_null = r#"data: {"choices":[{"delta":{"reasoning_content":null,"reasoning":"step 1","content":"ok"}}],"usage":{"prompt_tokens":null,"input_tokens":19,"completion_tokens":null,"output_tokens":7}}"#;
+        let oa_null_d = parse_stream_deltas(AiProviderKind::OpenAi, oa_null).unwrap_or_default();
+        assert_eq!(
+            oa_null_d,
+            vec![
+                StreamDelta::Usage(AiUsage {
+                    input_tokens: 19,
+                    output_tokens: 7
+                }),
+                StreamDelta::Reasoning("step 1".into()),
+                StreamDelta::Text("ok".into()),
+            ]
+        );
     }
 }
