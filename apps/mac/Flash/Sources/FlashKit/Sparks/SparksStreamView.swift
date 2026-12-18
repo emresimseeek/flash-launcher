@@ -536,7 +536,7 @@ struct SparksStreamView: View {
                 Button("Add Workspace") { model.pickAndAddProject() }
                 Button("New Thread") { model.createNewThread() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.controller.projects.isEmpty || model.isRemoteBusy)
+                    .disabled(model.controller.localProjects.isEmpty || model.isRemoteBusy)
             }
             if let err = model.controller.errorText, !err.isEmpty {
                 Text(err)

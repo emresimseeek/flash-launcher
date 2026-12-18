@@ -265,6 +265,9 @@ extension SparksWorkspaceModel {
         if selectedEnvironmentId == envId {
             selectedEnvironmentId = "local"
         }
+        if activeThread?.effectiveEnvironmentId == envId {
+            selectThread(nil)
+        }
         remoteCapabilitiesByEnv.removeValue(forKey: envId)
         remoteProjectsByEnv.removeValue(forKey: envId)
         pingResultsByEnv.removeValue(forKey: envId)

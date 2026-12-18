@@ -674,6 +674,49 @@ struct SparksTests {
         #expect(model.filteredRootThreads(forEnvironment: pairedEnv.id).isEmpty)
         model.searchQuery = ""
 
+        // Filtering local workspaces must never hide mirrored remote sessions, and activeProject stays local-only.
+        model.selectedProjectId = "proj_local_other"
+        #expect(model.filteredRootThreads(forEnvironment: pairedEnv.id).map(\.id) == [mirrored.id])
+        #expect(model.activeProject == nil)
+        model.selectedProjectId = nil
+
+        // Hydrated remote history survives subsequent local sync_remote=false refreshes.
+        let hydratedRun = SparksRun(
+            id: "run_remote_hist",
+            threadId: mirrored.id,
+            driver: "native",
+            model: "default",
+            status: "completed",
+            prompt: "Remote prompt",
+            inputTokens: 10,
+            outputTokens: 20,
+            startedAtMs: 100
+        )
+        let hydratedEvent = SparksAgentEvent(type: "text_delta", runId: "run_remote_hist", delta: "Remote answer")
+        let hydratedDetail = SparksThreadDetail(
+            thread: mirrored,
+            project: nil,
+            runs: [hydratedRun],
+            approvals: [],
+            eventsByRun: ["run_remote_hist": [hydratedEvent]],
+            liveEvents: [:],
+            liveText: [:],
+            diff: nil
+        )
+        let localTickDetail = SparksThreadDetail(
+            thread: mirrored,
+            project: nil,
+            runs: [],
+            approvals: [],
+            eventsByRun: [:],
+            liveEvents: [:],
+            liveText: [:],
+            diff: nil
+        )
+        let merged = localTickDetail.mergingHydratedHistory(from: hydratedDetail)
+        #expect(merged.runs.map(\.id) == ["run_remote_hist"])
+        #expect(merged.eventsByRun["run_remote_hist"] == [hydratedEvent])
+
         // On-demand remote detail hydration succeeds off @MainActor.
         let detail = try #require(
             await client.controller.threadDetailAsync(threadId: mirrored.id, includeDiff: false, syncRemote: true)

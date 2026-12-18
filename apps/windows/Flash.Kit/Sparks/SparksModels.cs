@@ -317,6 +317,63 @@ public sealed record SparksThreadDetail(
         }
         return list;
     }
+
+    /// <summary>
+    /// Preserves previously hydrated remote conversation history (<see cref="Runs"/> and
+    /// <see cref="EventsByRun"/>) when a local <c>sync_remote: false</c> refresh arrives on a
+    /// streaming or state-change tick.
+    /// </summary>
+    public SparksThreadDetail MergeHydratedHistory(SparksThreadDetail? previous)
+    {
+        if (!Thread.IsRemote || previous is null || previous.Thread.Id != Thread.Id)
+        {
+            return this;
+        }
+        if (previous.Runs.Count == 0 && previous.EventsByRun.Count == 0)
+        {
+            return this;
+        }
+
+        var mergedRuns = new List<SparksRun>(previous.Runs);
+        var indexById = new Dictionary<string, int>(mergedRuns.Count, StringComparer.Ordinal);
+        for (var i = 0; i < mergedRuns.Count; i++)
+        {
+            indexById[mergedRuns[i].Id] = i;
+        }
+        foreach (var run in Runs)
+        {
+            if (indexById.TryGetValue(run.Id, out var idx))
+            {
+                mergedRuns[idx] = run;
+            }
+            else
+            {
+                indexById[run.Id] = mergedRuns.Count;
+                mergedRuns.Add(run);
+            }
+        }
+        mergedRuns.Sort(static (a, b) =>
+        {
+            var cmp = a.StartedAtMs.CompareTo(b.StartedAtMs);
+            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Id, b.Id);
+        });
+
+        var mergedEvents = new Dictionary<string, IReadOnlyList<SparksAgentEvent>>(previous.EventsByRun, StringComparer.Ordinal);
+        foreach (var kv in EventsByRun)
+        {
+            if (kv.Value.Count > 0)
+            {
+                mergedEvents[kv.Key] = kv.Value;
+            }
+        }
+
+        return this with
+        {
+            Project = Project ?? previous.Project,
+            Runs = mergedRuns,
+            EventsByRun = mergedEvents,
+        };
+    }
 }
 
 /// <summary>Driver availability descriptor.</summary>

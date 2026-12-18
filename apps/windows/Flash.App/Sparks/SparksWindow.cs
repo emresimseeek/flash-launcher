@@ -246,6 +246,11 @@ internal sealed partial class SparksWindow : Window
             {
                 _selectedEnvId = "local";
             }
+            if (_selectedThreadId is { } sel && !state.Inbox.Any(t => t.Id == sel))
+            {
+                SelectThread(null);
+                return;
+            }
             if (!IsShown)
             {
                 return;
@@ -285,10 +290,17 @@ internal sealed partial class SparksWindow : Window
     {
         get
         {
-            var pid = _selectedProjectId ?? ActiveThread?.ProjectId;
-            return pid is not null
-                ? _sparks.State.Projects.FirstOrDefault(p => p.Id == pid)
-                : _sparks.LocalProjects.FirstOrDefault();
+            if (_selectedProjectId is { } selPid
+                && _sparks.LocalProjects.FirstOrDefault(p => p.Id == selPid) is { } selProj)
+            {
+                return selProj;
+            }
+            if (ActiveThread?.ProjectId is { } thrPid
+                && _sparks.LocalProjects.FirstOrDefault(p => p.Id == thrPid) is { } thrProj)
+            {
+                return thrProj;
+            }
+            return _sparks.LocalProjects.FirstOrDefault();
         }
     }
 
@@ -314,6 +326,13 @@ internal sealed partial class SparksWindow : Window
         }
         ReloadSelectedThread(syncRemote: true);
         ReloadProjectAux();
+        foreach (var env in _sparks.OutboundEnvironments)
+        {
+            if (!_metadataAttempted.Contains(env.Id))
+            {
+                _ = LoadRemoteMetadataAsync(env.Id);
+            }
+        }
         RenderAll();
     }
 
@@ -366,7 +385,8 @@ internal sealed partial class SparksWindow : Window
             ?? false;
         var wantsDiff = includeDiff ?? (_inspectorVisible && !_inspectorShowSubagents);
         var syncDiff = wantsDiff && !isRemote;
-        _detail = _sparks.ThreadDetail(tid, includeDiff: syncDiff);
+        var freshLocal = _sparks.ThreadDetail(tid, includeDiff: syncDiff);
+        _detail = isRemote && freshLocal is not null ? freshLocal.MergeHydratedHistory(_detail) : freshLocal;
         PruneSecretDrafts();
         if (_detail?.Thread is { IsRemote: true } rt
             && !_remoteCaps.ContainsKey(rt.EnvironmentId)

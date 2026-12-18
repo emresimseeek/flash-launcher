@@ -17,7 +17,7 @@ extension SparksController {
 
     /// Local filesystem workspaces (excluding remote-only mirrored virtual projects).
     public var localProjects: [SparksProject] {
-        projects.filter { $0.environmentId == "local" && !$0.rootPath.isEmpty }
+        projects.filter(\.isLocalWorkspace)
     }
 
     public func environment(for id: String?) -> SparksEnvironment? {

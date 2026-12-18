@@ -246,10 +246,11 @@ internal sealed partial class SparksWindow
         _detail = fresh;
         PruneSecretDrafts();
         _ = RecordRunTransitions(fresh.Runs);
-        if (includeDiff && fresh.Diff is not null)
+        if (includeDiff)
         {
+            var diffGen = ++_diffGeneration;
             _diffSummary = fresh.Diff;
-            _ = LoadSelectedPatchIfNeededAsync(threadId);
+            _ = LoadSelectedPatchIfNeededAsync(threadId, diffGen);
         }
         _children = _sparks.ChildThreads(threadId);
         RenderAll();

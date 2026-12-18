@@ -18,6 +18,13 @@ internal sealed partial class SparksWindow
         _dialogOpen = true;
         var dialogClosed = false;
         var hostStatus = _sparks.EnvHostStatus();
+        foreach (var env in _sparks.OutboundEnvironments)
+        {
+            if (!_metadataAttempted.Contains(env.Id))
+            {
+                _ = LoadRemoteMetadataAsync(env.Id);
+            }
+        }
         SparksTailscaleStatus? tsStatus = null;
         SparksFlashLinkResult? generatedLink = null;
         SparksPairBeginResult? activeSas = null;
@@ -388,7 +395,7 @@ internal sealed partial class SparksWindow
                         return;
                     }
                     var current = _sparks.EnvironmentOf(envIdCopy);
-                    if (current is not null && current.ShareLocalSessions == shareToggle.IsOn)
+                    if (current is null || current.ShareLocalSessions == shareToggle.IsOn)
                     {
                         return;
                     }
@@ -451,6 +458,10 @@ internal sealed partial class SparksWindow
                 }
                 var unlinkBtn = NotesLook.Pill($"flash.sparks.env.unlink.{env.Id}", "Unlink", async () =>
                 {
+                    if (ActiveThread?.EnvironmentId == env.Id)
+                    {
+                        SelectThread(null);
+                    }
                     _ = await _sparks.EnvUnlinkAsync(env.Id);
                     _ = _remoteCaps.Remove(env.Id);
                     _ = _remoteProjects.Remove(env.Id);

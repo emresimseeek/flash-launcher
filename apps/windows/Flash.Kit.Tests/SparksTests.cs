@@ -294,6 +294,18 @@ public sealed class SparksTests
                 Assert.NotNull(detail);
                 Assert.Equal("plan", detail.Thread.InteractionMode);
 
+                // Hydrated remote history survives local sync_remote=false refresh ticks.
+                var histRun = new SparksRun("run_hist", mirrored.Id, "native", "default", "plan", "high", "completed", "Prompt", null, 5, 10, 100, 200);
+                var histEv = new SparksAgentEvent("text_delta", "run_hist", mirrored.Id, null, null, "Answer", null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                var hydrated = detail with
+                {
+                    Runs = [histRun],
+                    EventsByRun = new Dictionary<string, IReadOnlyList<SparksAgentEvent>>(StringComparer.Ordinal) { ["run_hist"] = [histEv] },
+                };
+                var merged = detail.MergeHydratedHistory(hydrated);
+                Assert.Single(merged.Runs, r => r.Id == "run_hist");
+                Assert.Equal("Answer", Assert.Single(merged.EventsByRun["run_hist"]).Delta);
+
                 // Remote-only thread creation without a local project link.
                 var remoteOnly = await client.CreateThreadAsync(
                     projectId: null,

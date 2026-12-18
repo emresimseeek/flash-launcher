@@ -260,7 +260,7 @@ struct SparksSidebarView: View {
                 let outbound = model.controller.outboundEnvironments
                 if outbound.isEmpty {
                     if model.filteredRootThreads.isEmpty {
-                        Text(model.controller.projects.isEmpty ? "Add a workspace to start." : "No threads yet.")
+                        Text(model.controller.localProjects.isEmpty ? "Add a workspace to start." : "No threads yet.")
                             .font(SparksMetrics.captionFont)
                             .foregroundStyle(FlashStyle.textTertiary)
                             .padding(SparksMetrics.spaceM)

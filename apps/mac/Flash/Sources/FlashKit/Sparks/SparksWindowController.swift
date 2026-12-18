@@ -92,6 +92,11 @@ public final class SparksWorkspaceModel {
         remoteDetailTask?.cancel()
     }
 
+    public func cancelRemoteTasks() {
+        remoteDiffTask?.cancel()
+        remoteDetailTask?.cancel()
+    }
+
     public func secretDraft(for promptId: String) -> String {
         secretDrafts[promptId] ?? ""
     }
@@ -109,21 +114,31 @@ public final class SparksWorkspaceModel {
     }
 
     public var activeProject: SparksProject? {
-        if let pid = selectedProjectId ?? activeThread?.projectId {
-            return controller.projects.first { $0.id == pid }
+        if let pid = selectedProjectId,
+            let proj = controller.localProjects.first(where: { $0.id == pid })
+        {
+            return proj
         }
-        return controller.projects.first
+        if let tid = activeThread?.projectId,
+            let proj = controller.localProjects.first(where: { $0.id == tid })
+        {
+            return proj
+        }
+        return controller.localProjects.first
     }
 
     public var activeWorktreeDirectory: String? {
         if activeThread?.isRemote == true { return nil }
-        return activeThread?.worktreePath ?? activeProject?.rootPath
+        guard let dir = activeThread?.worktreePath ?? activeProject?.rootPath, !dir.isEmpty else {
+            return nil
+        }
+        return dir
     }
 
     public var filteredRootThreads: [SparksThread] {
         controller.inbox.filter { thread in
             if thread.parentThreadId != nil { return false }
-            if let pid = selectedProjectId, thread.projectId != pid { return false }
+            if !thread.isRemote, let pid = selectedProjectId, thread.projectId != pid { return false }
             var visited: Set<String> = []
             return matchesFilterOrDescendant(thread, visited: &visited)
         }
@@ -290,9 +305,10 @@ public final class SparksWorkspaceModel {
             ?? false
         let wantsDiff = includeDiff ?? (isInspectorVisible && rightTab == .changes)
         // Never block @MainActor fetching remote diffs/history synchronously; load cached thread
-        // state immediately and dispatch full remote hydration asynchronously.
+        // state immediately and preserve any already-hydrated remote history across local ticks.
         let syncDiff = wantsDiff && !isRemote
-        let detail = controller.threadDetail(threadId: tid, includeDiff: syncDiff)
+        let freshLocal = controller.threadDetail(threadId: tid, includeDiff: syncDiff)
+        let detail = isRemote ? freshLocal?.mergingHydratedHistory(from: threadDetail) : freshLocal
         threadDetail = detail
 
         if let envId = detail?.thread.effectiveEnvironmentId, envId != "local",
@@ -303,11 +319,12 @@ public final class SparksWorkspaceModel {
         }
 
         let transitionedToTerminal = recordRunStatusTransitions(detail?.runs ?? [])
+        let wantsTerminalDiff = transitionedToTerminal && isInspectorVisible && rightTab == .changes
         if syncDiff {
             applyDiffSummary(detail?.diff, threadId: tid)
         } else if isRemote && (hydrateRemote || transitionedToTerminal) {
-            hydrateRemoteThreadDetail(threadId: tid, includeDiff: wantsDiff)
-        } else if (wantsDiff && isRemote) || (transitionedToTerminal && isInspectorVisible && rightTab == .changes) {
+            hydrateRemoteThreadDetail(threadId: tid, includeDiff: wantsDiff || wantsTerminalDiff)
+        } else if (wantsDiff && isRemote) || wantsTerminalDiff {
             refreshDiff()
         }
         childThreads = controller.childThreads(parentThreadId: tid)
@@ -315,20 +332,33 @@ public final class SparksWorkspaceModel {
 
     private func hydrateRemoteThreadDetail(threadId: String, includeDiff: Bool) {
         remoteDetailTask?.cancel()
+        if includeDiff {
+            remoteDiffTask?.cancel()
+        }
         remoteDetailTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let hydrated = await self.controller.threadDetailAsync(
                 threadId: threadId, includeDiff: includeDiff, syncRemote: true, suppressError: true)
             guard !Task.isCancelled, self.selectedThreadId == threadId, let hydrated else { return }
             self.threadDetail = hydrated
+            _ = self.recordRunStatusTransitions(hydrated.runs)
             if includeDiff {
                 self.diffSummary = hydrated.diff
-                if let first = hydrated.diff?.files.first?.path, self.selectedDiffPath == nil {
-                    self.selectedDiffPath = first
-                    let patch = await self.controller.diffFileAsync(threadId: threadId, path: first)
-                    if !Task.isCancelled, self.selectedThreadId == threadId, self.selectedDiffPath == first {
+                let availablePaths = Set(hydrated.diff?.files.map(\.path) ?? [])
+                let targetPath: String?
+                if let current = self.selectedDiffPath, availablePaths.contains(current) {
+                    targetPath = current
+                } else {
+                    targetPath = hydrated.diff?.files.first?.path
+                    self.selectedDiffPath = targetPath
+                }
+                if let path = targetPath {
+                    let patch = await self.controller.diffFileAsync(threadId: threadId, path: path)
+                    if !Task.isCancelled, self.selectedThreadId == threadId, self.selectedDiffPath == path {
                         self.selectedDiffPatch = patch
                     }
+                } else {
+                    self.selectedDiffPatch = nil
                 }
             }
         }
@@ -825,12 +855,18 @@ public final class SparksWindowController {
     }
 
     public func coreChanged() {
-        model?.reloadSelectedThread(includeDiff: false)
+        guard let model else { return }
+        if let tid = model.selectedThreadId, !controller.inbox.contains(where: { $0.id == tid }) {
+            model.selectThread(nil)
+            return
+        }
+        model.reloadSelectedThread(includeDiff: false)
     }
 
     public func close() {
         model?.cancelTerminalCommand()
         model?.cancelSasPairing()
+        model?.cancelRemoteTasks()
         model?.generatedFlashLink = nil
         hosted.close()
         model = nil
