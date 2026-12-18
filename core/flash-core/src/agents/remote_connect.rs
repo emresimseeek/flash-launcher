@@ -384,6 +384,14 @@ impl AgentsService {
                 // Ephemeral (`outbox_seq == 0`) live streaming update — memory only, zero SQLite writes.
                 let shared = {
                     let mut g = lock(&self.inner);
+                    if g.shutting_down
+                        || !g
+                            .environments
+                            .iter()
+                            .any(|e| e.id == env_id && e.status != "revoked")
+                    {
+                        return true;
+                    }
                     let Some(host_thread_id) = rec
                         .payload
                         .get("remote_thread_id")
@@ -652,22 +660,30 @@ fn advance_peer_cursor_locked(
     now: i64,
     ops: &mut Vec<WriteOp>,
 ) -> bool {
-    if let Some(env) = g.environments.iter_mut().find(|e| e.id == env_id) {
-        "online".clone_into(&mut env.status);
-        env.last_seen_at_ms = Some(now);
-        if outbox_seq > 0 && outbox_seq <= env.last_event_seq {
-            return false;
-        }
-        if outbox_seq > env.last_event_seq {
-            env.last_event_seq = outbox_seq;
-            ops.push(WriteOp::AgentRemote(
-                AgentRemoteWriteOp::EnvironmentCursorAdvance {
-                    id: env_id.to_owned(),
-                    last_event_seq: outbox_seq,
-                    last_seen_at: now,
-                },
-            ));
-        }
+    if g.shutting_down {
+        return false;
+    }
+    let Some(env) = g
+        .environments
+        .iter_mut()
+        .find(|e| e.id == env_id && e.status != "revoked")
+    else {
+        return false;
+    };
+    "online".clone_into(&mut env.status);
+    env.last_seen_at_ms = Some(now);
+    if outbox_seq > 0 && outbox_seq <= env.last_event_seq {
+        return false;
+    }
+    if outbox_seq > env.last_event_seq {
+        env.last_event_seq = outbox_seq;
+        ops.push(WriteOp::AgentRemote(
+            AgentRemoteWriteOp::EnvironmentCursorAdvance {
+                id: env_id.to_owned(),
+                last_event_seq: outbox_seq,
+                last_seen_at: now,
+            },
+        ));
     }
     true
 }

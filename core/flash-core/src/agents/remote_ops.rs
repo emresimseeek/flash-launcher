@@ -583,6 +583,11 @@ impl AgentsService {
     /// Immediately revokes and unlinks `environment_id` on both Client and Host paths.
     pub(super) fn op_env_unlink(&self, v: &JsonValue) -> Result<String, Error> {
         let env_id = require_str(v, "environment_id")?;
+        if env_id == DEFAULT_ENVIRONMENT_ID {
+            return Err(Error::InvalidArgument {
+                what: "environment_id must be a remote environment",
+            });
+        }
         // 1. Remove environment + virtual mirrored projects/threads/runs/approvals from RAM FIRST
         //    so racing SSE/sync tasks cannot re-populate `remote_clients` during teardown.
         let (writer, shared, virtual_proj_ids) = {

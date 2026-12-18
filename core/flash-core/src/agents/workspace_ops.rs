@@ -352,7 +352,11 @@ impl AgentsService {
             lock(&self.inner)
                 .projects
                 .iter()
-                .find(|p| p.id == pid)
+                .find(|p| {
+                    p.id == pid
+                        && p.environment_id == flash_agents::DEFAULT_ENVIRONMENT_ID
+                        && !p.root_path.trim().is_empty()
+                })
                 .map(|p| PathBuf::from(&p.root_path))
         });
         let root = project_root.as_deref().unwrap_or(&self.data_dir);

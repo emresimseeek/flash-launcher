@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use flash_agents::remote::OutboxRecord;
 use flash_agents::{
     AgentProject, AgentRun, AgentThread, ApprovalDecision, ApprovalPolicy, DEFAULT_ENVIRONMENT_ID,
+    allocate_id,
 };
-use flash_store::{AgentRemoteWriteOp, WriteOp};
+use flash_store::{AgentRemotePendingOpRow, AgentRemoteWriteOp, WriteOp};
 use serde_json::{Value as JsonValue, json};
 
 use crate::sync::lock;
@@ -17,6 +18,42 @@ use super::remote_host::{map_core_err, sanitize_remote_thread_response};
 use super::{AgentsService, commit_op, emit_agents_changed_force};
 
 impl AgentsService {
+    pub(super) fn remove_pending_remote_op(&self, id: &str) {
+        let writer = {
+            let mut g = lock(&self.inner);
+            g.remote_pending_ops.retain(|p| p.id != id);
+            g.writer.clone()
+        };
+        let _ = commit_op(
+            writer,
+            WriteOp::AgentRemote(AgentRemoteWriteOp::PendingOpDelete { id: id.to_owned() }),
+        );
+    }
+
+    pub(super) fn enqueue_pending_remote_op(
+        &self,
+        env_id: &str,
+        op_kind: &str,
+        payload: &JsonValue,
+    ) {
+        let row = AgentRemotePendingOpRow {
+            id: allocate_id("rop"),
+            environment_id: env_id.to_owned(),
+            op_kind: op_kind.to_owned(),
+            payload_json: serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_owned()),
+            created_at: self.clock.now_ms(),
+        };
+        let writer = {
+            let mut g = lock(&self.inner);
+            g.remote_pending_ops.push(row.clone());
+            g.writer.clone()
+        };
+        let _ = commit_op(
+            writer,
+            WriteOp::AgentRemote(AgentRemoteWriteOp::PendingOpPut(row)),
+        );
+    }
+
     /// Persists `share_local_sessions` for an existing paired peer on this Host.
     pub(super) fn set_peer_share_local_sessions(&self, peer_env_id: &str, share: bool) {
         let (writer, shared, updated_row) = {
@@ -483,6 +520,9 @@ pub(super) fn cleanup_unlinked_environment_locked(
     g: &mut super::AgentsInner,
     env_id: &str,
 ) -> Vec<String> {
+    if env_id == DEFAULT_ENVIRONMENT_ID {
+        return Vec::new();
+    }
     let vprojs: Vec<String> = g
         .projects
         .iter()

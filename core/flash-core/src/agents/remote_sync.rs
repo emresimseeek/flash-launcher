@@ -94,13 +94,26 @@ impl AgentsService {
             })
             .map_err(|e| map_agent_err(&e))?,
         );
-        lock(&self.remote_clients).insert(
-            env_id.to_owned(),
-            CachedPeerClient {
-                endpoint_url,
-                client: Arc::clone(&client),
-            },
-        );
+        {
+            let g = lock(&self.inner);
+            if g.shutting_down {
+                return Err(Error::ShuttingDown);
+            }
+            if !g.environments.iter().any(|e| {
+                e.id == env_id && e.status != "revoked" && e.endpoint_url == endpoint_url
+            }) {
+                return Err(Error::NotFound {
+                    what: "remote environment",
+                });
+            }
+            lock(&self.remote_clients).insert(
+                env_id.to_owned(),
+                CachedPeerClient {
+                    endpoint_url,
+                    client: Arc::clone(&client),
+                },
+            );
+        }
         Ok(client)
     }
 
@@ -287,42 +300,6 @@ impl AgentsService {
         emit_agents_changed_force(shared.as_ref());
     }
 
-    fn remove_pending_remote_op(&self, id: &str) {
-        let writer = {
-            let mut g = lock(&self.inner);
-            g.remote_pending_ops.retain(|p| p.id != id);
-            g.writer.clone()
-        };
-        let _ = commit_op(
-            writer,
-            WriteOp::AgentRemote(AgentRemoteWriteOp::PendingOpDelete { id: id.to_owned() }),
-        );
-    }
-
-    pub(super) fn enqueue_pending_remote_op(
-        &self,
-        env_id: &str,
-        op_kind: &str,
-        payload: &JsonValue,
-    ) {
-        let row = AgentRemotePendingOpRow {
-            id: allocate_id("rop"),
-            environment_id: env_id.to_owned(),
-            op_kind: op_kind.to_owned(),
-            payload_json: serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_owned()),
-            created_at: self.clock.now_ms(),
-        };
-        let writer = {
-            let mut g = lock(&self.inner);
-            g.remote_pending_ops.push(row.clone());
-            g.writer.clone()
-        };
-        let _ = commit_op(
-            writer,
-            WriteOp::AgentRemote(AgentRemoteWriteOp::PendingOpPut(row)),
-        );
-    }
-
     /// Applies one decrypted remote outbox milestone to the local proxy thread/run/approval state
     /// and optionally wakes an idle parent thread on `ChildCompleted`.
     #[expect(
@@ -339,23 +316,31 @@ impl AgentsService {
 
         let (writer, shared) = {
             let mut g = lock(&self.inner);
-            if let Some(env) = g.environments.iter_mut().find(|e| e.id == env_id) {
-                "online".clone_into(&mut env.status);
-                env.last_seen_at_ms = Some(now);
-                // Deduplicate already-applied outbox records on SSE replay/reconnect.
-                if rec.outbox_seq > 0 && rec.outbox_seq <= env.last_event_seq {
-                    return;
-                }
-                if rec.outbox_seq > env.last_event_seq {
-                    env.last_event_seq = rec.outbox_seq;
-                    ops.push(WriteOp::AgentRemote(
-                        AgentRemoteWriteOp::EnvironmentCursorAdvance {
-                            id: env_id.to_owned(),
-                            last_event_seq: rec.outbox_seq,
-                            last_seen_at: now,
-                        },
-                    ));
-                }
+            if g.shutting_down {
+                return;
+            }
+            let Some(env) = g
+                .environments
+                .iter_mut()
+                .find(|e| e.id == env_id && e.status != "revoked")
+            else {
+                return;
+            };
+            "online".clone_into(&mut env.status);
+            env.last_seen_at_ms = Some(now);
+            // Deduplicate already-applied outbox records on SSE replay/reconnect.
+            if rec.outbox_seq > 0 && rec.outbox_seq <= env.last_event_seq {
+                return;
+            }
+            if rec.outbox_seq > env.last_event_seq {
+                env.last_event_seq = rec.outbox_seq;
+                ops.push(WriteOp::AgentRemote(
+                    AgentRemoteWriteOp::EnvironmentCursorAdvance {
+                        id: env_id.to_owned(),
+                        last_event_seq: rec.outbox_seq,
+                        last_seen_at: now,
+                    },
+                ));
             }
 
             let remote_tid = rec
