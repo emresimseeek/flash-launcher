@@ -537,8 +537,9 @@ public final class SparksController {
 
     /// Executes a potentially blocking remote network command on a global background queue (never
     /// pinning `@MainActor` or the Swift cooperative thread pool) and updates observable error state
-    /// back on `@MainActor`.
-    func sendAsync(_ payload: [String: Any]) async -> String? {
+    /// back on `@MainActor`. Pass `suppressError: true` for passive background metadata refreshes so
+    /// they never clobber user-facing command errors.
+    func sendAsync(_ payload: [String: Any], suppressError: Bool = false) async -> String? {
         guard let core, let json = SparksJSON.encodeObject(payload) else { return nil }
         let outcome: (reply: String?, message: String?, kind: String?) = await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -552,12 +553,14 @@ public final class SparksController {
             }
         }
         if let reply = outcome.reply {
-            errorText = nil
+            if !suppressError { errorText = nil }
             return reply
         }
-        errorText = outcome.message
-        if let kind = outcome.kind {
-            log.write(.info, "Flash Sparks async command failed: \(kind)")
+        if !suppressError {
+            errorText = outcome.message
+            if let kind = outcome.kind {
+                log.write(.info, "Flash Sparks async command failed: \(kind)")
+            }
         }
         return nil
     }

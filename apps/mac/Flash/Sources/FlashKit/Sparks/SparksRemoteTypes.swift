@@ -30,6 +30,7 @@ public struct SparksEnvironment: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isOnline: Bool { status == "online" }
+    public var isOutboundReachable: Bool { !endpointUrl.isEmpty && status != "revoked" }
     public var fingerprintShort: String {
         String(fingerprintHex.prefix(SparksMetrics.fingerprintPrefixLength))
     }

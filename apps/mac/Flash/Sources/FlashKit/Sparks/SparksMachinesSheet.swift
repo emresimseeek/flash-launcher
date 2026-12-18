@@ -44,14 +44,13 @@ struct SparksMachinesSheet: View {
         .frame(width: SparksMetrics.machinesSheetWidth, height: SparksMetrics.machinesSheetHeight)
         .onAppear {
             model.refreshHostStatus()
-            for env in model.controller.environments {
-                if model.remoteProjectsByEnv[env.id] == nil {
-                    model.loadRemoteMetadata(for: env.id)
-                }
+            for env in model.controller.outboundEnvironments where model.remoteProjectsByEnv[env.id] == nil {
+                model.loadRemoteMetadata(for: env.id)
             }
         }
         .onDisappear {
             model.cancelSasPairing()
+            model.generatedFlashLink = nil
         }
     }
 
@@ -204,7 +203,7 @@ struct SparksMachinesSheet: View {
                             .font(SparksMetrics.microFont)
                             .foregroundStyle(FlashStyle.statusWarning)
                         Spacer(minLength: 0)
-                        Button("Copy Link") { copyToPasteboard(link.flashLink) }
+                        Button("Copy Link") { copyToPasteboard(link.flashLink, concealed: true) }
                             .buttonStyle(.borderedProminent)
                     }
                     Text(link.flashLink)
@@ -422,17 +421,19 @@ struct SparksMachinesSheet: View {
                     .frame(width: SparksMetrics.statusDotSize, height: SparksMetrics.statusDotSize)
                 Text(env.label)
                     .font(SparksMetrics.subtitleFont)
-                Text("\(env.os) \u{00B7} \(env.transport)")
+                Text("\(env.os) \u{00B7} \(env.isOutboundReachable ? env.transport : "inbound client")")
                     .font(SparksMetrics.microFont)
                     .foregroundStyle(FlashStyle.textSecondary)
                 Spacer(minLength: 0)
-                if let ping = model.pingResultsByEnv[env.id] {
-                    Text(ping.ok ? "\(ping.latencyMs) ms" : "Offline")
-                        .font(SparksMetrics.monoBadgeFont)
-                        .foregroundStyle(ping.ok ? FlashStyle.statusSuccess : FlashStyle.statusDanger)
+                if env.isOutboundReachable {
+                    if let ping = model.pingResultsByEnv[env.id] {
+                        Text(ping.ok ? "\(ping.latencyMs) ms" : "Offline")
+                            .font(SparksMetrics.monoBadgeFont)
+                            .foregroundStyle(ping.ok ? FlashStyle.statusSuccess : FlashStyle.statusDanger)
+                    }
+                    Button("Ping") { model.pingEnvironment(env.id) }
+                        .font(SparksMetrics.captionFont)
                 }
-                Button("Ping") { model.pingEnvironment(env.id) }
-                    .font(SparksMetrics.captionFont)
                 Button("Unlink", role: .destructive) {
                     model.unlinkEnvironment(env.id)
                 }
@@ -440,7 +441,7 @@ struct SparksMachinesSheet: View {
             }
 
             HStack(spacing: SparksMetrics.spaceM) {
-                Text(env.endpointUrl)
+                Text(env.isOutboundReachable ? env.endpointUrl : "Connected inbound to this Mac")
                     .font(SparksMetrics.monoBadgeFont)
                     .foregroundStyle(FlashStyle.textSecondary)
                     .lineLimit(SparksMetrics.singleLine)
@@ -451,69 +452,73 @@ struct SparksMachinesSheet: View {
                     .foregroundStyle(FlashStyle.textTertiary)
             }
 
-            HStack(spacing: SparksMetrics.spaceM) {
-                Menu {
-                    ForEach(remotePolicyChoices, id: \.0) { id, label in
-                        Button(label) {
-                            _ = model.controller.envUpdate(environmentId: env.id, remoteMaxPolicy: id)
-                        }
-                    }
-                } label: {
-                    Text("Policy Cap: \(policyLabel(env.remoteMaxPolicy))")
-                        .font(SparksMetrics.captionFont)
-                }
-                .menuStyle(.borderlessButton)
-
-                Toggle(
-                    "Auto-connect SSE",
-                    isOn: Binding(
-                        get: { env.autoConnect },
-                        set: { next in
-                            _ = model.controller.envUpdate(environmentId: env.id, autoConnect: next)
-                        }
-                    )
-                )
-                .font(SparksMetrics.captionFont)
-
-                Spacer(minLength: 0)
-            }
-
-            // Explicit Project Link for active local project
-            if let localProject = model.activeProject {
-                let remoteProjects = model.remoteProjectsByEnv[env.id] ?? []
-                let currentLink = model.controller.linkedRemoteProjectId(
-                    localProjectId: localProject.id, environmentId: env.id)
-                HStack(spacing: SparksMetrics.spaceS) {
-                    Text("Link \"\(localProject.name)\" \u{2192}")
-                        .font(SparksMetrics.captionFont)
-                        .foregroundStyle(FlashStyle.textSecondary)
+            if env.isOutboundReachable {
+                HStack(spacing: SparksMetrics.spaceM) {
                     Menu {
-                        Button("Auto-match by git remote") {
-                            _ = model.controller.projectLinkRemote(
-                                localProjectId: localProject.id, environmentId: env.id, remove: true)
-                        }
-                        Divider()
-                        ForEach(remoteProjects) { rp in
-                            Button("\(rp.name) (\(rp.defaultBranch))") {
-                                _ = model.controller.projectLinkRemote(
-                                    localProjectId: localProject.id,
-                                    environmentId: env.id,
-                                    remoteProjectId: rp.id
-                                )
+                        ForEach(remotePolicyChoices, id: \.0) { id, label in
+                            Button(label) {
+                                model.updateEnvironment(env.id, remoteMaxPolicy: id)
                             }
                         }
                     } label: {
-                        let linkedName =
-                            remoteProjects.first { $0.id == currentLink }?.name
-                            ?? (currentLink ?? "Auto-match")
-                        Text(linkedName)
+                        Text("Policy Cap: \(policyLabel(env.remoteMaxPolicy))")
                             .font(SparksMetrics.captionFont)
-                            .foregroundStyle(FlashStyle.accentText)
                     }
                     .menuStyle(.borderlessButton)
+
+                    Toggle(
+                        "Auto-connect SSE",
+                        isOn: Binding(
+                            get: { env.autoConnect },
+                            set: { next in
+                                model.updateEnvironment(env.id, autoConnect: next)
+                            }
+                        )
+                    )
+                    .font(SparksMetrics.captionFont)
+
                     Spacer(minLength: 0)
-                    Button("Reload Projects") { model.loadRemoteMetadata(for: env.id) }
+                }
+
+                // Explicit Project Link for active local project
+                if let localProject = model.activeProject {
+                    let remoteProjects = model.remoteProjectsByEnv[env.id] ?? []
+                    let currentLink = model.controller.linkedRemoteProjectId(
+                        localProjectId: localProject.id, environmentId: env.id)
+                    HStack(spacing: SparksMetrics.spaceS) {
+                        Text("Link \"\(localProject.name)\" \u{2192}")
+                            .font(SparksMetrics.captionFont)
+                            .foregroundStyle(FlashStyle.textSecondary)
+                        Menu {
+                            Button("Auto-match by git remote") {
+                                _ = model.controller.projectLinkRemote(
+                                    localProjectId: localProject.id, environmentId: env.id, remove: true)
+                            }
+                            Divider()
+                            ForEach(remoteProjects) { rp in
+                                Button("\(rp.name) (\(rp.defaultBranch))") {
+                                    _ = model.controller.projectLinkRemote(
+                                        localProjectId: localProject.id,
+                                        environmentId: env.id,
+                                        remoteProjectId: rp.id
+                                    )
+                                }
+                            }
+                        } label: {
+                            let linkedName =
+                                remoteProjects.first { $0.id == currentLink }?.name
+                                ?? (currentLink ?? "Auto-match")
+                            Text(linkedName)
+                                .font(SparksMetrics.captionFont)
+                                .foregroundStyle(FlashStyle.accentText)
+                        }
+                        .menuStyle(.borderlessButton)
+                        Spacer(minLength: 0)
+                        Button("Reload Projects") {
+                            model.loadRemoteMetadata(for: env.id, userInitiated: true)
+                        }
                         .font(SparksMetrics.microFont)
+                    }
                 }
             }
         }
@@ -546,7 +551,12 @@ struct SparksMachinesSheet: View {
             )
     }
 
-    private func copyToPasteboard(_ text: String) {
+    private func copyToPasteboard(_ text: String, concealed: Bool = false) {
+        if concealed {
+            BackupSyncSettingsModel.liveCopyConcealed(text)
+            model.remoteNotice = "Copied transiently (skipped clipboard history)"
+            return
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         model.remoteNotice = "Copied to clipboard"
@@ -587,7 +597,7 @@ struct SparksHandoffSheet: View {
             .foregroundStyle(FlashStyle.textSecondary)
 
             Picker("Target Machine", selection: $targetEnvId) {
-                ForEach(model.controller.environments) { env in
+                ForEach(model.controller.outboundEnvironments) { env in
                     Text("\(env.label) (\(env.os))").tag(env.id)
                 }
             }
@@ -646,7 +656,7 @@ struct SparksHandoffSheet: View {
         .padding(SparksMetrics.spaceXL)
         .frame(width: SparksMetrics.handoffSheetWidth)
         .onAppear {
-            if targetEnvId.isEmpty, let first = model.controller.environments.first {
+            if targetEnvId.isEmpty, let first = model.controller.outboundEnvironments.first {
                 targetEnvId = first.id
                 model.loadRemoteMetadata(for: first.id)
             }

@@ -509,8 +509,13 @@ struct SparksTests {
         #expect(caps.protocolVersion == 1)
         #expect(!caps.drivers.isEmpty)
 
-        let discovered = await client.controller.envProjectsListAsync(environmentId: pairedEnv.id)
+        let discovered = try #require(await client.controller.envProjectsListAsync(environmentId: pairedEnv.id))
         #expect(discovered.contains { $0.id == hostProj.id })
+
+        // Host's recorded inbound client peer has empty endpointUrl and must not appear as outbound.
+        host.controller.refresh()
+        #expect(host.controller.outboundEnvironments.isEmpty)
+        #expect(!host.controller.environments.isEmpty)
 
         // 4. Explicit local -> remote project link + direct remote thread creation.
         #expect(
@@ -555,13 +560,14 @@ struct SparksTests {
         #expect(handoff.sourceThread?.archived == true)
         #expect(handoff.targetEnvironmentLabel == "Windows Rig")
 
-        // 6. Hiding host project via remote_exposed = false removes it from remote discovery.
+        // 6. Hiding host project via remote_exposed = false returns an explicit empty list `[]`.
         #expect(host.controller.updateProject(id: hostProj.id, remoteExposed: false))
-        let afterHide = await client.controller.envProjectsListAsync(environmentId: pairedEnv.id)
+        let afterHide = try #require(await client.controller.envProjectsListAsync(environmentId: pairedEnv.id))
         #expect(afterHide.isEmpty)
 
         // 7. Unlink immediately revokes peer and resets Environment Switcher to "local".
-        model.unlinkEnvironment(pairedEnv.id)
+        #expect(await client.controller.envUnlinkAsync(environmentId: pairedEnv.id))
+        model.selectEnvironment(pairedEnv.id)
         #expect(model.selectedEnvironmentId == "local")
         #expect(client.controller.environments.isEmpty)
     }

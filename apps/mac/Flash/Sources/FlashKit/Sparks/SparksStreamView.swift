@@ -104,8 +104,7 @@ struct SparksStreamView: View {
                 if let prUrl = thread.linkedPrUrl, !prUrl.isEmpty {
                     let snap = thread.parsedPrSnapshot
                     Button {
-                        _ = model.controller.refreshPullRequestStatus(threadId: thread.id)
-                        model.reloadSelectedThread()
+                        model.refreshPullRequestStatus(threadId: thread.id)
                     } label: {
                         pillBadge(
                             icon: "arrow.triangle.pull",
@@ -125,7 +124,7 @@ struct SparksStreamView: View {
                     .buttonStyle(StitchPlainButtonStyle())
                 }
 
-                if !thread.isRemote && !model.controller.environments.isEmpty {
+                if !thread.isRemote && !model.controller.outboundEnvironments.isEmpty {
                     Button {
                         model.showingHandoffSheet = true
                     } label: {
@@ -489,7 +488,10 @@ struct SparksStreamView: View {
                             .foregroundStyle(FlashStyle.accentText)
                     }
                     .buttonStyle(StitchPlainButtonStyle())
-                    .disabled(model.composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(
+                        model.composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            || (thread.isRemote && model.isRemoteBusy)
+                    )
                     .help("Send Prompt (\u{2318}\u{21A9})")
                 }
             }
@@ -525,7 +527,17 @@ struct SparksStreamView: View {
                 Button("Add Workspace") { model.pickAndAddProject() }
                 Button("New Thread") { model.createNewThread() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.controller.projects.isEmpty)
+                    .disabled(model.controller.projects.isEmpty || model.isRemoteBusy)
+            }
+            if let err = model.controller.errorText, !err.isEmpty {
+                Text(err)
+                    .font(SparksMetrics.captionFont)
+                    .foregroundStyle(FlashStyle.statusDanger)
+                    .padding(SparksMetrics.spaceS)
+                    .background(
+                        RoundedRectangle(cornerRadius: SparksMetrics.controlRadius, style: .continuous)
+                            .fill(SparksMetrics.badgeFill(FlashStyle.statusDanger))
+                    )
             }
             Spacer(minLength: 0)
         }

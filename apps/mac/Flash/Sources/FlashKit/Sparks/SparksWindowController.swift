@@ -23,8 +23,10 @@ public final class SparksWorkspaceModel {
     @ObservationIgnored private var lastObservedRunStatuses: [String: String] = [:]
     @ObservationIgnored private var activeTerminalHandle: SparksTerminalHandle?
     @ObservationIgnored private var activeTerminalTimeoutTask: Task<Void, Never>?
-    @ObservationIgnored private var sasPollTask: Task<Void, Never>?
+    @ObservationIgnored var sasPollTask: Task<Void, Never>?
     @ObservationIgnored private var remoteDiffTask: Task<Void, Never>?
+    @ObservationIgnored var loadingMetadataEnvs: Set<String> = []
+    private var remoteBusyCount = 0
 
     public var sidebarTab: SparksSidebarTab = .threads
     public var rightTab: SparksRightTab = .changes
@@ -52,8 +54,12 @@ public final class SparksWorkspaceModel {
     public var activeSasPair: SparksPairBeginResult?
     public var generatedFlashLink: SparksFlashLinkResult?
     public var pairingWindowExpiresAtMs: Int64?
-    public var isRemoteBusy = false
     public var remoteNotice: String?
+
+    public var isRemoteBusy: Bool { remoteBusyCount > 0 }
+
+    func beginRemoteBusy() { remoteBusyCount += 1 }
+    func endRemoteBusy() { remoteBusyCount = max(0, remoteBusyCount - 1) }
 
     // Composer & inline dialogs
     public var composerText = ""
@@ -106,222 +112,6 @@ public final class SparksWorkspaceModel {
     public var activeWorktreeDirectory: String? {
         if activeThread?.isRemote == true { return nil }
         return activeThread?.worktreePath ?? activeProject?.rootPath
-    }
-
-    public var selectedEnvironmentLabel: String {
-        controller.environmentLabel(for: selectedEnvironmentId)
-    }
-
-    public func selectEnvironment(_ envId: String) {
-        if envId != "local", controller.environment(for: envId) == nil {
-            selectedEnvironmentId = "local"
-            return
-        }
-        selectedEnvironmentId = envId
-        if envId != "local" {
-            loadRemoteMetadata(for: envId)
-        }
-    }
-
-    public func refreshHostStatus() {
-        hostStatus = controller.envHostStatus()
-    }
-
-    public func toggleHostDaemon() {
-        if controller.remoteHostRunning {
-            hostStatus = controller.envHostStop()
-            generatedFlashLink = nil
-            pairingWindowExpiresAtMs = nil
-            remoteNotice = "Stopped local remote host daemon"
-        } else {
-            hostStatus = controller.envHostStart()
-            remoteNotice = hostStatus?.running == true ? "Started loopback remote host daemon" : nil
-        }
-    }
-
-    public func probeTailscale() {
-        isRemoteBusy = true
-        remoteNotice = nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.tailscaleStatus = await self.controller.envTailscaleProbeAsync()
-            self.isRemoteBusy = false
-        }
-    }
-
-    public func enableTailscaleServe() {
-        isRemoteBusy = true
-        remoteNotice = nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let info = await self.controller.envTailscaleServeEnableAsync() {
-                self.remoteNotice = "Tailscale Serve active at \(info.httpsUrl)"
-            }
-            self.hostStatus = self.controller.envHostStatus()
-            self.isRemoteBusy = false
-        }
-    }
-
-    public func disableTailscaleServe() {
-        isRemoteBusy = true
-        remoteNotice = nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            _ = await self.controller.envTailscaleServeDisableAsync()
-            self.hostStatus = self.controller.envHostStatus()
-            self.remoteNotice = "Disabled Tailscale Serve"
-            self.isRemoteBusy = false
-        }
-    }
-
-    public func openPairingWindow() {
-        pairingWindowExpiresAtMs = controller.envPairWindowOpen()
-        hostStatus = controller.envHostStatus()
-        if pairingWindowExpiresAtMs != nil {
-            remoteNotice = "Pairing window open for 120 seconds"
-        }
-    }
-
-    public func generateOnePasteFlashLink(endpointUrl: String? = nil) {
-        if let link = controller.envPairFlashLink(endpointUrl: endpointUrl) {
-            generatedFlashLink = link
-            hostStatus = controller.envHostStatus()
-            remoteNotice = "Generated 5-minute single-use flash-link://"
-        }
-    }
-
-    public func cancelSasPairing() {
-        sasPollTask?.cancel()
-        sasPollTask = nil
-        activeSasPair = nil
-    }
-
-    public func startSasPairing(endpointUrl: String, label: String?) {
-        let ep = endpointUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !ep.isEmpty else { return }
-        cancelSasPairing()
-        isRemoteBusy = true
-        remoteNotice = nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let started = await self.controller.envPairBeginAsync(endpointUrl: ep, label: label)
-            self.isRemoteBusy = false
-            guard let started else { return }
-            self.activeSasPair = started
-            self.startSasPolling(pairId: started.pairId)
-        }
-    }
-
-    private func startSasPolling(pairId: String) {
-        sasPollTask?.cancel()
-        sasPollTask = Task { @MainActor [weak self] in
-            for _ in 0..<SparksMetrics.maxSasPollAttempts {
-                try? await Task.sleep(nanoseconds: SparksMetrics.sasPollIntervalNanoseconds)
-                guard !Task.isCancelled, let self, self.activeSasPair?.pairId == pairId else { return }
-                guard let poll = await self.controller.envPairPollAsync(pairId: pairId) else {
-                    continue
-                }
-                if poll.state == "approved" {
-                    self.activeSasPair = nil
-                    self.remoteNotice = poll.environment.map { "Paired with \($0.label)" } ?? "Machine paired"
-                    if let envId = poll.environment?.id {
-                        self.loadRemoteMetadata(for: envId)
-                    }
-                    return
-                }
-                if poll.state == "rejected" || poll.state == "expired" {
-                    self.activeSasPair = nil
-                    self.remoteNotice = "Pairing \(poll.state)"
-                    return
-                }
-            }
-            if let self, self.activeSasPair?.pairId == pairId {
-                self.activeSasPair = nil
-                self.remoteNotice = "Pairing timed out"
-            }
-        }
-    }
-
-    public func pairWithFlashLink(uri: String, label: String?) {
-        let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        isRemoteBusy = true
-        remoteNotice = nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let env = await self.controller.envPairLinkAsync(flashLink: trimmed, label: label) {
-                self.remoteNotice = "Linked \(env.label)"
-                self.loadRemoteMetadata(for: env.id)
-            }
-            self.isRemoteBusy = false
-        }
-    }
-
-    public func pingEnvironment(_ envId: String) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let result = await self.controller.envPingAsync(environmentId: envId) {
-                self.pingResultsByEnv[envId] = result
-                if let caps = result.capabilities {
-                    self.remoteCapabilitiesByEnv[envId] = caps
-                }
-            }
-        }
-    }
-
-    public func loadRemoteMetadata(for envId: String) {
-        guard envId != "local" else { return }
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let caps = await self.controller.envCapabilitiesAsync(environmentId: envId) {
-                self.remoteCapabilitiesByEnv[envId] = caps
-            }
-            let projects = await self.controller.envProjectsListAsync(environmentId: envId)
-            if !projects.isEmpty || self.remoteProjectsByEnv[envId] == nil {
-                self.remoteProjectsByEnv[envId] = projects
-            }
-        }
-    }
-
-    public func unlinkEnvironment(_ envId: String) {
-        if controller.envUnlink(environmentId: envId) {
-            if selectedEnvironmentId == envId {
-                selectedEnvironmentId = "local"
-            }
-            remoteCapabilitiesByEnv.removeValue(forKey: envId)
-            remoteProjectsByEnv.removeValue(forKey: envId)
-            pingResultsByEnv.removeValue(forKey: envId)
-            hostStatus = controller.envHostStatus()
-            remoteNotice = "Unlinked and revoked machine"
-        }
-    }
-
-    public func handoffActiveThread(
-        to targetEnvId: String,
-        remoteProjectId: String?,
-        includePatch: Bool,
-        prompt: String
-    ) {
-        guard let tid = selectedThreadId else { return }
-        let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        isRemoteBusy = true
-        remoteNotice = nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let result = await self.controller.threadHandoffAsync(
-                threadId: tid,
-                targetEnvironmentId: targetEnvId,
-                remoteProjectId: remoteProjectId,
-                includePatch: includePatch,
-                prompt: trimmedPrompt.isEmpty ? nil : trimmedPrompt
-            )
-            self.isRemoteBusy = false
-            if let result {
-                self.showingHandoffSheet = false
-                self.selectThread(result.targetThread.id)
-                self.loadRemoteMetadata(for: targetEnvId)
-            }
-        }
     }
 
     public var filteredRootThreads: [SparksThread] {
@@ -538,8 +328,9 @@ public final class SparksWorkspaceModel {
         }
         let targetEnv = selectedEnvironmentId
         if targetEnv != "local" {
+            guard !isRemoteBusy else { return }
             let linkedRemotePid = controller.linkedRemoteProjectId(localProjectId: pid, environmentId: targetEnv)
-            isRemoteBusy = true
+            beginRemoteBusy()
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let created = await self.controller.createThreadAsync(
@@ -547,7 +338,7 @@ public final class SparksWorkspaceModel {
                     environmentId: targetEnv,
                     remoteProjectId: linkedRemotePid
                 )
-                self.isRemoteBusy = false
+                self.endRemoteBusy()
                 if let created {
                     self.sidebarTab = .threads
                     self.selectThread(created.id)
@@ -564,8 +355,16 @@ public final class SparksWorkspaceModel {
     public func sendPrompt() {
         let text = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        if text.hasPrefix("/review") {
+            if selectedThreadId != nil {
+                composerText = ""
+                showingMultiReviewSheet = true
+            }
+            return
+        }
         if selectedThreadId == nil {
             if selectedEnvironmentId != "local" {
+                guard !isRemoteBusy else { return }
                 guard let pid = activeProject?.id else {
                     pickAndAddProject()
                     return
@@ -573,9 +372,10 @@ public final class SparksWorkspaceModel {
                 let targetEnv = selectedEnvironmentId
                 let linkedRemotePid = controller.linkedRemoteProjectId(localProjectId: pid, environmentId: targetEnv)
                 composerText = ""
-                isRemoteBusy = true
+                beginRemoteBusy()
                 Task { @MainActor [weak self] in
                     guard let self else { return }
+                    var sent = false
                     if let created = await self.controller.createThreadAsync(
                         projectId: pid,
                         environmentId: targetEnv,
@@ -583,27 +383,33 @@ public final class SparksWorkspaceModel {
                     ) {
                         self.sidebarTab = .threads
                         self.selectThread(created.id)
-                        _ = await self.controller.startRunAsync(threadId: created.id, prompt: text)
+                        sent = await self.controller.startRunAsync(threadId: created.id, prompt: text) != nil
                         self.reloadSelectedThread(includeDiff: false)
                     }
-                    self.isRemoteBusy = false
+                    if !sent, self.composerText.isEmpty {
+                        self.composerText = text
+                    }
+                    self.endRemoteBusy()
                 }
                 return
             }
             createNewThread()
         }
         guard let tid = selectedThreadId else { return }
-        if text.hasPrefix("/review") {
-            composerText = ""
-            showingMultiReviewSheet = true
-            return
-        }
         if activeThread?.isRemote == true {
+            guard !isRemoteBusy else { return }
             composerText = ""
+            beginRemoteBusy()
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                _ = await self.controller.startRunAsync(threadId: tid, prompt: text)
-                self.reloadSelectedThread(includeDiff: false)
+                let run = await self.controller.startRunAsync(threadId: tid, prompt: text)
+                if run == nil, self.composerText.isEmpty {
+                    self.composerText = text
+                }
+                self.endRemoteBusy()
+                if self.selectedThreadId == tid {
+                    self.reloadSelectedThread(includeDiff: false)
+                }
             }
             return
         }
@@ -722,11 +528,17 @@ public final class SparksWorkspaceModel {
         let msg = commitMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !msg.isEmpty else { return }
         if activeThread?.isRemote == true {
+            guard !isRemoteBusy else { return }
             commitMessage = ""
+            beginRemoteBusy()
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if await self.controller.commitWorktreeAsync(threadId: threadId, message: msg) {
-                    self.refreshDiff()
+                let ok = await self.controller.commitWorktreeAsync(threadId: threadId, message: msg)
+                self.endRemoteBusy()
+                if ok {
+                    if self.selectedThreadId == threadId { self.refreshDiff() }
+                } else if self.commitMessage.isEmpty {
+                    self.commitMessage = msg
                 }
             }
             return
@@ -739,15 +551,73 @@ public final class SparksWorkspaceModel {
 
     public func discardActiveWorktree(threadId: String) {
         if activeThread?.isRemote == true {
+            beginRemoteBusy()
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 _ = await self.controller.discardWorktreeAsync(threadId: threadId)
-                self.refreshDiff()
+                self.endRemoteBusy()
+                if self.selectedThreadId == threadId { self.refreshDiff() }
             }
             return
         }
         _ = controller.discardWorktree(threadId: threadId)
         refreshDiff()
+    }
+
+    public func refreshPullRequestStatus(threadId: String) {
+        if activeThread?.isRemote == true {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.refreshPullRequestStatusAsync(threadId: threadId)
+                if self.selectedThreadId == threadId { self.reloadSelectedThread(includeDiff: false) }
+            }
+            return
+        }
+        _ = controller.refreshPullRequestStatus(threadId: threadId)
+        reloadSelectedThread(includeDiff: false)
+    }
+
+    public func createPullRequest(
+        threadId: String,
+        title: String,
+        body: String,
+        draft: Bool,
+        onSuccess: @escaping @MainActor () -> Void
+    ) {
+        if activeThread?.isRemote == true {
+            beginRemoteBusy()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let url = await self.controller.createPullRequestAsync(
+                    threadId: threadId, title: title, body: body, draft: draft)
+                self.endRemoteBusy()
+                if url != nil {
+                    if self.selectedThreadId == threadId { self.reloadSelectedThread(includeDiff: false) }
+                    onSuccess()
+                }
+            }
+            return
+        }
+        if controller.createPullRequest(threadId: threadId, title: title, body: body, draft: draft) != nil {
+            reloadSelectedThread(includeDiff: false)
+            onSuccess()
+        }
+    }
+
+    public func cancelChildThread(_ childThreadId: String) {
+        let isRemote =
+            activeThread?.isRemote == true
+            || controller.inbox.first(where: { $0.id == childThreadId })?.isRemote == true
+        if isRemote {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.cancelChildAsync(childThreadId: childThreadId)
+                self.reloadSelectedThread(includeDiff: false)
+            }
+            return
+        }
+        _ = controller.cancelChild(childThreadId: childThreadId)
+        reloadSelectedThread(includeDiff: false)
     }
 
     /// Cancels any active on-demand worktree terminal command and terminates its child process.
@@ -856,6 +726,7 @@ public final class SparksWindowController {
         hosted.onClose = { [weak self] in
             self?.model?.cancelTerminalCommand()
             self?.model?.cancelSasPairing()
+            self?.model?.generatedFlashLink = nil
             self?.model = nil
         }
     }
@@ -889,6 +760,7 @@ public final class SparksWindowController {
     public func close() {
         model?.cancelTerminalCommand()
         model?.cancelSasPairing()
+        model?.generatedFlashLink = nil
         hosted.close()
         model = nil
     }

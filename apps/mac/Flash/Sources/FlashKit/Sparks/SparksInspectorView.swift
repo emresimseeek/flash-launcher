@@ -236,8 +236,7 @@ struct SparksInspectorView: View {
                                         .font(SparksMetrics.captionFont)
                                     if child.status == "running" {
                                         Button("Stop") {
-                                            _ = model.controller.cancelChild(childThreadId: child.id)
-                                            model.reloadSelectedThread()
+                                            model.cancelChildThread(child.id)
                                         }
                                         .font(SparksMetrics.captionFont)
                                     }

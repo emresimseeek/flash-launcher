@@ -11,6 +11,10 @@ import Foundation
 extension SparksController {
     // MARK: Environment Lookup Helpers
 
+    public var outboundEnvironments: [SparksEnvironment] {
+        environments.filter(\.isOutboundReachable)
+    }
+
     public func environment(for id: String?) -> SparksEnvironment? {
         guard let id, !id.isEmpty, id != "local" else { return nil }
         return environments.first { $0.id == id }
@@ -48,6 +52,15 @@ extension SparksController {
     @discardableResult
     public func envHostStop() -> SparksHostStatus? {
         guard let raw = send(["op": "env_host_stop"]),
+            let status = SparksJSON.decode(SparksHostStatus.self, raw)
+        else { return nil }
+        refresh()
+        return status
+    }
+
+    @discardableResult
+    public func envHostStopAsync() async -> SparksHostStatus? {
+        guard let raw = await sendAsync(["op": "env_host_stop"]),
             let status = SparksJSON.decode(SparksHostStatus.self, raw)
         else { return nil }
         refresh()
@@ -245,8 +258,40 @@ extension SparksController {
     }
 
     @discardableResult
+    public func envUpdateAsync(
+        environmentId: String,
+        label: String? = nil,
+        endpointUrl: String? = nil,
+        transport: String? = nil,
+        remoteMaxPolicy: String? = nil,
+        autoConnect: Bool? = nil
+    ) async -> SparksEnvironment? {
+        struct Reply: Decodable { let environment: SparksEnvironment }
+        var payload: [String: Any] = [
+            "op": "env_update",
+            "environment_id": environmentId,
+        ]
+        if let label { payload["label"] = label }
+        if let endpointUrl { payload["endpoint_url"] = endpointUrl }
+        if let transport { payload["transport"] = transport }
+        if let remoteMaxPolicy { payload["remote_max_policy"] = remoteMaxPolicy }
+        if let autoConnect { payload["auto_connect"] = autoConnect }
+        guard let raw = await sendAsync(payload), let reply = SparksJSON.decode(Reply.self, raw) else { return nil }
+        refresh()
+        return reply.environment
+    }
+
+    @discardableResult
     public func envUnlink(environmentId: String) -> Bool {
         guard send(["op": "env_unlink", "environment_id": environmentId]) != nil else { return false }
+        onStatus?("Unlinked remote machine")
+        refresh()
+        return true
+    }
+
+    @discardableResult
+    public func envUnlinkAsync(environmentId: String) async -> Bool {
+        guard await sendAsync(["op": "env_unlink", "environment_id": environmentId]) != nil else { return false }
         onStatus?("Unlinked remote machine")
         refresh()
         return true
@@ -257,8 +302,14 @@ extension SparksController {
         return SparksJSON.decode(SparksEnvCapabilities.self, raw)
     }
 
-    public func envCapabilitiesAsync(environmentId: String) async -> SparksEnvCapabilities? {
-        guard let raw = await sendAsync(["op": "env_capabilities", "environment_id": environmentId]) else { return nil }
+    public func envCapabilitiesAsync(
+        environmentId: String,
+        suppressError: Bool = false
+    ) async -> SparksEnvCapabilities? {
+        guard
+            let raw = await sendAsync(
+                ["op": "env_capabilities", "environment_id": environmentId], suppressError: suppressError)
+        else { return nil }
         return SparksJSON.decode(SparksEnvCapabilities.self, raw)
     }
 
@@ -270,11 +321,17 @@ extension SparksController {
         return reply.projects
     }
 
-    public func envProjectsListAsync(environmentId: String) async -> [SparksRemoteProjectSummary] {
+    /// Returns `nil` on network/RPC error, or an array (possibly empty) on a valid Host reply.
+    public func envProjectsListAsync(
+        environmentId: String,
+        suppressError: Bool = false
+    ) async -> [SparksRemoteProjectSummary]? {
         struct Reply: Decodable { let projects: [SparksRemoteProjectSummary] }
-        guard let raw = await sendAsync(["op": "env_projects_list", "environment_id": environmentId]),
+        guard
+            let raw = await sendAsync(
+                ["op": "env_projects_list", "environment_id": environmentId], suppressError: suppressError),
             let reply = SparksJSON.decode(Reply.self, raw)
-        else { return [] }
+        else { return nil }
         return reply.projects
     }
 
@@ -480,6 +537,45 @@ extension SparksController {
     public func discardWorktreeAsync(threadId: String) async -> Bool {
         guard await sendAsync(["op": "worktree_discard", "thread_id": threadId]) != nil else { return false }
         onStatus?("Discarded worktree changes")
+        refresh()
+        return true
+    }
+
+    @discardableResult
+    public func refreshPullRequestStatusAsync(threadId: String) async -> SparksPrSnapshot? {
+        struct Reply: Decodable { let pr: SparksPrSnapshot }
+        guard let raw = await sendAsync(["op": "pr_status", "thread_id": threadId]),
+            let reply = SparksJSON.decode(Reply.self, raw)
+        else { return nil }
+        refresh()
+        return reply.pr
+    }
+
+    @discardableResult
+    public func createPullRequestAsync(
+        threadId: String,
+        title: String,
+        body: String,
+        draft: Bool
+    ) async -> String? {
+        struct Reply: Decodable { let url: String }
+        guard
+            let raw = await sendAsync([
+                "op": "pr_create",
+                "thread_id": threadId,
+                "title": title,
+                "body": body,
+                "draft": draft,
+            ]), let reply = SparksJSON.decode(Reply.self, raw)
+        else { return nil }
+        onStatus?("Created Pull Request")
+        refresh()
+        return reply.url
+    }
+
+    @discardableResult
+    public func cancelChildAsync(childThreadId: String) async -> Bool {
+        guard await sendAsync(["op": "child_cancel", "child_thread_id": childThreadId]) != nil else { return false }
         refresh()
         return true
     }

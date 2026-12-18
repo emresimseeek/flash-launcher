@@ -134,9 +134,9 @@ struct SparksSidebarView: View {
         return HStack(spacing: SparksMetrics.spaceXS) {
             Menu {
                 Button("This Mac (Local)") { model.selectEnvironment("local") }
-                if !model.controller.environments.isEmpty {
+                if !model.controller.outboundEnvironments.isEmpty {
                     Divider()
-                    ForEach(model.controller.environments) { env in
+                    ForEach(model.controller.outboundEnvironments) { env in
                         Button("\(env.label) (\(env.isOnline ? "Online" : env.status))") {
                             model.selectEnvironment(env.id)
                         }

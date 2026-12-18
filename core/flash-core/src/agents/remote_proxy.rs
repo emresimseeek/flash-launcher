@@ -39,6 +39,33 @@ impl AgentsService {
         self.op_thread_create(v)
     }
 
+    fn load_remote_create_context(
+        &self,
+        project_id: &str,
+        env_id: &str,
+    ) -> Result<(flash_agents::AgentProject, ApprovalPolicy), Error> {
+        let g = lock(&self.inner);
+        if g.shutting_down {
+            return Err(Error::ShuttingDown);
+        }
+        let project = g
+            .projects
+            .iter()
+            .find(|p| p.id == project_id)
+            .cloned()
+            .ok_or(Error::NotFound {
+                what: "agent project",
+            })?;
+        let env = g
+            .environments
+            .iter()
+            .find(|e| e.id == env_id && e.status != "revoked")
+            .ok_or(Error::NotFound {
+                what: "remote environment",
+            })?;
+        Ok((project, env.remote_max_policy))
+    }
+
     /// Creates a new root thread on a paired remote machine and persists a local proxy thread.
     fn remote_proxy_thread_create(
         self: &Arc<Self>,
@@ -46,28 +73,7 @@ impl AgentsService {
         v: &JsonValue,
     ) -> Result<String, Error> {
         let project_id = require_str(v, "project_id")?;
-        let (project, env_ceiling) = {
-            let g = lock(&self.inner);
-            if g.shutting_down {
-                return Err(Error::ShuttingDown);
-            }
-            let project = g
-                .projects
-                .iter()
-                .find(|p| p.id == project_id)
-                .cloned()
-                .ok_or(Error::NotFound {
-                    what: "agent project",
-                })?;
-            let env = g
-                .environments
-                .iter()
-                .find(|e| e.id == env_id && e.status != "revoked")
-                .ok_or(Error::NotFound {
-                    what: "remote environment",
-                })?;
-            (project, env.remote_max_policy)
-        };
+        let (project, env_ceiling) = self.load_remote_create_context(project_id, env_id)?;
         let remote_project_id =
             self.resolve_remote_project_id(&project.id, env_id, opt_str(v, "remote_project_id"))?;
         let driver = opt_str(v, "driver")
@@ -140,6 +146,18 @@ impl AgentsService {
         );
         let (writer, shared) = {
             let mut g = lock(&self.inner);
+            if g.shutting_down {
+                return Err(Error::ShuttingDown);
+            }
+            if !g
+                .environments
+                .iter()
+                .any(|e| e.id == env_id && e.status != "revoked")
+            {
+                return Err(Error::NotFound {
+                    what: "remote environment",
+                });
+            }
             g.threads.insert(0, proxy.clone());
             (g.writer.clone(), g.shared.clone())
         };
