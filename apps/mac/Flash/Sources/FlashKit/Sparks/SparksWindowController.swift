@@ -25,12 +25,17 @@ public final class SparksWorkspaceModel {
     @ObservationIgnored private var activeTerminalTimeoutTask: Task<Void, Never>?
     @ObservationIgnored var sasPollTask: Task<Void, Never>?
     @ObservationIgnored private var remoteDiffTask: Task<Void, Never>?
+    @ObservationIgnored private var remoteDetailTask: Task<Void, Never>?
     @ObservationIgnored var loadingMetadataEnvs: Set<String> = []
+    @ObservationIgnored var metadataAttemptedEnvs: Set<String> = []
+    @ObservationIgnored var syncingSessionsEnvs: Set<String> = []
     private var remoteBusyCount = 0
 
     public var sidebarTab: SparksSidebarTab = .threads
     public var rightTab: SparksRightTab = .changes
     public var inboxFilter: SparksInboxFilter = .all
+    public var searchQuery = ""
+    public var collapsedEnvironmentIds: Set<String> = []
     public var isInspectorVisible = true
     public var selectedEnvironmentId = "local"
     public var selectedProjectId: String?
@@ -84,6 +89,12 @@ public final class SparksWorkspaceModel {
         activeTerminalHandle?.cancel()
         sasPollTask?.cancel()
         remoteDiffTask?.cancel()
+        remoteDetailTask?.cancel()
+    }
+
+    public func cancelRemoteTasks() {
+        remoteDiffTask?.cancel()
+        remoteDetailTask?.cancel()
     }
 
     public func secretDraft(for promptId: String) -> String {
@@ -103,24 +114,50 @@ public final class SparksWorkspaceModel {
     }
 
     public var activeProject: SparksProject? {
-        if let pid = selectedProjectId ?? activeThread?.projectId {
-            return controller.projects.first { $0.id == pid }
+        if let pid = selectedProjectId,
+            let proj = controller.localProjects.first(where: { $0.id == pid })
+        {
+            return proj
         }
-        return controller.projects.first
+        if let tid = activeThread?.projectId,
+            let proj = controller.localProjects.first(where: { $0.id == tid })
+        {
+            return proj
+        }
+        return controller.localProjects.first
     }
 
     public var activeWorktreeDirectory: String? {
         if activeThread?.isRemote == true { return nil }
-        return activeThread?.worktreePath ?? activeProject?.rootPath
+        guard let dir = activeThread?.worktreePath ?? activeProject?.rootPath, !dir.isEmpty else {
+            return nil
+        }
+        return dir
     }
 
     public var filteredRootThreads: [SparksThread] {
         controller.inbox.filter { thread in
             if thread.parentThreadId != nil { return false }
-            if let pid = selectedProjectId, thread.projectId != pid { return false }
+            if !thread.isRemote, let pid = selectedProjectId, thread.projectId != pid { return false }
             var visited: Set<String> = []
             return matchesFilterOrDescendant(thread, visited: &visited)
         }
+    }
+
+    public func filteredRootThreads(forEnvironment envId: String) -> [SparksThread] {
+        filteredRootThreads.filter { $0.effectiveEnvironmentId == envId }
+    }
+
+    public func toggleEnvironmentCollapsed(_ envId: String) {
+        if collapsedEnvironmentIds.contains(envId) {
+            collapsedEnvironmentIds.remove(envId)
+        } else {
+            collapsedEnvironmentIds.insert(envId)
+        }
+    }
+
+    public func projectName(for projectId: String) -> String? {
+        controller.projects.first { $0.id == projectId }?.name
     }
 
     public func directChildren(of parentId: String) -> [SparksThread] {
@@ -144,6 +181,18 @@ public final class SparksWorkspaceModel {
     }
 
     private func matchesFilter(_ thread: SparksThread) -> Bool {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !q.isEmpty {
+            let envName = controller.environmentLabel(for: thread.effectiveEnvironmentId).lowercased()
+            let projName = (projectName(for: thread.projectId) ?? "").lowercased()
+            let branch = (thread.branchName ?? "").lowercased()
+            let hit =
+                thread.title.lowercased().contains(q)
+                || envName.contains(q)
+                || projName.contains(q)
+                || branch.contains(q)
+            if !hit { return false }
+        }
         switch inboxFilter {
         case .all: return true
         case .running: return thread.status == "running"
@@ -194,15 +243,20 @@ public final class SparksWorkspaceModel {
                 selectedThreadId = controller.inbox.first?.id
             }
         }
-        if selectedProjectId == nil {
-            selectedProjectId = activeThread?.projectId ?? controller.projects.first?.id
+        if selectedProjectId == nil && controller.outboundEnvironments.isEmpty {
+            selectedProjectId = activeThread?.projectId ?? controller.localProjects.first?.id
         }
-        reloadSelectedThread()
+        reloadSelectedThread(hydrateRemote: true)
         reloadProjectAux()
+        for env in controller.outboundEnvironments {
+            if !metadataAttemptedEnvs.contains(env.id) {
+                loadRemoteMetadata(for: env.id)
+            }
+        }
     }
 
     public func selectThread(_ threadId: String?) {
-        let previousProjectId = selectedProjectId
+        let previousEffectiveProjectId = activeProject?.id
         selectedThreadId = threadId
         diffSummary = nil
         selectedDiffPath = nil
@@ -210,13 +264,20 @@ public final class SparksWorkspaceModel {
         secretDrafts.removeAll()
         lastObservedRunStatuses.removeAll()
         if let tid = threadId, let thread = controller.inbox.first(where: { $0.id == tid }) {
-            selectedProjectId = thread.projectId
+            // Preserve "All Workspaces" unified multi-machine sidebar view when paired peers exist,
+            // and never replace a local project filter with a virtual remote project id.
+            if !thread.isRemote && (selectedProjectId != nil || controller.outboundEnvironments.isEmpty) {
+                selectedProjectId = thread.projectId
+            }
             if thread.unread {
                 _ = controller.updateThread(threadId: tid, unread: false)
             }
         }
-        reloadSelectedThread()
-        if selectedProjectId != previousProjectId {
+        reloadSelectedThread(hydrateRemote: true)
+        let currentEffectiveProjectId = activeProject?.id
+        if currentEffectiveProjectId != previousEffectiveProjectId
+            || projectMcpStatus?.projectId != currentEffectiveProjectId
+        {
             reloadProjectAux()
         }
     }
@@ -226,9 +287,10 @@ public final class SparksWorkspaceModel {
         reloadProjectAux()
     }
 
-    public func reloadSelectedThread(includeDiff: Bool? = nil) {
+    public func reloadSelectedThread(includeDiff: Bool? = nil, hydrateRemote: Bool = false) {
         guard let tid = selectedThreadId else {
             remoteDiffTask?.cancel()
+            remoteDetailTask?.cancel()
             threadDetail = nil
             childThreads = []
             diffSummary = nil
@@ -242,25 +304,64 @@ public final class SparksWorkspaceModel {
             ?? threadDetail?.thread.isRemote
             ?? false
         let wantsDiff = includeDiff ?? (isInspectorVisible && rightTab == .changes)
-        // Never block @MainActor fetching remote diffs synchronously; load cached thread state
-        // immediately and dispatch remote diff fetches asynchronously.
+        // Never block @MainActor fetching remote diffs/history synchronously; load cached thread
+        // state immediately and preserve any already-hydrated remote history across local ticks.
         let syncDiff = wantsDiff && !isRemote
-        let detail = controller.threadDetail(threadId: tid, includeDiff: syncDiff)
+        let freshLocal = controller.threadDetail(threadId: tid, includeDiff: syncDiff)
+        let detail = isRemote ? freshLocal?.mergingHydratedHistory(from: threadDetail) : freshLocal
         threadDetail = detail
 
         if let envId = detail?.thread.effectiveEnvironmentId, envId != "local",
-            remoteCapabilitiesByEnv[envId] == nil
+            remoteCapabilitiesByEnv[envId] == nil,
+            !metadataAttemptedEnvs.contains(envId)
         {
             loadRemoteMetadata(for: envId)
         }
 
         let transitionedToTerminal = recordRunStatusTransitions(detail?.runs ?? [])
+        let wantsTerminalDiff = transitionedToTerminal && isInspectorVisible && rightTab == .changes
         if syncDiff {
             applyDiffSummary(detail?.diff, threadId: tid)
-        } else if (wantsDiff && isRemote) || (transitionedToTerminal && isInspectorVisible && rightTab == .changes) {
+        } else if isRemote && (hydrateRemote || transitionedToTerminal) {
+            hydrateRemoteThreadDetail(threadId: tid, includeDiff: wantsDiff || wantsTerminalDiff)
+        } else if (wantsDiff && isRemote) || wantsTerminalDiff {
             refreshDiff()
         }
         childThreads = controller.childThreads(parentThreadId: tid)
+    }
+
+    private func hydrateRemoteThreadDetail(threadId: String, includeDiff: Bool) {
+        remoteDetailTask?.cancel()
+        if includeDiff {
+            remoteDiffTask?.cancel()
+        }
+        remoteDetailTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let hydrated = await self.controller.threadDetailAsync(
+                threadId: threadId, includeDiff: includeDiff, syncRemote: true, suppressError: true)
+            guard !Task.isCancelled, self.selectedThreadId == threadId, let hydrated else { return }
+            self.threadDetail = hydrated
+            _ = self.recordRunStatusTransitions(hydrated.runs)
+            if includeDiff {
+                self.diffSummary = hydrated.diff
+                let availablePaths = Set(hydrated.diff?.files.map(\.path) ?? [])
+                let targetPath: String?
+                if let current = self.selectedDiffPath, availablePaths.contains(current) {
+                    targetPath = current
+                } else {
+                    targetPath = hydrated.diff?.files.first?.path
+                    self.selectedDiffPath = targetPath
+                }
+                if let path = targetPath {
+                    let patch = await self.controller.diffFileAsync(threadId: threadId, path: path)
+                    if !Task.isCancelled, self.selectedThreadId == threadId, self.selectedDiffPath == path {
+                        self.selectedDiffPatch = patch
+                    }
+                } else {
+                    self.selectedDiffPatch = nil
+                }
+            }
+        }
     }
 
     private func recordRunStatusTransitions(_ runs: [SparksRun]) -> Bool {
@@ -298,13 +399,13 @@ public final class SparksWorkspaceModel {
     }
 
     public func reloadProjectAux() {
-        guard let pid = activeProject?.id else {
+        guard let project = activeProject, project.isLocalWorkspace else {
             projectMcpStatus = nil
             skills = []
             return
         }
-        projectMcpStatus = controller.projectMcpStatus(projectId: pid)
-        skills = controller.listSkills(projectId: pid)
+        projectMcpStatus = controller.projectMcpStatus(projectId: project.id)
+        skills = controller.listSkills(projectId: project.id)
     }
 
     public func pickAndAddProject() {
@@ -754,12 +855,18 @@ public final class SparksWindowController {
     }
 
     public func coreChanged() {
-        model?.reloadSelectedThread(includeDiff: false)
+        guard let model else { return }
+        if let tid = model.selectedThreadId, !controller.inbox.contains(where: { $0.id == tid }) {
+            model.selectThread(nil)
+            return
+        }
+        model.reloadSelectedThread(includeDiff: false)
     }
 
     public func close() {
         model?.cancelTerminalCommand()
         model?.cancelSasPairing()
+        model?.cancelRemoteTasks()
         model?.generatedFlashLink = nil
         hosted.close()
         model = nil

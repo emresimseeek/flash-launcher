@@ -13,6 +13,7 @@ public struct SparksEnvironment: Codable, Equatable, Identifiable, Sendable {
     public var lastEventSeq: Int64
     public var remoteMaxPolicy: String
     public var autoConnect: Bool
+    public var shareLocalSessions: Bool
     public var createdAtMs: Int64
     public var updatedAtMs: Int64
 
@@ -25,8 +26,27 @@ public struct SparksEnvironment: Codable, Equatable, Identifiable, Sendable {
         case lastEventSeq = "last_event_seq"
         case remoteMaxPolicy = "remote_max_policy"
         case autoConnect = "auto_connect"
+        case shareLocalSessions = "share_local_sessions"
         case createdAtMs = "created_at_ms"
         case updatedAtMs = "updated_at_ms"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        label = try c.decode(String.self, forKey: .label)
+        os = try c.decode(String.self, forKey: .os)
+        transport = try c.decode(String.self, forKey: .transport)
+        endpointUrl = try c.decode(String.self, forKey: .endpointUrl)
+        fingerprintHex = try c.decode(String.self, forKey: .fingerprintHex)
+        status = try c.decode(String.self, forKey: .status)
+        lastSeenAtMs = try c.decodeIfPresent(Int64.self, forKey: .lastSeenAtMs)
+        lastEventSeq = try c.decodeIfPresent(Int64.self, forKey: .lastEventSeq) ?? 0
+        remoteMaxPolicy = try c.decodeIfPresent(String.self, forKey: .remoteMaxPolicy) ?? "workspace_auto"
+        autoConnect = try c.decodeIfPresent(Bool.self, forKey: .autoConnect) ?? true
+        shareLocalSessions = try c.decodeIfPresent(Bool.self, forKey: .shareLocalSessions) ?? false
+        createdAtMs = try c.decodeIfPresent(Int64.self, forKey: .createdAtMs) ?? 0
+        updatedAtMs = try c.decodeIfPresent(Int64.self, forKey: .updatedAtMs) ?? 0
     }
 
     public var isOnline: Bool { status == "online" }
@@ -178,6 +198,9 @@ public struct SparksEnvCapabilities: Codable, Equatable, Sendable {
     public var hostName: String
     public var protocolVersion: UInt32
     public var remotePolicyCeiling: String
+    public var shareLocalSessions: Bool
+    public var exposedProjectCount: Int
+    public var sharedThreadCount: Int
     public var drivers: [SparksDriverInfo]
 
     enum CodingKeys: String, CodingKey {
@@ -187,7 +210,39 @@ public struct SparksEnvCapabilities: Codable, Equatable, Sendable {
         case hostName = "host_name"
         case protocolVersion = "protocol_version"
         case remotePolicyCeiling = "remote_policy_ceiling"
+        case shareLocalSessions = "share_local_sessions"
+        case exposedProjectCount = "exposed_project_count"
+        case sharedThreadCount = "shared_thread_count"
         case drivers
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        environmentId = try c.decodeIfPresent(String.self, forKey: .environmentId) ?? ""
+        fingerprintHex = try c.decodeIfPresent(String.self, forKey: .fingerprintHex) ?? ""
+        os = try c.decodeIfPresent(String.self, forKey: .os) ?? ""
+        hostName = try c.decodeIfPresent(String.self, forKey: .hostName) ?? ""
+        protocolVersion = try c.decodeIfPresent(UInt32.self, forKey: .protocolVersion) ?? 1
+        remotePolicyCeiling = try c.decodeIfPresent(String.self, forKey: .remotePolicyCeiling) ?? "workspace_auto"
+        shareLocalSessions = try c.decodeIfPresent(Bool.self, forKey: .shareLocalSessions) ?? false
+        exposedProjectCount = try c.decodeIfPresent(Int.self, forKey: .exposedProjectCount) ?? 0
+        sharedThreadCount = try c.decodeIfPresent(Int.self, forKey: .sharedThreadCount) ?? 0
+        drivers = try c.decodeIfPresent([SparksDriverInfo].self, forKey: .drivers) ?? []
+    }
+}
+
+/// Result returned by `env_sync_sessions`.
+public struct SparksEnvSyncResult: Codable, Equatable, Sendable {
+    public var environmentId: String
+    public var shareLocalSessions: Bool
+    public var syncedThreads: Int
+    public var removedThreads: Int
+
+    enum CodingKeys: String, CodingKey {
+        case environmentId = "environment_id"
+        case shareLocalSessions = "share_local_sessions"
+        case syncedThreads = "synced_threads"
+        case removedThreads = "removed_threads"
     }
 }
 

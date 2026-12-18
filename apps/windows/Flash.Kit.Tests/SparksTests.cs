@@ -229,4 +229,102 @@ public sealed class SparksTests
         var cleared = ShellActivityJson.Full(ShellDictationPhase.Idle, 0, ShellTimer.None, ShellMedia.None, null, null, null, null);
         Assert.Contains("\"sparks\":null", cleared, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task T3ConnectFullSessionSyncMirrorsThreadsAndHydratesDetail()
+    {
+        using var scratch = new Scratch("sparks-win-t3-connect");
+        var (hostCore, host, hostRepo) = HermeticSparks(scratch, "t3c-host");
+        var (clientCore, client, _) = HermeticSparks(scratch, "t3c-client");
+        using (hostCore)
+        using (clientCore)
+        {
+            try
+            {
+                var hostProj = host.AddProject(hostRepo, "HostWorkspace", "in_place");
+                Assert.NotNull(hostProj);
+                var hostThread = host.CreateThread(hostProj.Id, "Existing Host Session", worktreeMode: "in_place", interactionMode: "plan", reasoningEffort: "high");
+                Assert.NotNull(hostThread);
+
+                var status = host.EnvHostStart(port: 0);
+                Assert.NotNull(status);
+                Assert.True(status.Running);
+                var link = host.EnvPairFlashLink();
+                Assert.NotNull(link);
+
+                var env = await client.EnvPairLinkAsync(link.FlashLink, "MacBook Pro");
+                Assert.NotNull(env);
+
+                // Default share_local_sessions is false.
+                var capsBefore = await client.EnvCapabilitiesAsync(env.Id);
+                Assert.NotNull(capsBefore);
+                Assert.False(capsBefore.ShareLocalSessions);
+                Assert.Equal(0, capsBefore.SharedThreadCount);
+
+                var syncBefore = await client.EnvSyncSessionsAsync(env.Id);
+                Assert.NotNull(syncBefore);
+                Assert.Equal(0, syncBefore.SyncedThreads);
+
+                // Host enables T3 Connect local session sharing for this peer.
+                host.Refresh();
+                var inboundPeer = Assert.Single(host.State.Environments);
+                var updated = await host.EnvUpdateAsync(inboundPeer.Id, shareLocalSessions: true);
+                Assert.NotNull(updated);
+                Assert.True(updated.ShareLocalSessions);
+
+                var capsAfter = await client.EnvCapabilitiesAsync(env.Id);
+                Assert.NotNull(capsAfter);
+                Assert.True(capsAfter.ShareLocalSessions);
+                Assert.Equal(1, capsAfter.ExposedProjectCount);
+                Assert.Equal(1, capsAfter.SharedThreadCount);
+
+                var syncAfter = await client.EnvSyncSessionsAsync(env.Id);
+                Assert.NotNull(syncAfter);
+                Assert.True(syncAfter.ShareLocalSessions);
+                Assert.Equal(1, syncAfter.SyncedThreads);
+
+                var mirrored = Assert.Single(client.State.Inbox, t => t.Title == "Existing Host Session");
+                Assert.True(mirrored.IsRemote);
+                Assert.Equal(hostThread.Id, mirrored.RemoteThreadId);
+                Assert.Empty(client.LocalProjects);
+                Assert.Equal("HostWorkspace", client.ProjectName(mirrored.ProjectId));
+
+                // Hydrate full remote detail off the UI thread.
+                var detail = await client.ThreadDetailAsync(mirrored.Id, includeDiff: false, syncRemote: true);
+                Assert.NotNull(detail);
+                Assert.Equal("plan", detail.Thread.InteractionMode);
+
+                // Hydrated remote history survives local sync_remote=false refresh ticks.
+                var histRun = new SparksRun("run_hist", mirrored.Id, "native", "default", "plan", "high", "completed", "Prompt", null, 5, 10, 100, 200);
+                var histEv = new SparksAgentEvent("text_delta", "run_hist", mirrored.Id, null, null, "Answer", null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                var hydrated = detail with
+                {
+                    Runs = [histRun],
+                    EventsByRun = new Dictionary<string, IReadOnlyList<SparksAgentEvent>>(StringComparer.Ordinal) { ["run_hist"] = [histEv] },
+                };
+                var merged = detail.MergeHydratedHistory(hydrated);
+                Assert.Single(merged.Runs, r => r.Id == "run_hist");
+                Assert.Equal("Answer", Assert.Single(merged.EventsByRun["run_hist"]).Delta);
+
+                // Remote-only thread creation without a local project link.
+                var remoteOnly = await client.CreateThreadAsync(
+                    projectId: null,
+                    title: "Remote Only Task",
+                    environmentId: env.Id,
+                    remoteProjectId: hostProj.Id,
+                    remoteProjectName: hostProj.Name);
+                Assert.NotNull(remoteOnly);
+                Assert.True(remoteOnly.IsRemote);
+                Assert.Equal(env.Id, remoteOnly.EnvironmentId);
+
+                Assert.True(await client.EnvUnlinkAsync(env.Id));
+                Assert.Empty(client.State.Environments);
+                Assert.DoesNotContain(client.State.Inbox, t => t.IsRemote);
+            }
+            finally
+            {
+                _ = await host.EnvHostStopAsync();
+            }
+        }
+    }
 }

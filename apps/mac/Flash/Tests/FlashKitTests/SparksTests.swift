@@ -605,6 +605,144 @@ struct SparksTests {
 
         #expect(client.controller.envUnlink(environmentId: try #require(polled.environment?.id)))
     }
+
+    @Test("T3 Connect full session sync mirrors remote sessions, groups by machine, and hydrates remote detail")
+    func t3ConnectSessionSyncAndMachineGrouping() async throws {
+        let host = try SparksCoreFixture("sparks-t3c-host")
+        let client = try SparksCoreFixture("sparks-t3c-client")
+        defer {
+            _ = host.controller.envHostStop()
+        }
+
+        host.controller.ensureLoaded()
+        client.controller.ensureLoaded()
+
+        let hostProj = try #require(
+            host.controller.addProject(
+                rootPath: host.repoURL.path(percentEncoded: false), name: "HostWorkspace", worktreeMode: "in_place")
+        )
+        let hostThread = try #require(
+            host.controller.createThread(
+                projectId: hostProj.id,
+                title: "Existing Host Session",
+                worktreeMode: "in_place",
+                interactionMode: "plan",
+                reasoningEffort: "high"
+            )
+        )
+
+        let hostStatus = try #require(host.controller.envHostStart(port: 0))
+        #expect(hostStatus.running)
+        let flashLink = try #require(host.controller.envPairFlashLink())
+        let pairedEnv = try #require(
+            await client.controller.envPairLinkAsync(flashLink: flashLink.flashLink, label: "Windows Desktop")
+        )
+
+        // Default share_local_sessions is false -> capabilities report 0 shared threads and sync mirrors nothing.
+        let capsBefore = try #require(await client.controller.envCapabilitiesAsync(environmentId: pairedEnv.id))
+        #expect(!capsBefore.shareLocalSessions)
+        #expect(capsBefore.sharedThreadCount == 0)
+        let syncBefore = try #require(await client.controller.envSyncSessionsAsync(environmentId: pairedEnv.id))
+        #expect(syncBefore.syncedThreads == 0)
+
+        // Enable T3 Connect local session sharing on the host's inbound peer record.
+        host.controller.refresh()
+        let inboundPeer = try #require(host.controller.environments.first)
+        #expect(await host.controller.envUpdateAsync(environmentId: inboundPeer.id, shareLocalSessions: true) != nil)
+        #expect(host.controller.environments.first(where: { $0.id == inboundPeer.id })?.shareLocalSessions == true)
+
+        let capsAfter = try #require(await client.controller.envCapabilitiesAsync(environmentId: pairedEnv.id))
+        #expect(capsAfter.shareLocalSessions)
+        #expect(capsAfter.exposedProjectCount == 1)
+        #expect(capsAfter.sharedThreadCount == 1)
+
+        // Client syncs remote sessions -> mirrors Host's existing thread into a virtual project.
+        let syncAfter = try #require(await client.controller.envSyncSessionsAsync(environmentId: pairedEnv.id))
+        #expect(syncAfter.syncedThreads == 1)
+
+        client.controller.refresh()
+        let model = SparksWorkspaceModel(controller: client.controller)
+        let remoteThreads = model.filteredRootThreads(forEnvironment: pairedEnv.id)
+        let mirrored = try #require(remoteThreads.first { $0.title == "Existing Host Session" })
+        #expect(mirrored.isRemote)
+        #expect(mirrored.remoteThreadId == hostThread.id)
+
+        // Cross-machine search filters by thread title and project name.
+        model.searchQuery = "HostWorkspace"
+        #expect(model.filteredRootThreads(forEnvironment: pairedEnv.id).map(\.id) == [mirrored.id])
+        model.searchQuery = "nonexistent-query"
+        #expect(model.filteredRootThreads(forEnvironment: pairedEnv.id).isEmpty)
+        model.searchQuery = ""
+
+        // Filtering local workspaces must never hide mirrored remote sessions, and activeProject stays local-only.
+        model.selectedProjectId = "proj_local_other"
+        #expect(model.filteredRootThreads(forEnvironment: pairedEnv.id).map(\.id) == [mirrored.id])
+        #expect(model.activeProject == nil)
+        model.selectedProjectId = nil
+
+        // Hydrated remote history survives subsequent local sync_remote=false refreshes.
+        let hydratedRun = SparksRun(
+            id: "run_remote_hist",
+            threadId: mirrored.id,
+            driver: "native",
+            model: "default",
+            status: "completed",
+            prompt: "Remote prompt",
+            inputTokens: 10,
+            outputTokens: 20,
+            startedAtMs: 100
+        )
+        let hydratedEvent = SparksAgentEvent(type: "text_delta", runId: "run_remote_hist", delta: "Remote answer")
+        let hydratedDetail = SparksThreadDetail(
+            thread: mirrored,
+            project: nil,
+            runs: [hydratedRun],
+            approvals: [],
+            eventsByRun: ["run_remote_hist": [hydratedEvent]],
+            liveEvents: [:],
+            liveText: [:],
+            diff: nil
+        )
+        let localTickDetail = SparksThreadDetail(
+            thread: mirrored,
+            project: nil,
+            runs: [],
+            approvals: [],
+            eventsByRun: [:],
+            liveEvents: [:],
+            liveText: [:],
+            diff: nil
+        )
+        let merged = localTickDetail.mergingHydratedHistory(from: hydratedDetail)
+        #expect(merged.runs.map(\.id) == ["run_remote_hist"])
+        #expect(merged.eventsByRun["run_remote_hist"] == [hydratedEvent])
+
+        // On-demand remote detail hydration succeeds off @MainActor.
+        let detail = try #require(
+            await client.controller.threadDetailAsync(threadId: mirrored.id, includeDiff: false, syncRemote: true)
+        )
+        #expect(detail.thread.id == mirrored.id)
+        #expect(detail.thread.effectiveMode == "plan")
+
+        // Remote-only thread creation without a local project link works using remoteProjectId + remoteProjectName.
+        let createdRemote = try #require(
+            await client.controller.createThreadAsync(
+                projectId: nil,
+                title: "Remote Only Task",
+                environmentId: pairedEnv.id,
+                remoteProjectId: hostProj.id,
+                remoteProjectName: hostProj.name
+            )
+        )
+        #expect(createdRemote.isRemote)
+        #expect(createdRemote.effectiveEnvironmentId == pairedEnv.id)
+        #expect(client.controller.localProjects.isEmpty)
+
+        // Unlinking removes the peer and all mirrored remote sessions cleanly.
+        #expect(await client.controller.envUnlinkAsync(environmentId: pairedEnv.id))
+        #expect(client.controller.environments.isEmpty)
+        #expect(client.controller.inbox.filter(\.isRemote).isEmpty)
+    }
 }
 
 private final class TerminalWaiter: @unchecked Sendable {

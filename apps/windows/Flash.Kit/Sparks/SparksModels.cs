@@ -62,7 +62,13 @@ public sealed record SparksProject(
     string GitRemoteNorm,
     bool RemoteExposed,
     long CreatedAtMs,
-    long UpdatedAtMs);
+    long UpdatedAtMs)
+{
+    /// <summary>True for real local workspaces; false for virtual mirrored remote projects.</summary>
+    public bool IsLocalWorkspace =>
+        (string.IsNullOrEmpty(EnvironmentId) || EnvironmentId == "local")
+        && !string.IsNullOrEmpty(RootPath);
+}
 
 /// <summary>Persistent Flash Sparks thread (local root, delegated child, or remote proxy).</summary>
 public sealed record SparksThread(
@@ -311,6 +317,63 @@ public sealed record SparksThreadDetail(
         }
         return list;
     }
+
+    /// <summary>
+    /// Preserves previously hydrated remote conversation history (<see cref="Runs"/> and
+    /// <see cref="EventsByRun"/>) when a local <c>sync_remote: false</c> refresh arrives on a
+    /// streaming or state-change tick.
+    /// </summary>
+    public SparksThreadDetail MergeHydratedHistory(SparksThreadDetail? previous)
+    {
+        if (!Thread.IsRemote || previous is null || previous.Thread.Id != Thread.Id)
+        {
+            return this;
+        }
+        if (previous.Runs.Count == 0 && previous.EventsByRun.Count == 0)
+        {
+            return this;
+        }
+
+        var mergedRuns = new List<SparksRun>(previous.Runs);
+        var indexById = new Dictionary<string, int>(mergedRuns.Count, StringComparer.Ordinal);
+        for (var i = 0; i < mergedRuns.Count; i++)
+        {
+            indexById[mergedRuns[i].Id] = i;
+        }
+        foreach (var run in Runs)
+        {
+            if (indexById.TryGetValue(run.Id, out var idx))
+            {
+                mergedRuns[idx] = run;
+            }
+            else
+            {
+                indexById[run.Id] = mergedRuns.Count;
+                mergedRuns.Add(run);
+            }
+        }
+        mergedRuns.Sort(static (a, b) =>
+        {
+            var cmp = a.StartedAtMs.CompareTo(b.StartedAtMs);
+            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Id, b.Id);
+        });
+
+        var mergedEvents = new Dictionary<string, IReadOnlyList<SparksAgentEvent>>(previous.EventsByRun, StringComparer.Ordinal);
+        foreach (var kv in EventsByRun)
+        {
+            if (kv.Value.Count > 0)
+            {
+                mergedEvents[kv.Key] = kv.Value;
+            }
+        }
+
+        return this with
+        {
+            Project = Project ?? previous.Project,
+            Runs = mergedRuns,
+            EventsByRun = mergedEvents,
+        };
+    }
 }
 
 /// <summary>Driver availability descriptor.</summary>
@@ -362,6 +425,7 @@ public sealed record SparksEnvironment(
     long LastEventSeq,
     string RemoteMaxPolicy,
     bool AutoConnect,
+    bool ShareLocalSessions,
     long CreatedAtMs,
     long UpdatedAtMs)
 {
@@ -454,7 +518,17 @@ public sealed record SparksEnvCapabilities(
     string HostName,
     uint ProtocolVersion,
     string RemotePolicyCeiling,
-    IReadOnlyList<SparksDriverInfo> Drivers);
+    IReadOnlyList<SparksDriverInfo> Drivers,
+    bool ShareLocalSessions = false,
+    int ExposedProjectCount = 0,
+    int SharedThreadCount = 0);
+
+/// <summary>Result returned by <c>env_sync_sessions</c> after syncing a peer's T3 Connect sessions.</summary>
+public sealed record SparksEnvSyncResult(
+    string EnvironmentId,
+    int SyncedThreads,
+    int RemovedThreads,
+    bool ShareLocalSessions);
 
 /// <summary>Redacted summary of one <c>remote_exposed</c> project on a paired remote machine.</summary>
 public sealed record SparksRemoteProjectSummary(

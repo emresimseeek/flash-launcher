@@ -15,7 +15,58 @@ extension SparksWorkspaceModel {
         }
         selectedEnvironmentId = envId
         if envId != "local" {
-            loadRemoteMetadata(for: envId)
+            metadataAttemptedEnvs.remove(envId)
+            loadRemoteMetadata(for: envId, userInitiated: true)
+            syncRemoteSessions(for: envId, userInitiated: false)
+        }
+    }
+
+    public func syncRemoteSessions(for envId: String, userInitiated: Bool = false) {
+        guard envId != "local",
+            controller.environment(for: envId)?.isOutboundReachable == true,
+            !syncingSessionsEnvs.contains(envId)
+        else { return }
+        syncingSessionsEnvs.insert(envId)
+        if userInitiated { beginRemoteBusy() }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.syncingSessionsEnvs.remove(envId)
+                if userInitiated { self.endRemoteBusy() }
+            }
+            if let res = await self.controller.envSyncSessionsAsync(
+                environmentId: envId, suppressError: !userInitiated),
+                userInitiated
+            {
+                let label = self.controller.environmentLabel(for: envId)
+                self.remoteNotice =
+                    res.shareLocalSessions
+                    ? "Synced \(res.syncedThreads) session(s) from \(label)"
+                    : "\(label) has session sharing off (\(res.syncedThreads) delegated)"
+            }
+            self.loadRemoteMetadata(for: envId, userInitiated: false)
+        }
+    }
+
+    public func createThreadOnRemote(
+        environmentId: String,
+        remoteProjectId: String,
+        remoteProjectName: String
+    ) {
+        guard !isRemoteBusy else { return }
+        beginRemoteBusy()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let created = await self.controller.createThreadAsync(
+                environmentId: environmentId,
+                remoteProjectId: remoteProjectId,
+                remoteProjectName: remoteProjectName
+            )
+            self.endRemoteBusy()
+            if let created {
+                self.sidebarTab = .threads
+                self.selectThread(created.id)
+            }
         }
     }
 
@@ -125,6 +176,7 @@ extension SparksWorkspaceModel {
                 remoteNotice = poll.environment.map { "Paired with \($0.label)" } ?? "Machine paired"
                 if let envId = poll.environment?.id {
                     loadRemoteMetadata(for: envId)
+                    syncRemoteSessions(for: envId)
                 }
                 return
             }
@@ -150,6 +202,7 @@ extension SparksWorkspaceModel {
             if let env = await self.controller.envPairLinkAsync(flashLink: trimmed, label: label) {
                 self.remoteNotice = "Linked \(env.label)"
                 self.loadRemoteMetadata(for: env.id)
+                self.syncRemoteSessions(for: env.id)
             }
             self.endRemoteBusy()
         }
@@ -173,6 +226,7 @@ extension SparksWorkspaceModel {
             controller.environment(for: envId)?.isOutboundReachable == true,
             !loadingMetadataEnvs.contains(envId)
         else { return }
+        metadataAttemptedEnvs.insert(envId)
         loadingMetadataEnvs.insert(envId)
         let suppress = !userInitiated
         Task { @MainActor [weak self] in
@@ -191,13 +245,18 @@ extension SparksWorkspaceModel {
     public func updateEnvironment(
         _ envId: String,
         remoteMaxPolicy: String? = nil,
-        autoConnect: Bool? = nil
+        autoConnect: Bool? = nil,
+        shareLocalSessions: Bool? = nil
     ) {
         beginRemoteBusy()
         Task { @MainActor [weak self] in
             guard let self else { return }
             _ = await self.controller.envUpdateAsync(
-                environmentId: envId, remoteMaxPolicy: remoteMaxPolicy, autoConnect: autoConnect)
+                environmentId: envId,
+                remoteMaxPolicy: remoteMaxPolicy,
+                autoConnect: autoConnect,
+                shareLocalSessions: shareLocalSessions
+            )
             self.endRemoteBusy()
         }
     }
@@ -206,9 +265,14 @@ extension SparksWorkspaceModel {
         if selectedEnvironmentId == envId {
             selectedEnvironmentId = "local"
         }
+        if activeThread?.effectiveEnvironmentId == envId {
+            selectThread(nil)
+        }
         remoteCapabilitiesByEnv.removeValue(forKey: envId)
         remoteProjectsByEnv.removeValue(forKey: envId)
         pingResultsByEnv.removeValue(forKey: envId)
+        metadataAttemptedEnvs.remove(envId)
+        collapsedEnvironmentIds.remove(envId)
         beginRemoteBusy()
         Task { @MainActor [weak self] in
             guard let self else { return }

@@ -40,8 +40,10 @@ struct SparksStreamView: View {
                 Menu {
                     ForEach(driverChoices(for: thread), id: \.0) { id, label in
                         Button(label) {
-                            _ = model.controller.switchDriver(threadId: thread.id, driver: id)
-                            model.reloadSelectedThread()
+                            Task { @MainActor in
+                                _ = await model.controller.switchDriverAsync(threadId: thread.id, driver: id)
+                                model.reloadSelectedThread(includeDiff: false)
+                            }
                         }
                     }
                 } label: {
@@ -52,8 +54,10 @@ struct SparksStreamView: View {
                 // Interaction Mode (Default vs Plan)
                 Button {
                     let next = thread.effectiveMode == "plan" ? "default" : "plan"
-                    _ = model.controller.updateThread(threadId: thread.id, interactionMode: next)
-                    model.reloadSelectedThread()
+                    Task { @MainActor in
+                        _ = await model.controller.updateThreadAsync(threadId: thread.id, interactionMode: next)
+                        model.reloadSelectedThread(includeDiff: false)
+                    }
                 } label: {
                     pillBadge(
                         icon: thread.effectiveMode == "plan" ? "eye.fill" : "bolt.fill",
@@ -68,8 +72,11 @@ struct SparksStreamView: View {
                 Menu {
                     ForEach(["low", "medium", "high", "xhigh"], id: \.self) { effort in
                         Button(effort.uppercased()) {
-                            _ = model.controller.updateThread(threadId: thread.id, reasoningEffort: effort)
-                            model.reloadSelectedThread()
+                            Task { @MainActor in
+                                _ = await model.controller.updateThreadAsync(
+                                    threadId: thread.id, reasoningEffort: effort)
+                                model.reloadSelectedThread(includeDiff: false)
+                            }
                         }
                     }
                 } label: {
@@ -85,8 +92,10 @@ struct SparksStreamView: View {
                 Menu {
                     ForEach(policyChoices, id: \.0) { id, label in
                         Button(label) {
-                            _ = model.controller.updateThread(threadId: thread.id, approvalPolicy: id)
-                            model.reloadSelectedThread()
+                            Task { @MainActor in
+                                _ = await model.controller.updateThreadAsync(threadId: thread.id, approvalPolicy: id)
+                                model.reloadSelectedThread(includeDiff: false)
+                            }
                         }
                     }
                 } label: {
@@ -527,7 +536,7 @@ struct SparksStreamView: View {
                 Button("Add Workspace") { model.pickAndAddProject() }
                 Button("New Thread") { model.createNewThread() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.controller.projects.isEmpty || model.isRemoteBusy)
+                    .disabled(model.controller.localProjects.isEmpty || model.isRemoteBusy)
             }
             if let err = model.controller.errorText, !err.isEmpty {
                 Text(err)

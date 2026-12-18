@@ -219,10 +219,10 @@ struct SparksMachinesSheet: View {
                 )
             }
 
-            if !model.controller.projects.isEmpty {
-                DisclosureGroup("Remote Project Exposure (\(model.controller.projects.count))") {
+            if !model.controller.localProjects.isEmpty {
+                DisclosureGroup("Remote Project Exposure (\(model.controller.localProjects.count))") {
                     VStack(alignment: .leading, spacing: SparksMetrics.spaceXS) {
-                        ForEach(model.controller.projects) { project in
+                        ForEach(model.controller.localProjects) { project in
                             HStack(spacing: SparksMetrics.spaceS) {
                                 Text(project.name)
                                     .font(SparksMetrics.captionFont)
@@ -433,6 +433,8 @@ struct SparksMachinesSheet: View {
                     }
                     Button("Ping") { model.pingEnvironment(env.id) }
                         .font(SparksMetrics.captionFont)
+                    Button("Sync") { model.syncRemoteSessions(for: env.id, userInitiated: true) }
+                        .font(SparksMetrics.captionFont)
                 }
                 Button("Unlink", role: .destructive) {
                     model.unlinkEnvironment(env.id)
@@ -452,7 +454,27 @@ struct SparksMachinesSheet: View {
                     .foregroundStyle(FlashStyle.textTertiary)
             }
 
+            Toggle(
+                "Share All Local Sessions (T3 Connect)",
+                isOn: Binding(
+                    get: { env.shareLocalSessions },
+                    set: { next in
+                        model.updateEnvironment(env.id, shareLocalSessions: next)
+                    }
+                )
+            )
+            .font(SparksMetrics.captionFont)
+
             if env.isOutboundReachable {
+                if let caps = model.remoteCapabilitiesByEnv[env.id] {
+                    Text(
+                        caps.shareLocalSessions
+                            ? "T3 Connect Sync active on \(env.label) \u{00B7} \(caps.sharedThreadCount) session(s)"
+                            : "\(env.label) shares delegated threads only (enable Share All Local Sessions on \(env.label) for full sync)"
+                    )
+                    .font(SparksMetrics.microFont)
+                    .foregroundStyle(caps.shareLocalSessions ? FlashStyle.statusSuccess : FlashStyle.textTertiary)
+                }
                 HStack(spacing: SparksMetrics.spaceM) {
                     Menu {
                         ForEach(remotePolicyChoices, id: \.0) { id, label in

@@ -188,6 +188,11 @@ public struct SparksProject: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isRemoteExposed: Bool { remoteExposed ?? true }
+
+    /// True for real local workspaces; false for virtual mirrored remote projects.
+    public var isLocalWorkspace: Bool {
+        (environmentId.isEmpty || environmentId == "local") && !rootPath.isEmpty
+    }
 }
 
 /// Persistent Flash Sparks thread (root or delegated child).
@@ -527,6 +532,50 @@ public struct SparksThreadDetail: Codable, Equatable, Sendable {
             }
         }
         return persisted + live
+    }
+
+    /// Preserves previously hydrated remote conversation history (`runs` and `eventsByRun`) when a
+    /// local `sync_remote: false` refresh arrives on a streaming/state-change tick.
+    public func mergingHydratedHistory(from previous: SparksThreadDetail?) -> SparksThreadDetail {
+        guard thread.isRemote, let previous, previous.thread.id == thread.id else {
+            return self
+        }
+        guard !previous.runs.isEmpty || !previous.eventsByRun.isEmpty else {
+            return self
+        }
+        var mergedRuns = previous.runs
+        var indexById: [String: Int] = [:]
+        for (idx, run) in mergedRuns.enumerated() {
+            indexById[run.id] = idx
+        }
+        for run in runs {
+            if let idx = indexById[run.id] {
+                mergedRuns[idx] = run
+            } else {
+                indexById[run.id] = mergedRuns.count
+                mergedRuns.append(run)
+            }
+        }
+        mergedRuns.sort { lhs, rhs in
+            if lhs.startedAtMs != rhs.startedAtMs { return lhs.startedAtMs < rhs.startedAtMs }
+            return lhs.id < rhs.id
+        }
+
+        var mergedEvents = previous.eventsByRun
+        for (runId, events) in eventsByRun where !events.isEmpty {
+            mergedEvents[runId] = events
+        }
+
+        return SparksThreadDetail(
+            thread: thread,
+            project: project ?? previous.project,
+            runs: mergedRuns,
+            approvals: approvals,
+            eventsByRun: mergedEvents,
+            liveEvents: liveEvents,
+            liveText: liveText,
+            diff: diff
+        )
     }
 }
 

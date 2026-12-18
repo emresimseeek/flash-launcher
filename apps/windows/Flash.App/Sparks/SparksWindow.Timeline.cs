@@ -1,5 +1,4 @@
 using Flash.App.Notes;
-using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.Sparks;
 using Microsoft.UI.Xaml;
@@ -16,7 +15,9 @@ internal sealed partial class SparksWindow
             return;
         }
         RenderNavTabs();
-        _projectPickerLabel.Text = ActiveProject?.Name ?? "Select Workspace";
+        _projectPickerLabel.Text = _selectedProjectId is { } pid
+            ? (_sparks.State.Projects.FirstOrDefault(p => p.Id == pid)?.Name ?? "All Workspaces")
+            : "All Workspaces";
         _envPickerLabel.Text = _sparks.EnvironmentLabel(_selectedEnvId);
         var hasPendingPair = _sparks.State.PendingPairApprovals.Count > 0;
         _machinesButton.Content = NotesLook.Face(
@@ -63,54 +64,6 @@ internal sealed partial class SparksWindow
         _navBar.Children.Add(btn);
     }
 
-    private void RenderThreadList()
-    {
-        _threadList.Children.Clear();
-        var roots = _sparks.State.Inbox
-            .Where(t => t.ParentThreadId is null && (_selectedProjectId is null || t.ProjectId == _selectedProjectId))
-            .ToList();
-        if (roots.Count == 0)
-        {
-            _threadList.Children.Add(NotesLook.Line(
-                _sparks.State.Projects.Count == 0 ? "Add a workspace folder to start." : "No threads yet.",
-                "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
-            return;
-        }
-        foreach (var thr in roots)
-        {
-            _threadList.Children.Add(BuildThreadRow(thr, isChild: false));
-            foreach (var child in _sparks.State.Inbox.Where(c => c.ParentThreadId == thr.Id))
-            {
-                _threadList.Children.Add(BuildThreadRow(child, isChild: true));
-            }
-        }
-    }
-
-    private Button BuildThreadRow(SparksThread thr, bool isChild)
-    {
-        var selected = _selectedThreadId == thr.Id;
-        var col = new StackPanel { Spacing = FlashTokens.Space.Xs };
-        col.Children.Add(NotesLook.Line(thr.Title, "SettingsBodyMedium", FlashTokens.Font.Size.Body));
-        var meta = thr.IsRemote
-            ? $"{_sparks.EnvironmentLabel(thr.EnvironmentId)} \u00B7 {thr.Driver} \u00B7 {thr.Status}"
-            : $"{thr.Driver} \u00B7 {thr.Status}";
-        col.Children.Add(NotesLook.Line(meta, "SettingsNote", FlashTokens.Font.Size.SectionHeader,
-            thr.IsRemote ? "FlashAccentTextBrush" : "FlashTextTertiaryBrush"));
-        var btn = new Button
-        {
-            Style = SettingsUi.StyleOf("FooterButtonStyle"),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(isChild ? FlashTokens.Space.L : 0, 0, 0, 0),
-            Padding = new Thickness(FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
-            CornerRadius = new CornerRadius(FlashTokens.Radius.Control),
-            Background = NotesLook.Brush(selected ? "FlashFillSelectedBrush" : "FlashBgSidebarBrush"),
-            Content = col,
-        };
-        btn.Click += (_, _) => SelectThread(thr.Id);
-        return btn;
-    }
-
     private void RenderToolbar()
     {
         _toolbar.Children.Clear();
@@ -131,10 +84,14 @@ internal sealed partial class SparksWindow
         driverBtn.Content = NotesLook.Line(thr.Driver, "SettingsNote", FlashTokens.Font.Size.SectionHeader);
         _toolbar.Children.Add(driverBtn);
 
-        var modeBtn = NotesLook.Pill("flash.sparks.mode", "Toggle Plan Mode", () =>
+        var modeBtn = NotesLook.Pill("flash.sparks.mode", "Toggle Plan Mode", async () =>
         {
             var next = thr.InteractionMode == "plan" ? "default" : "plan";
-            _ = _sparks.UpdateThread(thr.Id, interactionMode: next);
+            _ = await _sparks.UpdateThreadAsync(thr.Id, interactionMode: next);
+            if (_isClosing)
+            {
+                return;
+            }
             ReloadSelectedThread(includeDiff: false);
             RenderAll();
         });
@@ -561,7 +518,7 @@ internal sealed partial class SparksWindow
         };
         flyout.Items.Add(all);
         flyout.Items.Add(new MenuFlyoutSeparator());
-        foreach (var proj in _sparks.State.Projects)
+        foreach (var proj in _sparks.LocalProjects)
         {
             var item = new MenuFlyoutItem { Text = proj.Name };
             item.Click += (_, _) =>
@@ -621,9 +578,13 @@ internal sealed partial class SparksWindow
         foreach (var (id, label) in choices)
         {
             var item = new MenuFlyoutItem { Text = label };
-            item.Click += (_, _) =>
+            item.Click += async (_, _) =>
             {
-                _ = _sparks.SwitchDriver(thr.Id, id);
+                _ = await _sparks.SwitchDriverAsync(thr.Id, id);
+                if (_isClosing)
+                {
+                    return;
+                }
                 ReloadSelectedThread(includeDiff: false);
                 RenderAll();
             };

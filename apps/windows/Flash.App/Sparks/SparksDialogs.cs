@@ -18,6 +18,13 @@ internal sealed partial class SparksWindow
         _dialogOpen = true;
         var dialogClosed = false;
         var hostStatus = _sparks.EnvHostStatus();
+        foreach (var env in _sparks.OutboundEnvironments)
+        {
+            if (!_metadataAttempted.Contains(env.Id))
+            {
+                _ = LoadRemoteMetadataAsync(env.Id);
+            }
+        }
         SparksTailscaleStatus? tsStatus = null;
         SparksFlashLinkResult? generatedLink = null;
         SparksPairBeginResult? activeSas = null;
@@ -185,6 +192,34 @@ internal sealed partial class SparksWindow
             {
                 hostCard.Children.Add(NotesLook.Line(generatedLink.FlashLink, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
             }
+            if (_sparks.LocalProjects.Count > 0)
+            {
+                hostCard.Children.Add(NotesLook.Line("Exposed Workspaces (Remote Access)", "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
+                foreach (var proj in _sparks.LocalProjects)
+                {
+                    var projToggle = new ToggleSwitch
+                    {
+                        Header = proj.Name,
+                        OnContent = "Exposed",
+                        OffContent = "Local only",
+                        IsOn = proj.RemoteExposed,
+                    };
+                    var projId = proj.Id;
+                    projToggle.Toggled += (_, _) =>
+                    {
+                        if (dialogClosed || _isClosing)
+                        {
+                            return;
+                        }
+                        var current = _sparks.State.Projects.FirstOrDefault(p => p.Id == projId);
+                        if (current is not null && current.RemoteExposed != projToggle.IsOn)
+                        {
+                            _ = _sparks.UpdateProject(projId, remoteExposed: projToggle.IsOn);
+                        }
+                    };
+                    hostCard.Children.Add(projToggle);
+                }
+            }
             body.Children.Add(WrapCard(hostCard));
 
             // Client Link Section
@@ -271,6 +306,10 @@ internal sealed partial class SparksWindow
                         {
                             activeSas = null;
                             notice = poll.Environment is { } env ? $"Paired with {env.Label}" : "Paired";
+                            if (poll.Environment is { IsOutboundReachable: true } approvedEnv)
+                            {
+                                _ = SyncRemoteSessionsAsync(approvedEnv.Id);
+                            }
                             Rebuild();
                             return;
                         }
@@ -312,7 +351,7 @@ internal sealed partial class SparksWindow
                 {
                     notice = $"Linked {env.Label}";
                     _ = _metadataAttempted.Remove(env.Id);
-                    _ = LoadRemoteMetadataAsync(env.Id);
+                    _ = SyncRemoteSessionsAsync(env.Id);
                 }
                 Rebuild();
             });
@@ -329,9 +368,78 @@ internal sealed partial class SparksWindow
                 var subtitle = env.IsOutboundReachable ? $"{env.Os} \u00B7 {env.EndpointUrl}" : $"{env.Os} \u00B7 Inbound client";
                 card.Children.Add(NotesLook.Line($"{env.Label} ({env.Status})", "SettingsBodyMedium", FlashTokens.Font.Size.Body));
                 card.Children.Add(NotesLook.Line($"{subtitle} \u00B7 FP: {env.FingerprintShort}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
+                if (env.IsOutboundReachable && _remoteCaps.TryGetValue(env.Id, out var rCaps))
+                {
+                    var syncStatus = rCaps.ShareLocalSessions
+                        ? $"T3 Connect: {rCaps.SharedThreadCount} shared session(s) across {rCaps.ExposedProjectCount} workspace(s)"
+                        : "Remote session sharing disabled on this peer";
+                    card.Children.Add(NotesLook.Line(
+                        syncStatus,
+                        "SettingsNote",
+                        FlashTokens.Font.Size.SectionHeader,
+                        rCaps.ShareLocalSessions ? "FlashStatusSuccessBrush" : "FlashTextTertiaryBrush"));
+                }
+                var shareToggle = new ToggleSwitch
+                {
+                    Header = "Share All Local Sessions (T3 Connect)",
+                    OnContent = "Sharing local sessions",
+                    OffContent = "Delegated threads only",
+                    IsOn = env.ShareLocalSessions,
+                };
+                var envIdCopy = env.Id;
+                var envLabelCopy = env.Label;
+                shareToggle.Toggled += async (_, _) =>
+                {
+                    if (dialogClosed || _isClosing)
+                    {
+                        return;
+                    }
+                    var current = _sparks.EnvironmentOf(envIdCopy);
+                    if (current is null || current.ShareLocalSessions == shareToggle.IsOn)
+                    {
+                        return;
+                    }
+                    var updated = await _sparks.EnvUpdateAsync(envIdCopy, shareLocalSessions: shareToggle.IsOn);
+                    if (dialogClosed || _isClosing)
+                    {
+                        return;
+                    }
+                    if (updated is not null)
+                    {
+                        notice = updated.ShareLocalSessions
+                            ? $"Sharing local sessions with {envLabelCopy}"
+                            : $"Stopped sharing local sessions with {envLabelCopy}";
+                    }
+                    Rebuild();
+                };
+                card.Children.Add(shareToggle);
+
                 var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
                 if (env.IsOutboundReachable)
                 {
+                    var syncBtn = NotesLook.Pill($"flash.sparks.env.sync.{env.Id}", "Sync", async () =>
+                    {
+                        var syncRes = await _sparks.EnvSyncSessionsAsync(env.Id);
+                        if (dialogClosed || _isClosing)
+                        {
+                            return;
+                        }
+                        if (syncRes is not null)
+                        {
+                            notice = syncRes.ShareLocalSessions
+                                ? $"Synced {syncRes.SyncedThreads} session(s) from {env.Label}"
+                                : $"Enable Share Local Sessions on {env.Label} to view its sessions";
+                        }
+                        _ = _metadataAttempted.Remove(env.Id);
+                        await LoadRemoteMetadataAsync(env.Id, userInitiated: true);
+                        if (!dialogClosed && !_isClosing)
+                        {
+                            Rebuild();
+                        }
+                    });
+                    syncBtn.Content = NotesLook.Line("Sync Sessions", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
+                    btns.Children.Add(syncBtn);
+
                     var pingBtn = NotesLook.Pill($"flash.sparks.env.ping.{env.Id}", "Ping", async () =>
                     {
                         var ping = await _sparks.EnvPingAsync(env.Id);
@@ -350,6 +458,10 @@ internal sealed partial class SparksWindow
                 }
                 var unlinkBtn = NotesLook.Pill($"flash.sparks.env.unlink.{env.Id}", "Unlink", async () =>
                 {
+                    if (ActiveThread?.EnvironmentId == env.Id)
+                    {
+                        SelectThread(null);
+                    }
                     _ = await _sparks.EnvUnlinkAsync(env.Id);
                     _ = _remoteCaps.Remove(env.Id);
                     _ = _remoteProjects.Remove(env.Id);
@@ -377,7 +489,8 @@ internal sealed partial class SparksWindow
                 s.RemoteHostRunning ? "1" : "0",
                 s.TailscaleServeUrl ?? "",
                 string.Join(",", s.PendingPairApprovals.Select(static p => p.PairId)),
-                string.Join(",", s.Environments.Select(static e => $"{e.Id}:{e.Status}:{e.EndpointUrl}")));
+                string.Join(",", s.Projects.Where(static p => p.IsLocalWorkspace).Select(static p => $"{p.Id}:{(p.RemoteExposed ? 1 : 0)}")),
+                string.Join(",", s.Environments.Select(static e => $"{e.Id}:{e.Status}:{e.EndpointUrl}:{(e.ShareLocalSessions ? 1 : 0)}")));
 
         var lastDialogKey = DialogStateKey(_sparks.State);
         void OnDialogStateChanged(SparksState next) =>

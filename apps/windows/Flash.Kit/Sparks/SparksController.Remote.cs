@@ -121,12 +121,16 @@ public sealed partial class SparksController
     }
 
     /// <summary>Approves a pending Host-side Vaudenay visual SAS pairing request.</summary>
-    public bool EnvPairApprove(string pairId)
+    public bool EnvPairApprove(string pairId, bool? shareLocalSessions = null)
     {
         var raw = Send(SparksJson.WriteObject(w =>
         {
             w.WriteString("op", "env_pair_approve");
             w.WriteString("pair_id", pairId);
+            if (shareLocalSessions is { } share)
+            {
+                w.WriteBoolean("share_local_sessions", share);
+            }
         }));
         if (raw is null)
         {
@@ -218,7 +222,11 @@ public sealed partial class SparksController
     }
 
     /// <summary>Updates mutable settings on a paired peer asynchronously.</summary>
-    public async Task<SparksEnvironment?> EnvUpdateAsync(string environmentId, string? remoteMaxPolicy = null, bool? autoConnect = null)
+    public async Task<SparksEnvironment?> EnvUpdateAsync(
+        string environmentId,
+        string? remoteMaxPolicy = null,
+        bool? autoConnect = null,
+        bool? shareLocalSessions = null)
     {
         var raw = await SendAsync(SparksJson.WriteObject(w =>
         {
@@ -232,6 +240,10 @@ public sealed partial class SparksController
             {
                 w.WriteBoolean("auto_connect", ac);
             }
+            if (shareLocalSessions is { } share)
+            {
+                w.WriteBoolean("share_local_sessions", share);
+            }
         }));
         var env = raw is null ? null : SparksJson.ParseWrappedEnvironment(raw);
         if (env is not null)
@@ -239,6 +251,22 @@ public sealed partial class SparksController
             Refresh();
         }
         return env;
+    }
+
+    /// <summary>Synchronizes all T3 Connect shared sessions from a paired remote machine asynchronously.</summary>
+    public async Task<SparksEnvSyncResult?> EnvSyncSessionsAsync(string environmentId, bool suppressError = false)
+    {
+        var raw = await SendAsync(SparksJson.WriteObject(w =>
+        {
+            w.WriteString("op", "env_sync_sessions");
+            w.WriteString("environment_id", environmentId);
+        }), suppressError);
+        var res = raw is null ? null : SparksJson.ParseEnvSyncResult(raw);
+        if (res is not null)
+        {
+            Refresh();
+        }
+        return res;
     }
 
     /// <summary>Unlinks and revokes a paired peer asynchronously.</summary>
