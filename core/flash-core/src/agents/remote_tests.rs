@@ -225,7 +225,7 @@ fn two_node_flash_link_pairing_discovery_handoff_and_revocation() {
         json!(format!("handoff:{proxy_tid}"))
     );
 
-    // Verify Host ceiling clamps FullAccess downward on remote thread_create.
+    // Verify Host ceiling clamps FullAccess downward, forces isolated worktree, and strips paths.
     let clamped = node_a
         .agents
         .remote_call_json(
@@ -233,6 +233,7 @@ fn two_node_flash_link_pairing_discovery_handoff_and_revocation() {
             &json!({
                 "op": "thread_create",
                 "project_id": proj_b_exp_id,
+                "worktree_mode": "in_place",
                 "approval_policy": "full_access"
             }),
         )
@@ -240,6 +241,38 @@ fn two_node_flash_link_pairing_discovery_handoff_and_revocation() {
     assert_eq!(
         clamped["thread"]["approval_policy"],
         json!("workspace_auto")
+    );
+    assert_eq!(clamped["thread"]["worktree_mode"], json!("isolated"));
+    assert!(clamped["thread"].get("worktree_path").is_none());
+    assert!(clamped["thread"].get("driver_sessions").is_none());
+
+    // Verify remote `thread_get` never leaks Host `root_path`, `worktree_path`, or `driver_sessions`.
+    let clamped_tid = clamped["thread"]["id"].as_str().unwrap().to_owned();
+    let fetched = node_a
+        .agents
+        .remote_call_json(
+            &env_id,
+            &json!({ "op": "thread_get", "thread_id": clamped_tid }),
+        )
+        .expect("remote thread_get");
+    assert!(fetched["thread"].get("worktree_path").is_none());
+    assert!(fetched["thread"].get("driver_sessions").is_none());
+    assert!(fetched["project"].get("root_path").is_none());
+
+    // Revoking `remote_exposed = false` immediately blocks operations on existing remote threads.
+    let _unexpose = cmd(
+        &node_b,
+        &json!({ "op": "project_update", "id": proj_b_exp_id, "remote_exposed": false }),
+    );
+    assert!(
+        node_a
+            .agents
+            .remote_call_json(
+                &env_id,
+                &json!({ "op": "thread_get", "thread_id": clamped_tid }),
+            )
+            .is_err(),
+        "unexposing project must immediately block remote access"
     );
 
     // Instant unlink revocation cuts peer keys & rejects subsequent RPCs.
@@ -457,6 +490,30 @@ fn two_node_sas_pairing_secret_gate_and_sse_outbox_delivery() {
     assert!(
         synced,
         "Node A SSE subscriber must reconcile run_terminal from Node B outbox"
+    );
+
+    // Duplicate replay with `outbox_seq <= last_event_seq` must be ignored without clobbering status.
+    node_a.agents.apply_remote_outbox_record(
+        &env_id,
+        &flash_agents::remote::OutboxRecord {
+            outbox_seq: 1,
+            kind: "run_terminal".to_owned(),
+            payload: json!({
+                "remote_thread_id": remote_tid,
+                "remote_run_id": "remote_run_sec",
+                "status": "failed",
+                "summary": "STALE DUPLICATE"
+            }),
+        },
+    );
+    let after_dup = cmd(
+        &node_a,
+        &json!({ "op": "thread_get", "thread_id": proxy_tid }),
+    );
+    assert_eq!(after_dup["thread"]["status"], json!("completed"));
+    assert_eq!(
+        after_dup["live_text"]["proxy_run_sec"],
+        json!("MSIX built cleanly on Windows!")
     );
 
     node_a.shutdown();

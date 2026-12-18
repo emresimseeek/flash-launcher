@@ -5,10 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use flash_agents::{
-    AgentEvent, AgentProject, AgentRun, AgentThread, ApprovalDecision, ApprovalGate,
-    ApprovalPolicy, DEFAULT_ENVIRONMENT_ID, DriverKind, InteractionMode, ReasoningEffort,
-    RunStatus, SecretGate, ThreadStatus, WorktreeMode, allocate_id, create_worktree,
-    remove_worktree,
+    AgentProject, AgentRun, AgentThread, ApprovalDecision, ApprovalGate, ApprovalPolicy,
+    DEFAULT_ENVIRONMENT_ID, DriverKind, InteractionMode, ReasoningEffort, RunStatus, SecretGate,
+    ThreadStatus, WorktreeMode, allocate_id, create_worktree, remove_worktree,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::WriteOp;
@@ -211,6 +210,9 @@ impl AgentsService {
             g.automations.retain(|a| a.project_id != id);
             g.mcp_overrides.retain(|o| o.project_id != id);
             g.mcp_trusts.retain(|t| t.project_id != id);
+            g.project_links.retain(|l| l.local_project_id != id);
+            g.remote_thread_owners
+                .retain(|tid, _| !thread_ids.contains(tid));
             (g.writer.clone(), g.shared.clone(), stops)
         };
         for (stop, gate, secret_gate) in active_stops {
@@ -300,14 +302,16 @@ impl AgentsService {
         };
 
         let persisted_events = self.load_persisted_events_for_runs(&runs);
-        let diff = if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
-            self.remote_proxy_fetch_detail(&env_id, &remote_tid, include_diff)
-                .and_then(|r| r.get("diff").cloned())
-                .filter(|d| !d.is_null())
-        } else if include_diff {
-            Self::compute_thread_diff_summary(&thread, project.as_ref())
-                .ok()
-                .and_then(|d| serde_json::to_value(d).ok())
+        let diff = if include_diff {
+            if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+                self.remote_proxy_fetch_detail(&env_id, &remote_tid, true)
+                    .and_then(|r| r.get("diff").cloned())
+                    .filter(|d| !d.is_null())
+            } else {
+                Self::compute_thread_diff_summary(&thread, project.as_ref())
+                    .ok()
+                    .and_then(|d| serde_json::to_value(d).ok())
+            }
         } else {
             None
         };
@@ -604,6 +608,7 @@ impl AgentsService {
             g.runs.retain(|r| r.thread_id != thread_id);
             g.approvals.retain(|a| a.thread_id != thread_id);
             g.pending_handoffs.remove(thread_id);
+            g.remote_thread_owners.remove(thread_id);
             (g.writer.clone(), g.shared.clone())
         };
         commit_op(
@@ -978,22 +983,5 @@ impl AgentsService {
             "approval_id": approval_id,
             "resolved_live": resolved_live,
         }))
-    }
-
-    fn load_persisted_events_for_runs(&self, runs: &[AgentRun]) -> JsonValue {
-        let Ok(reader) = flash_store::open_reader(&crate::core::db_dir(&self.data_dir)) else {
-            return json!({});
-        };
-        let mut map = serde_json::Map::new();
-        for run in runs {
-            if let Ok(rows) = reader.load_agent_events(&run.id) {
-                let parsed: Vec<AgentEvent> = rows
-                    .iter()
-                    .filter_map(|r| serde_json::from_str::<AgentEvent>(&r.payload_json).ok())
-                    .collect();
-                map.insert(run.id.clone(), json!(parsed));
-            }
-        }
-        JsonValue::Object(map)
     }
 }

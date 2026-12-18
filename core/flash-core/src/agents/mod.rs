@@ -26,7 +26,7 @@ mod sparks_ops;
 mod tests;
 mod workspace_ops;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -39,8 +39,8 @@ use flash_agents::remote::{
 use flash_agents::{
     AgentApproval, AgentAutomation, AgentEnvironment, AgentEvent, AgentPresenceSummary,
     AgentProject, AgentProjectLink, AgentRun, AgentThread, ApprovalDecision, ApprovalGate,
-    AutomationScheduler, DriverKind, ProjectMcpOverride, ProjectMcpTrust, RunStatus, SecretGate,
-    ThreadStatus, compute_presence, evaluate_due_schedule,
+    AutomationScheduler, DEFAULT_ENVIRONMENT_ID, DriverKind, ProjectMcpOverride, ProjectMcpTrust,
+    RunStatus, SecretGate, ThreadStatus, compute_presence, evaluate_due_schedule,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::{
@@ -126,10 +126,11 @@ pub struct AgentsService {
     pub(super) inner: Arc<Mutex<AgentsInner>>,
     scheduler: Arc<AutomationScheduler>,
     pub(in crate::agents) remote_keys: RemoteKeyStore,
-    pub(super) remote_server: Mutex<Option<RemoteSparksServer>>,
+    pub(super) remote_server: Mutex<Option<Arc<RemoteSparksServer>>>,
     pub(in crate::agents) remote_clients: Mutex<HashMap<String, CachedPeerClient>>,
     pub(super) remote_subscribers: Mutex<HashMap<String, RemoteSseSubscriber>>,
     pub(super) pending_client_pairs: Mutex<HashMap<String, PendingClientPairEntry>>,
+    pub(super) outbox_emit_lock: Mutex<()>,
     pub(super) next_outbox_seq: AtomicI64,
 }
 
@@ -187,6 +188,7 @@ impl AgentsService {
             remote_clients: Mutex::new(HashMap::new()),
             remote_subscribers: Mutex::new(HashMap::new()),
             pending_client_pairs: Mutex::new(HashMap::new()),
+            outbox_emit_lock: Mutex::new(()),
             next_outbox_seq: AtomicI64::new(0),
         }
     }
@@ -286,8 +288,15 @@ impl AgentsService {
                 startup_ops.push(WriteOp::AgentEventsPruneArchived { cutoff_ms });
             }
 
-            // Reconcile any runs/approvals/threads left non-terminal from an unclean prior exit,
-            // and emit `run_interrupted` to `agent_remote_outbox` for remote-owned threads.
+            // Reconcile any *local* runs/approvals/threads left non-terminal from an unclean prior
+            // exit, skipping Coordinator-side remote proxy threads (which may still be actively
+            // running or awaiting approval on the remote Host and will reconcile via SSE replay).
+            let proxy_thread_ids: HashSet<String> = g
+                .threads
+                .iter()
+                .filter(|t| t.environment_id != DEFAULT_ENVIRONMENT_ID)
+                .map(|t| t.id.clone())
+                .collect();
             let mut interrupted_remote: Vec<(String, String, String)> = Vec::new();
             {
                 let AgentsInner {
@@ -296,7 +305,7 @@ impl AgentsService {
                     ..
                 } = &mut *g;
                 for run in runs.iter_mut() {
-                    if !run.status.is_terminal() {
+                    if !run.status.is_terminal() && !proxy_thread_ids.contains(&run.thread_id) {
                         run.status = RunStatus::Interrupted;
                         run.finished_at_ms = Some(now_ms);
                         startup_ops.push(WriteOp::AgentRunPut(run_to_row(run)));
@@ -329,7 +338,9 @@ impl AgentsService {
                 )));
             }
             for approval in &mut g.approvals {
-                if approval.decision == ApprovalDecision::Pending {
+                if approval.decision == ApprovalDecision::Pending
+                    && !proxy_thread_ids.contains(&approval.thread_id)
+                {
                     approval.decision = ApprovalDecision::Cancelled;
                     approval.resolved_at_ms = Some(now_ms);
                     startup_ops.push(WriteOp::AgentApprovalResolve {
@@ -343,7 +354,8 @@ impl AgentsService {
                 if matches!(
                     thread.status,
                     ThreadStatus::Running | ThreadStatus::WaitingApproval
-                ) {
+                ) && !proxy_thread_ids.contains(&thread.id)
+                {
                     thread.status = ThreadStatus::Idle;
                     thread.updated_at_ms = now_ms;
                     startup_ops.push(WriteOp::AgentThreadPut(thread_to_row(thread)));
@@ -633,6 +645,13 @@ impl AgentsService {
     /// Cancels all active runs, approval gates, remote server/subscribers, OS keystore gate, and
     /// the lazy scheduler during Core shutdown, waiting up to a bounded cap for workers to exit.
     pub fn shutdown(&self) {
+        // Flip `shutting_down` FIRST so concurrent SSE wakeups, remote starts, or subscriber
+        // spawns cannot race past teardown and leak background threads.
+        let handles: Vec<ActiveRunHandle> = {
+            let mut g = lock(&self.inner);
+            g.shutting_down = true;
+            g.active_runs.drain().map(|(_, h)| h).collect()
+        };
         self.scheduler.shutdown();
         self.stop_remote_host_daemon();
         let subs: Vec<RemoteSseSubscriber> = lock(&self.remote_subscribers)
@@ -644,12 +663,6 @@ impl AgentsService {
         }
         lock(&self.remote_clients).clear();
         lock(&self.pending_client_pairs).clear();
-
-        let handles: Vec<ActiveRunHandle> = {
-            let mut g = lock(&self.inner);
-            g.shutting_down = true;
-            g.active_runs.drain().map(|(_, h)| h).collect()
-        };
         for handle in &handles {
             handle.stop.stop();
             handle.gate.cancel_all();

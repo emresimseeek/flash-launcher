@@ -95,6 +95,9 @@ impl AgentsService {
 
     /// Internal idempotent helper to start the loopback `RemoteSparksServer`.
     pub(super) fn start_remote_host_daemon(self: &Arc<Self>, port: u16) -> Result<(), Error> {
+        if lock(&self.inner).shutting_down {
+            return Err(Error::ShuttingDown);
+        }
         if lock(&self.remote_server).is_some() {
             return Ok(());
         }
@@ -107,20 +110,35 @@ impl AgentsService {
             .collect();
         let initial_peers = self.remote_keys.load_peers(&peer_ids);
         let handler = Arc::new(AgentsRemoteHostHandler::new(Arc::downgrade(self)));
-        let server = RemoteSparksServer::start(RemoteHostConfig {
-            port,
-            host_name: local_machine_name(),
-            host_os: local_os_tag().to_owned(),
-            identity,
-            initial_peers,
-            handler,
-        })
-        .map_err(|e| map_agent_err(&e))?;
+        let server = Arc::new(
+            RemoteSparksServer::start(RemoteHostConfig {
+                port,
+                host_name: local_machine_name(),
+                host_os: local_os_tag().to_owned(),
+                identity,
+                initial_peers,
+                handler,
+            })
+            .map_err(|e| map_agent_err(&e))?,
+        );
 
-        let shared = {
-            *lock(&self.remote_server) = Some(server);
-            lock(&self.inner).shared.clone()
+        let (installed, shared) = {
+            let g = lock(&self.inner);
+            let mut slot = lock(&self.remote_server);
+            if g.shutting_down || slot.is_some() {
+                (false, None)
+            } else {
+                *slot = Some(Arc::clone(&server));
+                (true, g.shared.clone())
+            }
         };
+        if !installed {
+            server.stop();
+            if lock(&self.inner).shutting_down {
+                return Err(Error::ShuttingDown);
+            }
+            return Ok(());
+        }
         emit_agents_changed_force(shared.as_ref());
         Ok(())
     }
@@ -143,7 +161,7 @@ impl AgentsService {
         }
         let server = lock(&self.remote_server).take();
         let had_active = ts_port.is_some() || server.is_some();
-        if let Some(mut srv) = server {
+        if let Some(srv) = server {
             srv.stop();
         }
         if had_active {
@@ -222,12 +240,10 @@ impl AgentsService {
         if lock(&self.remote_server).is_none() {
             self.start_remote_host_daemon(port)?;
         }
-        let expires_at_ms = lock(&self.remote_server)
-            .as_ref()
-            .map(RemoteSparksServer::open_pairing_window)
-            .ok_or(Error::Internal {
-                message: "remote host daemon not running".to_owned(),
-            })?;
+        let srv = lock(&self.remote_server).clone().ok_or(Error::Internal {
+            message: "remote host daemon not running".to_owned(),
+        })?;
+        let expires_at_ms = srv.open_pairing_window();
         to_json(&json!({ "open": true, "expires_at_ms": expires_at_ms }))
     }
 
@@ -237,23 +253,15 @@ impl AgentsService {
         if lock(&self.remote_server).is_none() {
             self.start_remote_host_daemon(port)?;
         }
+        let srv = lock(&self.remote_server).clone().ok_or(Error::Internal {
+            message: "remote host daemon not running".to_owned(),
+        })?;
         let advertised = opt_str(v, "endpoint_url")
             .map(ToOwned::to_owned)
             .or_else(|| lock(&self.inner).tailscale_serve_url.clone())
-            .or_else(|| {
-                lock(&self.remote_server)
-                    .as_ref()
-                    .map(RemoteSparksServer::loopback_url)
-            })
-            .ok_or(Error::InvalidArgument {
-                what: "no advertised endpoint_url available",
-            })?;
+            .unwrap_or_else(|| srv.loopback_url());
         let valid_ep = validate_endpoint_url(&advertised).map_err(|e| map_agent_err(&e))?;
-        let (bundle, expires_at_ms) = lock(&self.remote_server)
-            .as_ref()
-            .ok_or(Error::Internal {
-                message: "remote host daemon not running".to_owned(),
-            })?
+        let (bundle, expires_at_ms) = srv
             .generate_flash_link(&valid_ep)
             .map_err(|e| map_agent_err(&e))?;
         to_json(&json!({
@@ -267,13 +275,12 @@ impl AgentsService {
     /// Host user clicks "Approve Link" on a pending Vaudenay visual SAS request.
     pub(super) fn op_env_pair_approve(&self, v: &JsonValue) -> Result<String, Error> {
         let pair_id = require_str(v, "pair_id")?;
-        let peer = lock(&self.remote_server)
-            .as_ref()
+        let srv = lock(&self.remote_server)
+            .clone()
             .ok_or(Error::InvalidArgument {
                 what: "remote host daemon not running",
-            })?
-            .approve_pair(pair_id)
-            .map_err(|e| map_agent_err(&e))?;
+            })?;
+        let peer = srv.approve_pair(pair_id).map_err(|e| map_agent_err(&e))?;
         to_json(&json!({
             "approved": true,
             "peer_env_id": peer.peer_env_id,
@@ -284,9 +291,8 @@ impl AgentsService {
     /// Host user clicks "Reject" on a pending visual SAS request.
     pub(super) fn op_env_pair_reject(&self, v: &JsonValue) -> Result<String, Error> {
         let pair_id = require_str(v, "pair_id")?;
-        let rejected = lock(&self.remote_server)
-            .as_ref()
-            .is_some_and(|s| s.reject_pair(pair_id));
+        let srv = lock(&self.remote_server).clone();
+        let rejected = srv.is_some_and(|s| s.reject_pair(pair_id));
         to_json(&json!({ "rejected": rejected }))
     }
 
@@ -572,10 +578,12 @@ impl AgentsService {
         let env_id = require_str(v, "environment_id")?;
         // 1. Disconnect outbound client + SSE stream.
         self.disconnect_peer_client(env_id);
-        // 2. Revoke inbound peer on local host daemon if running (cuts sockets + cancels runs).
-        if let Some(srv) = lock(&self.remote_server).as_ref() {
+        // 2. Revoke inbound peer on local host daemon if running (cuts sockets + cancels runs),
+        //    and unconditionally cancel any still-active runs originated by this peer even if stopped.
+        if let Some(srv) = lock(&self.remote_server).clone() {
             srv.revoke_peer(env_id);
         }
+        self.cancel_runs_for_remote_peer(env_id);
         // 3. Delete Keychain/DPAPI secret.
         self.remote_keys.delete_peer(env_id);
         // 4. Delete environment row + project links + pending ops + outbox rows.
@@ -723,12 +731,29 @@ impl AgentsService {
             (source, env.remote_max_policy, env.label.clone(), excerpt)
         };
 
+        if source.environment_id != DEFAULT_ENVIRONMENT_ID
+            || source
+                .remote_thread_id
+                .as_deref()
+                .is_some_and(|s| s.starts_with("owner:"))
+        {
+            return Err(Error::InvalidArgument {
+                what: "only local user-owned threads can be handed off",
+            });
+        }
         let remote_project_id = self.resolve_remote_project_id(
             &source.project_id,
             target_env_id,
             opt_str(v, "remote_project_id"),
         )?;
-        let effective_policy = source.approval_policy.clamp_ceiling(env_ceiling);
+        let from_mcp = v
+            .get("_from_mcp")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let mut effective_policy = source.approval_policy.clamp_ceiling(env_ceiling);
+        if from_mcp && effective_policy == ApprovalPolicy::FullAccess {
+            effective_policy = ApprovalPolicy::WorkspaceAuto;
+        }
         let target_driver = opt_str(v, "driver")
             .and_then(|s| s.parse().ok())
             .unwrap_or(source.driver);
@@ -763,7 +788,17 @@ impl AgentsService {
             .and_then(JsonValue::as_str)
             .map(ToOwned::to_owned);
 
-        if let Some(patch) = opt_str(v, "patch_bundle").filter(|s| !s.trim().is_empty()) {
+        let patch_owned = opt_str(v, "patch_bundle")
+            .filter(|s| !s.trim().is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| {
+                v.get("include_patch")
+                    .and_then(JsonValue::as_bool)
+                    .unwrap_or(false)
+                    .then(|| self.capture_local_worktree_patch(&source))
+                    .flatten()
+            });
+        if let Some(patch) = patch_owned.as_deref() {
             self.remote_call_json(
                 target_env_id,
                 &json!({
@@ -867,7 +902,7 @@ impl AgentsService {
                 lock(&self.inner).runs.insert(0, run.clone());
             }
             commit_op(writer.clone(), WriteOp::AgentRunPut(run_to_row(&run)))?;
-            let remote_started = self.remote_call_json(
+            let remote_started = match self.remote_call_json(
                 target_env_id,
                 &json!({
                     "op": "run_start",
@@ -876,20 +911,32 @@ impl AgentsService {
                     "interaction_mode": proxy.interaction_mode.as_str(),
                     "reasoning_effort": proxy.reasoning_effort.as_str(),
                 }),
-            )?;
+            ) {
+                Ok(val) => val,
+                Err(err) => {
+                    self.rollback_failed_proxy_run(&new_local_tid, &local_run_id, &err);
+                    return Err(err);
+                }
+            };
             let started_run_id = remote_started
                 .get("run")
                 .and_then(|r| r.get("id"))
                 .and_then(JsonValue::as_str)
                 .map(ToOwned::to_owned);
-            proxy.remote_run_id = started_run_id;
-            {
+            let live_updated = {
                 let mut g = lock(&self.inner);
-                if let Some(t) = g.threads.iter_mut().find(|t| t.id == new_local_tid) {
-                    t.remote_run_id.clone_from(&proxy.remote_run_id);
-                }
+                g.threads
+                    .iter_mut()
+                    .find(|t| t.id == new_local_tid)
+                    .map(|t| {
+                        t.remote_run_id.clone_from(&started_run_id);
+                        t.clone()
+                    })
+            };
+            if let Some(live) = live_updated {
+                proxy = live;
+                let _ = commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&proxy)));
             }
-            let _ = commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&proxy)));
             started_run = Some(run);
         }
 

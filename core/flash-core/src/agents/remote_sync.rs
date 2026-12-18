@@ -23,8 +23,12 @@ use super::convert::{
     approval_to_row, event_to_row, map_agent_err, project_link_to_row, run_to_row, thread_to_row,
     to_json, truncate_title,
 };
-use super::ops::StartRunOptions;
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
+
+enum RemoteCallFailure {
+    Transport(Error),
+    RemoteRejected(Error),
+}
 
 /// Cached RPC client bound to one `(environment_id, endpoint_url)`.
 pub(super) struct CachedPeerClient {
@@ -106,8 +110,23 @@ impl AgentsService {
         env_id: &str,
         command: &JsonValue,
     ) -> Result<JsonValue, Error> {
-        let client = self.peer_client(env_id)?;
-        let reply = client.call_rpc(command).map_err(|e| map_agent_err(&e))?;
+        self.remote_call_json_classified(env_id, command)
+            .map_err(|e| match e {
+                RemoteCallFailure::Transport(err) | RemoteCallFailure::RemoteRejected(err) => err,
+            })
+    }
+
+    fn remote_call_json_classified(
+        &self,
+        env_id: &str,
+        command: &JsonValue,
+    ) -> Result<JsonValue, RemoteCallFailure> {
+        let client = self
+            .peer_client(env_id)
+            .map_err(RemoteCallFailure::Transport)?;
+        let reply = client
+            .call_rpc(command)
+            .map_err(|e| RemoteCallFailure::Transport(map_agent_err(&e)))?;
         let now = self.clock.now_ms();
         {
             let mut g = lock(&self.inner);
@@ -119,11 +138,11 @@ impl AgentsService {
         if reply.ok {
             Ok(reply.result)
         } else {
-            Err(Error::Internal {
+            Err(RemoteCallFailure::RemoteRejected(Error::Internal {
                 message: reply
                     .error
                     .unwrap_or_else(|| "remote command failed".to_owned()),
-            })
+            }))
         }
     }
 
@@ -153,7 +172,7 @@ impl AgentsService {
         };
         let weak: Weak<Self> = Arc::downgrade(self);
         let env_id_owned = env_id.to_owned();
-        let Ok(sub) = RemoteSseSubscriber::start(
+        let Ok(mut sub) = RemoteSseSubscriber::start(
             RemoteClientConfig {
                 endpoint_url: env.endpoint_url,
                 local_identity: identity,
@@ -177,7 +196,19 @@ impl AgentsService {
         ) else {
             return;
         };
-        lock(&self.remote_subscribers).insert(env_id.to_owned(), sub);
+        let keep = {
+            let g = lock(&self.inner);
+            let mut subs = lock(&self.remote_subscribers);
+            if g.shutting_down || subs.contains_key(env_id) {
+                false
+            } else {
+                subs.insert(env_id.to_owned(), sub);
+                return;
+            }
+        };
+        if !keep {
+            sub.stop_and_join();
+        }
     }
 
     /// Stops and drops the SSE subscriber and cached RPC client for `env_id`.
@@ -208,13 +239,17 @@ impl AgentsService {
         emit_agents_changed_force(shared.as_ref());
 
         // Flush any queued offline operations (such as `run_cancel`) now that the peer is reachable.
+        // Drop permanent remote rejections (`reply.ok == false`) while keeping transport failures.
         for pending in pending_ops {
             let Ok(cmd) = serde_json::from_str::<JsonValue>(&pending.payload_json) else {
                 self.remove_pending_remote_op(&pending.id);
                 continue;
             };
-            if self.remote_call_json(env_id, &cmd).is_ok() {
-                self.remove_pending_remote_op(&pending.id);
+            match self.remote_call_json_classified(env_id, &cmd) {
+                Ok(_) | Err(RemoteCallFailure::RemoteRejected(_)) => {
+                    self.remove_pending_remote_op(&pending.id);
+                }
+                Err(RemoteCallFailure::Transport(_)) => {}
             }
         }
     }
@@ -284,6 +319,10 @@ impl AgentsService {
             if let Some(env) = g.environments.iter_mut().find(|e| e.id == env_id) {
                 "online".clone_into(&mut env.status);
                 env.last_seen_at_ms = Some(now);
+                // Deduplicate already-applied outbox records on SSE replay/reconnect.
+                if rec.outbox_seq > 0 && rec.outbox_seq <= env.last_event_seq {
+                    return;
+                }
                 if rec.outbox_seq > env.last_event_seq {
                     env.last_event_seq = rec.outbox_seq;
                     ops.push(WriteOp::AgentRemote(
@@ -300,6 +339,7 @@ impl AgentsService {
                 .payload
                 .get("remote_thread_id")
                 .and_then(JsonValue::as_str);
+            let rec_remote_rid = rec.payload.get("remote_run_id").and_then(JsonValue::as_str);
             let proxy_idx = remote_tid.and_then(|rtid| {
                 g.threads.iter().position(|t| {
                     t.environment_id == env_id && t.remote_thread_id.as_deref() == Some(rtid)
@@ -307,6 +347,11 @@ impl AgentsService {
             });
 
             if let Some(idx) = proxy_idx {
+                if g.threads[idx].remote_run_id.is_none()
+                    && let Some(rrid) = rec_remote_rid
+                {
+                    g.threads[idx].remote_run_id = Some(rrid.to_owned());
+                }
                 let local_tid = g.threads[idx].id.clone();
                 let local_run_id = g
                     .runs
@@ -320,12 +365,34 @@ impl AgentsService {
                         if let Some(aid) =
                             rec.payload.get("approval_id").and_then(JsonValue::as_str)
                         {
-                            let run_id = local_run_id
-                                .clone()
-                                .unwrap_or_else(|| "remote_run".to_owned());
+                            // Ensure a real proxy `AgentRun` row exists so FK `agent_approvals.run_id`
+                            // never violates `REFERENCES agent_runs(id)` on handoff threads.
+                            let run_id = if let Some(existing_rid) = local_run_id.clone() {
+                                existing_rid
+                            } else {
+                                let synth_id = allocate_id("run");
+                                let synth = AgentRun {
+                                    id: synth_id.clone(),
+                                    thread_id: local_tid.clone(),
+                                    driver: g.threads[idx].driver,
+                                    model: g.threads[idx].model.clone(),
+                                    interaction_mode: g.threads[idx].interaction_mode,
+                                    reasoning_effort: g.threads[idx].reasoning_effort,
+                                    status: RunStatus::WaitingApproval,
+                                    prompt: String::new(),
+                                    error_message: None,
+                                    input_tokens: 0,
+                                    output_tokens: 0,
+                                    started_at_ms: now,
+                                    finished_at_ms: None,
+                                };
+                                ops.push(WriteOp::AgentRunPut(run_to_row(&synth)));
+                                g.runs.push(synth);
+                                synth_id
+                            };
                             let approval = AgentApproval {
                                 id: aid.to_owned(),
-                                run_id: run_id.clone(),
+                                run_id,
                                 thread_id: local_tid.clone(),
                                 call_id: rec
                                     .payload
@@ -372,7 +439,11 @@ impl AgentsService {
                                 created_at_ms: now,
                                 resolved_at_ms: None,
                             };
-                            if let Some(existing) = g.approvals.iter_mut().find(|a| a.id == aid) {
+                            if let Some(existing) = g
+                                .approvals
+                                .iter_mut()
+                                .find(|a| a.id == aid && a.thread_id == local_tid)
+                            {
                                 *existing = approval.clone();
                             } else {
                                 g.approvals.push(approval.clone());
@@ -391,7 +462,10 @@ impl AgentsService {
                                 .get("decision")
                                 .and_then(JsonValue::as_str)
                                 .and_then(|s| s.parse::<ApprovalDecision>().ok())
-                            && let Some(a) = g.approvals.iter_mut().find(|a| a.id == aid)
+                            && let Some(a) = g
+                                .approvals
+                                .iter_mut()
+                                .find(|a| a.id == aid && a.thread_id == local_tid)
                         {
                             a.decision = dec;
                             a.resolved_at_ms = Some(now);
@@ -409,10 +483,11 @@ impl AgentsService {
                     }
                     "secret_requested" => {
                         if let Some(rid) = local_run_id.as_ref()
-                            && let Ok(ev) = serde_json::from_value::<AgentEvent>(
+                            && let Ok(mut ev) = serde_json::from_value::<AgentEvent>(
                                 rec.payload.get("event").cloned().unwrap_or_default(),
                             )
                         {
+                            rewrite_secret_event_run_id(&mut ev, rid);
                             g.live_events.entry(rid.clone()).or_default().push(ev);
                         }
                         g.threads[idx].status = ThreadStatus::WaitingApproval;
@@ -421,10 +496,11 @@ impl AgentsService {
                     }
                     "secret_resolved" => {
                         if let Some(rid) = local_run_id.as_ref()
-                            && let Ok(ev) = serde_json::from_value::<AgentEvent>(
+                            && let Ok(mut ev) = serde_json::from_value::<AgentEvent>(
                                 rec.payload.get("event").cloned().unwrap_or_default(),
                             )
                         {
+                            rewrite_secret_event_run_id(&mut ev, rid);
                             g.live_events.entry(rid.clone()).or_default().push(ev);
                         }
                         if g.threads[idx].status == ThreadStatus::WaitingApproval {
@@ -434,113 +510,138 @@ impl AgentsService {
                         }
                     }
                     "run_terminal" | "run_interrupted" => {
-                        let status = rec
-                            .payload
-                            .get("status")
-                            .and_then(JsonValue::as_str)
-                            .and_then(|s| s.parse::<RunStatus>().ok())
-                            .unwrap_or(if rec.kind == "run_interrupted" {
-                                RunStatus::Interrupted
-                            } else {
-                                RunStatus::Completed
-                            });
-                        let summary_text = rec
-                            .payload
-                            .get("summary")
-                            .and_then(JsonValue::as_str)
-                            .unwrap_or("")
-                            .to_owned();
-                        let error_msg = rec
-                            .payload
-                            .get("error_message")
-                            .and_then(JsonValue::as_str)
-                            .map(ToOwned::to_owned);
-
-                        if let Some(rid) = local_run_id.as_ref() {
-                            if !summary_text.is_empty() {
-                                g.live_text.insert(rid.clone(), summary_text.clone());
-                            }
-                            if let Some(run) = g.runs.iter_mut().find(|r| r.id == *rid) {
-                                run.status = status;
-                                run.error_message = error_msg;
-                                run.finished_at_ms = Some(now);
-                                ops.push(WriteOp::AgentRunPut(run_to_row(run)));
-                            }
-                        }
-
-                        // Cancel any lingering pending approvals on this proxy thread.
-                        for appr in &mut g.approvals {
-                            if appr.thread_id == local_tid
-                                && appr.decision == ApprovalDecision::Pending
-                            {
-                                appr.decision = ApprovalDecision::Cancelled;
-                                appr.resolved_at_ms = Some(now);
-                                ops.push(WriteOp::AgentApprovalResolve {
-                                    id: appr.id.clone(),
-                                    decision: ApprovalDecision::Cancelled.as_str().to_owned(),
-                                    resolved_at: now,
+                        // Ignore stale terminal events belonging to an older remote run.
+                        if let (Some(expected_rrid), Some(actual_rrid)) =
+                            (g.threads[idx].remote_run_id.as_deref(), rec_remote_rid)
+                            && expected_rrid != actual_rrid
+                        {
+                            // Cursor already advanced above; skip clobbering active newer run.
+                        } else {
+                            let status = rec
+                                .payload
+                                .get("status")
+                                .and_then(JsonValue::as_str)
+                                .and_then(|s| s.parse::<RunStatus>().ok())
+                                .unwrap_or(if rec.kind == "run_interrupted" {
+                                    RunStatus::Interrupted
+                                } else {
+                                    RunStatus::Completed
                                 });
-                            }
-                        }
+                            let summary_text = rec
+                                .payload
+                                .get("summary")
+                                .and_then(JsonValue::as_str)
+                                .unwrap_or("")
+                                .to_owned();
+                            let error_msg = rec
+                                .payload
+                                .get("error_message")
+                                .and_then(JsonValue::as_str)
+                                .map(ToOwned::to_owned);
 
-                        g.threads[idx].status = match status {
-                            RunStatus::Completed => ThreadStatus::Completed,
-                            RunStatus::Failed => ThreadStatus::Failed,
-                            _ => ThreadStatus::Idle,
-                        };
-                        g.threads[idx].unread = true;
-                        g.threads[idx].updated_at_ms = now;
-                        let parent_id = g.threads[idx].parent_thread_id.clone();
-                        let child_role = g.threads[idx].role.clone();
-                        let should_wake =
-                            g.threads[idx].wake_parent && g.settings.remote_auto_wake_parent;
-                        ops.push(WriteOp::AgentThreadPut(thread_to_row(&g.threads[idx])));
-
-                        // Emit `ChildCompleted` onto parent thread and optionally auto-wake idle parent.
-                        if let Some(pid) = parent_id {
-                            let child_run_id =
-                                local_run_id.unwrap_or_else(|| "remote_run".to_owned());
-                            let ev = AgentEvent::ChildCompleted {
-                                parent_thread_id: pid.clone(),
-                                child_thread_id: local_tid.clone(),
-                                child_run_id: child_run_id.clone(),
-                                role: child_role.clone(),
-                                status,
-                                summary: summary_text.chars().take(1_000).collect(),
-                            };
-                            if let Some(prid) = g
-                                .runs
-                                .iter()
-                                .filter(|r| r.thread_id == pid)
-                                .max_by_key(|r| r.started_at_ms)
-                                .map(|r| r.id.clone())
-                            {
-                                g.live_events
-                                    .entry(prid.clone())
-                                    .or_default()
-                                    .push(ev.clone());
-                                if let Some(row) = event_to_row(&prid, &pid, now, &ev, now) {
-                                    ops.push(WriteOp::AgentEventPut(row));
+                            if let Some(rid) = local_run_id.as_ref() {
+                                if !summary_text.is_empty() {
+                                    g.live_text.insert(rid.clone(), summary_text.clone());
+                                }
+                                if let Some(run) = g.runs.iter_mut().find(|r| r.id == *rid) {
+                                    run.status = status;
+                                    run.error_message = error_msg;
+                                    run.finished_at_ms = Some(now);
+                                    ops.push(WriteOp::AgentRunPut(run_to_row(run)));
                                 }
                             }
-                            if let Some(parent) = g.threads.iter_mut().find(|t| t.id == pid) {
-                                parent.unread = true;
-                                parent.updated_at_ms = now;
-                                ops.push(WriteOp::AgentThreadPut(thread_to_row(parent)));
+
+                            // Cancel any lingering pending approvals on this proxy thread.
+                            for appr in &mut g.approvals {
+                                if appr.thread_id == local_tid
+                                    && appr.decision == ApprovalDecision::Pending
+                                {
+                                    appr.decision = ApprovalDecision::Cancelled;
+                                    appr.resolved_at_ms = Some(now);
+                                    ops.push(WriteOp::AgentApprovalResolve {
+                                        id: appr.id.clone(),
+                                        decision: ApprovalDecision::Cancelled.as_str().to_owned(),
+                                        resolved_at: now,
+                                    });
+                                }
                             }
-                            let parent_busy = g.active_runs.values().any(|h| h.thread_id == pid);
-                            if should_wake && !parent_busy {
-                                let env_label = g
-                                    .environments
+
+                            g.threads[idx].status = match status {
+                                RunStatus::Completed => ThreadStatus::Completed,
+                                RunStatus::Failed => ThreadStatus::Failed,
+                                _ => ThreadStatus::Idle,
+                            };
+                            g.threads[idx].unread = true;
+                            g.threads[idx].updated_at_ms = now;
+                            let parent_id = g.threads[idx].parent_thread_id.clone();
+                            let child_role = g.threads[idx].role.clone();
+                            let should_wake =
+                                g.threads[idx].wake_parent && g.settings.remote_auto_wake_parent;
+                            ops.push(WriteOp::AgentThreadPut(thread_to_row(&g.threads[idx])));
+
+                            // Emit `ChildCompleted` onto parent thread and optionally auto-wake idle parent.
+                            if let Some(pid) = parent_id {
+                                let child_run_id =
+                                    local_run_id.unwrap_or_else(|| "remote_run".to_owned());
+                                let ev = AgentEvent::ChildCompleted {
+                                    parent_thread_id: pid.clone(),
+                                    child_thread_id: local_tid.clone(),
+                                    child_run_id,
+                                    role: child_role.clone(),
+                                    status,
+                                    summary: summary_text.chars().take(1_000).collect(),
+                                };
+                                if let Some(prid) = g
+                                    .runs
                                     .iter()
-                                    .find(|e| e.id == env_id)
-                                    .map_or("remote machine", |e| e.label.as_str());
-                                let prompt = format!(
-                                    "Remote child thread ({child_role} on {env_label}, id {local_tid}) finished with status {}.\n\nSummary:\n{}",
-                                    status.as_str(),
-                                    summary_text.chars().take(2_000).collect::<String>()
-                                );
-                                wake_parent_request = Some((pid, prompt));
+                                    .filter(|r| r.thread_id == pid)
+                                    .max_by_key(|r| r.started_at_ms)
+                                    .map(|r| r.id.clone())
+                                {
+                                    g.live_events
+                                        .entry(prid.clone())
+                                        .or_default()
+                                        .push(ev.clone());
+                                    if let Some(row) = event_to_row(&prid, &pid, now, &ev, now) {
+                                        ops.push(WriteOp::AgentEventPut(row));
+                                    }
+                                }
+                                let (parent_archived, parent_remote_busy) = if let Some(parent) =
+                                    g.threads.iter_mut().find(|t| t.id == pid)
+                                {
+                                    parent.unread = true;
+                                    parent.updated_at_ms = now;
+                                    ops.push(WriteOp::AgentThreadPut(thread_to_row(parent)));
+                                    let rbusy = parent.environment_id
+                                        != flash_agents::DEFAULT_ENVIRONMENT_ID
+                                        && matches!(
+                                            parent.status,
+                                            ThreadStatus::Running | ThreadStatus::WaitingApproval
+                                        );
+                                    (parent.archived, rbusy)
+                                } else {
+                                    (true, true)
+                                };
+                                let parent_local_busy =
+                                    g.active_runs.values().any(|h| h.thread_id == pid);
+                                if should_wake
+                                    && status != RunStatus::Cancelled
+                                    && !parent_archived
+                                    && !parent_remote_busy
+                                    && !parent_local_busy
+                                {
+                                    let env_label = g
+                                        .environments
+                                        .iter()
+                                        .find(|e| e.id == env_id)
+                                        .map_or("remote machine", |e| e.label.as_str());
+                                    let prompt = format!(
+                                        "Remote child thread ({child_role} on {env_label}, id {local_tid}) finished with status {}.\n\nSummary:\n{}",
+                                        status.as_str(),
+                                        summary_text.chars().take(2_000).collect::<String>()
+                                    );
+                                    wake_parent_request = Some((pid, prompt));
+                                }
                             }
                         }
                     }
@@ -559,7 +660,7 @@ impl AgentsService {
         emit_agents_changed_force(shared.as_ref());
 
         if let Some((parent_id, wake_prompt)) = wake_parent_request {
-            let _ = self.start_run_internal(&parent_id, &wake_prompt, StartRunOptions::default());
+            self.dispatch_parent_wakeup(&parent_id, &wake_prompt);
         }
     }
 
@@ -781,7 +882,7 @@ impl AgentsService {
 
         self.ensure_peer_subscriber(&params.environment_id);
 
-        let started = self.remote_call_json(
+        let started = match self.remote_call_json(
             &params.environment_id,
             &json!({
                 "op": "run_start",
@@ -790,7 +891,13 @@ impl AgentsService {
                 "interaction_mode": params.interaction_mode.as_str(),
                 "reasoning_effort": params.reasoning_effort.as_str(),
             }),
-        )?;
+        ) {
+            Ok(val) => val,
+            Err(err) => {
+                self.rollback_failed_proxy_run(&proxy_thread_id, &proxy_run_id, &err);
+                return Err(err);
+            }
+        };
         let remote_run_id = started
             .get("run")
             .and_then(|r| r.get("id"))
@@ -820,5 +927,14 @@ impl AgentsService {
             "remote_thread_id": remote_tid,
             "remote_run_id": remote_run_id,
         }))
+    }
+}
+
+fn rewrite_secret_event_run_id(ev: &mut AgentEvent, local_run_id: &str) {
+    match ev {
+        AgentEvent::SecretRequested { run_id, .. } | AgentEvent::SecretResolved { run_id, .. } => {
+            local_run_id.clone_into(run_id);
+        }
+        _ => {}
     }
 }

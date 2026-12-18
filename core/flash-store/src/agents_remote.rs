@@ -457,12 +457,23 @@ fn load_project_links_conn(conn: &Connection) -> Result<Vec<AgentProjectLinkRow>
 }
 
 fn max_outbox_seq_conn(conn: &Connection) -> Result<i64, StoreError> {
-    conn.query_row(
-        "SELECT COALESCE(MAX(seq), 0) FROM agent_remote_outbox",
-        [],
-        |row| row.get(0),
-    )
-    .map_err(|e| StoreError::sqlite("reading max agent_remote_outbox seq", e))
+    let table_max: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM agent_remote_outbox",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| StoreError::sqlite("reading max agent_remote_outbox seq", e))?;
+    // `sqlite_sequence` persists the monotonic AUTOINCREMENT high-water mark even after
+    // `OutboxPrune` deletes all rows, preventing sequence regression across Host restarts.
+    let seq_max: i64 = conn
+        .query_row(
+            "SELECT COALESCE(seq, 0) FROM sqlite_sequence WHERE name = 'agent_remote_outbox'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    Ok(table_max.max(seq_max))
 }
 
 fn load_outbox_after_conn(

@@ -564,6 +564,25 @@ impl AgentsService {
     ) -> Result<flash_agents::DiffSummary, Error> {
         compute_thread_diff_summary_pub(thread, project)
     }
+
+    pub(super) fn load_persisted_events_for_runs(&self, runs: &[AgentRun]) -> JsonValue {
+        let Ok(reader) = flash_store::open_reader(&crate::core::db_dir(&self.data_dir)) else {
+            return json!({});
+        };
+        let mut map = serde_json::Map::new();
+        for run in runs {
+            if let Ok(rows) = reader.load_agent_events(&run.id) {
+                let parsed: Vec<flash_agents::AgentEvent> = rows
+                    .iter()
+                    .filter_map(|r| {
+                        serde_json::from_str::<flash_agents::AgentEvent>(&r.payload_json).ok()
+                    })
+                    .collect();
+                map.insert(run.id.clone(), json!(parsed));
+            }
+        }
+        JsonValue::Object(map)
+    }
 }
 
 pub(super) fn compute_thread_diff_summary_pub(

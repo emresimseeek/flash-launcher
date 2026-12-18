@@ -31,6 +31,7 @@ fn peer_secret_key(peer_env_id: &str) -> String {
 /// [`GatedHost`] (or a test-only in-memory store when `host_gate` is absent).
 pub(super) struct RemoteKeyStore {
     host_gate: Mutex<Option<Arc<GatedHost>>>,
+    identity_init_lock: Mutex<()>,
     cached_identity: Mutex<Option<Arc<MachineIdentity>>>,
     memory_peers: Mutex<HashMap<String, PeerKeyMaterial>>,
 }
@@ -40,6 +41,7 @@ impl RemoteKeyStore {
     pub(super) fn new() -> Self {
         Self {
             host_gate: Mutex::new(None),
+            identity_init_lock: Mutex::new(()),
             cached_identity: Mutex::new(None),
             memory_peers: Mutex::new(HashMap::new()),
         }
@@ -63,12 +65,26 @@ impl RemoteKeyStore {
             }
         }
 
+        // Serialize initial Keychain load / generation / persist so concurrent callers cannot
+        // generate two keypairs and overwrite OS Keychain with a discarded identity.
+        let _init_guard = lock(&self.identity_init_lock);
+        {
+            let guard = lock(&self.cached_identity);
+            if let Some(id) = guard.as_ref() {
+                return Ok(Arc::clone(id));
+            }
+        }
+
         let host_opt = self.current_host();
         let loaded = if let Some(host) = &host_opt {
             match host.secret_read(IDENTITY_SECRET_KEY) {
                 SecretReadResult::Found(bytes) => {
                     let sec = SecretBytes::from_vec(bytes);
-                    MachineIdentity::from_pkcs8_bytes(sec).ok()
+                    let id =
+                        MachineIdentity::from_pkcs8_bytes(sec).map_err(|_| Error::Internal {
+                            message: "corrupt Sparks machine identity in OS keystore".to_owned(),
+                        })?;
+                    Some(id)
                 }
                 SecretReadResult::NotFound => None,
                 SecretReadResult::Denied(_)
@@ -100,11 +116,7 @@ impl RemoteKeyStore {
         };
 
         let arc = Arc::new(identity);
-        let mut guard = lock(&self.cached_identity);
-        if let Some(existing) = guard.as_ref() {
-            return Ok(Arc::clone(existing));
-        }
-        *guard = Some(Arc::clone(&arc));
+        *lock(&self.cached_identity) = Some(Arc::clone(&arc));
         Ok(arc)
     }
 

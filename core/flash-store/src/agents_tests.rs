@@ -540,4 +540,6 @@ fn step_33_remote_environments_project_links_outbox_and_pending_ops_crud() {
             .len(),
         0
     );
+    // Outbox high-water mark stays monotonic via `sqlite_sequence` even after pruning all rows.
+    assert!(reader.max_agent_remote_outbox_seq().unwrap() >= 2);
 }

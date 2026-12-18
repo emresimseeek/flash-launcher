@@ -29,7 +29,6 @@ use crate::settings::AgentsSettings;
 use crate::sync::lock;
 
 use super::convert::{CoreMcpBridge, approval_to_row, event_to_row, run_to_row, thread_to_row};
-use super::ops::StartRunOptions;
 use super::{AgentsInner, AgentsService, emit_agents_changed_force, emit_agents_changed_throttled};
 
 const MAX_RETAINED_LIVE_EVENTS: usize = 200;
@@ -691,13 +690,28 @@ fn finalize_run(
                     ops.push(WriteOp::AgentEventPut(row));
                 }
             }
-            if let Some(parent) = g.threads.iter_mut().find(|t| t.id == parent_id) {
-                parent.unread = true;
-                parent.updated_at_ms = now_ms;
-                ops.push(WriteOp::AgentThreadPut(thread_to_row(parent)));
-            }
-            let parent_busy = g.active_runs.values().any(|h| h.thread_id == parent_id);
-            if wake_flag && g.settings.remote_auto_wake_parent && !parent_busy {
+            let (parent_archived, parent_busy) =
+                if let Some(parent) = g.threads.iter_mut().find(|t| t.id == parent_id) {
+                    parent.unread = true;
+                    parent.updated_at_ms = now_ms;
+                    ops.push(WriteOp::AgentThreadPut(thread_to_row(parent)));
+                    let remote_busy = parent.environment_id != flash_agents::DEFAULT_ENVIRONMENT_ID
+                        && matches!(
+                            parent.status,
+                            ThreadStatus::Running | ThreadStatus::WaitingApproval
+                        );
+                    (parent.archived, remote_busy)
+                } else {
+                    (true, true)
+                };
+            let local_busy = g.active_runs.values().any(|h| h.thread_id == parent_id);
+            if wake_flag
+                && g.settings.remote_auto_wake_parent
+                && params.status != RunStatus::Cancelled
+                && !parent_archived
+                && !parent_busy
+                && !local_busy
+            {
                 let prompt = format!(
                     "Child subagent ({child_role}, thread {}) finished with status {}.\n\nSummary:\n{}",
                     params.thread_id,
@@ -739,7 +753,7 @@ fn finalize_run(
     if let Some((parent_id, wake_prompt)) = wake_parent_request
         && let Some(svc) = service.upgrade()
     {
-        let _ = svc.start_run_internal(&parent_id, &wake_prompt, StartRunOptions::default());
+        svc.dispatch_parent_wakeup(&parent_id, &wake_prompt);
     }
 }
 

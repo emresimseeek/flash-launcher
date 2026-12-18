@@ -199,7 +199,13 @@ impl AgentsService {
         self: &Arc<Self>,
         args: &JsonValue,
     ) -> Result<JsonValue, Error> {
-        let raw = self.op_thread_handoff(args)?;
+        let mut sanitized = args.clone();
+        if let Some(obj) = sanitized.as_object_mut() {
+            // MCP callers must never escalate remote approval policy to FullAccess.
+            obj.remove("approval_policy");
+            obj.insert("_from_mcp".to_owned(), json!(true));
+        }
+        let raw = self.op_thread_handoff(&sanitized)?;
         serde_json::from_str(&raw).map_err(|_| Error::Internal {
             message: "parsing thread_handoff response".to_owned(),
         })
