@@ -15,6 +15,7 @@ flash-plugin-host = { workspace = true }
 flash-types = { workspace = true }
 getrandom = { workspace = true }
 jiff = { workspace = true }
+percent-encoding = { workspace = true }
 pulldown-cmark = { workspace = true }
 ring = { workspace = true }
 same-file = { workspace = true }
@@ -22,6 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+ureq = { workspace = true }
 
 [dev-dependencies]
 flash-http = { workspace = true }
