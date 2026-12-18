@@ -243,22 +243,35 @@ impl AgentsService {
         };
         emit_agents_changed_force(shared.as_ref());
 
-        // Flush any queued offline operations (such as `run_cancel`) now that the peer is reachable.
-        // Drop permanent remote rejections (`reply.ok == false`) while keeping transport failures.
-        for pending in pending_ops {
-            let Ok(cmd) = serde_json::from_str::<JsonValue>(&pending.payload_json) else {
-                self.remove_pending_remote_op(&pending.id);
-                continue;
-            };
-            match self.remote_call_json_classified(env_id, &cmd) {
-                Ok(_) | Err(RemoteCallFailure::RemoteRejected(_)) => {
-                    self.remove_pending_remote_op(&pending.id);
+        // Offload blocking RPC flush + T3 Connect session sync to a short-lived background helper
+        // thread so the SSE reader thread never blocks `stop_and_join()` or stream consumption.
+        let weak: Weak<Self> = Arc::downgrade(self);
+        let env_owned = env_id.to_owned();
+        let _ = std::thread::Builder::new()
+            .name("flash-sparks-sync".to_owned())
+            .spawn(move || {
+                let Some(svc) = weak.upgrade() else {
+                    return;
+                };
+                for pending in pending_ops {
+                    if lock(&svc.inner).shutting_down {
+                        return;
+                    }
+                    let Ok(cmd) = serde_json::from_str::<JsonValue>(&pending.payload_json) else {
+                        svc.remove_pending_remote_op(&pending.id);
+                        continue;
+                    };
+                    match svc.remote_call_json_classified(&env_owned, &cmd) {
+                        Ok(_) | Err(RemoteCallFailure::RemoteRejected(_)) => {
+                            svc.remove_pending_remote_op(&pending.id);
+                        }
+                        Err(RemoteCallFailure::Transport(_)) => {}
+                    }
                 }
-                Err(RemoteCallFailure::Transport(_)) => {}
-            }
-        }
-        // Automatically sync authorized T3 Connect sessions from this peer on connect/reconnect.
-        let _ = self.sync_peer_sessions(env_id);
+                if !lock(&svc.inner).shutting_down {
+                    let _ = svc.sync_peer_sessions(&env_owned);
+                }
+            });
     }
 
     fn on_peer_sse_disconnected(&self, env_id: &str) {
@@ -363,12 +376,27 @@ impl AgentsService {
                     g.threads[idx].remote_run_id = Some(rrid.to_owned());
                 }
                 let local_tid = g.threads[idx].id.clone();
-                let local_run_id = g
-                    .runs
-                    .iter()
-                    .filter(|r| r.thread_id == local_tid)
-                    .max_by_key(|r| r.started_at_ms)
-                    .map(|r| r.id.clone());
+                let local_run_id = rec_remote_rid
+                    .and_then(|rrid| {
+                        g.runs
+                            .iter()
+                            .find(|r| r.id == rrid && r.thread_id == local_tid)
+                            .map(|r| r.id.clone())
+                    })
+                    .or_else(|| {
+                        g.runs
+                            .iter()
+                            .filter(|r| r.thread_id == local_tid && !r.status.is_terminal())
+                            .max_by_key(|r| r.started_at_ms)
+                            .map(|r| r.id.clone())
+                    })
+                    .or_else(|| {
+                        g.runs
+                            .iter()
+                            .filter(|r| r.thread_id == local_tid)
+                            .max_by_key(|r| r.started_at_ms)
+                            .map(|r| r.id.clone())
+                    });
 
                 match rec.kind.as_str() {
                     "approval_requested" => {
@@ -880,12 +908,15 @@ impl AgentsService {
             finished_at_ms: None,
         };
 
-        let (writer, shared) = {
+        let (writer, shared, saved_proxy) = {
             let mut g = lock(&self.inner);
-            g.threads.insert(0, proxy_thread.clone());
+            let saved = super::remote_connect::upsert_client_proxy_thread_locked(&mut g, proxy_thread);
+            proxy_run.thread_id.clone_from(&saved.id);
             g.runs.insert(0, proxy_run.clone());
-            (g.writer.clone(), g.shared.clone())
+            (g.writer.clone(), g.shared.clone(), saved)
         };
+        let proxy_thread = saved_proxy;
+        let proxy_thread_id = proxy_thread.id.clone();
         commit_ops(
             writer.clone(),
             vec![

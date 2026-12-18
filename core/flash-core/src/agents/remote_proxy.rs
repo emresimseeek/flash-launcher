@@ -25,8 +25,8 @@ use super::ops::StartRunOptions;
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
 
 impl AgentsService {
-    /// Routes `thread_create` to a paired remote host when `environment_id` names a remote peer,
-    /// otherwise creates a local thread via [`Self::op_thread_create`].
+    /// Routes `thread_create` to a paired remote host when `environment_id` names a remote peer
+    /// OR when `project_id` points to a mirrored remote virtual project.
     pub(super) fn op_thread_create_routed(
         self: &Arc<Self>,
         v: &JsonValue,
@@ -35,6 +35,16 @@ impl AgentsService {
             opt_str(v, "environment_id").filter(|e| !e.is_empty() && *e != DEFAULT_ENVIRONMENT_ID)
         {
             return self.remote_proxy_thread_create(env_id, v);
+        }
+        if let Some(pid) = opt_str(v, "project_id") {
+            let proj_env = lock(&self.inner)
+                .projects
+                .iter()
+                .find(|p| p.id == pid)
+                .map(|p| p.environment_id.clone());
+            if let Some(env_id) = proj_env.filter(|e| e != DEFAULT_ENVIRONMENT_ID) {
+                return self.remote_proxy_thread_create(&env_id, v);
+            }
         }
         self.op_thread_create(v)
     }
@@ -177,7 +187,7 @@ impl AgentsService {
             host_policy,
             self.clock.now_ms(),
         );
-        let (writer, shared) = {
+        let (writer, shared, saved_proxy) = {
             let mut g = lock(&self.inner);
             if g.shutting_down {
                 return Err(Error::ShuttingDown);
@@ -191,13 +201,13 @@ impl AgentsService {
                     what: "remote environment",
                 });
             }
-            g.threads.insert(0, proxy.clone());
-            (g.writer.clone(), g.shared.clone())
+            let saved = super::remote_connect::upsert_client_proxy_thread_locked(&mut g, proxy);
+            (g.writer.clone(), g.shared.clone(), saved)
         };
-        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&proxy)))?;
+        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&saved_proxy)))?;
         self.ensure_peer_subscriber(env_id);
         emit_agents_changed_force(shared.as_ref());
-        to_json(&json!({ "thread": proxy }))
+        to_json(&json!({ "thread": saved_proxy }))
     }
 
     #[expect(

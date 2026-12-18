@@ -351,6 +351,11 @@ impl AgentsService {
                     what: "agent project",
                 })?
         };
+        if project.environment_id != DEFAULT_ENVIRONMENT_ID || project.root_path.trim().is_empty() {
+            return Err(Error::InvalidArgument {
+                what: "remote mirrored project requires remote thread_create",
+            });
+        }
         let requested_mode =
             opt_str(v, "worktree_mode").and_then(|s| s.parse::<WorktreeMode>().ok());
         let worktree_mode = requested_mode.unwrap_or(project.worktree_mode);
@@ -463,7 +468,21 @@ impl AgentsService {
 
     pub(super) fn op_thread_update(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
-        if let Some(res) = self.try_remote_thread_update(thread_id, v) {
+        let has_remote_fields = [
+            "title",
+            "pinned",
+            "archived",
+            "approval_policy",
+            "interaction_mode",
+            "reasoning_effort",
+            "driver",
+            "model",
+        ]
+        .iter()
+        .any(|k| v.get(*k).is_some());
+        if has_remote_fields
+            && let Some(res) = self.try_remote_thread_update(thread_id, v)
+        {
             return res;
         }
         let now = self.clock.now_ms();

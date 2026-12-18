@@ -491,7 +491,7 @@ impl AgentsService {
                 if let Some(latest) = g
                     .runs
                     .iter()
-                    .filter(|r| r.thread_id == t.id)
+                    .filter(|r| r.thread_id == t.id && !r.status.is_terminal())
                     .max_by_key(|r| r.started_at_ms)
                     && !active_run_ids.iter().any(|x| x == &latest.id)
                 {

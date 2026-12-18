@@ -753,6 +753,17 @@ fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() 
     );
     assert_eq!(host_check["thread"]["title"], json!("Renamed From Mac"));
     assert_eq!(host_check["thread"]["interaction_mode"], json!("plan"));
+    assert_eq!(
+        host_check["thread"]["approval_policy"],
+        json!("read_only"),
+        "Plan mode via remote thread_update must force ReadOnly"
+    );
+    // Clearing unread-only on proxy thread succeeds locally without clobbering state.
+    let cleared = cmd(
+        &node_a,
+        &json!({ "op": "thread_update", "thread_id": proxy_tid, "unread": false }),
+    );
+    assert_eq!(cleared["thread"]["unread"], json!(false));
 
     // 5. Direct remote `thread_create` on remote-only project (no local `project_id`).
     let created_remote_only = cmd(

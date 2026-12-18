@@ -30,6 +30,10 @@ use super::convert::{
     approval_to_row, project_link_to_row, project_to_row, require_str, run_to_row, thread_to_row,
     to_json,
 };
+pub(super) use super::remote_host_connect::{
+    cleanup_unlinked_environment_locked, safe_virtual_project_id,
+    upsert_client_proxy_thread_locked,
+};
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
 
 impl AgentsService {
@@ -94,7 +98,12 @@ impl AgentsService {
     }
 
     /// Reconciles all authorized remote sessions from `env_id` into local proxy threads.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "atomically reconciles mirrored remote projects, links, proxy threads, and safe pruning"
+    )]
     pub(super) fn sync_peer_sessions(&self, env_id: &str) -> Result<(usize, usize, bool), Error> {
+        let sync_started_ms = self.clock.now_ms();
         let reply = self.remote_call_json(env_id, &json!({ "op": "env_threads_list" }))?;
         let share_local = reply
             .get("share_local_sessions")
@@ -163,12 +172,19 @@ impl AgentsService {
                 synced_count += 1;
             }
 
-            // 3. Prune mirrored proxy threads for `env_id` that no longer exist on Host.
+            // 3. Prune mirrored proxy threads for `env_id` that no longer exist on Host,
+            //    skipping threads created concurrently after `sync_started_ms` or with active runs.
             let stale_ids: Vec<String> = g
                 .threads
                 .iter()
                 .filter(|t| {
                     t.environment_id == env_id
+                        && t.created_at_ms < sync_started_ms
+                        && !matches!(t.status, ThreadStatus::Running | ThreadStatus::WaitingApproval)
+                        && !g
+                            .runs
+                            .iter()
+                            .any(|r| r.thread_id == t.id && !r.status.is_terminal())
                         && t.remote_thread_id
                             .as_deref()
                             .is_some_and(|rtid| !seen_remote_tids.contains(rtid))
@@ -177,6 +193,16 @@ impl AgentsService {
                 .collect();
             for stale_id in stale_ids {
                 g.threads.retain(|t| t.id != stale_id);
+                let dead_runs: Vec<String> = g
+                    .runs
+                    .iter()
+                    .filter(|r| r.thread_id == stale_id)
+                    .map(|r| r.id.clone())
+                    .collect();
+                for rid in &dead_runs {
+                    g.live_events.remove(rid);
+                    g.live_text.remove(rid);
+                }
                 g.runs.retain(|r| r.thread_id != stale_id);
                 g.approvals.retain(|a| a.thread_id != stale_id);
                 ops.push(WriteOp::AgentThreadDelete { id: stale_id });
@@ -282,7 +308,11 @@ impl AgentsService {
                     else {
                         return true;
                     };
-                    let Some(host_run_id) = rec.payload.get("remote_run_id").and_then(JsonValue::as_str)
+                    let Some(host_run_id) = rec
+                        .payload
+                        .get("remote_run_id")
+                        .and_then(JsonValue::as_str)
+                        .filter(|s| !s.trim().is_empty())
                     else {
                         return true;
                     };
@@ -295,13 +325,20 @@ impl AgentsService {
                         g.threads[idx].status = ThreadStatus::Running;
                         g.threads[idx].updated_at_ms = now;
                         ops.push(WriteOp::AgentThreadPut(thread_to_row(&g.threads[idx])));
-                        if !g
-                            .runs
-                            .iter()
-                            .any(|r| r.id == host_run_id && r.thread_id == local_tid)
-                        {
+                        // If a Client-initiated proxy run (or matching run) is already active on
+                        // this thread, do not push a duplicate `Running` run row.
+                        let has_active_or_same = g.runs.iter().any(|r| {
+                            r.thread_id == local_tid
+                                && (r.id == host_run_id || !r.status.is_terminal())
+                        });
+                        if !has_active_or_same {
+                            let local_run_pk = if g.runs.iter().any(|r| r.id == host_run_id) {
+                                allocate_id("run")
+                            } else {
+                                host_run_id.to_owned()
+                            };
                             let run = AgentRun {
-                                id: host_run_id.to_owned(),
+                                id: local_run_pk,
                                 thread_id: local_tid,
                                 driver: rec
                                     .payload
@@ -364,11 +401,22 @@ impl AgentsService {
                     }) else {
                         return true;
                     };
+                    if let Some(expected) = g.threads[idx].remote_run_id.as_deref()
+                        && expected != host_run_id
+                    {
+                        return true;
+                    }
                     let local_tid = g.threads[idx].id.clone();
                     let target_rid = g
                         .runs
                         .iter()
                         .find(|r| r.id == host_run_id && r.thread_id == local_tid)
+                        .or_else(|| {
+                            g.runs
+                                .iter()
+                                .filter(|r| r.thread_id == local_tid && !r.status.is_terminal())
+                                .max_by_key(|r| r.started_at_ms)
+                        })
                         .or_else(|| {
                             g.runs
                                 .iter()
@@ -401,6 +449,10 @@ impl AgentsService {
 
     /// Hydrates full remote conversation history (`runs`, `events_by_run`, `live_events`,
     /// `live_text`, `approvals`, `diff`) for a remote proxy thread when `sync_remote: true`.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "rewrites remote thread/run/approval IDs to local proxy thread with FK-safe approval sync"
+    )]
     pub(super) fn hydrate_remote_thread_get(
         &self,
         thread_id: &str,
@@ -438,7 +490,10 @@ impl AgentsService {
                     let Ok(mut appr) = serde_json::from_value::<AgentApproval>(a_val.clone()) else {
                         continue;
                     };
-                    if appr.decision != ApprovalDecision::Pending {
+                    if appr.decision != ApprovalDecision::Pending
+                        || appr.id.trim().is_empty()
+                        || appr.run_id.trim().is_empty()
+                    {
                         continue;
                     }
                     if g.approvals
@@ -448,25 +503,41 @@ impl AgentsService {
                         continue;
                     }
                     thread_id.clone_into(&mut appr.thread_id);
-                    // Ensure referenced run row exists for FK `agent_approvals.run_id`.
-                    if !g.runs.iter().any(|r| r.id == appr.run_id) {
-                        let synth = AgentRun {
-                            id: appr.run_id.clone(),
-                            thread_id: thread_id.to_owned(),
-                            driver: g.threads[idx].driver,
-                            model: g.threads[idx].model.clone(),
-                            interaction_mode: g.threads[idx].interaction_mode,
-                            reasoning_effort: g.threads[idx].reasoning_effort,
-                            status: RunStatus::WaitingApproval,
-                            prompt: String::new(),
-                            error_message: None,
-                            input_tokens: 0,
-                            output_tokens: 0,
-                            started_at_ms: appr.created_at_ms,
-                            finished_at_ms: None,
+                    // Ensure referenced run row exists on THIS thread (never point FK at another thread's run).
+                    let same_thread_run = g
+                        .runs
+                        .iter()
+                        .any(|r| r.id == appr.run_id && r.thread_id == thread_id);
+                    if !same_thread_run {
+                        let safe_run_id = if g.runs.iter().any(|r| r.id == appr.run_id) {
+                            g.runs
+                                .iter()
+                                .filter(|r| r.thread_id == thread_id)
+                                .max_by_key(|r| r.started_at_ms)
+                                .map_or_else(|| allocate_id("run"), |r| r.id.clone())
+                        } else {
+                            appr.run_id.clone()
                         };
-                        ops.push(WriteOp::AgentRunPut(run_to_row(&synth)));
-                        g.runs.push(synth);
+                        if !g.runs.iter().any(|r| r.id == safe_run_id) {
+                            let synth = AgentRun {
+                                id: safe_run_id.clone(),
+                                thread_id: thread_id.to_owned(),
+                                driver: g.threads[idx].driver,
+                                model: g.threads[idx].model.clone(),
+                                interaction_mode: g.threads[idx].interaction_mode,
+                                reasoning_effort: g.threads[idx].reasoning_effort,
+                                status: RunStatus::WaitingApproval,
+                                prompt: String::new(),
+                                error_message: None,
+                                input_tokens: 0,
+                                output_tokens: 0,
+                                started_at_ms: appr.created_at_ms,
+                                finished_at_ms: None,
+                            };
+                            ops.push(WriteOp::AgentRunPut(run_to_row(&synth)));
+                            g.runs.push(synth);
+                        }
+                        appr.run_id = safe_run_id;
                     }
                     if let Some(slot) = g
                         .approvals
@@ -539,6 +610,9 @@ impl AgentsService {
                     };
                     if let Some(rt) = val.get("thread") {
                         apply_remote_thread_fields(t, rt, now);
+                    }
+                    if let Some(unread) = v.get("unread").and_then(JsonValue::as_bool) {
+                        t.unread = unread;
                     }
                     let u = t.clone();
                     (g.writer.clone(), g.shared.clone(), u)
@@ -650,9 +724,9 @@ fn resolve_or_create_mirrored_project(
         return local_id;
     }
 
-    // 3. Upsert deterministic virtual remote project so remote-only workspaces appear cleanly.
+    // 3. Upsert deterministic, path-safe virtual remote project so remote-only workspaces appear cleanly.
     let suffix = if remote_pid.is_empty() { "default" } else { remote_pid };
-    let virtual_id = format!("rproj_{env_id}_{suffix}");
+    let virtual_id = safe_virtual_project_id(env_id, suffix);
     let name = rproj_meta
         .and_then(|m| m.get("name"))
         .and_then(JsonValue::as_str)

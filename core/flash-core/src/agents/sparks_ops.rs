@@ -66,8 +66,11 @@ impl AgentsService {
                 .collect();
             (project.root_path.clone(), global, overrides, trusts)
         };
-        let manifest =
-            inspect_repo_mcp_manifest(Path::new(&root_path)).map_err(|e| map_agent_err(&e))?;
+        let manifest = if root_path.trim().is_empty() {
+            None
+        } else {
+            inspect_repo_mcp_manifest(Path::new(&root_path)).map_err(|e| map_agent_err(&e))?
+        };
         let plan = resolve_effective_mcp_plan(
             &global_servers,
             manifest,
@@ -155,10 +158,14 @@ impl AgentsService {
             let g = lock(&self.inner);
             g.projects
                 .iter()
-                .find(|p| p.id == project_id)
+                .find(|p| {
+                    p.id == project_id
+                        && p.environment_id == DEFAULT_ENVIRONMENT_ID
+                        && !p.root_path.trim().is_empty()
+                })
                 .map(|p| p.root_path.clone())
                 .ok_or(Error::NotFound {
-                    what: "agent project",
+                    what: "local agent project",
                 })?
         };
         let manifest = inspect_repo_mcp_manifest(Path::new(&root_path))
@@ -329,6 +336,11 @@ impl AgentsService {
             truncate_title,
         );
 
+        if project.environment_id != DEFAULT_ENVIRONMENT_ID || project.root_path.trim().is_empty() {
+            return Err(Error::InvalidArgument {
+                what: "local delegation requires a local workspace project",
+            });
+        }
         let child_id = allocate_id("thr");
         let mut created_dedicated_wt: Option<String> = None;
         let (worktree_path, branch_name, base_commit, effective_mode) = match isolation {

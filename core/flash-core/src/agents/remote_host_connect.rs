@@ -125,7 +125,8 @@ impl AgentsService {
     }
 
     /// Computes all paired peers authorized to receive remote events for local `thread_id`.
-    /// Never returns peers for remote proxy threads (prevents multi-hop fan-out).
+    /// Never returns peers for remote proxy threads (prevents multi-hop fan-out), unexposed
+    /// projects, or revoked/unlinked peers.
     #[must_use]
     pub(super) fn target_peers_for_thread(
         &self,
@@ -133,8 +134,16 @@ impl AgentsService {
         origin_peer_env_id: Option<&str>,
     ) -> Vec<String> {
         let g = lock(&self.inner);
+        let is_active_peer = |id: &str| {
+            !id.is_empty()
+                && g.environments
+                    .iter()
+                    .any(|e| e.id == id && e.status != "revoked")
+        };
         let Some(thread) = g.threads.iter().find(|t| t.id == thread_id) else {
-            return origin_peer_env_id.map_or_else(Vec::new, |p| vec![p.to_owned()]);
+            return origin_peer_env_id
+                .filter(|p| is_active_peer(p))
+                .map_or_else(Vec::new, |p| vec![p.to_owned()]);
         };
         if thread.environment_id != DEFAULT_ENVIRONMENT_ID {
             return Vec::new();
@@ -144,9 +153,12 @@ impl AgentsService {
                 && p.environment_id == DEFAULT_ENVIRONMENT_ID
                 && p.remote_exposed
         });
+        if !exposed {
+            return Vec::new();
+        }
         let mut peers: Vec<String> = Vec::new();
         let mut push_unique = |id: &str| {
-            if !id.is_empty() && !peers.iter().any(|x| x == id) {
+            if is_active_peer(id) && !peers.iter().any(|x| x == id) {
                 peers.push(id.to_owned());
             }
         };
@@ -163,11 +175,9 @@ impl AgentsService {
         {
             push_unique(owner);
         }
-        if exposed {
-            for env in &g.environments {
-                if env.status != "revoked" && env.share_local_sessions {
-                    push_unique(&env.id);
-                }
+        for env in &g.environments {
+            if env.status != "revoked" && env.share_local_sessions {
+                push_unique(&env.id);
             }
         }
         peers
@@ -279,7 +289,7 @@ impl AgentsService {
     ) -> Result<JsonValue, flash_agents::AgentError> {
         let thread_id = require_str(v, "thread_id").map_err(map_core_err)?;
         self.verify_remote_thread_access(peer_env_id, thread_id)?;
-        let effective_ceiling = {
+        let (current_mode, effective_ceiling) = {
             let g = lock(&self.inner);
             let thread = g
                 .threads
@@ -287,7 +297,7 @@ impl AgentsService {
                 .find(|t| t.id == thread_id)
                 .ok_or_else(|| flash_agents::AgentError::InvalidInput("unknown thread_id".into()))?;
             let proj = g.projects.iter().find(|p| p.id == thread.project_id);
-            proj.map_or(ApprovalPolicy::ReadOnly, |p| {
+            let ceiling = proj.map_or(ApprovalPolicy::ReadOnly, |p| {
                 let has_git = std::path::Path::new(&p.root_path).join(".git").exists();
                 let mut eff = g
                     .settings
@@ -297,8 +307,16 @@ impl AgentsService {
                     eff = ApprovalPolicy::AskOnWrite;
                 }
                 eff
-            })
+            });
+            (thread.interaction_mode, ceiling)
         };
+        let requested_mode = match opt_str(v, "interaction_mode") {
+            Some(raw) => Some(raw.parse::<flash_agents::InteractionMode>().map_err(|_| {
+                flash_agents::AgentError::InvalidInput("invalid interaction_mode".into())
+            })?),
+            None => None,
+        };
+        let effective_mode = requested_mode.unwrap_or(current_mode);
         let mut sanitized = serde_json::Map::new();
         sanitized.insert(
             "thread_id".to_owned(),
@@ -314,14 +332,16 @@ impl AgentsService {
                 sanitized.insert(key.to_owned(), JsonValue::Bool(val));
             }
         }
-        if let Some(pol) = opt_str(v, "approval_policy")
-            && let Ok(parsed) = pol.parse::<ApprovalPolicy>()
-        {
-            let clamped = if opt_str(v, "interaction_mode") == Some("plan") {
-                ApprovalPolicy::ReadOnly
-            } else {
-                parsed.clamp_ceiling(effective_ceiling)
-            };
+        if effective_mode == flash_agents::InteractionMode::Plan {
+            sanitized.insert(
+                "approval_policy".to_owned(),
+                JsonValue::String(ApprovalPolicy::ReadOnly.as_str().to_owned()),
+            );
+        } else if let Some(pol) = opt_str(v, "approval_policy") {
+            let parsed = pol.parse::<ApprovalPolicy>().map_err(|_| {
+                flash_agents::AgentError::InvalidInput("invalid approval_policy".into())
+            })?;
+            let clamped = parsed.clamp_ceiling(effective_ceiling);
             sanitized.insert(
                 "approval_policy".to_owned(),
                 JsonValue::String(clamped.as_str().to_owned()),
@@ -403,4 +423,111 @@ fn build_remote_thread_summary_json(
         "latest_run_id": latest_run_id,
         "pending_approvals": pending_approvals,
     })
+}
+
+/// Derives a deterministic, path-safe virtual project ID (`[a-z0-9_]` only) from `(env_id, remote_pid)`.
+pub(super) fn safe_virtual_project_id(env_id: &str, remote_pid: &str) -> String {
+    let clean_env: String = env_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(32)
+        .collect();
+    let digest = ring::digest::digest(&ring::digest::SHA256, remote_pid.as_bytes());
+    let mut hex = String::with_capacity(16);
+    for b in &digest.as_ref()[..8] {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    format!("rproj_{clean_env}_{hex}")
+}
+
+/// Inserts or merges a Client-initiated proxy thread with any concurrently mirrored SSE thread
+/// matching `(environment_id, remote_thread_id)`, preventing duplicate proxy rows.
+pub(super) fn upsert_client_proxy_thread_locked(
+    g: &mut super::AgentsInner,
+    proxy: AgentThread,
+) -> AgentThread {
+    if let Some(rtid) = proxy.remote_thread_id.as_deref()
+        && let Some(existing) = g.threads.iter_mut().find(|t| {
+            t.environment_id == proxy.environment_id && t.remote_thread_id.as_deref() == Some(rtid)
+        })
+    {
+        existing.project_id.clone_from(&proxy.project_id);
+        if proxy.parent_thread_id.is_some() {
+            existing.parent_thread_id.clone_from(&proxy.parent_thread_id);
+        }
+        existing.wake_parent |= proxy.wake_parent;
+        if !proxy.role.is_empty() {
+            existing.role.clone_from(&proxy.role);
+        }
+        existing.title.clone_from(&proxy.title);
+        existing.status = proxy.status;
+        existing.driver = proxy.driver;
+        existing.model.clone_from(&proxy.model);
+        existing.interaction_mode = proxy.interaction_mode;
+        existing.reasoning_effort = proxy.reasoning_effort;
+        existing.approval_policy = proxy.approval_policy;
+        if proxy.branch_name.is_some() {
+            existing.branch_name.clone_from(&proxy.branch_name);
+        }
+        existing.updated_at_ms = existing.updated_at_ms.max(proxy.updated_at_ms);
+        return existing.clone();
+    }
+    g.threads.insert(0, proxy.clone());
+    proxy
+}
+
+/// Removes `env_id` plus all virtual mirrored projects and their threads, runs, approvals, MCP
+/// overrides/trusts, live tails, and parent references from `AgentsInner`.
+pub(super) fn cleanup_unlinked_environment_locked(
+    g: &mut super::AgentsInner,
+    env_id: &str,
+) -> Vec<String> {
+    let vprojs: Vec<String> = g
+        .projects
+        .iter()
+        .filter(|p| p.environment_id == env_id)
+        .map(|p| p.id.clone())
+        .collect();
+    let vproj_set: std::collections::HashSet<&str> = vprojs.iter().map(String::as_str).collect();
+    let removed_threads: std::collections::HashSet<String> = g
+        .threads
+        .iter()
+        .filter(|t| vproj_set.contains(t.project_id.as_str()))
+        .map(|t| t.id.clone())
+        .collect();
+    let removed_runs: std::collections::HashSet<String> = g
+        .runs
+        .iter()
+        .filter(|r| removed_threads.contains(&r.thread_id))
+        .map(|r| r.id.clone())
+        .collect();
+    g.projects.retain(|p| p.environment_id != env_id);
+    g.threads.retain(|t| !removed_threads.contains(&t.id));
+    for t in &mut g.threads {
+        if t.parent_thread_id
+            .as_deref()
+            .is_some_and(|pid| removed_threads.contains(pid))
+        {
+            t.parent_thread_id = None;
+        }
+    }
+    g.runs.retain(|r| !removed_threads.contains(&r.thread_id));
+    g.approvals
+        .retain(|a| !removed_threads.contains(&a.thread_id));
+    g.automations
+        .retain(|a| !vproj_set.contains(a.project_id.as_str()));
+    g.mcp_overrides
+        .retain(|o| !vproj_set.contains(o.project_id.as_str()));
+    g.mcp_trusts
+        .retain(|t| !vproj_set.contains(t.project_id.as_str()));
+    for rid in &removed_runs {
+        g.live_events.remove(rid);
+        g.live_text.remove(rid);
+    }
+    g.environments.retain(|e| e.id != env_id);
+    g.project_links.retain(|l| l.environment_id != env_id);
+    g.remote_pending_ops.retain(|p| p.environment_id != env_id);
+    g.remote_thread_owners.retain(|_, owner| owner != env_id);
+    vprojs
 }
