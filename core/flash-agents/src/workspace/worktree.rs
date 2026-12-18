@@ -259,6 +259,39 @@ pub fn check_apply_patch(
     }
 }
 
+/// Atomically verifies (`git apply --check`) and applies a bounded unified patch (`<= 4 MiB`)
+/// inside `repo_root` without invoking any shell.
+pub fn apply_patch(repo_root: &Path, patch: &str, stop: &RunStop) -> Result<(), AgentError> {
+    if patch.len() > MAX_CHECK_PATCH_BYTES {
+        return Err(AgentError::SizeLimitExceeded {
+            what: "patch",
+            limit_bytes: MAX_CHECK_PATCH_BYTES,
+        });
+    }
+    if patch.trim().is_empty() {
+        return Ok(());
+    }
+    if !check_apply_patch(repo_root, patch, stop)? {
+        return Err(AgentError::InvalidInput(
+            "patch bundle does not apply cleanly to target worktree".to_owned(),
+        ));
+    }
+    let temp_patch = TempPatchFile::create(patch)?;
+    let mut args = str_args(&["apply", "--whitespace=nowarn", "--"]);
+    push_os(&mut args, temp_patch.path.as_os_str());
+    let _ = require_git_ok(
+        run_git(
+            repo_root,
+            &args,
+            GIT_META_CAP_BYTES,
+            "agents.git.apply",
+            stop,
+        )?,
+        "applying patch bundle",
+    )?;
+    Ok(())
+}
+
 struct TempPatchFile {
     path: PathBuf,
 }

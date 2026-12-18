@@ -10,6 +10,7 @@ use crate::agents::{
     AgentThreadRow,
 };
 use crate::agents_mcp::{AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow};
+use crate::agents_remote::AgentRemoteWriteOp;
 use crate::agents_write::apply_agent_op;
 use crate::ai::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
@@ -415,7 +416,7 @@ pub enum WriteOp {
         id: String,
     },
     /// Upserts one Flash Agents thread.
-    AgentThreadPut(AgentThreadRow),
+    AgentThreadPut(Box<AgentThreadRow>),
     /// Deletes one Flash Agents thread and cascades its runs, events, and approvals.
     AgentThreadDelete {
         /// Thread identifier.
@@ -471,6 +472,8 @@ pub enum WriteOp {
         /// Project-relative config path (`".mcp.json"`).
         config_rel_path: String,
     },
+    /// Applies one Phase 2 Flash Sparks remote environment write op.
+    AgentRemote(AgentRemoteWriteOp),
 }
 
 impl WriteOp {
@@ -784,7 +787,8 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
         | WriteOp::AgentProjectMcpOverridePut(_)
         | WriteOp::AgentProjectMcpOverrideDelete { .. }
         | WriteOp::AgentProjectMcpTrustPut(_)
-        | WriteOp::AgentProjectMcpTrustDelete { .. } => apply_agent_op(tx, op),
+        | WriteOp::AgentProjectMcpTrustDelete { .. }
+        | WriteOp::AgentRemote(_) => apply_agent_op(tx, op),
         WriteOp::Frecency { .. }
         | WriteOp::Pick { .. }
         | WriteOp::FrecencyDelete { .. }

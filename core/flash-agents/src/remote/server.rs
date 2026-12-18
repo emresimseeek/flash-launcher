@@ -130,7 +130,7 @@ pub(super) struct ServerState {
 pub struct RemoteSparksServer {
     addr: SocketAddr,
     state: Arc<ServerState>,
-    accept_thread: Option<JoinHandle<()>>,
+    accept_thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl RemoteSparksServer {
@@ -173,7 +173,7 @@ impl RemoteSparksServer {
         Ok(Self {
             addr,
             state,
-            accept_thread: Some(accept_thread),
+            accept_thread: Mutex::new(Some(accept_thread)),
         })
     }
 
@@ -351,7 +351,7 @@ impl RemoteSparksServer {
     }
 
     /// Stops the listener, terminates all SSE streams cleanly, and joins the accept thread.
-    pub fn stop(&mut self) {
+    pub fn stop(&self) {
         if self.state.stop.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -370,7 +370,12 @@ impl RemoteSparksServer {
         }
         // Self-connect wakeup unblocks `listener.accept()` immediately with 0% idle polling.
         let _ = TcpStream::connect_timeout(&self.addr, Duration::from_millis(200));
-        if let Some(h) = self.accept_thread.take() {
+        let handle = self
+            .accept_thread
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(h) = handle {
             let _ = h.join();
         }
     }

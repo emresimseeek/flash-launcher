@@ -641,7 +641,13 @@ impl McpService {
         &self,
         server_names: &[String],
         allow_write: bool,
+        allow_flash_personal: bool,
     ) -> Vec<flash_agents::McpGatewayEndpoint> {
+        // The local MCP gateway uses a single master bearer token that also authorizes `/s/flash`.
+        // Never hand that unscoped token to a remote-originated external CLI/ACP subprocess.
+        if !allow_flash_personal {
+            return Vec::new();
+        }
         let attach_upstream = allow_write && !server_names.is_empty();
         let (enabled, include_flash, is_stopped) = {
             let g = lock(&self.inner);
@@ -687,7 +693,7 @@ impl McpService {
         }
         if attach_upstream {
             for name in server_names {
-                if cfg.servers.get(name).is_some_and(|s| s.enabled) {
+                if name != "flash" && cfg.servers.get(name).is_some_and(|s| s.enabled) {
                     endpoints.push(flash_agents::McpGatewayEndpoint {
                         name: name.clone(),
                         url: format!("http://{bind_host}:{port}/s/{name}"),

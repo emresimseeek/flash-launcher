@@ -216,7 +216,7 @@ fn loopback_end_to_end_flash_link_rpc_secret_ratchet_sse_and_revocation() {
     let client_id = Arc::new(MachineIdentity::generate().unwrap());
     let handler = Arc::new(TestHandler::new());
 
-    let mut server = RemoteSparksServer::start(RemoteHostConfig {
+    let server = RemoteSparksServer::start(RemoteHostConfig {
         port: 0,
         host_name: "Windows PC".into(),
         host_os: "windows".into(),
@@ -470,7 +470,7 @@ fn http_parser_hardening_rejects_origin_header_overflow_smuggling_and_bad_routes
 
     let host_id = Arc::new(MachineIdentity::generate().unwrap());
     let handler = Arc::new(TestHandler::new());
-    let mut server = RemoteSparksServer::start(RemoteHostConfig {
+    let server = RemoteSparksServer::start(RemoteHostConfig {
         port: 0,
         host_name: "Hardened".into(),
         host_os: "macos".into(),
@@ -529,7 +529,7 @@ fn sse_subscriber_stop_and_join_returns_promptly_while_idle() {
     let host_id = Arc::new(MachineIdentity::generate().unwrap());
     let client_id = Arc::new(MachineIdentity::generate().unwrap());
     let handler = Arc::new(TestHandler::new());
-    let mut server = RemoteSparksServer::start(RemoteHostConfig {
+    let server = RemoteSparksServer::start(RemoteHostConfig {
         port: 0,
         host_name: "IdleHost".into(),
         host_os: "windows".into(),

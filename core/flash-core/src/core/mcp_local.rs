@@ -548,6 +548,26 @@ impl FlashLocalMcpServer {
                     .map_err(|e| core_err(&e))?;
                 ok_json(&res)
             }
+            "flash_agents_environments_list" => {
+                ok_json(&json!({ "environments": agents.mcp_environments_list() }))
+            }
+            "flash_agents_env_capabilities" => {
+                let env_id = require_str(args, "environment_id")?;
+                let res = agents
+                    .mcp_env_capabilities(env_id)
+                    .map_err(|e| core_err(&e))?;
+                ok_json(&res)
+            }
+            "flash_agents_env_projects" => {
+                let env_id = require_str(args, "environment_id")?;
+                let res = agents.mcp_env_projects(env_id).map_err(|e| core_err(&e))?;
+                ok_json(&res)
+            }
+            "flash_agents_thread_handoff" => {
+                self.require_write(name)?;
+                let res = agents.mcp_thread_handoff(args).map_err(|e| core_err(&e))?;
+                ok_json(&res)
+            }
             _ => Err(McpError::NotFound(name.to_owned())),
         }
     }
@@ -754,6 +774,32 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                 }),
                 false,
             ),
+            tool_def(
+                "flash_agents_environments_list",
+                "List paired Flash Sparks remote environments (metadata, OS, transport, online status, and policy ceiling).",
+                json!({ "type": "object", "properties": {} }),
+                false,
+            ),
+            tool_def(
+                "flash_agents_env_capabilities",
+                "Inspect available drivers, models, and Host policy ceiling on a paired remote environment.",
+                json!({
+                    "type": "object",
+                    "properties": { "environment_id": { "type": "string" } },
+                    "required": ["environment_id"]
+                }),
+                false,
+            ),
+            tool_def(
+                "flash_agents_env_projects",
+                "List remotely exposed projects on a paired environment (no host filesystem paths).",
+                json!({
+                    "type": "object",
+                    "properties": { "environment_id": { "type": "string" } },
+                    "required": ["environment_id"]
+                }),
+                false,
+            ),
         ];
 
         if allow_write {
@@ -826,13 +872,16 @@ impl LocalMcpHandler for FlashLocalMcpServer {
             ));
             tools.push(tool_def(
                 "flash_agents_delegate_task",
-                "Spawn a delegated child subagent thread under parent_thread_id with optional driver, model, role, and isolation.",
+                "Spawn a delegated child subagent thread locally or on a paired remote environment.",
                 json!({
                     "type": "object",
                     "properties": {
                         "parent_thread_id": { "type": "string" },
                         "prompt": { "type": "string" },
                         "role": { "type": "string" },
+                        "environment_id": { "type": "string" },
+                        "remote_project_id": { "type": "string" },
+                        "wake_parent": { "type": "boolean" },
                         "driver": { "type": "string" },
                         "model": { "type": "string" },
                         "isolation": { "type": "string", "enum": ["shared", "worktree"] },
@@ -840,6 +889,22 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                         "reasoning_effort": { "type": "string", "enum": ["low", "medium", "high", "xhigh"] }
                     },
                     "required": ["parent_thread_id", "prompt"]
+                }),
+                true,
+            ));
+            tools.push(tool_def(
+                "flash_agents_thread_handoff",
+                "Hand off an active thread to a paired remote environment with summary context and optional uncommitted diff.",
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "thread_id": { "type": "string" },
+                        "target_environment_id": { "type": "string" },
+                        "remote_project_id": { "type": "string" },
+                        "include_patch": { "type": "boolean" },
+                        "prompt": { "type": "string" }
+                    },
+                    "required": ["thread_id", "target_environment_id"]
                 }),
                 true,
             ));

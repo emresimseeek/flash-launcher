@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,7 @@ use flash_agents::{
 use flash_ai::{AiMessageInput, AiRole};
 use flash_plugin_host::program::RunStop;
 use flash_store::WriteOp;
+use serde_json::json;
 use tracing::{info, warn};
 
 use crate::ai::AiService;
@@ -28,7 +29,7 @@ use crate::settings::AgentsSettings;
 use crate::sync::lock;
 
 use super::convert::{CoreMcpBridge, approval_to_row, event_to_row, run_to_row, thread_to_row};
-use super::{AgentsInner, emit_agents_changed_force, emit_agents_changed_throttled};
+use super::{AgentsInner, AgentsService, emit_agents_changed_force, emit_agents_changed_throttled};
 
 const MAX_RETAINED_LIVE_EVENTS: usize = 200;
 
@@ -44,6 +45,7 @@ pub(super) struct RunLaunch {
     pub(super) interaction_mode: InteractionMode,
     pub(super) reasoning_effort: ReasoningEffort,
     pub(super) is_automation: bool,
+    pub(super) origin_peer_env_id: Option<String>,
     pub(super) provider_override: Option<String>,
     pub(super) resume_session_id: Option<String>,
     pub(super) prior_history: Vec<AiMessageInput>,
@@ -63,9 +65,11 @@ pub(super) struct RunLaunch {
 /// in-memory `AgentsInner` state, and 30ms coalesced `Notice::AgentsChanged` delivery.
 struct CoreAgentEventSink {
     inner: Arc<Mutex<AgentsInner>>,
+    service: Weak<AgentsService>,
     clock: Arc<CoreClock>,
     run_id: String,
     thread_id: String,
+    origin_peer_env_id: Option<String>,
     seq: AtomicI64,
     last_delta_emit_ms: AtomicU64,
     started: Instant,
@@ -74,15 +78,19 @@ struct CoreAgentEventSink {
 impl CoreAgentEventSink {
     fn new(
         inner: Arc<Mutex<AgentsInner>>,
+        service: Weak<AgentsService>,
         clock: Arc<CoreClock>,
         run_id: String,
         thread_id: String,
+        origin_peer_env_id: Option<String>,
     ) -> Self {
         Self {
             inner,
+            service,
             clock,
             run_id,
             thread_id,
+            origin_peer_env_id,
             seq: AtomicI64::new(1),
             last_delta_emit_ms: AtomicU64::new(0),
             started: Instant::now(),
@@ -218,12 +226,18 @@ impl AgentEventSink for CoreAgentEventSink {
             emit_agents_changed_throttled(shared.as_ref(), &self.last_delta_emit_ms, elapsed);
         } else {
             emit_agents_changed_force(shared.as_ref());
+            if let Some(peer) = self.origin_peer_env_id.as_deref()
+                && let Some(svc) = self.service.upgrade()
+            {
+                forward_remote_sink_milestone(&svc, peer, &self.thread_id, &self.run_id, &event);
+            }
         }
     }
 }
 
 /// Spawns one background worker thread for `launch` whose slot was pre-reserved in `active_runs`.
 pub(super) fn spawn_run_worker(
+    service: Weak<AgentsService>,
     inner: &Arc<Mutex<AgentsInner>>,
     clock: &Arc<CoreClock>,
     ai: Option<Arc<AiService>>,
@@ -238,6 +252,7 @@ pub(super) fn spawn_run_worker(
         .name(format!("flash-agent-{}", &run_id[..run_id.len().min(12)]))
         .spawn(move || {
             execute_run_worker(
+                &service,
                 &worker_inner,
                 &worker_clock,
                 ai.as_ref(),
@@ -271,6 +286,7 @@ pub(super) fn spawn_run_worker(
     reason = "dispatches driver execution, captures session & usage, and finalizes thread/run state"
 )]
 fn execute_run_worker(
+    service: &Weak<AgentsService>,
     inner: &Arc<Mutex<AgentsInner>>,
     clock: &Arc<CoreClock>,
     ai: Option<&Arc<AiService>>,
@@ -280,12 +296,15 @@ fn execute_run_worker(
     let started_instant = Instant::now();
     let run_id = launch.run.id.clone();
     let thread_id = launch.run.thread_id.clone();
+    let origin_peer_env_id = launch.origin_peer_env_id.clone();
     let driver = launch.run.driver;
     let sink = CoreAgentEventSink::new(
         Arc::clone(inner),
+        Weak::clone(service),
         Arc::clone(clock),
         run_id.clone(),
         thread_id.clone(),
+        origin_peer_env_id.clone(),
     );
 
     let handoff_context = launch.switched_from.map(|prev| {
@@ -330,6 +349,8 @@ fn execute_run_worker(
     let allow_mcp_write = launch.mcp_write_enabled
         && launch.interaction_mode != InteractionMode::Plan
         && launch.policy != ApprovalPolicy::ReadOnly;
+    // Remote-originated runs never get access to the Host machine's personal `/s/flash` tools.
+    let allow_flash_personal = origin_peer_env_id.is_none();
     let allowed_server_set: Option<BTreeSet<String>> = effective_mcp_plan
         .as_ref()
         .map(|p| p.active_servers.iter().cloned().collect());
@@ -338,6 +359,7 @@ fn execute_run_worker(
             Box::new(CoreMcpBridge::new(
                 Arc::clone(svc),
                 allow_mcp_write,
+                allow_flash_personal,
                 allowed_server_set,
             )) as Box<dyn McpToolBridge>
         })
@@ -350,7 +372,7 @@ fn execute_run_worker(
             let names = effective_mcp_plan
                 .as_ref()
                 .map_or(&[][..], |p| p.active_servers.as_slice());
-            svc.build_agent_gateway_endpoints(names, allow_mcp_write)
+            svc.build_agent_gateway_endpoints(names, allow_mcp_write, allow_flash_personal)
         })
     } else {
         Vec::new()
@@ -375,11 +397,13 @@ fn execute_run_worker(
                     recoverable: false,
                 });
                 finalize_run(
+                    service,
                     inner,
                     clock,
                     FinalizeParams {
                         run_id,
                         thread_id,
+                        origin_peer_env_id,
                         driver,
                         status: final_status,
                         final_text,
@@ -542,11 +566,13 @@ fn execute_run_worker(
     }
 
     finalize_run(
+        service,
         inner,
         clock,
         FinalizeParams {
             run_id,
             thread_id,
+            origin_peer_env_id,
             driver,
             status: final_status,
             final_text,
@@ -561,6 +587,7 @@ fn execute_run_worker(
 struct FinalizeParams {
     run_id: String,
     thread_id: String,
+    origin_peer_env_id: Option<String>,
     driver: DriverKind,
     status: RunStatus,
     final_text: String,
@@ -570,9 +597,19 @@ struct FinalizeParams {
     captured_session: Option<String>,
 }
 
-fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params: FinalizeParams) {
+#[expect(
+    clippy::too_many_lines,
+    reason = "finalizes run/thread/approvals, emits remote outbox terminal event, and handles parent wakeup"
+)]
+fn finalize_run(
+    service: &Weak<AgentsService>,
+    inner: &Arc<Mutex<AgentsInner>>,
+    clock: &Arc<CoreClock>,
+    params: FinalizeParams,
+) {
     let now_ms = clock.now_ms();
     let mut ops = Vec::new();
+    let mut wake_parent_request: Option<(String, String)> = None;
     let (writer, shared) = {
         let mut g = lock(inner);
         g.active_runs.remove(&params.run_id);
@@ -603,7 +640,7 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
             }
         }
 
-        let mut completed_parent_info: Option<(String, String)> = None;
+        let mut completed_parent_info: Option<(String, String, bool)> = None;
         if let Some(thread) = g.threads.iter_mut().find(|t| t.id == params.thread_id) {
             if let Some(sid) = params.captured_session
                 && !sid.trim().is_empty()
@@ -622,21 +659,21 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
             }
             thread.updated_at_ms = now_ms;
             if let Some(pid) = thread.parent_thread_id.clone() {
-                completed_parent_info = Some((pid, thread.role.clone()));
+                completed_parent_info = Some((pid, thread.role.clone(), thread.wake_parent));
             }
             ops.push(WriteOp::AgentThreadPut(thread_to_row(thread)));
         }
 
         // Reactive parent notification when a delegated child run reaches a terminal status.
-        if let Some((parent_id, child_role)) = completed_parent_info {
+        if let Some((parent_id, child_role, wake_flag)) = completed_parent_info {
             let summary_excerpt: String = params.final_text.chars().take(1_000).collect();
             let ev = AgentEvent::ChildCompleted {
                 parent_thread_id: parent_id.clone(),
                 child_thread_id: params.thread_id.clone(),
                 child_run_id: params.run_id.clone(),
-                role: child_role,
+                role: child_role.clone(),
                 status: params.status,
-                summary: summary_excerpt,
+                summary: summary_excerpt.clone(),
             };
             let parent_run_id = g
                 .runs
@@ -653,10 +690,35 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
                     ops.push(WriteOp::AgentEventPut(row));
                 }
             }
-            if let Some(parent) = g.threads.iter_mut().find(|t| t.id == parent_id) {
-                parent.unread = true;
-                parent.updated_at_ms = now_ms;
-                ops.push(WriteOp::AgentThreadPut(thread_to_row(parent)));
+            let (parent_archived, parent_busy) =
+                if let Some(parent) = g.threads.iter_mut().find(|t| t.id == parent_id) {
+                    parent.unread = true;
+                    parent.updated_at_ms = now_ms;
+                    ops.push(WriteOp::AgentThreadPut(thread_to_row(parent)));
+                    let remote_busy = parent.environment_id != flash_agents::DEFAULT_ENVIRONMENT_ID
+                        && matches!(
+                            parent.status,
+                            ThreadStatus::Running | ThreadStatus::WaitingApproval
+                        );
+                    (parent.archived, remote_busy)
+                } else {
+                    (true, true)
+                };
+            let local_busy = g.active_runs.values().any(|h| h.thread_id == parent_id);
+            if wake_flag
+                && g.settings.remote_auto_wake_parent
+                && params.status != RunStatus::Cancelled
+                && !parent_archived
+                && !parent_busy
+                && !local_busy
+            {
+                let prompt = format!(
+                    "Child subagent ({child_role}, thread {}) finished with status {}.\n\nSummary:\n{}",
+                    params.thread_id,
+                    params.status.as_str(),
+                    summary_excerpt
+                );
+                wake_parent_request = Some((parent_id, prompt));
             }
         }
         (g.writer.clone(), g.shared.clone())
@@ -668,6 +730,108 @@ fn finalize_run(inner: &Arc<Mutex<AgentsInner>>, clock: &Arc<CoreClock>, params:
         }
     }
     emit_agents_changed_force(shared.as_ref());
+
+    if let Some(peer) = params.origin_peer_env_id.as_deref()
+        && let Some(svc) = service.upgrade()
+    {
+        let summary_excerpt: String = params.final_text.chars().take(2_000).collect();
+        svc.emit_remote_outbox_event(
+            peer,
+            "run_terminal",
+            json!({
+                "remote_thread_id": params.thread_id,
+                "remote_run_id": params.run_id,
+                "status": params.status.as_str(),
+                "summary": summary_excerpt,
+                "error_message": params.error_message,
+                "input_tokens": params.input_tokens,
+                "output_tokens": params.output_tokens,
+            }),
+        );
+    }
+
+    if let Some((parent_id, wake_prompt)) = wake_parent_request
+        && let Some(svc) = service.upgrade()
+    {
+        svc.dispatch_parent_wakeup(&parent_id, &wake_prompt);
+    }
+}
+
+fn forward_remote_sink_milestone(
+    svc: &AgentsService,
+    peer_env_id: &str,
+    thread_id: &str,
+    run_id: &str,
+    event: &AgentEvent,
+) {
+    match event {
+        AgentEvent::ApprovalRequested {
+            approval_id,
+            call_id,
+            tool_name,
+            source,
+            risk,
+            summary,
+            can_allow_thread,
+            ..
+        } => {
+            svc.emit_remote_outbox_event(
+                peer_env_id,
+                "approval_requested",
+                json!({
+                    "remote_thread_id": thread_id,
+                    "remote_run_id": run_id,
+                    "approval_id": approval_id,
+                    "call_id": call_id,
+                    "tool_name": tool_name,
+                    "source": source.as_str(),
+                    "risk": risk.as_str(),
+                    "summary": summary,
+                    "arguments_json": "{}",
+                    "can_allow_thread": can_allow_thread,
+                }),
+            );
+        }
+        AgentEvent::ApprovalResolved {
+            approval_id,
+            decision,
+            ..
+        } => {
+            svc.emit_remote_outbox_event(
+                peer_env_id,
+                "approval_resolved",
+                json!({
+                    "remote_thread_id": thread_id,
+                    "remote_run_id": run_id,
+                    "approval_id": approval_id,
+                    "decision": decision.as_str(),
+                }),
+            );
+        }
+        AgentEvent::SecretRequested { .. } => {
+            svc.emit_remote_outbox_event(
+                peer_env_id,
+                "secret_requested",
+                json!({
+                    "remote_thread_id": thread_id,
+                    "remote_run_id": run_id,
+                    "event": event,
+                }),
+            );
+        }
+        AgentEvent::SecretResolved { .. } => {
+            svc.emit_remote_outbox_event(
+                peer_env_id,
+                "secret_resolved",
+                json!({
+                    "remote_thread_id": thread_id,
+                    "remote_run_id": run_id,
+                    "event": event,
+                }),
+            );
+        }
+        _ => {}
+    }
 }
 
 fn sanitize_driver_err(err: &AgentError) -> String {

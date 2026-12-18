@@ -151,12 +151,56 @@ pub const AGENTS_SCHEMA: Schema = Schema {
             check: Some(check_acp_args),
             sync: SyncRule::Never,
         },
+        SettingDescriptor {
+            key: "remote_daemon_enabled",
+            kind: SettingKind::Bool,
+            default: "false",
+            doc: "Listen on localhost for paired remote Flash Sparks machines (via Tailscale Serve or tunnel).",
+            check: None,
+            sync: SyncRule::Never,
+        },
+        SettingDescriptor {
+            key: "remote_daemon_port",
+            kind: SettingKind::Integer,
+            default: "8139",
+            doc: "Loopback TCP port (1024..=65535) for the Flash Sparks remote daemon.",
+            check: Some(check_network_port),
+            sync: SyncRule::Never,
+        },
+        SettingDescriptor {
+            key: "remote_tailscale_port",
+            kind: SettingKind::Integer,
+            default: "18443",
+            doc: "Dedicated Tailscale Serve HTTPS port (1024..=65535) for private tailnet exposure.",
+            check: Some(check_network_port),
+            sync: SyncRule::Never,
+        },
+        SettingDescriptor {
+            key: "remote_policy_ceiling",
+            kind: SettingKind::String,
+            default: "\"workspace_auto\"",
+            doc: "Maximum tool approval policy permitted for remote-originated runs: read_only, ask_on_write, workspace_auto, or full_access.",
+            check: Some(check_approval_policy),
+            sync: SyncRule::Never,
+        },
+        SettingDescriptor {
+            key: "remote_auto_wake_parent",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Automatically wake an idle parent thread when a delegated remote or local child run finishes.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
     ],
     check: None,
 };
 
 /// Typed live snapshot of `[agents]` settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each boolean directly mirrors an independent user-facing [agents] config flag"
+)]
 pub struct AgentsSettings {
     /// Master enable switch.
     pub enabled: bool,
@@ -188,6 +232,16 @@ pub struct AgentsSettings {
     pub acp_binary: String,
     /// Optional custom ACP stdio arguments.
     pub acp_args: Vec<String>,
+    /// Whether this machine accepts paired remote Sparks connections on localhost.
+    pub remote_daemon_enabled: bool,
+    /// Loopback TCP port for the remote Sparks daemon (`1024..=65535`).
+    pub remote_daemon_port: u16,
+    /// Dedicated Tailscale Serve HTTPS port (`1024..=65535`).
+    pub remote_tailscale_port: u16,
+    /// Host-enforced maximum approval policy for remote-originated runs.
+    pub remote_policy_ceiling: ApprovalPolicy,
+    /// Automatically wake an idle parent thread when a child run completes.
+    pub remote_auto_wake_parent: bool,
 }
 
 impl Default for AgentsSettings {
@@ -208,6 +262,11 @@ impl Default for AgentsSettings {
             mcp_bridge_enabled: true,
             acp_binary: String::new(),
             acp_args: Vec::new(),
+            remote_daemon_enabled: false,
+            remote_daemon_port: flash_agents::remote::DEFAULT_REMOTE_DAEMON_PORT,
+            remote_tailscale_port: flash_agents::remote::DEFAULT_TAILSCALE_SERVE_PORT,
+            remote_policy_ceiling: ApprovalPolicy::WorkspaceAuto,
+            remote_auto_wake_parent: true,
         }
     }
 }
@@ -283,6 +342,34 @@ impl AgentsSettings {
                 .iter()
                 .filter_map(|v| v.as_str().map(str::to_owned))
                 .collect();
+        }
+        if let Some(v) = table.get("remote_daemon_enabled").and_then(Value::as_bool) {
+            out.remote_daemon_enabled = v;
+        }
+        if let Some(n) = table.get("remote_daemon_port").and_then(Value::as_integer)
+            && let Ok(p) = u16::try_from(n)
+            && p >= 1024
+        {
+            out.remote_daemon_port = p;
+        }
+        if let Some(n) = table
+            .get("remote_tailscale_port")
+            .and_then(Value::as_integer)
+            && let Ok(p) = u16::try_from(n)
+            && p >= 1024
+        {
+            out.remote_tailscale_port = p;
+        }
+        if let Some(s) = table.get("remote_policy_ceiling").and_then(Value::as_str)
+            && let Ok(p) = s.parse::<ApprovalPolicy>()
+        {
+            out.remote_policy_ceiling = p;
+        }
+        if let Some(v) = table
+            .get("remote_auto_wake_parent")
+            .and_then(Value::as_bool)
+        {
+            out.remote_auto_wake_parent = v;
         }
         out
     }
@@ -371,5 +458,12 @@ fn check_acp_args(val: &Value) -> Result<(), &'static str> {
             Ok(())
         }
         _ => Err("acp_args must contain at most 32 single-line strings of at most 256 bytes"),
+    }
+}
+
+fn check_network_port(val: &Value) -> Result<(), &'static str> {
+    match val.as_integer() {
+        Some(n) if (1024..=65_535).contains(&n) => Ok(()),
+        _ => Err("port must be an integer between 1024 and 65535"),
     }
 }

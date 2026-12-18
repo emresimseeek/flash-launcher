@@ -92,6 +92,13 @@ impl AgentsService {
     /// Queries the live status of a thread's linked PR via `gh pr view` (argv-only).
     pub(super) fn op_pr_status(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
+        if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+            let res = self.remote_call_json(
+                &env_id,
+                &json!({ "op": "pr_status", "thread_id": remote_tid }),
+            )?;
+            return to_json(&res);
+        }
         let (pr_url, cwd) = {
             let g = lock(&self.inner);
             let thread = g
@@ -176,6 +183,18 @@ impl AgentsService {
     /// Creates a GitHub Pull Request for a thread's worktree branch via `gh pr create` and links it.
     pub(super) fn op_pr_create(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
+        if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+            let mut forwarded = v.clone();
+            if let Some(obj) = forwarded.as_object_mut() {
+                obj.insert("op".to_owned(), json!("pr_create"));
+                obj.insert("thread_id".to_owned(), json!(remote_tid));
+            }
+            let res = self.remote_call_json(&env_id, &forwarded)?;
+            if let Some(url) = res.get("url").and_then(JsonValue::as_str) {
+                let _ = self.op_thread_link_pr(&json!({ "thread_id": thread_id, "url": url }));
+            }
+            return to_json(&res);
+        }
         let title = require_str(v, "title")?;
         let body = v
             .get("body")

@@ -101,7 +101,11 @@ impl SecretGate {
     /// Returns `true` when `request_id` was pending. `value` is always wrapped in `SecretBytes`
     /// so its heap memory is zeroized on drop even when `request_id` is unknown or already closed.
     pub fn submit(&self, request_id: &str, value: Vec<u8>) -> bool {
-        let secret = SecretBytes::from_vec(value);
+        self.submit_secret(request_id, SecretBytes::from_vec(value))
+    }
+
+    /// Submits an already-zeroizing [`SecretBytes`] payload for a pending `request_id`.
+    pub fn submit_secret(&self, request_id: &str, secret: SecretBytes) -> bool {
         let mut guard = self
             .state
             .lock()
@@ -226,9 +230,27 @@ impl fmt::Debug for TempSecretFile {
 }
 
 impl TempSecretFile {
-    /// Creates a uniquely named `0600` temp file containing `secret` bytes.
+    /// Creates a uniquely named `0600` temp file containing `secret` bytes in the OS temp dir.
     pub fn create(secret: &SecretBytes) -> Result<Self, AgentError> {
-        let dir = std::env::temp_dir();
+        Self::create_in(&std::env::temp_dir(), secret)
+    }
+
+    /// Creates a uniquely named `0600` temp file containing `secret` bytes inside `dir`
+    /// (e.g., `<data_dir>/ephemeral-secrets` to avoid shared `%TEMP%` on Windows).
+    pub fn create_in(dir: &Path, secret: &SecretBytes) -> Result<Self, AgentError> {
+        if let Err(source) = std::fs::create_dir_all(dir) {
+            return Err(AgentError::Io {
+                context: "creating ephemeral secret directory",
+                source,
+            });
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if dir != std::env::temp_dir() {
+                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+            }
+        }
         for _ in 0..8 {
             let mut raw = [0u8; 16];
             getrandom::fill(&mut raw).map_err(|_| AgentError::Io {

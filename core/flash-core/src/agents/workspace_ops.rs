@@ -4,6 +4,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use flash_agents::{
     AgentAutomation, AgentProject, AgentRun, AgentThread, ApprovalPolicy, DriverKind,
@@ -162,6 +163,13 @@ impl AgentsService {
 
     pub(super) fn op_diff_summary(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
+        if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+            let val = self.remote_call_json(
+                &env_id,
+                &json!({ "op": "diff_summary", "thread_id": remote_tid }),
+            )?;
+            return to_json(&val);
+        }
         let (thread, project) = self.find_thread_and_project(thread_id)?;
         let summary = Self::compute_thread_diff_summary(&thread, project.as_ref())?;
         to_json(&summary)
@@ -170,6 +178,13 @@ impl AgentsService {
     pub(super) fn op_diff_file(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let path = require_str(v, "path")?;
+        if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+            let val = self.remote_call_json(
+                &env_id,
+                &json!({ "op": "diff_file", "thread_id": remote_tid, "path": path }),
+            )?;
+            return to_json(&val);
+        }
         let (thread, project) = self.find_thread_and_project(thread_id)?;
         let root = thread
             .worktree_path
@@ -187,6 +202,13 @@ impl AgentsService {
     pub(super) fn op_worktree_commit(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let message = require_str(v, "message")?;
+        if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+            let val = self.remote_call_json(
+                &env_id,
+                &json!({ "op": "worktree_commit", "thread_id": remote_tid, "message": message }),
+            )?;
+            return to_json(&val);
+        }
         let (thread, project) = self.find_thread_and_project(thread_id)?;
         let root = thread
             .worktree_path
@@ -230,6 +252,13 @@ impl AgentsService {
 
     pub(super) fn op_worktree_discard(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
+        if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+            let val = self.remote_call_json(
+                &env_id,
+                &json!({ "op": "worktree_discard", "thread_id": remote_tid }),
+            )?;
+            return to_json(&val);
+        }
         let (thread, project) = self.find_thread_and_project(thread_id)?;
         let root = thread
             .worktree_path
@@ -332,7 +361,7 @@ impl AgentsService {
         to_json(&json!({ "automations": automations }))
     }
 
-    pub(super) fn op_automation_save(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_automation_save(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let project_id = require_str(v, "project_id")?;
         let name = require_str(v, "name")?;
         let prompt = require_str(v, "prompt")?;
@@ -421,7 +450,7 @@ impl AgentsService {
         to_json(&json!({ "automation": saved }))
     }
 
-    pub(super) fn op_automation_toggle(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_automation_toggle(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let id = require_str(v, "id")?;
         let enabled = v
             .get("enabled")
@@ -462,7 +491,7 @@ impl AgentsService {
         to_json(&json!({ "automation": updated }))
     }
 
-    pub(super) fn op_automation_delete(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_automation_delete(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let id = require_str(v, "id")?;
         let (writer, shared) = {
             let mut g = lock(&self.inner);
@@ -481,7 +510,7 @@ impl AgentsService {
         to_json(&json!({ "ok": true }))
     }
 
-    pub(super) fn op_automation_run_now(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_automation_run_now(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let id = require_str(v, "id")?;
         let (thread_id, run) = self.fire_automation_by_id(id)?;
         to_json(&json!({ "ok": true, "thread_id": thread_id, "run": run }))
@@ -534,6 +563,25 @@ impl AgentsService {
         project: Option<&AgentProject>,
     ) -> Result<flash_agents::DiffSummary, Error> {
         compute_thread_diff_summary_pub(thread, project)
+    }
+
+    pub(super) fn load_persisted_events_for_runs(&self, runs: &[AgentRun]) -> JsonValue {
+        let Ok(reader) = flash_store::open_reader(&crate::core::db_dir(&self.data_dir)) else {
+            return json!({});
+        };
+        let mut map = serde_json::Map::new();
+        for run in runs {
+            if let Ok(rows) = reader.load_agent_events(&run.id) {
+                let parsed: Vec<flash_agents::AgentEvent> = rows
+                    .iter()
+                    .filter_map(|r| {
+                        serde_json::from_str::<flash_agents::AgentEvent>(&r.payload_json).ok()
+                    })
+                    .collect();
+                map.insert(run.id.clone(), json!(parsed));
+            }
+        }
+        JsonValue::Object(map)
     }
 }
 
@@ -593,4 +641,24 @@ pub(super) fn detect_git_branch(dir: &Path) -> Option<String> {
     }
     let branch = String::from_utf8_lossy(&out.output).trim().to_owned();
     (!branch.is_empty() && branch != "HEAD").then_some(branch)
+}
+
+/// Detects and normalizes `git remote get-url origin` (credentials stripped) for cross-machine
+/// project auto-matching.
+pub(super) fn detect_git_remote_norm(dir: &Path) -> String {
+    if !dir.join(".git").exists() {
+        return String::new();
+    }
+    let stop = RunStop::new();
+    let out = run_git_cmd(
+        dir,
+        &["remote", "get-url", "origin"],
+        "agents.git.detect_remote",
+        &stop,
+    );
+    if !matches!(out.outcome, RunOutcome::Exited(0)) {
+        return String::new();
+    }
+    let raw = String::from_utf8_lossy(&out.output);
+    flash_agents::remote::normalize_git_remote_url(&raw).unwrap_or_default()
 }

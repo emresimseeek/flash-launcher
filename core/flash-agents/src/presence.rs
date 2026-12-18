@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{AgentApproval, AgentThread, ApprovalDecision, ApprovalRisk, ThreadStatus};
+use crate::sparks_types::{DEFAULT_ENVIRONMENT_ID, default_environment_id};
 
 /// Global attention level ordered from lowest (`Idle`) to highest (`NeedsApproval`).
 ///
@@ -52,6 +53,9 @@ pub struct PresenceApprovalPreview {
     pub risk: ApprovalRisk,
     /// Whether the user may select `AllowThread`.
     pub can_allow_thread: bool,
+    /// Target execution environment (`"local"` or remote peer `env_*` ID).
+    #[serde(default = "default_environment_id")]
+    pub environment_id: String,
 }
 
 /// Aggregated presence state displayed in the global Flash Agents status pill.
@@ -137,12 +141,19 @@ pub fn compute_presence(
 
     let pending_approval_count = u32::try_from(pending_list.len()).unwrap_or(u32::MAX);
     let first_pending = pending_list.first().copied();
-    let pending_approval = first_pending.map(|a| PresenceApprovalPreview {
-        approval_id: a.id.clone(),
-        thread_id: a.thread_id.clone(),
-        tool_name: sanitize_tool_label(&a.tool_name),
-        risk: a.risk,
-        can_allow_thread: a.can_allow_thread,
+    let pending_approval = first_pending.map(|a| {
+        let env_id = threads.iter().find(|t| t.id == a.thread_id).map_or_else(
+            || DEFAULT_ENVIRONMENT_ID.to_owned(),
+            |t| t.environment_id.clone(),
+        );
+        PresenceApprovalPreview {
+            approval_id: a.id.clone(),
+            thread_id: a.thread_id.clone(),
+            tool_name: sanitize_tool_label(&a.tool_name),
+            risk: a.risk,
+            can_allow_thread: a.can_allow_thread,
+            environment_id: env_id,
+        }
     });
 
     build_presence_summary(

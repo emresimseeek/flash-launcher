@@ -9,6 +9,7 @@
 
 mod agents;
 mod agents_mcp;
+mod agents_remote;
 #[cfg(test)]
 mod agents_tests;
 mod agents_write;
@@ -43,6 +44,10 @@ pub use crate::agents::{
     AgentThreadRow,
 };
 pub use crate::agents_mcp::{AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow};
+pub use crate::agents_remote::{
+    AgentEnvironmentRow, AgentProjectLinkRow, AgentRemoteOutboxRow, AgentRemotePendingOpRow,
+    AgentRemoteWriteOp,
+};
 pub use crate::ai::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
     MAX_AI_MEMORIES, MAX_AI_QUICK_HISTORY,

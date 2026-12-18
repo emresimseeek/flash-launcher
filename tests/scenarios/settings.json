@@ -210,7 +210,12 @@
     {"op": "setting_describe", "index": 204, "expect": {"key": "agents.mcp_bridge_enabled", "kind": "bool", "default": "true"}},
     {"op": "setting_describe", "index": 205, "expect": {"key": "agents.acp_binary", "kind": "string", "default": "\"\""}},
     {"op": "setting_describe", "index": 206, "expect": {"key": "agents.acp_args", "kind": "string_list", "default": "[]"}},
-    {"op": "setting_describe", "index": 207, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 207, "expect": {"key": "agents.remote_daemon_enabled", "kind": "bool", "default": "false"}},
+    {"op": "setting_describe", "index": 208, "expect": {"key": "agents.remote_daemon_port", "kind": "integer", "default": "8139"}},
+    {"op": "setting_describe", "index": 209, "expect": {"key": "agents.remote_tailscale_port", "kind": "integer", "default": "18443"}},
+    {"op": "setting_describe", "index": 210, "expect": {"key": "agents.remote_policy_ceiling", "kind": "string", "default": "\"workspace_auto\""}},
+    {"op": "setting_describe", "index": 211, "expect": {"key": "agents.remote_auto_wake_parent", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 212, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",

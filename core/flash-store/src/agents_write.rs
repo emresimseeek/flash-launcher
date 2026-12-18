@@ -8,6 +8,7 @@ use crate::agents::{
     AgentThreadRow,
 };
 use crate::agents_mcp::apply_agent_mcp_op;
+use crate::agents_remote::apply_agent_remote_op;
 use crate::error::StoreError;
 use crate::write::WriteOp;
 
@@ -64,6 +65,7 @@ pub(crate) fn apply_agent_op(tx: &Transaction<'_>, op: &WriteOp) -> Result<(), S
         | WriteOp::AgentProjectMcpOverrideDelete { .. }
         | WriteOp::AgentProjectMcpTrustPut(_)
         | WriteOp::AgentProjectMcpTrustDelete { .. } => apply_agent_mcp_op(tx, op),
+        WriteOp::AgentRemote(remote_op) => apply_agent_remote_op(tx, remote_op),
         _ => Ok(()),
     }
 }
@@ -72,8 +74,9 @@ fn put_agent_project(tx: &Transaction<'_>, row: &AgentProjectRow) -> rusqlite::R
     tx.execute(
         "INSERT INTO agent_projects
          (id, name, root_path, default_branch, worktree_mode, approval_policy,
-          default_driver, default_model, mcp_write_enabled, environment_id, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+          default_driver, default_model, mcp_write_enabled, environment_id,
+          git_remote_norm, remote_exposed, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
          ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              root_path = excluded.root_path,
@@ -84,6 +87,8 @@ fn put_agent_project(tx: &Transaction<'_>, row: &AgentProjectRow) -> rusqlite::R
              default_model = excluded.default_model,
              mcp_write_enabled = excluded.mcp_write_enabled,
              environment_id = excluded.environment_id,
+             git_remote_norm = excluded.git_remote_norm,
+             remote_exposed = excluded.remote_exposed,
              updated_at = excluded.updated_at",
         params![
             row.id,
@@ -96,6 +101,8 @@ fn put_agent_project(tx: &Transaction<'_>, row: &AgentProjectRow) -> rusqlite::R
             row.default_model,
             i64::from(row.mcp_write_enabled),
             row.environment_id,
+            row.git_remote_norm,
+            i64::from(row.remote_exposed),
             row.created_at,
             row.updated_at,
         ],
@@ -106,16 +113,20 @@ fn put_agent_project(tx: &Transaction<'_>, row: &AgentProjectRow) -> rusqlite::R
 fn put_agent_thread(tx: &Transaction<'_>, row: &AgentThreadRow) -> rusqlite::Result<()> {
     tx.execute(
         "INSERT INTO agent_threads
-         (id, project_id, parent_thread_id, environment_id, role, title, status, driver, model,
-          interaction_mode, reasoning_effort, worktree_mode, approval_policy, worktree_path,
-          branch_name, base_commit, driver_sessions_json, linked_pr_url, pr_watch_enabled,
-          pr_last_state_json, unread, pinned, archived, created_at, updated_at)
+         (id, project_id, parent_thread_id, environment_id, remote_thread_id, remote_run_id,
+          wake_parent, role, title, status, driver, model, interaction_mode, reasoning_effort,
+          worktree_mode, approval_policy, worktree_path, branch_name, base_commit,
+          driver_sessions_json, linked_pr_url, pr_watch_enabled, pr_last_state_json,
+          unread, pinned, archived, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                 ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+                 ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
          ON CONFLICT(id) DO UPDATE SET
              project_id = excluded.project_id,
              parent_thread_id = excluded.parent_thread_id,
              environment_id = excluded.environment_id,
+             remote_thread_id = excluded.remote_thread_id,
+             remote_run_id = excluded.remote_run_id,
+             wake_parent = excluded.wake_parent,
              role = excluded.role,
              title = excluded.title,
              status = excluded.status,
@@ -141,6 +152,9 @@ fn put_agent_thread(tx: &Transaction<'_>, row: &AgentThreadRow) -> rusqlite::Res
             row.project_id,
             row.parent_thread_id,
             row.environment_id,
+            row.remote_thread_id,
+            row.remote_run_id,
+            i64::from(row.wake_parent),
             row.role,
             row.title,
             row.status,

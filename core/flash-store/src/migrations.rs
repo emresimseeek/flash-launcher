@@ -669,6 +669,57 @@ CREATE TABLE agent_project_mcp_trust (
     PRIMARY KEY (project_id, config_rel_path)
 ) STRICT, WITHOUT ROWID;",
     },
+    Step {
+        owner: "agents",
+        sql: "\
+ALTER TABLE agent_projects ADD COLUMN git_remote_norm TEXT NOT NULL DEFAULT '';
+ALTER TABLE agent_projects ADD COLUMN remote_exposed INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE agent_threads ADD COLUMN remote_thread_id TEXT;
+ALTER TABLE agent_threads ADD COLUMN remote_run_id TEXT;
+ALTER TABLE agent_threads ADD COLUMN wake_parent INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE agent_environments (
+    id                TEXT    PRIMARY KEY,
+    label             TEXT    NOT NULL,
+    os                TEXT    NOT NULL DEFAULT '',
+    transport         TEXT    NOT NULL DEFAULT 'tailscale_serve',
+    endpoint_url      TEXT    NOT NULL,
+    fingerprint_hex   TEXT    NOT NULL,
+    status            TEXT    NOT NULL DEFAULT 'offline',
+    last_seen_at      INTEGER,
+    last_event_seq    INTEGER NOT NULL DEFAULT 0,
+    remote_max_policy TEXT    NOT NULL DEFAULT 'workspace_auto',
+    auto_connect      INTEGER NOT NULL DEFAULT 1,
+    created_at        INTEGER NOT NULL,
+    updated_at        INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE agent_project_links (
+    local_project_id  TEXT    NOT NULL REFERENCES agent_projects(id) ON DELETE CASCADE,
+    environment_id    TEXT    NOT NULL REFERENCES agent_environments(id) ON DELETE CASCADE,
+    remote_project_id TEXT    NOT NULL,
+    updated_at        INTEGER NOT NULL,
+    PRIMARY KEY (local_project_id, environment_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE agent_remote_outbox (
+    seq            INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_peer_id TEXT    NOT NULL,
+    kind           TEXT    NOT NULL,
+    payload_json   TEXT    NOT NULL,
+    created_at     INTEGER NOT NULL
+) STRICT;
+CREATE INDEX idx_agent_remote_outbox_peer ON agent_remote_outbox(target_peer_id, seq ASC);
+
+CREATE TABLE agent_remote_pending_ops (
+    id             TEXT    PRIMARY KEY,
+    environment_id TEXT    NOT NULL REFERENCES agent_environments(id) ON DELETE CASCADE,
+    op_kind        TEXT    NOT NULL,
+    payload_json   TEXT    NOT NULL,
+    created_at     INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -732,6 +783,7 @@ mod tests {
         (30, 0x5285_002c_91cb_a7b7),
         (31, 0x3392_f3fa_8329_1f83),
         (32, 0xaa2c_b205_9097_7dbf),
+        (33, 0x4a8c_fc90_be43_fbd8),
     ];
 
     #[test]
@@ -800,10 +852,11 @@ mod tests {
         assert_eq!(STEPS[25].owner, "clipboard");
         assert_eq!(STEPS[30].owner, "agents");
         assert_eq!(STEPS[31].owner, "agents");
+        assert_eq!(STEPS[32].owner, "agents");
     }
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 32);
+        assert_eq!(super::known(), 33);
     }
 }

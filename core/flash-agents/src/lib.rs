@@ -66,6 +66,7 @@ pub use crate::policy::{
 pub use crate::presence::{
     AgentPresenceSummary, PresenceApprovalPreview, PresenceAttention, compute_presence,
 };
+pub use crate::remote::{AgentEnvironment, AgentProjectLink, RemoteTransportKind};
 pub use crate::runtime::{
     AgentEventSink, ApprovalGate, McpBridgeTool, McpToolBridge, NoopEventSink,
     ToolExecutionContext, ToolOutput, VecEventSink, allocate_id,
@@ -96,7 +97,8 @@ pub use crate::workspace::memory::{
     append_project_memory, build_driver_handoff_context, compose_instructions,
 };
 pub use crate::workspace::worktree::{
-    WorktreeInfo, check_apply_patch, create_worktree, is_dirty, remove_worktree, worktree_dir,
+    WorktreeInfo, apply_patch, check_apply_patch, create_worktree, is_dirty, remove_worktree,
+    worktree_dir,
 };
 
 /// Errors produced by `flash-agents` operations.

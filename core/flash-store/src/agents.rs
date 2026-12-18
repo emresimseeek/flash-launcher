@@ -44,6 +44,10 @@ pub struct AgentProjectRow {
     pub mcp_write_enabled: bool,
     /// Target environment identifier (`"local"` default).
     pub environment_id: String,
+    /// Normalized `origin` git remote URL (credentials stripped).
+    pub git_remote_norm: String,
+    /// Whether paired remote peers may discover and run tasks in this project.
+    pub remote_exposed: bool,
     /// Creation timestamp (Unix ms).
     pub created_at: i64,
     /// Last update timestamp (Unix ms).
@@ -52,7 +56,8 @@ pub struct AgentProjectRow {
 
 redact_row_debug!(AgentProjectRow {
     id, name, default_branch, worktree_mode, approval_policy, default_driver, default_model,
-    mcp_write_enabled, environment_id, created_at, updated_at ; root_path
+    mcp_write_enabled, environment_id, git_remote_norm, remote_exposed, created_at, updated_at ;
+    root_path
 });
 
 /// One persisted agent conversation thread (`agent_threads`).
@@ -70,6 +75,12 @@ pub struct AgentThreadRow {
     pub parent_thread_id: Option<String>,
     /// Target environment identifier (`"local"` default).
     pub environment_id: String,
+    /// Remote host thread identifier when `environment_id != "local"`.
+    pub remote_thread_id: Option<String>,
+    /// Latest remote host run identifier when `environment_id != "local"`.
+    pub remote_run_id: Option<String>,
+    /// Whether terminal child completion automatically wakes an idle parent thread.
+    pub wake_parent: bool,
     /// Optional role label for child threads.
     pub role: String,
     /// Thread display title.
@@ -425,8 +436,10 @@ fn decode_project(row: &Row<'_>) -> rusqlite::Result<AgentProjectRow> {
         default_model: row.get(7)?,
         mcp_write_enabled: row.get::<_, i64>(8)? != 0,
         environment_id: row.get(9)?,
-        created_at: row.get(10)?,
-        updated_at: row.get(11)?,
+        git_remote_norm: row.get(10)?,
+        remote_exposed: row.get::<_, i64>(11)? != 0,
+        created_at: row.get(12)?,
+        updated_at: row.get(13)?,
     })
 }
 
@@ -436,27 +449,30 @@ fn decode_thread(row: &Row<'_>) -> rusqlite::Result<AgentThreadRow> {
         project_id: row.get(1)?,
         parent_thread_id: row.get(2)?,
         environment_id: row.get(3)?,
-        role: row.get(4)?,
-        title: row.get(5)?,
-        status: row.get(6)?,
-        driver: row.get(7)?,
-        model: row.get(8)?,
-        interaction_mode: row.get(9)?,
-        reasoning_effort: row.get(10)?,
-        worktree_mode: row.get(11)?,
-        approval_policy: row.get(12)?,
-        worktree_path: row.get(13)?,
-        branch_name: row.get(14)?,
-        base_commit: row.get(15)?,
-        driver_sessions_json: row.get(16)?,
-        linked_pr_url: row.get(17)?,
-        pr_watch_enabled: row.get::<_, i64>(18)? != 0,
-        pr_last_state_json: row.get(19)?,
-        unread: row.get::<_, i64>(20)? != 0,
-        pinned: row.get::<_, i64>(21)? != 0,
-        archived: row.get::<_, i64>(22)? != 0,
-        created_at: row.get(23)?,
-        updated_at: row.get(24)?,
+        remote_thread_id: row.get(4)?,
+        remote_run_id: row.get(5)?,
+        wake_parent: row.get::<_, i64>(6)? != 0,
+        role: row.get(7)?,
+        title: row.get(8)?,
+        status: row.get(9)?,
+        driver: row.get(10)?,
+        model: row.get(11)?,
+        interaction_mode: row.get(12)?,
+        reasoning_effort: row.get(13)?,
+        worktree_mode: row.get(14)?,
+        approval_policy: row.get(15)?,
+        worktree_path: row.get(16)?,
+        branch_name: row.get(17)?,
+        base_commit: row.get(18)?,
+        driver_sessions_json: row.get(19)?,
+        linked_pr_url: row.get(20)?,
+        pr_watch_enabled: row.get::<_, i64>(21)? != 0,
+        pr_last_state_json: row.get(22)?,
+        unread: row.get::<_, i64>(23)? != 0,
+        pinned: row.get::<_, i64>(24)? != 0,
+        archived: row.get::<_, i64>(25)? != 0,
+        created_at: row.get(26)?,
+        updated_at: row.get(27)?,
     })
 }
 
@@ -531,13 +547,13 @@ fn decode_automation(row: &Row<'_>) -> rusqlite::Result<AgentAutomationRow> {
 
 const SELECT_PROJECTS: &str = "SELECT id, name, root_path, default_branch, worktree_mode, \
      approval_policy, default_driver, default_model, mcp_write_enabled, environment_id, \
-     created_at, updated_at FROM agent_projects";
+     git_remote_norm, remote_exposed, created_at, updated_at FROM agent_projects";
 
-const SELECT_THREADS: &str = "SELECT id, project_id, parent_thread_id, environment_id, role, \
-     title, status, driver, model, interaction_mode, reasoning_effort, worktree_mode, \
-     approval_policy, worktree_path, branch_name, base_commit, driver_sessions_json, \
-     linked_pr_url, pr_watch_enabled, pr_last_state_json, unread, pinned, archived, \
-     created_at, updated_at FROM agent_threads";
+const SELECT_THREADS: &str = "SELECT id, project_id, parent_thread_id, environment_id, \
+     remote_thread_id, remote_run_id, wake_parent, role, title, status, driver, model, \
+     interaction_mode, reasoning_effort, worktree_mode, approval_policy, worktree_path, \
+     branch_name, base_commit, driver_sessions_json, linked_pr_url, pr_watch_enabled, \
+     pr_last_state_json, unread, pinned, archived, created_at, updated_at FROM agent_threads";
 
 const SELECT_APPROVALS: &str = "SELECT id, run_id, thread_id, call_id, tool_name, source, risk, \
      summary, arguments_json, can_allow_thread, decision, created_at, resolved_at \
