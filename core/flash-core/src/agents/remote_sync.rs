@@ -170,6 +170,7 @@ impl AgentsService {
         let Ok(Some(peer)) = self.remote_keys.load_peer(env_id) else {
             return;
         };
+        let expected_url = env.endpoint_url.clone();
         let weak: Weak<Self> = Arc::downgrade(self);
         let env_id_owned = env_id.to_owned();
         let Ok(mut sub) = RemoteSseSubscriber::start(
@@ -199,7 +200,11 @@ impl AgentsService {
         let keep = {
             let g = lock(&self.inner);
             let mut subs = lock(&self.remote_subscribers);
-            if g.shutting_down || subs.contains_key(env_id) {
+            let still_eligible = g
+                .environments
+                .iter()
+                .any(|e| e.id == env_id && e.auto_connect && e.endpoint_url == expected_url);
+            if g.shutting_down || !still_eligible || subs.contains_key(env_id) {
                 false
             } else {
                 subs.insert(env_id.to_owned(), sub);
@@ -364,6 +369,10 @@ impl AgentsService {
                     "approval_requested" => {
                         if let Some(aid) =
                             rec.payload.get("approval_id").and_then(JsonValue::as_str)
+                            && !g
+                                .approvals
+                                .iter()
+                                .any(|a| a.id == aid && a.thread_id != local_tid)
                         {
                             // Ensure a real proxy `AgentRun` row exists so FK `agent_approvals.run_id`
                             // never violates `REFERENCES agent_runs(id)` on handoff threads.

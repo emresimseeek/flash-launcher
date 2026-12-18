@@ -72,6 +72,9 @@ impl AgentsService {
         let proxy_run_id = allocate_id("run");
         let (writer, shared, proxy_run, updated_thread) = {
             let mut g = lock(&self.inner);
+            if g.shutting_down {
+                return Err(Error::ShuttingDown);
+            }
             let thread =
                 g.threads
                     .iter_mut()
@@ -79,11 +82,22 @@ impl AgentsService {
                     .ok_or(Error::NotFound {
                         what: "agent thread",
                     })?;
+            if matches!(
+                thread.status,
+                ThreadStatus::Running | ThreadStatus::WaitingApproval
+            ) {
+                return Err(Error::InvalidArgument {
+                    what: "thread already has an active run",
+                });
+            }
             let eff_mode = interaction_mode.unwrap_or(thread.interaction_mode);
             let eff_effort = reasoning_effort.unwrap_or(thread.reasoning_effort);
             if thread.title == "New Thread" {
                 thread.title = truncate_title(prompt);
             }
+            // Clear stale `remote_run_id` from any prior turn before dispatching the new run so
+            // early SSE events for the new run backfill cleanly and are never rejected as mismatched.
+            thread.remote_run_id = None;
             thread.status = ThreadStatus::Running;
             thread.unread = false;
             thread.updated_at_ms = now;

@@ -118,22 +118,21 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
         secret: SecretBytes,
     ) -> Result<bool, AgentError> {
         let svc = self.upgrade()?;
-        let gate = {
+        let (thread_id, gate) = {
             let g = lock(&svc.inner);
-            let owner_ok = g
-                .active_runs
-                .get(run_id)
-                .is_some_and(|h| h.origin_peer_env_id.as_deref() == Some(peer_env_id));
-            if !owner_ok {
+            let Some(handle) = g.active_runs.get(run_id) else {
+                return Err(AgentError::PolicyDenied {
+                    reason: "run does not belong to calling remote peer".to_owned(),
+                });
+            };
+            if handle.origin_peer_env_id.as_deref() != Some(peer_env_id) {
                 return Err(AgentError::PolicyDenied {
                     reason: "run does not belong to calling remote peer".to_owned(),
                 });
             }
-            g.active_runs.get(run_id).map(|h| h.secret_gate.clone())
+            (handle.thread_id.clone(), handle.secret_gate.clone())
         };
-        let Some(gate) = gate else {
-            return Ok(false);
-        };
+        svc.verify_remote_thread_owner(peer_env_id, &thread_id)?;
         Ok(gate.submit_secret(request_id, secret))
     }
 
@@ -444,21 +443,33 @@ impl AgentsService {
         let prompt = require_str(v, "prompt").map_err(map_core_err)?;
         self.verify_remote_thread_owner(peer_env_id, thread_id)?;
 
-        // Re-enforce Host `remote_policy_ceiling` right before launching.
-        let (ceiling, requested_mode) = {
+        // Re-enforce Host `remote_policy_ceiling` AND current project `approval_policy` before launch.
+        let requested_mode = {
             let mut g = lock(&self.inner);
             let ceiling = g.settings.remote_policy_ceiling;
             let req_mode =
                 opt_str(v, "interaction_mode").and_then(|s| s.parse::<InteractionMode>().ok());
+            let proj_ceiling = g
+                .threads
+                .iter()
+                .find(|t| t.id == thread_id)
+                .and_then(|t| g.projects.iter().find(|p| p.id == t.project_id))
+                .map_or(ApprovalPolicy::ReadOnly, |proj| {
+                    let has_git = std::path::Path::new(&proj.root_path).join(".git").exists();
+                    let mut eff = ceiling.clamp_ceiling(proj.approval_policy);
+                    if !has_git && eff == ApprovalPolicy::WorkspaceAuto {
+                        eff = ApprovalPolicy::AskOnWrite;
+                    }
+                    eff
+                });
             if let Some(t) = g.threads.iter_mut().find(|t| t.id == thread_id) {
-                t.approval_policy = t.approval_policy.clamp_ceiling(ceiling);
+                t.approval_policy = t.approval_policy.clamp_ceiling(proj_ceiling);
                 if req_mode == Some(InteractionMode::Plan) {
                     t.approval_policy = ApprovalPolicy::ReadOnly;
                 }
             }
-            (ceiling, req_mode)
+            req_mode
         };
-        let _ = ceiling;
 
         let run = self
             .start_run_internal(
@@ -527,15 +538,18 @@ impl AgentsService {
         v: &JsonValue,
     ) -> Result<JsonValue, AgentError> {
         let run_id = require_str(v, "run_id").map_err(map_core_err)?;
-        let owner_ok = lock(&self.inner)
-            .active_runs
-            .get(run_id)
-            .is_some_and(|h| h.origin_peer_env_id.as_deref() == Some(peer_env_id));
-        if !owner_ok {
-            return Err(AgentError::PolicyDenied {
-                reason: "run does not belong to calling remote peer".to_owned(),
-            });
-        }
+        let thread_id = {
+            let g = lock(&self.inner);
+            let handle = g
+                .active_runs
+                .get(run_id)
+                .filter(|h| h.origin_peer_env_id.as_deref() == Some(peer_env_id))
+                .ok_or_else(|| AgentError::PolicyDenied {
+                    reason: "run does not belong to calling remote peer".to_owned(),
+                })?;
+            handle.thread_id.clone()
+        };
+        self.verify_remote_thread_owner(peer_env_id, &thread_id)?;
         let raw = self.op_secret_deny(v).map_err(map_core_err)?;
         serde_json::from_str(&raw)
             .map_err(|_| AgentError::InvalidInput("failed parsing secret_deny JSON".to_owned()))
@@ -608,6 +622,16 @@ impl AgentsService {
         {
             return Err(AgentError::PolicyDenied {
                 reason: "remote thread is read-only or in plan mode".to_owned(),
+            });
+        }
+        let project_read_only = g
+            .projects
+            .iter()
+            .find(|p| p.id == thread.project_id)
+            .is_none_or(|p| p.approval_policy == ApprovalPolicy::ReadOnly);
+        if project_read_only {
+            return Err(AgentError::PolicyDenied {
+                reason: "remote project approval_policy is read_only".to_owned(),
             });
         }
         if require_isolated_wt
