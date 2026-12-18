@@ -18,9 +18,7 @@ use serde_json::{Value as JsonValue, json};
 use crate::error::Error;
 use crate::sync::lock;
 
-use super::convert::{
-    map_agent_err, opt_str, run_to_row, thread_to_row, to_json, truncate_title,
-};
+use super::convert::{map_agent_err, opt_str, run_to_row, thread_to_row, to_json, truncate_title};
 use super::ops::StartRunOptions;
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
 

@@ -481,7 +481,10 @@ impl AgentsService {
         let mut active_run_ids: Vec<String> = g.active_runs.keys().cloned().collect();
         for t in &g.threads {
             if t.environment_id != DEFAULT_ENVIRONMENT_ID
-                && matches!(t.status, ThreadStatus::Running | ThreadStatus::WaitingApproval)
+                && matches!(
+                    t.status,
+                    ThreadStatus::Running | ThreadStatus::WaitingApproval
+                )
             {
                 if let Some(rrid) = t.remote_run_id.as_deref()
                     && !active_run_ids.iter().any(|x| x == rrid)

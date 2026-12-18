@@ -592,8 +592,7 @@ impl AgentsService {
         //    so racing SSE/sync tasks cannot re-populate `remote_clients` during teardown.
         let (writer, shared, virtual_proj_ids) = {
             let mut g = lock(&self.inner);
-            let vprojs =
-                super::remote_connect::cleanup_unlinked_environment_locked(&mut g, env_id);
+            let vprojs = super::remote_connect::cleanup_unlinked_environment_locked(&mut g, env_id);
             (g.writer.clone(), g.shared.clone(), vprojs)
         };
         // 2. Disconnect outbound client + SSE stream, revoke inbound peer on local host daemon,

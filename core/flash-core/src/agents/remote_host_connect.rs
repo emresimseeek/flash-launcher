@@ -332,7 +332,9 @@ impl AgentsService {
                 .threads
                 .iter()
                 .find(|t| t.id == thread_id)
-                .ok_or_else(|| flash_agents::AgentError::InvalidInput("unknown thread_id".into()))?;
+                .ok_or_else(|| {
+                    flash_agents::AgentError::InvalidInput("unknown thread_id".into())
+                })?;
             let proj = g.projects.iter().find(|p| p.id == thread.project_id);
             let ceiling = proj.map_or(ApprovalPolicy::ReadOnly, |p| {
                 let has_git = std::path::Path::new(&p.root_path).join(".git").exists();
@@ -491,7 +493,9 @@ pub(super) fn upsert_client_proxy_thread_locked(
     {
         existing.project_id.clone_from(&proxy.project_id);
         if proxy.parent_thread_id.is_some() {
-            existing.parent_thread_id.clone_from(&proxy.parent_thread_id);
+            existing
+                .parent_thread_id
+                .clone_from(&proxy.parent_thread_id);
         }
         existing.wake_parent |= proxy.wake_parent;
         if !proxy.role.is_empty() {

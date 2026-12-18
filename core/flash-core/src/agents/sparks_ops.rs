@@ -796,32 +796,31 @@ impl AgentsService {
             return res;
         }
         let now = self.clock.now_ms();
-        let (effective, gate, writer, shared) = {
-            let mut g = lock(&self.inner);
-            let approval =
-                g.approvals
-                    .iter_mut()
-                    .find(|a| a.id == approval_id)
-                    .ok_or(Error::NotFound {
+        let (effective, gate, writer, shared) =
+            {
+                let mut g = lock(&self.inner);
+                let approval = g.approvals.iter_mut().find(|a| a.id == approval_id).ok_or(
+                    Error::NotFound {
                         what: "agent approval",
-                    })?;
-            if approval.decision != ApprovalDecision::Pending {
-                return Err(Error::InvalidArgument {
-                    what: "approval already resolved",
-                });
-            }
-            let effective =
-                if decision == ApprovalDecision::AllowThread && !approval.can_allow_thread {
-                    ApprovalDecision::AllowOnce
-                } else {
-                    decision
-                };
-            approval.decision = effective;
-            approval.resolved_at_ms = Some(now);
-            let run_id = approval.run_id.clone();
-            let gate = g.active_runs.get(&run_id).map(|h| Arc::clone(&h.gate));
-            (effective, gate, g.writer.clone(), g.shared.clone())
-        };
+                    },
+                )?;
+                if approval.decision != ApprovalDecision::Pending {
+                    return Err(Error::InvalidArgument {
+                        what: "approval already resolved",
+                    });
+                }
+                let effective =
+                    if decision == ApprovalDecision::AllowThread && !approval.can_allow_thread {
+                        ApprovalDecision::AllowOnce
+                    } else {
+                        decision
+                    };
+                approval.decision = effective;
+                approval.resolved_at_ms = Some(now);
+                let run_id = approval.run_id.clone();
+                let gate = g.active_runs.get(&run_id).map(|h| Arc::clone(&h.gate));
+                (effective, gate, g.writer.clone(), g.shared.clone())
+            };
         let resolved_live = gate.is_some_and(|g| g.resolve(approval_id, effective));
         commit_op(
             writer,

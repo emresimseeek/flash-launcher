@@ -99,9 +99,11 @@ impl AgentsService {
             if g.shutting_down {
                 return Err(Error::ShuttingDown);
             }
-            if !g.environments.iter().any(|e| {
-                e.id == env_id && e.status != "revoked" && e.endpoint_url == endpoint_url
-            }) {
+            if !g
+                .environments
+                .iter()
+                .any(|e| e.id == env_id && e.status != "revoked" && e.endpoint_url == endpoint_url)
+            {
                 return Err(Error::NotFound {
                     what: "remote environment",
                 });
@@ -895,7 +897,8 @@ impl AgentsService {
 
         let (writer, shared, saved_proxy) = {
             let mut g = lock(&self.inner);
-            let saved = super::remote_connect::upsert_client_proxy_thread_locked(&mut g, proxy_thread);
+            let saved =
+                super::remote_connect::upsert_client_proxy_thread_locked(&mut g, proxy_thread);
             proxy_run.thread_id.clone_from(&saved.id);
             g.runs.insert(0, proxy_run.clone());
             (g.writer.clone(), g.shared.clone(), saved)

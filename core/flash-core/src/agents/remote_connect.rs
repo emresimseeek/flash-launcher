@@ -31,8 +31,7 @@ use super::convert::{
     to_json,
 };
 pub(super) use super::remote_host_connect::{
-    cleanup_unlinked_environment_locked, safe_virtual_project_id,
-    upsert_client_proxy_thread_locked,
+    cleanup_unlinked_environment_locked, safe_virtual_project_id, upsert_client_proxy_thread_locked,
 };
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
 
@@ -78,10 +77,7 @@ impl AgentsService {
 
     /// Pulls authorized sessions from `environment_id` (`env_threads_list`), reconciles virtual
     /// remote projects and proxy threads into SQLite/memory, and returns sync counts.
-    pub(super) fn op_env_sync_sessions(
-        self: &Arc<Self>,
-        v: &JsonValue,
-    ) -> Result<String, Error> {
+    pub(super) fn op_env_sync_sessions(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let env_id = require_str(v, "environment_id")?;
         if env_id == DEFAULT_ENVIRONMENT_ID {
             return Err(Error::InvalidArgument {
@@ -158,7 +154,10 @@ impl AgentsService {
                     continue;
                 }
                 seen_remote_tids.insert(remote_tid.to_owned());
-                let host_project_id = rt.get("project_id").and_then(JsonValue::as_str).unwrap_or("");
+                let host_project_id = rt
+                    .get("project_id")
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or("");
                 let local_pid = resolve_or_create_mirrored_project(
                     &mut g,
                     env_id,
@@ -180,7 +179,10 @@ impl AgentsService {
                 .filter(|t| {
                     t.environment_id == env_id
                         && t.created_at_ms < sync_started_ms
-                        && !matches!(t.status, ThreadStatus::Running | ThreadStatus::WaitingApproval)
+                        && !matches!(
+                            t.status,
+                            ThreadStatus::Running | ThreadStatus::WaitingApproval
+                        )
                         && !g
                             .runs
                             .iter()
@@ -224,11 +226,7 @@ impl AgentsService {
         clippy::too_many_lines,
         reason = "dispatches thread upsert/delete, run_started, and ephemeral run_live SSE frames"
     )]
-    pub(super) fn apply_connect_sse_record(
-        &self,
-        env_id: &str,
-        rec: &OutboxRecord,
-    ) -> bool {
+    pub(super) fn apply_connect_sse_record(&self, env_id: &str, rec: &OutboxRecord) -> bool {
         match rec.kind.as_str() {
             "thread_upserted" => {
                 let Some(rt) = rec.payload.get("thread") else {
@@ -241,7 +239,10 @@ impl AgentsService {
                     if !advance_peer_cursor_locked(&mut g, env_id, rec.outbox_seq, now, &mut ops) {
                         return true;
                     }
-                    let remote_pid = rt.get("project_id").and_then(JsonValue::as_str).unwrap_or("");
+                    let remote_pid = rt
+                        .get("project_id")
+                        .and_then(JsonValue::as_str)
+                        .unwrap_or("");
                     let local_pid = resolve_or_create_mirrored_project(
                         &mut g,
                         env_id,
@@ -350,7 +351,10 @@ impl AgentsService {
                                     .payload
                                     .get("model")
                                     .and_then(JsonValue::as_str)
-                                    .map_or_else(|| g.threads[idx].model.clone(), ToOwned::to_owned),
+                                    .map_or_else(
+                                        || g.threads[idx].model.clone(),
+                                        ToOwned::to_owned,
+                                    ),
                                 interaction_mode: g.threads[idx].interaction_mode,
                                 reasoning_effort: g.threads[idx].reasoning_effort,
                                 status: RunStatus::Running,
@@ -399,7 +403,8 @@ impl AgentsService {
                     else {
                         return true;
                     };
-                    let Some(host_run_id) = rec.payload.get("remote_run_id").and_then(JsonValue::as_str)
+                    let Some(host_run_id) =
+                        rec.payload.get("remote_run_id").and_then(JsonValue::as_str)
                     else {
                         return true;
                     };
@@ -432,7 +437,8 @@ impl AgentsService {
                                 .max_by_key(|r| r.started_at_ms)
                         })
                         .map_or_else(|| host_run_id.to_owned(), |r| r.id.clone());
-                    if let Some(live_text) = rec.payload.get("live_text").and_then(JsonValue::as_str)
+                    if let Some(live_text) =
+                        rec.payload.get("live_text").and_then(JsonValue::as_str)
                     {
                         g.live_text.insert(target_rid.clone(), live_text.to_owned());
                     }
@@ -495,7 +501,8 @@ impl AgentsService {
             // Sync pending remote approvals so Allow/Deny buttons work immediately.
             if let Some(apprs) = remote.get("approvals").and_then(JsonValue::as_array) {
                 for a_val in apprs {
-                    let Ok(mut appr) = serde_json::from_value::<AgentApproval>(a_val.clone()) else {
+                    let Ok(mut appr) = serde_json::from_value::<AgentApproval>(a_val.clone())
+                    else {
                         continue;
                     };
                     if appr.decision != ApprovalDecision::Pending
@@ -578,14 +585,20 @@ impl AgentsService {
             if let Some(runs) = obj.get_mut("runs").and_then(JsonValue::as_array_mut) {
                 for r in runs {
                     if let Some(ro) = r.as_object_mut() {
-                        ro.insert("thread_id".to_owned(), JsonValue::String(thread_id.to_owned()));
+                        ro.insert(
+                            "thread_id".to_owned(),
+                            JsonValue::String(thread_id.to_owned()),
+                        );
                     }
                 }
             }
             if let Some(apprs) = obj.get_mut("approvals").and_then(JsonValue::as_array_mut) {
                 for a in apprs {
                     if let Some(ao) = a.as_object_mut() {
-                        ao.insert("thread_id".to_owned(), JsonValue::String(thread_id.to_owned()));
+                        ao.insert(
+                            "thread_id".to_owned(),
+                            JsonValue::String(thread_id.to_owned()),
+                        );
                     }
                 }
             }
@@ -603,7 +616,10 @@ impl AgentsService {
         let (env_id, remote_tid, _) = self.remote_proxy_target(thread_id)?;
         let mut cmd = v.clone();
         if let Some(obj) = cmd.as_object_mut() {
-            obj.insert("op".to_owned(), JsonValue::String("thread_update".to_owned()));
+            obj.insert(
+                "op".to_owned(),
+                JsonValue::String("thread_update".to_owned()),
+            );
             obj.insert("thread_id".to_owned(), JsonValue::String(remote_tid));
         }
         match self.remote_call_json(&env_id, &cmd) {
@@ -718,9 +734,10 @@ fn resolve_or_create_mirrored_project(
         .and_then(JsonValue::as_str)
         .filter(|s| !s.is_empty());
     if let Some(norm) = remote_git
-        && let Some(local) = g.projects.iter().find(|p| {
-            p.environment_id == DEFAULT_ENVIRONMENT_ID && p.git_remote_norm == norm
-        })
+        && let Some(local) = g
+            .projects
+            .iter()
+            .find(|p| p.environment_id == DEFAULT_ENVIRONMENT_ID && p.git_remote_norm == norm)
     {
         let local_id = local.id.clone();
         if !remote_pid.is_empty() {
@@ -741,7 +758,11 @@ fn resolve_or_create_mirrored_project(
     }
 
     // 3. Upsert deterministic, path-safe virtual remote project so remote-only workspaces appear cleanly.
-    let suffix = if remote_pid.is_empty() { "default" } else { remote_pid };
+    let suffix = if remote_pid.is_empty() {
+        "default"
+    } else {
+        remote_pid
+    };
     let virtual_id = safe_virtual_project_id(env_id, suffix);
     let name = rproj_meta
         .and_then(|m| m.get("name"))
@@ -834,77 +855,36 @@ fn upsert_mirrored_proxy_thread(
         return;
     }
 
-    let fresh = AgentThread {
+    let mut fresh = AgentThread {
         id: allocate_id("thr"),
         project_id: local_pid.to_owned(),
         parent_thread_id: None,
         environment_id: env_id.to_owned(),
         remote_thread_id: Some(remote_tid.to_owned()),
-        remote_run_id: rt
-            .get("latest_run_id")
-            .and_then(JsonValue::as_str)
-            .map(ToOwned::to_owned),
+        remote_run_id: None,
         wake_parent: false,
-        role: rt
-            .get("role")
-            .and_then(JsonValue::as_str)
-            .unwrap_or("")
-            .to_owned(),
-        title: rt
-            .get("title")
-            .and_then(JsonValue::as_str)
-            .unwrap_or("Remote Thread")
-            .to_owned(),
-        status: rt
-            .get("status")
-            .and_then(JsonValue::as_str)
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(ThreadStatus::Idle),
-        driver: rt
-            .get("driver")
-            .and_then(JsonValue::as_str)
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(DriverKind::Native),
-        model: rt
-            .get("model")
-            .and_then(JsonValue::as_str)
-            .unwrap_or("")
-            .to_owned(),
-        interaction_mode: rt
-            .get("interaction_mode")
-            .and_then(JsonValue::as_str)
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(InteractionMode::Default),
-        reasoning_effort: rt
-            .get("reasoning_effort")
-            .and_then(JsonValue::as_str)
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(ReasoningEffort::Medium),
+        role: str_field(rt, "role").unwrap_or("").to_owned(),
+        title: "Remote Thread".to_owned(),
+        status: ThreadStatus::Idle,
+        driver: DriverKind::Native,
+        model: String::new(),
+        interaction_mode: InteractionMode::Default,
+        reasoning_effort: ReasoningEffort::Medium,
         worktree_mode: WorktreeMode::Isolated,
-        approval_policy: rt
-            .get("approval_policy")
-            .and_then(JsonValue::as_str)
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(ApprovalPolicy::WorkspaceAuto),
+        approval_policy: ApprovalPolicy::WorkspaceAuto,
         worktree_path: None,
-        branch_name: rt
-            .get("branch_name")
-            .and_then(JsonValue::as_str)
-            .map(ToOwned::to_owned),
+        branch_name: None,
         base_commit: None,
         driver_sessions: BTreeMap::new(),
-        linked_pr_url: rt
-            .get("linked_pr_url")
-            .and_then(JsonValue::as_str)
-            .map(ToOwned::to_owned),
+        linked_pr_url: None,
         pr_watch_enabled: false,
         pr_last_state_json: None,
-        unread: rt.get("unread").and_then(JsonValue::as_bool).unwrap_or(false),
-        pinned: rt.get("pinned").and_then(JsonValue::as_bool).unwrap_or(false),
-        archived: rt
-            .get("archived")
+        unread: rt
+            .get("unread")
             .and_then(JsonValue::as_bool)
             .unwrap_or(false),
+        pinned: false,
+        archived: false,
         created_at_ms: rt
             .get("created_at_ms")
             .and_then(JsonValue::as_i64)
@@ -914,61 +894,48 @@ fn upsert_mirrored_proxy_thread(
             .and_then(JsonValue::as_i64)
             .unwrap_or(now),
     };
+    apply_remote_thread_fields(&mut fresh, rt, now);
     ops.push(WriteOp::AgentThreadPut(thread_to_row(&fresh)));
     g.threads.insert(0, fresh);
 }
 
+fn str_field<'a>(v: &'a JsonValue, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(JsonValue::as_str)
+}
+
+fn parsed_field<T: std::str::FromStr>(v: &JsonValue, key: &str) -> Option<T> {
+    str_field(v, key).and_then(|s| s.parse().ok())
+}
+
 fn apply_remote_thread_fields(t: &mut AgentThread, rt: &JsonValue, fallback_now: i64) {
-    if let Some(title) = rt.get("title").and_then(JsonValue::as_str)
-        && !title.is_empty()
-    {
+    if let Some(title) = str_field(rt, "title").filter(|s| !s.is_empty()) {
         title.clone_into(&mut t.title);
     }
-    if let Some(status) = rt
-        .get("status")
-        .and_then(JsonValue::as_str)
-        .and_then(|s| s.parse().ok())
-    {
+    if let Some(status) = parsed_field(rt, "status") {
         t.status = status;
     }
-    if let Some(driver) = rt
-        .get("driver")
-        .and_then(JsonValue::as_str)
-        .and_then(|s| s.parse().ok())
-    {
+    if let Some(driver) = parsed_field(rt, "driver") {
         t.driver = driver;
     }
-    if let Some(model) = rt.get("model").and_then(JsonValue::as_str) {
+    if let Some(model) = str_field(rt, "model") {
         model.clone_into(&mut t.model);
     }
-    if let Some(mode) = rt
-        .get("interaction_mode")
-        .and_then(JsonValue::as_str)
-        .and_then(|s| s.parse().ok())
-    {
+    if let Some(mode) = parsed_field(rt, "interaction_mode") {
         t.interaction_mode = mode;
     }
-    if let Some(eff) = rt
-        .get("reasoning_effort")
-        .and_then(JsonValue::as_str)
-        .and_then(|s| s.parse().ok())
-    {
+    if let Some(eff) = parsed_field(rt, "reasoning_effort") {
         t.reasoning_effort = eff;
     }
-    if let Some(pol) = rt
-        .get("approval_policy")
-        .and_then(JsonValue::as_str)
-        .and_then(|s| s.parse().ok())
-    {
+    if let Some(pol) = parsed_field(rt, "approval_policy") {
         t.approval_policy = pol;
     }
-    if let Some(branch) = rt.get("branch_name").and_then(JsonValue::as_str) {
+    if let Some(branch) = str_field(rt, "branch_name") {
         t.branch_name = Some(branch.to_owned());
     }
     if let Some(pr) = rt.get("linked_pr_url") {
         t.linked_pr_url = pr.as_str().map(ToOwned::to_owned);
     }
-    if let Some(latest_run_id) = rt.get("latest_run_id").and_then(JsonValue::as_str) {
+    if let Some(latest_run_id) = str_field(rt, "latest_run_id") {
         t.remote_run_id = Some(latest_run_id.to_owned());
     }
     if let Some(pinned) = rt.get("pinned").and_then(JsonValue::as_bool) {
@@ -977,9 +944,9 @@ fn apply_remote_thread_fields(t: &mut AgentThread, rt: &JsonValue, fallback_now:
     if let Some(archived) = rt.get("archived").and_then(JsonValue::as_bool) {
         t.archived = archived;
     }
-    if let Some(updated) = rt.get("updated_at_ms").and_then(JsonValue::as_i64) {
-        t.updated_at_ms = t.updated_at_ms.max(updated);
-    } else {
-        t.updated_at_ms = t.updated_at_ms.max(fallback_now);
-    }
+    t.updated_at_ms = t.updated_at_ms.max(
+        rt.get("updated_at_ms")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(fallback_now),
+    );
 }

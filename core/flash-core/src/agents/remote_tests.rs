@@ -673,10 +673,14 @@ fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() 
     );
     assert_eq!(sync_before["share_local_sessions"], json!(false));
     assert_eq!(sync_before["synced_threads"], json!(0));
-    let denied = node_a
-        .agents
-        .remote_call_json(&env_b_id, &json!({ "op": "thread_get", "thread_id": remote_tid_b }));
-    assert!(denied.is_err(), "Host-local thread must be denied when share_local_sessions is false");
+    let denied = node_a.agents.remote_call_json(
+        &env_b_id,
+        &json!({ "op": "thread_get", "thread_id": remote_tid_b }),
+    );
+    assert!(
+        denied.is_err(),
+        "Host-local thread must be denied when share_local_sessions is false"
+    );
 
     // 2. Enable T3 Connect own-device mode on Node B for Node A.
     let _ = cmd(
@@ -776,7 +780,10 @@ fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() 
             "title": "New Session On WinOnlyApp"
         }),
     );
-    assert_eq!(created_remote_only["thread"]["environment_id"], json!(env_b_id));
+    assert_eq!(
+        created_remote_only["thread"]["environment_id"],
+        json!(env_b_id)
+    );
     assert_eq!(
         created_remote_only["thread"]["title"],
         json!("New Session On WinOnlyApp")
@@ -801,7 +808,10 @@ fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() 
             .iter()
             .any(|t| t["remote_thread_id"] == json!(live_remote_tid))
     });
-    assert!(appeared, "new Host-local thread must appear live on Node A via SSE");
+    assert!(
+        appeared,
+        "new Host-local thread must appear live on Node A via SSE"
+    );
 
     // Ephemeral `run_live` streaming update reaches Node A in real time.
     let live_proxy_tid = cmd(&node_a, &json!({ "op": "state" }))["inbox"]
@@ -837,7 +847,10 @@ fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() 
             .iter()
             .any(|r| r["id"] == json!("run_live_stream_1"))
     });
-    assert!(run_appeared, "run_started must mirror onto Node A proxy thread");
+    assert!(
+        run_appeared,
+        "run_started must mirror onto Node A proxy thread"
+    );
 
     node_b.agents.broadcast_remote_live_for_thread(
         &live_remote_tid,
@@ -856,7 +869,10 @@ fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() 
         );
         d["live_text"]["run_live_stream_1"] == json!("Streaming token chunk 1...")
     });
-    assert!(streamed, "ephemeral run_live SSE frame must update Node A live_text");
+    assert!(
+        streamed,
+        "ephemeral run_live SSE frame must update Node A live_text"
+    );
 
     // Deleting on Node B removes the mirrored proxy thread on Node A.
     let _ = cmd(
@@ -871,7 +887,10 @@ fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() 
             .iter()
             .any(|t| t["remote_thread_id"] == json!(live_remote_tid))
     });
-    assert!(removed, "deleted Host thread must disappear from Node A via SSE");
+    assert!(
+        removed,
+        "deleted Host thread must disappear from Node A via SSE"
+    );
 
     node_a.shutdown();
     node_b.shutdown();
@@ -1009,10 +1028,18 @@ fn t3_connect_three_node_mesh_and_no_multihop_reexport() {
         .as_array()
         .unwrap()
         .clone();
-    assert!(inbox.iter().any(|t| t["environment_id"] == json!(win_env_on_mac)
-        && t["remote_thread_id"] == json!(win_thread_id)));
-    assert!(inbox.iter().any(|t| t["environment_id"] == json!(vps_env_on_mac)
-        && t["remote_thread_id"] == json!(vps_thread_id)));
+    assert!(
+        inbox
+            .iter()
+            .any(|t| t["environment_id"] == json!(win_env_on_mac)
+                && t["remote_thread_id"] == json!(win_thread_id))
+    );
+    assert!(
+        inbox
+            .iter()
+            .any(|t| t["environment_id"] == json!(vps_env_on_mac)
+                && t["remote_thread_id"] == json!(vps_thread_id))
+    );
 
     mac_node.shutdown();
     win_node.shutdown();

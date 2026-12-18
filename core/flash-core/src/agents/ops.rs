@@ -480,9 +480,7 @@ impl AgentsService {
         ]
         .iter()
         .any(|k| v.get(*k).is_some());
-        if has_remote_fields
-            && let Some(res) = self.try_remote_thread_update(thread_id, v)
-        {
+        if has_remote_fields && let Some(res) = self.try_remote_thread_update(thread_id, v) {
             return res;
         }
         let now = self.clock.now_ms();
