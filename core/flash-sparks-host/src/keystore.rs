@@ -235,6 +235,10 @@ fn set_dir_owner_only(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "matches unix signature which calls fs::set_permissions"
+)]
 fn set_dir_owner_only(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
@@ -246,6 +250,10 @@ fn set_file_owner_only(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "matches unix signature which calls fs::set_permissions"
+)]
 fn set_file_owner_only(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
