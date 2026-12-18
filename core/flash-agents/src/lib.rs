@@ -21,6 +21,7 @@ mod policy_tests;
 pub mod presence;
 #[cfg(test)]
 mod presence_tests;
+pub mod remote;
 pub mod runtime;
 pub mod schedule;
 #[cfg(test)]

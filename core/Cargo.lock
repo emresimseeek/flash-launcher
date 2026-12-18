@@ -612,6 +612,7 @@ dependencies = [
  "flash-types",
  "getrandom 0.4.3",
  "jiff",
+ "percent-encoding",
  "pulldown-cmark",
  "ring",
  "same-file",
@@ -619,6 +620,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tracing",
+ "ureq",
 ]
 
 [[package]]
