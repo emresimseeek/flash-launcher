@@ -6,15 +6,17 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use flash_agents::{
-    AgentEvent, AgentThread, ApprovalPolicy, DriverKind, InteractionMode, MAX_SUBAGENT_DEPTH,
-    ProjectMcpOverride, ProjectMcpTrust, REPO_MCP_CONFIG_REL_PATH, ReasoningEffort,
-    SubagentIsolation, ThreadStatus, WorktreeMode, allocate_id, create_worktree,
+    AgentEvent, AgentThread, ApprovalPolicy, DEFAULT_ENVIRONMENT_ID, DriverKind, InteractionMode,
+    MAX_SUBAGENT_DEPTH, ProjectMcpOverride, ProjectMcpTrust, REPO_MCP_CONFIG_REL_PATH,
+    ReasoningEffort, SubagentIsolation, ThreadStatus, WorktreeMode, allocate_id, create_worktree,
     inspect_repo_mcp_manifest, is_valid_mcp_server_name, remove_worktree,
     resolve_effective_mcp_plan,
 };
 use flash_plugin_host::program::RunStop;
+use flash_plugin_host::secret::SecretBytes;
 use flash_store::WriteOp;
 use serde_json::{Value as JsonValue, json};
 
@@ -25,6 +27,7 @@ use super::convert::{
     map_agent_err, mcp_override_to_row, mcp_trust_to_row, opt_str, require_str, thread_to_row,
     to_json, truncate_title,
 };
+use super::remote_sync::RemoteDelegateParams;
 use super::workspace_ops::compute_thread_diff_summary_pub;
 use super::{AgentsService, commit_op, emit_agents_changed_force};
 
@@ -219,13 +222,14 @@ impl AgentsService {
         clippy::too_many_lines,
         reason = "enforces nesting depth, isolates worktree, persists child thread, starts run, and records ChildSpawned"
     )]
-    pub(super) fn op_thread_delegate(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_thread_delegate(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let parent_thread_id = require_str(v, "parent_thread_id")?;
         let prompt = require_str(v, "prompt")?;
         let role = opt_str(v, "role").unwrap_or("Subagent").to_owned();
         let isolation = opt_str(v, "isolation")
             .and_then(|s| s.parse::<SubagentIsolation>().ok())
             .unwrap_or(SubagentIsolation::Shared);
+        let wake_parent_opt = v.get("wake_parent").and_then(JsonValue::as_bool);
 
         self.ensure_run_capacity()?;
         let (parent, project, depth, parent_is_automation) = {
@@ -299,6 +303,27 @@ impl AgentsService {
             interaction_mode,
             parent_is_automation || from_mcp,
         );
+        let target_env_id = opt_str(v, "environment_id")
+            .unwrap_or(parent.environment_id.as_str())
+            .to_owned();
+        if target_env_id != DEFAULT_ENVIRONMENT_ID {
+            return self.remote_delegate_child(RemoteDelegateParams {
+                parent_thread_id: parent_thread_id.to_owned(),
+                local_project_id: project.id,
+                environment_id: target_env_id,
+                remote_project_id: opt_str(v, "remote_project_id").map(str::to_owned),
+                role,
+                prompt: prompt.to_owned(),
+                driver,
+                model,
+                interaction_mode,
+                reasoning_effort,
+                approval_policy,
+                wake_parent: wake_parent_opt.unwrap_or(true),
+                patch_bundle: opt_str(v, "patch_bundle").map(str::to_owned),
+            });
+        }
+        let wake_parent = wake_parent_opt.unwrap_or(false);
         let title = opt_str(v, "title").map_or_else(
             || truncate_title(&format!("[{role}] {prompt}")),
             truncate_title,
@@ -349,6 +374,9 @@ impl AgentsService {
             project_id: project.id,
             parent_thread_id: Some(parent_thread_id.to_owned()),
             environment_id: parent.environment_id,
+            remote_thread_id: None,
+            remote_run_id: None,
+            wake_parent,
             role: role.clone(),
             title,
             status: ThreadStatus::Idle,
@@ -403,6 +431,7 @@ impl AgentsService {
             super::ops::StartRunOptions {
                 provider_override: opt_str(v, "provider").map(str::to_owned),
                 is_automation: parent_is_automation,
+                origin_peer_env_id: None,
                 interaction_mode: Some(interaction_mode),
                 reasoning_effort: Some(reasoning_effort),
                 thread_mcp_pinned: Vec::new(),
@@ -492,11 +521,7 @@ impl AgentsService {
 
     /// Cancels active runs on `thread_id` and all descendant child threads recursively.
     pub(super) fn cancel_thread_tree(&self, thread_id: &str) -> usize {
-        let targets: Vec<(
-            std::sync::Arc<RunStop>,
-            std::sync::Arc<flash_agents::ApprovalGate>,
-            std::sync::Arc<flash_agents::SecretGate>,
-        )> = {
+        let (targets, remote_tids) = {
             let g = lock(&self.inner);
             let mut ids = vec![thread_id.to_owned()];
             let mut idx = 0;
@@ -509,23 +534,40 @@ impl AgentsService {
                     }
                 }
             }
-            g.active_runs
+            let local_targets: Vec<_> = g
+                .active_runs
                 .values()
                 .filter(|h| ids.iter().any(|id| id == &h.thread_id))
                 .map(|h| {
                     (
-                        std::sync::Arc::clone(&h.stop),
-                        std::sync::Arc::clone(&h.gate),
-                        std::sync::Arc::clone(&h.secret_gate),
+                        Arc::clone(&h.stop),
+                        Arc::clone(&h.gate),
+                        Arc::clone(&h.secret_gate),
                     )
                 })
-                .collect()
+                .collect();
+            let remotes: Vec<String> = g
+                .threads
+                .iter()
+                .filter(|t| {
+                    ids.iter().any(|id| id == &t.id)
+                        && t.environment_id != DEFAULT_ENVIRONMENT_ID
+                        && t.remote_run_id.is_some()
+                })
+                .map(|t| t.id.clone())
+                .collect();
+            (local_targets, remotes)
         };
-        let count = targets.len();
+        let mut count = targets.len();
         for (stop, gate, secret_gate) in targets {
             stop.stop();
             gate.cancel_all();
             secret_gate.cancel_all();
+        }
+        for rtid in remote_tids {
+            if self.try_remote_run_cancel(None, Some(&rtid)).is_some() {
+                count += 1;
+            }
         }
         count
     }
@@ -540,14 +582,18 @@ impl AgentsService {
             .and_then(JsonValue::as_str)
             .filter(|s| !s.is_empty())
             .ok_or(Error::InvalidArgument { what: "value" })?;
+        let secret = SecretBytes::from_vec(raw_secret.as_bytes().to_vec());
+        if let Some(remote_res) = self.try_remote_secret_submit(run_id, request_id, &secret) {
+            let delivered = remote_res?;
+            return to_json(&json!({ "ok": delivered, "remote": true }));
+        }
         let gate = {
             let g = lock(&self.inner);
             g.active_runs
                 .get(run_id)
-                .map(|h| std::sync::Arc::clone(&h.secret_gate))
+                .map(|h| Arc::clone(&h.secret_gate))
         };
-        let delivered =
-            gate.is_some_and(|sg| sg.submit(request_id, raw_secret.as_bytes().to_vec()));
+        let delivered = gate.is_some_and(|sg| sg.submit_secret(request_id, secret));
         to_json(&json!({ "ok": delivered }))
     }
 
@@ -555,11 +601,15 @@ impl AgentsService {
     pub(super) fn op_secret_deny(&self, v: &JsonValue) -> Result<String, Error> {
         let run_id = require_str(v, "run_id")?;
         let request_id = require_str(v, "request_id")?;
+        if let Some(remote_res) = self.try_remote_secret_deny(run_id, request_id) {
+            let denied = remote_res?;
+            return to_json(&json!({ "ok": denied, "remote": true }));
+        }
         let gate = {
             let g = lock(&self.inner);
             g.active_runs
                 .get(run_id)
-                .map(|h| std::sync::Arc::clone(&h.secret_gate))
+                .map(|h| Arc::clone(&h.secret_gate))
         };
         let denied = gate.is_some_and(|sg| sg.deny(request_id));
         to_json(&json!({ "ok": denied }))
@@ -567,7 +617,7 @@ impl AgentsService {
 
     /// Spawns 1..=3 parallel read-only child review runs (one per requested driver/model) against
     /// the thread's current workspace diff.
-    pub(super) fn op_run_multi_review(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_run_multi_review(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let reviewers = v
             .get("reviewers")

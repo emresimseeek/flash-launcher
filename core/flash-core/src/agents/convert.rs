@@ -4,15 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use flash_agents::{
-    AgentApproval, AgentAutomation, AgentError, AgentEvent, AgentProject, AgentRun, AgentThread,
-    ApprovalDecision, ApprovalPolicy, ApprovalRisk, DriverKind, InteractionMode, McpBridgeTool,
-    McpToolBridge, MissPolicy, ProjectMcpOverride, ProjectMcpTrust, ReasoningEffort, RunStatus,
-    ScheduleKind, ThreadStatus, ToolSource, WorktreeMode,
+    AgentApproval, AgentAutomation, AgentEnvironment, AgentError, AgentEvent, AgentProject,
+    AgentProjectLink, AgentRun, AgentThread, ApprovalDecision, ApprovalPolicy, ApprovalRisk,
+    DriverKind, InteractionMode, McpBridgeTool, McpToolBridge, MissPolicy, ProjectMcpOverride,
+    ProjectMcpTrust, ReasoningEffort, RemoteTransportKind, RunStatus, ScheduleKind, ThreadStatus,
+    ToolSource, WorktreeMode,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::{
-    AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectMcpOverrideRow,
-    AgentProjectMcpTrustRow, AgentProjectRow, AgentRunRow, AgentThreadRow,
+    AgentApprovalRow, AgentAutomationRow, AgentEnvironmentRow, AgentEventRow, AgentProjectLinkRow,
+    AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow, AgentProjectRow, AgentRunRow,
+    AgentThreadRow,
 };
 use serde::Serialize;
 use serde_json::Value as JsonValue;
@@ -25,6 +27,7 @@ use crate::error::Error;
 pub(super) struct CoreMcpBridge {
     mcp: Arc<McpService>,
     allow_write: bool,
+    allow_flash_personal: bool,
     allowed_servers: Option<BTreeSet<String>>,
 }
 
@@ -33,18 +36,20 @@ impl CoreMcpBridge {
     pub(super) fn new(
         mcp: Arc<McpService>,
         allow_write: bool,
+        allow_flash_personal: bool,
         allowed_servers: Option<BTreeSet<String>>,
     ) -> Self {
         Self {
             mcp,
             allow_write,
+            allow_flash_personal,
             allowed_servers,
         }
     }
 
     fn server_permitted(&self, server: &str) -> bool {
         if server == "flash" {
-            return true;
+            return self.allow_flash_personal;
         }
         self.allowed_servers
             .as_ref()
@@ -129,6 +134,8 @@ pub(super) fn project_from_row(row: AgentProjectRow) -> AgentProject {
         default_model: row.default_model,
         mcp_write_enabled: row.mcp_write_enabled,
         environment_id: row.environment_id,
+        git_remote_norm: row.git_remote_norm,
+        remote_exposed: row.remote_exposed,
         created_at_ms: row.created_at,
         updated_at_ms: row.updated_at,
     }
@@ -146,6 +153,8 @@ pub(super) fn project_to_row(p: &AgentProject) -> AgentProjectRow {
         default_model: p.default_model.clone(),
         mcp_write_enabled: p.mcp_write_enabled,
         environment_id: p.environment_id.clone(),
+        git_remote_norm: p.git_remote_norm.clone(),
+        remote_exposed: p.remote_exposed,
         created_at: p.created_at_ms,
         updated_at: p.updated_at_ms,
     }
@@ -183,6 +192,9 @@ pub(super) fn thread_from_row(row: AgentThreadRow) -> AgentThread {
         project_id: row.project_id,
         parent_thread_id: row.parent_thread_id,
         environment_id: row.environment_id,
+        remote_thread_id: row.remote_thread_id,
+        remote_run_id: row.remote_run_id,
+        wake_parent: row.wake_parent,
         role: row.role,
         title: row.title,
         status,
@@ -207,12 +219,15 @@ pub(super) fn thread_from_row(row: AgentThreadRow) -> AgentThread {
     }
 }
 
-pub(super) fn thread_to_row(t: &AgentThread) -> AgentThreadRow {
-    AgentThreadRow {
+pub(super) fn thread_to_row(t: &AgentThread) -> Box<AgentThreadRow> {
+    Box::new(AgentThreadRow {
         id: t.id.clone(),
         project_id: t.project_id.clone(),
         parent_thread_id: t.parent_thread_id.clone(),
         environment_id: t.environment_id.clone(),
+        remote_thread_id: t.remote_thread_id.clone(),
+        remote_run_id: t.remote_run_id.clone(),
+        wake_parent: t.wake_parent,
         role: t.role.clone(),
         title: t.title.clone(),
         status: t.status.as_str().to_owned(),
@@ -234,7 +249,7 @@ pub(super) fn thread_to_row(t: &AgentThread) -> AgentThreadRow {
         archived: t.archived,
         created_at: t.created_at_ms,
         updated_at: t.updated_at_ms,
-    }
+    })
 }
 
 pub(super) fn run_from_row(row: AgentRunRow) -> AgentRun {
@@ -297,6 +312,63 @@ pub(super) fn mcp_override_to_row(ov: &ProjectMcpOverride) -> AgentProjectMcpOve
         server_name: ov.server_name.clone(),
         enabled: ov.enabled,
         updated_at: ov.updated_at_ms,
+    }
+}
+
+pub(super) fn environment_from_row(row: AgentEnvironmentRow) -> AgentEnvironment {
+    AgentEnvironment {
+        id: row.id,
+        label: row.label,
+        os: row.os,
+        transport: RemoteTransportKind::parse(&row.transport),
+        endpoint_url: row.endpoint_url,
+        fingerprint_hex: row.fingerprint_hex,
+        status: row.status,
+        last_seen_at_ms: row.last_seen_at,
+        last_event_seq: row.last_event_seq,
+        remote_max_policy: row
+            .remote_max_policy
+            .parse::<ApprovalPolicy>()
+            .unwrap_or(ApprovalPolicy::WorkspaceAuto),
+        auto_connect: row.auto_connect,
+        created_at_ms: row.created_at,
+        updated_at_ms: row.updated_at,
+    }
+}
+
+pub(super) fn environment_to_row(env: &AgentEnvironment) -> AgentEnvironmentRow {
+    AgentEnvironmentRow {
+        id: env.id.clone(),
+        label: env.label.clone(),
+        os: env.os.clone(),
+        transport: env.transport.as_str().to_owned(),
+        endpoint_url: env.endpoint_url.clone(),
+        fingerprint_hex: env.fingerprint_hex.clone(),
+        status: env.status.clone(),
+        last_seen_at: env.last_seen_at_ms,
+        last_event_seq: env.last_event_seq,
+        remote_max_policy: env.remote_max_policy.as_str().to_owned(),
+        auto_connect: env.auto_connect,
+        created_at: env.created_at_ms,
+        updated_at: env.updated_at_ms,
+    }
+}
+
+pub(super) fn project_link_from_row(row: AgentProjectLinkRow) -> AgentProjectLink {
+    AgentProjectLink {
+        local_project_id: row.local_project_id,
+        environment_id: row.environment_id,
+        remote_project_id: row.remote_project_id,
+        updated_at_ms: row.updated_at,
+    }
+}
+
+pub(super) fn project_link_to_row(link: &AgentProjectLink) -> AgentProjectLinkRow {
+    AgentProjectLinkRow {
+        local_project_id: link.local_project_id.clone(),
+        environment_id: link.environment_id.clone(),
+        remote_project_id: link.remote_project_id.clone(),
+        updated_at: link.updated_at_ms,
     }
 }
 

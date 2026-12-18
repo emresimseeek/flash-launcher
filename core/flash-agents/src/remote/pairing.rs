@@ -273,6 +273,12 @@ impl PairingClientPending {
     pub fn host_os(&self) -> Option<&str> {
         self.host_os.as_deref()
     }
+
+    /// SHA-256 hex fingerprint of the Host's Ed25519 public key reported during challenge.
+    #[must_use]
+    pub fn host_fingerprint_hex(&self) -> Option<String> {
+        self.host_ed25519_pk.as_ref().map(|pk| sha256_hex(pk))
+    }
 }
 
 /// Step 1 (Client): builds `PairCommitRequest` with a cryptographic commitment to `N_C`.

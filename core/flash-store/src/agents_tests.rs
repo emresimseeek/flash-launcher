@@ -19,6 +19,8 @@ fn sample_project(id: &str) -> AgentProjectRow {
         default_model: "gpt-5".to_owned(),
         mcp_write_enabled: false,
         environment_id: "local".to_owned(),
+        git_remote_norm: "github.com/emresimseeek/flash-launcher".to_owned(),
+        remote_exposed: true,
         created_at: 1_000,
         updated_at: 1_000,
     }
@@ -30,6 +32,9 @@ fn sample_thread(id: &str, project_id: &str) -> AgentThreadRow {
         project_id: project_id.to_owned(),
         parent_thread_id: None,
         environment_id: "local".to_owned(),
+        remote_thread_id: None,
+        remote_run_id: None,
+        wake_parent: false,
         role: String::new(),
         title: "Build foundation crate".to_owned(),
         status: "running".to_owned(),
@@ -138,8 +143,8 @@ fn migration_step_31_creates_tables_indexes_and_defaults() {
         .conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 32);
-    assert_eq!(migrations::known(), 32);
+    assert_eq!(version, 33);
+    assert_eq!(migrations::known(), 33);
 
     opened
         .writer
@@ -180,6 +185,7 @@ fn migration_step_31_creates_tables_indexes_and_defaults() {
             "idx_agent_automations_due",
             "idx_agent_events_run",
             "idx_agent_events_thread",
+            "idx_agent_remote_outbox_peer",
             "idx_agent_runs_thread",
             "idx_agent_threads_inbox",
             "idx_agent_threads_parent",
@@ -284,9 +290,9 @@ fn full_crud_driver_sessions_inbox_approvals_and_automations() {
         .writer
         .apply(&[
             WriteOp::AgentProjectPut(proj.clone()),
-            WriteOp::AgentThreadPut(t_active.clone()),
-            WriteOp::AgentThreadPut(t_pinned),
-            WriteOp::AgentThreadPut(t_archived),
+            WriteOp::AgentThreadPut(Box::new(t_active.clone())),
+            WriteOp::AgentThreadPut(Box::new(t_pinned)),
+            WriteOp::AgentThreadPut(Box::new(t_archived)),
             WriteOp::AgentRunPut(sample_run(
                 "run-active",
                 "t-active",
@@ -317,7 +323,7 @@ fn full_crud_driver_sessions_inbox_approvals_and_automations() {
                 updated_at: 9_000,
                 ..proj
             }),
-            WriteOp::AgentThreadPut(t_active),
+            WriteOp::AgentThreadPut(Box::new(t_active)),
         ])
         .unwrap();
     assert_eq!(reader.load_agent_runs("t-active").unwrap().len(), 1);
@@ -374,8 +380,8 @@ fn archived_event_pruning_and_cascade_deletes() {
         .writer
         .apply(&[
             WriteOp::AgentProjectPut(proj),
-            WriteOp::AgentThreadPut(t_active),
-            WriteOp::AgentThreadPut(t_archived),
+            WriteOp::AgentThreadPut(Box::new(t_active)),
+            WriteOp::AgentThreadPut(Box::new(t_archived)),
             WriteOp::AgentRunPut(sample_run("run-active", "t-active", "running", 1_000)),
             WriteOp::AgentRunPut(sample_run("run-archived", "t-archived", "completed", 1_000)),
             WriteOp::AgentEventPut(sample_event("run-active", "t-active", 1, 500)),
@@ -412,4 +418,126 @@ fn archived_event_pruning_and_cascade_deletes() {
         0
     );
     assert_eq!(reader.load_agent_automations().unwrap().len(), 0);
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end Step 33 CRUD + cascade verification in one test"
+)]
+fn step_33_remote_environments_project_links_outbox_and_pending_ops_crud() {
+    use crate::agents_remote::{
+        AgentEnvironmentRow, AgentProjectLinkRow, AgentRemoteOutboxRow, AgentRemotePendingOpRow,
+        AgentRemoteWriteOp,
+    };
+
+    let dir = temp_dir("agents-remote-crud");
+    let mut opened = open(&dir, DAY).unwrap();
+    let reader = open_reader(&dir).unwrap();
+
+    let proj = sample_project("proj-local");
+    let env = AgentEnvironmentRow {
+        id: "env_win1".to_owned(),
+        label: "Windows PC".to_owned(),
+        os: "windows".to_owned(),
+        transport: "tailscale_serve".to_owned(),
+        endpoint_url: "https://emre-pc.tail99.ts.net:18443".to_owned(),
+        fingerprint_hex: "aa".repeat(32),
+        status: "online".to_owned(),
+        last_seen_at: Some(5_000),
+        last_event_seq: 0,
+        remote_max_policy: "workspace_auto".to_owned(),
+        auto_connect: true,
+        created_at: 1_000,
+        updated_at: 5_000,
+    };
+    opened
+        .writer
+        .apply(&[
+            WriteOp::AgentProjectPut(proj),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentPut(env)),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::ProjectLinkPut(AgentProjectLinkRow {
+                local_project_id: "proj-local".to_owned(),
+                environment_id: "env_win1".to_owned(),
+                remote_project_id: "proj-remote-99".to_owned(),
+                updated_at: 5_100,
+            })),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxInsert(AgentRemoteOutboxRow {
+                seq: 1,
+                target_peer_id: "env_win1".to_owned(),
+                kind: "run_terminal".to_owned(),
+                payload_json: r#"{"ok":true}"#.to_owned(),
+                created_at: 5_200,
+            })),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxInsert(AgentRemoteOutboxRow {
+                seq: 2,
+                target_peer_id: "env_win1".to_owned(),
+                kind: "child_completed".to_owned(),
+                payload_json: r#"{"status":"completed"}"#.to_owned(),
+                created_at: 5_300,
+            })),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::PendingOpPut(AgentRemotePendingOpRow {
+                id: "pop_1".to_owned(),
+                environment_id: "env_win1".to_owned(),
+                op_kind: "run_cancel".to_owned(),
+                payload_json: r#"{"run_id":"r1"}"#.to_owned(),
+                created_at: 5_400,
+            })),
+        ])
+        .unwrap();
+
+    assert_eq!(reader.load_agent_environments().unwrap().len(), 1);
+    assert_eq!(reader.load_agent_project_links().unwrap().len(), 1);
+    assert_eq!(reader.max_agent_remote_outbox_seq().unwrap(), 2);
+    let after = reader
+        .load_agent_remote_outbox_after("env_win1", 1, 100)
+        .unwrap();
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].seq, 2);
+    assert_eq!(reader.load_agent_remote_pending_ops().unwrap().len(), 1);
+
+    // Monotonic cursor advance never regresses.
+    opened
+        .writer
+        .apply(&[
+            WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentCursorAdvance {
+                id: "env_win1".to_owned(),
+                last_event_seq: 10,
+                last_seen_at: 6_000,
+            }),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentCursorAdvance {
+                id: "env_win1".to_owned(),
+                last_event_seq: 3,
+                last_seen_at: 6_100,
+            }),
+        ])
+        .unwrap();
+    assert_eq!(
+        reader.load_agent_environments().unwrap()[0].last_event_seq,
+        10
+    );
+
+    // Deleting environment cascades links and pending ops.
+    opened
+        .writer
+        .apply(&[
+            WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentDelete {
+                id: "env_win1".to_owned(),
+            }),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxPrune {
+                target_peer_id: Some("env_win1".to_owned()),
+                cutoff_ms: 0,
+            }),
+        ])
+        .unwrap();
+    assert_eq!(reader.load_agent_environments().unwrap().len(), 0);
+    assert_eq!(reader.load_agent_project_links().unwrap().len(), 0);
+    assert_eq!(reader.load_agent_remote_pending_ops().unwrap().len(), 0);
+    assert_eq!(
+        reader
+            .load_agent_remote_outbox_after("env_win1", 0, 100)
+            .unwrap()
+            .len(),
+        0
+    );
 }

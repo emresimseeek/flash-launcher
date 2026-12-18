@@ -106,6 +106,50 @@ impl RemoteTransportKind {
     }
 }
 
+/// Persisted metadata for one paired remote Flash Sparks machine (zero secrets stored here).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentEnvironment {
+    /// Self-certifying remote peer environment ID (`env_<16 hex>`).
+    pub id: String,
+    /// User-friendly machine name (e.g. `"Windows PC"`).
+    pub label: String,
+    /// Operating system tag (`"windows"`, `"macos"`, `"linux"`).
+    pub os: String,
+    /// Configured transport adapter.
+    pub transport: RemoteTransportKind,
+    /// Base HTTPS/HTTP URL (never contains credentials).
+    pub endpoint_url: String,
+    /// Lowercase SHA-256 hex fingerprint of the peer's `Ed25519` public key.
+    pub fingerprint_hex: String,
+    /// Live connection state (`"online"`, `"offline"`, `"revoked"`, `"pairing"`).
+    pub status: String,
+    /// Last successful health/RPC/SSE heartbeat timestamp (Unix ms).
+    pub last_seen_at_ms: Option<i64>,
+    /// Highest durable remote outbox sequence processed by this local coordinator.
+    pub last_event_seq: i64,
+    /// Maximum approval policy enforced locally for delegations targeting this peer.
+    pub remote_max_policy: crate::ApprovalPolicy,
+    /// Whether the coordinator maintains an automatic background SSE subscription.
+    pub auto_connect: bool,
+    /// Creation timestamp (Unix ms).
+    pub created_at_ms: i64,
+    /// Last update timestamp (Unix ms).
+    pub updated_at_ms: i64,
+}
+
+/// Explicit mapping between a local project and its corresponding project on a paired remote host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentProjectLink {
+    /// Local project identifier.
+    pub local_project_id: String,
+    /// Remote peer environment identifier.
+    pub environment_id: String,
+    /// Project identifier on the remote host.
+    pub remote_project_id: String,
+    /// Last update timestamp (Unix ms).
+    pub updated_at_ms: i64,
+}
+
 /// Normalizes a git remote URL (`origin`) into a canonical, credential-free repository identifier
 /// suitable for matching the same repository across macOS and Windows paths.
 ///

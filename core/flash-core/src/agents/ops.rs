@@ -22,7 +22,7 @@ use super::convert::{
     truncate_title,
 };
 use super::runner::{RunLaunch, build_prior_history, spawn_run_worker};
-use super::workspace_ops::detect_git_branch;
+use super::workspace_ops::{detect_git_branch, detect_git_remote_norm};
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
 
 /// Optional per-run launch overrides passed to [`AgentsService::start_run_internal`].
@@ -30,6 +30,7 @@ use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
 pub(super) struct StartRunOptions {
     pub(super) provider_override: Option<String>,
     pub(super) is_automation: bool,
+    pub(super) origin_peer_env_id: Option<String>,
     pub(super) interaction_mode: Option<InteractionMode>,
     pub(super) reasoning_effort: Option<ReasoningEffort>,
     pub(super) thread_mcp_pinned: Vec<String>,
@@ -64,9 +65,14 @@ impl AgentsService {
             .map(str::to_owned)
             .or_else(|| detect_git_branch(&canonical))
             .unwrap_or_else(|| "main".to_owned());
+        let git_remote_norm = detect_git_remote_norm(&canonical);
+        let remote_exposed = v
+            .get("remote_exposed")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(true);
 
         let now = self.clock.now_ms();
-        let (settings, writer, shared, project) = {
+        let (writer, shared, project) = {
             let mut g = lock(&self.inner);
             if let Some(existing) = g.projects.iter().find(|p| p.root_path == canonical_str) {
                 return to_json(&json!({ "project": existing, "existing": true }));
@@ -100,18 +106,14 @@ impl AgentsService {
                 default_model,
                 mcp_write_enabled,
                 environment_id,
+                git_remote_norm,
+                remote_exposed,
                 created_at_ms: now,
                 updated_at_ms: now,
             };
             g.projects.insert(0, project.clone());
-            (
-                g.settings.clone(),
-                g.writer.clone(),
-                g.shared.clone(),
-                project,
-            )
+            (g.writer.clone(), g.shared.clone(), project)
         };
-        let _ = settings;
         commit_op(writer, WriteOp::AgentProjectPut(project_to_row(&project)))?;
         emit_agents_changed_force(shared.as_ref());
         to_json(&json!({ "project": project, "existing": false }))
@@ -162,6 +164,9 @@ impl AgentsService {
             if let Some(mw) = v.get("mcp_write_enabled").and_then(JsonValue::as_bool) {
                 proj.mcp_write_enabled = mw;
             }
+            if let Some(re) = v.get("remote_exposed").and_then(JsonValue::as_bool) {
+                proj.remote_exposed = re;
+            }
             proj.updated_at_ms = now;
             let updated = proj.clone();
             (g.writer.clone(), g.shared.clone(), updated)
@@ -171,7 +176,7 @@ impl AgentsService {
         to_json(&json!({ "project": updated }))
     }
 
-    pub(super) fn op_project_remove(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_project_remove(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let id = require_str(v, "id")?;
         let (writer, shared, active_stops) = {
             let mut g = lock(&self.inner);
@@ -295,8 +300,14 @@ impl AgentsService {
         };
 
         let persisted_events = self.load_persisted_events_for_runs(&runs);
-        let diff = if include_diff {
-            Self::compute_thread_diff_summary(&thread, project.as_ref()).ok()
+        let diff = if let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) {
+            self.remote_proxy_fetch_detail(&env_id, &remote_tid, include_diff)
+                .and_then(|r| r.get("diff").cloned())
+                .filter(|d| !d.is_null())
+        } else if include_diff {
+            Self::compute_thread_diff_summary(&thread, project.as_ref())
+                .ok()
+                .and_then(|d| serde_json::to_value(d).ok())
         } else {
             None
         };
@@ -399,6 +410,12 @@ impl AgentsService {
             project_id: project.id,
             parent_thread_id: None,
             environment_id: project.environment_id,
+            remote_thread_id: None,
+            remote_run_id: None,
+            wake_parent: v
+                .get("wake_parent")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false),
             role: String::new(),
             title,
             status: ThreadStatus::Idle,
@@ -599,7 +616,7 @@ impl AgentsService {
         to_json(&json!({ "ok": true }))
     }
 
-    pub(super) fn op_run_start(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_run_start(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let prompt = require_str(v, "prompt")?;
         let interaction_mode = opt_str(v, "interaction_mode")
@@ -618,6 +635,14 @@ impl AgentsService {
                     })
             })
             .transpose()?;
+        if self.remote_proxy_target(thread_id).is_some() {
+            return self.remote_proxy_run_start(
+                thread_id,
+                prompt,
+                interaction_mode,
+                reasoning_effort,
+            );
+        }
         let read_str_vec = |key: &str| -> Vec<String> {
             v.get(key)
                 .and_then(JsonValue::as_array)
@@ -633,6 +658,7 @@ impl AgentsService {
         let opts = StartRunOptions {
             provider_override: opt_str(v, "provider").map(str::to_owned),
             is_automation: false,
+            origin_peer_env_id: None,
             interaction_mode,
             reasoning_effort,
             thread_mcp_pinned: read_str_vec("mcp_pinned"),
@@ -647,7 +673,7 @@ impl AgentsService {
         reason = "atomically validates limits, reserves active_runs slot, persists, and spawns or rolls back"
     )]
     pub(super) fn start_run_internal(
-        &self,
+        self: &Arc<Self>,
         thread_id: &str,
         prompt: &str,
         launch_opts: StartRunOptions,
@@ -752,6 +778,7 @@ impl AgentsService {
                 super::ActiveRunHandle {
                     thread_id: run.thread_id.clone(),
                     is_automation: launch_opts.is_automation,
+                    origin_peer_env_id: launch_opts.origin_peer_env_id.clone(),
                     stop: Arc::clone(&stop),
                     gate: Arc::clone(&gate),
                     secret_gate: Arc::clone(&secret_gate),
@@ -783,6 +810,7 @@ impl AgentsService {
                 interaction_mode,
                 reasoning_effort,
                 is_automation: launch_opts.is_automation,
+                origin_peer_env_id: launch_opts.origin_peer_env_id,
                 provider_override: launch_opts.provider_override,
                 resume_session_id,
                 prior_history,
@@ -813,7 +841,14 @@ impl AgentsService {
             self.rollback_failed_run_start(&run_copy.id, prev_thread, launch.switched_from);
             return Err(err);
         }
-        if let Err(err) = spawn_run_worker(&self.inner, &self.clock, ai, mcp, launch) {
+        if let Err(err) = spawn_run_worker(
+            Arc::downgrade(self),
+            &self.inner,
+            &self.clock,
+            ai,
+            mcp,
+            launch,
+        ) {
             self.rollback_failed_run_start(&run_copy.id, prev_thread, None);
             return Err(err);
         }
@@ -848,6 +883,9 @@ impl AgentsService {
         if cascade && let Some(tid) = thread_id {
             let count = self.cancel_thread_tree(tid);
             return to_json(&json!({ "ok": count > 0, "cancelled_runs": count }));
+        }
+        if let Some(res) = self.try_remote_run_cancel(run_id, thread_id) {
+            return res;
         }
         let target = {
             let g = lock(&self.inner);
@@ -895,6 +933,9 @@ impl AgentsService {
             .map_err(|_| Error::InvalidArgument { what: "decision" })?;
         if matches!(decision, ApprovalDecision::Pending) {
             return Err(Error::InvalidArgument { what: "decision" });
+        }
+        if let Some(res) = self.try_remote_approval_decide(approval_id, decision) {
+            return res;
         }
         let now = self.clock.now_ms();
         let (effective, gate, writer, shared) =

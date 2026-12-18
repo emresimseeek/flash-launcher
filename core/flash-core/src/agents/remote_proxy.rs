@@ -1,0 +1,296 @@
+//! Remote proxy forwarding helpers for threads, runs, approvals, and secrets hosted on a linked
+//! peer machine.
+
+use std::sync::Arc;
+
+use flash_agents::{
+    AgentRun, ApprovalDecision, DEFAULT_ENVIRONMENT_ID, InteractionMode, ReasoningEffort,
+    RunStatus, ThreadStatus, allocate_id,
+};
+use flash_plugin_host::secret::SecretBytes;
+use flash_store::WriteOp;
+use serde_json::{Value as JsonValue, json};
+
+use crate::error::Error;
+use crate::sync::lock;
+
+use super::convert::{map_agent_err, run_to_row, thread_to_row, to_json, truncate_title};
+use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
+
+impl AgentsService {
+    /// Returns `(environment_id, remote_thread_id, remote_run_id)` if `thread_id` is a remote proxy.
+    pub(super) fn remote_proxy_target(
+        &self,
+        thread_id: &str,
+    ) -> Option<(String, String, Option<String>)> {
+        let g = lock(&self.inner);
+        let t = g.threads.iter().find(|t| t.id == thread_id)?;
+        if t.environment_id == DEFAULT_ENVIRONMENT_ID {
+            return None;
+        }
+        let rtid = t.remote_thread_id.clone()?;
+        Some((t.environment_id.clone(), rtid, t.remote_run_id.clone()))
+    }
+
+    /// Fetches live diff/events from the remote peer for a proxy thread when online, falling back
+    /// gracefully to locally cached proxy state when offline.
+    pub(super) fn remote_proxy_fetch_detail(
+        &self,
+        env_id: &str,
+        remote_tid: &str,
+        include_diff: bool,
+    ) -> Option<JsonValue> {
+        self.remote_call_json(
+            env_id,
+            &json!({
+                "op": "thread_get",
+                "thread_id": remote_tid,
+                "include_diff": include_diff,
+            }),
+        )
+        .ok()
+    }
+
+    /// Starts a follow-up run on a remote proxy thread, persisting a local proxy run record and
+    /// ensuring the encrypted SSE subscriber is active before dispatching to the peer.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "persists proxy run, starts SSE, dispatches remote run_start, and rolls back on failure"
+    )]
+    pub(super) fn remote_proxy_run_start(
+        self: &Arc<Self>,
+        thread_id: &str,
+        prompt: &str,
+        interaction_mode: Option<InteractionMode>,
+        reasoning_effort: Option<ReasoningEffort>,
+    ) -> Result<String, Error> {
+        let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) else {
+            return Err(Error::NotFound {
+                what: "remote proxy thread",
+            });
+        };
+        let now = self.clock.now_ms();
+        let proxy_run_id = allocate_id("run");
+        let (writer, shared, proxy_run, updated_thread) = {
+            let mut g = lock(&self.inner);
+            let thread =
+                g.threads
+                    .iter_mut()
+                    .find(|t| t.id == thread_id)
+                    .ok_or(Error::NotFound {
+                        what: "agent thread",
+                    })?;
+            let eff_mode = interaction_mode.unwrap_or(thread.interaction_mode);
+            let eff_effort = reasoning_effort.unwrap_or(thread.reasoning_effort);
+            if thread.title == "New Thread" {
+                thread.title = truncate_title(prompt);
+            }
+            thread.status = ThreadStatus::Running;
+            thread.unread = false;
+            thread.updated_at_ms = now;
+            let run = AgentRun {
+                id: proxy_run_id.clone(),
+                thread_id: thread.id.clone(),
+                driver: thread.driver,
+                model: thread.model.clone(),
+                interaction_mode: eff_mode,
+                reasoning_effort: eff_effort,
+                status: RunStatus::Running,
+                prompt: prompt.to_owned(),
+                error_message: None,
+                input_tokens: 0,
+                output_tokens: 0,
+                started_at_ms: now,
+                finished_at_ms: None,
+            };
+            let t_clone = thread.clone();
+            g.runs.push(run.clone());
+            (g.writer.clone(), g.shared.clone(), run, t_clone)
+        };
+        commit_ops(
+            writer.clone(),
+            vec![
+                WriteOp::AgentThreadPut(thread_to_row(&updated_thread)),
+                WriteOp::AgentRunPut(run_to_row(&proxy_run)),
+            ],
+        )?;
+        self.ensure_peer_subscriber(&env_id);
+
+        let started = self.remote_call_json(
+            &env_id,
+            &json!({
+                "op": "run_start",
+                "thread_id": remote_tid,
+                "prompt": prompt,
+                "interaction_mode": proxy_run.interaction_mode.as_str(),
+                "reasoning_effort": proxy_run.reasoning_effort.as_str(),
+            }),
+        );
+        match started {
+            Ok(val) => {
+                let remote_run_id = val
+                    .get("run")
+                    .and_then(|r| r.get("id"))
+                    .and_then(JsonValue::as_str)
+                    .map(ToOwned::to_owned);
+                let patched = {
+                    let mut g = lock(&self.inner);
+                    if let Some(t) = g.threads.iter_mut().find(|t| t.id == thread_id) {
+                        t.remote_run_id.clone_from(&remote_run_id);
+                        Some(t.clone())
+                    } else {
+                        None
+                    }
+                };
+                if let Some(t) = patched.as_ref() {
+                    let _ = commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(t)));
+                }
+                emit_agents_changed_force(shared.as_ref());
+                to_json(&json!({ "run": proxy_run, "remote_run_id": remote_run_id }))
+            }
+            Err(err) => {
+                let failed_now = self.clock.now_ms();
+                let mut rollback_ops = Vec::new();
+                {
+                    let mut g = lock(&self.inner);
+                    if let Some(r) = g.runs.iter_mut().find(|r| r.id == proxy_run_id) {
+                        r.status = RunStatus::Failed;
+                        r.finished_at_ms = Some(failed_now);
+                        r.error_message = Some(err.to_string());
+                        rollback_ops.push(WriteOp::AgentRunPut(run_to_row(r)));
+                    }
+                    if let Some(t) = g.threads.iter_mut().find(|t| t.id == thread_id) {
+                        t.status = ThreadStatus::Failed;
+                        t.updated_at_ms = failed_now;
+                        rollback_ops.push(WriteOp::AgentThreadPut(thread_to_row(t)));
+                    }
+                }
+                let _ = commit_ops(writer, rollback_ops);
+                emit_agents_changed_force(shared.as_ref());
+                Err(err)
+            }
+        }
+    }
+
+    /// Forwards a secret submission over the dedicated fixed-bucket padded E2EE endpoint when
+    /// `run_id` belongs to a remote proxy thread.
+    pub(super) fn try_remote_secret_submit(
+        &self,
+        run_id: &str,
+        request_id: &str,
+        secret: &SecretBytes,
+    ) -> Option<Result<bool, Error>> {
+        let (env_id, remote_run_id) = self.find_remote_run_target(run_id)?;
+        let res = self.peer_client(&env_id).and_then(|c| {
+            c.submit_secret(&remote_run_id, request_id, secret)
+                .map_err(|e| map_agent_err(&e))
+        });
+        Some(res)
+    }
+
+    /// Forwards a secret denial to the owning remote peer when `run_id` belongs to a proxy thread.
+    pub(super) fn try_remote_secret_deny(
+        &self,
+        run_id: &str,
+        request_id: &str,
+    ) -> Option<Result<bool, Error>> {
+        let (env_id, remote_run_id) = self.find_remote_run_target(run_id)?;
+        let res = self
+            .remote_call_json(
+                &env_id,
+                &json!({
+                    "op": "secret_deny",
+                    "run_id": remote_run_id,
+                    "request_id": request_id,
+                }),
+            )
+            .map(|v| v.get("ok").and_then(JsonValue::as_bool).unwrap_or(false));
+        Some(res)
+    }
+
+    /// Forwards an approval decision to the owning remote peer if `approval_id` belongs to a proxy.
+    pub(super) fn try_remote_approval_decide(
+        &self,
+        approval_id: &str,
+        decision: ApprovalDecision,
+    ) -> Option<Result<String, Error>> {
+        let env_id = {
+            let g = lock(&self.inner);
+            let appr = g.approvals.iter().find(|a| a.id == approval_id)?;
+            let thread = g.threads.iter().find(|t| t.id == appr.thread_id)?;
+            if thread.environment_id == DEFAULT_ENVIRONMENT_ID {
+                return None;
+            }
+            thread.environment_id.clone()
+        };
+        let res = self.remote_call_json(
+            &env_id,
+            &json!({
+                "op": "approval_decide",
+                "approval_id": approval_id,
+                "decision": decision.as_str(),
+            }),
+        );
+        match res {
+            Ok(_) => {
+                let now = self.clock.now_ms();
+                let (writer, shared) = {
+                    let mut g = lock(&self.inner);
+                    if let Some(a) = g.approvals.iter_mut().find(|a| a.id == approval_id) {
+                        a.decision = decision;
+                        a.resolved_at_ms = Some(now);
+                    }
+                    (g.writer.clone(), g.shared.clone())
+                };
+                let _ = commit_op(
+                    writer,
+                    WriteOp::AgentApprovalResolve {
+                        id: approval_id.to_owned(),
+                        decision: decision.as_str().to_owned(),
+                        resolved_at: now,
+                    },
+                );
+                emit_agents_changed_force(shared.as_ref());
+                Some(to_json(&json!({ "ok": true, "remote": true })))
+            }
+            Err(err) => Some(Err(err)),
+        }
+    }
+
+    /// Forwards a run cancel to a remote peer (or queues it in `agent_remote_pending_ops` if offline).
+    pub(super) fn try_remote_run_cancel(
+        &self,
+        run_id: Option<&str>,
+        thread_id: Option<&str>,
+    ) -> Option<Result<String, Error>> {
+        let (env_id, remote_run_id) = if let Some(rid) = run_id {
+            self.find_remote_run_target(rid)?
+        } else {
+            let tid = thread_id?;
+            let (env_id, _, rrid) = self.remote_proxy_target(tid)?;
+            (env_id, rrid?)
+        };
+        let cmd = json!({ "op": "run_cancel", "run_id": remote_run_id });
+        if self.remote_call_json(&env_id, &cmd).is_err() {
+            self.enqueue_pending_remote_op(&env_id, "run_cancel", &cmd);
+            return Some(to_json(&json!({ "ok": true, "queued_offline": true })));
+        }
+        Some(to_json(&json!({ "ok": true, "remote": true })))
+    }
+
+    fn find_remote_run_target(&self, run_id: &str) -> Option<(String, String)> {
+        let g = lock(&self.inner);
+        let run = g.runs.iter().find(|r| r.id == run_id)?;
+        let thread = g.threads.iter().find(|t| t.id == run.thread_id)?;
+        if thread.environment_id == DEFAULT_ENVIRONMENT_ID {
+            return None;
+        }
+        Some((
+            thread.environment_id.clone(),
+            thread
+                .remote_run_id
+                .clone()
+                .unwrap_or_else(|| run_id.to_owned()),
+        ))
+    }
+}

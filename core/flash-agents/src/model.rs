@@ -240,6 +240,27 @@ impl ApprovalPolicy {
             Self::FullAccess => "full_access",
         }
     }
+
+    /// Numeric permissiveness rank (`0` = `ReadOnly` .. `3` = `FullAccess`).
+    #[must_use]
+    pub const fn permissiveness_rank(self) -> u8 {
+        match self {
+            Self::ReadOnly => 0,
+            Self::AskOnWrite => 1,
+            Self::WorkspaceAuto => 2,
+            Self::FullAccess => 3,
+        }
+    }
+
+    /// Clamps `self` so it is never more permissive than `ceiling`.
+    #[must_use]
+    pub const fn clamp_ceiling(self, ceiling: Self) -> Self {
+        if self.permissiveness_rank() <= ceiling.permissiveness_rank() {
+            self
+        } else {
+            ceiling
+        }
+    }
 }
 
 impl FromStr for ApprovalPolicy {
@@ -415,15 +436,26 @@ pub struct AgentProject {
     /// Target execution environment (`"local"` default; reserves Phase 2 remote node routing).
     #[serde(default = "default_environment_id")]
     pub environment_id: String,
+    /// Normalized `origin` git remote URL (credentials stripped, e.g. `github.com/owner/repo`).
+    #[serde(default)]
+    pub git_remote_norm: String,
+    /// Whether paired remote peers may discover and execute runs in this project.
+    #[serde(default = "default_true")]
+    pub remote_exposed: bool,
     /// Creation timestamp (Unix ms).
     pub created_at_ms: i64,
     /// Last update timestamp (Unix ms).
     pub updated_at_ms: i64,
 }
 
+const fn default_true() -> bool {
+    true
+}
+
 redacted_debug!(AgentProject {
     id, name, default_branch, worktree_mode, approval_policy, default_driver, default_model,
-    mcp_write_enabled, environment_id, created_at_ms, updated_at_ms ; root_path
+    mcp_write_enabled, environment_id, git_remote_norm, remote_exposed, created_at_ms,
+    updated_at_ms ; root_path
 });
 
 /// Persistent conversation thread bound to a project and optional isolated git worktree.
@@ -443,6 +475,15 @@ pub struct AgentThread {
     /// Target execution environment (`"local"` default).
     #[serde(default = "default_environment_id")]
     pub environment_id: String,
+    /// Remote host thread identifier when `environment_id != "local"`.
+    #[serde(default)]
+    pub remote_thread_id: Option<String>,
+    /// Latest remote host run identifier when `environment_id != "local"`.
+    #[serde(default)]
+    pub remote_run_id: Option<String>,
+    /// Whether terminal child completion should automatically wake an idle parent thread.
+    #[serde(default)]
+    pub wake_parent: bool,
     /// Optional functional role label for child threads (e.g. `"Review"`, `"Research"`).
     #[serde(default)]
     pub role: String,
@@ -495,9 +536,10 @@ pub struct AgentThread {
 }
 
 redacted_debug!(AgentThread {
-    id, project_id, parent_thread_id, environment_id, role, status, driver, model,
-    interaction_mode, reasoning_effort, worktree_mode, approval_policy, branch_name,
-    base_commit, pr_watch_enabled, unread, pinned, archived, created_at_ms, updated_at_ms ;
+    id, project_id, parent_thread_id, environment_id, remote_thread_id, remote_run_id,
+    wake_parent, role, status, driver, model, interaction_mode, reasoning_effort, worktree_mode,
+    approval_policy, branch_name, base_commit, pr_watch_enabled, unread, pinned, archived,
+    created_at_ms, updated_at_ms ;
     title, worktree_path, driver_sessions, linked_pr_url, pr_last_state_json
 });
 

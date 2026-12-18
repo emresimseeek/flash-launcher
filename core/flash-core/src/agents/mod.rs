@@ -10,8 +10,16 @@
 //! - Redacted state snapshots and bounded clean shutdown.
 
 mod convert;
+mod mcp_helpers;
 mod ops;
 mod pr_ops;
+mod remote_host;
+mod remote_keys;
+mod remote_ops;
+mod remote_proxy;
+mod remote_sync;
+#[cfg(test)]
+mod remote_tests;
 mod runner;
 mod sparks_ops;
 #[cfg(test)]
@@ -19,28 +27,34 @@ mod tests;
 mod workspace_ops;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use flash_agents::remote::{
+    PairingClientPending, RemoteSparksServer, RemoteSseSubscriber, RemoteTransportKind,
+};
 use flash_agents::{
-    AgentApproval, AgentAutomation, AgentEvent, AgentPresenceSummary, AgentProject, AgentRun,
-    AgentThread, ApprovalDecision, ApprovalGate, AutomationScheduler, DriverKind,
-    ProjectMcpOverride, ProjectMcpTrust, RunStatus, SecretGate, ThreadStatus, compute_presence,
-    evaluate_due_schedule,
+    AgentApproval, AgentAutomation, AgentEnvironment, AgentEvent, AgentPresenceSummary,
+    AgentProject, AgentProjectLink, AgentRun, AgentThread, ApprovalDecision, ApprovalGate,
+    AutomationScheduler, DriverKind, ProjectMcpOverride, ProjectMcpTrust, RunStatus, SecretGate,
+    ThreadStatus, compute_presence, evaluate_due_schedule,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::{
-    AgentApprovalRow, AgentAutomationRow, AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow,
-    AgentProjectRow, AgentRunRow, AgentThreadRow, WriteOp,
+    AgentApprovalRow, AgentAutomationRow, AgentEnvironmentRow, AgentProjectLinkRow,
+    AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow, AgentProjectRow, AgentRemoteOutboxRow,
+    AgentRemotePendingOpRow, AgentRemoteWriteOp, AgentRunRow, AgentThreadRow, WriteOp,
 };
 use serde_json::{Value as JsonValue, json};
 use tracing::warn;
 
 use crate::ai::AiService;
 use crate::clock::CoreClock;
+use crate::cloud::HostServices;
+use crate::cloud::gated_host::GatedHost;
 use crate::core::mcp::McpService;
 use crate::error::Error;
 use crate::notice::Notice;
@@ -50,19 +64,29 @@ use crate::sync::lock;
 use crate::writer::WriterHandle;
 
 use self::convert::{
-    approval_from_row, automation_from_row, automation_to_row, mcp_override_from_row,
-    mcp_trust_from_row, project_from_row, run_from_row, run_to_row, thread_from_row, thread_to_row,
-    to_json,
+    approval_from_row, automation_from_row, automation_to_row, environment_from_row,
+    mcp_override_from_row, mcp_trust_from_row, project_from_row, project_link_from_row,
+    run_from_row, run_to_row, thread_from_row, thread_to_row, to_json,
 };
 use self::ops::StartRunOptions;
+use self::remote_keys::RemoteKeyStore;
+use self::remote_sync::CachedPeerClient;
 
 const DELTA_EMIT_COALESCE_MS: u64 = 30;
 const AUTOMATION_GRACE_WINDOW_MS: i64 = 15 * 60 * 1_000;
 const SHUTDOWN_JOIN_CAP: Duration = Duration::from_millis(1_800);
 
+pub(super) struct PendingClientPairEntry {
+    pub(super) endpoint_url: String,
+    pub(super) transport: RemoteTransportKind,
+    pub(super) label_override: Option<String>,
+    pub(super) pending: PairingClientPending,
+}
+
 pub(super) struct ActiveRunHandle {
     pub(super) thread_id: String,
     pub(super) is_automation: bool,
+    pub(super) origin_peer_env_id: Option<String>,
     pub(super) stop: Arc<RunStop>,
     pub(super) gate: Arc<ApprovalGate>,
     pub(super) secret_gate: Arc<SecretGate>,
@@ -84,6 +108,11 @@ pub(super) struct AgentsInner {
     pub(super) automations: Vec<AgentAutomation>,
     pub(super) mcp_overrides: Vec<ProjectMcpOverride>,
     pub(super) mcp_trusts: Vec<ProjectMcpTrust>,
+    pub(super) environments: Vec<AgentEnvironment>,
+    pub(super) project_links: Vec<AgentProjectLink>,
+    pub(super) remote_pending_ops: Vec<AgentRemotePendingOpRow>,
+    pub(super) remote_thread_owners: HashMap<String, String>,
+    pub(super) tailscale_serve_url: Option<String>,
     pub(super) active_runs: HashMap<String, ActiveRunHandle>,
     pub(super) live_events: HashMap<String, Vec<AgentEvent>>,
     pub(super) live_text: HashMap<String, String>,
@@ -96,6 +125,28 @@ pub struct AgentsService {
     pub(super) clock: Arc<CoreClock>,
     pub(super) inner: Arc<Mutex<AgentsInner>>,
     scheduler: Arc<AutomationScheduler>,
+    pub(in crate::agents) remote_keys: RemoteKeyStore,
+    pub(super) remote_server: Mutex<Option<RemoteSparksServer>>,
+    pub(in crate::agents) remote_clients: Mutex<HashMap<String, CachedPeerClient>>,
+    pub(super) remote_subscribers: Mutex<HashMap<String, RemoteSseSubscriber>>,
+    pub(super) pending_client_pairs: Mutex<HashMap<String, PendingClientPairEntry>>,
+    pub(super) next_outbox_seq: AtomicI64,
+}
+
+/// Loaded SQLite rows passed into [`AgentsService::attach`] at startup.
+#[derive(Default)]
+pub(crate) struct AgentsLoadedRows {
+    pub(crate) projects: Vec<AgentProjectRow>,
+    pub(crate) threads: Vec<AgentThreadRow>,
+    pub(crate) runs: Vec<AgentRunRow>,
+    pub(crate) approvals: Vec<AgentApprovalRow>,
+    pub(crate) automations: Vec<AgentAutomationRow>,
+    pub(crate) mcp_overrides: Vec<AgentProjectMcpOverrideRow>,
+    pub(crate) mcp_trusts: Vec<AgentProjectMcpTrustRow>,
+    pub(crate) environments: Vec<AgentEnvironmentRow>,
+    pub(crate) project_links: Vec<AgentProjectLinkRow>,
+    pub(crate) pending_ops: Vec<AgentRemotePendingOpRow>,
+    pub(crate) max_outbox_seq: i64,
 }
 
 impl AgentsService {
@@ -120,21 +171,34 @@ impl AgentsService {
                 automations: Vec::new(),
                 mcp_overrides: Vec::new(),
                 mcp_trusts: Vec::new(),
+                environments: Vec::new(),
+                project_links: Vec::new(),
+                remote_pending_ops: Vec::new(),
+                remote_thread_owners: HashMap::new(),
+                tailscale_serve_url: None,
                 active_runs: HashMap::new(),
                 live_events: HashMap::new(),
                 live_text: HashMap::new(),
                 pending_handoffs: HashMap::new(),
             })),
             scheduler: Arc::new(AutomationScheduler::new()),
+            remote_keys: RemoteKeyStore::new(),
+            remote_server: Mutex::new(None),
+            remote_clients: Mutex::new(HashMap::new()),
+            remote_subscribers: Mutex::new(HashMap::new()),
+            pending_client_pairs: Mutex::new(HashMap::new()),
+            next_outbox_seq: AtomicI64::new(0),
         }
     }
 
-    /// Attaches persistence, search notice bus, AI/MCP bridges, settings, and loaded rows.
+    /// Attaches persistence, search notice bus, AI/MCP bridges, OS keystore (`GatedHost`),
+    /// settings, and loaded rows.
     ///
-    /// Also reconciles any interrupted runs left behind from a prior crash/unclean exit and
-    /// schedules one background prune of archived events older than `[agents].retention_days`.
+    /// Zero background threads spawn and zero OS keychain calls occur when no automations are
+    /// enabled, no remote environments are linked, and `remote_daemon_enabled` is false.
     #[expect(
         clippy::too_many_arguments,
+        clippy::too_many_lines,
         reason = "single startup wiring entry point called once from Core::start_threads"
     )]
     pub(crate) fn attach(
@@ -143,24 +207,24 @@ impl AgentsService {
         shared: Arc<Shared>,
         ai: Arc<AiService>,
         mcp: Arc<McpService>,
+        host_services: Option<Arc<dyn HostServices>>,
         host_enabled: bool,
         mut settings: AgentsSettings,
-        projects: Vec<AgentProjectRow>,
-        threads: Vec<AgentThreadRow>,
-        runs: Vec<AgentRunRow>,
-        approvals: Vec<AgentApprovalRow>,
-        automations: Vec<AgentAutomationRow>,
-        mcp_overrides: Vec<AgentProjectMcpOverrideRow>,
-        mcp_trusts: Vec<AgentProjectMcpTrustRow>,
+        loaded: AgentsLoadedRows,
     ) {
         settings.enabled &= host_enabled;
+        self.remote_keys
+            .attach_host(host_services.map(|h| Arc::new(GatedHost::new(h))));
+        self.next_outbox_seq
+            .store(loaded.max_outbox_seq, Ordering::Release);
+
         let now_ms = self.clock.now_ms();
         let retention_ms = i64::from(settings.retention_days).saturating_mul(86_400_000);
         let cutoff_ms = now_ms.saturating_sub(retention_ms);
 
         let mut startup_ops = Vec::new();
         let writer_for_startup = writer.clone();
-        {
+        let (start_daemon_port, auto_connect_envs) = {
             let mut g = lock(&self.inner);
             g.host_enabled = host_enabled;
             g.shutting_down = false;
@@ -168,36 +232,101 @@ impl AgentsService {
             g.shared = Some(shared);
             g.ai = Some(ai);
             g.mcp = Some(mcp);
-            g.settings = settings;
-            g.projects = projects.into_iter().map(project_from_row).collect();
-            g.threads = threads.into_iter().map(thread_from_row).collect();
-            g.runs = runs.into_iter().map(run_from_row).collect();
-            g.approvals = approvals.into_iter().map(approval_from_row).collect();
-            g.automations = automations
+            g.settings = settings.clone();
+            g.projects = loaded.projects.into_iter().map(project_from_row).collect();
+            g.threads = loaded.threads.into_iter().map(thread_from_row).collect();
+            g.runs = loaded.runs.into_iter().map(run_from_row).collect();
+            g.approvals = loaded
+                .approvals
+                .into_iter()
+                .map(approval_from_row)
+                .collect();
+            g.automations = loaded
+                .automations
                 .into_iter()
                 .filter_map(automation_from_row)
                 .collect();
-            g.mcp_overrides = mcp_overrides
+            g.mcp_overrides = loaded
+                .mcp_overrides
                 .into_iter()
                 .map(mcp_override_from_row)
                 .collect();
-            g.mcp_trusts = mcp_trusts.into_iter().map(mcp_trust_from_row).collect();
+            g.mcp_trusts = loaded
+                .mcp_trusts
+                .into_iter()
+                .map(mcp_trust_from_row)
+                .collect();
+            g.environments = loaded
+                .environments
+                .into_iter()
+                .map(environment_from_row)
+                .collect();
+            g.project_links = loaded
+                .project_links
+                .into_iter()
+                .map(project_link_from_row)
+                .collect();
+            g.remote_pending_ops = loaded.pending_ops;
+
+            // Restore persistent remote thread ownership markers (`owner:<peer_env_id>`).
+            let owners: Vec<(String, String)> = g
+                .threads
+                .iter()
+                .filter_map(|t| {
+                    t.remote_thread_id
+                        .as_deref()
+                        .and_then(|s| s.strip_prefix("owner:"))
+                        .map(|peer| (t.id.clone(), peer.to_owned()))
+                })
+                .collect();
+            g.remote_thread_owners.clear();
+            g.remote_thread_owners.extend(owners);
 
             if g.threads.iter().any(|t| t.archived) {
                 startup_ops.push(WriteOp::AgentEventsPruneArchived { cutoff_ms });
             }
 
-            if g.threads.iter().any(|t| t.archived) {
-                startup_ops.push(WriteOp::AgentEventsPruneArchived { cutoff_ms });
-            }
-
-            // Reconcile any runs/approvals/threads left non-terminal from an unclean prior exit.
-            for run in &mut g.runs {
-                if !run.status.is_terminal() {
-                    run.status = RunStatus::Interrupted;
-                    run.finished_at_ms = Some(now_ms);
-                    startup_ops.push(WriteOp::AgentRunPut(run_to_row(run)));
+            // Reconcile any runs/approvals/threads left non-terminal from an unclean prior exit,
+            // and emit `run_interrupted` to `agent_remote_outbox` for remote-owned threads.
+            let mut interrupted_remote: Vec<(String, String, String)> = Vec::new();
+            {
+                let AgentsInner {
+                    runs,
+                    remote_thread_owners,
+                    ..
+                } = &mut *g;
+                for run in runs.iter_mut() {
+                    if !run.status.is_terminal() {
+                        run.status = RunStatus::Interrupted;
+                        run.finished_at_ms = Some(now_ms);
+                        startup_ops.push(WriteOp::AgentRunPut(run_to_row(run)));
+                        if let Some(peer) = remote_thread_owners.get(&run.thread_id) {
+                            interrupted_remote.push((
+                                peer.clone(),
+                                run.thread_id.clone(),
+                                run.id.clone(),
+                            ));
+                        }
+                    }
                 }
+            }
+            for (peer_id, rtid, rrid) in interrupted_remote {
+                let seq = self.next_outbox_seq.fetch_add(1, Ordering::AcqRel) + 1;
+                startup_ops.push(WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxInsert(
+                    AgentRemoteOutboxRow {
+                        seq,
+                        target_peer_id: peer_id,
+                        kind: "run_interrupted".to_owned(),
+                        payload_json: json!({
+                            "remote_thread_id": rtid,
+                            "remote_run_id": rrid,
+                            "status": "interrupted",
+                            "summary": "Remote host restarted while run was in progress.",
+                        })
+                        .to_string(),
+                        created_at: now_ms,
+                    },
+                )));
             }
             for approval in &mut g.approvals {
                 if approval.decision == ApprovalDecision::Pending {
@@ -220,12 +349,31 @@ impl AgentsService {
                     startup_ops.push(WriteOp::AgentThreadPut(thread_to_row(thread)));
                 }
             }
-        }
+
+            let daemon_port = (settings.enabled && settings.remote_daemon_enabled)
+                .then_some(settings.remote_daemon_port);
+            let auto_envs: Vec<String> = if settings.enabled {
+                g.environments
+                    .iter()
+                    .filter(|e| e.auto_connect && !e.endpoint_url.trim().is_empty())
+                    .map(|e| e.id.clone())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            (daemon_port, auto_envs)
+        };
 
         for op in startup_ops {
             writer_for_startup.send(op);
         }
         self.sync_scheduler();
+        if let Some(port) = start_daemon_port {
+            let _ = self.start_remote_host_daemon(port);
+        }
+        for env_id in auto_connect_envs {
+            self.ensure_peer_subscriber(&env_id);
+        }
     }
 
     /// Reacts to live `[agents]` settings changes.
@@ -251,7 +399,19 @@ impl AgentsService {
 
     /// Returns a redacted top-level JSON snapshot for the Agents workspace, inbox, and ambient
     /// surfaces (never contains API keys, raw session tokens, or full event logs).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "assembles unified JSON state snapshot across local and remote Sparks domains"
+    )]
     pub fn state_json(&self) -> Result<String, Error> {
+        let (remote_host_running, pending_pair_approvals) = {
+            let guard = lock(&self.remote_server);
+            if let Some(srv) = guard.as_ref() {
+                (true, srv.pending_pair_approvals())
+            } else {
+                (false, Vec::new())
+            }
+        };
         let scheduler_running = self.scheduler.is_running();
         let g = lock(&self.inner);
         let presence = compute_presence(&g.threads, &g.approvals);
@@ -272,6 +432,9 @@ impl AgentsService {
                     "project_id": t.project_id,
                     "parent_thread_id": t.parent_thread_id,
                     "environment_id": t.environment_id,
+                    "remote_thread_id": t.remote_thread_id,
+                    "remote_run_id": t.remote_run_id,
+                    "wake_parent": t.wake_parent,
                     "role": t.role,
                     "title": t.title,
                     "status": t.status,
@@ -317,6 +480,8 @@ impl AgentsService {
                     "default_model": p.default_model,
                     "mcp_write_enabled": p.mcp_write_enabled,
                     "environment_id": p.environment_id,
+                    "git_remote_norm": p.git_remote_norm,
+                    "remote_exposed": p.remote_exposed,
                     "created_at_ms": p.created_at_ms,
                     "updated_at_ms": p.updated_at_ms,
                 })
@@ -332,6 +497,11 @@ impl AgentsService {
             "pending_approvals": pending_approvals,
             "active_run_ids": active_run_ids,
             "automations": g.automations,
+            "environments": g.environments,
+            "project_links": g.project_links,
+            "remote_host_running": remote_host_running,
+            "tailscale_serve_url": g.tailscale_serve_url,
+            "pending_pair_approvals": pending_pair_approvals,
             "counts": {
                 "projects": g.projects.len(),
                 "threads": g.threads.iter().filter(|t| !t.archived).count(),
@@ -346,7 +516,7 @@ impl AgentsService {
 
     /// Dispatches one JSON-encoded Agents command (`{"op": "..."}`) and returns its UTF-8 JSON
     /// reply.
-    pub fn handle_command_json(&self, raw: &str) -> Result<String, Error> {
+    pub fn handle_command_json(self: &Arc<Self>, raw: &str) -> Result<String, Error> {
         let v: JsonValue = serde_json::from_str(raw).map_err(|_| Error::InvalidArgument {
             what: "agents command json",
         })?;
@@ -370,6 +540,7 @@ impl AgentsService {
             "project_mcp_override" => self.op_project_mcp_override(&v),
             "project_mcp_trust_approve" => self.op_project_mcp_trust_approve(&v),
             "project_mcp_trust_revoke" => self.op_project_mcp_trust_revoke(&v),
+            "project_link_remote" => self.op_project_link_remote(&v),
 
             "thread_list" | "thread_inbox" => self.op_thread_list(&v),
             "thread_get" => self.op_thread_get(&v),
@@ -379,6 +550,7 @@ impl AgentsService {
             "thread_delete" => self.op_thread_delete(&v),
             "thread_promote_from_chat" => self.op_thread_promote_from_chat(&v),
             "thread_delegate" => self.op_thread_delegate(&v),
+            "thread_handoff" => self.op_thread_handoff(&v),
             "thread_children" => self.op_thread_children(&v),
             "child_cancel" => self.op_child_cancel(&v),
             "thread_link_pr" => self.op_thread_link_pr(&v),
@@ -408,150 +580,30 @@ impl AgentsService {
             "automation_delete" => self.op_automation_delete(&v),
             "automation_run_now" => self.op_automation_run_now(&v),
 
+            "env_host_status" => self.op_env_host_status(),
+            "env_host_start" => self.op_env_host_start(&v),
+            "env_host_stop" => self.op_env_host_stop(),
+            "env_tailscale_probe" => Self::op_env_tailscale_probe(),
+            "env_tailscale_serve_enable" => self.op_env_tailscale_serve_enable(&v),
+            "env_tailscale_serve_disable" => self.op_env_tailscale_serve_disable(&v),
+            "env_pair_window_open" => self.op_env_pair_window_open(),
+            "env_pair_flash_link" => self.op_env_pair_flash_link(&v),
+            "env_pair_approve" => self.op_env_pair_approve(&v),
+            "env_pair_reject" => self.op_env_pair_reject(&v),
+            "env_pair_begin" => self.op_env_pair_begin(&v),
+            "env_pair_poll" => self.op_env_pair_poll(&v),
+            "env_pair_link" => self.op_env_pair_link(&v),
+            "env_list" => self.op_env_list(),
+            "env_ping" => self.op_env_ping(&v),
+            "env_update" => self.op_env_update(&v),
+            "env_unlink" => self.op_env_unlink(&v),
+            "env_capabilities" => self.op_env_capabilities(&v),
+            "env_projects_list" => self.op_env_projects_list(&v),
+
             _ => Err(Error::InvalidArgument {
                 what: "unknown agents command op",
             }),
         }
-    }
-
-    /// Lists summary records for `/s/flash` MCP `flash_agents_projects_list`.
-    #[must_use]
-    pub(crate) fn mcp_projects_summary(&self, limit: usize) -> Vec<JsonValue> {
-        lock(&self.inner)
-            .projects
-            .iter()
-            .take(limit)
-            .map(|p| {
-                json!({
-                    "id": p.id,
-                    "name": p.name,
-                    "default_branch": p.default_branch,
-                    "worktree_mode": p.worktree_mode,
-                    "default_driver": p.default_driver,
-                    "updated_at_ms": p.updated_at_ms,
-                })
-            })
-            .collect()
-    }
-
-    /// Lists thread summaries for `/s/flash` MCP `flash_agents_threads_list`.
-    #[must_use]
-    pub(crate) fn mcp_threads_summary(
-        &self,
-        project_id: Option<&str>,
-        limit: usize,
-    ) -> Vec<JsonValue> {
-        let g = lock(&self.inner);
-        g.threads
-            .iter()
-            .filter(|t| !t.archived && project_id.is_none_or(|p| t.project_id == p))
-            .take(limit)
-            .map(|t| {
-                json!({
-                    "id": t.id,
-                    "project_id": t.project_id,
-                    "title": t.title,
-                    "status": t.status,
-                    "driver": t.driver,
-                    "unread": t.unread,
-                    "pinned": t.pinned,
-                    "updated_at_ms": t.updated_at_ms,
-                })
-            })
-            .collect()
-    }
-
-    /// Returns one thread's concise summary for `/s/flash` MCP `flash_agents_thread_summary`.
-    pub(crate) fn mcp_thread_summary(&self, thread_id: &str) -> Result<JsonValue, Error> {
-        let g = lock(&self.inner);
-        let thread = g
-            .threads
-            .iter()
-            .find(|t| t.id == thread_id)
-            .ok_or(Error::NotFound {
-                what: "agent thread",
-            })?;
-        let latest_run = g
-            .runs
-            .iter()
-            .filter(|r| r.thread_id == thread_id)
-            .max_by_key(|r| r.started_at_ms);
-        let latest_reply = latest_run
-            .and_then(|r| g.live_text.get(&r.id))
-            .map_or_default(|s| s.chars().take(1200).collect::<String>());
-        Ok(json!({
-            "id": thread.id,
-            "project_id": thread.project_id,
-            "title": thread.title,
-            "status": thread.status,
-            "driver": thread.driver,
-            "model": thread.model,
-            "unread": thread.unread,
-            "latest_run_status": latest_run.map(|r| r.status),
-            "latest_reply_excerpt": latest_reply,
-        }))
-    }
-
-    /// Starts a new thread & run from `/s/flash` MCP `flash_agents_thread_start` (write-gated).
-    pub(crate) fn mcp_start_thread(
-        &self,
-        project_id: &str,
-        prompt: &str,
-    ) -> Result<JsonValue, Error> {
-        self.ensure_run_capacity()?;
-        let created_raw = self.op_thread_create(&json!({ "project_id": project_id }))?;
-        let created: JsonValue = serde_json::from_str(&created_raw).unwrap_or_default();
-        let thread_id = created
-            .get("thread")
-            .and_then(|t| t.get("id"))
-            .and_then(JsonValue::as_str)
-            .ok_or(Error::Internal {
-                message: "creating agent thread".to_owned(),
-            })?;
-        let run = match self.start_run_internal(thread_id, prompt, StartRunOptions::default()) {
-            Ok(r) => r,
-            Err(err) => {
-                let _ = self.op_thread_delete(&json!({ "thread_id": thread_id, "force": true }));
-                return Err(err);
-            }
-        };
-        Ok(json!({
-            "thread_id": thread_id,
-            "run_id": run.id,
-            "status": run.status,
-        }))
-    }
-
-    /// Spawns a child subagent thread via `/s/flash` MCP `flash_agents_delegate_task`.
-    ///
-    /// Strips any caller-supplied `approval_policy` and forces non-escalating delegation so an
-    /// external agent cannot self-escalate to `FullAccess` over MCP.
-    pub(crate) fn mcp_delegate_task(&self, args: &JsonValue) -> Result<JsonValue, Error> {
-        let mut sanitized = args.clone();
-        if let Some(obj) = sanitized.as_object_mut() {
-            obj.remove("approval_policy");
-            obj.insert("_from_mcp".to_owned(), JsonValue::Bool(true));
-        }
-        let raw = self.op_thread_delegate(&sanitized)?;
-        serde_json::from_str(&raw).map_err(|_| Error::Internal {
-            message: "parsing delegate_task response".to_owned(),
-        })
-    }
-
-    /// Lists direct children of a thread via `/s/flash` MCP `flash_agents_child_list`.
-    pub(crate) fn mcp_child_list(&self, parent_thread_id: &str) -> Result<JsonValue, Error> {
-        let raw = self.op_thread_children(&json!({ "parent_thread_id": parent_thread_id }))?;
-        serde_json::from_str(&raw).map_err(|_| Error::Internal {
-            message: "parsing child_list response".to_owned(),
-        })
-    }
-
-    /// Cancels a child thread tree via `/s/flash` MCP `flash_agents_child_cancel`.
-    pub(crate) fn mcp_child_cancel(&self, child_thread_id: &str) -> Result<JsonValue, Error> {
-        let raw = self.op_child_cancel(&json!({ "child_thread_id": child_thread_id }))?;
-        serde_json::from_str(&raw).map_err(|_| Error::Internal {
-            message: "parsing child_cancel response".to_owned(),
-        })
     }
 
     pub(super) fn ensure_run_capacity(&self) -> Result<(), Error> {
@@ -578,10 +630,21 @@ impl AgentsService {
         Ok(())
     }
 
-    /// Cancels all active runs, approval gates, and the lazy scheduler during Core shutdown,
-    /// waiting up to a bounded cap for active workers to exit.
+    /// Cancels all active runs, approval gates, remote server/subscribers, OS keystore gate, and
+    /// the lazy scheduler during Core shutdown, waiting up to a bounded cap for workers to exit.
     pub fn shutdown(&self) {
         self.scheduler.shutdown();
+        self.stop_remote_host_daemon();
+        let subs: Vec<RemoteSseSubscriber> = lock(&self.remote_subscribers)
+            .drain()
+            .map(|(_, s)| s)
+            .collect();
+        for mut sub in subs {
+            sub.stop_and_join();
+        }
+        lock(&self.remote_clients).clear();
+        lock(&self.pending_client_pairs).clear();
+
         let handles: Vec<ActiveRunHandle> = {
             let mut g = lock(&self.inner);
             g.shutting_down = true;
@@ -609,11 +672,13 @@ impl AgentsService {
                 }
             }
         }
+        // Drain any in-flight Keychain/DPAPI FFI callback before Core frees host callbacks.
+        self.remote_keys.close_and_drain();
     }
 
     /// Synchronizes the lazy `AutomationScheduler` thread with the current enabled automation
     /// count (`0` enabled -> `0` background threads).
-    pub(super) fn sync_scheduler(&self) {
+    pub(super) fn sync_scheduler(self: &Arc<Self>) {
         let enabled_count = {
             let g = lock(&self.inner);
             if g.settings.enabled && !g.shutting_down {
@@ -625,18 +690,19 @@ impl AgentsService {
                 0
             }
         };
-        let weak_inner = Arc::downgrade(&self.inner);
-        let clock = Arc::clone(&self.clock);
-        let data_dir = self.data_dir.clone();
+        let weak_svc = Arc::downgrade(self);
         self.scheduler.sync_enabled(enabled_count, move || {
-            let inner = weak_inner.upgrade()?;
-            scheduler_tick(&inner, &clock, &data_dir)
+            let svc = weak_svc.upgrade()?;
+            scheduler_tick(&svc)
         });
     }
 
     /// Fires one automation immediately, creating a dedicated thread and starting an automation-
     /// constrained run (`FullAccess` forbidden).
-    pub(super) fn fire_automation_by_id(&self, id: &str) -> Result<(String, AgentRun), Error> {
+    pub(super) fn fire_automation_by_id(
+        self: &Arc<Self>,
+        id: &str,
+    ) -> Result<(String, AgentRun), Error> {
         let now = self.clock.now_ms();
         let auto = {
             let g = lock(&self.inner);
@@ -699,14 +765,10 @@ impl AgentsService {
     }
 }
 
-fn scheduler_tick(
-    inner: &Arc<Mutex<AgentsInner>>,
-    clock: &Arc<CoreClock>,
-    data_dir: &Path,
-) -> Option<Duration> {
-    let now_ms = clock.now_ms();
+fn scheduler_tick(svc: &Arc<AgentsService>) -> Option<Duration> {
+    let now_ms = svc.clock.now_ms();
     let (due_ids, next_wait, ops, writer) = {
-        let mut g = lock(inner);
+        let mut g = lock(&svc.inner);
         if !g.settings.enabled {
             return None;
         }
@@ -774,23 +836,15 @@ fn scheduler_tick(
         }
     }
 
-    // Trigger due automations cleanly through a short-lived facade sharing `inner`.
-    if !due_ids.is_empty() {
-        let facade = AgentsService {
-            data_dir: data_dir.to_path_buf(),
-            clock: Arc::clone(clock),
-            inner: Arc::clone(inner),
-            scheduler: Arc::new(AutomationScheduler::new()),
-        };
-        for (auto_id, ..) in due_ids {
-            if let Err(err) = facade.fire_automation_by_id(&auto_id) {
-                warn!(
-                    target: "flash::agents",
-                    automation_id = %auto_id,
-                    kind = ?err.kind(),
-                    "scheduled automation failed to start"
-                );
-            }
+    // Trigger due automations directly through the live `AgentsService`.
+    for (auto_id, ..) in due_ids {
+        if let Err(err) = svc.fire_automation_by_id(&auto_id) {
+            warn!(
+                target: "flash::agents",
+                automation_id = %auto_id,
+                kind = ?err.kind(),
+                "scheduled automation failed to start"
+            );
         }
     }
     next_wait

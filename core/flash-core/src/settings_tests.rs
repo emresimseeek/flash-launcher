@@ -506,6 +506,11 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "agents.mcp_bridge_enabled",
             "agents.acp_binary",
             "agents.acp_args",
+            "agents.remote_daemon_enabled",
+            "agents.remote_daemon_port",
+            "agents.remote_tailscale_port",
+            "agents.remote_policy_ceiling",
+            "agents.remote_auto_wake_parent",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -1037,6 +1042,11 @@ fn describe_order_keeps_existing_indexes() {
             "agents.mcp_bridge_enabled",
             "agents.acp_binary",
             "agents.acp_args",
+            "agents.remote_daemon_enabled",
+            "agents.remote_daemon_port",
+            "agents.remote_tailscale_port",
+            "agents.remote_policy_ceiling",
+            "agents.remote_auto_wake_parent",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

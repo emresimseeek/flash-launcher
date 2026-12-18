@@ -641,11 +641,13 @@ impl McpService {
         &self,
         server_names: &[String],
         allow_write: bool,
+        allow_flash_personal: bool,
     ) -> Vec<flash_agents::McpGatewayEndpoint> {
         let attach_upstream = allow_write && !server_names.is_empty();
         let (enabled, include_flash, is_stopped) = {
             let g = lock(&self.inner);
-            let include_flash = g.settings.local_server_enabled
+            let include_flash = allow_flash_personal
+                && g.settings.local_server_enabled
                 && (!g.settings.local_server_write_enabled || allow_write);
             (
                 g.settings.enabled,

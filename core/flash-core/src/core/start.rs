@@ -529,6 +529,10 @@ impl Core {
         let automations = reader.load_agent_automations()?;
         let mcp_overrides = reader.load_agent_project_mcp_overrides()?;
         let mcp_trusts = reader.load_agent_project_mcp_trusts()?;
+        let environments = reader.load_agent_environments()?;
+        let project_links = reader.load_agent_project_links()?;
+        let pending_ops = reader.load_agent_remote_pending_ops()?;
+        let max_outbox_seq = reader.max_agent_remote_outbox_seq()?;
         let snap = self.settings.snapshot();
         let mut agents_cfg = crate::settings::AgentsSettings::from_snapshot(&snap);
         if !self.agents_enabled {
@@ -539,15 +543,22 @@ impl Core {
             Arc::clone(&self.search),
             Arc::clone(&self.ai),
             Arc::clone(&self.mcp),
+            self.host_services.clone(),
             self.agents_enabled,
             agents_cfg,
-            projects,
-            threads,
-            runs,
-            approvals,
-            automations,
-            mcp_overrides,
-            mcp_trusts,
+            crate::agents::AgentsLoadedRows {
+                projects,
+                threads,
+                runs,
+                approvals,
+                automations,
+                mcp_overrides,
+                mcp_trusts,
+                environments,
+                project_links,
+                pending_ops,
+                max_outbox_seq,
+            },
         );
         let agents_for_hook = Arc::clone(&self.agents);
         self.settings.set_agents_hook(Arc::new(move |next_snap| {

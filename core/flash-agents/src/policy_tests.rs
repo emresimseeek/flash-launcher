@@ -399,6 +399,8 @@ fn sensitive_structs_redact_prompts_paths_and_secrets_in_debug() {
         default_model: "gpt-5".to_owned(),
         mcp_write_enabled: false,
         environment_id: "local".to_owned(),
+        git_remote_norm: String::new(),
+        remote_exposed: true,
         created_at_ms: 1,
         updated_at_ms: 2,
     };
@@ -413,6 +415,9 @@ fn sensitive_structs_redact_prompts_paths_and_secrets_in_debug() {
         project_id: "proj-1".to_owned(),
         parent_thread_id: None,
         environment_id: "local".to_owned(),
+        remote_thread_id: None,
+        remote_run_id: None,
+        wake_parent: false,
         role: String::new(),
         title: "Top secret prompt title".to_owned(),
         status: ThreadStatus::Running,
