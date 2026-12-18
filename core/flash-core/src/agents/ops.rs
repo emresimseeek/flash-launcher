@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use flash_agents::{
-    AgentProject, AgentRun, AgentThread, ApprovalDecision, ApprovalGate, ApprovalPolicy,
-    DEFAULT_ENVIRONMENT_ID, DriverKind, InteractionMode, ReasoningEffort, RunStatus, SecretGate,
-    ThreadStatus, WorktreeMode, allocate_id, create_worktree, remove_worktree,
+    AgentProject, AgentRun, AgentThread, ApprovalGate, ApprovalPolicy, DEFAULT_ENVIRONMENT_ID,
+    DriverKind, InteractionMode, ReasoningEffort, RunStatus, SecretGate, ThreadStatus,
+    WorktreeMode, allocate_id, create_worktree, remove_worktree,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::WriteOp;
@@ -260,6 +260,13 @@ impl AgentsService {
             .get("include_diff")
             .and_then(JsonValue::as_bool)
             .unwrap_or(false);
+        if v.get("sync_remote")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false)
+            && let Some(hydrated) = self.hydrate_remote_thread_get(thread_id, include_diff)
+        {
+            return Ok(hydrated);
+        }
         let (thread, project, runs, approvals, live_events, live_text) = {
             let g = lock(&self.inner);
             let thread = g
@@ -450,11 +457,15 @@ impl AgentsService {
         };
         commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&thread)))?;
         emit_agents_changed_force(shared.as_ref());
+        self.broadcast_local_thread_upserted(&thread.id);
         to_json(&json!({ "thread": thread }))
     }
 
     pub(super) fn op_thread_update(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
+        if let Some(res) = self.try_remote_thread_update(thread_id, v) {
+            return res;
+        }
         let now = self.clock.now_ms();
         let (writer, shared, updated) = {
             let mut g = lock(&self.inner);
@@ -504,11 +515,15 @@ impl AgentsService {
         };
         commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&updated)))?;
         emit_agents_changed_force(shared.as_ref());
+        self.broadcast_local_thread_upserted(&updated.id);
         to_json(&json!({ "thread": updated }))
     }
 
     pub(super) fn op_thread_switch_driver(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
+        if let Some(res) = self.try_remote_thread_update(thread_id, v) {
+            return res;
+        }
         let next_driver = require_str(v, "driver")?
             .parse::<DriverKind>()
             .map_err(|_| Error::InvalidArgument { what: "driver" })?;
@@ -540,6 +555,7 @@ impl AgentsService {
         };
         commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&updated)))?;
         emit_agents_changed_force(shared.as_ref());
+        self.broadcast_local_thread_upserted(&updated.id);
         to_json(&json!({
             "thread": updated,
             "previous_driver": prev_driver,
@@ -550,6 +566,13 @@ impl AgentsService {
     pub(super) fn op_thread_delete(&self, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let force = v.get("force").and_then(JsonValue::as_bool).unwrap_or(false);
+        if v.get("delete_remote")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false)
+        {
+            self.try_remote_thread_delete_on_host(thread_id, force)?;
+        }
+        let notify_peers = self.target_peers_for_thread(thread_id, None);
         let (thread, project, active_stop, worktree_shared) = {
             let g = lock(&self.inner);
             let thread = g
@@ -618,6 +641,7 @@ impl AgentsService {
             },
         )?;
         emit_agents_changed_force(shared.as_ref());
+        self.broadcast_local_thread_deleted(thread_id, &notify_peers);
         to_json(&json!({ "ok": true }))
     }
 
@@ -858,24 +882,8 @@ impl AgentsService {
             return Err(err);
         }
         emit_agents_changed_force(shared.as_ref());
+        self.broadcast_local_run_started(&run_copy);
         Ok(run_copy)
-    }
-
-    fn rollback_failed_run_start(
-        &self,
-        run_id: &str,
-        prev_thread: AgentThread,
-        switched_from: Option<DriverKind>,
-    ) {
-        let mut g = lock(&self.inner);
-        g.active_runs.remove(run_id);
-        g.runs.retain(|r| r.id != run_id);
-        if let Some(slot) = g.threads.iter_mut().find(|t| t.id == prev_thread.id) {
-            *slot = prev_thread.clone();
-        }
-        if let Some(prev_driver) = switched_from {
-            g.pending_handoffs.insert(prev_thread.id, prev_driver);
-        }
     }
 
     pub(super) fn op_run_cancel(&self, v: &JsonValue) -> Result<String, Error> {
@@ -929,59 +937,5 @@ impl AgentsService {
         } else {
             to_json(&json!({ "ok": false }))
         }
-    }
-
-    pub(super) fn op_approval_decide(&self, v: &JsonValue) -> Result<String, Error> {
-        let approval_id = require_str(v, "approval_id")?;
-        let decision = require_str(v, "decision")?
-            .parse::<ApprovalDecision>()
-            .map_err(|_| Error::InvalidArgument { what: "decision" })?;
-        if matches!(decision, ApprovalDecision::Pending) {
-            return Err(Error::InvalidArgument { what: "decision" });
-        }
-        if let Some(res) = self.try_remote_approval_decide(approval_id, decision) {
-            return res;
-        }
-        let now = self.clock.now_ms();
-        let (effective, gate, writer, shared) =
-            {
-                let mut g = lock(&self.inner);
-                let approval = g.approvals.iter_mut().find(|a| a.id == approval_id).ok_or(
-                    Error::NotFound {
-                        what: "agent approval",
-                    },
-                )?;
-                if approval.decision != ApprovalDecision::Pending {
-                    return Err(Error::InvalidArgument {
-                        what: "approval already resolved",
-                    });
-                }
-                let effective =
-                    if decision == ApprovalDecision::AllowThread && !approval.can_allow_thread {
-                        ApprovalDecision::AllowOnce
-                    } else {
-                        decision
-                    };
-                approval.decision = effective;
-                approval.resolved_at_ms = Some(now);
-                let run_id = approval.run_id.clone();
-                let gate = g.active_runs.get(&run_id).map(|h| Arc::clone(&h.gate));
-                (effective, gate, g.writer.clone(), g.shared.clone())
-            };
-        let resolved_live = gate.is_some_and(|g| g.resolve(approval_id, effective));
-        commit_op(
-            writer,
-            WriteOp::AgentApprovalResolve {
-                id: approval_id.to_owned(),
-                decision: effective.as_str().to_owned(),
-                resolved_at: now,
-            },
-        )?;
-        emit_agents_changed_force(shared.as_ref());
-        to_json(&json!({
-            "ok": true,
-            "approval_id": approval_id,
-            "resolved_live": resolved_live,
-        }))
     }
 }

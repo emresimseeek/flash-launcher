@@ -13,7 +13,9 @@ mod convert;
 mod mcp_helpers;
 mod ops;
 mod pr_ops;
+mod remote_connect;
 mod remote_host;
+mod remote_host_connect;
 mod remote_keys;
 mod remote_ops;
 mod remote_proxy;
@@ -476,7 +478,27 @@ impl AgentsService {
             .iter()
             .filter(|a| a.decision == ApprovalDecision::Pending)
             .collect();
-        let active_run_ids: Vec<&String> = g.active_runs.keys().collect();
+        let mut active_run_ids: Vec<String> = g.active_runs.keys().cloned().collect();
+        for t in &g.threads {
+            if t.environment_id != DEFAULT_ENVIRONMENT_ID
+                && matches!(t.status, ThreadStatus::Running | ThreadStatus::WaitingApproval)
+            {
+                if let Some(rrid) = t.remote_run_id.as_deref()
+                    && !active_run_ids.iter().any(|x| x == rrid)
+                {
+                    active_run_ids.push(rrid.to_owned());
+                }
+                if let Some(latest) = g
+                    .runs
+                    .iter()
+                    .filter(|r| r.thread_id == t.id)
+                    .max_by_key(|r| r.started_at_ms)
+                    && !active_run_ids.iter().any(|x| x == &latest.id)
+                {
+                    active_run_ids.push(latest.id.clone());
+                }
+            }
+        }
         let projects_redacted: Vec<JsonValue> = g
             .projects
             .iter()
@@ -611,6 +633,7 @@ impl AgentsService {
             "env_unlink" => self.op_env_unlink(&v),
             "env_capabilities" => self.op_env_capabilities(&v),
             "env_projects_list" => self.op_env_projects_list(&v),
+            "env_sync_sessions" => self.op_env_sync_sessions(&v),
 
             _ => Err(Error::InvalidArgument {
                 what: "unknown agents command op",

@@ -143,8 +143,8 @@ fn migration_step_31_creates_tables_indexes_and_defaults() {
         .conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 33);
-    assert_eq!(migrations::known(), 33);
+    assert_eq!(version, 34);
+    assert_eq!(migrations::known(), 34);
 
     opened
         .writer
@@ -448,6 +448,7 @@ fn step_33_remote_environments_project_links_outbox_and_pending_ops_crud() {
         last_event_seq: 0,
         remote_max_policy: "workspace_auto".to_owned(),
         auto_connect: true,
+        share_local_sessions: true,
         created_at: 1_000,
         updated_at: 5_000,
     };

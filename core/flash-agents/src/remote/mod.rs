@@ -131,6 +131,11 @@ pub struct AgentEnvironment {
     pub remote_max_policy: crate::ApprovalPolicy,
     /// Whether the coordinator maintains an automatic background SSE subscription.
     pub auto_connect: bool,
+    /// Opt-in T3 Connect own-device flag: when `true` on the Host, this paired peer may list,
+    /// stream, approve, and continue all Host-local sessions in `remote_exposed` projects (never
+    /// re-exporting third-party proxy threads).
+    #[serde(default)]
+    pub share_local_sessions: bool,
     /// Creation timestamp (Unix ms).
     pub created_at_ms: i64,
     /// Last update timestamp (Unix ms).

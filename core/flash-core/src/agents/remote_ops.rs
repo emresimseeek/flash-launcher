@@ -281,6 +281,9 @@ impl AgentsService {
                 what: "remote host daemon not running",
             })?;
         let peer = srv.approve_pair(pair_id).map_err(|e| map_agent_err(&e))?;
+        if let Some(share) = v.get("share_local_sessions").and_then(JsonValue::as_bool) {
+            self.set_peer_share_local_sessions(&peer.peer_env_id, share);
+        }
         to_json(&json!({
             "approved": true,
             "peer_env_id": peer.peer_env_id,
@@ -465,6 +468,7 @@ impl AgentsService {
                     last_event_seq: 0,
                     remote_max_policy: ceiling,
                     auto_connect: true,
+                    share_local_sessions: false,
                     created_at_ms: now,
                     updated_at_ms: now,
                 };
@@ -553,6 +557,9 @@ impl AgentsService {
             if let Some(auto) = v.get("auto_connect").and_then(JsonValue::as_bool) {
                 env.auto_connect = auto;
             }
+            if let Some(share) = v.get("share_local_sessions").and_then(JsonValue::as_bool) {
+                env.share_local_sessions = share;
+            }
             env.updated_at_ms = now;
             let updated = env.clone();
             (g.writer.clone(), g.shared.clone(), updated, ep_changed)
@@ -586,27 +593,36 @@ impl AgentsService {
         self.cancel_runs_for_remote_peer(env_id);
         // 3. Delete Keychain/DPAPI secret.
         self.remote_keys.delete_peer(env_id);
-        // 4. Delete environment row + project links + pending ops + outbox rows.
-        let (writer, shared) = {
+        // 4. Delete environment row + project links + virtual mirrored projects + pending ops + outbox rows.
+        let (writer, shared, virtual_proj_ids) = {
             let mut g = lock(&self.inner);
+            let vprojs: Vec<String> = g
+                .projects
+                .iter()
+                .filter(|p| p.environment_id == env_id)
+                .map(|p| p.id.clone())
+                .collect();
+            g.projects.retain(|p| p.environment_id != env_id);
+            g.threads.retain(|t| !vprojs.contains(&t.project_id));
             g.environments.retain(|e| e.id != env_id);
             g.project_links.retain(|l| l.environment_id != env_id);
             g.remote_pending_ops.retain(|p| p.environment_id != env_id);
             g.remote_thread_owners.retain(|_, owner| owner != env_id);
-            (g.writer.clone(), g.shared.clone())
+            (g.writer.clone(), g.shared.clone(), vprojs)
         };
-        commit_ops(
-            writer,
-            vec![
-                WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentDelete {
-                    id: env_id.to_owned(),
-                }),
-                WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxPrune {
-                    target_peer_id: Some(env_id.to_owned()),
-                    cutoff_ms: 0,
-                }),
-            ],
-        )?;
+        let mut del_ops = vec![
+            WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentDelete {
+                id: env_id.to_owned(),
+            }),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxPrune {
+                target_peer_id: Some(env_id.to_owned()),
+                cutoff_ms: 0,
+            }),
+        ];
+        for pid in virtual_proj_ids {
+            del_ops.push(WriteOp::AgentProjectDelete { id: pid });
+        }
+        commit_ops(writer, del_ops)?;
         emit_agents_changed_force(shared.as_ref());
         to_json(&json!({ "unlinked": true, "environment_id": env_id }))
     }

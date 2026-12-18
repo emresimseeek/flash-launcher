@@ -19,7 +19,7 @@ use crate::error::Error;
 use crate::sync::lock;
 
 use super::convert::{
-    map_agent_err, opt_str, require_str, run_to_row, thread_to_row, to_json, truncate_title,
+    map_agent_err, opt_str, run_to_row, thread_to_row, to_json, truncate_title,
 };
 use super::ops::StartRunOptions;
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
@@ -67,15 +67,48 @@ impl AgentsService {
     }
 
     /// Creates a new root thread on a paired remote machine and persists a local proxy thread.
+    /// Supports both local-linked projects (`project_id`) AND remote-only projects
+    /// (`remote_project_id` without a local workspace, automatically mirroring a virtual project).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "resolves local or remote-only project context, creates remote thread, and persists proxy"
+    )]
     fn remote_proxy_thread_create(
         self: &Arc<Self>,
         env_id: &str,
         v: &JsonValue,
     ) -> Result<String, Error> {
-        let project_id = require_str(v, "project_id")?;
-        let (project, env_ceiling) = self.load_remote_create_context(project_id, env_id)?;
-        let remote_project_id =
-            self.resolve_remote_project_id(&project.id, env_id, opt_str(v, "remote_project_id"))?;
+        let explicit_remote_pid = opt_str(v, "remote_project_id");
+        let (project, env_ceiling, remote_project_id) = if let Some(pid) = opt_str(v, "project_id")
+        {
+            let (project, ceiling) = self.load_remote_create_context(pid, env_id)?;
+            let rpid = self.resolve_remote_project_id(&project.id, env_id, explicit_remote_pid)?;
+            (project, ceiling, rpid)
+        } else if let Some(rpid) = explicit_remote_pid {
+            let ceiling = {
+                let g = lock(&self.inner);
+                if g.shutting_down {
+                    return Err(Error::ShuttingDown);
+                }
+                g.environments
+                    .iter()
+                    .find(|e| e.id == env_id && e.status != "revoked")
+                    .ok_or(Error::NotFound {
+                        what: "remote environment",
+                    })?
+                    .remote_max_policy
+            };
+            let proj = self.ensure_mirrored_project_for_remote(
+                env_id,
+                rpid,
+                opt_str(v, "remote_project_name"),
+            )?;
+            (proj, ceiling, rpid.to_owned())
+        } else {
+            return Err(Error::InvalidArgument {
+                what: "project_id or remote_project_id",
+            });
+        };
         let driver = opt_str(v, "driver")
             .and_then(|s| s.parse::<DriverKind>().ok())
             .unwrap_or(project.default_driver);

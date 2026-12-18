@@ -720,6 +720,10 @@ CREATE TABLE agent_remote_pending_ops (
     created_at     INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;",
     },
+    Step {
+        owner: "agents",
+        sql: "ALTER TABLE agent_environments\n    ADD COLUMN share_local_sessions INTEGER NOT NULL DEFAULT 0;",
+    },
 ];
 
 /// Steps this build knows, which is the newest `user_version` it can open.
@@ -784,6 +788,7 @@ mod tests {
         (31, 0x3392_f3fa_8329_1f83),
         (32, 0xaa2c_b205_9097_7dbf),
         (33, 0x4a8c_fc90_be43_fbd8),
+        (34, 0x2c17_4188_b245_2695),
     ];
 
     #[test]
@@ -853,10 +858,11 @@ mod tests {
         assert_eq!(STEPS[30].owner, "agents");
         assert_eq!(STEPS[31].owner, "agents");
         assert_eq!(STEPS[32].owner, "agents");
+        assert_eq!(STEPS[33].owner, "agents");
     }
 
     #[test]
     fn every_step_is_known() {
-        assert_eq!(super::known(), 33);
+        assert_eq!(super::known(), 34);
     }
 }

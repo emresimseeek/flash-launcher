@@ -257,6 +257,8 @@ impl AgentsService {
                 Err(RemoteCallFailure::Transport(_)) => {}
             }
         }
+        // Automatically sync authorized T3 Connect sessions from this peer on connect/reconnect.
+        let _ = self.sync_peer_sessions(env_id);
     }
 
     fn on_peer_sse_disconnected(&self, env_id: &str) {
@@ -315,6 +317,9 @@ impl AgentsService {
         reason = "handles atomic milestone reconciliation across proxy threads, approvals, secrets, and parent wakeup"
     )]
     pub(super) fn apply_remote_outbox_record(self: &Arc<Self>, env_id: &str, rec: &OutboxRecord) {
+        if self.apply_connect_sse_record(env_id, rec) {
+            return;
+        }
         let now = self.clock.now_ms();
         let mut ops: Vec<WriteOp> = Vec::new();
         let mut wake_parent_request: Option<(String, String)> = None;

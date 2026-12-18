@@ -9,11 +9,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use flash_agents::{
-    AgentEvent, AgentThread, ApprovalPolicy, DEFAULT_ENVIRONMENT_ID, DriverKind, InteractionMode,
-    MAX_SUBAGENT_DEPTH, ProjectMcpOverride, ProjectMcpTrust, REPO_MCP_CONFIG_REL_PATH,
-    ReasoningEffort, SubagentIsolation, ThreadStatus, WorktreeMode, allocate_id, create_worktree,
-    inspect_repo_mcp_manifest, is_valid_mcp_server_name, remove_worktree,
-    resolve_effective_mcp_plan,
+    AgentEvent, AgentThread, ApprovalDecision, ApprovalPolicy, DEFAULT_ENVIRONMENT_ID, DriverKind,
+    InteractionMode, MAX_SUBAGENT_DEPTH, ProjectMcpOverride, ProjectMcpTrust,
+    REPO_MCP_CONFIG_REL_PATH, ReasoningEffort, SubagentIsolation, ThreadStatus, WorktreeMode,
+    allocate_id, create_worktree, inspect_repo_mcp_manifest, is_valid_mcp_server_name,
+    remove_worktree, resolve_effective_mcp_plan,
 };
 use flash_plugin_host::program::RunStop;
 use flash_plugin_host::secret::SecretBytes;
@@ -752,4 +752,78 @@ fn string_array_arg(v: &JsonValue, key: &str) -> Vec<String> {
                 .map(str::to_owned)
                 .collect()
         })
+}
+
+impl AgentsService {
+    pub(super) fn rollback_failed_run_start(
+        &self,
+        run_id: &str,
+        prev_thread: AgentThread,
+        switched_from: Option<DriverKind>,
+    ) {
+        let mut g = lock(&self.inner);
+        g.active_runs.remove(run_id);
+        g.runs.retain(|r| r.id != run_id);
+        if let Some(slot) = g.threads.iter_mut().find(|t| t.id == prev_thread.id) {
+            *slot = prev_thread.clone();
+        }
+        if let Some(prev_driver) = switched_from {
+            g.pending_handoffs.insert(prev_thread.id, prev_driver);
+        }
+    }
+
+    pub(super) fn op_approval_decide(&self, v: &JsonValue) -> Result<String, Error> {
+        let approval_id = require_str(v, "approval_id")?;
+        let decision = require_str(v, "decision")?
+            .parse::<ApprovalDecision>()
+            .map_err(|_| Error::InvalidArgument { what: "decision" })?;
+        if matches!(decision, ApprovalDecision::Pending) {
+            return Err(Error::InvalidArgument { what: "decision" });
+        }
+        if let Some(res) = self.try_remote_approval_decide(approval_id, decision) {
+            return res;
+        }
+        let now = self.clock.now_ms();
+        let (effective, gate, writer, shared) = {
+            let mut g = lock(&self.inner);
+            let approval =
+                g.approvals
+                    .iter_mut()
+                    .find(|a| a.id == approval_id)
+                    .ok_or(Error::NotFound {
+                        what: "agent approval",
+                    })?;
+            if approval.decision != ApprovalDecision::Pending {
+                return Err(Error::InvalidArgument {
+                    what: "approval already resolved",
+                });
+            }
+            let effective =
+                if decision == ApprovalDecision::AllowThread && !approval.can_allow_thread {
+                    ApprovalDecision::AllowOnce
+                } else {
+                    decision
+                };
+            approval.decision = effective;
+            approval.resolved_at_ms = Some(now);
+            let run_id = approval.run_id.clone();
+            let gate = g.active_runs.get(&run_id).map(|h| Arc::clone(&h.gate));
+            (effective, gate, g.writer.clone(), g.shared.clone())
+        };
+        let resolved_live = gate.is_some_and(|g| g.resolve(approval_id, effective));
+        commit_op(
+            writer,
+            WriteOp::AgentApprovalResolve {
+                id: approval_id.to_owned(),
+                decision: effective.as_str().to_owned(),
+                resolved_at: now,
+            },
+        )?;
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({
+            "ok": true,
+            "approval_id": approval_id,
+            "resolved_live": resolved_live,
+        }))
+    }
 }
