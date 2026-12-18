@@ -211,6 +211,7 @@ fn base_request(
         temperature: 0.0,
         reasoning_effort: ReasoningEffort::Medium,
         user_prompt: "Update greet() to return hi and verify.".to_owned(),
+        attachments: Vec::new(),
         history: Vec::new(),
         global_memories: vec!["Prefer concise Rust".to_owned()],
         handoff_context: None,

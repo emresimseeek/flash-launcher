@@ -448,6 +448,8 @@ impl AgentsService {
                 reasoning_effort: Some(reasoning_effort),
                 thread_mcp_pinned: Vec::new(),
                 thread_mcp_disabled: Vec::new(),
+                attachments: Vec::new(),
+                runtime_prompt_suffix: String::new(),
             },
         ) {
             Ok(r) => r,

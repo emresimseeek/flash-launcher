@@ -19,7 +19,10 @@ use crate::AgentError;
 use crate::model::{AgentEvent, ApprovalPolicy, RunStatus};
 use crate::policy::scrubbed_env_keys_from_current;
 use crate::runtime::AgentEventSink;
-use crate::sparks_types::{InteractionMode, McpGatewayEndpoint, ReasoningEffort};
+use crate::sparks_types::{
+    AgentAttachment, InteractionMode, McpGatewayEndpoint, ReasoningEffort,
+    format_text_attachments_block, validate_attachments,
+};
 use crate::workspace::diff::diff_summary;
 
 /// Default wall-time deadline for one external CLI or ACP turn (10 minutes).
@@ -41,6 +44,8 @@ pub struct ExternalCliRequest {
     pub worktree_root: PathBuf,
     /// Prompt text delivered via stdin / JSON-RPC (never argv; redacted in `Debug`).
     pub prompt: String,
+    /// Optional multimodal image/text attachments for this turn (redacted in `Debug`).
+    pub attachments: Vec<AgentAttachment>,
     /// Optional model override (empty for CLI default).
     pub model: String,
     /// Optional external session/thread identifier for `--resume` / `session/load` (redacted).
@@ -70,8 +75,8 @@ pub struct ExternalCliRequest {
 redacted_debug!(ExternalCliRequest {
     run_id, thread_id, model, policy, interaction_mode, reasoning_effort, is_automation,
     base_commit, timeout ;
-    worktree_root, prompt, resume_session_id, binary_override, extra_args, mcp_config_json,
-    mcp_servers
+    worktree_root, prompt, attachments, resume_session_id, binary_override, extra_args,
+    mcp_config_json, mcp_servers
 });
 
 /// Terminal outcome returned by an external CLI or ACP driver turn.
@@ -188,6 +193,130 @@ impl Drop for TempMcpConfigFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
     }
+}
+
+/// Ephemeral `0700` directory holding decoded image attachments for the duration of one CLI/ACP
+/// turn; automatically removed on [`Drop`].
+pub struct TempAttachmentDir {
+    path: PathBuf,
+}
+
+impl TempAttachmentDir {
+    /// Creates a unique private temp directory and writes all image attachments into it using
+    /// sanitized single-segment filenames.
+    pub fn create_with_images(
+        attachments: &[AgentAttachment],
+    ) -> Result<(Self, Vec<PathBuf>), AgentError> {
+        let base = std::env::temp_dir();
+        let mut dir_path = None;
+        for _ in 0..8 {
+            let mut raw = [0u8; 16];
+            getrandom::fill(&mut raw).map_err(|_| AgentError::Io {
+                context: "generating temporary attachment directory name",
+                source: std::io::Error::other("OS random generator failed"),
+            })?;
+            let mut hex = String::with_capacity(32);
+            for b in raw {
+                let _ = write!(hex, "{b:02x}");
+            }
+            let candidate = base.join(format!("flash-agent-att-{hex}"));
+            let mut builder = std::fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            match builder.create(&candidate) {
+                Ok(()) => {
+                    dir_path = Some(candidate);
+                    break;
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(source) => {
+                    return Err(AgentError::Io {
+                        context: "creating temporary attachment directory",
+                        source,
+                    });
+                }
+            }
+        }
+        let dir = dir_path.ok_or_else(|| AgentError::Io {
+            context: "creating temporary attachment directory",
+            source: std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "failed to allocate unique temporary attachment directory",
+            ),
+        })?;
+        let guard = Self { path: dir };
+        let mut written = Vec::new();
+        for (idx, att) in attachments.iter().enumerate() {
+            if !att.is_image() {
+                continue;
+            }
+            let bytes = att.decoded_bytes()?;
+            let file_name = format!("{idx:02}_{}", att.sanitized_filename());
+            let file_path = guard.path.join(file_name);
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            let mut f = opts.open(&file_path).map_err(|source| AgentError::Io {
+                context: "creating temporary attachment file",
+                source,
+            })?;
+            f.write_all(&bytes).map_err(|source| AgentError::Io {
+                context: "writing temporary attachment file",
+                source,
+            })?;
+            drop(f);
+            written.push(file_path);
+        }
+        Ok((guard, written))
+    }
+
+    /// Path to the ephemeral private directory.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempAttachmentDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+/// Validates turn attachments, materializes any image attachments into an ephemeral `0700`
+/// directory (kept alive by the returned guard), and appends text/image references to `prompt`.
+pub(crate) fn prepare_cli_prompt_and_attachments(
+    prompt: &str,
+    attachments: &[AgentAttachment],
+) -> Result<(Option<TempAttachmentDir>, String), AgentError> {
+    if attachments.is_empty() {
+        return Ok((None, prompt.to_owned()));
+    }
+    validate_attachments(attachments)?;
+    let mut combined = prompt.to_owned();
+    let text_block = format_text_attachments_block(attachments);
+    if !text_block.is_empty() {
+        combined.push_str(&text_block);
+    }
+    let has_images = attachments.iter().any(AgentAttachment::is_image);
+    let guard = if has_images {
+        let (dir, paths) = TempAttachmentDir::create_with_images(attachments)?;
+        combined.push_str("\n\n## Attached Images\n");
+        for p in paths {
+            let _ = writeln!(combined, "- `{}`", p.display());
+        }
+        Some(dir)
+    } else {
+        None
+    };
+    Ok((guard, combined))
 }
 
 /// Serializes loopback [`McpGatewayEndpoint`] entries into a Claude-compatible `--mcp-config` JSON

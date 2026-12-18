@@ -13,7 +13,7 @@ use flash_ai::{AiMessageInput, AiProviderConfig, AiProviderKind, ReasoningEffort
 use flash_types::redacted_debug;
 
 use crate::model::{ApprovalPolicy, RunStatus};
-use crate::sparks_types::InteractionMode;
+use crate::sparks_types::{AgentAttachment, InteractionMode};
 
 /// Default maximum autonomous tool-call turns per run.
 pub const DEFAULT_MAX_STEPS: u32 = 24;
@@ -54,6 +54,8 @@ pub struct DriverRunRequest {
     pub reasoning_effort: ReasoningEffort,
     /// New user prompt triggering this run (redacted in `Debug`).
     pub user_prompt: String,
+    /// Optional multimodal image/text attachments for this turn (redacted in `Debug`).
+    pub attachments: Vec<AgentAttachment>,
     /// Prior conversation turns (redacted in `Debug`).
     pub history: Vec<AiMessageInput>,
     /// Opt-in global user AI memories (redacted in `Debug`).
@@ -67,7 +69,7 @@ pub struct DriverRunRequest {
 redacted_debug!(DriverRunRequest {
     run_id, thread_id, project_id, base_commit, policy, interaction_mode, is_automation, provider,
     model, temperature, reasoning_effort, max_steps ;
-    worktree_root, data_dir, provider_config, user_prompt, history, global_memories,
+    worktree_root, data_dir, provider_config, user_prompt, attachments, history, global_memories,
     handoff_context
 });
 

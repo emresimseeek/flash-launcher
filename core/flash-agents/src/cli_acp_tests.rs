@@ -27,6 +27,7 @@ fn sample_cli_request(worktree: PathBuf) -> ExternalCliRequest {
         thread_id: "th-cli-1".to_owned(),
         worktree_root: worktree,
         prompt: "Inspect repo and summarize.".to_owned(),
+        attachments: Vec::new(),
         model: "sonnet".to_owned(),
         resume_session_id: None,
         policy: ApprovalPolicy::WorkspaceAuto,

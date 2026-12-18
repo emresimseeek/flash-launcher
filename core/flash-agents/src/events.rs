@@ -6,7 +6,7 @@ use flash_types::redacted_debug;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{ApprovalDecision, ApprovalRisk, DriverKind, RunStatus, ToolSource};
-use crate::sparks_types::SecretDelivery;
+use crate::sparks_types::{ArtifactKind, SecretDelivery};
 
 /// Unified event emitted by any agent driver during a run.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,6 +221,21 @@ pub enum AgentEvent {
         /// Number of declared servers awaiting review.
         server_count: u32,
     },
+    /// A sandboxed inline artifact preview card was emitted by `html_render`.
+    ArtifactPreview {
+        /// Run identifier (empty if emitted out-of-band).
+        run_id: String,
+        /// Owning thread identifier.
+        thread_id: String,
+        /// Artifact identifier (`art_<hex>`) fetched via `artifact_get`.
+        artifact_id: String,
+        /// Short card title (redacted in `Debug`).
+        title: String,
+        /// Artifact format (`html`, `svg`, or `markdown`).
+        kind: ArtifactKind,
+        /// Size of the full artifact payload in UTF-8 bytes.
+        byte_len: usize,
+    },
 }
 
 impl AgentEvent {
@@ -245,6 +260,7 @@ impl AgentEvent {
             Self::ChildCompleted { .. } => "child_completed",
             Self::PrStatusChanged { .. } => "pr_status_changed",
             Self::RepoMcpTrustRequired { .. } => "repo_mcp_trust_required",
+            Self::ArtifactPreview { .. } => "artifact_preview",
         }
     }
 }
@@ -475,6 +491,22 @@ impl fmt::Debug for AgentEvent {
                 .field("rel_path", rel_path)
                 .field("sha256_hex", sha256_hex)
                 .field("server_count", server_count)
+                .finish(),
+            Self::ArtifactPreview {
+                run_id,
+                thread_id,
+                artifact_id,
+                title: _,
+                kind,
+                byte_len,
+            } => f
+                .debug_struct("ArtifactPreview")
+                .field("run_id", run_id)
+                .field("thread_id", thread_id)
+                .field("artifact_id", artifact_id)
+                .field("title", &"***")
+                .field("kind", kind)
+                .field("byte_len", byte_len)
                 .finish(),
         }
     }

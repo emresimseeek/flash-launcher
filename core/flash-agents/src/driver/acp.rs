@@ -445,6 +445,11 @@ fn run_acp_protocol<R: std::io::BufRead>(
     )?;
 
     // 3. session/prompt (live updates enabled)
+    let (_att_dir, prompt_text) = crate::driver::cli_common::prepare_cli_prompt_and_attachments(
+        &req.prompt,
+        &req.attachments,
+    )
+    .map_err(|e| e.to_string())?;
     let prompt_rpc_id = state.alloc_rpc_id();
     write_json_line_locked(
         stdin_slot,
@@ -454,7 +459,7 @@ fn run_acp_protocol<R: std::io::BufRead>(
             "method": "session/prompt",
             "params": {
                 "sessionId": session_id,
-                "prompt": [{ "type": "text", "text": req.prompt }]
+                "prompt": [{ "type": "text", "text": prompt_text }]
             }
         }),
     )?;

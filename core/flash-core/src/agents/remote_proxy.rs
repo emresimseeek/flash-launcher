@@ -292,12 +292,18 @@ impl AgentsService {
 
     /// Starts a follow-up run on a remote proxy thread, persisting a local proxy run record and
     /// ensuring the encrypted SSE subscriber is active before dispatching to the peer.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "creates local proxy run, ensures SSE subscriber, forwards attachments, and commits or rolls back"
+    )]
     pub(super) fn remote_proxy_run_start(
         self: &Arc<Self>,
         thread_id: &str,
         prompt: &str,
         interaction_mode: Option<InteractionMode>,
         reasoning_effort: Option<ReasoningEffort>,
+        attachments: &[flash_agents::AgentAttachment],
+        diff_comments: Option<&JsonValue>,
     ) -> Result<String, Error> {
         let Some((env_id, remote_tid, _)) = self.remote_proxy_target(thread_id) else {
             return Err(Error::NotFound {
@@ -365,16 +371,21 @@ impl AgentsService {
         )?;
         self.ensure_peer_subscriber(&env_id);
 
-        let started = self.remote_call_json(
-            &env_id,
-            &json!({
-                "op": "run_start",
-                "thread_id": remote_tid,
-                "prompt": prompt,
-                "interaction_mode": proxy_run.interaction_mode.as_str(),
-                "reasoning_effort": proxy_run.reasoning_effort.as_str(),
-            }),
-        );
+        let mut req_payload = json!({
+            "op": "run_start",
+            "thread_id": remote_tid,
+            "prompt": prompt,
+            "interaction_mode": proxy_run.interaction_mode.as_str(),
+            "reasoning_effort": proxy_run.reasoning_effort.as_str(),
+        });
+        if !attachments.is_empty() {
+            req_payload["attachments"] =
+                serde_json::to_value(attachments).unwrap_or(JsonValue::Null);
+        }
+        if let Some(dc) = diff_comments.filter(|v| !v.is_null()) {
+            req_payload["diff_comments"] = dc.clone();
+        }
+        let started = self.remote_call_json(&env_id, &req_payload);
         match started {
             Ok(val) => {
                 let remote_run_id = val
@@ -445,7 +456,7 @@ impl AgentsService {
             p.environment_id != DEFAULT_ENVIRONMENT_ID
         };
         if is_remote {
-            let _ = self.remote_proxy_run_start(parent_id, prompt, None, None);
+            let _ = self.remote_proxy_run_start(parent_id, prompt, None, None, &[], None);
         } else {
             let _ = self.start_run_internal(parent_id, prompt, StartRunOptions::default());
         }

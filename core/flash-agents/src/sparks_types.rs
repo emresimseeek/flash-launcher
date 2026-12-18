@@ -9,6 +9,23 @@ use serde::{Deserialize, Serialize};
 
 use crate::AgentError;
 
+/// Maximum number of attachments permitted on a single user turn.
+pub const MAX_ATTACHMENTS_PER_TURN: usize = 6;
+/// Maximum decoded byte size for a single image attachment (8 MiB).
+pub const MAX_IMAGE_ATTACHMENT_BYTES: usize = 8 * 1024 * 1024;
+/// Maximum decoded byte size for a single text/document attachment (256 KiB).
+pub const MAX_TEXT_ATTACHMENT_BYTES: usize = 256 * 1024;
+/// Maximum number of inline diff comments attached to a single user turn.
+pub const MAX_DIFF_COMMENTS_PER_TURN: usize = 32;
+/// Maximum combined UTF-8 byte size for formatted inline diff comments (32 KiB).
+pub const MAX_DIFF_COMMENTS_BYTES: usize = 32 * 1024;
+/// Maximum UTF-8 byte size for one rendered HTML/SVG/Markdown artifact preview (512 KiB).
+pub const MAX_ARTIFACT_HTML_BYTES: usize = 512 * 1024;
+/// Maximum number of artifact previews retained in memory per thread.
+pub const MAX_ARTIFACTS_PER_THREAD: usize = 32;
+/// Maximum failed check names retained in [`PrStatusSnapshot`].
+pub const MAX_PR_FAILED_CHECKS: usize = 16;
+
 /// Default local machine environment identifier (reserves clean multi-machine routing for Phase 2).
 pub const DEFAULT_ENVIRONMENT_ID: &str = "local";
 
@@ -273,14 +290,394 @@ pub struct PrStatusSnapshot {
     pub checks_pending: u32,
     /// Number of failed checks.
     pub checks_failed: u32,
+    /// GitHub mergeability state (`"MERGEABLE"`, `"CONFLICTING"`, `"UNKNOWN"`, or `""`).
+    #[serde(default)]
+    pub mergeable: String,
+    /// Bounded list of failing check names (up to [`MAX_PR_FAILED_CHECKS`]).
+    #[serde(default)]
+    pub failed_checks: Vec<String>,
+    /// Total review and PR comment count reported by `gh pr view`.
+    #[serde(default)]
+    pub review_comment_count: u32,
     /// Last poll timestamp (Unix ms).
     pub updated_at_ms: i64,
 }
 
 redacted_debug!(PrStatusSnapshot {
     state, checks_state, review_decision, checks_passed, checks_pending, checks_failed,
-    updated_at_ms ; url, head_sha
+    mergeable, failed_checks, review_comment_count, updated_at_ms ; url, head_sha
 });
+
+/// Multimodal image or text attachment supplied on a single user turn.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentAttachment {
+    /// Stable attachment identifier.
+    pub id: String,
+    /// Display filename (sanitized before temp-file materialization; redacted in `Debug`).
+    pub name: String,
+    /// Allowlisted MIME type (e.g. `image/png`, `text/plain`, `text/markdown`, `application/json`).
+    pub mime_type: String,
+    /// Standard base64-encoded payload without a `data:` prefix (redacted in `Debug`).
+    pub data_base64: String,
+}
+
+redacted_debug!(AgentAttachment { id, mime_type ; name, data_base64 });
+
+impl AgentAttachment {
+    /// Returns `true` when this attachment carries a supported image MIME type.
+    #[must_use]
+    pub fn is_image(&self) -> bool {
+        matches!(
+            self.mime_type.as_str(),
+            "image/png" | "image/jpeg" | "image/webp" | "image/gif"
+        )
+    }
+
+    /// Returns `true` when this attachment carries a supported text MIME type.
+    #[must_use]
+    pub fn is_text(&self) -> bool {
+        matches!(
+            self.mime_type.as_str(),
+            "text/plain" | "text/markdown" | "application/json"
+        )
+    }
+
+    /// Returns the hard decoded byte cap for this attachment's MIME type.
+    #[must_use]
+    pub fn max_bytes(&self) -> Option<usize> {
+        if self.is_image() {
+            Some(MAX_IMAGE_ATTACHMENT_BYTES)
+        } else if self.is_text() {
+            Some(MAX_TEXT_ATTACHMENT_BYTES)
+        } else {
+            None
+        }
+    }
+
+    /// Validates identifier, MIME allowlist, display name, and base64 payload bounds.
+    pub fn validate(&self) -> Result<usize, AgentError> {
+        crate::validate_safe_segment("attachment_id", &self.id)?;
+        let cap = self.max_bytes().ok_or_else(|| {
+            AgentError::InvalidInput("unsupported attachment mime_type".to_owned())
+        })?;
+        if self.name.chars().any(char::is_control) || self.name.len() > 256 {
+            return Err(AgentError::InvalidInput(
+                "invalid attachment name".to_owned(),
+            ));
+        }
+        let bytes = decode_standard_base64_bounded(&self.data_base64, cap)?;
+        if bytes.is_empty() {
+            return Err(AgentError::InvalidInput(
+                "attachment payload must not be empty".to_owned(),
+            ));
+        }
+        Ok(bytes.len())
+    }
+
+    /// Decodes the base64 attachment payload while enforcing MIME size limits before allocating.
+    pub fn decoded_bytes(&self) -> Result<Vec<u8>, AgentError> {
+        let cap = self.max_bytes().ok_or_else(|| {
+            AgentError::InvalidInput("unsupported attachment mime_type".to_owned())
+        })?;
+        let bytes = decode_standard_base64_bounded(&self.data_base64, cap)?;
+        if bytes.is_empty() {
+            return Err(AgentError::InvalidInput(
+                "attachment payload must not be empty".to_owned(),
+            ));
+        }
+        Ok(bytes)
+    }
+
+    /// Returns a safe single-segment ASCII filename suitable for ephemeral temp-dir materialization.
+    #[must_use]
+    pub fn sanitized_filename(&self) -> String {
+        let stem_raw = self
+            .name
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("attachment")
+            .trim();
+        let cleaned: String = stem_raw
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            .take(64)
+            .collect();
+        let ext = match self.mime_type.as_str() {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            "image/webp" => "webp",
+            "image/gif" => "gif",
+            "text/markdown" => "md",
+            "application/json" => "json",
+            _ => "txt",
+        };
+        if cleaned.is_empty() || cleaned == "." || cleaned == ".." || cleaned.starts_with('.') {
+            format!("{}.{ext}", self.id)
+        } else if cleaned.contains('.') {
+            cleaned
+        } else {
+            format!("{cleaned}.{ext}")
+        }
+    }
+}
+
+/// Validates count, MIME allowlist, names, and payload caps across one turn's attachments.
+pub fn validate_attachments(attachments: &[AgentAttachment]) -> Result<(), AgentError> {
+    if attachments.len() > MAX_ATTACHMENTS_PER_TURN {
+        return Err(AgentError::InvalidInput(format!(
+            "at most {MAX_ATTACHMENTS_PER_TURN} attachments are allowed per turn"
+        )));
+    }
+    for att in attachments {
+        let _ = att.validate()?;
+    }
+    Ok(())
+}
+
+/// Formats text attachments into a bounded Markdown context block appended to a prompt.
+#[must_use]
+pub fn format_text_attachments_block(attachments: &[AgentAttachment]) -> String {
+    let mut out = String::new();
+    for att in attachments {
+        if !att.is_text() {
+            continue;
+        }
+        let Ok(bytes) = att.decoded_bytes() else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let safe_name = att.sanitized_filename();
+        let _ = std::fmt::Write::write_fmt(
+            &mut out,
+            format_args!(
+                "\n\n--- Attachment: {safe_name} ({}) ---\n{text}\n",
+                att.mime_type
+            ),
+        );
+    }
+    out
+}
+
+/// One inline review comment attached to a specific file and line range in a diff.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InlineDiffComment {
+    /// Workspace-relative file path (redacted in `Debug`).
+    pub path: String,
+    /// Diff side (`"old"`, `"new"`, or `"both"`).
+    #[serde(default = "default_diff_side")]
+    pub side: String,
+    /// 1-based start line number.
+    pub line_start: u32,
+    /// 1-based inclusive end line number.
+    #[serde(default)]
+    pub line_end: u32,
+    /// Reviewer comment text (redacted in `Debug`).
+    pub body: String,
+}
+
+redacted_debug!(InlineDiffComment { side, line_start, line_end ; path, body });
+
+fn default_diff_side() -> String {
+    "new".to_owned()
+}
+
+/// Validates and formats inline diff comments into a bounded Markdown prompt context block.
+pub fn format_diff_comments_block(comments: &[InlineDiffComment]) -> Result<String, AgentError> {
+    if comments.is_empty() {
+        return Ok(String::new());
+    }
+    if comments.len() > MAX_DIFF_COMMENTS_PER_TURN {
+        return Err(AgentError::InvalidInput(format!(
+            "at most {MAX_DIFF_COMMENTS_PER_TURN} diff comments are allowed per turn"
+        )));
+    }
+    let mut out = String::from("\n\n## Inline Diff Comments\n");
+    for c in comments {
+        let path = c.path.trim();
+        let body = c.body.trim();
+        if path.is_empty()
+            || path.len() > 512
+            || path
+                .chars()
+                .any(|ch| ch.is_control() || ch == '\n' || ch == '\r')
+        {
+            return Err(AgentError::InvalidInput(
+                "invalid diff comment path".to_owned(),
+            ));
+        }
+        if body.is_empty() {
+            return Err(AgentError::InvalidInput(
+                "diff comment body must not be empty".to_owned(),
+            ));
+        }
+        let side = match c.side.as_str() {
+            "old" | "new" | "both" => c.side.as_str(),
+            _ => "new",
+        };
+        let end = c.line_end.max(c.line_start);
+        let range = if end > c.line_start {
+            format!("{}-{}", c.line_start, end)
+        } else {
+            format!("{}", c.line_start)
+        };
+        let _ = std::fmt::Write::write_fmt(
+            &mut out,
+            format_args!("- `{path}` ({side}:{range}): {body}\n"),
+        );
+        if out.len() > MAX_DIFF_COMMENTS_BYTES {
+            return Err(AgentError::SizeLimitExceeded {
+                what: "diff comments",
+                limit_bytes: MAX_DIFF_COMMENTS_BYTES,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Content kind for an inline `html_render` artifact preview card.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtifactKind {
+    /// Self-contained sandboxed HTML document or fragment.
+    #[default]
+    Html,
+    /// Inline SVG diagram or vector graphic.
+    Svg,
+    /// Markdown document rendered inside the preview tab.
+    Markdown,
+}
+
+impl ArtifactKind {
+    /// Stable snake-case wire identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Html => "html",
+            Self::Svg => "svg",
+            Self::Markdown => "markdown",
+        }
+    }
+}
+
+impl FromStr for ArtifactKind {
+    type Err = AgentError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim() {
+            "" | "html" => Ok(Self::Html),
+            "svg" => Ok(Self::Svg),
+            "markdown" | "md" => Ok(Self::Markdown),
+            _ => Err(AgentError::InvalidInput(
+                "unknown artifact kind (expected html, svg, or markdown)".to_owned(),
+            )),
+        }
+    }
+}
+
+/// Sandboxed inline preview artifact generated by `html_render`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtifactPreviewRecord {
+    /// Stable artifact identifier (`art_<hex>`).
+    pub id: String,
+    /// Owning thread identifier.
+    pub thread_id: String,
+    /// Owning run identifier (empty if emitted out-of-band).
+    pub run_id: String,
+    /// Short card headline (redacted in `Debug`).
+    pub title: String,
+    /// Artifact format (`html`, `svg`, or `markdown`).
+    pub kind: ArtifactKind,
+    /// Full HTML/SVG/Markdown body capped at [`MAX_ARTIFACT_HTML_BYTES`] (redacted in `Debug`).
+    pub html: String,
+    /// Creation timestamp (Unix ms).
+    pub created_at_ms: i64,
+}
+
+redacted_debug!(ArtifactPreviewRecord {
+    id, thread_id, run_id, kind, created_at_ms ; title, html
+});
+
+fn decode_standard_base64_bounded(input: &str, max_bytes: usize) -> Result<Vec<u8>, AgentError> {
+    let mut clean: Vec<u8> =
+        Vec::with_capacity(input.len().min(max_bytes.saturating_mul(4) / 3 + 4));
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        clean.push(b);
+        let max_encoded = max_bytes.div_ceil(3).saturating_mul(4);
+        if clean.len() > max_encoded {
+            return Err(AgentError::SizeLimitExceeded {
+                what: "attachment payload",
+                limit_bytes: max_bytes,
+            });
+        }
+    }
+    if clean.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !clean.len().is_multiple_of(4) {
+        return Err(AgentError::InvalidInput(
+            "invalid base64 attachment length".to_owned(),
+        ));
+    }
+    let val = |ch: u8| -> Result<u8, AgentError> {
+        match ch {
+            b'A'..=b'Z' => Ok(ch - b'A'),
+            b'a'..=b'z' => Ok(ch - b'a' + 26),
+            b'0'..=b'9' => Ok(ch - b'0' + 52),
+            b'+' => Ok(62),
+            b'/' => Ok(63),
+            _ => Err(AgentError::InvalidInput(
+                "invalid base64 attachment character".to_owned(),
+            )),
+        }
+    };
+    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
+    let last_chunk_idx = (clean.len() / 4) - 1;
+    for (idx, chunk) in clean.as_chunks::<4>().0.iter().enumerate() {
+        let p0 = val(chunk[0])?;
+        let p1 = val(chunk[1])?;
+        let pad2 = chunk[2] == b'=';
+        let pad3 = chunk[3] == b'=';
+        if (pad2 || pad3) && idx != last_chunk_idx {
+            return Err(AgentError::InvalidInput(
+                "invalid base64 padding position".to_owned(),
+            ));
+        }
+        if pad2 && !pad3 {
+            return Err(AgentError::InvalidInput(
+                "invalid base64 padding".to_owned(),
+            ));
+        }
+        let p2 = if pad2 { 0 } else { val(chunk[2])? };
+        let p3 = if pad3 { 0 } else { val(chunk[3])? };
+        if pad2 && (p1 & 0x0f) != 0 {
+            return Err(AgentError::InvalidInput(
+                "non-canonical base64 trailing bits".to_owned(),
+            ));
+        }
+        if !pad2 && pad3 && (p2 & 0x03) != 0 {
+            return Err(AgentError::InvalidInput(
+                "non-canonical base64 trailing bits".to_owned(),
+            ));
+        }
+        out.push((p0 << 2) | (p1 >> 4));
+        if !pad2 {
+            out.push((p1 << 4) | (p2 >> 2));
+        }
+        if !pad3 {
+            out.push((p2 << 6) | p3);
+        }
+        if out.len() > max_bytes {
+            return Err(AgentError::SizeLimitExceeded {
+                what: "attachment payload",
+                limit_bytes: max_bytes,
+            });
+        }
+    }
+    Ok(out)
+}
 
 /// Returns [`DEFAULT_ENVIRONMENT_ID`] for serde `default` attributes.
 #[must_use]

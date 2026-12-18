@@ -87,28 +87,40 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
             "diff_file" => {
                 svc.handle_remote_owned_op(peer_env_id, &command, AgentsService::op_diff_file)
             }
-            "worktree_commit" => svc.handle_remote_mutating_op(
-                peer_env_id,
-                &command,
-                true,
-                AgentsService::op_worktree_commit,
-            ),
-            "worktree_discard" => svc.handle_remote_mutating_op(
-                peer_env_id,
-                &command,
-                true,
-                AgentsService::op_worktree_discard,
-            ),
+            "worktree_commit" => {
+                svc.handle_remote_mutating_op(peer_env_id, &command, true, |s, cmd| {
+                    s.op_worktree_commit(cmd)
+                })
+            }
+            "worktree_discard" => {
+                svc.handle_remote_mutating_op(peer_env_id, &command, true, |s, cmd| {
+                    s.op_worktree_discard(cmd)
+                })
+            }
             "worktree_apply_patch" => svc.handle_remote_apply_patch(peer_env_id, &command),
             "pr_status" => {
                 svc.handle_remote_owned_op(peer_env_id, &command, AgentsService::op_pr_status)
             }
-            "pr_create" => svc.handle_remote_mutating_op(
-                peer_env_id,
-                &command,
-                false,
-                AgentsService::op_pr_create,
-            ),
+            "pr_ci_logs" => {
+                svc.handle_remote_owned_op(peer_env_id, &command, AgentsService::op_pr_ci_logs)
+            }
+            "pr_ci_rerun" => {
+                svc.handle_remote_mutating_op(peer_env_id, &command, false, |s, cmd| {
+                    s.op_pr_ci_rerun(cmd)
+                })
+            }
+            "pr_merge" => svc.handle_remote_mutating_op(peer_env_id, &command, false, |s, cmd| {
+                s.op_pr_merge(cmd)
+            }),
+            "pr_create" => svc.handle_remote_mutating_op(peer_env_id, &command, false, |s, cmd| {
+                s.op_pr_create(cmd)
+            }),
+            "artifact_get" => {
+                svc.handle_remote_owned_op(peer_env_id, &command, AgentsService::op_artifact_get)
+            }
+            "artifact_list" => {
+                svc.handle_remote_owned_op(peer_env_id, &command, AgentsService::op_artifact_list)
+            }
             _ => Err(AgentError::PolicyDenied {
                 reason: "operation is not permitted from remote peers".to_owned(),
             }),
@@ -526,6 +538,8 @@ impl AgentsService {
             req_mode
         };
 
+        let (attachments, runtime_prompt_suffix) =
+            super::convert::parse_run_extras(v).map_err(map_core_err)?;
         let run = self
             .start_run_internal(
                 thread_id,
@@ -537,6 +551,8 @@ impl AgentsService {
                     reasoning_effort: opt_str(v, "reasoning_effort").and_then(|s| s.parse().ok()),
                     thread_mcp_pinned: Vec::new(),
                     thread_mcp_disabled: Vec::new(),
+                    attachments,
+                    runtime_prompt_suffix,
                     origin_peer_env_id: Some(peer_env_id.to_owned()),
                 },
             )
@@ -637,14 +653,14 @@ impl AgentsService {
     }
 
     fn handle_remote_mutating_op<F>(
-        &self,
+        self: &std::sync::Arc<Self>,
         peer_env_id: &str,
         v: &JsonValue,
         require_isolated_wt: bool,
         f: F,
     ) -> Result<JsonValue, AgentError>
     where
-        F: FnOnce(&Self, &JsonValue) -> Result<String, Error>,
+        F: FnOnce(&std::sync::Arc<Self>, &JsonValue) -> Result<String, Error>,
     {
         let thread_id = require_str(v, "thread_id").map_err(map_core_err)?;
         self.verify_remote_mutation_allowed(peer_env_id, thread_id, require_isolated_wt)?;

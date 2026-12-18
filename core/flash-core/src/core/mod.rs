@@ -18,6 +18,7 @@ mod lookups;
 pub(crate) mod mcp;
 pub(crate) mod mcp_local;
 mod mcp_ops;
+mod mcp_sparks;
 #[cfg(test)]
 mod mcp_tests;
 mod migrator;

@@ -9,10 +9,15 @@
 //! - Real-time `AgentPresenceSummary` for macOS Menu Bar / opt-in HUD and Windows Island / Top Bar.
 //! - Redacted state snapshots and bounded clean shutdown.
 
+mod artifact_ops;
 mod convert;
 mod mcp_helpers;
 mod ops;
+#[cfg(test)]
+mod parity_tests;
 mod pr_ops;
+mod pr_watcher;
+mod preview_ops;
 mod remote_connect;
 mod remote_host;
 mod remote_host_connect;
@@ -128,6 +133,9 @@ pub struct AgentsService {
     pub(super) clock: Arc<CoreClock>,
     pub(super) inner: Arc<Mutex<AgentsInner>>,
     scheduler: Arc<AutomationScheduler>,
+    pub(in crate::agents) pr_watcher: Arc<pr_watcher::PrWatcher>,
+    pub(in crate::agents) preview_hub: Arc<preview_ops::BrowserPreviewHub>,
+    pub(in crate::agents) artifact_store: Arc<artifact_ops::ArtifactStore>,
     pub(in crate::agents) remote_keys: RemoteKeyStore,
     pub(super) remote_server: Mutex<Option<Arc<RemoteSparksServer>>>,
     pub(in crate::agents) remote_clients: Mutex<HashMap<String, CachedPeerClient>>,
@@ -187,6 +195,9 @@ impl AgentsService {
                 pending_handoffs: HashMap::new(),
             })),
             scheduler: Arc::new(AutomationScheduler::new()),
+            pr_watcher: Arc::new(pr_watcher::PrWatcher::new()),
+            preview_hub: Arc::new(preview_ops::BrowserPreviewHub::new()),
+            artifact_store: Arc::new(artifact_ops::ArtifactStore::new()),
             remote_keys: RemoteKeyStore::new(),
             remote_server: Mutex::new(None),
             remote_clients: Mutex::new(HashMap::new()),
@@ -384,6 +395,7 @@ impl AgentsService {
             writer_for_startup.send(op);
         }
         self.sync_scheduler();
+        self.sync_pr_watcher();
         if let Some(port) = start_daemon_port {
             let _ = self.start_remote_host_daemon(port);
         }
@@ -402,6 +414,7 @@ impl AgentsService {
             g.shared.clone()
         };
         self.sync_scheduler();
+        self.sync_pr_watcher();
         emit_agents_changed_force(shared.as_ref());
     }
 
@@ -541,6 +554,7 @@ impl AgentsService {
             "remote_host_running": remote_host_running,
             "tailscale_serve_url": g.tailscale_serve_url,
             "pending_pair_approvals": pending_pair_approvals,
+            "pending_preview_requests": self.preview_hub.pending_requests_json(None),
             "counts": {
                 "projects": g.projects.len(),
                 "threads": g.threads.iter().filter(|t| !t.archived).count(),
@@ -550,6 +564,7 @@ impl AgentsService {
                 "enabled_automations": g.automations.iter().filter(|a| a.enabled && a.next_run_at_ms.is_some()).count(),
             },
             "scheduler_running": scheduler_running,
+            "pr_watcher_running": self.pr_watcher.is_running(),
         }))
     }
 
@@ -596,6 +611,18 @@ impl AgentsService {
             "thread_watch_pr" => self.op_thread_watch_pr(&v),
             "pr_status" => self.op_pr_status(&v),
             "pr_create" => self.op_pr_create(&v),
+            "pr_ci_logs" => self.op_pr_ci_logs(&v),
+            "pr_ci_rerun" => self.op_pr_ci_rerun(&v),
+            "pr_merge" => self.op_pr_merge(&v),
+
+            "html_render" => self.op_html_render(&v),
+            "artifact_get" => self.op_artifact_get(&v),
+            "artifact_list" => self.op_artifact_list(&v),
+
+            "preview_attach" => self.op_preview_attach(&v),
+            "preview_poll" => self.op_preview_poll(&v),
+            "preview_reply" => self.op_preview_reply(&v),
+            "preview_command" => self.op_preview_command(&v),
 
             "run_start" => self.op_run_start(&v),
             "run_cancel" => self.op_run_cancel(&v),
@@ -681,6 +708,9 @@ impl AgentsService {
             g.active_runs.drain().map(|(_, h)| h).collect()
         };
         self.scheduler.shutdown();
+        self.pr_watcher.shutdown();
+        self.preview_hub.shutdown();
+        self.artifact_store.clear();
         self.stop_remote_host_daemon();
         let subs: Vec<RemoteSseSubscriber> = lock(&self.remote_subscribers)
             .drain()

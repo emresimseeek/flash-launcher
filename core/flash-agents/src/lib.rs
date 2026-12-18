@@ -82,9 +82,13 @@ pub use crate::skills::{
     SkillSummary, discover_skills, format_skills_index, load_skill_body,
 };
 pub use crate::sparks_types::{
-    DEFAULT_ENVIRONMENT_ID, InteractionMode, MAX_SUBAGENT_DEPTH, McpGatewayEndpoint,
-    PrStatusSnapshot, ProjectMcpOverride, ProjectMcpTrust, ReasoningEffort, SecretDelivery,
-    SubagentIsolation, default_environment_id,
+    AgentAttachment, ArtifactKind, ArtifactPreviewRecord, DEFAULT_ENVIRONMENT_ID,
+    InlineDiffComment, InteractionMode, MAX_ARTIFACT_HTML_BYTES, MAX_ARTIFACTS_PER_THREAD,
+    MAX_ATTACHMENTS_PER_TURN, MAX_DIFF_COMMENTS_BYTES, MAX_DIFF_COMMENTS_PER_TURN,
+    MAX_IMAGE_ATTACHMENT_BYTES, MAX_PR_FAILED_CHECKS, MAX_SUBAGENT_DEPTH,
+    MAX_TEXT_ATTACHMENT_BYTES, McpGatewayEndpoint, PrStatusSnapshot, ProjectMcpOverride,
+    ProjectMcpTrust, ReasoningEffort, SecretDelivery, SubagentIsolation, default_environment_id,
+    format_diff_comments_block, format_text_attachments_block, validate_attachments,
 };
 pub use crate::tools::{MAX_TOOL_OUTPUT_BYTES, ToolRegistry};
 pub use crate::workspace::diff::{

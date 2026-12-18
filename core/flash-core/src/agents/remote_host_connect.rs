@@ -406,7 +406,7 @@ impl AgentsService {
     }
 
     pub(super) fn handle_remote_thread_delete(
-        &self,
+        self: &std::sync::Arc<Self>,
         peer_env_id: &str,
         v: &JsonValue,
     ) -> Result<JsonValue, flash_agents::AgentError> {

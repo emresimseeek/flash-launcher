@@ -347,6 +347,8 @@ pub struct ToolExecutionContext<'a> {
     pub skills: &'a [SkillSummary],
     /// Optional dual-MCP tool bridge.
     pub mcp_bridge: Option<&'a dyn McpToolBridge>,
+    /// Optional in-process Sparks host tool bridge (`html_render`, `preview_*`).
+    pub host_bridge: Option<&'a dyn McpToolBridge>,
 }
 
 /// Allocates a collision-resistant identifier with `prefix` (e.g. `apr_<16 hex>`).

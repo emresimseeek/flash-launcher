@@ -208,12 +208,158 @@ fn repo_mcp_manifest_parses_hashes_and_invalidates_trust_on_edit() {
 }
 
 #[test]
+fn attachments_validate_redact_and_materialize_private_temp_dir() {
+    use crate::driver::cli_common::TempAttachmentDir;
+    use crate::sparks_types::{
+        AgentAttachment, MAX_ATTACHMENTS_PER_TURN, format_text_attachments_block,
+        validate_attachments,
+    };
+
+    // "hi" in standard base64 is "aGk="
+    let text_att = AgentAttachment {
+        id: "att_1".to_owned(),
+        name: "../../notes/secret-plan.txt".to_owned(),
+        mime_type: "text/plain".to_owned(),
+        data_base64: "aGk=".to_owned(),
+    };
+    let dbg = format!("{text_att:?}");
+    assert!(!dbg.contains("secret-plan"), "{dbg}");
+    assert!(!dbg.contains("aGk="), "{dbg}");
+    assert_eq!(text_att.sanitized_filename(), "secret-plan.txt");
+    assert_eq!(text_att.decoded_bytes().unwrap(), b"hi");
+    assert!(format_text_attachments_block(std::slice::from_ref(&text_att)).contains("hi"));
+
+    // Invalid MIME & non-canonical padding bits rejected
+    let bad_mime = AgentAttachment {
+        id: "att_2".to_owned(),
+        name: "x.exe".to_owned(),
+        mime_type: "application/octet-stream".to_owned(),
+        data_base64: "aGk=".to_owned(),
+    };
+    assert!(bad_mime.validate().is_err());
+    let non_canon = AgentAttachment {
+        id: "att_3".to_owned(),
+        name: "x.txt".to_owned(),
+        mime_type: "text/plain".to_owned(),
+        data_base64: "aGl=".to_owned(),
+    };
+    assert!(non_canon.validate().is_err());
+
+    // Per-turn count cap enforced
+    let too_many: Vec<AgentAttachment> = (0..=MAX_ATTACHMENTS_PER_TURN)
+        .map(|i| AgentAttachment {
+            id: format!("att_{i}"),
+            name: "n.txt".to_owned(),
+            mime_type: "text/plain".to_owned(),
+            data_base64: "aGk=".to_owned(),
+        })
+        .collect();
+    assert!(validate_attachments(&too_many).is_err());
+
+    // Image materialization uses 0700 dir on Unix and removes directory on drop
+    let img_att = AgentAttachment {
+        id: "att_img".to_owned(),
+        name: "shot.png".to_owned(),
+        mime_type: "image/png".to_owned(),
+        data_base64: "aGk=".to_owned(),
+    };
+    let dir_path = {
+        let (dir, files) = TempAttachmentDir::create_with_images(&[img_att, text_att]).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(std::fs::read(&files[0]).unwrap(), b"hi");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir.path()).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+        }
+        dir.path().to_path_buf()
+    };
+    assert!(!dir_path.exists());
+}
+
+#[test]
+fn diff_comments_pr_snapshot_and_artifact_event_redact_sensitive_fields() {
+    use crate::events::AgentEvent;
+    use crate::sparks_types::{
+        ArtifactKind, ArtifactPreviewRecord, InlineDiffComment, PrStatusSnapshot,
+        format_diff_comments_block,
+    };
+
+    let comment = InlineDiffComment {
+        path: "src/secret_auth.rs".to_owned(),
+        side: "new".to_owned(),
+        line_start: 10,
+        line_end: 12,
+        body: "Avoid logging secret token".to_owned(),
+    };
+    let c_dbg = format!("{comment:?}");
+    assert!(!c_dbg.contains("secret_auth"), "{c_dbg}");
+    assert!(!c_dbg.contains("secret token"), "{c_dbg}");
+    let block = format_diff_comments_block(&[comment]).unwrap();
+    assert!(block.contains("src/secret_auth.rs"));
+    assert!(block.contains("new:10-12"));
+
+    let bad_comment = InlineDiffComment {
+        path: "bad\npath.rs".to_owned(),
+        side: "new".to_owned(),
+        line_start: 1,
+        line_end: 1,
+        body: "x".to_owned(),
+    };
+    assert!(format_diff_comments_block(&[bad_comment]).is_err());
+
+    // Legacy PrStatusSnapshot JSON without new additive fields deserializes cleanly
+    let legacy_json = r#"{
+        "url": "https://github.com/org/repo/pull/1",
+        "state": "OPEN",
+        "head_sha": "abc1234",
+        "checks_state": "success",
+        "review_decision": "APPROVED",
+        "checks_passed": 2,
+        "checks_pending": 0,
+        "checks_failed": 0,
+        "updated_at_ms": 42
+    }"#;
+    let parsed: PrStatusSnapshot = serde_json::from_str(legacy_json).unwrap();
+    assert_eq!(parsed.mergeable, "");
+    assert_eq!(parsed.failed_checks, Vec::<String>::new());
+    assert_eq!(parsed.review_comment_count, 0);
+
+    let art = ArtifactPreviewRecord {
+        id: "art_1".to_owned(),
+        thread_id: "thr_1".to_owned(),
+        run_id: "run_1".to_owned(),
+        title: "Secret Dashboard".to_owned(),
+        kind: ArtifactKind::Html,
+        html: "<div>top-secret</div>".to_owned(),
+        created_at_ms: 100,
+    };
+    let a_dbg = format!("{art:?}");
+    assert!(!a_dbg.contains("Secret Dashboard"), "{a_dbg}");
+    assert!(!a_dbg.contains("top-secret"), "{a_dbg}");
+
+    let ev = AgentEvent::ArtifactPreview {
+        run_id: "run_1".to_owned(),
+        thread_id: "thr_1".to_owned(),
+        artifact_id: "art_1".to_owned(),
+        title: "Secret Dashboard".to_owned(),
+        kind: ArtifactKind::Svg,
+        byte_len: 21,
+    };
+    assert_eq!(ev.kind(), "artifact_preview");
+    let ev_dbg = format!("{ev:?}");
+    assert!(!ev_dbg.contains("Secret Dashboard"), "{ev_dbg}");
+}
+
+#[test]
 fn drivers_enforce_plan_mode_reasoning_effort_and_gateway_mcp_token_hygiene() {
     let req = ExternalCliRequest {
         run_id: "run-sparks".to_owned(),
         thread_id: "thr-sparks".to_owned(),
         worktree_root: PathBuf::from("/tmp/wt"),
         prompt: "Analyze architecture.".to_owned(),
+        attachments: Vec::new(),
         model: "gpt-5.4".to_owned(),
         resume_session_id: None,
         policy: ApprovalPolicy::FullAccess,

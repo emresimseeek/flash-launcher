@@ -157,13 +157,18 @@ impl CodexCliDriver {
             extra_env.push((CODEX_MCP_TOKEN_ENV.to_owned(), tok.to_owned()));
         }
 
+        let (_att_dir, prompt_text) =
+            crate::driver::cli_common::prepare_cli_prompt_and_attachments(
+                &req.prompt,
+                &req.attachments,
+            )?;
         let mut state = CodexStreamState::default();
         let report = run_streaming_cli_with_env(
             &bin,
             &args,
             &req.worktree_root,
             &extra_env,
-            &req.prompt,
+            &prompt_text,
             req.timeout.unwrap_or(DEFAULT_CLI_TIMEOUT),
             stop,
             |line| {

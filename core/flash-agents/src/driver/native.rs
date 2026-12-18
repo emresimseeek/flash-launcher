@@ -3,7 +3,10 @@
 use std::fmt::Write as _;
 use std::time::Instant;
 
-use flash_ai::{AiMessageInput, AiRequest, AiRole, StreamTurnResult, stream_chat_with_callbacks};
+use flash_ai::{
+    AiImageAttachment, AiMessageInput, AiRequest, AiRole, StreamTurnResult,
+    stream_chat_with_callbacks,
+};
 use flash_plugin_host::program::RunStop;
 
 use crate::AgentError;
@@ -12,6 +15,7 @@ use crate::model::{AgentEvent, RunStatus};
 use crate::policy::PathConfine;
 use crate::runtime::{AgentEventSink, ApprovalGate, McpToolBridge, ToolExecutionContext};
 use crate::skills::{discover_skills, format_skills_index};
+use crate::sparks_types::{format_text_attachments_block, validate_attachments};
 use crate::tools::ToolRegistry;
 use crate::truncate_utf8_bytes;
 use crate::workspace::diff::diff_summary;
@@ -43,16 +47,31 @@ impl NativeDriver {
         sink: &dyn AgentEventSink,
         mcp_bridge: Option<&dyn McpToolBridge>,
     ) -> Result<DriverRunOutcome, AgentError> {
+        Self::run_with_host_bridge(req, stop, approval_gate, sink, mcp_bridge, None)
+    }
+
+    /// Executes one autonomous run with an optional in-process Sparks host tool bridge
+    /// (`html_render`, `preview_*`).
+    pub fn run_with_host_bridge(
+        req: &DriverRunRequest,
+        stop: &RunStop,
+        approval_gate: &ApprovalGate,
+        sink: &dyn AgentEventSink,
+        mcp_bridge: Option<&dyn McpToolBridge>,
+        host_bridge: Option<&dyn McpToolBridge>,
+    ) -> Result<DriverRunOutcome, AgentError> {
         if req.provider.is_cli() {
             return Err(AgentError::InvalidInput(
                 "NativeDriver requires a local HTTP or BYOK cloud provider".to_owned(),
             ));
         }
+        validate_attachments(&req.attachments)?;
 
         let confine = PathConfine::new(&req.worktree_root)?;
         let skills = discover_skills(&req.worktree_root, &req.data_dir).unwrap_or_default();
         let mcp_tools = mcp_bridge.map_or_else(Vec::new, McpToolBridge::list_tools);
-        let registry = ToolRegistry::build(mcp_tools);
+        let host_tools = host_bridge.map_or_else(Vec::new, McpToolBridge::list_tools);
+        let registry = ToolRegistry::build_with_host_tools(mcp_tools, host_tools);
         let mut system_prompt = build_system_prompt(req, &skills);
         let effective_policy = if req.interaction_mode == crate::sparks_types::InteractionMode::Plan
         {
@@ -85,7 +104,7 @@ impl NativeDriver {
         });
 
         let mut messages = req.history.clone();
-        messages.push(user_message(req.user_prompt.clone()));
+        messages.push(build_user_message(req));
 
         let tool_ctx = ToolExecutionContext {
             worktree_root: &req.worktree_root,
@@ -102,6 +121,7 @@ impl NativeDriver {
             sink,
             skills: &skills,
             mcp_bridge,
+            host_bridge,
         };
 
         for _ in 0..max_steps {
@@ -254,12 +274,34 @@ fn record_usage(
     }
 }
 
-fn user_message(content: String) -> AiMessageInput {
+fn build_user_message(req: &DriverRunRequest) -> AiMessageInput {
+    let text_block = format_text_attachments_block(&req.attachments);
+    let mut user_content = req.user_prompt.clone();
+    if !text_block.is_empty() {
+        user_content.push_str(&text_block);
+    }
+    let images: Vec<AiImageAttachment> = req
+        .attachments
+        .iter()
+        .filter(|a| a.is_image())
+        .map(|a| AiImageAttachment {
+            mime_type: a.mime_type.clone(),
+            base64_data: a
+                .data_base64
+                .chars()
+                .filter(|c| !c.is_ascii_whitespace())
+                .collect(),
+        })
+        .collect();
+    user_message_with_images(user_content, images)
+}
+
+fn user_message_with_images(content: String, images: Vec<AiImageAttachment>) -> AiMessageInput {
     AiMessageInput {
         role: AiRole::User,
         content,
         image: None,
-        images: Vec::new(),
+        images,
         tool_calls: Vec::new(),
         tool_call_id: None,
         tool_name: None,

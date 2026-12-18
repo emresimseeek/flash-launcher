@@ -25,6 +25,7 @@ pub const MAX_TOOL_OUTPUT_BYTES: usize = 64 * 1024;
 pub struct ToolRegistry {
     definitions: Vec<AiToolDefinition>,
     mcp_by_wire_name: HashMap<String, McpBridgeTool>,
+    host_by_name: HashMap<String, McpBridgeTool>,
 }
 
 impl ToolRegistry {
@@ -32,10 +33,35 @@ impl ToolRegistry {
     /// `mcp_bridge`.
     #[must_use]
     pub fn build(mcp_tools: Vec<McpBridgeTool>) -> Self {
+        Self::build_with_host_tools(mcp_tools, Vec::new())
+    }
+
+    /// Builds a registry containing built-in tools, ACL-permitted MCP tools, and in-process
+    /// Sparks host tools (`html_render`, `preview_*`).
+    #[must_use]
+    pub fn build_with_host_tools(
+        mcp_tools: Vec<McpBridgeTool>,
+        host_tools: Vec<McpBridgeTool>,
+    ) -> Self {
         let mut definitions = builtin_tool_definitions();
+        let mut host_by_name = HashMap::new();
+        for tool in host_tools {
+            if is_builtin_tool(&tool.wire_name) || host_by_name.contains_key(&tool.wire_name) {
+                continue;
+            }
+            definitions.push(AiToolDefinition {
+                name: tool.wire_name.clone(),
+                description: tool.description.clone(),
+                input_schema: tool.input_schema.clone(),
+            });
+            host_by_name.insert(tool.wire_name.clone(), tool);
+        }
         let mut mcp_by_wire_name = HashMap::new();
         for tool in mcp_tools {
-            if is_builtin_tool(&tool.wire_name) || mcp_by_wire_name.contains_key(&tool.wire_name) {
+            if is_builtin_tool(&tool.wire_name)
+                || host_by_name.contains_key(&tool.wire_name)
+                || mcp_by_wire_name.contains_key(&tool.wire_name)
+            {
                 continue;
             }
             definitions.push(AiToolDefinition {
@@ -48,6 +74,7 @@ impl ToolRegistry {
         Self {
             definitions,
             mcp_by_wire_name,
+            host_by_name,
         }
     }
 
@@ -129,14 +156,25 @@ impl ToolRegistry {
                 Some((ToolSource::Builtin, ApprovalRisk::WorkspaceWrite))
             }
             "run_shell" => Some((ToolSource::Builtin, ApprovalRisk::ShellExec)),
-            other => self.mcp_by_wire_name.get(other).map(|m| {
-                let risk = if m.is_mutating {
-                    ApprovalRisk::ExternalWrite
+            other => {
+                if let Some(h) = self.host_by_name.get(other) {
+                    let risk = if h.is_mutating {
+                        ApprovalRisk::ExternalWrite
+                    } else {
+                        ApprovalRisk::Read
+                    };
+                    Some((ToolSource::Builtin, risk))
                 } else {
-                    ApprovalRisk::Read
-                };
-                (ToolSource::Mcp, risk)
-            }),
+                    self.mcp_by_wire_name.get(other).map(|m| {
+                        let risk = if m.is_mutating {
+                            ApprovalRisk::ExternalWrite
+                        } else {
+                            ApprovalRisk::Read
+                        };
+                        (ToolSource::Mcp, risk)
+                    })
+                }
+            }
         }
     }
 
@@ -158,6 +196,16 @@ impl ToolRegistry {
             return match bridge.call_tool(&tool.server_id, &tool.tool_name, args, ctx.stop) {
                 Ok(text) => ToolOutput::ok(text),
                 Err(err) => ToolOutput::err(format!("MCP tool failed: {err}")),
+            };
+        }
+
+        if let Some(tool) = self.host_by_name.get(name) {
+            let Some(bridge) = ctx.host_bridge else {
+                return ToolOutput::err("Sparks host tool bridge is unavailable".to_owned());
+            };
+            return match bridge.call_tool(&tool.server_id, &tool.tool_name, args, ctx.stop) {
+                Ok(text) => ToolOutput::ok(text),
+                Err(err) => ToolOutput::err(format!("host tool failed: {err}")),
             };
         }
 

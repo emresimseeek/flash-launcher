@@ -494,82 +494,7 @@ impl FlashLocalMcpServer {
             .agents
             .as_ref()
             .ok_or_else(|| McpError::Disabled("Flash Agents service is unavailable".into()))?;
-        match name {
-            "flash_agents_projects_list" => {
-                let limit = read_limit(args, 20);
-                ok_json(&json!({ "projects": agents.mcp_projects_summary(limit) }))
-            }
-            "flash_agents_threads_list" => {
-                let limit = read_limit(args, 20);
-                let project_id = args
-                    .get("project_id")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty());
-                ok_json(&json!({ "threads": agents.mcp_threads_summary(project_id, limit) }))
-            }
-            "flash_agents_inbox_status" => {
-                let presence = agents.presence_summary();
-                ok_json(&json!({ "presence": presence }))
-            }
-            "flash_agents_thread_summary" => {
-                let thread_id = require_str(args, "thread_id")?;
-                let summary = agents
-                    .mcp_thread_summary(thread_id)
-                    .map_err(|e| core_err(&e))?;
-                ok_json(&summary)
-            }
-            "flash_agents_thread_start" => {
-                self.require_write(name)?;
-                let project_id = require_str(args, "project_id")?;
-                let prompt = require_str(args, "prompt")?;
-                let started = agents
-                    .mcp_start_thread(project_id, prompt)
-                    .map_err(|e| core_err(&e))?;
-                ok_json(&started)
-            }
-            "flash_agents_delegate_task" => {
-                self.require_write(name)?;
-                let res = agents.mcp_delegate_task(args).map_err(|e| core_err(&e))?;
-                ok_json(&res)
-            }
-            "flash_agents_child_list" => {
-                let parent_thread_id = require_str(args, "parent_thread_id")?;
-                let res = agents
-                    .mcp_child_list(parent_thread_id)
-                    .map_err(|e| core_err(&e))?;
-                ok_json(&res)
-            }
-            "flash_agents_child_cancel" => {
-                self.require_write(name)?;
-                let child_thread_id = require_str(args, "child_thread_id")?;
-                let res = agents
-                    .mcp_child_cancel(child_thread_id)
-                    .map_err(|e| core_err(&e))?;
-                ok_json(&res)
-            }
-            "flash_agents_environments_list" => {
-                ok_json(&json!({ "environments": agents.mcp_environments_list() }))
-            }
-            "flash_agents_env_capabilities" => {
-                let env_id = require_str(args, "environment_id")?;
-                let res = agents
-                    .mcp_env_capabilities(env_id)
-                    .map_err(|e| core_err(&e))?;
-                ok_json(&res)
-            }
-            "flash_agents_env_projects" => {
-                let env_id = require_str(args, "environment_id")?;
-                let res = agents.mcp_env_projects(env_id).map_err(|e| core_err(&e))?;
-                ok_json(&res)
-            }
-            "flash_agents_thread_handoff" => {
-                self.require_write(name)?;
-                let res = agents.mcp_thread_handoff(args).map_err(|e| core_err(&e))?;
-                ok_json(&res)
-            }
-            _ => Err(McpError::NotFound(name.to_owned())),
-        }
+        crate::core::mcp_sparks::call_agents_tool(agents, self.write_enabled(), name, args)
     }
 }
 
@@ -727,80 +652,8 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                 json!({ "type": "object", "properties": {} }),
                 false,
             ),
-            tool_def(
-                "flash_agents_projects_list",
-                "List registered Flash Agents project workspaces (metadata only).",
-                json!({
-                    "type": "object",
-                    "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }
-                }),
-                false,
-            ),
-            tool_def(
-                "flash_agents_threads_list",
-                "List active Flash Agents threads, optionally filtered by project_id.",
-                json!({
-                    "type": "object",
-                    "properties": {
-                        "project_id": { "type": "string" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
-                    }
-                }),
-                false,
-            ),
-            tool_def(
-                "flash_agents_inbox_status",
-                "Read Flash Agents live inbox and ambient presence counts (active runs, pending approvals, unread threads).",
-                json!({ "type": "object", "properties": {} }),
-                false,
-            ),
-            tool_def(
-                "flash_agents_thread_summary",
-                "Read the status and latest reply excerpt of one Flash Agents thread by thread_id.",
-                json!({
-                    "type": "object",
-                    "properties": { "thread_id": { "type": "string" } },
-                    "required": ["thread_id"]
-                }),
-                false,
-            ),
-            tool_def(
-                "flash_agents_child_list",
-                "List direct delegated child threads under a parent Flash Sparks thread.",
-                json!({
-                    "type": "object",
-                    "properties": { "parent_thread_id": { "type": "string" } },
-                    "required": ["parent_thread_id"]
-                }),
-                false,
-            ),
-            tool_def(
-                "flash_agents_environments_list",
-                "List paired Flash Sparks remote environments (metadata, OS, transport, online status, and policy ceiling).",
-                json!({ "type": "object", "properties": {} }),
-                false,
-            ),
-            tool_def(
-                "flash_agents_env_capabilities",
-                "Inspect available drivers, models, and Host policy ceiling on a paired remote environment.",
-                json!({
-                    "type": "object",
-                    "properties": { "environment_id": { "type": "string" } },
-                    "required": ["environment_id"]
-                }),
-                false,
-            ),
-            tool_def(
-                "flash_agents_env_projects",
-                "List remotely exposed projects on a paired environment (no host filesystem paths).",
-                json!({
-                    "type": "object",
-                    "properties": { "environment_id": { "type": "string" } },
-                    "required": ["environment_id"]
-                }),
-                false,
-            ),
         ];
+        tools.extend(crate::core::mcp_sparks::list_agents_tools(allow_write));
 
         if allow_write {
             tools.push(tool_def(
@@ -857,67 +710,6 @@ impl LocalMcpHandler for FlashLocalMcpServer {
                 }),
                 true,
             ));
-            tools.push(tool_def(
-                "flash_agents_thread_start",
-                "Create a new Flash Agents thread in a registered project and start a run.",
-                json!({
-                    "type": "object",
-                    "properties": {
-                        "project_id": { "type": "string" },
-                        "prompt": { "type": "string" }
-                    },
-                    "required": ["project_id", "prompt"]
-                }),
-                true,
-            ));
-            tools.push(tool_def(
-                "flash_agents_delegate_task",
-                "Spawn a delegated child subagent thread locally or on a paired remote environment.",
-                json!({
-                    "type": "object",
-                    "properties": {
-                        "parent_thread_id": { "type": "string" },
-                        "prompt": { "type": "string" },
-                        "role": { "type": "string" },
-                        "environment_id": { "type": "string" },
-                        "remote_project_id": { "type": "string" },
-                        "wake_parent": { "type": "boolean" },
-                        "driver": { "type": "string" },
-                        "model": { "type": "string" },
-                        "isolation": { "type": "string", "enum": ["shared", "worktree"] },
-                        "interaction_mode": { "type": "string", "enum": ["default", "plan"] },
-                        "reasoning_effort": { "type": "string", "enum": ["low", "medium", "high", "xhigh"] }
-                    },
-                    "required": ["parent_thread_id", "prompt"]
-                }),
-                true,
-            ));
-            tools.push(tool_def(
-                "flash_agents_thread_handoff",
-                "Hand off an active thread to a paired remote environment with summary context and optional uncommitted diff.",
-                json!({
-                    "type": "object",
-                    "properties": {
-                        "thread_id": { "type": "string" },
-                        "target_environment_id": { "type": "string" },
-                        "remote_project_id": { "type": "string" },
-                        "include_patch": { "type": "boolean" },
-                        "prompt": { "type": "string" }
-                    },
-                    "required": ["thread_id", "target_environment_id"]
-                }),
-                true,
-            ));
-            tools.push(tool_def(
-                "flash_agents_child_cancel",
-                "Cancel a delegated child thread and its active descendants.",
-                json!({
-                    "type": "object",
-                    "properties": { "child_thread_id": { "type": "string" } },
-                    "required": ["child_thread_id"]
-                }),
-                true,
-            ));
         }
 
         tools
@@ -947,7 +739,7 @@ impl LocalMcpHandler for FlashLocalMcpServer {
     }
 }
 
-fn tool_def(
+pub(super) fn tool_def(
     name: &str,
     description: &str,
     input_schema: Value,
@@ -961,7 +753,7 @@ fn tool_def(
     }
 }
 
-fn ok_json(payload: &Value) -> Result<Value, McpError> {
+pub(super) fn ok_json(payload: &Value) -> Result<Value, McpError> {
     let text = serde_json::to_string_pretty(payload)
         .map_err(|e| McpError::Internal(format!("serialize local tool result: {e}")))?;
     Ok(json!({
@@ -970,7 +762,7 @@ fn ok_json(payload: &Value) -> Result<Value, McpError> {
     }))
 }
 
-fn require_str<'a>(v: &'a Value, key: &str) -> Result<&'a str, McpError> {
+pub(super) fn require_str<'a>(v: &'a Value, key: &str) -> Result<&'a str, McpError> {
     v.get(key)
         .and_then(Value::as_str)
         .map(str::trim)
@@ -978,7 +770,7 @@ fn require_str<'a>(v: &'a Value, key: &str) -> Result<&'a str, McpError> {
         .ok_or_else(|| McpError::InvalidConfig(format!("missing required argument '{key}'")))
 }
 
-fn read_limit(v: &Value, default: usize) -> usize {
+pub(super) fn read_limit(v: &Value, default: usize) -> usize {
     v.get("limit")
         .and_then(Value::as_u64)
         .and_then(|n| usize::try_from(n).ok())
@@ -993,6 +785,6 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
     out
 }
 
-fn core_err(err: &crate::error::Error) -> McpError {
+pub(super) fn core_err(err: &crate::error::Error) -> McpError {
     McpError::Internal(err.to_string())
 }

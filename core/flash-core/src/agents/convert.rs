@@ -4,11 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use flash_agents::{
-    AgentApproval, AgentAutomation, AgentEnvironment, AgentError, AgentEvent, AgentProject,
-    AgentProjectLink, AgentRun, AgentThread, ApprovalDecision, ApprovalPolicy, ApprovalRisk,
-    DriverKind, InteractionMode, McpBridgeTool, McpToolBridge, MissPolicy, ProjectMcpOverride,
-    ProjectMcpTrust, ReasoningEffort, RemoteTransportKind, RunStatus, ScheduleKind, ThreadStatus,
-    ToolSource, WorktreeMode,
+    AgentApproval, AgentAttachment, AgentAutomation, AgentEnvironment, AgentError, AgentEvent,
+    AgentProject, AgentProjectLink, AgentRun, AgentThread, ApprovalDecision, ApprovalPolicy,
+    ApprovalRisk, DriverKind, InlineDiffComment, InteractionMode, McpBridgeTool, McpToolBridge,
+    MissPolicy, ProjectMcpOverride, ProjectMcpTrust, ReasoningEffort, RemoteTransportKind,
+    RunStatus, ScheduleKind, ThreadStatus, ToolSource, WorktreeMode, format_diff_comments_block,
+    validate_attachments,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::{
@@ -551,6 +552,29 @@ pub(super) fn opt_str<'a>(val: &'a JsonValue, field: &str) -> Option<&'a str> {
         .and_then(JsonValue::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
+}
+
+pub(super) fn parse_run_extras(val: &JsonValue) -> Result<(Vec<AgentAttachment>, String), Error> {
+    let attachments: Vec<AgentAttachment> = match val.get("attachments") {
+        Some(raw) if !raw.is_null() => {
+            serde_json::from_value(raw.clone()).map_err(|_| Error::InvalidArgument {
+                what: "attachments",
+            })?
+        }
+        _ => Vec::new(),
+    };
+    validate_attachments(&attachments).map_err(|e| map_agent_err(&e))?;
+    let diff_comments: Vec<InlineDiffComment> = match val.get("diff_comments") {
+        Some(raw) if !raw.is_null() => {
+            serde_json::from_value(raw.clone()).map_err(|_| Error::InvalidArgument {
+                what: "diff_comments",
+            })?
+        }
+        _ => Vec::new(),
+    };
+    let comments_block =
+        format_diff_comments_block(&diff_comments).map_err(|e| map_agent_err(&e))?;
+    Ok((attachments, comments_block))
 }
 
 pub(super) fn to_json<T: Serialize>(value: &T) -> Result<String, Error> {

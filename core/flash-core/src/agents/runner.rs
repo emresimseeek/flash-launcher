@@ -9,12 +9,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flash_agents::{
-    AcpServerConfig, AcpStdioDriver, AgentApproval, AgentError, AgentEvent, AgentEventSink,
-    AgentRun, AgyCliDriver, ApprovalDecision, ApprovalGate, ApprovalPolicy, ClaudeCliDriver,
-    CodexCliDriver, DriverKind, DriverRunRequest, ExternalCliRequest, HandoffContextInput,
-    HandoffTurn, InteractionMode, McpToolBridge, NativeDriver, ProjectMcpOverride, ProjectMcpTrust,
-    ReasoningEffort, RunStatus, ThreadStatus, build_driver_handoff_context,
-    inspect_repo_mcp_manifest, resolve_effective_mcp_plan,
+    AcpServerConfig, AcpStdioDriver, AgentApproval, AgentAttachment, AgentError, AgentEvent,
+    AgentEventSink, AgentRun, AgyCliDriver, ApprovalDecision, ApprovalGate, ApprovalPolicy,
+    ClaudeCliDriver, CodexCliDriver, DriverKind, DriverRunRequest, ExternalCliRequest,
+    HandoffContextInput, HandoffTurn, InteractionMode, McpToolBridge, NativeDriver,
+    ProjectMcpOverride, ProjectMcpTrust, ReasoningEffort, RunStatus, ThreadStatus,
+    build_driver_handoff_context, inspect_repo_mcp_manifest, resolve_effective_mcp_plan,
 };
 use flash_ai::{AiMessageInput, AiRole};
 use flash_plugin_host::program::RunStop;
@@ -56,6 +56,8 @@ pub(super) struct RunLaunch {
     pub(super) mcp_trusts: Vec<ProjectMcpTrust>,
     pub(super) thread_mcp_pinned: Vec<String>,
     pub(super) thread_mcp_disabled: Vec<String>,
+    pub(super) attachments: Vec<AgentAttachment>,
+    pub(super) runtime_prompt_suffix: String,
     pub(super) settings: AgentsSettings,
     pub(super) stop: Arc<RunStop>,
     pub(super) gate: Arc<ApprovalGate>,
@@ -463,6 +465,11 @@ fn execute_run_worker(
             let (provider, resolved_model, provider_config, _default_effort, temperature) =
                 ai_svc.resolve_agent_provider(provider_hint, model_hint);
 
+            let user_prompt = if launch.runtime_prompt_suffix.is_empty() {
+                launch.run.prompt.clone()
+            } else {
+                format!("{}{}", launch.run.prompt, launch.runtime_prompt_suffix)
+            };
             let req = DriverRunRequest {
                 run_id: run_id.clone(),
                 thread_id: thread_id.clone(),
@@ -478,18 +485,28 @@ fn execute_run_worker(
                 model: resolved_model,
                 temperature,
                 reasoning_effort: launch.reasoning_effort.to_ai_effort(),
-                user_prompt: launch.run.prompt.clone(),
+                user_prompt,
+                attachments: launch.attachments,
                 history: launch.prior_history,
                 global_memories: Vec::new(),
                 handoff_context,
                 max_steps: launch.settings.max_steps_per_run,
             };
-            match NativeDriver::run(
+            let host_bridge = super::preview_ops::SparksHostToolBridge::new(
+                Weak::clone(service),
+                thread_id.clone(),
+                run_id.clone(),
+                allow_flash_personal,
+                launch.interaction_mode != InteractionMode::Plan
+                    && launch.policy != ApprovalPolicy::ReadOnly,
+            );
+            match NativeDriver::run_with_host_bridge(
                 &req,
                 &launch.stop,
                 &launch.gate,
                 &sink,
                 mcp_bridge.as_deref(),
+                Some(&host_bridge),
             ) {
                 Ok(out) => {
                     final_status = out.status;
@@ -509,14 +526,18 @@ fn execute_run_worker(
         | DriverKind::AgyCli
         | DriverKind::AcpStdio => {
             let prompt_with_handoff = match handoff_context {
-                Some(ctx) => format!("{ctx}\n\nUser request:\n{}", launch.run.prompt),
-                None => launch.run.prompt.clone(),
+                Some(ctx) => format!(
+                    "{ctx}\n\nUser request:\n{}{}",
+                    launch.run.prompt, launch.runtime_prompt_suffix
+                ),
+                None => format!("{}{}", launch.run.prompt, launch.runtime_prompt_suffix),
             };
             let ext_req = ExternalCliRequest {
                 run_id: run_id.clone(),
                 thread_id: thread_id.clone(),
                 worktree_root: launch.worktree_root.clone(),
                 prompt: prompt_with_handoff,
+                attachments: launch.attachments,
                 model: launch.run.model.clone(),
                 resume_session_id: launch.resume_session_id.clone(),
                 policy: launch.policy,

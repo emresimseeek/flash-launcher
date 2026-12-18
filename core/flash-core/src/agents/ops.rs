@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use flash_agents::{
-    AgentProject, AgentRun, AgentThread, ApprovalGate, ApprovalPolicy, DEFAULT_ENVIRONMENT_ID,
-    DriverKind, InteractionMode, ReasoningEffort, RunStatus, SecretGate, ThreadStatus,
-    WorktreeMode, allocate_id, create_worktree, remove_worktree,
+    AgentAttachment, AgentProject, AgentRun, AgentThread, ApprovalGate, ApprovalPolicy,
+    DEFAULT_ENVIRONMENT_ID, DriverKind, InteractionMode, ReasoningEffort, RunStatus, SecretGate,
+    ThreadStatus, WorktreeMode, allocate_id, create_worktree, remove_worktree,
 };
 use flash_plugin_host::program::RunStop;
 use flash_store::WriteOp;
@@ -34,6 +34,8 @@ pub(super) struct StartRunOptions {
     pub(super) reasoning_effort: Option<ReasoningEffort>,
     pub(super) thread_mcp_pinned: Vec<String>,
     pub(super) thread_mcp_disabled: Vec<String>,
+    pub(super) attachments: Vec<AgentAttachment>,
+    pub(super) runtime_prompt_suffix: String,
 }
 
 impl AgentsService {
@@ -580,7 +582,7 @@ impl AgentsService {
         }))
     }
 
-    pub(super) fn op_thread_delete(&self, v: &JsonValue) -> Result<String, Error> {
+    pub(super) fn op_thread_delete(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
         let thread_id = require_str(v, "thread_id")?;
         let force = v.get("force").and_then(JsonValue::as_bool).unwrap_or(false);
         if v.get("delete_remote")
@@ -657,6 +659,10 @@ impl AgentsService {
                 id: thread_id.to_owned(),
             },
         )?;
+        self.pr_watcher.clear_thread_sig(thread_id);
+        self.preview_hub.drop_thread(thread_id);
+        self.artifact_store.drop_thread(thread_id);
+        self.sync_pr_watcher();
         emit_agents_changed_force(shared.as_ref());
         self.broadcast_local_thread_deleted(thread_id, &notify_peers);
         to_json(&json!({ "ok": true }))
@@ -681,12 +687,15 @@ impl AgentsService {
                     })
             })
             .transpose()?;
+        let (attachments, runtime_prompt_suffix) = super::convert::parse_run_extras(v)?;
         if self.remote_proxy_target(thread_id).is_some() {
             return self.remote_proxy_run_start(
                 thread_id,
                 prompt,
                 interaction_mode,
                 reasoning_effort,
+                &attachments,
+                v.get("diff_comments"),
             );
         }
         let read_str_vec = |key: &str| -> Vec<String> {
@@ -709,6 +718,8 @@ impl AgentsService {
             reasoning_effort,
             thread_mcp_pinned: read_str_vec("mcp_pinned"),
             thread_mcp_disabled: read_str_vec("mcp_disabled"),
+            attachments,
+            runtime_prompt_suffix,
         };
         let run = self.start_run_internal(thread_id, prompt, opts)?;
         to_json(&json!({ "run": run }))
@@ -867,6 +878,8 @@ impl AgentsService {
                 mcp_trusts,
                 thread_mcp_pinned: launch_opts.thread_mcp_pinned,
                 thread_mcp_disabled: launch_opts.thread_mcp_disabled,
+                attachments: launch_opts.attachments,
+                runtime_prompt_suffix: launch_opts.runtime_prompt_suffix,
                 settings: g.settings.clone(),
                 stop,
                 gate,

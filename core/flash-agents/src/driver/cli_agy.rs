@@ -111,12 +111,17 @@ impl AgyCliDriver {
             detail: None,
         });
 
+        let (_att_dir, prompt_text) =
+            crate::driver::cli_common::prepare_cli_prompt_and_attachments(
+                &req.prompt,
+                &req.attachments,
+            )?;
         let mut state = ClaudeStreamState::default();
         let report = run_streaming_cli(
             &bin,
             &args,
             &req.worktree_root,
-            &req.prompt,
+            &prompt_text,
             req.timeout.unwrap_or(DEFAULT_CLI_TIMEOUT),
             stop,
             |line| {
