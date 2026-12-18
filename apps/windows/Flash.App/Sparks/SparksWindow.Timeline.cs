@@ -53,7 +53,7 @@ internal sealed partial class SparksWindow
             }
             RenderAll();
         });
-        btn.Content = NotesLook.Line(title, "SettingsNote", FlashTokens.Font.Size.Small,
+        btn.Content = NotesLook.Line(title, "SettingsNote", FlashTokens.Font.Size.SectionHeader,
             _tab == tab ? "FlashAccentTextBrush" : "FlashTextSecondaryBrush");
         NotesLook.Paint(btn, _tab == tab, "FlashBgSidebarBrush");
         _navBar.Children.Add(btn);
@@ -69,7 +69,7 @@ internal sealed partial class SparksWindow
         {
             _threadList.Children.Add(NotesLook.Line(
                 _sparks.State.Projects.Count == 0 ? "Add a workspace folder to start." : "No threads yet.",
-                "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+                "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
             return;
         }
         foreach (var thr in roots)
@@ -90,7 +90,7 @@ internal sealed partial class SparksWindow
         var meta = thr.IsRemote
             ? $"{_sparks.EnvironmentLabel(thr.EnvironmentId)} \u00B7 {thr.Driver} \u00B7 {thr.Status}"
             : $"{thr.Driver} \u00B7 {thr.Status}";
-        col.Children.Add(NotesLook.Line(meta, "SettingsNote", FlashTokens.Font.Size.Small,
+        col.Children.Add(NotesLook.Line(meta, "SettingsNote", FlashTokens.Font.Size.SectionHeader,
             thr.IsRemote ? "FlashAccentTextBrush" : "FlashTextTertiaryBrush"));
         var btn = new Button
         {
@@ -124,7 +124,7 @@ internal sealed partial class SparksWindow
             _toolbar.Children.Add(BuildBadge(br, "FlashTextSecondaryBrush"));
         }
         var driverBtn = NotesLook.Pill("flash.sparks.driver", "Switch Driver", () => ShowDriverMenu(thr));
-        driverBtn.Content = NotesLook.Line(thr.Driver, "SettingsNote", FlashTokens.Font.Size.Small);
+        driverBtn.Content = NotesLook.Line(thr.Driver, "SettingsNote", FlashTokens.Font.Size.SectionHeader);
         _toolbar.Children.Add(driverBtn);
 
         var modeBtn = NotesLook.Pill("flash.sparks.mode", "Toggle Plan Mode", () =>
@@ -137,7 +137,7 @@ internal sealed partial class SparksWindow
         modeBtn.Content = NotesLook.Line(
             thr.InteractionMode == "plan" ? "Plan (Read-Only)" : "Default",
             "SettingsNote",
-            FlashTokens.Font.Size.Small,
+            FlashTokens.Font.Size.SectionHeader,
             thr.InteractionMode == "plan" ? "FlashAccentPaletteOrangeTextBrush" : "FlashAccentTextBrush");
         _toolbar.Children.Add(modeBtn);
 
@@ -153,7 +153,7 @@ internal sealed partial class SparksWindow
             _inspectorVisible = !_inspectorVisible;
             RenderInspector();
         });
-        inspBtn.Content = NotesLook.Line(_inspectorVisible ? "Hide Inspector" : "Inspector", "SettingsNote", FlashTokens.Font.Size.Small);
+        inspBtn.Content = NotesLook.Line(_inspectorVisible ? "Hide Inspector" : "Inspector", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
         _toolbar.Children.Add(inspBtn);
     }
 
@@ -187,15 +187,15 @@ internal sealed partial class SparksWindow
         if (ActiveThread is not { } thr || _detail is null)
         {
             var empty = new StackPanel { Spacing = FlashTokens.Space.S };
-            empty.Children.Add(NotesLook.Line("Flash Sparks", "SettingsBodyMedium", FlashTokens.Font.Size.Title));
+            empty.Children.Add(NotesLook.Line("Flash Sparks", "SettingsBodyMedium", FlashTokens.Font.Size.Heading2));
             empty.Children.Add(NotesLook.Line(
                 "Autonomous multi-agent coding workspace with isolated git worktrees, unified MCP Gateway, and multi-machine E2EE remote execution.",
                 "SettingsNote", FlashTokens.Font.Size.Body, "FlashTextSecondaryBrush"));
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
             var addProj = NotesLook.Pill("flash.sparks.empty.add", "Add Workspace", () => _ = PickAndAddProjectAsync());
-            addProj.Content = NotesLook.Line("Add Workspace", "SettingsNote", FlashTokens.Font.Size.Small);
+            addProj.Content = NotesLook.Line("Add Workspace", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
             var newThr = NotesLook.Pill("flash.sparks.empty.new", "New Thread", () => _ = CreateNewThreadAsync());
-            newThr.Content = NotesLook.Line("New Thread", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+            newThr.Content = NotesLook.Line("New Thread", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
             actions.Children.Add(addProj);
             actions.Children.Add(newThr);
             empty.Children.Add(actions);
@@ -206,14 +206,14 @@ internal sealed partial class SparksWindow
         if (_projectMcp is { UntrustedSha256Hex: { Length: > 0 } sha } mcp && mcp.ProjectId == thr.ProjectId)
         {
             var banner = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
-            banner.Children.Add(NotesLook.Line($"Untrusted .mcp.json ({mcp.UntrustedServerCount} server(s))", "SettingsBodyMedium", FlashTokens.Font.Size.Small, "FlashAccentPaletteOrangeTextBrush"));
+            banner.Children.Add(NotesLook.Line($"Untrusted .mcp.json ({mcp.UntrustedServerCount} server(s))", "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader, "FlashAccentPaletteOrangeTextBrush"));
             var trustBtn = NotesLook.Pill("flash.sparks.trust-mcp", "Approve Trust", () =>
             {
                 _ = _sparks.ApproveProjectMcpTrust(mcp.ProjectId, sha);
                 ReloadProjectAux();
                 RenderAll();
             });
-            trustBtn.Content = NotesLook.Line("Trust", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+            trustBtn.Content = NotesLook.Line("Trust", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
             banner.Children.Add(trustBtn);
             _timeline.Children.Add(WrapCard(banner));
         }
@@ -239,13 +239,13 @@ internal sealed partial class SparksWindow
         var promptLine = NotesLook.Line(run.Prompt, "SettingsBodyMedium", FlashTokens.Font.Size.Body);
         promptLine.TextWrapping = TextWrapping.Wrap;
         stack.Children.Add(promptLine);
-        stack.Children.Add(NotesLook.Line($"{run.Driver} \u00B7 {run.Status}", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+        stack.Children.Add(NotesLook.Line($"{run.Driver} \u00B7 {run.Status}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
 
         var events = detail.MergedEvents(run.Id);
         foreach (var ev in events.Where(static e => e.Type is "tool_call_started" or "tool_call_completed"))
         {
             var label = $"{ev.ToolName ?? "tool"}: {ev.Summary ?? ev.OutputSummary ?? ev.Type}";
-            stack.Children.Add(NotesLook.Line(label, "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush"));
+            stack.Children.Add(NotesLook.Line(label, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
         }
 
         var replyText = detail.LiveText.TryGetValue(run.Id, out var lt) && !string.IsNullOrEmpty(lt)
@@ -265,7 +265,7 @@ internal sealed partial class SparksWindow
         }
         if (run.ErrorMessage is { Length: > 0 } err)
         {
-            var errLine = NotesLook.Line(err, "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush");
+            var errLine = NotesLook.Line(err, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush");
             errLine.TextWrapping = TextWrapping.Wrap;
             stack.Children.Add(errLine);
         }
@@ -279,7 +279,7 @@ internal sealed partial class SparksWindow
         stack.Children.Add(NotesLook.Line(
             $"Approval Required \u00B7 {appr.ToolName}{origin} ({appr.Risk.ToUpperInvariant()})",
             "SettingsBodyMedium", FlashTokens.Font.Size.Body, "FlashAccentPaletteOrangeTextBrush"));
-        var summary = NotesLook.Line(appr.Summary, "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush");
+        var summary = NotesLook.Line(appr.Summary, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
         summary.TextWrapping = TextWrapping.Wrap;
         stack.Children.Add(summary);
 
@@ -302,7 +302,7 @@ internal sealed partial class SparksWindow
             ReloadSelectedThread(includeDiff: false);
             RenderAll();
         });
-        btn.Content = NotesLook.Line(label, "SettingsNote", FlashTokens.Font.Size.Small, brush);
+        btn.Content = NotesLook.Line(label, "SettingsNote", FlashTokens.Font.Size.SectionHeader, brush);
         return btn;
     }
 
@@ -315,7 +315,7 @@ internal sealed partial class SparksWindow
             thr.IsRemote
                 ? "Sent end-to-end encrypted (padded) directly into remote process RAM; never saved to disk or history."
                 : "Delivered strictly in-memory; never saved to disk, SQLite, or chat history.",
-            "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+            "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
 
         var box = new PasswordBox
         {
@@ -332,7 +332,7 @@ internal sealed partial class SparksWindow
             ReloadSelectedThread(includeDiff: false);
             RenderAll();
         });
-        denyBtn.Content = NotesLook.Line("Deny", "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush");
+        denyBtn.Content = NotesLook.Line("Deny", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush");
         var submitBtn = NotesLook.Pill("flash.sparks.secret.submit", "Submit", async () =>
         {
             var val = box.Password;
@@ -346,7 +346,7 @@ internal sealed partial class SparksWindow
             ReloadSelectedThread(includeDiff: false);
             RenderAll();
         });
-        submitBtn.Content = NotesLook.Line("Submit", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+        submitBtn.Content = NotesLook.Line("Submit", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
         btns.Children.Add(denyBtn);
         btns.Children.Add(submitBtn);
         stack.Children.Add(box);
@@ -363,20 +363,20 @@ internal sealed partial class SparksWindow
             _diffViewer.Text = "";
             if (_children.Count == 0)
             {
-                _inspectorList.Children.Add(NotesLook.Line("No delegated subagents for this thread.", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+                _inspectorList.Children.Add(NotesLook.Line("No delegated subagents for this thread.", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
                 return;
             }
             foreach (var ch in _children)
             {
                 var row = new StackPanel { Spacing = FlashTokens.Space.Xs };
-                row.Children.Add(NotesLook.Line($"{(string.IsNullOrEmpty(ch.Role) ? "Subagent" : ch.Role)} \u00B7 {ch.Status}", "SettingsBodyMedium", FlashTokens.Font.Size.Small));
+                row.Children.Add(NotesLook.Line($"{(string.IsNullOrEmpty(ch.Role) ? "Subagent" : ch.Role)} \u00B7 {ch.Status}", "SettingsBodyMedium", FlashTokens.Font.Size.SectionHeader));
                 if (!string.IsNullOrEmpty(ch.SummaryExcerpt))
                 {
-                    row.Children.Add(NotesLook.Line(ch.SummaryExcerpt, "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush"));
+                    row.Children.Add(NotesLook.Line(ch.SummaryExcerpt, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
                 }
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-                var openBtn = NotesLook.Pill($"flash.sparks.child.open.{ch.Id}", "Open", () => SelectThread(ch.Id));
-                openBtn.Content = NotesLook.Line("Open", "SettingsNote", FlashTokens.Font.Size.Small);
+                var openBtn = NotesLook.Pill($"flash.sparks.child.open.{ch.Id}", "Open Thread", () => SelectThread(ch.Id));
+                openBtn.Content = NotesLook.Line("Open Thread", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
                 actions.Children.Add(openBtn);
                 if (ch.Status == "running")
                 {
@@ -386,7 +386,7 @@ internal sealed partial class SparksWindow
                         ReloadSelectedThread(includeDiff: false);
                         RenderAll();
                     });
-                    stopBtn.Content = NotesLook.Line("Stop", "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush");
+                    stopBtn.Content = NotesLook.Line("Stop", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush");
                     actions.Children.Add(stopBtn);
                 }
                 row.Children.Add(actions);
@@ -398,7 +398,7 @@ internal sealed partial class SparksWindow
         var files = _diffSummary?.Files ?? [];
         if (files.Count == 0)
         {
-            _inspectorList.Children.Add(NotesLook.Line("No uncommitted diff changes.", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+            _inspectorList.Children.Add(NotesLook.Line("No uncommitted diff changes.", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
             _diffViewer.Text = "";
             return;
         }
@@ -415,7 +415,7 @@ internal sealed partial class SparksWindow
             });
             btn.HorizontalAlignment = HorizontalAlignment.Stretch;
             btn.HorizontalContentAlignment = HorizontalAlignment.Left;
-            btn.Content = NotesLook.Line($"{file.Path} (+{file.Insertions}/-{file.Deletions})", "SettingsNote", FlashTokens.Font.Size.Small,
+            btn.Content = NotesLook.Line($"{file.Path} (+{file.Insertions}/-{file.Deletions})", "SettingsNote", FlashTokens.Font.Size.SectionHeader,
                 _selectedDiffPath == file.Path ? "FlashAccentTextBrush" : "FlashTextPrimaryBrush");
             _inspectorList.Children.Add(btn);
         }
@@ -425,7 +425,7 @@ internal sealed partial class SparksWindow
     private ScrollViewer BuildMcpPanel()
     {
         var stack = new StackPanel { Spacing = FlashTokens.Space.M, Padding = new Thickness(FlashTokens.Space.L) };
-        stack.Children.Add(NotesLook.Line("Unified MCP Gateway Scope", "SettingsBodyMedium", FlashTokens.Font.Size.Title));
+        stack.Children.Add(NotesLook.Line("Unified MCP Gateway Scope", "SettingsBodyMedium", FlashTokens.Font.Size.Heading2));
         if (_projectMcp is { } mcp)
         {
             foreach (var srv in mcp.GlobalEnabledServers)
@@ -442,7 +442,7 @@ internal sealed partial class SparksWindow
         }
         else
         {
-            stack.Children.Add(NotesLook.Line("Select a workspace to manage MCP server scope.", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+            stack.Children.Add(NotesLook.Line("Select a workspace to manage MCP server scope.", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
         }
         return new ScrollViewer { Content = stack };
     }
@@ -450,10 +450,10 @@ internal sealed partial class SparksWindow
     private ScrollViewer BuildAutomationsPanel()
     {
         var stack = new StackPanel { Spacing = FlashTokens.Space.M, Padding = new Thickness(FlashTokens.Space.L) };
-        stack.Children.Add(NotesLook.Line("Scheduled Automations", "SettingsBodyMedium", FlashTokens.Font.Size.Title));
+        stack.Children.Add(NotesLook.Line("Scheduled Automations", "SettingsBodyMedium", FlashTokens.Font.Size.Heading2));
         if (_sparks.State.Automations.Count == 0)
         {
-            stack.Children.Add(NotesLook.Line("No automations configured yet.", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+            stack.Children.Add(NotesLook.Line("No automations configured yet.", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
         }
         else
         {
@@ -469,7 +469,7 @@ internal sealed partial class SparksWindow
                         SelectThread(tid);
                     }
                 });
-                runBtn.Content = NotesLook.Line("Run Now", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+                runBtn.Content = NotesLook.Line("Run Now", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
                 row.Children.Add(runBtn);
                 stack.Children.Add(WrapCard(row));
             }
@@ -480,10 +480,10 @@ internal sealed partial class SparksWindow
     private ScrollViewer BuildSkillsPanel()
     {
         var stack = new StackPanel { Spacing = FlashTokens.Space.M, Padding = new Thickness(FlashTokens.Space.L) };
-        stack.Children.Add(NotesLook.Line("Workspace & User Skills", "SettingsBodyMedium", FlashTokens.Font.Size.Title));
+        stack.Children.Add(NotesLook.Line("Workspace & User Skills", "SettingsBodyMedium", FlashTokens.Font.Size.Heading2));
         if (_skills.Count == 0)
         {
-            stack.Children.Add(NotesLook.Line("No SKILL.md files discovered.", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextTertiaryBrush"));
+            stack.Children.Add(NotesLook.Line("No SKILL.md files discovered.", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextTertiaryBrush"));
         }
         else
         {
@@ -491,14 +491,14 @@ internal sealed partial class SparksWindow
             {
                 var row = new StackPanel { Spacing = FlashTokens.Space.Xs };
                 row.Children.Add(NotesLook.Line(skill.Name, "SettingsBodyMedium", FlashTokens.Font.Size.Body));
-                row.Children.Add(NotesLook.Line(skill.Description, "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush"));
+                row.Children.Add(NotesLook.Line(skill.Description, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
                 var useBtn = NotesLook.Pill($"flash.sparks.skill.{skill.Id}", $"Use @{skill.Id}", () =>
                 {
                     _composer.Text += (string.IsNullOrEmpty(_composer.Text) ? "" : " ") + $"@{skill.Id} ";
                     _tab = SparksTab.Threads;
                     RenderAll();
                 });
-                useBtn.Content = NotesLook.Line($"Use @{skill.Id}", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+                useBtn.Content = NotesLook.Line($"Use @{skill.Id}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
                 row.Children.Add(useBtn);
                 stack.Children.Add(WrapCard(row));
             }
@@ -640,7 +640,7 @@ internal sealed partial class SparksWindow
         BorderThickness = new Thickness(FlashTokens.Launcher.DividerWidth),
         CornerRadius = new CornerRadius(FlashTokens.Radius.Control),
         Padding = new Thickness(FlashTokens.Space.S, FlashTokens.Space.Xs, FlashTokens.Space.S, FlashTokens.Space.Xs),
-        Child = NotesLook.Line(text, "SettingsNote", FlashTokens.Font.Size.Small, brushKey),
+        Child = NotesLook.Line(text, "SettingsNote", FlashTokens.Font.Size.SectionHeader, brushKey),
     };
 
     private static Border WrapCard(UIElement child) => new()

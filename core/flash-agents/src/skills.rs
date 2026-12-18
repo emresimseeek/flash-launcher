@@ -142,12 +142,12 @@ pub fn discover_skills(
                 context: "iterating skills directory",
                 source,
             })?;
-            let path = entry.path();
-            let Ok(resolved_dir) = confine.resolve_read(&path) else {
+            let rel_dir = rel_root.join(entry.file_name());
+            let Ok(resolved_dir) = confine.resolve_read(&rel_dir) else {
                 continue;
             };
             if resolved_dir.is_dir() {
-                dirs.push(path);
+                dirs.push(rel_dir);
             }
         }
         dirs.sort();

@@ -459,7 +459,6 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
             ink::text(dc, &sub, lx, ly + hl.height + 6.0 * k, ink_a(a))?;
             for (b, l, tt, side) in buttons(Live::Sparks, s.size, sp.needs_approval()) {
                 let glyph = match b {
-                    Button::SparksOpen => Glyph::Bolt,
                     Button::SparksApprove => Glyph::Play,
                     Button::SparksDeny => Glyph::Close,
                     _ => Glyph::Bolt,

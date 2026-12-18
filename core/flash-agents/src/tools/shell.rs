@@ -107,8 +107,7 @@ fn platform_shell(command: &str) -> (PathBuf, Vec<OsString>) {
 
 #[cfg(windows)]
 fn platform_shell(command: &str) -> (PathBuf, Vec<OsString>) {
-    let comspec = std::env::var_os("COMSPEC")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("cmd.exe"));
+    let comspec =
+        std::env::var_os("COMSPEC").map_or_else(|| PathBuf::from("cmd.exe"), PathBuf::from);
     (comspec, vec![OsString::from("/C"), OsString::from(command)])
 }

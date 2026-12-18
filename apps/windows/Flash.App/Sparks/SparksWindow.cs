@@ -85,16 +85,16 @@ internal sealed partial class SparksWindow : Window
         _projectPickerButton = BuildSelectorButton("flash.sparks.project", Symbol.Folder, _projectPickerLabel);
         _projectPickerButton.Click += (_, _) => ShowProjectMenu();
 
-        _envPickerLabel = NotesLook.Line("This PC", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush");
+        _envPickerLabel = NotesLook.Line("This PC", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
         _envPickerButton = BuildSelectorButton("flash.sparks.env", Symbol.Globe, _envPickerLabel);
         _envPickerButton.Click += (_, _) => ShowEnvironmentMenu();
 
         _machinesButton = NotesLook.Pill("flash.sparks.machines", "Remote Machines & Pairing", () => _ = OpenMachinesDialogAsync());
         _machinesButton.Content = NotesLook.Face(Symbol.Globe, "Machines", "FlashTextSecondaryBrush");
 
-        _footerStatus = NotesLook.Line("Idle", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush");
+        _footerStatus = NotesLook.Line("Idle", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
 
-        _errorBanner = NotesLook.Line("", "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush");
+        _errorBanner = NotesLook.Line("", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush");
         _errorBanner.TextWrapping = TextWrapping.Wrap;
         _errorBanner.Visibility = Visibility.Collapsed;
 
@@ -121,7 +121,7 @@ internal sealed partial class SparksWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.NoWrap,
             FontFamily = NotesLook.Mono,
-            FontSize = FlashTokens.Font.Size.Small,
+            FontSize = FlashTokens.Font.Size.SectionHeader,
             Background = NotesLook.Brush("FlashFillCodeBrush"),
             BorderBrush = NotesLook.Brush("FlashStrokeDividerBrush"),
         };
@@ -191,8 +191,9 @@ internal sealed partial class SparksWindow : Window
         AppWindow.Hide();
     }
 
-    private void OnStateChanged(SparksState _)
+    private void OnStateChanged(SparksState state)
     {
+        _ = state;
         _ = DispatcherQueue.TryEnqueue(() =>
         {
             if (_selectedEnvId != "local" && _sparks.EnvironmentOf(_selectedEnvId)?.IsOutboundReachable != true)
@@ -549,9 +550,9 @@ internal sealed partial class SparksWindow : Window
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var brand = NotesLook.Line("Flash Sparks", "SettingsBodyMedium", FlashTokens.Font.Size.Title);
+        var brand = NotesLook.Line("Flash Sparks", "SettingsBodyMedium", FlashTokens.Font.Size.Heading2);
         var newBtn = NotesLook.Pill("flash.sparks.new-thread", "New Thread", () => _ = CreateNewThreadAsync());
-        newBtn.Content = NotesLook.Glyph(Symbol.Add, FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush");
+        newBtn.Content = NotesLook.Glyph(Symbol.Add, FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
         Grid.SetColumn(newBtn, 1);
         header.Children.Add(brand);
         header.Children.Add(newBtn);
@@ -669,13 +670,13 @@ internal sealed partial class SparksWindow : Window
             }
             RenderInspector();
         });
-        changesBtn.Content = NotesLook.Line("Changes", "SettingsNote", FlashTokens.Font.Size.Small);
+        changesBtn.Content = NotesLook.Line("Changes", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
         var subBtn = NotesLook.Pill("flash.sparks.insp.subagents", "Subagents", () =>
         {
             _inspectorShowSubagents = true;
             RenderInspector();
         });
-        subBtn.Content = NotesLook.Line("Subagents", "SettingsNote", FlashTokens.Font.Size.Small);
+        subBtn.Content = NotesLook.Line("Subagents", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
         var refreshBtn = NotesLook.Pill("flash.sparks.insp.refresh", "Refresh Diff", () =>
         {
             if (_selectedThreadId is { } tid)
@@ -683,7 +684,7 @@ internal sealed partial class SparksWindow : Window
                 _ = RefreshDiffAsync(tid);
             }
         });
-        refreshBtn.Content = NotesLook.Glyph(Symbol.Refresh, FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush");
+        refreshBtn.Content = NotesLook.Glyph(Symbol.Refresh, FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
         tabs.Children.Add(changesBtn);
         tabs.Children.Add(subBtn);
         tabs.Children.Add(refreshBtn);
@@ -708,9 +709,9 @@ internal sealed partial class SparksWindow : Window
         actions.Children.Add(_commitBox);
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
         var discardBtn = NotesLook.Pill("flash.sparks.discard", "Discard", () => _ = DiscardWorktreeAsync());
-        discardBtn.Content = NotesLook.Line("Discard", "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush");
+        discardBtn.Content = NotesLook.Line("Discard", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush");
         var commitBtn = NotesLook.Pill("flash.sparks.commit", "Commit", () => _ = CommitWorktreeAsync());
-        commitBtn.Content = NotesLook.Line("Commit", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+        commitBtn.Content = NotesLook.Line("Commit", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
         btns.Children.Add(discardBtn);
         btns.Children.Add(commitBtn);
         actions.Children.Add(btns);
@@ -726,7 +727,7 @@ internal sealed partial class SparksWindow : Window
     private static Button BuildSelectorButton(string automationId, Symbol icon, TextBlock label)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.Xs };
-        row.Children.Add(NotesLook.Glyph(icon, FlashTokens.Font.Size.Small, "FlashAccentTextBrush"));
+        row.Children.Add(NotesLook.Glyph(icon, FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush"));
         row.Children.Add(label);
         var btn = new Button
         {

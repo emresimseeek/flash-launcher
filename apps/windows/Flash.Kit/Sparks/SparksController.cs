@@ -27,7 +27,7 @@ public sealed class CoreSparks(ICoreClient core) : ISparksCore
 /// <summary>
 /// Windows Flash Sparks controller over Rust core's <c>AgentsService</c>. Keeps all business logic,
 /// worktree isolation, policy ceilings, pairing crypto, and storage in Rust; never logs prompts,
-/// diffs, paths, or secrets. Network/subprocess remote commands run off the UI thread via <see cref="Task.Run"/>.
+/// diffs, paths, or secrets. Network/subprocess remote commands run off the UI thread via <c>Task.Run</c>.
 /// </summary>
 public sealed partial class SparksController
 {

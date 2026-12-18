@@ -710,26 +710,26 @@ public static class SparksJson
             : null;
 
     private static int I32(JsonElement e, string name, int fallback = 0) =>
-        e.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : fallback;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : fallback;
 
     private static long I64(JsonElement e, string name, long fallback = 0) =>
-        e.TryGetProperty(name, out var v) && v.TryGetInt64(out var n) ? n : fallback;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : fallback;
 
     private static long? OptI64(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.TryGetInt64(out var n) ? n : null;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
 
     private static ushort U16(JsonElement e, string name, ushort fallback = 0) =>
-        e.TryGetProperty(name, out var v) && v.TryGetUInt16(out var n) ? n : fallback;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt16(out var n) ? n : fallback;
 
     private static ushort? OptU16(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.TryGetUInt16(out var n) ? n : null;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt16(out var n) ? n : null;
 
     private static uint U32(JsonElement e, string name, uint fallback = 0) =>
-        e.TryGetProperty(name, out var v) && v.TryGetUInt32(out var n) ? n : fallback;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt32(out var n) ? n : fallback;
 
     private static ulong U64(JsonElement e, string name, ulong fallback = 0) =>
-        e.TryGetProperty(name, out var v) && v.TryGetUInt64(out var n) ? n : fallback;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt64(out var n) ? n : fallback;
 
     private static ulong? OptU64(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.TryGetUInt64(out var n) ? n : null;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetUInt64(out var n) ? n : null;
 }

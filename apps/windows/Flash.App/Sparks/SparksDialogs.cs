@@ -28,11 +28,11 @@ internal sealed partial class SparksWindow
             body.Children.Clear();
             if (!string.IsNullOrEmpty(notice))
             {
-                body.Children.Add(NotesLook.Line(notice, "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush"));
+                body.Children.Add(NotesLook.Line(notice, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush"));
             }
             if (!string.IsNullOrEmpty(_sparks.ErrorText))
             {
-                body.Children.Add(NotesLook.Line(_sparks.ErrorText, "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush"));
+                body.Children.Add(NotesLook.Line(_sparks.ErrorText, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush"));
             }
 
             // Incoming Host visual SAS approval cards
@@ -40,7 +40,7 @@ internal sealed partial class SparksWindow
             {
                 var card = new StackPanel { Spacing = FlashTokens.Space.Xs };
                 card.Children.Add(NotesLook.Line($"Incoming: {req.ClientName} ({req.ClientOs})", "SettingsBodyMedium", FlashTokens.Font.Size.Body, "FlashAccentPaletteOrangeTextBrush"));
-                card.Children.Add(NotesLook.Line($"Verification Code: {req.SasCode}", "SettingsBodyMedium", FlashTokens.Font.Size.Title));
+                card.Children.Add(NotesLook.Line($"Verification Code: {req.SasCode}", "SettingsBodyMedium", FlashTokens.Font.Size.Heading2));
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
                 var rejectBtn = NotesLook.Pill($"flash.sparks.sas.reject.{req.PairId}", "Reject", () =>
                 {
@@ -48,7 +48,7 @@ internal sealed partial class SparksWindow
                     hostStatus = _sparks.EnvHostStatus();
                     Rebuild();
                 });
-                rejectBtn.Content = NotesLook.Line("Reject", "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush");
+                rejectBtn.Content = NotesLook.Line("Reject", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush");
                 var approveBtn = NotesLook.Pill($"flash.sparks.sas.approve.{req.PairId}", "Approve Link", () =>
                 {
                     _ = _sparks.EnvPairApprove(req.PairId);
@@ -56,7 +56,7 @@ internal sealed partial class SparksWindow
                     notice = "Approved remote machine link";
                     Rebuild();
                 });
-                approveBtn.Content = NotesLook.Line("Approve Link", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+                approveBtn.Content = NotesLook.Line("Approve Link", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
                 row.Children.Add(rejectBtn);
                 row.Children.Add(approveBtn);
                 card.Children.Add(row);
@@ -70,11 +70,11 @@ internal sealed partial class SparksWindow
                 "SettingsBodyMedium", FlashTokens.Font.Size.Body));
             if (hostStatus?.LoopbackUrl is { Length: > 0 } lb)
             {
-                hostCard.Children.Add(NotesLook.Line($"Loopback: {lb}", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush"));
+                hostCard.Children.Add(NotesLook.Line($"Loopback: {lb}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
             }
             if (_sparks.State.TailscaleServeUrl is { Length: > 0 } tsUrl)
             {
-                hostCard.Children.Add(NotesLook.Line($"Tailscale Serve: {tsUrl}", "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusSuccessBrush"));
+                hostCard.Children.Add(NotesLook.Line($"Tailscale Serve: {tsUrl}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusSuccessBrush"));
             }
 
             var hostBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
@@ -93,7 +93,7 @@ internal sealed partial class SparksWindow
                 }
                 Rebuild();
             });
-            toggleHost.Content = NotesLook.Line(_sparks.State.RemoteHostRunning ? "Stop Host" : "Start Host", "SettingsNote", FlashTokens.Font.Size.Small);
+            toggleHost.Content = NotesLook.Line(_sparks.State.RemoteHostRunning ? "Stop Host" : "Start Host", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
             hostBtns.Children.Add(toggleHost);
 
             var tsServeBtn = NotesLook.Pill("flash.sparks.host.tailscale", "Toggle Tailscale Serve", async () =>
@@ -112,7 +112,7 @@ internal sealed partial class SparksWindow
             });
             tsServeBtn.Content = NotesLook.Line(
                 _sparks.State.TailscaleServeUrl is { Length: > 0 } ? "Disable Tailscale Serve" : "Enable Tailscale Serve",
-                "SettingsNote", FlashTokens.Font.Size.Small);
+                "SettingsNote", FlashTokens.Font.Size.SectionHeader);
             hostBtns.Children.Add(tsServeBtn);
 
             var openWinBtn = NotesLook.Pill("flash.sparks.host.window", "Open Pairing Window", () =>
@@ -122,7 +122,7 @@ internal sealed partial class SparksWindow
                 notice = "Pairing window open for 120 seconds";
                 Rebuild();
             });
-            openWinBtn.Content = NotesLook.Line("Open Pairing Window (120s)", "SettingsNote", FlashTokens.Font.Size.Small);
+            openWinBtn.Content = NotesLook.Line("Open Pairing Window (120s)", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
             hostBtns.Children.Add(openWinBtn);
 
             var genLinkBtn = NotesLook.Pill("flash.sparks.host.link", "Generate flash-link", () =>
@@ -136,13 +136,13 @@ internal sealed partial class SparksWindow
                 }
                 Rebuild();
             });
-            genLinkBtn.Content = NotesLook.Line("Copy flash-link:// (5m)", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+            genLinkBtn.Content = NotesLook.Line("Copy flash-link:// (5m)", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
             hostBtns.Children.Add(genLinkBtn);
             hostCard.Children.Add(hostBtns);
 
             if (generatedLink is not null)
             {
-                hostCard.Children.Add(NotesLook.Line(generatedLink.FlashLink, "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush"));
+                hostCard.Children.Add(NotesLook.Line(generatedLink.FlashLink, "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
             }
             body.Children.Add(WrapCard(hostCard));
 
@@ -154,7 +154,7 @@ internal sealed partial class SparksWindow
                 tsStatus = await _sparks.EnvTailscaleProbeAsync();
                 Rebuild();
             });
-            probeBtn.Content = NotesLook.Line("Probe Tailscale Peers", "SettingsNote", FlashTokens.Font.Size.Small);
+            probeBtn.Content = NotesLook.Line("Probe Tailscale Peers", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
             clientCard.Children.Add(probeBtn);
 
             if (tsStatus is { Running: true, Peers.Count: > 0 })
@@ -171,7 +171,7 @@ internal sealed partial class SparksWindow
                                 labelBox.Text = peer.Hostname;
                             }
                         });
-                        useBtn.Content = NotesLook.Line($"{peer.Hostname} ({peer.Os}) \u2014 Use", "SettingsNote", FlashTokens.Font.Size.Small);
+                        useBtn.Content = NotesLook.Line($"{peer.Hostname} ({peer.Os}) \u2014 Use", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
                         clientCard.Children.Add(useBtn);
                     }
                 }
@@ -226,14 +226,14 @@ internal sealed partial class SparksWindow
                     }
                 }
             });
-            sasBtn.Content = NotesLook.Line("Pair with Visual Verification Code", "SettingsNote", FlashTokens.Font.Size.Small, "FlashAccentTextBrush");
+            sasBtn.Content = NotesLook.Line("Pair with Visual Verification Code", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashAccentTextBrush");
             clientCard.Children.Add(sasBtn);
 
             if (activeSas is { } sas)
             {
                 clientCard.Children.Add(NotesLook.Line(
                     $"Verify on {sas.HostName} ({sas.HostOs}): {sas.SasCode}",
-                    "SettingsBodyMedium", FlashTokens.Font.Size.Title, "FlashAccentTextBrush"));
+                    "SettingsBodyMedium", FlashTokens.Font.Size.Heading2, "FlashAccentTextBrush"));
             }
 
             clientCard.Children.Add(linkBox);
@@ -252,7 +252,7 @@ internal sealed partial class SparksWindow
                 }
                 Rebuild();
             });
-            pasteBtn.Content = NotesLook.Line("Link via flash-link://", "SettingsNote", FlashTokens.Font.Size.Small);
+            pasteBtn.Content = NotesLook.Line("Link via flash-link://", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
             clientCard.Children.Add(pasteBtn);
             body.Children.Add(WrapCard(clientCard));
 
@@ -264,7 +264,7 @@ internal sealed partial class SparksWindow
                 var card = new StackPanel { Spacing = FlashTokens.Space.Xs };
                 var subtitle = env.IsOutboundReachable ? $"{env.Os} \u00B7 {env.EndpointUrl}" : $"{env.Os} \u00B7 Inbound client";
                 card.Children.Add(NotesLook.Line($"{env.Label} ({env.Status})", "SettingsBodyMedium", FlashTokens.Font.Size.Body));
-                card.Children.Add(NotesLook.Line($"{subtitle} \u00B7 FP: {env.FingerprintShort}", "SettingsNote", FlashTokens.Font.Size.Small, "FlashTextSecondaryBrush"));
+                card.Children.Add(NotesLook.Line($"{subtitle} \u00B7 FP: {env.FingerprintShort}", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush"));
                 var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
                 if (env.IsOutboundReachable)
                 {
@@ -276,7 +276,7 @@ internal sealed partial class SparksWindow
                         }
                         Rebuild();
                     });
-                    pingBtn.Content = NotesLook.Line("Ping", "SettingsNote", FlashTokens.Font.Size.Small);
+                    pingBtn.Content = NotesLook.Line("Ping", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
                     btns.Children.Add(pingBtn);
                 }
                 var unlinkBtn = NotesLook.Pill($"flash.sparks.env.unlink.{env.Id}", "Unlink", async () =>
@@ -291,7 +291,7 @@ internal sealed partial class SparksWindow
                     notice = $"Unlinked {env.Label}";
                     Rebuild();
                 });
-                unlinkBtn.Content = NotesLook.Line("Unlink & Revoke", "SettingsNote", FlashTokens.Font.Size.Small, "FlashStatusDangerBrush");
+                unlinkBtn.Content = NotesLook.Line("Unlink & Revoke", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashStatusDangerBrush");
                 btns.Children.Add(unlinkBtn);
                 card.Children.Add(btns);
                 body.Children.Add(WrapCard(card));

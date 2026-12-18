@@ -606,9 +606,10 @@ pub fn discover_local_models(
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
-    use std::net::TcpListener;
+    use std::net::{Shutdown, TcpListener, TcpStream};
     use std::sync::atomic::AtomicBool;
     use std::thread;
+    use std::time::Duration;
 
     use super::*;
     use crate::{AiImageAttachment, AiMessageInput, AiRole, AiToolDefinition, ReasoningEffort};
@@ -676,14 +677,45 @@ mod tests {
         }
     }
 
+    fn drain_http_request(stream: &mut TcpStream) {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut raw = Vec::new();
+        let mut chunk = [0_u8; 4096];
+        let mut header_end = None;
+        let mut content_len = 0_usize;
+        while let Ok(n) = stream.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            raw.extend_from_slice(&chunk[..n]);
+            if header_end.is_none()
+                && let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+            {
+                header_end = Some(pos + 4);
+                let headers = String::from_utf8_lossy(&raw[..pos]);
+                for line in headers.lines() {
+                    if let Some((k, v)) = line.split_once(':')
+                        && k.trim().eq_ignore_ascii_case("content-length")
+                    {
+                        content_len = v.trim().parse().unwrap_or(0);
+                    }
+                }
+            }
+            if let Some(end) = header_end
+                && raw.len().saturating_sub(end) >= content_len
+            {
+                break;
+            }
+        }
+    }
+
     #[test]
     fn streams_ndjson_from_real_loopback_ollama_mock() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
         let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
         let handle = thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
-            let mut buf = [0_u8; 4096];
-            let _ = sock.read(&mut buf);
+            drain_http_request(&mut sock);
             let body = concat!(
                 "{\"message\":{\"content\":\"Hello \"},\"done\":false}\n",
                 "{\"message\":{\"content\":\"Flash!\"},\"done\":false}\n",
@@ -695,6 +727,8 @@ mod tests {
                 body
             );
             let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+            let _ = sock.shutdown(Shutdown::Write);
         });
 
         let req = sample_req(AiProviderKind::Ollama, "llama3.2");
@@ -722,8 +756,7 @@ mod tests {
         let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
         let handle = thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap_or_else(|e| panic!("{e}"));
-            let mut buf = [0_u8; 2048];
-            let _ = sock.read(&mut buf);
+            drain_http_request(&mut sock);
             let body = r#"{"models":[{"name":"llama3.2:latest"},{"name":"llava:7b"}]}"#;
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -731,6 +764,8 @@ mod tests {
                 body
             );
             let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+            let _ = sock.shutdown(Shutdown::Write);
         });
 
         let models =
