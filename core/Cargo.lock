@@ -849,6 +849,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "flash-sparks-host"
+version = "0.3.3"
+dependencies = [
+ "flash-core",
+ "flash-testkit",
+ "getrandom 0.4.3",
+ "serde_json",
+]
+
+[[package]]
 name = "flash-store"
 version = "0.3.3"
 dependencies = [
