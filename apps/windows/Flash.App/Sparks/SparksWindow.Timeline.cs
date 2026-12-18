@@ -1,5 +1,4 @@
 using Flash.App.Notes;
-using Flash.App.Settings;
 using Flash.Design;
 using Flash.Kit.Sparks;
 using Microsoft.UI.Xaml;
