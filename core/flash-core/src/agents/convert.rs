@@ -331,6 +331,7 @@ pub(super) fn environment_from_row(row: AgentEnvironmentRow) -> AgentEnvironment
             .parse::<ApprovalPolicy>()
             .unwrap_or(ApprovalPolicy::WorkspaceAuto),
         auto_connect: row.auto_connect,
+        share_local_sessions: row.share_local_sessions,
         created_at_ms: row.created_at,
         updated_at_ms: row.updated_at,
     }
@@ -349,6 +350,7 @@ pub(super) fn environment_to_row(env: &AgentEnvironment) -> AgentEnvironmentRow 
         last_event_seq: env.last_event_seq,
         remote_max_policy: env.remote_max_policy.as_str().to_owned(),
         auto_connect: env.auto_connect,
+        share_local_sessions: env.share_local_sessions,
         created_at: env.created_at_ms,
         updated_at: env.updated_at_ms,
     }

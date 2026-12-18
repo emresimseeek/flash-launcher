@@ -94,13 +94,28 @@ impl AgentsService {
             })
             .map_err(|e| map_agent_err(&e))?,
         );
-        lock(&self.remote_clients).insert(
-            env_id.to_owned(),
-            CachedPeerClient {
-                endpoint_url,
-                client: Arc::clone(&client),
-            },
-        );
+        {
+            let g = lock(&self.inner);
+            if g.shutting_down {
+                return Err(Error::ShuttingDown);
+            }
+            if !g
+                .environments
+                .iter()
+                .any(|e| e.id == env_id && e.status != "revoked" && e.endpoint_url == endpoint_url)
+            {
+                return Err(Error::NotFound {
+                    what: "remote environment",
+                });
+            }
+            lock(&self.remote_clients).insert(
+                env_id.to_owned(),
+                CachedPeerClient {
+                    endpoint_url,
+                    client: Arc::clone(&client),
+                },
+            );
+        }
         Ok(client)
     }
 
@@ -243,20 +258,35 @@ impl AgentsService {
         };
         emit_agents_changed_force(shared.as_ref());
 
-        // Flush any queued offline operations (such as `run_cancel`) now that the peer is reachable.
-        // Drop permanent remote rejections (`reply.ok == false`) while keeping transport failures.
-        for pending in pending_ops {
-            let Ok(cmd) = serde_json::from_str::<JsonValue>(&pending.payload_json) else {
-                self.remove_pending_remote_op(&pending.id);
-                continue;
-            };
-            match self.remote_call_json_classified(env_id, &cmd) {
-                Ok(_) | Err(RemoteCallFailure::RemoteRejected(_)) => {
-                    self.remove_pending_remote_op(&pending.id);
+        // Offload blocking RPC flush + T3 Connect session sync to a short-lived background helper
+        // thread so the SSE reader thread never blocks `stop_and_join()` or stream consumption.
+        let weak: Weak<Self> = Arc::downgrade(self);
+        let env_owned = env_id.to_owned();
+        let _ = std::thread::Builder::new()
+            .name("flash-sparks-sync".to_owned())
+            .spawn(move || {
+                let Some(svc) = weak.upgrade() else {
+                    return;
+                };
+                for pending in pending_ops {
+                    if lock(&svc.inner).shutting_down {
+                        return;
+                    }
+                    let Ok(cmd) = serde_json::from_str::<JsonValue>(&pending.payload_json) else {
+                        svc.remove_pending_remote_op(&pending.id);
+                        continue;
+                    };
+                    match svc.remote_call_json_classified(&env_owned, &cmd) {
+                        Ok(_) | Err(RemoteCallFailure::RemoteRejected(_)) => {
+                            svc.remove_pending_remote_op(&pending.id);
+                        }
+                        Err(RemoteCallFailure::Transport(_)) => {}
+                    }
                 }
-                Err(RemoteCallFailure::Transport(_)) => {}
-            }
-        }
+                if !lock(&svc.inner).shutting_down {
+                    let _ = svc.sync_peer_sessions(&env_owned);
+                }
+            });
     }
 
     fn on_peer_sse_disconnected(&self, env_id: &str) {
@@ -272,42 +302,6 @@ impl AgentsService {
         emit_agents_changed_force(shared.as_ref());
     }
 
-    fn remove_pending_remote_op(&self, id: &str) {
-        let writer = {
-            let mut g = lock(&self.inner);
-            g.remote_pending_ops.retain(|p| p.id != id);
-            g.writer.clone()
-        };
-        let _ = commit_op(
-            writer,
-            WriteOp::AgentRemote(AgentRemoteWriteOp::PendingOpDelete { id: id.to_owned() }),
-        );
-    }
-
-    pub(super) fn enqueue_pending_remote_op(
-        &self,
-        env_id: &str,
-        op_kind: &str,
-        payload: &JsonValue,
-    ) {
-        let row = AgentRemotePendingOpRow {
-            id: allocate_id("rop"),
-            environment_id: env_id.to_owned(),
-            op_kind: op_kind.to_owned(),
-            payload_json: serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_owned()),
-            created_at: self.clock.now_ms(),
-        };
-        let writer = {
-            let mut g = lock(&self.inner);
-            g.remote_pending_ops.push(row.clone());
-            g.writer.clone()
-        };
-        let _ = commit_op(
-            writer,
-            WriteOp::AgentRemote(AgentRemoteWriteOp::PendingOpPut(row)),
-        );
-    }
-
     /// Applies one decrypted remote outbox milestone to the local proxy thread/run/approval state
     /// and optionally wakes an idle parent thread on `ChildCompleted`.
     #[expect(
@@ -315,29 +309,40 @@ impl AgentsService {
         reason = "handles atomic milestone reconciliation across proxy threads, approvals, secrets, and parent wakeup"
     )]
     pub(super) fn apply_remote_outbox_record(self: &Arc<Self>, env_id: &str, rec: &OutboxRecord) {
+        if self.apply_connect_sse_record(env_id, rec) {
+            return;
+        }
         let now = self.clock.now_ms();
         let mut ops: Vec<WriteOp> = Vec::new();
         let mut wake_parent_request: Option<(String, String)> = None;
 
         let (writer, shared) = {
             let mut g = lock(&self.inner);
-            if let Some(env) = g.environments.iter_mut().find(|e| e.id == env_id) {
-                "online".clone_into(&mut env.status);
-                env.last_seen_at_ms = Some(now);
-                // Deduplicate already-applied outbox records on SSE replay/reconnect.
-                if rec.outbox_seq > 0 && rec.outbox_seq <= env.last_event_seq {
-                    return;
-                }
-                if rec.outbox_seq > env.last_event_seq {
-                    env.last_event_seq = rec.outbox_seq;
-                    ops.push(WriteOp::AgentRemote(
-                        AgentRemoteWriteOp::EnvironmentCursorAdvance {
-                            id: env_id.to_owned(),
-                            last_event_seq: rec.outbox_seq,
-                            last_seen_at: now,
-                        },
-                    ));
-                }
+            if g.shutting_down {
+                return;
+            }
+            let Some(env) = g
+                .environments
+                .iter_mut()
+                .find(|e| e.id == env_id && e.status != "revoked")
+            else {
+                return;
+            };
+            "online".clone_into(&mut env.status);
+            env.last_seen_at_ms = Some(now);
+            // Deduplicate already-applied outbox records on SSE replay/reconnect.
+            if rec.outbox_seq > 0 && rec.outbox_seq <= env.last_event_seq {
+                return;
+            }
+            if rec.outbox_seq > env.last_event_seq {
+                env.last_event_seq = rec.outbox_seq;
+                ops.push(WriteOp::AgentRemote(
+                    AgentRemoteWriteOp::EnvironmentCursorAdvance {
+                        id: env_id.to_owned(),
+                        last_event_seq: rec.outbox_seq,
+                        last_seen_at: now,
+                    },
+                ));
             }
 
             let remote_tid = rec
@@ -358,12 +363,27 @@ impl AgentsService {
                     g.threads[idx].remote_run_id = Some(rrid.to_owned());
                 }
                 let local_tid = g.threads[idx].id.clone();
-                let local_run_id = g
-                    .runs
-                    .iter()
-                    .filter(|r| r.thread_id == local_tid)
-                    .max_by_key(|r| r.started_at_ms)
-                    .map(|r| r.id.clone());
+                let local_run_id = rec_remote_rid
+                    .and_then(|rrid| {
+                        g.runs
+                            .iter()
+                            .find(|r| r.id == rrid && r.thread_id == local_tid)
+                            .map(|r| r.id.clone())
+                    })
+                    .or_else(|| {
+                        g.runs
+                            .iter()
+                            .filter(|r| r.thread_id == local_tid && !r.status.is_terminal())
+                            .max_by_key(|r| r.started_at_ms)
+                            .map(|r| r.id.clone())
+                    })
+                    .or_else(|| {
+                        g.runs
+                            .iter()
+                            .filter(|r| r.thread_id == local_tid)
+                            .max_by_key(|r| r.started_at_ms)
+                            .map(|r| r.id.clone())
+                    });
 
                 match rec.kind.as_str() {
                     "approval_requested" => {
@@ -875,12 +895,16 @@ impl AgentsService {
             finished_at_ms: None,
         };
 
-        let (writer, shared) = {
+        let (writer, shared, saved_proxy) = {
             let mut g = lock(&self.inner);
-            g.threads.insert(0, proxy_thread.clone());
+            let saved =
+                super::remote_connect::upsert_client_proxy_thread_locked(&mut g, proxy_thread);
+            proxy_run.thread_id.clone_from(&saved.id);
             g.runs.insert(0, proxy_run.clone());
-            (g.writer.clone(), g.shared.clone())
+            (g.writer.clone(), g.shared.clone(), saved)
         };
+        let proxy_thread = saved_proxy;
+        let proxy_thread_id = proxy_thread.id.clone();
         commit_ops(
             writer.clone(),
             vec![

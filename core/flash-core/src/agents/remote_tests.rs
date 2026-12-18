@@ -590,3 +590,458 @@ fn thread_create_routes_to_paired_remote_peer_and_clamps_policy() {
     node_a.shutdown();
     node_b.shutdown();
 }
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end 2-node E2EE T3 Connect session sync, hydration, live SSE, and security test"
+)]
+fn t3_connect_full_session_sync_hydration_live_stream_and_security_boundaries() {
+    let tmp = temp_dir("sparks-t3-connect-2node");
+    let data_a = tmp.join("node_a");
+    let data_b = tmp.join("node_b");
+    let repo_b = tmp.join("win_only_repo");
+    std::fs::create_dir_all(&repo_b).unwrap();
+    init_temp_git_repo(&repo_b, "https://github.com/acme/win-only-app.git");
+
+    let (node_a, _rx_a) = core_with_agents(&data_a);
+    let (node_b, _rx_b) = core_with_agents(&data_b);
+
+    // Node B has a local project & locally-created session that Node A does NOT have on disk.
+    let proj_b = cmd(
+        &node_b,
+        &json!({ "op": "project_add", "root_path": repo_b.to_string_lossy(), "name": "WinOnlyApp" }),
+    );
+    let proj_b_id = proj_b["project"]["id"].as_str().unwrap().to_owned();
+    let local_thr_b = cmd(
+        &node_b,
+        &json!({
+            "op": "thread_create",
+            "project_id": proj_b_id,
+            "title": "Started Directly On Windows"
+        }),
+    );
+    let remote_tid_b = local_thr_b["thread"]["id"].as_str().unwrap().to_owned();
+
+    // Seed a real completed run + live_text on Node B so hydration tests full remote history.
+    {
+        let mut g = crate::sync::lock(&node_b.agents.inner);
+        g.runs.push(flash_agents::AgentRun {
+            id: "run_win_hist_1".to_owned(),
+            thread_id: remote_tid_b.clone(),
+            driver: flash_agents::DriverKind::Native,
+            model: "test-model".to_owned(),
+            interaction_mode: flash_agents::InteractionMode::Default,
+            reasoning_effort: flash_agents::ReasoningEffort::Medium,
+            status: flash_agents::RunStatus::Completed,
+            prompt: "Build Windows installer".to_owned(),
+            error_message: None,
+            input_tokens: 120,
+            output_tokens: 80,
+            started_at_ms: 1_000,
+            finished_at_ms: Some(2_000),
+        });
+        g.live_text.insert(
+            "run_win_hist_1".to_owned(),
+            "Installer built cleanly on Windows.".to_owned(),
+        );
+    }
+
+    let _ = cmd(&node_b, &json!({ "op": "env_host_start", "port": 0 }));
+    let link = cmd(&node_b, &json!({ "op": "env_pair_flash_link" }));
+    let paired = cmd(
+        &node_a,
+        &json!({
+            "op": "env_pair_link",
+            "flash_link": link["flash_link"].as_str().unwrap(),
+            "label": "Emre-Win"
+        }),
+    );
+    let env_b_id = paired["environment"]["id"].as_str().unwrap().to_owned();
+    let client_env_id = node_a
+        .agents
+        .remote_keys
+        .get_or_create_identity()
+        .unwrap()
+        .env_id()
+        .to_owned();
+
+    // 1. Security boundary: `share_local_sessions` defaults to `false`, so Node A sees 0 Host-local sessions.
+    let sync_before = cmd(
+        &node_a,
+        &json!({ "op": "env_sync_sessions", "environment_id": env_b_id }),
+    );
+    assert_eq!(sync_before["share_local_sessions"], json!(false));
+    assert_eq!(sync_before["synced_threads"], json!(0));
+    let denied = node_a.agents.remote_call_json(
+        &env_b_id,
+        &json!({ "op": "thread_get", "thread_id": remote_tid_b }),
+    );
+    assert!(
+        denied.is_err(),
+        "Host-local thread must be denied when share_local_sessions is false"
+    );
+
+    // 2. Enable T3 Connect own-device mode on Node B for Node A.
+    let _ = cmd(
+        &node_b,
+        &json!({
+            "op": "env_update",
+            "environment_id": client_env_id,
+            "share_local_sessions": true
+        }),
+    );
+    let caps = cmd(
+        &node_a,
+        &json!({ "op": "env_capabilities", "environment_id": env_b_id }),
+    );
+    assert_eq!(caps["share_local_sessions"], json!(true));
+    assert_eq!(caps["shared_thread_count"], json!(1));
+
+    let sync_after = cmd(
+        &node_a,
+        &json!({ "op": "env_sync_sessions", "environment_id": env_b_id }),
+    );
+    assert_eq!(sync_after["share_local_sessions"], json!(true));
+    assert_eq!(sync_after["synced_threads"], json!(1));
+
+    // Verify virtual remote project + mirrored proxy thread on Node A.
+    let state_a = cmd(&node_a, &json!({ "op": "state" }));
+    let mirrored_proj = state_a["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["environment_id"] == json!(env_b_id))
+        .expect("virtual mirrored remote project must exist on Node A");
+    assert_eq!(mirrored_proj["name"], json!("WinOnlyApp"));
+    assert_eq!(mirrored_proj["root_path"], json!(""));
+    assert_eq!(mirrored_proj["remote_exposed"], json!(false));
+
+    let mirrored_thr = state_a["inbox"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["remote_thread_id"] == json!(remote_tid_b))
+        .expect("Host-local thread must appear in Node A inbox");
+    let proxy_tid = mirrored_thr["id"].as_str().unwrap().to_owned();
+    assert_eq!(mirrored_thr["title"], json!("Started Directly On Windows"));
+
+    // 3. Full remote history hydration (`sync_remote: true`).
+    let hydrated = cmd(
+        &node_a,
+        &json!({ "op": "thread_get", "thread_id": proxy_tid, "sync_remote": true }),
+    );
+    assert_eq!(hydrated["thread"]["id"], json!(proxy_tid));
+    assert!(hydrated["thread"]["worktree_path"].is_null());
+    assert_eq!(hydrated["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(hydrated["runs"][0]["thread_id"], json!(proxy_tid));
+    assert_eq!(
+        hydrated["live_text"]["run_win_hist_1"],
+        json!("Installer built cleanly on Windows.")
+    );
+
+    // 4. Transparent remote `thread_update` propagates back to Node B.
+    let updated = cmd(
+        &node_a,
+        &json!({
+            "op": "thread_update",
+            "thread_id": proxy_tid,
+            "title": "Renamed From Mac",
+            "interaction_mode": "plan"
+        }),
+    );
+    assert_eq!(updated["thread"]["title"], json!("Renamed From Mac"));
+    let host_check = cmd(
+        &node_b,
+        &json!({ "op": "thread_get", "thread_id": remote_tid_b }),
+    );
+    assert_eq!(host_check["thread"]["title"], json!("Renamed From Mac"));
+    assert_eq!(host_check["thread"]["interaction_mode"], json!("plan"));
+    assert_eq!(
+        host_check["thread"]["approval_policy"],
+        json!("read_only"),
+        "Plan mode via remote thread_update must force ReadOnly"
+    );
+    // Clearing unread-only on proxy thread succeeds locally without clobbering state.
+    let cleared = cmd(
+        &node_a,
+        &json!({ "op": "thread_update", "thread_id": proxy_tid, "unread": false }),
+    );
+    assert_eq!(cleared["thread"]["unread"], json!(false));
+
+    // 5. Direct remote `thread_create` on remote-only project (no local `project_id`).
+    let created_remote_only = cmd(
+        &node_a,
+        &json!({
+            "op": "thread_create",
+            "environment_id": env_b_id,
+            "remote_project_id": proj_b_id,
+            "remote_project_name": "WinOnlyApp",
+            "title": "New Session On WinOnlyApp"
+        }),
+    );
+    assert_eq!(
+        created_remote_only["thread"]["environment_id"],
+        json!(env_b_id)
+    );
+    assert_eq!(
+        created_remote_only["thread"]["title"],
+        json!("New Session On WinOnlyApp")
+    );
+
+    // 6. Live SSE propagation: creating, streaming (`outbox_seq: 0`), and deleting a Host-local thread.
+    node_a.agents.ensure_peer_subscriber(&env_b_id);
+    let live_thr_b = cmd(
+        &node_b,
+        &json!({
+            "op": "thread_create",
+            "project_id": proj_b_id,
+            "title": "Live Created On Windows"
+        }),
+    );
+    let live_remote_tid = live_thr_b["thread"]["id"].as_str().unwrap().to_owned();
+    let appeared = wait_until(Duration::from_secs(5), || {
+        let s = cmd(&node_a, &json!({ "op": "state" }));
+        s["inbox"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["remote_thread_id"] == json!(live_remote_tid))
+    });
+    assert!(
+        appeared,
+        "new Host-local thread must appear live on Node A via SSE"
+    );
+
+    // Ephemeral `run_live` streaming update reaches Node A in real time.
+    let live_proxy_tid = cmd(&node_a, &json!({ "op": "state" }))["inbox"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["remote_thread_id"] == json!(live_remote_tid))
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    node_b.agents.broadcast_remote_outbox_for_thread(
+        &live_remote_tid,
+        None,
+        "run_started",
+        &json!({
+            "remote_thread_id": live_remote_tid,
+            "remote_run_id": "run_live_stream_1",
+            "driver": "native",
+            "model": "test",
+            "prompt": "Stream hello",
+            "started_at_ms": 3_000,
+        }),
+    );
+    let run_appeared = wait_until(Duration::from_secs(5), || {
+        let d = cmd(
+            &node_a,
+            &json!({ "op": "thread_get", "thread_id": live_proxy_tid }),
+        );
+        d["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == json!("run_live_stream_1"))
+    });
+    assert!(
+        run_appeared,
+        "run_started must mirror onto Node A proxy thread"
+    );
+
+    node_b.agents.broadcast_remote_live_for_thread(
+        &live_remote_tid,
+        None,
+        "run_live",
+        &json!({
+            "remote_thread_id": live_remote_tid,
+            "remote_run_id": "run_live_stream_1",
+            "live_text": "Streaming token chunk 1...",
+        }),
+    );
+    let streamed = wait_until(Duration::from_secs(5), || {
+        let d = cmd(
+            &node_a,
+            &json!({ "op": "thread_get", "thread_id": live_proxy_tid }),
+        );
+        d["live_text"]["run_live_stream_1"] == json!("Streaming token chunk 1...")
+    });
+    assert!(
+        streamed,
+        "ephemeral run_live SSE frame must update Node A live_text"
+    );
+
+    // Deleting on Node B removes the mirrored proxy thread on Node A.
+    let _ = cmd(
+        &node_b,
+        &json!({ "op": "thread_delete", "thread_id": live_remote_tid, "force": true }),
+    );
+    let removed = wait_until(Duration::from_secs(5), || {
+        let s = cmd(&node_a, &json!({ "op": "state" }));
+        !s["inbox"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["remote_thread_id"] == json!(live_remote_tid))
+    });
+    assert!(
+        removed,
+        "deleted Host thread must disappear from Node A via SSE"
+    );
+
+    node_a.shutdown();
+    node_b.shutdown();
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end 3-node E2EE T3 Connect mesh and multi-hop isolation test"
+)]
+fn t3_connect_three_node_mesh_and_no_multihop_reexport() {
+    let tmp = temp_dir("sparks-t3-connect-3node");
+    let (mac_node, _rx_mac) = core_with_agents(&tmp.join("mac"));
+    let (win_node, _rx_win) = core_with_agents(&tmp.join("win"));
+    let (vps_node, _rx_vps) = core_with_agents(&tmp.join("vps"));
+
+    let win_repo = tmp.join("win_repo");
+    let vps_repo = tmp.join("vps_repo");
+    std::fs::create_dir_all(&win_repo).unwrap();
+    std::fs::create_dir_all(&vps_repo).unwrap();
+
+    let win_project_id = cmd(
+        &win_node,
+        &json!({ "op": "project_add", "root_path": win_repo.to_string_lossy(), "name": "WindowsApp" }),
+    )["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let vps_project_id = cmd(
+        &vps_node,
+        &json!({ "op": "project_add", "root_path": vps_repo.to_string_lossy(), "name": "VpsService" }),
+    )["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let win_thread_id = cmd(
+        &win_node,
+        &json!({ "op": "thread_create", "project_id": win_project_id, "title": "Windows Local Session" }),
+    )["thread"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let vps_thread_id = cmd(
+        &vps_node,
+        &json!({ "op": "thread_create", "project_id": vps_project_id, "title": "VPS Local Session" }),
+    )["thread"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let _ = cmd(&win_node, &json!({ "op": "env_host_start", "port": 0 }));
+    let _ = cmd(&vps_node, &json!({ "op": "env_host_start", "port": 0 }));
+
+    let mac_identity_id = mac_node
+        .agents
+        .remote_keys
+        .get_or_create_identity()
+        .unwrap()
+        .env_id()
+        .to_owned();
+    let win_identity_id = win_node
+        .agents
+        .remote_keys
+        .get_or_create_identity()
+        .unwrap()
+        .env_id()
+        .to_owned();
+
+    // Pair Win -> VPS and enable session sharing on VPS for Win, then sync VPS's session onto Win.
+    let vps_link_for_win = cmd(&vps_node, &json!({ "op": "env_pair_flash_link" }));
+    let vps_env_on_win = cmd(
+        &win_node,
+        &json!({ "op": "env_pair_link", "flash_link": vps_link_for_win["flash_link"].as_str().unwrap(), "label": "VPS" }),
+    )["environment"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = cmd(
+        &vps_node,
+        &json!({ "op": "env_update", "environment_id": win_identity_id, "share_local_sessions": true }),
+    );
+    let win_vps_sync = cmd(
+        &win_node,
+        &json!({ "op": "env_sync_sessions", "environment_id": vps_env_on_win }),
+    );
+    assert_eq!(win_vps_sync["synced_threads"], json!(1));
+
+    // Pair Mac -> Win (with share_local_sessions on Win for Mac).
+    let win_link_for_mac = cmd(&win_node, &json!({ "op": "env_pair_flash_link" }));
+    let win_env_on_mac = cmd(
+        &mac_node,
+        &json!({ "op": "env_pair_link", "flash_link": win_link_for_mac["flash_link"].as_str().unwrap(), "label": "Windows" }),
+    )["environment"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = cmd(
+        &win_node,
+        &json!({ "op": "env_update", "environment_id": mac_identity_id, "share_local_sessions": true }),
+    );
+
+    // Syncing Win onto Mac MUST yield ONLY Win's local thread (never re-exporting VPS proxy threads).
+    let mac_win_sync = cmd(
+        &mac_node,
+        &json!({ "op": "env_sync_sessions", "environment_id": win_env_on_mac }),
+    );
+    assert_eq!(
+        mac_win_sync["synced_threads"],
+        json!(1),
+        "Windows host must NEVER re-export VPS proxy threads to Mac (no multi-hop)"
+    );
+
+    // Now pair Mac -> VPS directly and sync VPS onto Mac.
+    let vps_link_for_mac = cmd(&vps_node, &json!({ "op": "env_pair_flash_link" }));
+    let vps_env_on_mac = cmd(
+        &mac_node,
+        &json!({ "op": "env_pair_link", "flash_link": vps_link_for_mac["flash_link"].as_str().unwrap(), "label": "VPS" }),
+    )["environment"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = cmd(
+        &vps_node,
+        &json!({ "op": "env_update", "environment_id": mac_identity_id, "share_local_sessions": true }),
+    );
+    let mac_vps_sync = cmd(
+        &mac_node,
+        &json!({ "op": "env_sync_sessions", "environment_id": vps_env_on_mac }),
+    );
+    assert_eq!(mac_vps_sync["synced_threads"], json!(1));
+
+    // Mac's unified inbox now shows BOTH Windows and VPS sessions cleanly!
+    let inbox = cmd(&mac_node, &json!({ "op": "state" }))["inbox"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert!(
+        inbox
+            .iter()
+            .any(|t| t["environment_id"] == json!(win_env_on_mac)
+                && t["remote_thread_id"] == json!(win_thread_id))
+    );
+    assert!(
+        inbox
+            .iter()
+            .any(|t| t["environment_id"] == json!(vps_env_on_mac)
+                && t["remote_thread_id"] == json!(vps_thread_id))
+    );
+
+    mac_node.shutdown();
+    win_node.shutdown();
+    vps_node.shutdown();
+}

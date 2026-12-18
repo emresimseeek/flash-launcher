@@ -72,6 +72,7 @@ struct CoreAgentEventSink {
     origin_peer_env_id: Option<String>,
     seq: AtomicI64,
     last_delta_emit_ms: AtomicU64,
+    last_remote_live_ms: AtomicU64,
     started: Instant,
 }
 
@@ -93,6 +94,7 @@ impl CoreAgentEventSink {
             origin_peer_env_id,
             seq: AtomicI64::new(1),
             last_delta_emit_ms: AtomicU64::new(0),
+            last_remote_live_ms: AtomicU64::new(0),
             started: Instant::now(),
         }
     }
@@ -116,7 +118,7 @@ impl AgentEventSink for CoreAgentEventSink {
             ops.push(WriteOp::AgentEventPut(row));
         }
 
-        let (writer, shared) = {
+        let (writer, shared, live_text_snapshot) = {
             let mut g = lock(&self.inner);
             let tail = g.live_events.entry(self.run_id.clone()).or_default();
             tail.push(event.clone());
@@ -212,7 +214,12 @@ impl AgentEventSink for CoreAgentEventSink {
                 }
                 _ => {}
             }
-            (g.writer.clone(), g.shared.clone())
+            let snap = if is_streaming_delta {
+                g.live_text.get(&self.run_id).cloned()
+            } else {
+                None
+            };
+            (g.writer.clone(), g.shared.clone(), snap)
         };
 
         if let Some(w) = writer {
@@ -224,12 +231,36 @@ impl AgentEventSink for CoreAgentEventSink {
         if is_streaming_delta {
             let elapsed = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
             emit_agents_changed_throttled(shared.as_ref(), &self.last_delta_emit_ms, elapsed);
-        } else {
-            emit_agents_changed_force(shared.as_ref());
-            if let Some(peer) = self.origin_peer_env_id.as_deref()
+            // Coalesce ephemeral (`outbox_seq: 0`) live streaming frames to ~150ms for remote peers.
+            let prev_remote = self.last_remote_live_ms.load(Ordering::Acquire);
+            if elapsed.saturating_sub(prev_remote) >= 150
+                && self
+                    .last_remote_live_ms
+                    .compare_exchange(prev_remote, elapsed, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
                 && let Some(svc) = self.service.upgrade()
             {
-                forward_remote_sink_milestone(&svc, peer, &self.thread_id, &self.run_id, &event);
+                svc.broadcast_remote_live_for_thread(
+                    &self.thread_id,
+                    self.origin_peer_env_id.as_deref(),
+                    "run_live",
+                    &json!({
+                        "remote_thread_id": self.thread_id,
+                        "remote_run_id": self.run_id,
+                        "live_text": live_text_snapshot,
+                    }),
+                );
+            }
+        } else {
+            emit_agents_changed_force(shared.as_ref());
+            if let Some(svc) = self.service.upgrade() {
+                forward_remote_sink_milestone(
+                    &svc,
+                    self.origin_peer_env_id.as_deref(),
+                    &self.thread_id,
+                    &self.run_id,
+                    &event,
+                );
             }
         }
     }
@@ -731,14 +762,13 @@ fn finalize_run(
     }
     emit_agents_changed_force(shared.as_ref());
 
-    if let Some(peer) = params.origin_peer_env_id.as_deref()
-        && let Some(svc) = service.upgrade()
-    {
+    if let Some(svc) = service.upgrade() {
         let summary_excerpt: String = params.final_text.chars().take(2_000).collect();
-        svc.emit_remote_outbox_event(
-            peer,
+        svc.broadcast_remote_outbox_for_thread(
+            &params.thread_id,
+            params.origin_peer_env_id.as_deref(),
             "run_terminal",
-            json!({
+            &json!({
                 "remote_thread_id": params.thread_id,
                 "remote_run_id": params.run_id,
                 "status": params.status.as_str(),
@@ -759,7 +789,7 @@ fn finalize_run(
 
 fn forward_remote_sink_milestone(
     svc: &AgentsService,
-    peer_env_id: &str,
+    origin_peer_env_id: Option<&str>,
     thread_id: &str,
     run_id: &str,
     event: &AgentEvent,
@@ -775,10 +805,11 @@ fn forward_remote_sink_milestone(
             can_allow_thread,
             ..
         } => {
-            svc.emit_remote_outbox_event(
-                peer_env_id,
+            svc.broadcast_remote_outbox_for_thread(
+                thread_id,
+                origin_peer_env_id,
                 "approval_requested",
-                json!({
+                &json!({
                     "remote_thread_id": thread_id,
                     "remote_run_id": run_id,
                     "approval_id": approval_id,
@@ -797,10 +828,11 @@ fn forward_remote_sink_milestone(
             decision,
             ..
         } => {
-            svc.emit_remote_outbox_event(
-                peer_env_id,
+            svc.broadcast_remote_outbox_for_thread(
+                thread_id,
+                origin_peer_env_id,
                 "approval_resolved",
-                json!({
+                &json!({
                     "remote_thread_id": thread_id,
                     "remote_run_id": run_id,
                     "approval_id": approval_id,
@@ -809,10 +841,11 @@ fn forward_remote_sink_milestone(
             );
         }
         AgentEvent::SecretRequested { .. } => {
-            svc.emit_remote_outbox_event(
-                peer_env_id,
+            svc.broadcast_remote_outbox_for_thread(
+                thread_id,
+                origin_peer_env_id,
                 "secret_requested",
-                json!({
+                &json!({
                     "remote_thread_id": thread_id,
                     "remote_run_id": run_id,
                     "event": event,
@@ -820,10 +853,26 @@ fn forward_remote_sink_milestone(
             );
         }
         AgentEvent::SecretResolved { .. } => {
-            svc.emit_remote_outbox_event(
-                peer_env_id,
+            svc.broadcast_remote_outbox_for_thread(
+                thread_id,
+                origin_peer_env_id,
                 "secret_resolved",
-                json!({
+                &json!({
+                    "remote_thread_id": thread_id,
+                    "remote_run_id": run_id,
+                    "event": event,
+                }),
+            );
+        }
+        AgentEvent::ToolCallStarted { .. }
+        | AgentEvent::ToolCallCompleted { .. }
+        | AgentEvent::StatusChanged { .. }
+        | AgentEvent::Error { .. } => {
+            svc.broadcast_remote_live_for_thread(
+                thread_id,
+                origin_peer_env_id,
+                "run_live",
+                &json!({
                     "remote_thread_id": thread_id,
                     "remote_run_id": run_id,
                     "event": event,

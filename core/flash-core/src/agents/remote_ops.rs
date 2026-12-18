@@ -281,6 +281,9 @@ impl AgentsService {
                 what: "remote host daemon not running",
             })?;
         let peer = srv.approve_pair(pair_id).map_err(|e| map_agent_err(&e))?;
+        if let Some(share) = v.get("share_local_sessions").and_then(JsonValue::as_bool) {
+            self.set_peer_share_local_sessions(&peer.peer_env_id, share);
+        }
         to_json(&json!({
             "approved": true,
             "peer_env_id": peer.peer_env_id,
@@ -465,6 +468,7 @@ impl AgentsService {
                     last_event_seq: 0,
                     remote_max_policy: ceiling,
                     auto_connect: true,
+                    share_local_sessions: false,
                     created_at_ms: now,
                     updated_at_ms: now,
                 };
@@ -553,6 +557,9 @@ impl AgentsService {
             if let Some(auto) = v.get("auto_connect").and_then(JsonValue::as_bool) {
                 env.auto_connect = auto;
             }
+            if let Some(share) = v.get("share_local_sessions").and_then(JsonValue::as_bool) {
+                env.share_local_sessions = share;
+            }
             env.updated_at_ms = now;
             let updated = env.clone();
             (g.writer.clone(), g.shared.clone(), updated, ep_changed)
@@ -576,37 +583,41 @@ impl AgentsService {
     /// Immediately revokes and unlinks `environment_id` on both Client and Host paths.
     pub(super) fn op_env_unlink(&self, v: &JsonValue) -> Result<String, Error> {
         let env_id = require_str(v, "environment_id")?;
-        // 1. Disconnect outbound client + SSE stream.
+        if env_id == DEFAULT_ENVIRONMENT_ID {
+            return Err(Error::InvalidArgument {
+                what: "environment_id must be a remote environment",
+            });
+        }
+        // 1. Remove environment + virtual mirrored projects/threads/runs/approvals from RAM FIRST
+        //    so racing SSE/sync tasks cannot re-populate `remote_clients` during teardown.
+        let (writer, shared, virtual_proj_ids) = {
+            let mut g = lock(&self.inner);
+            let vprojs = super::remote_connect::cleanup_unlinked_environment_locked(&mut g, env_id);
+            (g.writer.clone(), g.shared.clone(), vprojs)
+        };
+        // 2. Disconnect outbound client + SSE stream, revoke inbound peer on local host daemon,
+        //    cancel any active runs from this peer, and clear Keychain/DPAPI secret.
         self.disconnect_peer_client(env_id);
-        // 2. Revoke inbound peer on local host daemon if running (cuts sockets + cancels runs),
-        //    and unconditionally cancel any still-active runs originated by this peer even if stopped.
+        lock(&self.remote_clients).remove(env_id);
         if let Some(srv) = lock(&self.remote_server).clone() {
             srv.revoke_peer(env_id);
         }
         self.cancel_runs_for_remote_peer(env_id);
-        // 3. Delete Keychain/DPAPI secret.
         self.remote_keys.delete_peer(env_id);
-        // 4. Delete environment row + project links + pending ops + outbox rows.
-        let (writer, shared) = {
-            let mut g = lock(&self.inner);
-            g.environments.retain(|e| e.id != env_id);
-            g.project_links.retain(|l| l.environment_id != env_id);
-            g.remote_pending_ops.retain(|p| p.environment_id != env_id);
-            g.remote_thread_owners.retain(|_, owner| owner != env_id);
-            (g.writer.clone(), g.shared.clone())
-        };
-        commit_ops(
-            writer,
-            vec![
-                WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentDelete {
-                    id: env_id.to_owned(),
-                }),
-                WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxPrune {
-                    target_peer_id: Some(env_id.to_owned()),
-                    cutoff_ms: 0,
-                }),
-            ],
-        )?;
+        // 3. Commit SQLite cleanup.
+        let mut del_ops = vec![
+            WriteOp::AgentRemote(AgentRemoteWriteOp::EnvironmentDelete {
+                id: env_id.to_owned(),
+            }),
+            WriteOp::AgentRemote(AgentRemoteWriteOp::OutboxPrune {
+                target_peer_id: Some(env_id.to_owned()),
+                cutoff_ms: 0,
+            }),
+        ];
+        for pid in virtual_proj_ids {
+            del_ops.push(WriteOp::AgentProjectDelete { id: pid });
+        }
+        commit_ops(writer, del_ops)?;
         emit_agents_changed_force(shared.as_ref());
         to_json(&json!({ "unlinked": true, "environment_id": env_id }))
     }
@@ -849,21 +860,24 @@ impl AgentsService {
         };
 
         // Archive source thread & record clickable handoff pointer (`handoff:<new_local_tid>`).
-        let (writer, shared, archived_source) = {
+        let (writer, shared, archived_source, saved_proxy) = {
             let mut g = lock(&self.inner);
+            let saved = super::remote_connect::upsert_client_proxy_thread_locked(&mut g, proxy);
+            let target_tid = saved.id.clone();
             let archived_source =
                 if let Some(s) = g.threads.iter_mut().find(|t| t.id == source_thread_id) {
                     s.archived = true;
                     s.pinned = false;
-                    s.remote_thread_id = Some(format!("handoff:{new_local_tid}"));
+                    s.remote_thread_id = Some(format!("handoff:{target_tid}"));
                     s.updated_at_ms = now;
                     Some(s.clone())
                 } else {
                     None
                 };
-            g.threads.insert(0, proxy.clone());
-            (g.writer.clone(), g.shared.clone(), archived_source)
+            (g.writer.clone(), g.shared.clone(), archived_source, saved)
         };
+        proxy = saved_proxy;
+        let new_local_tid = proxy.id.clone();
 
         let mut write_ops = vec![WriteOp::AgentThreadPut(thread_to_row(&proxy))];
         if let Some(src) = archived_source.as_ref() {

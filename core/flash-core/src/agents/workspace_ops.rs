@@ -90,6 +90,7 @@ impl AgentsService {
 
     pub(super) fn op_project_memory_get(&self, v: &JsonValue) -> Result<String, Error> {
         let project_id = require_str(v, "project_id")?;
+        validate_safe_project_segment(project_id)?;
         let exists = lock(&self.inner)
             .projects
             .iter()
@@ -111,6 +112,7 @@ impl AgentsService {
 
     pub(super) fn op_project_memory_save(&self, v: &JsonValue) -> Result<String, Error> {
         let project_id = require_str(v, "project_id")?;
+        validate_safe_project_segment(project_id)?;
         let exists = lock(&self.inner)
             .projects
             .iter()
@@ -303,10 +305,19 @@ impl AgentsService {
             .filter(|s| !s.trim().is_empty())
             .ok_or(Error::InvalidArgument { what: "patch" })?;
         let (thread, project) = self.find_thread_and_project(thread_id)?;
-        let root = project
-            .as_ref()
-            .map(|p| p.root_path.as_str())
-            .or(thread.worktree_path.as_deref())
+        let root = thread
+            .worktree_path
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                project
+                    .as_ref()
+                    .filter(|p| {
+                        p.environment_id == flash_agents::DEFAULT_ENVIRONMENT_ID
+                            && !p.root_path.trim().is_empty()
+                    })
+                    .map(|p| p.root_path.as_str())
+            })
             .ok_or(Error::NotFound {
                 what: "agent workspace",
             })?;
@@ -321,7 +332,11 @@ impl AgentsService {
             lock(&self.inner)
                 .projects
                 .iter()
-                .find(|p| p.id == pid)
+                .find(|p| {
+                    p.id == pid
+                        && p.environment_id == flash_agents::DEFAULT_ENVIRONMENT_ID
+                        && !p.root_path.trim().is_empty()
+                })
                 .map(|p| PathBuf::from(&p.root_path))
         });
         let root = project_root.as_deref().unwrap_or(&self.data_dir);
@@ -337,7 +352,11 @@ impl AgentsService {
             lock(&self.inner)
                 .projects
                 .iter()
-                .find(|p| p.id == pid)
+                .find(|p| {
+                    p.id == pid
+                        && p.environment_id == flash_agents::DEFAULT_ENVIRONMENT_ID
+                        && !p.root_path.trim().is_empty()
+                })
                 .map(|p| PathBuf::from(&p.root_path))
         });
         let root = project_root.as_deref().unwrap_or(&self.data_dir);
@@ -402,9 +421,13 @@ impl AgentsService {
 
         let (writer, shared, saved) = {
             let mut g = lock(&self.inner);
-            if !g.projects.iter().any(|p| p.id == project_id) {
+            if !g.projects.iter().any(|p| {
+                p.id == project_id
+                    && p.environment_id == flash_agents::DEFAULT_ENVIRONMENT_ID
+                    && !p.root_path.trim().is_empty()
+            }) {
                 return Err(Error::NotFound {
-                    what: "agent project",
+                    what: "local agent project",
                 });
             }
             let (created_at_ms, last_run_at_ms, last_thread_id) = g
@@ -592,13 +615,34 @@ pub(super) fn compute_thread_diff_summary_pub(
     let root = thread
         .worktree_path
         .as_deref()
-        .or_else(|| project.map(|p| p.root_path.as_str()))
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            project
+                .filter(|p| {
+                    p.environment_id == flash_agents::DEFAULT_ENVIRONMENT_ID
+                        && !p.root_path.trim().is_empty()
+                })
+                .map(|p| p.root_path.as_str())
+        })
         .ok_or(Error::NotFound {
             what: "agent workspace",
         })?;
     let stop = RunStop::new();
     diff_summary(Path::new(root), thread.base_commit.as_deref(), &stop)
         .map_err(|e| map_agent_err(&e))
+}
+
+fn validate_safe_project_segment(id: &str) -> Result<(), Error> {
+    if id.is_empty()
+        || id.len() > 128
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains('\0')
+        || id.contains("..")
+    {
+        return Err(Error::InvalidArgument { what: "project_id" });
+    }
+    Ok(())
 }
 
 fn run_git_cmd(

@@ -8,8 +8,10 @@
 //! - Host-enforced `remote_policy_ceiling` clamps any client-requested approval policy downward.
 //! - Remote-originated runs strip `/s/flash` personal-data MCP tools and emit durable milestones
 //!   to `agent_remote_outbox` + live encrypted SSE streams.
-//! - Peer ownership checks prevent one paired peer from reading, approving, cancelling, or
-//!   injecting secrets into another peer's or local user's threads/runs.
+//! - Peer access checks enforce strict peer ownership by default; when the Host explicitly
+//!   enables `share_local_sessions` on a paired peer (T3 Connect own-device mode), that peer may
+//!   also view, stream, approve, submit secrets, update, and continue Host-local sessions in
+//!   `remote_exposed` projects (never re-exporting third-party proxy threads).
 
 use std::sync::Weak;
 use std::sync::atomic::Ordering;
@@ -60,8 +62,9 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
             .ok_or_else(|| AgentError::InvalidInput("missing remote RPC op".to_owned()))?;
 
         match op {
-            "env_capabilities" => Ok(svc.local_capabilities_json()),
+            "env_capabilities" => Ok(svc.local_capabilities_json_for_peer(Some(peer_env_id))),
             "env_projects_list" => Ok(svc.exposed_projects_for_remote_json()),
+            "env_threads_list" => Ok(svc.exposed_threads_for_remote_json(peer_env_id)),
             "thread_create" => svc.handle_remote_thread_create(peer_env_id, &command),
             "thread_get" => {
                 let mut val = svc.handle_remote_owned_op(
@@ -72,6 +75,8 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
                 sanitize_remote_thread_response(&mut val);
                 Ok(val)
             }
+            "thread_update" => svc.handle_remote_thread_update(peer_env_id, &command),
+            "thread_delete" => svc.handle_remote_thread_delete(peer_env_id, &command),
             "run_start" => svc.handle_remote_run_start(peer_env_id, &command),
             "run_cancel" => svc.handle_remote_run_cancel(peer_env_id, &command),
             "approval_decide" => svc.handle_remote_approval_decide(peer_env_id, &command),
@@ -122,17 +127,12 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
             let g = lock(&svc.inner);
             let Some(handle) = g.active_runs.get(run_id) else {
                 return Err(AgentError::PolicyDenied {
-                    reason: "run does not belong to calling remote peer".to_owned(),
+                    reason: "run is not active on remote host".to_owned(),
                 });
             };
-            if handle.origin_peer_env_id.as_deref() != Some(peer_env_id) {
-                return Err(AgentError::PolicyDenied {
-                    reason: "run does not belong to calling remote peer".to_owned(),
-                });
-            }
             (handle.thread_id.clone(), handle.secret_gate.clone())
         };
-        svc.verify_remote_thread_owner(peer_env_id, &thread_id)?;
+        svc.verify_remote_thread_access(peer_env_id, &thread_id)?;
         Ok(gate.submit_secret(request_id, secret))
     }
 
@@ -198,6 +198,7 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
                     last_event_seq: 0,
                     remote_max_policy: ceiling,
                     auto_connect: false,
+                    share_local_sessions: false,
                     created_at_ms: now,
                     updated_at_ms: now,
                 };
@@ -240,14 +241,61 @@ impl AgentsService {
     /// Returns this machine's local driver/CLI/model capabilities and Host policy ceiling.
     #[must_use]
     pub(super) fn local_capabilities_json(&self) -> JsonValue {
+        self.local_capabilities_json_for_peer(None)
+    }
+
+    /// Returns local capabilities plus peer-specific T3 Connect session-sharing metadata.
+    #[must_use]
+    pub(super) fn local_capabilities_json_for_peer(&self, peer_env_id: Option<&str>) -> JsonValue {
         let driver_status: JsonValue = self
             .op_driver_status()
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        let (ceiling, ai_service) = {
+        let (ceiling, ai_service, share_local_sessions, exposed_project_count, shared_thread_count) = {
             let g = lock(&self.inner);
-            (g.settings.remote_policy_ceiling, g.ai.clone())
+            let share = peer_env_id.is_some_and(|pid| {
+                g.environments
+                    .iter()
+                    .any(|e| e.id == pid && e.status != "revoked" && e.share_local_sessions)
+            });
+            let exposed_ids: std::collections::HashSet<&str> = g
+                .projects
+                .iter()
+                .filter(|p| p.remote_exposed && p.environment_id == DEFAULT_ENVIRONMENT_ID)
+                .map(|p| p.id.as_str())
+                .collect();
+            let thread_count = if share {
+                g.threads
+                    .iter()
+                    .filter(|t| {
+                        t.environment_id == DEFAULT_ENVIRONMENT_ID
+                            && !t.archived
+                            && exposed_ids.contains(t.project_id.as_str())
+                    })
+                    .count()
+            } else if let Some(pid) = peer_env_id {
+                let tag = format!("owner:{pid}");
+                g.threads
+                    .iter()
+                    .filter(|t| {
+                        t.environment_id == DEFAULT_ENVIRONMENT_ID
+                            && !t.archived
+                            && exposed_ids.contains(t.project_id.as_str())
+                            && (g.remote_thread_owners.get(&t.id).map(String::as_str) == Some(pid)
+                                || t.remote_thread_id.as_deref() == Some(tag.as_str()))
+                    })
+                    .count()
+            } else {
+                0
+            };
+            (
+                g.settings.remote_policy_ceiling,
+                g.ai.clone(),
+                share,
+                exposed_ids.len(),
+                thread_count,
+            )
         };
         let ai_providers = ai_service
             .as_ref()
@@ -263,6 +311,9 @@ impl AgentsService {
             "host_name": local_machine_name(),
             "protocol_version": flash_agents::remote::REMOTE_PROTOCOL_VERSION,
             "remote_policy_ceiling": ceiling,
+            "share_local_sessions": share_local_sessions,
+            "exposed_project_count": exposed_project_count,
+            "shared_thread_count": shared_thread_count,
             "drivers": driver_status.get("drivers").cloned().unwrap_or_else(|| json!([])),
             "ai_providers": ai_providers,
         })
@@ -441,7 +492,7 @@ impl AgentsService {
     ) -> Result<JsonValue, AgentError> {
         let thread_id = require_str(v, "thread_id").map_err(map_core_err)?;
         let prompt = require_str(v, "prompt").map_err(map_core_err)?;
-        self.verify_remote_thread_owner(peer_env_id, thread_id)?;
+        self.verify_remote_thread_access(peer_env_id, thread_id)?;
 
         // Re-enforce Host `remote_policy_ceiling` AND current project `approval_policy` before launch.
         let requested_mode = {
@@ -503,7 +554,7 @@ impl AgentsService {
                 .map(|r| r.thread_id.clone())
         }
         .ok_or_else(|| AgentError::InvalidInput("unknown run_id".to_owned()))?;
-        self.verify_remote_thread_owner(peer_env_id, &thread_id)?;
+        self.verify_remote_thread_access(peer_env_id, &thread_id)?;
         // Never forward raw `v` (which could carry `cascade_children` + another `thread_id`).
         let raw = self
             .op_run_cancel(&json!({ "run_id": run_id }))
@@ -526,7 +577,7 @@ impl AgentsService {
                 .map(|a| a.thread_id.clone())
         }
         .ok_or_else(|| AgentError::InvalidInput("unknown approval_id".to_owned()))?;
-        self.verify_remote_thread_owner(peer_env_id, &thread_id)?;
+        self.verify_remote_thread_access(peer_env_id, &thread_id)?;
         let raw = self.op_approval_decide(v).map_err(map_core_err)?;
         serde_json::from_str(&raw)
             .map_err(|_| AgentError::InvalidInput("failed parsing approval_decide JSON".to_owned()))
@@ -543,13 +594,12 @@ impl AgentsService {
             let handle = g
                 .active_runs
                 .get(run_id)
-                .filter(|h| h.origin_peer_env_id.as_deref() == Some(peer_env_id))
                 .ok_or_else(|| AgentError::PolicyDenied {
-                    reason: "run does not belong to calling remote peer".to_owned(),
+                    reason: "run is not active on remote host".to_owned(),
                 })?;
             handle.thread_id.clone()
         };
-        self.verify_remote_thread_owner(peer_env_id, &thread_id)?;
+        self.verify_remote_thread_access(peer_env_id, &thread_id)?;
         let raw = self.op_secret_deny(v).map_err(map_core_err)?;
         serde_json::from_str(&raw)
             .map_err(|_| AgentError::InvalidInput("failed parsing secret_deny JSON".to_owned()))
@@ -599,13 +649,13 @@ impl AgentsService {
             .map_err(|_| AgentError::InvalidInput("failed parsing remote op JSON".to_owned()))
     }
 
-    fn verify_remote_mutation_allowed(
+    pub(super) fn verify_remote_mutation_allowed(
         &self,
         peer_env_id: &str,
         thread_id: &str,
         require_isolated_wt: bool,
     ) -> Result<(), AgentError> {
-        self.verify_remote_thread_owner(peer_env_id, thread_id)?;
+        self.verify_remote_thread_access(peer_env_id, thread_id)?;
         let g = lock(&self.inner);
         if g.settings.remote_policy_ceiling == ApprovalPolicy::ReadOnly {
             return Err(AgentError::PolicyDenied {
@@ -654,13 +704,13 @@ impl AgentsService {
         F: FnOnce(&Self, &JsonValue) -> Result<String, Error>,
     {
         let thread_id = require_str(v, "thread_id").map_err(map_core_err)?;
-        self.verify_remote_thread_owner(peer_env_id, thread_id)?;
+        self.verify_remote_thread_access(peer_env_id, thread_id)?;
         let raw = f(self, v).map_err(map_core_err)?;
         serde_json::from_str(&raw)
             .map_err(|_| AgentError::InvalidInput("failed parsing remote op JSON".to_owned()))
     }
 
-    fn verify_remote_thread_owner(
+    pub(super) fn verify_remote_thread_access(
         &self,
         peer_env_id: &str,
         thread_id: &str,
@@ -671,6 +721,11 @@ impl AgentsService {
                 reason: "agents service is disabled on remote host".to_owned(),
             });
         }
+        let peer_env = g
+            .environments
+            .iter()
+            .find(|e| e.id == peer_env_id && e.status != "revoked");
+        let share_local = peer_env.is_some_and(|e| e.share_local_sessions);
         let expected_tag = format!("owner:{peer_env_id}");
         let thread = g
             .threads
@@ -679,9 +734,15 @@ impl AgentsService {
             .ok_or_else(|| AgentError::PolicyDenied {
                 reason: "thread does not belong to calling remote peer".to_owned(),
             })?;
+        // Never re-export proxy threads belonging to a third remote machine (no multi-hop).
+        if thread.environment_id != DEFAULT_ENVIRONMENT_ID {
+            return Err(AgentError::PolicyDenied {
+                reason: "remote proxy threads cannot be re-exported".to_owned(),
+            });
+        }
         let owned = g.remote_thread_owners.get(thread_id).map(String::as_str) == Some(peer_env_id)
             || thread.remote_thread_id.as_deref() == Some(expected_tag.as_str());
-        if !owned {
+        if !owned && !share_local {
             return Err(AgentError::PolicyDenied {
                 reason: "thread does not belong to calling remote peer".to_owned(),
             });
@@ -701,7 +762,7 @@ impl AgentsService {
 }
 
 /// Strips Host-local filesystem paths and CLI/ACP session tokens from remote thread JSON replies.
-fn sanitize_remote_thread_response(val: &mut JsonValue) {
+pub(super) fn sanitize_remote_thread_response(val: &mut JsonValue) {
     if let Some(thread) = val.get_mut("thread").and_then(JsonValue::as_object_mut) {
         thread.remove("worktree_path");
         thread.remove("driver_sessions");
@@ -711,7 +772,7 @@ fn sanitize_remote_thread_response(val: &mut JsonValue) {
     }
 }
 
-fn map_core_err(err: Error) -> AgentError {
+pub(super) fn map_core_err(err: Error) -> AgentError {
     match err {
         Error::InvalidArgument { what } => AgentError::InvalidInput(what.to_owned()),
         Error::NotFound { what } => AgentError::InvalidInput(format!("{what} not found")),

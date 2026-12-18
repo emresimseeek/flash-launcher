@@ -36,6 +36,8 @@ pub struct AgentEnvironmentRow {
     pub remote_max_policy: String,
     /// Whether the coordinator maintains an automatic SSE subscription.
     pub auto_connect: bool,
+    /// Opt-in T3 Connect flag allowing this paired peer to see and continue Host-local sessions.
+    pub share_local_sessions: bool,
     /// Creation timestamp (Unix ms).
     pub created_at: i64,
     /// Last update timestamp (Unix ms).
@@ -263,8 +265,8 @@ fn put_environment(tx: &Transaction<'_>, row: &AgentEnvironmentRow) -> rusqlite:
     tx.execute(
         "INSERT INTO agent_environments
          (id, label, os, transport, endpoint_url, fingerprint_hex, status, last_seen_at,
-          last_event_seq, remote_max_policy, auto_connect, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+          last_event_seq, remote_max_policy, auto_connect, share_local_sessions, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
          ON CONFLICT(id) DO UPDATE SET
              label = excluded.label,
              os = excluded.os,
@@ -276,6 +278,7 @@ fn put_environment(tx: &Transaction<'_>, row: &AgentEnvironmentRow) -> rusqlite:
              last_event_seq = MAX(agent_environments.last_event_seq, excluded.last_event_seq),
              remote_max_policy = excluded.remote_max_policy,
              auto_connect = excluded.auto_connect,
+             share_local_sessions = excluded.share_local_sessions,
              updated_at = excluded.updated_at",
         params![
             row.id,
@@ -289,6 +292,7 @@ fn put_environment(tx: &Transaction<'_>, row: &AgentEnvironmentRow) -> rusqlite:
             row.last_event_seq,
             row.remote_max_policy,
             i64::from(row.auto_connect),
+            i64::from(row.share_local_sessions),
             row.created_at,
             row.updated_at,
         ],
@@ -406,8 +410,9 @@ fn decode_environment(row: &Row<'_>) -> rusqlite::Result<AgentEnvironmentRow> {
         last_event_seq: row.get(8)?,
         remote_max_policy: row.get(9)?,
         auto_connect: row.get::<_, i64>(10)? != 0,
-        created_at: row.get(11)?,
-        updated_at: row.get(12)?,
+        share_local_sessions: row.get::<_, i64>(11)? != 0,
+        created_at: row.get(12)?,
+        updated_at: row.get(13)?,
     })
 }
 
@@ -416,7 +421,7 @@ fn load_environments_conn(conn: &Connection) -> Result<Vec<AgentEnvironmentRow>,
         .prepare(
             "SELECT id, label, os, transport, endpoint_url, fingerprint_hex, status,
                     last_seen_at, last_event_seq, remote_max_policy, auto_connect,
-                    created_at, updated_at
+                    share_local_sessions, created_at, updated_at
              FROM agent_environments
              ORDER BY label ASC, id ASC",
         )
