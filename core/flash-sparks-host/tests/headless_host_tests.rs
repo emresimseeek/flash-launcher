@@ -141,6 +141,12 @@ fn file_secret_store_roundtrip_limits_and_unix_permissions() {
     store
         .secret_delete("sparks.remote.identity")
         .expect("idempotent delete");
+
+    // Non-directory file at `<data_dir>/secrets` must be rejected by `open()`.
+    let bad_dir = scratch.path().join("bad-secrets-parent");
+    std::fs::create_dir_all(&bad_dir).expect("create bad parent");
+    std::fs::write(bad_dir.join("secrets"), b"not-a-dir").expect("create regular file");
+    assert!(FileSecretStore::open(&bad_dir).is_err());
 }
 
 #[test]

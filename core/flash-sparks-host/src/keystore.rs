@@ -28,10 +28,10 @@ impl FileSecretStore {
         fs::create_dir_all(data_dir)?;
         let dir = data_dir.join("secrets");
         create_dir_owner_only(&dir)?;
-        if fs::symlink_metadata(&dir)?.file_type().is_symlink() {
+        if !fs::symlink_metadata(&dir)?.file_type().is_dir() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "secrets directory must not be a symlink",
+                "secrets path must be a real directory (not a symlink or file)",
             ));
         }
         set_dir_owner_only(&dir)?;
