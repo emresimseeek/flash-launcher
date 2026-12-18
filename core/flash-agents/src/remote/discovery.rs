@@ -221,13 +221,17 @@ pub fn enable_tailscale_serve(
     let target = format!("http://127.0.0.1:{local_port}");
     run_tailscale_argv(&bin, &["serve", "--bg", &https_arg, &target], stop)?;
 
-    // Verify Funnel is NOT active for our port!
-    if let Ok(serve_json) = run_tailscale_argv(&bin, &["serve", "status", "--json"], stop)
-        && parse_tailscale_serve_status_json(&serve_json, https_port).unwrap_or(false)
-    {
+    // Fail closed: verify `tailscale serve status --json` succeeds and reports Funnel inactive.
+    let funnel_active = match run_tailscale_argv(&bin, &["serve", "status", "--json"], stop) {
+        Ok(serve_json) => {
+            parse_tailscale_serve_status_json(&serve_json, https_port).unwrap_or(true)
+        }
+        Err(_) => true,
+    };
+    if funnel_active {
         let _ = disable_tailscale_serve(https_port, stop);
         return Err(AgentError::PolicyDenied {
-            reason: "Tailscale Funnel is unexpectedly active on the Sparks port".into(),
+            reason: "Tailscale Funnel safety verification failed; rolled back serve port".into(),
         });
     }
 

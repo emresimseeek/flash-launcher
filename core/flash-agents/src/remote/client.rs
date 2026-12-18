@@ -4,36 +4,35 @@
 //! (`fd7a:115c:a1e0::/48`), `MagicDNS` (`*.ts.net`), and loopback endpoints work cleanly while still
 //! blocking cloud metadata IMDS (`169.254.169.254`), link-local, multicast, and HTTP redirects.
 
-use std::io::{BufRead, BufReader};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::collections::VecDeque;
+use std::io::{self, BufRead, BufReader};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flash_plugin_host::secret::SecretBytes;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 
 use crate::AgentError;
+pub use crate::remote::client_net::validate_endpoint_url;
+use crate::remote::client_net::{build_rpc_agent, build_sse_agent};
 use crate::remote::crypto::{
     EncryptedRpcFrame, EncryptedSseFrame, HostHandshake, MachineIdentity, PeerKeyMaterial,
     SessionKeys, SseOpenResponse, complete_session_handshake, complete_sse_stream,
     initiate_session_handshake, open_sse_stream,
 };
-use crate::remote::discovery::is_cgnat_ipv4;
 use crate::remote::pairing::{
     FlashLinkBundle, PairChallengeResponse, PairDecisionState, PairStatusResponse,
     PairingClientPending, client_begin_sas_pair, client_finish_sas_pair, client_reveal_sas_pair,
 };
 use crate::remote::server::{OutboxRecord, now_ms};
 
-const RPC_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const RPC_TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
-const SSE_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const SSE_READ_TIMEOUT: Duration = Duration::from_secs(35);
+const SSE_IDLE_TIMEOUT: Duration = Duration::from_secs(35);
 const MAX_RPC_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_SSE_LINE_BYTES: usize = 512 * 1024;
+const MAX_DRAINING_SESSIONS: usize = 4;
 
 /// Configuration for connecting to one paired remote Flash Sparks environment.
 #[derive(Clone)]
@@ -71,57 +70,40 @@ pub enum RemoteSseEvent {
     },
 }
 
-/// Validates a remote Sparks endpoint URL and blocks unsafe schemes, IMDS, link-local, and
-/// multicast targets.
-///
-/// - `https://` is permitted for any non-link-local/non-multicast host.
-/// - `http://` is permitted ONLY for loopback (`127.0.0.1`, `::1`, `localhost`), Tailscale CGNAT
-///   (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`), or private RFC1918 LAN addresses (all still wrapped
-///   in Flash's application-layer ChaCha20-Poly1305 E2EE).
-pub fn validate_endpoint_url(raw: &str) -> Result<String, AgentError> {
-    let trimmed = raw.trim().trim_end_matches('/');
-    let (is_https, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
-        (true, r)
-    } else if let Some(r) = trimmed.strip_prefix("http://") {
-        (false, r)
-    } else {
-        return Err(AgentError::InvalidInput(
-            "endpoint URL must start with https:// or http://".into(),
-        ));
-    };
-    if rest.is_empty()
-        || rest.contains('@')
-        || rest.contains('?')
-        || rest.contains('#')
-        || rest.chars().any(char::is_whitespace)
-    {
-        return Err(AgentError::InvalidInput(
-            "endpoint URL must not contain credentials, query, fragment, or whitespace".into(),
-        ));
-    }
-    let authority = rest.split('/').next().unwrap_or("");
-    let host = extract_host(authority)?;
-    if host.is_empty() {
-        return Err(AgentError::InvalidInput("endpoint URL missing host".into()));
-    }
-    let lower = host.to_ascii_lowercase();
-    if let Ok(ip) = lower.parse::<IpAddr>() {
-        if is_blocked_ip(ip) {
-            return Err(AgentError::PolicyDenied {
-                reason: "endpoint IP is link-local, IMDS, or multicast".into(),
-            });
+#[derive(Default)]
+struct ClientSessionPool {
+    current: Option<SessionKeys>,
+    draining: VecDeque<SessionKeys>,
+}
+
+impl ClientSessionPool {
+    fn install(&mut self, next: SessionKeys) {
+        if let Some(prev) = self.current.replace(next) {
+            if self.draining.len() >= MAX_DRAINING_SESSIONS {
+                self.draining.pop_front();
+            }
+            self.draining.push_back(prev);
         }
-        if !is_https && !is_private_or_tailscale_ip(ip) {
-            return Err(AgentError::PolicyDenied {
-                reason: "plaintext http:// is only allowed for loopback, Tailscale, or LAN".into(),
-            });
-        }
-    } else if !is_https && lower != "localhost" && !lower.ends_with(".ts.net") {
-        return Err(AgentError::PolicyDenied {
-            reason: "public hostnames must use https://".into(),
-        });
     }
-    Ok(trimmed.to_owned())
+
+    fn invalidate_sid(&mut self, sid: &str) {
+        if self.current.as_ref().is_some_and(|s| s.session_id() == sid) {
+            self.current = None;
+        }
+        self.draining.retain(|s| s.session_id() != sid);
+    }
+
+    fn clear(&mut self) {
+        self.current = None;
+        self.draining.clear();
+    }
+
+    fn get_mut_by_sid(&mut self, sid: &str) -> Option<&mut SessionKeys> {
+        if self.current.as_ref().is_some_and(|s| s.session_id() == sid) {
+            return self.current.as_mut();
+        }
+        self.draining.iter_mut().find(|s| s.session_id() == sid)
+    }
 }
 
 /// Authenticated E2EE RPC + pairing client for one remote Flash Sparks host.
@@ -130,7 +112,8 @@ pub struct PeerHttpClient {
     identity: Arc<MachineIdentity>,
     peer: PeerKeyMaterial,
     rpc_agent: ureq::Agent,
-    session: Mutex<Option<SessionKeys>>,
+    sessions: Mutex<ClientSessionPool>,
+    secret_lock: Mutex<()>,
 }
 
 impl PeerHttpClient {
@@ -143,7 +126,8 @@ impl PeerHttpClient {
             identity: cfg.local_identity,
             peer: cfg.peer,
             rpc_agent,
-            session: Mutex::new(None),
+            sessions: Mutex::new(ClientSessionPool::default()),
+            secret_lock: Mutex::new(()),
         })
     }
 
@@ -285,15 +269,19 @@ impl PeerHttpClient {
             self.ensure_session(attempt > 0)?;
             let enc_req = {
                 let mut guard = self
-                    .session
+                    .sessions
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let sess = guard.as_mut().ok_or_else(|| AgentError::PolicyDenied {
-                    reason: "remote session unavailable".into(),
-                })?;
+                let sess = guard
+                    .current
+                    .as_mut()
+                    .ok_or_else(|| AgentError::PolicyDenied {
+                        reason: "remote session unavailable".into(),
+                    })?;
                 sess.encrypt_rpc_request("POST", "/sparks/v1/rpc", &pt, now_ms())?
             };
             let req_seq = enc_req.req_seq;
+            let sent_sid = enc_req.sid.clone();
             let url = format!("{}/sparks/v1/rpc", self.endpoint_url);
             let req_body = serde_json::to_vec(&enc_req).map_err(|_| {
                 AgentError::InvalidInput("failed to serialize encrypted RPC request".into())
@@ -306,7 +294,7 @@ impl PeerHttpClient {
                 .map_err(|_| AgentError::InvalidInput("remote RPC transport failed".into()))?;
             let status = resp.status().as_u16();
             if status == 401 && attempt == 0 {
-                self.invalidate_session();
+                self.invalidate_session_id(&sent_sid);
                 continue;
             }
             if status != 200 {
@@ -324,12 +312,15 @@ impl PeerHttpClient {
                 .map_err(|_| AgentError::InvalidInput("invalid encrypted RPC response".into()))?;
             let dec = {
                 let mut guard = self
-                    .session
+                    .sessions
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let sess = guard.as_mut().ok_or_else(|| AgentError::PolicyDenied {
-                    reason: "remote session cleared during call".into(),
-                })?;
+                let sess =
+                    guard
+                        .get_mut_by_sid(&sent_sid)
+                        .ok_or_else(|| AgentError::PolicyDenied {
+                            reason: "remote session cleared during call".into(),
+                        })?;
                 sess.decrypt_rpc_response(
                     "POST",
                     "/sparks/v1/rpc",
@@ -369,54 +360,83 @@ impl PeerHttpClient {
             self.endpoint_url
         );
 
+        // Serialize secret submissions per client so `next_secret_seq` and post-secret key
+        // ratcheting can never race out of order on the Host.
+        let _secret_guard = self
+            .secret_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
         for attempt in 0..2 {
             self.ensure_session(attempt > 0)?;
             let enc_frame = {
                 let mut guard = self
-                    .session
+                    .sessions
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let sess = guard.as_mut().ok_or_else(|| AgentError::PolicyDenied {
-                    reason: "remote session unavailable".into(),
-                })?;
+                let sess = guard
+                    .current
+                    .as_mut()
+                    .ok_or_else(|| AgentError::PolicyDenied {
+                        reason: "remote session unavailable".into(),
+                    })?;
                 sess.encrypt_padded_secret(run_id, request_id, secret, now_ms())?
             };
             let req_seq = enc_frame.req_seq;
-            let req_body = serde_json::to_vec(&enc_frame).map_err(|_| {
-                AgentError::InvalidInput("failed to serialize encrypted secret request".into())
-            })?;
-            let mut resp = self
+            let sent_sid = enc_frame.sid.clone();
+            let Ok(req_body) = serde_json::to_vec(&enc_frame) else {
+                self.invalidate_session_id(&sent_sid);
+                return Err(AgentError::InvalidInput(
+                    "failed to serialize encrypted secret request".into(),
+                ));
+            };
+            let Ok(mut resp) = self
                 .rpc_agent
                 .post(&url)
                 .header("Content-Type", "application/json")
                 .send(&req_body[..])
-                .map_err(|_| AgentError::InvalidInput("remote secret transport failed".into()))?;
+            else {
+                // Ratchet already advanced locally; drop session so next call re-handshakes cleanly.
+                self.invalidate_session_id(&sent_sid);
+                return Err(AgentError::InvalidInput(
+                    "remote secret transport failed".into(),
+                ));
+            };
             let status = resp.status().as_u16();
             if status == 401 && attempt == 0 {
-                self.invalidate_session();
+                self.invalidate_session_id(&sent_sid);
                 continue;
             }
             if status != 200 {
+                self.invalidate_session_id(&sent_sid);
                 return Err(AgentError::PolicyDenied {
                     reason: format!("remote secret submission rejected with HTTP {status}"),
                 });
             }
-            let reply_bytes = resp
-                .body_mut()
-                .with_config()
-                .limit(64 * 1024)
-                .read_to_vec()
-                .map_err(|_| AgentError::InvalidInput("failed reading secret reply".into()))?;
-            let reply_frame: EncryptedRpcFrame = serde_json::from_slice(&reply_bytes)
-                .map_err(|_| AgentError::InvalidInput("invalid secret reply frame".into()))?;
+            let Ok(reply_bytes) = resp.body_mut().with_config().limit(64 * 1024).read_to_vec()
+            else {
+                self.invalidate_session_id(&sent_sid);
+                return Err(AgentError::InvalidInput(
+                    "failed reading secret reply".into(),
+                ));
+            };
+            let Ok(reply_frame) = serde_json::from_slice::<EncryptedRpcFrame>(&reply_bytes) else {
+                self.invalidate_session_id(&sent_sid);
+                return Err(AgentError::InvalidInput(
+                    "invalid secret reply frame".into(),
+                ));
+            };
             let dec = {
                 let mut guard = self
-                    .session
+                    .sessions
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let sess = guard.as_mut().ok_or_else(|| AgentError::PolicyDenied {
-                    reason: "remote session cleared during secret submit".into(),
-                })?;
+                let sess =
+                    guard
+                        .get_mut_by_sid(&sent_sid)
+                        .ok_or_else(|| AgentError::PolicyDenied {
+                            reason: "remote session cleared during secret submit".into(),
+                        })?;
                 sess.decrypt_rpc_response("POST", &path, req_seq, &reply_frame, now_ms())?
             };
             let parsed: Value = serde_json::from_slice(&dec)
@@ -428,23 +448,31 @@ impl PeerHttpClient {
         })
     }
 
-    /// Drops the cached RAM session key (used on explicit rotate or host restart).
+    /// Drops all cached RAM session keys (used on explicit rotate or host restart).
     pub fn invalidate_session(&self) {
         let mut guard = self
-            .session
+            .sessions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *guard = None;
+        guard.clear();
+    }
+
+    fn invalidate_session_id(&self, sid: &str) {
+        let mut guard = self
+            .sessions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.invalidate_sid(sid);
     }
 
     fn ensure_session(&self, force: bool) -> Result<(), AgentError> {
         let ts = now_ms();
         if !force {
             let guard = self
-                .session
+                .sessions
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(ref sess) = *guard
+            if let Some(ref sess) = guard.current
                 && !sess.is_expired(ts)
                 && !sess.should_rotate(ts)
             {
@@ -460,10 +488,10 @@ impl PeerHttpClient {
         )?;
         let keys = complete_session_handshake(pending, &self.peer, &reply, now_ms())?;
         let mut guard = self
-            .session
+            .sessions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *guard = Some(keys);
+        guard.install(keys);
         Ok(())
     }
 }
@@ -652,7 +680,7 @@ where
 
     while !stop.load(Ordering::Acquire) {
         line.clear();
-        let n = read_bounded_sse_line(&mut reader, &mut line)?;
+        let n = read_bounded_sse_line(&mut reader, &mut line, stop)?;
         if n == 0 {
             break;
         }
@@ -686,43 +714,63 @@ where
 fn read_bounded_sse_line<R: BufRead>(
     reader: &mut R,
     out: &mut String,
+    stop: &AtomicBool,
 ) -> Result<usize, AgentError> {
-    let mut total = 0usize;
+    let mut raw = Vec::new();
+    let mut idle_deadline = Instant::now() + SSE_IDLE_TIMEOUT;
     loop {
-        let buf = reader
-            .fill_buf()
-            .map_err(|_| AgentError::InvalidInput("SSE read error".into()))?;
-        if buf.is_empty() {
-            return Ok(total);
+        if stop.load(Ordering::Acquire) {
+            return Ok(0);
         }
+        let buf = match reader.fill_buf() {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                if stop.load(Ordering::Acquire) {
+                    return Ok(0);
+                }
+                if Instant::now() >= idle_deadline {
+                    return Err(AgentError::InvalidInput("SSE idle timeout".into()));
+                }
+                continue;
+            }
+            Err(_) => return Err(AgentError::InvalidInput("SSE read error".into())),
+        };
+        if buf.is_empty() {
+            break;
+        }
+        idle_deadline = Instant::now() + SSE_IDLE_TIMEOUT;
         if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
             let take = pos + 1;
-            if total + take > MAX_SSE_LINE_BYTES {
+            if raw.len().saturating_add(take) > MAX_SSE_LINE_BYTES {
                 return Err(AgentError::PolicyDenied {
                     reason: "SSE line exceeds 512 KiB limit".into(),
                 });
             }
-            let s = std::str::from_utf8(&buf[..take]).map_err(|_| AgentError::PolicyDenied {
-                reason: "invalid UTF-8 in SSE stream".into(),
-            })?;
-            out.push_str(s);
+            raw.extend_from_slice(&buf[..take]);
             reader.consume(take);
-            total += take;
-            return Ok(total);
+            break;
         }
         let len = buf.len();
-        if total + len > MAX_SSE_LINE_BYTES {
+        if raw.len().saturating_add(len) > MAX_SSE_LINE_BYTES {
             return Err(AgentError::PolicyDenied {
                 reason: "SSE line exceeds 512 KiB limit".into(),
             });
         }
-        let s = std::str::from_utf8(buf).map_err(|_| AgentError::PolicyDenied {
-            reason: "invalid UTF-8 in SSE stream".into(),
-        })?;
-        out.push_str(s);
+        raw.extend_from_slice(buf);
         reader.consume(len);
-        total += len;
     }
+    let decoded = String::from_utf8(raw).map_err(|_| AgentError::PolicyDenied {
+        reason: "invalid UTF-8 in SSE stream".into(),
+    })?;
+    let total = decoded.len();
+    out.push_str(&decoded);
+    Ok(total)
 }
 
 fn post_json_plain<Req: serde::Serialize, Res: serde::de::DeserializeOwned>(
@@ -753,88 +801,4 @@ fn post_json_plain<Req: serde::Serialize, Res: serde::de::DeserializeOwned>(
         .map_err(|_| AgentError::InvalidInput("failed reading JSON from remote endpoint".into()))?;
     serde_json::from_slice(&bytes)
         .map_err(|_| AgentError::InvalidInput("invalid JSON from remote endpoint".into()))
-}
-
-fn build_rpc_agent(endpoint_url: &str) -> ureq::Agent {
-    let mut cfg = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(RPC_CONNECT_TIMEOUT))
-        .timeout_global(Some(RPC_TOTAL_TIMEOUT));
-    if bypass_proxy_for_url(endpoint_url) {
-        cfg = cfg.proxy(None);
-    }
-    cfg.build().new_agent()
-}
-
-fn build_sse_agent(endpoint_url: &str) -> ureq::Agent {
-    let mut cfg = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_global(None)
-        .timeout_connect(Some(SSE_CONNECT_TIMEOUT))
-        .timeout_per_read(Some(SSE_READ_TIMEOUT));
-    if bypass_proxy_for_url(endpoint_url) {
-        cfg = cfg.proxy(None);
-    }
-    cfg.build().new_agent()
-}
-
-fn bypass_proxy_for_url(endpoint_url: &str) -> bool {
-    let rest = endpoint_url
-        .strip_prefix("https://")
-        .or_else(|| endpoint_url.strip_prefix("http://"))
-        .unwrap_or(endpoint_url);
-    let authority = rest.split('/').next().unwrap_or("");
-    let Ok(host) = extract_host(authority) else {
-        return false;
-    };
-    let lower = host.to_ascii_lowercase();
-    if lower == "localhost" || lower.ends_with(".ts.net") {
-        return true;
-    }
-    lower
-        .parse::<IpAddr>()
-        .is_ok_and(is_private_or_tailscale_ip)
-}
-
-fn extract_host(authority: &str) -> Result<&str, AgentError> {
-    if let Some(rest) = authority.strip_prefix('[') {
-        let (ip, _) = rest
-            .split_once(']')
-            .ok_or_else(|| AgentError::InvalidInput("unclosed IPv6 host bracket".into()))?;
-        return Ok(ip);
-    }
-    Ok(authority.split_once(':').map_or(authority, |(h, _)| h))
-}
-
-fn is_blocked_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            v4.is_link_local()
-                || v4.is_multicast()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4 == Ipv4Addr::new(169, 254, 169, 254)
-        }
-        IpAddr::V6(v6) => {
-            v6.is_multicast() || v6.is_unspecified() || ((v6.segments()[0] & 0xffc0) == 0xfe80)
-        }
-    }
-}
-
-fn is_private_or_tailscale_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || is_cgnat_ipv4(v4),
-        IpAddr::V6(v6) => v6.is_loopback() || is_tailscale_ipv6(v6) || is_ula_ipv6(v6),
-    }
-}
-
-const fn is_tailscale_ipv6(v6: Ipv6Addr) -> bool {
-    let seg = v6.segments();
-    seg[0] == 0xfd7a && seg[1] == 0x115c && seg[2] == 0xa1e0
-}
-
-const fn is_ula_ipv6(v6: Ipv6Addr) -> bool {
-    (v6.segments()[0] & 0xfe00) == 0xfc00
 }

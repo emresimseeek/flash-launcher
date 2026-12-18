@@ -23,14 +23,15 @@ use crate::remote::crypto::{
     ClientHandshake, EncryptedRpcFrame, MachineIdentity, PeerKeyMaterial, SessionKeys,
     SseOpenRequest, SseStreamKeys, accept_session_handshake, accept_sse_stream,
 };
+use crate::remote::encoding::b64url_decode_16;
 use crate::remote::pairing::{
     FlashLinkBundle, HostPairingCoordinator, PairCommitRequest, PairRevealRequest,
     PendingHostPairView,
 };
 pub(crate) use crate::remote::server_http::now_ms;
 use crate::remote::server_http::{
-    HttpRequest, parse_query_param, read_http_request, record_handshake_nonce, serve_sse_stream,
-    write_json_response,
+    HttpRequest, NonceKey, NonceReject, PENDING_SSE_TTL_MS, parse_query_param, read_http_request,
+    record_handshake_nonce, serve_sse_stream, write_json_response,
 };
 
 /// Maximum concurrent RPC HTTP connections accepted by the remote host daemon.
@@ -114,14 +115,14 @@ pub(super) struct ActiveSseSubscriber {
 pub(super) struct ServerState {
     identity: Arc<MachineIdentity>,
     pub(super) handler: Arc<dyn RemoteRpcHandler>,
-    peers: Mutex<HashMap<String, PeerKeyMaterial>>,
+    pub(super) peers: Mutex<HashMap<String, PeerKeyMaterial>>,
     sessions: Mutex<HashMap<String, SessionKeys>>,
     pub(super) pending_sse: Mutex<HashMap<String, PendingSseSlot>>,
     pub(super) subscribers: Mutex<Vec<ActiveSseSubscriber>>,
     pairing: Mutex<HostPairingCoordinator>,
-    pub(super) nonce_cache: Mutex<VecDeque<(String, i64)>>,
-    rpc_conns: AtomicUsize,
-    sse_conns: AtomicUsize,
+    pub(super) nonce_cache: Mutex<VecDeque<(NonceKey, i64)>>,
+    rpc_conns: Arc<AtomicUsize>,
+    sse_conns: Arc<AtomicUsize>,
     pub(super) stop: AtomicBool,
 }
 
@@ -156,8 +157,8 @@ impl RemoteSparksServer {
             subscribers: Mutex::new(Vec::new()),
             pairing: Mutex::new(HostPairingCoordinator::new(&cfg.host_name, &cfg.host_os)),
             nonce_cache: Mutex::new(VecDeque::new()),
-            rpc_conns: AtomicUsize::new(0),
-            sse_conns: AtomicUsize::new(0),
+            rpc_conns: Arc::new(AtomicUsize::new(0)),
+            sse_conns: Arc::new(AtomicUsize::new(0)),
             stop: AtomicBool::new(false),
         });
 
@@ -272,6 +273,8 @@ impl RemoteSparksServer {
     /// Immediately revokes `peer_env_id`: removes trust, zeroes all active sessions, shuts down
     /// active SSE TCP sockets (`Shutdown::Both`), and triggers `on_peer_revoked`.
     pub fn revoke_peer(&self, peer_env_id: &str) {
+        // Hold `peers` across all sub-table removals to enforce atomic lock order
+        // (`peers` -> `sessions` / `pending_sse` / `subscribers`) with zero TOCTOU window.
         {
             let mut peers = self
                 .state
@@ -279,40 +282,40 @@ impl RemoteSparksServer {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             peers.remove(peer_env_id);
-        }
-        {
-            let mut sessions = self
-                .state
-                .sessions
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            sessions.retain(|_, s| s.client_env_id() != peer_env_id);
-        }
-        {
-            let mut pending = self
-                .state
-                .pending_sse
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            pending.retain(|_, s| s.peer_env_id != peer_env_id);
-        }
-        {
-            let mut subs = self
-                .state
-                .subscribers
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            subs.retain_mut(|sub| {
-                if sub.peer_env_id == peer_env_id {
-                    sub.cancel.store(true, Ordering::Release);
-                    if let Some(ref stream) = sub.raw_stream {
-                        let _ = stream.shutdown(Shutdown::Both);
+            {
+                let mut sessions = self
+                    .state
+                    .sessions
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                sessions.retain(|_, s| s.client_env_id() != peer_env_id);
+            }
+            {
+                let mut pending = self
+                    .state
+                    .pending_sse
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                pending.retain(|_, s| s.peer_env_id != peer_env_id);
+            }
+            {
+                let mut subs = self
+                    .state
+                    .subscribers
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                subs.retain_mut(|sub| {
+                    if sub.peer_env_id == peer_env_id {
+                        sub.cancel.store(true, Ordering::Release);
+                        if let Some(ref stream) = sub.raw_stream {
+                            let _ = stream.shutdown(Shutdown::Both);
+                        }
+                        false
+                    } else {
+                        true
                     }
-                    false
-                } else {
-                    true
-                }
-            });
+                });
+            }
         }
         self.state.handler.on_peer_revoked(peer_env_id);
     }
@@ -383,26 +386,30 @@ impl Drop for RemoteSparksServer {
 // Connection loop & HTTP/1.1 + SSE handling
 // ---------------------------------------------------------------------------
 
-struct ConnGuard<'a> {
-    counter: &'a AtomicUsize,
+struct ConnGuard {
+    counter: Arc<AtomicUsize>,
 }
 
-impl<'a> ConnGuard<'a> {
-    fn try_acquire(counter: &'a AtomicUsize, limit: usize) -> Option<Self> {
+impl ConnGuard {
+    fn try_acquire(counter: &Arc<AtomicUsize>, limit: usize) -> Option<Self> {
         let mut cur = counter.load(Ordering::Acquire);
         loop {
             if cur >= limit {
                 return None;
             }
             match counter.compare_exchange_weak(cur, cur + 1, Ordering::AcqRel, Ordering::Acquire) {
-                Ok(_) => return Some(Self { counter }),
+                Ok(_) => {
+                    return Some(Self {
+                        counter: Arc::clone(counter),
+                    });
+                }
                 Err(actual) => cur = actual,
             }
         }
     }
 }
 
-impl Drop for ConnGuard<'_> {
+impl Drop for ConnGuard {
     fn drop(&mut self) {
         self.counter.fetch_sub(1, Ordering::AcqRel);
     }
@@ -413,7 +420,7 @@ fn accept_loop(listener: &TcpListener, state: &Arc<ServerState>) {
         if state.stop.load(Ordering::Acquire) {
             break;
         }
-        let Ok((stream, _)) = listener.accept() else {
+        let Ok((mut stream, _)) = listener.accept() else {
             if state.stop.load(Ordering::Acquire) {
                 break;
             }
@@ -423,14 +430,28 @@ fn accept_loop(listener: &TcpListener, state: &Arc<ServerState>) {
         if state.stop.load(Ordering::Acquire) {
             break;
         }
+        // Acquire bounded connection permit BEFORE spawning an OS thread to block thread-exhaustion DoS.
+        let Some(rpc_guard) = ConnGuard::try_acquire(&state.rpc_conns, MAX_RPC_CONNS) else {
+            let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+            write_json_response(
+                &mut stream,
+                503,
+                &json!({ "error": "rpc_capacity_reached" }),
+            );
+            continue;
+        };
         let st = Arc::clone(state);
-        let _ = thread::Builder::new()
+        if thread::Builder::new()
             .name("flash-sparks-remote-conn".into())
-            .spawn(move || handle_connection(stream, &st));
+            .spawn(move || handle_connection(stream, &st, rpc_guard))
+            .is_err()
+        {
+            // Permit drops automatically on spawn failure.
+        }
     }
 }
 
-fn handle_connection(mut stream: TcpStream, state: &Arc<ServerState>) {
+fn handle_connection(mut stream: TcpStream, state: &Arc<ServerState>, rpc_guard: ConnGuard) {
     let _ = stream.set_read_timeout(Some(RPC_IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(RPC_IO_TIMEOUT));
     let _ = stream.set_nodelay(true);
@@ -444,7 +465,7 @@ fn handle_connection(mut stream: TcpStream, state: &Arc<ServerState>) {
     };
 
     // Strict browser CSRF / DNS-rebinding defense: native Rust clients never send `Origin`.
-    if req.origin.is_some() {
+    if req.has_origin {
         write_json_response(
             &mut stream,
             403,
@@ -453,7 +474,7 @@ fn handle_connection(mut stream: TcpStream, state: &Arc<ServerState>) {
         return;
     }
 
-    // Route SSE stream separately under the dedicated SSE connection cap.
+    // Route SSE stream separately under the dedicated SSE connection cap, releasing `rpc_guard`.
     if req.method == "GET"
         && let Some(stream_id) = req.path.strip_prefix("/sparks/v1/events/")
     {
@@ -465,21 +486,14 @@ fn handle_connection(mut stream: TcpStream, state: &Arc<ServerState>) {
             );
             return;
         };
+        drop(rpc_guard);
         serve_sse_stream(stream, state, stream_id);
         return;
     }
 
-    let Some(_rpc_guard) = ConnGuard::try_acquire(&state.rpc_conns, MAX_RPC_CONNS) else {
-        write_json_response(
-            &mut stream,
-            503,
-            &json!({ "error": "rpc_capacity_reached" }),
-        );
-        return;
-    };
-
     let (status, body) = dispatch_rpc_http(state, &req);
     write_json_response(&mut stream, status, &body);
+    drop(rpc_guard);
 }
 
 fn dispatch_rpc_http(state: &Arc<ServerState>, req: &HttpRequest) -> (u16, Value) {
@@ -531,7 +545,12 @@ fn dispatch_rpc_http(state: &Arc<ServerState>, req: &HttpRequest) -> (u16, Value
             }
         }
         ("GET", path) if path.starts_with("/sparks/v1/pair/status/") => {
-            let raw_pair_id = path.trim_start_matches("/sparks/v1/pair/status/");
+            let Some(raw_pair_id) = path.strip_prefix("/sparks/v1/pair/status/") else {
+                return (404, json!({ "error": "not_found" }));
+            };
+            if raw_pair_id.is_empty() || raw_pair_id.contains('/') {
+                return (400, json!({ "error": "invalid_pair_id" }));
+            }
             let Ok(pair_id) = percent_encoding::percent_decode_str(raw_pair_id).decode_utf8()
             else {
                 return (400, json!({ "error": "invalid_pair_id" }));
@@ -546,15 +565,24 @@ fn dispatch_rpc_http(state: &Arc<ServerState>, req: &HttpRequest) -> (u16, Value
         ("POST", "/sparks/v1/session/handshake") => handle_session_handshake(state, &req.body, ts),
         ("POST", "/sparks/v1/events/open") => handle_sse_open(state, &req.body, ts),
         ("POST", "/sparks/v1/rpc") => handle_encrypted_rpc(state, &req.body, ts),
-        ("POST", path) if path.starts_with("/sparks/v1/runs/") && path.ends_with("/secret") => {
-            let raw_run_id = path
-                .trim_start_matches("/sparks/v1/runs/")
-                .trim_end_matches("/secret");
-            let Ok(run_id) = percent_encoding::percent_decode_str(raw_run_id).decode_utf8() else {
-                return (400, json!({ "error": "invalid_run_id" }));
-            };
-            let request_id = parse_query_param(&req.query, "request_id").unwrap_or_default();
-            handle_encrypted_secret(state, &run_id, &request_id, &req.body, ts)
+        ("POST", path) => {
+            if let Some(rest) = path.strip_prefix("/sparks/v1/runs/")
+                && let Some(raw_run_id) = rest.strip_suffix("/secret")
+            {
+                if raw_run_id.is_empty() || raw_run_id.contains('/') {
+                    return (400, json!({ "error": "invalid_run_id" }));
+                }
+                let Ok(run_id) = percent_encoding::percent_decode_str(raw_run_id).decode_utf8()
+                else {
+                    return (400, json!({ "error": "invalid_run_id" }));
+                };
+                let request_id = parse_query_param(&req.query, "request_id").unwrap_or_default();
+                if run_id.contains('\0') || request_id.contains('\0') {
+                    return (400, json!({ "error": "invalid_secret_target" }));
+                }
+                return handle_encrypted_secret(state, &run_id, &request_id, &req.body, ts);
+            }
+            (404, json!({ "error": "not_found" }))
         }
         _ => (404, json!({ "error": "not_found" })),
     }
@@ -564,13 +592,6 @@ fn handle_session_handshake(state: &Arc<ServerState>, body: &[u8], ts: i64) -> (
     let Ok(hs) = serde_json::from_slice::<ClientHandshake>(body) else {
         return (400, json!({ "error": "invalid_json" }));
     };
-    if !record_handshake_nonce(
-        state,
-        &format!("rpc:{}:{}", hs.client_env_id, hs.client_nonce),
-        ts,
-    ) {
-        return (401, json!({ "error": "replayed_nonce" }));
-    }
     let peer = {
         let peers = state
             .peers
@@ -581,24 +602,51 @@ fn handle_session_handshake(state: &Arc<ServerState>, body: &[u8], ts: i64) -> (
     let Some(peer) = peer else {
         return (401, json!({ "error": "unknown_peer" }));
     };
+    let Ok(nonce_bytes) = b64url_decode_16(&hs.client_nonce) else {
+        return (401, json!({ "error": "invalid_nonce" }));
+    };
     let Ok((reply, keys)) = accept_session_handshake(&state.identity, &peer, &hs, ts) else {
         return (401, json!({ "error": "handshake_rejected" }));
     };
+    match record_handshake_nonce(
+        state,
+        NonceKey {
+            is_sse: false,
+            peer_env_id: peer.peer_env_id.clone(),
+            nonce: nonce_bytes,
+        },
+        ts,
+    ) {
+        Ok(()) => {}
+        Err(NonceReject::Replay) => return (401, json!({ "error": "replayed_nonce" })),
+        Err(NonceReject::CacheFull) => return (503, json!({ "error": "nonce_cache_full" })),
+    }
+    // Re-check peer trust atomically with session insertion to eliminate `revoke_peer` TOCTOU.
     {
+        let peers = state
+            .peers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !peers.contains_key(&peer.peer_env_id) {
+            return (401, json!({ "error": "peer_revoked" }));
+        }
         let mut sessions = state
             .sessions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         sessions.retain(|_, s| !s.is_expired(ts));
-        let peer_sids: Vec<String> = sessions
-            .iter()
-            .filter(|(_, s)| s.client_env_id() == peer.peer_env_id)
-            .map(|(k, _)| k.clone())
-            .collect();
-        if peer_sids.len() >= MAX_SESSIONS_PER_PEER
-            && let Some(oldest) = peer_sids.first()
+        let peer_count = sessions
+            .values()
+            .filter(|s| s.client_env_id() == peer.peer_env_id)
+            .count();
+        if peer_count >= MAX_SESSIONS_PER_PEER
+            && let Some(oldest) = sessions
+                .iter()
+                .filter(|(_, s)| s.client_env_id() == peer.peer_env_id)
+                .min_by_key(|(_, s)| s.expires_at_ms())
+                .map(|(k, _)| k.clone())
         {
-            sessions.remove(oldest);
+            sessions.remove(&oldest);
         }
         sessions.insert(keys.session_id().to_owned(), keys);
     }
@@ -609,13 +657,6 @@ fn handle_sse_open(state: &Arc<ServerState>, body: &[u8], ts: i64) -> (u16, Valu
     let Ok(open_req) = serde_json::from_slice::<SseOpenRequest>(body) else {
         return (400, json!({ "error": "invalid_json" }));
     };
-    if !record_handshake_nonce(
-        state,
-        &format!("sse:{}:{}", open_req.client_env_id, open_req.client_nonce),
-        ts,
-    ) {
-        return (401, json!({ "error": "replayed_nonce" }));
-    }
     let peer = {
         let peers = state
             .peers
@@ -626,24 +667,51 @@ fn handle_sse_open(state: &Arc<ServerState>, body: &[u8], ts: i64) -> (u16, Valu
     let Some(peer) = peer else {
         return (401, json!({ "error": "unknown_peer" }));
     };
+    let Ok(nonce_bytes) = b64url_decode_16(&open_req.client_nonce) else {
+        return (401, json!({ "error": "invalid_nonce" }));
+    };
     let Ok((reply, keys)) = accept_sse_stream(&state.identity, &peer, &open_req, ts) else {
         return (401, json!({ "error": "sse_handshake_rejected" }));
     };
+    match record_handshake_nonce(
+        state,
+        NonceKey {
+            is_sse: true,
+            peer_env_id: peer.peer_env_id.clone(),
+            nonce: nonce_bytes,
+        },
+        ts,
+    ) {
+        Ok(()) => {}
+        Err(NonceReject::Replay) => return (401, json!({ "error": "replayed_nonce" })),
+        Err(NonceReject::CacheFull) => return (503, json!({ "error": "nonce_cache_full" })),
+    }
+    // Re-check peer trust atomically with pending SSE insertion to eliminate `revoke_peer` TOCTOU.
     {
+        let peers = state
+            .peers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !peers.contains_key(&peer.peer_env_id) {
+            return (401, json!({ "error": "peer_revoked" }));
+        }
         let mut pending = state
             .pending_sse
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        pending.retain(|_, slot| ts.saturating_sub(slot.created_at_ms) < 30_000);
-        let peer_pending: Vec<String> = pending
-            .iter()
-            .filter(|(_, s)| s.peer_env_id == peer.peer_env_id)
-            .map(|(k, _)| k.clone())
-            .collect();
-        if peer_pending.len() >= MAX_PENDING_STREAMS_PER_PEER
-            && let Some(oldest) = peer_pending.first()
+        pending.retain(|_, slot| ts.saturating_sub(slot.created_at_ms) < PENDING_SSE_TTL_MS);
+        let peer_count = pending
+            .values()
+            .filter(|s| s.peer_env_id == peer.peer_env_id)
+            .count();
+        if peer_count >= MAX_PENDING_STREAMS_PER_PEER
+            && let Some(oldest) = pending
+                .iter()
+                .filter(|(_, s)| s.peer_env_id == peer.peer_env_id)
+                .min_by_key(|(_, s)| s.created_at_ms)
+                .map(|(k, _)| k.clone())
         {
-            pending.remove(oldest);
+            pending.remove(&oldest);
         }
         pending.insert(
             reply.stream_id.clone(),

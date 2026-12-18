@@ -825,6 +825,12 @@ fn build_hs_s2c_msg(
     out
 }
 
+fn push_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
+    let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+    out.extend_from_slice(&len.to_be_bytes());
+    out.extend_from_slice(bytes);
+}
+
 fn build_rpc_req_aad(
     session_id: &str,
     client_env_id: &str,
@@ -833,18 +839,13 @@ fn build_rpc_req_aad(
     path: &str,
     req_seq: u64,
 ) -> Vec<u8> {
-    let mut out = Vec::with_capacity(128);
+    let mut out = Vec::with_capacity(144);
     out.extend_from_slice(b"flash-sparks-rpc-req-v1\0");
-    out.extend_from_slice(session_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(client_env_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(host_env_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(method.as_bytes());
-    out.push(0);
-    out.extend_from_slice(path.as_bytes());
-    out.push(0);
+    push_len_prefixed(&mut out, session_id.as_bytes());
+    push_len_prefixed(&mut out, client_env_id.as_bytes());
+    push_len_prefixed(&mut out, host_env_id.as_bytes());
+    push_len_prefixed(&mut out, method.as_bytes());
+    push_len_prefixed(&mut out, path.as_bytes());
     out.extend_from_slice(&req_seq.to_be_bytes());
     out
 }
@@ -858,18 +859,13 @@ fn build_rpc_res_aad(
     req_seq: u64,
     reply_seq: u64,
 ) -> Vec<u8> {
-    let mut out = Vec::with_capacity(140);
+    let mut out = Vec::with_capacity(160);
     out.extend_from_slice(b"flash-sparks-rpc-res-v1\0");
-    out.extend_from_slice(session_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(client_env_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(host_env_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(method.as_bytes());
-    out.push(0);
-    out.extend_from_slice(path.as_bytes());
-    out.push(0);
+    push_len_prefixed(&mut out, session_id.as_bytes());
+    push_len_prefixed(&mut out, client_env_id.as_bytes());
+    push_len_prefixed(&mut out, host_env_id.as_bytes());
+    push_len_prefixed(&mut out, method.as_bytes());
+    push_len_prefixed(&mut out, path.as_bytes());
     out.extend_from_slice(&req_seq.to_be_bytes());
     out.extend_from_slice(&reply_seq.to_be_bytes());
     out
@@ -883,18 +879,13 @@ fn build_secret_aad(
     request_id: &str,
     seq: u64,
 ) -> Vec<u8> {
-    let mut out = Vec::with_capacity(140);
+    let mut out = Vec::with_capacity(160);
     out.extend_from_slice(b"flash-sparks-secret-v1\0");
-    out.extend_from_slice(session_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(client_env_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(host_env_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(run_id.as_bytes());
-    out.push(0);
-    out.extend_from_slice(request_id.as_bytes());
-    out.push(0);
+    push_len_prefixed(&mut out, session_id.as_bytes());
+    push_len_prefixed(&mut out, client_env_id.as_bytes());
+    push_len_prefixed(&mut out, host_env_id.as_bytes());
+    push_len_prefixed(&mut out, run_id.as_bytes());
+    push_len_prefixed(&mut out, request_id.as_bytes());
     out.extend_from_slice(&seq.to_be_bytes());
     out
 }

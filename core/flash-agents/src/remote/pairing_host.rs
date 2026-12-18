@@ -11,7 +11,9 @@ use crate::AgentError;
 use crate::remote::crypto::{
     MachineIdentity, PeerKeyMaterial, derive_env_id, verify_ed25519, x25519_agree,
 };
-use crate::remote::encoding::{b64url_decode, b64url_decode_32, b64url_encode, ct_eq, fill_random};
+use crate::remote::encoding::{
+    b64url_decode, b64url_decode_32, b64url_encode, ct_eq, fill_random, wipe_bytes,
+};
 use crate::remote::pairing::{
     FlashLinkBundle, MAX_PAIRING_ATTEMPTS, MAX_PENDING_PAIRS, PAIRING_LINK_TTL_MS,
     PAIRING_WINDOW_TTL_MS, PairChallengeResponse, PairCommitRequest, PairDecisionState,
@@ -98,14 +100,17 @@ impl HostPairingCoordinator {
         let expires_at_ms = now_ms.saturating_add(PAIRING_LINK_TTL_MS);
         self.failed_attempts = 0;
         self.window_expires_at_ms = self.window_expires_at_ms.max(expires_at_ms);
+        let active_secret = SecretBytes::from_slice(&psk_raw);
+        let bundle_secret = SecretBytes::from_slice(&psk_raw);
+        wipe_bytes(&mut psk_raw);
         self.active_psk = Some(ActiveLinkPsk {
-            psk: SecretBytes::from_slice(&psk_raw),
+            psk: active_secret,
             expires_at_ms,
         });
         let bundle = FlashLinkBundle {
             endpoint_url: endpoint_url.to_owned(),
             host_fingerprint_hex: identity.fingerprint_hex().to_owned(),
-            psk: SecretBytes::from_slice(&psk_raw),
+            psk: bundle_secret,
         };
         Ok((bundle, expires_at_ms))
     }
@@ -238,6 +243,10 @@ impl HostPairingCoordinator {
     /// Returns `(PairStatusResponse, Option<(PeerKeyMaterial, String, String)>)`; the second tuple
     /// element is `Some((peer_key, client_name, client_os))` when a valid `flash-link://` PSK
     /// auto-approved the pairing atomically.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "sequential Vaudenay reveal verification, X25519 agreement, and optional PSK auto-approval"
+    )]
     pub fn handle_reveal(
         &mut self,
         host_identity: &MachineIdentity,
@@ -294,13 +303,33 @@ impl HostPairingCoordinator {
             });
         }
 
+        // Decode any provided `psk_mac` BEFORE mutating the slot so malformed input cannot
+        // leave a failed `flash-link://` attempt stranded in `pending_approvals()`.
+        let provided_mac = match req.psk_mac.as_deref() {
+            Some(mac_b64) => match b64url_decode(mac_b64) {
+                Ok(mac) => Some(mac),
+                Err(err) => {
+                    self.slots.remove(&req.pair_id);
+                    self.record_failure();
+                    return Err(err);
+                }
+            },
+            None => None,
+        };
+
         let Some(eph_sk) = slot.host_eph_sk.take() else {
             return Err(AgentError::PolicyDenied {
                 reason: "pairing key already consumed".into(),
             });
         };
-        let dh = x25519_agree(eph_sk, &slot.client_eph_pk)?;
-        let (transcript, sas_6, sas_8, pairing_secret) = derive_pair_sas_and_secret(
+        let Ok(dh) = x25519_agree(eph_sk, &slot.client_eph_pk) else {
+            self.slots.remove(&req.pair_id);
+            self.record_failure();
+            return Err(AgentError::PolicyDenied {
+                reason: "X25519 key agreement failed".into(),
+            });
+        };
+        let (transcript, sas_6, sas_8, pairing_secret) = match derive_pair_sas_and_secret(
             &slot.pair_id,
             &slot.client_pk,
             host_identity.public_key(),
@@ -309,16 +338,16 @@ impl HostPairingCoordinator {
             &n_c,
             &slot.n_h,
             &dh,
-        )?;
+        ) {
+            Ok(derived) => derived,
+            Err(err) => {
+                self.slots.remove(&req.pair_id);
+                self.record_failure();
+                return Err(err);
+            }
+        };
 
-        slot.revealed = true;
-        slot.sas_6 = sas_6;
-        slot.sas_8 = sas_8;
-        slot.transcript = transcript;
-        slot.pairing_secret = Some(pairing_secret);
-
-        if let Some(mac_b64) = req.psk_mac.as_deref() {
-            let provided_mac = b64url_decode(mac_b64)?;
+        if let Some(provided_mac) = provided_mac {
             let valid_psk = self.active_psk.as_ref().is_some_and(|active| {
                 now_ms < active.expires_at_ms
                     && ct_eq(
@@ -333,11 +362,22 @@ impl HostPairingCoordinator {
                     reason: "invalid or expired flash-link PSK".into(),
                 });
             }
+            slot.revealed = true;
+            slot.sas_6 = sas_6;
+            slot.sas_8 = sas_8;
+            slot.transcript = transcript;
+            slot.pairing_secret = Some(pairing_secret);
             self.active_psk = None;
             let (status, peer, cname, cos) =
                 self.approve_slot_internal(host_identity, &req.pair_id)?;
             return Ok((status, Some((peer, cname, cos))));
         }
+
+        slot.revealed = true;
+        slot.sas_6 = sas_6;
+        slot.sas_8 = sas_8;
+        slot.transcript = transcript;
+        slot.pairing_secret = Some(pairing_secret);
 
         Ok((
             PairStatusResponse {
@@ -357,6 +397,11 @@ impl HostPairingCoordinator {
         now_ms: i64,
     ) -> Result<(PeerKeyMaterial, String, String), AgentError> {
         self.prune_expired(now_ms);
+        if self.failed_attempts >= MAX_PAIRING_ATTEMPTS {
+            return Err(AgentError::PolicyDenied {
+                reason: "pairing locked after repeated invalid attempts".into(),
+            });
+        }
         let (_, peer, cname, cos) = self.approve_slot_internal(host_identity, pair_id)?;
         Ok((peer, cname, cos))
     }
@@ -432,6 +477,7 @@ impl HostPairingCoordinator {
         if self.failed_attempts >= MAX_PAIRING_ATTEMPTS {
             self.window_expires_at_ms = 0;
             self.active_psk = None;
+            self.slots.clear();
         }
     }
 

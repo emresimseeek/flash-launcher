@@ -10,6 +10,7 @@
 //!   per-stream ephemeral X25519 SSE with strict monotonic sequence checking.
 
 pub mod client;
+mod client_net;
 pub mod crypto;
 pub mod discovery;
 pub mod encoding;

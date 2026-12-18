@@ -1,10 +1,10 @@
 //! HTTP/1.1 framing, SSE streaming loop, and replay-nonce cache helpers for `RemoteSparksServer`.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -12,54 +12,90 @@ use crate::remote::crypto::SseStreamKeys;
 use crate::remote::server::{ActiveSseSubscriber, OutboxRecord, ServerState};
 
 const MAX_HTTP_BODY_BYTES: usize = 2 * 1024 * 1024;
+const MAX_HTTP_HEADER_LINE_BYTES: usize = 8 * 1024;
+const MAX_HTTP_HEADERS_TOTAL_BYTES: usize = 32 * 1024;
 const MAX_HTTP_HEADER_LINES: usize = 64;
+const MAX_HTTP_INITIAL_BODY_CAP: usize = 16 * 1024;
+const HTTP_REQUEST_DEADLINE: Duration = Duration::from_secs(15);
 const MAX_NONCE_CACHE: usize = 4_096;
 const NONCE_REPLAY_TTL_MS: i64 = 120_000;
+pub(super) const PENDING_SSE_TTL_MS: i64 = 30_000;
 const SSE_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 const SSE_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
 const SSE_CHANNEL_CAPACITY: usize = 256;
+
+/// Fixed-size handshake replay-cache key (inserted only after signature verification).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct NonceKey {
+    pub(super) is_sse: bool,
+    pub(super) peer_env_id: String,
+    pub(super) nonce: [u8; 16],
+}
+
+/// Reason a verified handshake nonce was rejected by the replay cache.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NonceReject {
+    Replay,
+    CacheFull,
+}
 
 pub(super) struct HttpRequest {
     pub(super) method: String,
     pub(super) path: String,
     pub(super) query: String,
-    pub(super) origin: Option<String>,
+    pub(super) has_origin: bool,
     pub(super) body: Vec<u8>,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "atomic subscriber registration, outbox replay, and heartbeat SSE loop"
+)]
 pub(super) fn serve_sse_stream(mut stream: TcpStream, state: &Arc<ServerState>, stream_id: &str) {
+    let _ = stream.set_write_timeout(Some(SSE_WRITE_TIMEOUT));
+    let _ = stream.set_nodelay(true);
+
+    let (tx, rx) = mpsc::sync_channel::<OutboxRecord>(SSE_CHANNEL_CAPACITY);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let cloned_stream = stream.try_clone().ok();
+
+    // Atomic lock order: `peers` -> `pending_sse` -> `subscribers` prevents `revoke_peer` TOCTOU.
     let slot = {
+        let peers = state
+            .peers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut pending = state
             .pending_sse
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        pending.remove(stream_id)
+        let ts = now_ms();
+        match pending.remove(stream_id) {
+            Some(slot)
+                if ts.saturating_sub(slot.created_at_ms) < PENDING_SSE_TTL_MS
+                    && peers.contains_key(&slot.peer_env_id) =>
+            {
+                let mut subs = state
+                    .subscribers
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                subs.push(ActiveSseSubscriber {
+                    stream_id: stream_id.to_owned(),
+                    peer_env_id: slot.peer_env_id.clone(),
+                    tx,
+                    cancel: Arc::clone(&cancel),
+                    raw_stream: cloned_stream,
+                });
+                Some(slot)
+            }
+            _ => None,
+        }
     };
+
     let Some(mut slot) = slot else {
         write_json_response(&mut stream, 401, &json!({ "error": "stream_unknown" }));
         return;
     };
-
-    let _ = stream.set_write_timeout(Some(SSE_WRITE_TIMEOUT));
-    let _ = stream.set_nodelay(true);
-
-    // Register live subscriber BEFORE replaying outbox so no event between replay and tail is missed.
-    let (tx, rx) = mpsc::sync_channel::<OutboxRecord>(SSE_CHANNEL_CAPACITY);
-    let cancel = Arc::new(AtomicBool::new(false));
-    let cloned_stream = stream.try_clone().ok();
-    {
-        let mut subs = state
-            .subscribers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        subs.push(ActiveSseSubscriber {
-            stream_id: stream_id.to_owned(),
-            peer_env_id: slot.peer_env_id.clone(),
-            tx,
-            cancel: Arc::clone(&cancel),
-            raw_stream: cloned_stream,
-        });
-    }
 
     let headers = concat!(
         "HTTP/1.1 200 OK\r\n",
@@ -160,11 +196,21 @@ fn write_encrypted_sse_record(
     stream.write_all(chunk.as_bytes()).is_ok() && stream.flush().is_ok()
 }
 
+/// Strictly bounded HTTP/1.1 request parser with Slowloris deadline, CL/TE smuggling rejection,
+/// header-count & total-header caps, incremental body reading, and unconditional `Origin` flagging.
 pub(super) fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, u16> {
+    let deadline = Instant::now() + HTTP_REQUEST_DEADLINE;
     let mut reader = BufReader::new(stream);
-    let mut request_line = String::new();
-    let n = reader.read_line(&mut request_line).map_err(|_| 400u16)?;
-    if n == 0 || request_line.len() > 4096 {
+    let mut total_header_bytes = 0usize;
+
+    let request_line = read_bounded_http_line(
+        &mut reader,
+        4096,
+        MAX_HTTP_HEADERS_TOTAL_BYTES,
+        &mut total_header_bytes,
+        deadline,
+    )?;
+    if request_line.is_empty() {
         return Err(400);
     }
     let mut parts = request_line
@@ -172,48 +218,166 @@ pub(super) fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, u
         .split_whitespace();
     let method = parts.next().ok_or(400u16)?.to_owned();
     let raw_target = parts.next().ok_or(400u16)?;
-    let _version = parts.next().ok_or(400u16)?;
+    let version = parts.next().ok_or(400u16)?;
+    if parts.next().is_some() || !version.starts_with("HTTP/1.") {
+        return Err(400);
+    }
 
     let (path, query) = match raw_target.split_once('?') {
         Some((p, q)) => (p.to_owned(), q.to_owned()),
         None => (raw_target.to_owned(), String::new()),
     };
 
-    let mut content_length: usize = 0;
-    let mut origin: Option<String> = None;
-    for _ in 0..MAX_HTTP_HEADER_LINES {
-        let mut line = String::new();
-        let read_n = reader.read_line(&mut line).map_err(|_| 400u16)?;
-        if read_n == 0 || line == "\r\n" || line == "\n" {
+    let mut content_length: Option<usize> = None;
+    let mut has_origin = false;
+    let mut saw_end_of_headers = false;
+
+    for _ in 0..=MAX_HTTP_HEADER_LINES {
+        let line = read_bounded_http_line(
+            &mut reader,
+            MAX_HTTP_HEADER_LINE_BYTES,
+            MAX_HTTP_HEADERS_TOTAL_BYTES,
+            &mut total_header_bytes,
+            deadline,
+        )?;
+        if line.is_empty() {
+            return Err(400);
+        }
+        if line == "\r\n" || line == "\n" {
+            saw_end_of_headers = true;
             break;
         }
         let trimmed = line.trim_end_matches(['\r', '\n']);
-        if let Some((name, val)) = trimmed.split_once(':') {
-            let lower = name.trim().to_ascii_lowercase();
-            let v = val.trim();
-            if lower == "content-length" {
-                content_length = v.parse::<usize>().map_err(|_| 400u16)?;
-                if content_length > MAX_HTTP_BODY_BYTES {
-                    return Err(413);
-                }
-            } else if lower == "origin" && !v.is_empty() {
-                origin = Some(v.to_owned());
+        let Some((name, val)) = trimmed.split_once(':') else {
+            return Err(400);
+        };
+        let lower = name.trim().to_ascii_lowercase();
+        let v = val.trim();
+        if lower == "transfer-encoding" {
+            return Err(501);
+        }
+        if lower == "content-length" {
+            if content_length.is_some() {
+                return Err(400);
             }
+            let parsed = v.parse::<usize>().map_err(|_| 400u16)?;
+            if parsed > MAX_HTTP_BODY_BYTES {
+                return Err(413);
+            }
+            content_length = Some(parsed);
+        } else if lower == "origin" {
+            // Flag unconditionally even when empty (`Origin:` still indicates browser context).
+            has_origin = true;
         }
     }
 
-    let mut body = vec![0u8; content_length];
-    if content_length > 0 {
-        reader.read_exact(&mut body).map_err(|_| 400u16)?;
+    if !saw_end_of_headers {
+        return Err(431);
     }
+
+    let expected_len = content_length.unwrap_or(0);
+    let body = if expected_len == 0 {
+        Vec::new()
+    } else {
+        read_bounded_body(&mut reader, expected_len, deadline)?
+    };
 
     Ok(HttpRequest {
         method,
         path,
         query,
-        origin,
+        has_origin,
         body,
     })
+}
+
+fn read_bounded_http_line(
+    reader: &mut BufReader<&mut TcpStream>,
+    max_line_bytes: usize,
+    max_total_bytes: usize,
+    total_bytes: &mut usize,
+    deadline: Instant,
+) -> Result<String, u16> {
+    let mut raw = Vec::new();
+    loop {
+        update_stream_deadline(reader.get_mut(), deadline)?;
+        let buf = match reader.fill_buf() {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                return Err(408);
+            }
+            Err(_) => return Err(400),
+        };
+        if buf.is_empty() {
+            break;
+        }
+        if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let take = pos + 1;
+            if raw.len().saturating_add(take) > max_line_bytes
+                || total_bytes.saturating_add(take) > max_total_bytes
+            {
+                return Err(431);
+            }
+            raw.extend_from_slice(&buf[..take]);
+            *total_bytes = total_bytes.saturating_add(take);
+            reader.consume(take);
+            break;
+        }
+        let len = buf.len();
+        if raw.len().saturating_add(len) > max_line_bytes
+            || total_bytes.saturating_add(len) > max_total_bytes
+        {
+            return Err(431);
+        }
+        raw.extend_from_slice(buf);
+        *total_bytes = total_bytes.saturating_add(len);
+        reader.consume(len);
+    }
+    String::from_utf8(raw).map_err(|_| 400u16)
+}
+
+fn read_bounded_body(
+    reader: &mut BufReader<&mut TcpStream>,
+    expected_len: usize,
+    deadline: Instant,
+) -> Result<Vec<u8>, u16> {
+    let mut out = Vec::with_capacity(expected_len.min(MAX_HTTP_INITIAL_BODY_CAP));
+    let mut chunk = [0u8; 8192];
+    while out.len() < expected_len {
+        update_stream_deadline(reader.get_mut(), deadline)?;
+        let want = (expected_len - out.len()).min(chunk.len());
+        match reader.read(&mut chunk[..want]) {
+            Ok(0) => return Err(400),
+            Ok(n) => out.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                return Err(408);
+            }
+            Err(_) => return Err(400),
+        }
+    }
+    Ok(out)
+}
+
+fn update_stream_deadline(stream: &mut TcpStream, deadline: Instant) -> Result<(), u16> {
+    let now = Instant::now();
+    if now >= deadline {
+        return Err(408);
+    }
+    let rem = deadline.saturating_duration_since(now);
+    let _ = stream.set_read_timeout(Some(rem));
+    Ok(())
 }
 
 pub(super) fn write_json_response(stream: &mut TcpStream, status: u16, body: &Value) {
@@ -223,7 +387,10 @@ pub(super) fn write_json_response(stream: &mut TcpStream, status: u16, body: &Va
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        408 => "Request Timeout",
         413 => "Payload Too Large",
+        431 => "Request Header Fields Too Large",
+        501 => "Not Implemented",
         503 => "Service Unavailable",
         _ => "Internal Server Error",
     };
@@ -237,7 +404,14 @@ pub(super) fn write_json_response(stream: &mut TcpStream, status: u16, body: &Va
     let _ = stream.flush();
 }
 
-pub(super) fn record_handshake_nonce(state: &Arc<ServerState>, key: &str, now_ms: i64) -> bool {
+/// Records an already-verified handshake nonce into the bounded replay cache.
+///
+/// Never evicts unexpired nonces: returns `Err(NonceReject::CacheFull)` (`503`) if full.
+pub(super) fn record_handshake_nonce(
+    state: &Arc<ServerState>,
+    key: NonceKey,
+    now_ms: i64,
+) -> Result<(), NonceReject> {
     let mut cache = state
         .nonce_cache
         .lock()
@@ -249,14 +423,14 @@ pub(super) fn record_handshake_nonce(state: &Arc<ServerState>, key: &str, now_ms
             break;
         }
     }
-    if cache.iter().any(|(k, _)| k == key) {
-        return false;
+    if cache.iter().any(|(k, _)| k == &key) {
+        return Err(NonceReject::Replay);
     }
     if cache.len() >= MAX_NONCE_CACHE {
-        cache.pop_front();
+        return Err(NonceReject::CacheFull);
     }
-    cache.push_back((key.to_owned(), now_ms));
-    true
+    cache.push_back((key, now_ms));
+    Ok(())
 }
 
 pub(super) fn parse_query_param(query: &str, key: &str) -> Option<String> {

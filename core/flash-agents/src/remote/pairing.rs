@@ -26,7 +26,7 @@ use crate::remote::crypto::{
     verify_ed25519, x25519_agree,
 };
 use crate::remote::encoding::{
-    b64url_decode, b64url_decode_32, b64url_encode, ct_eq, fill_random, hex_encode,
+    b64url_decode, b64url_decode_32, b64url_encode, ct_eq, fill_random, hex_encode, wipe_bytes,
 };
 pub use crate::remote::pairing_host::HostPairingCoordinator;
 
@@ -188,7 +188,9 @@ impl FlashLinkBundle {
         let (query, frag) = rest
             .split_once('#')
             .ok_or_else(|| AgentError::InvalidInput("flash-link missing #psk fragment".into()))?;
-        let psk_raw = b64url_decode_32(frag.trim())?;
+        let mut psk_raw = b64url_decode_32(frag.trim())?;
+        let psk = SecretBytes::from_slice(&psk_raw);
+        wipe_bytes(&mut psk_raw);
         let mut endpoint_url: Option<String> = None;
         let mut fp_hex: Option<String> = None;
         for part in query.split('&') {
@@ -219,7 +221,7 @@ impl FlashLinkBundle {
         Ok(Self {
             endpoint_url,
             host_fingerprint_hex,
-            psk: SecretBytes::from_slice(&psk_raw),
+            psk,
         })
     }
 }

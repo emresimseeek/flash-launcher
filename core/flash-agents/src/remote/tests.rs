@@ -437,3 +437,141 @@ fn tailscale_and_cloudflared_parsers_handle_real_shapes_defensively() {
     );
     assert_eq!(parse_quicktunnel_url("https://evil.com/x"), None);
 }
+
+#[test]
+fn endpoint_url_validator_blocks_ipv4_mapped_imds_ipv6_imds_obfuscated_and_smuggled_hosts() {
+    for bad in [
+        "https://[::ffff:169.254.169.254]",
+        "https://[::ffff:0.0.0.0]",
+        "https://[::ffff:224.0.0.1]",
+        "http://[fd00:ec2::254]",
+        "https://[fd00:ec2::254]",
+        "https://2852039166",
+        "https://0xa9fea9fe",
+        "https://169.254.169.254.",
+        "https://[fe80::1%25en0]",
+        "http://[::1]evil.com:80",
+        "http://[::1]\\evil.com",
+        "http://127.0.0.1:notaport",
+        "http://127.0.0.1:0",
+    ] {
+        assert!(
+            validate_endpoint_url(bad).is_err(),
+            "expected SSRF/authority rejection for {bad}"
+        );
+    }
+}
+
+#[test]
+fn http_parser_hardening_rejects_origin_header_overflow_smuggling_and_bad_routes() {
+    use std::fmt::Write as _;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let host_id = Arc::new(MachineIdentity::generate().unwrap());
+    let handler = Arc::new(TestHandler::new());
+    let mut server = RemoteSparksServer::start(RemoteHostConfig {
+        port: 0,
+        host_name: "Hardened".into(),
+        host_os: "macos".into(),
+        identity: host_id,
+        initial_peers: Vec::new(),
+        handler: handler as Arc<dyn RemoteRpcHandler>,
+    })
+    .unwrap();
+    let addr = server.local_addr();
+
+    let send_raw = |raw: &str| -> String {
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        s.write_all(raw.as_bytes()).unwrap();
+        let mut resp = String::new();
+        let _ = s.read_to_string(&mut resp);
+        resp
+    };
+
+    // Empty `Origin:` must still return 403.
+    let r1 = send_raw("GET /sparks/v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin:\r\n\r\n");
+    assert!(r1.starts_with("HTTP/1.1 403"), "got: {r1}");
+
+    // >64 headers with `Origin:` at line 66 must return 431 (never silently truncate).
+    let mut many = String::from("GET /sparks/v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+    for i in 0..65 {
+        let _ = write!(many, "X-Pad-{i}: v\r\n");
+    }
+    many.push_str("Origin: https://evil.example\r\n\r\n");
+    let r2 = send_raw(&many);
+    assert!(r2.starts_with("HTTP/1.1 431"), "got: {r2}");
+
+    // Transfer-Encoding must be rejected with 501.
+    let r3 = send_raw(
+        "POST /sparks/v1/rpc HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n",
+    );
+    assert!(r3.starts_with("HTTP/1.1 501"), "got: {r3}");
+
+    // Duplicate Content-Length must be rejected with 400.
+    let r4 = send_raw(
+        "POST /sparks/v1/rpc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
+    );
+    assert!(r4.starts_with("HTTP/1.1 400"), "got: {r4}");
+
+    // `/sparks/v1/runs/secret` must NOT strip into `run_id = "secret"` (404).
+    let r5 = send_raw(
+        "POST /sparks/v1/runs/secret HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{}",
+    );
+    assert!(r5.starts_with("HTTP/1.1 404"), "got: {r5}");
+
+    server.stop();
+}
+
+#[test]
+fn sse_subscriber_stop_and_join_returns_promptly_while_idle() {
+    let host_id = Arc::new(MachineIdentity::generate().unwrap());
+    let client_id = Arc::new(MachineIdentity::generate().unwrap());
+    let handler = Arc::new(TestHandler::new());
+    let mut server = RemoteSparksServer::start(RemoteHostConfig {
+        port: 0,
+        host_name: "IdleHost".into(),
+        host_os: "windows".into(),
+        identity: Arc::clone(&host_id),
+        initial_peers: Vec::new(),
+        handler: handler as Arc<dyn RemoteRpcHandler>,
+    })
+    .unwrap();
+    let base_url = server.loopback_url();
+    let (bundle, _) = server.generate_flash_link(&base_url).unwrap();
+    let (peer, _, _, _) =
+        PeerHttpClient::pair_with_flash_link(&bundle, &client_id, "Mac", "macos").unwrap();
+
+    let connected = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let conn_cb = Arc::clone(&connected);
+    let mut sub = RemoteSseSubscriber::start(
+        RemoteClientConfig {
+            endpoint_url: base_url,
+            local_identity: client_id,
+            peer,
+        },
+        0,
+        move |ev| {
+            if matches!(ev, RemoteSseEvent::Connected) {
+                conn_cb.store(true, std::sync::atomic::Ordering::Release);
+            }
+        },
+    )
+    .unwrap();
+
+    let wait_conn = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < wait_conn && !connected.load(std::sync::atomic::Ordering::Acquire) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(connected.load(std::sync::atomic::Ordering::Acquire));
+
+    let stop_started = Instant::now();
+    sub.stop_and_join();
+    assert!(
+        stop_started.elapsed() < Duration::from_secs(3),
+        "stop_and_join blocked too long: {:?}",
+        stop_started.elapsed()
+    );
+    server.stop();
+}

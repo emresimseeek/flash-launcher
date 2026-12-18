@@ -12,7 +12,9 @@ use ring::signature::{ED25519, Ed25519KeyPair, KeyPair};
 use serde::{Deserialize, Serialize};
 
 use crate::AgentError;
-use crate::remote::encoding::{b64url_decode_32, b64url_encode, hex_decode_32, hex_encode};
+use crate::remote::encoding::{
+    b64url_decode_32, b64url_encode, hex_decode_32, hex_encode, wipe_bytes, wipe_string,
+};
 
 pub use crate::remote::session_crypto::{
     ClientHandshake, EncryptedRpcFrame, HostHandshake, PendingClientSession, SecretFrameMeta,
@@ -221,7 +223,9 @@ impl PeerKeyMaterial {
             pk_hex: hex_encode(&self.peer_ed25519_pk),
             psk_b64: b64url_encode(self.pairing_secret.as_bytes()),
         };
-        let bytes = serde_json::to_vec(&payload)
+        let encoded = serde_json::to_vec(&payload);
+        wipe_string(payload.psk_b64);
+        let bytes = encoded
             .map_err(|_| AgentError::InvalidInput("failed to encode peer key material".into()))?;
         Ok(SecretBytes::from_vec(bytes))
     }
@@ -231,13 +235,19 @@ impl PeerKeyMaterial {
         let parsed: SerializedPeerKey = serde_json::from_slice(raw.as_bytes())
             .map_err(|_| AgentError::InvalidInput("corrupt peer key material".into()))?;
         if parsed.v != 1 {
+            wipe_string(parsed.psk_b64);
             return Err(AgentError::InvalidInput(
                 "unsupported peer key material version".into(),
             ));
         }
-        let pk = hex_decode_32(&parsed.pk_hex)?;
-        let psk = b64url_decode_32(&parsed.psk_b64)?;
-        Self::new(parsed.env_id, pk, SecretBytes::from_slice(&psk))
+        let pubkey_res = hex_decode_32(&parsed.pk_hex);
+        let secret_res = b64url_decode_32(&parsed.psk_b64);
+        wipe_string(parsed.psk_b64);
+        let pk = pubkey_res?;
+        let mut raw_psk = secret_res?;
+        let secret = SecretBytes::from_slice(&raw_psk);
+        wipe_bytes(&mut raw_psk);
+        Self::new(parsed.env_id, pk, secret)
     }
 }
 

@@ -1,6 +1,19 @@
 //! Zero-dependency hex and URL-safe Base64 encoding helpers plus constant-time equality.
 
+use flash_plugin_host::secret::SecretBytes;
+
 use crate::AgentError;
+
+/// Overwrites a stack or slice secret buffer with zeroes and inhibits dead-store elimination.
+pub fn wipe_bytes(buf: &mut [u8]) {
+    buf.fill(0);
+    std::hint::black_box(buf);
+}
+
+/// Zeroizes a heap `String` containing sensitive encoded key material via [`SecretBytes`].
+pub fn wipe_string(s: String) {
+    drop(SecretBytes::from_vec(s.into_bytes()));
+}
 
 const HEX_LOWER: &[u8; 16] = b"0123456789abcdef";
 const B64URL_ALPHABET: &[u8; 64] =
@@ -130,6 +143,14 @@ pub fn b64url_decode(input: &str) -> Result<Vec<u8>, AgentError> {
         out.push(((n >> 8) & 0xff) as u8);
     }
     Ok(out)
+}
+
+/// Decodes a URL-safe Base64 string into a fixed 16-byte array.
+pub fn b64url_decode_16(input: &str) -> Result<[u8; 16], AgentError> {
+    let bytes = b64url_decode(input)?;
+    bytes
+        .try_into()
+        .map_err(|_| AgentError::InvalidInput("expected 16-byte base64url value".into()))
 }
 
 /// Decodes a URL-safe Base64 string into a fixed 32-byte array.
