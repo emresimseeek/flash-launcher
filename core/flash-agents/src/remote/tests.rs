@@ -544,7 +544,12 @@ fn sse_subscriber_stop_and_join_returns_promptly_while_idle() {
         PeerHttpClient::pair_with_flash_link(&bundle, &client_id, "Mac", "macos").unwrap();
 
     let connected = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let disconnected = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let received_after_idle = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let conn_cb = Arc::clone(&connected);
+    let disc_cb = Arc::clone(&disconnected);
+    let recv_cb = Arc::clone(&received_after_idle);
+    let client_env = client_id.env_id().to_owned();
     let mut sub = RemoteSseSubscriber::start(
         RemoteClientConfig {
             endpoint_url: base_url,
@@ -552,10 +557,17 @@ fn sse_subscriber_stop_and_join_returns_promptly_while_idle() {
             peer,
         },
         0,
-        move |ev| {
-            if matches!(ev, RemoteSseEvent::Connected) {
+        move |ev| match ev {
+            RemoteSseEvent::Connected => {
                 conn_cb.store(true, std::sync::atomic::Ordering::Release);
             }
+            RemoteSseEvent::Disconnected { .. } => {
+                disc_cb.store(true, std::sync::atomic::Ordering::Release);
+            }
+            RemoteSseEvent::Record(rec) if rec.outbox_seq == 42 => {
+                recv_cb.store(true, std::sync::atomic::Ordering::Release);
+            }
+            RemoteSseEvent::Record(_) => {}
         },
     )
     .unwrap();
@@ -565,6 +577,30 @@ fn sse_subscriber_stop_and_join_returns_promptly_while_idle() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(connected.load(std::sync::atomic::Ordering::Acquire));
+
+    // Remain idle past two 500ms body poll intervals: must NOT spuriously disconnect!
+    std::thread::sleep(Duration::from_millis(1_200));
+    assert!(
+        !disconnected.load(std::sync::atomic::Ordering::Acquire),
+        "idle SSE stream spuriously disconnected during 500ms poll window"
+    );
+
+    // Confirm the same stream still delivers live events after idling!
+    server.publish_event(
+        Some(&client_env),
+        &OutboxRecord {
+            outbox_seq: 42,
+            kind: "after_idle".into(),
+            payload: json!({ "ok": true }),
+        },
+    );
+    let wait_ev = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < wait_ev
+        && !received_after_idle.load(std::sync::atomic::Ordering::Acquire)
+    {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(received_after_idle.load(std::sync::atomic::Ordering::Acquire));
 
     let stop_started = Instant::now();
     sub.stop_and_join();

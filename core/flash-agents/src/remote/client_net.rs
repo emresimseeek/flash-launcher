@@ -3,12 +3,16 @@
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ureq::config::Config;
 use ureq::http::Uri;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+use ureq::unversioned::transport::{
+    Buffers, ConnectionDetails, Connector, DefaultConnector, NextTimeout, Transport,
+};
 
 use crate::AgentError;
 use crate::remote::discovery::is_cgnat_ipv4;
@@ -135,19 +139,78 @@ pub(super) fn build_rpc_agent(endpoint_url: &str) -> ureq::Agent {
     )
 }
 
-pub(super) fn build_sse_agent(endpoint_url: &str) -> ureq::Agent {
+#[derive(Debug)]
+struct SseBodyPollTransport {
+    inner: Box<dyn Transport>,
+    in_body: Arc<AtomicBool>,
+}
+
+impl Transport for SseBodyPollTransport {
+    fn buffers(&mut self) -> &mut dyn Buffers {
+        self.inner.buffers()
+    }
+
+    fn transmit_output(&mut self, amount: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
+        self.inner.transmit_output(amount, timeout)
+    }
+
+    fn await_input(&mut self, mut timeout: NextTimeout) -> Result<bool, ureq::Error> {
+        if self.in_body.load(Ordering::Acquire) {
+            timeout.per_read = Some(SSE_POLL_READ_TIMEOUT.into());
+        }
+        self.inner.await_input(timeout)
+    }
+
+    fn is_open(&mut self) -> bool {
+        self.inner.is_open()
+    }
+
+    fn is_tls(&self) -> bool {
+        self.inner.is_tls()
+    }
+}
+
+#[derive(Debug)]
+struct SseBodyPollConnector {
+    inner: DefaultConnector,
+    in_body: Arc<AtomicBool>,
+}
+
+impl Connector<()> for SseBodyPollConnector {
+    type Out = SseBodyPollTransport;
+
+    fn connect(
+        &self,
+        details: &ConnectionDetails,
+        chained: Option<()>,
+    ) -> Result<Option<Self::Out>, ureq::Error> {
+        let Some(transport) = self.inner.connect(details, chained)? else {
+            return Ok(None);
+        };
+        Ok(Some(SseBodyPollTransport {
+            inner: transport.boxed(),
+            in_body: Arc::clone(&self.in_body),
+        }))
+    }
+}
+
+pub(super) fn build_sse_agent(endpoint_url: &str, in_body: Arc<AtomicBool>) -> ureq::Agent {
     let mut cfg = ureq::Agent::config_builder()
         .max_redirects(0)
         .http_status_as_error(false)
         .timeout_global(None)
         .timeout_connect(Some(SSE_CONNECT_TIMEOUT))
-        .timeout_per_read(Some(SSE_POLL_READ_TIMEOUT));
+        .timeout_send_request(Some(SSE_CONNECT_TIMEOUT))
+        .timeout_recv_response(Some(SSE_CONNECT_TIMEOUT));
     if bypass_proxy_for_url(endpoint_url) {
         cfg = cfg.proxy(None);
     }
     ureq::Agent::with_parts(
         cfg.build(),
-        DefaultConnector::default(),
+        SseBodyPollConnector {
+            inner: DefaultConnector::default(),
+            in_body,
+        },
         RemotePeerResolver::default(),
     )
 }

@@ -602,9 +602,7 @@ fn sse_worker_loop<F>(
 
     while !stop.load(Ordering::Acquire) {
         let since_seq = last_seq.load(Ordering::Acquire);
-        let agent = build_sse_agent(endpoint_url);
         let reason = match run_single_sse_session(
-            &agent,
             endpoint_url,
             identity,
             peer,
@@ -637,12 +635,7 @@ fn sse_worker_loop<F>(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "single SSE stream session coordinates handshake, decryption, cursor, and stop flag"
-)]
 fn run_single_sse_session<F>(
-    agent: &ureq::Agent,
     endpoint_url: &str,
     identity: &MachineIdentity,
     peer: &PeerKeyMaterial,
@@ -654,16 +647,22 @@ fn run_single_sse_session<F>(
 where
     F: Fn(RemoteSseEvent),
 {
+    // Use standard RPC timeouts (`10s` connect / `30s` total) for `/events/open`.
+    let open_agent = build_rpc_agent(endpoint_url);
     let (open_req, pending) = open_sse_stream(identity, &peer.peer_env_id, since_seq, now_ms())?;
     let opened: SseOpenResponse = post_json_plain(
-        agent,
+        &open_agent,
         &format!("{endpoint_url}/sparks/v1/events/open"),
         &open_req,
     )?;
     let mut stream_keys = complete_sse_stream(pending, peer, &opened)?;
 
+    // Keep full 15s connect/TLS/header timeouts for `GET /events/{id}`; activate 500ms body
+    // polling ONLY after `200 OK` headers are received.
+    let in_body = Arc::new(AtomicBool::new(false));
+    let sse_agent = build_sse_agent(endpoint_url, Arc::clone(&in_body));
     let url = format!("{endpoint_url}/sparks/v1/events/{}", opened.stream_id);
-    let resp = agent
+    let resp = sse_agent
         .get(&url)
         .call()
         .map_err(|_| AgentError::InvalidInput("SSE connect failed".into()))?;
@@ -672,6 +671,7 @@ where
             reason: format!("SSE rejected with HTTP {}", resp.status().as_u16()),
         });
     }
+    in_body.store(true, Ordering::Release);
 
     on_event(RemoteSseEvent::Connected);
     let mut reader = BufReader::new(resp.into_body().into_reader());
@@ -725,12 +725,7 @@ fn read_bounded_sse_line<R: BufRead>(
         let buf = match reader.fill_buf() {
             Ok(b) => b,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-                ) =>
-            {
+            Err(e) if is_sse_poll_timeout(&e) => {
                 if stop.load(Ordering::Acquire) {
                     return Ok(0);
                 }
@@ -771,6 +766,16 @@ fn read_bounded_sse_line<R: BufRead>(
     let total = decoded.len();
     out.push_str(&decoded);
     Ok(total)
+}
+
+fn is_sse_poll_timeout(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+    ) || err
+        .get_ref()
+        .and_then(|e| e.downcast_ref::<ureq::Error>())
+        .is_some_and(|e| matches!(e, ureq::Error::Timeout(ureq::Timeout::PerRead)))
 }
 
 fn post_json_plain<Req: serde::Serialize, Res: serde::de::DeserializeOwned>(
