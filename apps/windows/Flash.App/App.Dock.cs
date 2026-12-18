@@ -220,7 +220,7 @@ public partial class App
                 _ = OnShellChipAction(message.Code, message.Payload);
                 break;
             case ShellHelperMessageKind.Action when message.Code is "sparks_open" or "sparks_approve" or "sparks_deny":
-                OnShellSparksAction(message.Code);
+                OnShellSparksAction(message.Code, message.Payload);
                 break;
             case ShellHelperMessageKind.Action when message.Code == "hide_top_bar":
                 _desktopShell?.SetTopBar(false);

@@ -81,7 +81,7 @@ public partial class App
         _sparksWindow.ShowSparks(tab, threadId, createNewThread);
     }
 
-    private void OnShellSparksAction(string code)
+    private void OnShellSparksAction(string code, string? payload)
     {
         if (_sparks is null)
         {
@@ -90,18 +90,21 @@ public partial class App
         switch (code)
         {
             case "sparks_open":
-                OpenSparks(threadId: _sparks.State.Presence.PrimaryThreadId);
+                var tid = PayloadText(payload, "thread_id") is { Length: > 0 } fromPayload
+                    ? fromPayload
+                    : _sparks.State.Presence.PrimaryThreadId;
+                OpenSparks(threadId: tid);
                 break;
             case "sparks_approve":
-                if (_sparks.State.Presence.PendingApproval is { } approveTarget)
+                if (PayloadText(payload, "approval_id") is { Length: > 0 } approveId)
                 {
-                    _ = _sparks.DecideApprovalAsync(approveTarget.ApprovalId, "allow_once");
+                    _ = _sparks.DecideApprovalAsync(approveId, "allow_once");
                 }
                 break;
             case "sparks_deny":
-                if (_sparks.State.Presence.PendingApproval is { } denyTarget)
+                if (PayloadText(payload, "approval_id") is { Length: > 0 } denyId)
                 {
-                    _ = _sparks.DecideApprovalAsync(denyTarget.ApprovalId, "deny");
+                    _ = _sparks.DecideApprovalAsync(denyId, "deny");
                 }
                 break;
             default:

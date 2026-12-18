@@ -11,6 +11,10 @@ internal sealed partial class SparksWindow
 {
     private void RenderAll()
     {
+        if (_isClosing)
+        {
+            return;
+        }
         RenderNavTabs();
         _projectPickerLabel.Text = ActiveProject?.Name ?? "Select Workspace";
         _envPickerLabel.Text = _sparks.EnvironmentLabel(_selectedEnvId);
@@ -163,11 +167,10 @@ internal sealed partial class SparksWindow
         {
             case SparksTab.Threads:
                 RenderTimeline();
-                _centerHost.Child = new ScrollViewer
+                if (!ReferenceEquals(_centerHost.Child, _timelineScroll))
                 {
-                    Padding = new Thickness(FlashTokens.Space.L),
-                    Content = _timeline,
-                };
+                    _centerHost.Child = _timelineScroll;
+                }
                 break;
             case SparksTab.Mcp:
                 _centerHost.Child = BuildMcpPanel();
@@ -183,9 +186,11 @@ internal sealed partial class SparksWindow
 
     private void RenderTimeline()
     {
-        _timeline.Children.Clear();
         if (ActiveThread is not { } thr || _detail is null)
         {
+            _mountedSecretBoxes.Clear();
+            _renderedSecretKeys.Clear();
+            _timeline.Children.Clear();
             var empty = new StackPanel { Spacing = FlashTokens.Space.S };
             empty.Children.Add(NotesLook.Line("Flash Sparks", "SettingsBodyMedium", FlashTokens.Font.Size.Heading2));
             empty.Children.Add(NotesLook.Line(
@@ -202,6 +207,20 @@ internal sealed partial class SparksWindow
             _timeline.Children.Add(empty);
             return;
         }
+
+        var activeIds = new HashSet<string>(_sparks.State.ActiveRunIds, StringComparer.Ordinal);
+        var pendingSecrets = _detail.PendingSecretPrompts(activeIds);
+        var nextSecretKeys = new HashSet<string>(pendingSecrets.Select(static p => p.Key), StringComparer.Ordinal);
+        if (_mountedSecretBoxes.Values.Any(static b => b.FocusState != FocusState.Unfocused)
+            && nextSecretKeys.SetEquals(_renderedSecretKeys))
+        {
+            // Keep the focused PasswordBox mounted so 30ms streaming ticks do not interrupt typing.
+            return;
+        }
+
+        _mountedSecretBoxes.Clear();
+        _renderedSecretKeys.Clear();
+        _timeline.Children.Clear();
 
         if (_projectMcp is { UntrustedSha256Hex: { Length: > 0 } sha } mcp && mcp.ProjectId == thr.ProjectId)
         {
@@ -226,8 +245,7 @@ internal sealed partial class SparksWindow
         {
             _timeline.Children.Add(BuildApprovalCard(appr, thr));
         }
-        var activeIds = new HashSet<string>(_sparks.State.ActiveRunIds, StringComparer.Ordinal);
-        foreach (var sec in _detail.PendingSecretPrompts(activeIds))
+        foreach (var sec in pendingSecrets)
         {
             _timeline.Children.Add(BuildSecretCard(sec, thr));
         }
@@ -299,6 +317,10 @@ internal sealed partial class SparksWindow
         var btn = NotesLook.Pill($"flash.sparks.approve.{decision}", label, async () =>
         {
             _ = await _sparks.DecideApprovalAsync(approvalId, decision);
+            if (_isClosing)
+            {
+                return;
+            }
             ReloadSelectedThread(includeDiff: false);
             RenderAll();
         });
@@ -323,12 +345,19 @@ internal sealed partial class SparksWindow
             Password = _secretDrafts.GetValueOrDefault(prompt.Key, ""),
         };
         box.PasswordChanged += (_, _) => _secretDrafts[prompt.Key] = box.Password;
+        _mountedSecretBoxes[prompt.Key] = box;
+        _ = _renderedSecretKeys.Add(prompt.Key);
 
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = FlashTokens.Space.S };
         var denyBtn = NotesLook.Pill("flash.sparks.secret.deny", "Deny", async () =>
         {
+            box.Password = string.Empty;
             _ = _secretDrafts.Remove(prompt.Key);
             _ = await _sparks.DenySecretAsync(prompt.RunId, prompt.RequestId);
+            if (_isClosing)
+            {
+                return;
+            }
             ReloadSelectedThread(includeDiff: false);
             RenderAll();
         });
@@ -340,9 +369,13 @@ internal sealed partial class SparksWindow
             {
                 return;
             }
-            box.Password = "";
+            box.Password = string.Empty;
             _ = _secretDrafts.Remove(prompt.Key);
             _ = await _sparks.SubmitSecretAsync(prompt.RunId, prompt.RequestId, val);
+            if (_isClosing)
+            {
+                return;
+            }
             ReloadSelectedThread(includeDiff: false);
             RenderAll();
         });
@@ -383,6 +416,10 @@ internal sealed partial class SparksWindow
                     var stopBtn = NotesLook.Pill($"flash.sparks.child.stop.{ch.Id}", "Stop", async () =>
                     {
                         _ = await _sparks.CancelChildAsync(ch.Id);
+                        if (_isClosing)
+                        {
+                            return;
+                        }
                         ReloadSelectedThread(includeDiff: false);
                         RenderAll();
                     });
@@ -409,7 +446,13 @@ internal sealed partial class SparksWindow
                 _selectedDiffPath = file.Path;
                 if (_selectedThreadId is { } tid)
                 {
-                    _selectedDiffPatch = await _sparks.DiffFileAsync(tid, file.Path);
+                    var gen = ++_diffGeneration;
+                    var patch = await _sparks.DiffFileAsync(tid, file.Path);
+                    if (_isClosing || gen != _diffGeneration || _selectedThreadId != tid || _selectedDiffPath != file.Path)
+                    {
+                        return;
+                    }
+                    _selectedDiffPatch = patch;
                     RenderInspector();
                 }
             });
@@ -555,7 +598,8 @@ internal sealed partial class SparksWindow
                 item.Click += (_, _) =>
                 {
                     _selectedEnvId = env.Id;
-                    _ = LoadRemoteMetadataAsync(env.Id);
+                    _ = _metadataAttempted.Remove(env.Id);
+                    _ = LoadRemoteMetadataAsync(env.Id, userInitiated: true);
                     RenderAll();
                 };
                 flyout.Items.Add(item);
@@ -590,7 +634,7 @@ internal sealed partial class SparksWindow
 
     private async Task CommitWorktreeAsync()
     {
-        if (_selectedThreadId is not { } tid)
+        if (_isClosing || _selectedThreadId is not { } tid)
         {
             return;
         }
@@ -601,8 +645,19 @@ internal sealed partial class SparksWindow
         }
         _commitBox.Text = "";
         BeginBusy();
-        var ok = await _sparks.CommitWorktreeAsync(tid, msg);
-        EndBusy();
+        bool ok;
+        try
+        {
+            ok = await _sparks.CommitWorktreeAsync(tid, msg);
+        }
+        finally
+        {
+            EndBusy();
+        }
+        if (_isClosing)
+        {
+            return;
+        }
         if (ok)
         {
             if (_selectedThreadId == tid)
@@ -614,23 +669,39 @@ internal sealed partial class SparksWindow
         {
             _commitBox.Text = msg;
         }
-        RenderAll();
+        if (!_isClosing)
+        {
+            RenderAll();
+        }
     }
 
     private async Task DiscardWorktreeAsync()
     {
-        if (_selectedThreadId is not { } tid || IsRemoteBusy)
+        if (_isClosing || _selectedThreadId is not { } tid || IsRemoteBusy)
         {
             return;
         }
         BeginBusy();
-        _ = await _sparks.DiscardWorktreeAsync(tid);
-        EndBusy();
+        try
+        {
+            _ = await _sparks.DiscardWorktreeAsync(tid);
+        }
+        finally
+        {
+            EndBusy();
+        }
+        if (_isClosing)
+        {
+            return;
+        }
         if (_selectedThreadId == tid)
         {
             await RefreshDiffAsync(tid);
         }
-        RenderAll();
+        if (!_isClosing)
+        {
+            RenderAll();
+        }
     }
 
     private static Border BuildBadge(string text, string brushKey) => new()

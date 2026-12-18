@@ -130,6 +130,10 @@ public sealed partial class SparksController
         {
             ErrorText = e.Message;
         }
+        catch (ObjectDisposedException)
+        {
+            // Core was shut down while refresh was in flight.
+        }
     }
 
     /// <summary>Reloads local driver availability.</summary>
@@ -696,6 +700,10 @@ public sealed partial class SparksController
             ErrorText = e.Message;
             return null;
         }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
     }
 
     private async Task<string?> SendAsync(string commandJson, bool suppressError = false)
@@ -715,6 +723,10 @@ public sealed partial class SparksController
             {
                 ErrorText = e.Message;
             }
+            return null;
+        }
+        catch (ObjectDisposedException)
+        {
             return null;
         }
     }

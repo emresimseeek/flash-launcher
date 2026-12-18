@@ -13,7 +13,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, KillTimer, SetTimer};
 
-use super::activity::{Activity, Live};
+use super::activity::{Activity, Live, SparksActivity};
 use super::geometry::{self, Size};
 use super::paint::{self, Button, Scene};
 use super::tone;
@@ -317,7 +317,14 @@ impl Island {
         clippy::many_single_char_names,
         reason = "drawing code names its corners"
     )]
-    pub fn on_mouse(&mut self, ui: &Ui, kind: Mouse, x: i32, y: i32, sparks_has_approval: bool) {
+    pub fn on_mouse(
+        &mut self,
+        ui: &Ui,
+        kind: Mouse,
+        x: i32,
+        y: i32,
+        sparks: Option<&SparksActivity>,
+    ) {
         let k = self.view.scale;
         let (dx, dy) = (units::f(x) / k, units::f(y) / k);
         let now = self.size_now();
@@ -332,6 +339,7 @@ impl Island {
         let _ = unsafe { KillTimer(Some(self.view.hwnd), TIMER_GRACE) };
         let (l, t) = geometry::place(now);
         let (ix, iy) = (dx - l, dy - t);
+        let sparks_has_approval = sparks.is_some_and(SparksActivity::needs_approval);
         let hot = if self.open.value > 0.85 {
             paint::buttons(self.live, now, sparks_has_approval)
                 .into_iter()
@@ -353,17 +361,39 @@ impl Island {
             Mouse::LeftDown => self.pressed = true,
             Mouse::LeftUp if self.pressed => {
                 self.pressed = false;
-                self.click(ui, hot);
+                self.click(ui, hot, sparks);
             }
             _ => {}
         }
     }
 
-    fn click(&mut self, ui: &Ui, hot: Option<Button>) {
+    fn click(&mut self, ui: &Ui, hot: Option<Button>, sparks: Option<&SparksActivity>) {
         if let Some(b) = hot {
+            let args = match b {
+                Button::SparksApprove | Button::SparksDeny => {
+                    let Some(id) = sparks
+                        .and_then(|s| s.approval_id.as_deref())
+                        .filter(|id| !id.is_empty())
+                    else {
+                        return;
+                    };
+                    json!({ "approval_id": id })
+                }
+                Button::SparksOpen => {
+                    if let Some(tid) = sparks
+                        .and_then(|s| s.thread_id.as_deref())
+                        .filter(|tid| !tid.is_empty())
+                    {
+                        json!({ "thread_id": tid })
+                    } else {
+                        json!({})
+                    }
+                }
+                _ => json!({}),
+            };
             ui.send(HelperMessage::Action {
                 name: b.action().to_owned(),
-                args: json!({}),
+                args,
             });
             return;
         }

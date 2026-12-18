@@ -11,11 +11,17 @@ internal sealed partial class SparksWindow
 {
     private async Task OpenMachinesDialogAsync()
     {
+        if (_dialogOpen || _isClosing || _root.XamlRoot is null)
+        {
+            return;
+        }
+        _dialogOpen = true;
+        var dialogClosed = false;
         var hostStatus = _sparks.EnvHostStatus();
         SparksTailscaleStatus? tsStatus = null;
         SparksFlashLinkResult? generatedLink = null;
         SparksPairBeginResult? activeSas = null;
-        var sasCts = new CancellationTokenSource();
+        CancellationTokenSource? sasCts = null;
         var notice = "";
 
         var body = new StackPanel { Spacing = FlashTokens.Space.M };
@@ -23,8 +29,35 @@ internal sealed partial class SparksWindow
         var labelBox = new TextBox { PlaceholderText = "Label (optional)" };
         var linkBox = new PasswordBox { PlaceholderText = "flash-link://pair/v1?ep=...&fp=...#..." };
 
+        static void Detach(FrameworkElement element) => (element.Parent as Panel)?.Children.Remove(element);
+
+        CancellationToken? ReplaceSasCts(bool createNew)
+        {
+            var prev = sasCts;
+            sasCts = createNew && !dialogClosed && !_isClosing ? new CancellationTokenSource() : null;
+            if (prev is not null)
+            {
+                try
+                {
+                    prev.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                prev.Dispose();
+            }
+            return sasCts?.Token;
+        }
+
         void Rebuild()
         {
+            if (dialogClosed || _isClosing)
+            {
+                return;
+            }
+            Detach(endpointBox);
+            Detach(labelBox);
+            Detach(linkBox);
             body.Children.Clear();
             if (!string.IsNullOrEmpty(notice))
             {
@@ -91,6 +124,10 @@ internal sealed partial class SparksWindow
                     hostStatus = _sparks.EnvHostStart();
                     notice = "Started loopback remote host daemon";
                 }
+                if (dialogClosed || _isClosing)
+                {
+                    return;
+                }
                 Rebuild();
             });
             toggleHost.Content = NotesLook.Line(_sparks.State.RemoteHostRunning ? "Stop Host" : "Start Host", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
@@ -106,6 +143,10 @@ internal sealed partial class SparksWindow
                 else if (await _sparks.EnvTailscaleServeEnableAsync() is { } info)
                 {
                     notice = $"Tailscale Serve active: {info.HttpsUrl}";
+                }
+                if (dialogClosed || _isClosing)
+                {
+                    return;
                 }
                 hostStatus = _sparks.EnvHostStatus();
                 Rebuild();
@@ -152,6 +193,10 @@ internal sealed partial class SparksWindow
             var probeBtn = NotesLook.Pill("flash.sparks.ts.probe", "Probe Tailscale Peers", async () =>
             {
                 tsStatus = await _sparks.EnvTailscaleProbeAsync();
+                if (dialogClosed || _isClosing)
+                {
+                    return;
+                }
                 Rebuild();
             });
             probeBtn.Content = NotesLook.Line("Probe Tailscale Peers", "SettingsNote", FlashTokens.Font.Size.SectionHeader);
@@ -181,20 +226,29 @@ internal sealed partial class SparksWindow
             clientCard.Children.Add(labelBox);
             var sasBtn = NotesLook.Pill("flash.sparks.pair.begin", "Start Visual SAS Pairing", async () =>
             {
+                if (dialogClosed || _isClosing)
+                {
+                    return;
+                }
                 var ep = endpointBox.Text.Trim();
                 if (string.IsNullOrEmpty(ep))
                 {
                     return;
                 }
-                await sasCts.CancelAsync();
-                sasCts.Dispose();
-                sasCts = new CancellationTokenSource();
-                var ct = sasCts.Token;
-                activeSas = await _sparks.EnvPairBeginAsync(ep, string.IsNullOrWhiteSpace(labelBox.Text) ? null : labelBox.Text.Trim());
-                Rebuild();
-                if (activeSas is { } started)
+                if (ReplaceSasCts(createNew: true) is not { } ct)
                 {
-                    for (var i = 0; i < 125 && !ct.IsCancellationRequested; i++)
+                    return;
+                }
+                var started = await _sparks.EnvPairBeginAsync(ep, string.IsNullOrWhiteSpace(labelBox.Text) ? null : labelBox.Text.Trim());
+                if (dialogClosed || _isClosing || ct.IsCancellationRequested)
+                {
+                    return;
+                }
+                activeSas = started;
+                Rebuild();
+                if (started is not null)
+                {
+                    for (var i = 0; i < 125 && !ct.IsCancellationRequested && !dialogClosed && !_isClosing; i++)
                     {
                         try
                         {
@@ -204,8 +258,12 @@ internal sealed partial class SparksWindow
                         {
                             return;
                         }
+                        if (dialogClosed || _isClosing || ct.IsCancellationRequested)
+                        {
+                            return;
+                        }
                         var poll = await _sparks.EnvPairPollAsync(started.PairId);
-                        if (ct.IsCancellationRequested)
+                        if (dialogClosed || _isClosing || ct.IsCancellationRequested)
                         {
                             return;
                         }
@@ -244,10 +302,16 @@ internal sealed partial class SparksWindow
                 {
                     return;
                 }
-                linkBox.Password = "";
-                if (await _sparks.EnvPairLinkAsync(uri, string.IsNullOrWhiteSpace(labelBox.Text) ? null : labelBox.Text.Trim()) is { } env)
+                linkBox.Password = string.Empty;
+                var env = await _sparks.EnvPairLinkAsync(uri, string.IsNullOrWhiteSpace(labelBox.Text) ? null : labelBox.Text.Trim());
+                if (dialogClosed || _isClosing)
+                {
+                    return;
+                }
+                if (env is not null)
                 {
                     notice = $"Linked {env.Label}";
+                    _ = _metadataAttempted.Remove(env.Id);
                     _ = LoadRemoteMetadataAsync(env.Id);
                 }
                 Rebuild();
@@ -270,7 +334,12 @@ internal sealed partial class SparksWindow
                 {
                     var pingBtn = NotesLook.Pill($"flash.sparks.env.ping.{env.Id}", "Ping", async () =>
                     {
-                        if (await _sparks.EnvPingAsync(env.Id) is { } ping)
+                        var ping = await _sparks.EnvPingAsync(env.Id);
+                        if (dialogClosed || _isClosing)
+                        {
+                            return;
+                        }
+                        if (ping is not null)
                         {
                             notice = ping.Ok ? $"{env.Label}: {ping.LatencyMs} ms" : $"{env.Label}: Offline";
                         }
@@ -284,9 +353,14 @@ internal sealed partial class SparksWindow
                     _ = await _sparks.EnvUnlinkAsync(env.Id);
                     _ = _remoteCaps.Remove(env.Id);
                     _ = _remoteProjects.Remove(env.Id);
+                    _ = _metadataAttempted.Remove(env.Id);
                     if (_selectedEnvId == env.Id)
                     {
                         _selectedEnvId = "local";
+                    }
+                    if (dialogClosed || _isClosing)
+                    {
+                        return;
                     }
                     notice = $"Unlinked {env.Label}";
                     Rebuild();
@@ -298,6 +372,31 @@ internal sealed partial class SparksWindow
             }
         }
 
+        static string DialogStateKey(SparksState s) =>
+            string.Join("|",
+                s.RemoteHostRunning ? "1" : "0",
+                s.TailscaleServeUrl ?? "",
+                string.Join(",", s.PendingPairApprovals.Select(static p => p.PairId)),
+                string.Join(",", s.Environments.Select(static e => $"{e.Id}:{e.Status}:{e.EndpointUrl}")));
+
+        var lastDialogKey = DialogStateKey(_sparks.State);
+        void OnDialogStateChanged(SparksState next) =>
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                if (dialogClosed || _isClosing)
+                {
+                    return;
+                }
+                var nextKey = DialogStateKey(next);
+                if (nextKey == lastDialogKey)
+                {
+                    return;
+                }
+                lastDialogKey = nextKey;
+                Rebuild();
+            });
+
+        _sparks.StateChanged += OnDialogStateChanged;
         Rebuild();
         var dialog = new ContentDialog
         {
@@ -312,30 +411,45 @@ internal sealed partial class SparksWindow
         }
         finally
         {
-            await sasCts.CancelAsync();
-            sasCts.Dispose();
+            dialogClosed = true;
+            _sparks.StateChanged -= OnDialogStateChanged;
+            _ = ReplaceSasCts(createNew: false);
+            linkBox.Password = string.Empty;
             generatedLink = null;
-            RenderAll();
+            Detach(endpointBox);
+            Detach(labelBox);
+            Detach(linkBox);
+            body.Children.Clear();
+            _dialogOpen = false;
+            if (!_isClosing)
+            {
+                RenderAll();
+            }
         }
     }
 
     private async Task OpenHandoffDialogAsync(SparksThread sourceThread)
     {
+        if (_dialogOpen || _isClosing || _root.XamlRoot is null)
+        {
+            return;
+        }
         var targets = _sparks.OutboundEnvironments;
         if (targets.Count == 0)
         {
             return;
         }
+        _dialogOpen = true;
         var picker = new ComboBox
         {
             Header = "Target Machine",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            SelectedIndex = 0,
         };
         foreach (var env in targets)
         {
             picker.Items.Add($"{env.Label} ({env.Os})");
         }
+        picker.SelectedIndex = 0;
         var patchToggle = new ToggleSwitch { Header = "Transfer uncommitted git diff patch", IsOn = true };
         var promptBox = new TextBox
         {
@@ -358,7 +472,16 @@ internal sealed partial class SparksWindow
             DefaultButton = ContentDialogButton.Primary,
             Content = content,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || picker.SelectedIndex < 0 || picker.SelectedIndex >= targets.Count)
+        ContentDialogResult dialogResult;
+        try
+        {
+            dialogResult = await dialog.ShowAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+        if (_isClosing || dialogResult != ContentDialogResult.Primary || picker.SelectedIndex < 0 || picker.SelectedIndex >= targets.Count)
         {
             return;
         }
@@ -366,13 +489,24 @@ internal sealed partial class SparksWindow
         var linked = _sparks.LinkedRemoteProjectId(sourceThread.ProjectId, target.Id);
         BeginBusy();
         RenderAll();
-        var res = await _sparks.ThreadHandoffAsync(
-            sourceThread.Id,
-            target.Id,
-            remoteProjectId: linked,
-            includePatch: patchToggle.IsOn,
-            prompt: string.IsNullOrWhiteSpace(promptBox.Text) ? null : promptBox.Text.Trim());
-        EndBusy();
+        SparksHandoffResult? res;
+        try
+        {
+            res = await _sparks.ThreadHandoffAsync(
+                sourceThread.Id,
+                target.Id,
+                remoteProjectId: linked,
+                includePatch: patchToggle.IsOn,
+                prompt: string.IsNullOrWhiteSpace(promptBox.Text) ? null : promptBox.Text.Trim());
+        }
+        finally
+        {
+            EndBusy();
+        }
+        if (_isClosing)
+        {
+            return;
+        }
         if (res is not null)
         {
             SelectThread(res.TargetThread.Id);
