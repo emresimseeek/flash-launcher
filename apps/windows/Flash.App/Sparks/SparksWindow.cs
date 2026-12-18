@@ -40,6 +40,7 @@ internal sealed partial class SparksWindow : Window
     private readonly Button _envPickerButton;
     private readonly TextBlock _envPickerLabel;
     private readonly Button _machinesButton;
+    private readonly TextBox _searchBox;
     private readonly StackPanel _threadList = new() { Spacing = FlashTokens.Space.Xs };
     private readonly TextBlock _footerStatus;
 
@@ -72,6 +73,8 @@ internal sealed partial class SparksWindow : Window
     private readonly Dictionary<string, IReadOnlyList<SparksRemoteProjectSummary>> _remoteProjects = new(StringComparer.Ordinal);
     private readonly HashSet<string> _loadingMetadata = new(StringComparer.Ordinal);
     private readonly HashSet<string> _metadataAttempted = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _syncingEnvs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsedEnvs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _lastEnvOnline = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _secretDrafts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PasswordBox> _mountedSecretBoxes = new(StringComparer.Ordinal);
@@ -79,6 +82,7 @@ internal sealed partial class SparksWindow : Window
     private readonly Dictionary<string, string> _lastRunStatuses = new(StringComparer.Ordinal);
     private int _remoteBusyCount;
     private long _diffGeneration;
+    private long _detailGeneration;
     private bool _dialogOpen;
     private bool _isClosing;
 
@@ -102,6 +106,16 @@ internal sealed partial class SparksWindow : Window
 
         _machinesButton = NotesLook.Pill("flash.sparks.machines", "Remote Machines & Pairing", () => _ = OpenMachinesDialogAsync());
         _machinesButton.Content = NotesLook.Face(Symbol.Globe, "Machines", "FlashTextSecondaryBrush");
+
+        _searchBox = new TextBox
+        {
+            PlaceholderText = "Search across machines\u2026",
+            Background = NotesLook.Brush("FlashFillFieldBrush"),
+            BorderBrush = NotesLook.Brush("FlashStrokeControlBrush"),
+            CornerRadius = new CornerRadius(FlashTokens.Radius.Control),
+        };
+        AutomationProperties.SetAutomationId(_searchBox, "flash.sparks.search");
+        _searchBox.TextChanged += (_, _) => RenderThreadList();
 
         _footerStatus = NotesLook.Line("Idle", "SettingsNote", FlashTokens.Font.Size.SectionHeader, "FlashTextSecondaryBrush");
 
@@ -257,6 +271,8 @@ internal sealed partial class SparksWindow : Window
         {
             _ = _lastEnvOnline.Remove(stale);
             _ = _metadataAttempted.Remove(stale);
+            _ = _syncingEnvs.Remove(stale);
+            _ = _collapsedEnvs.Remove(stale);
             _ = _remoteCaps.Remove(stale);
             _ = _remoteProjects.Remove(stale);
         }
@@ -272,7 +288,7 @@ internal sealed partial class SparksWindow : Window
             var pid = _selectedProjectId ?? ActiveThread?.ProjectId;
             return pid is not null
                 ? _sparks.State.Projects.FirstOrDefault(p => p.Id == pid)
-                : _sparks.State.Projects.FirstOrDefault();
+                : _sparks.LocalProjects.FirstOrDefault();
         }
     }
 
@@ -292,16 +308,20 @@ internal sealed partial class SparksWindow : Window
                 ? _sparks.State.Inbox.FirstOrDefault(t => t.ProjectId == pid)?.Id
                 : _sparks.State.Inbox.FirstOrDefault()?.Id;
         }
-        _selectedProjectId ??= ActiveThread?.ProjectId ?? _sparks.State.Projects.FirstOrDefault()?.Id;
-        ReloadSelectedThread();
+        if (_sparks.OutboundEnvironments.Count == 0)
+        {
+            _selectedProjectId ??= ActiveThread?.ProjectId ?? _sparks.LocalProjects.FirstOrDefault()?.Id;
+        }
+        ReloadSelectedThread(syncRemote: true);
         ReloadProjectAux();
         RenderAll();
     }
 
     private void SelectThread(string? threadId)
     {
-        var prevProject = _selectedProjectId;
+        var prevEffectiveProject = ActiveProject?.Id;
         ++_diffGeneration;
+        ++_detailGeneration;
         _selectedThreadId = threadId;
         _diffSummary = null;
         _selectedDiffPath = null;
@@ -310,21 +330,26 @@ internal sealed partial class SparksWindow : Window
         _lastRunStatuses.Clear();
         if (threadId is not null && _sparks.State.Inbox.FirstOrDefault(t => t.Id == threadId) is { } thr)
         {
-            _selectedProjectId = thr.ProjectId;
+            if (!thr.IsRemote && (_selectedProjectId is not null || _sparks.OutboundEnvironments.Count == 0))
+            {
+                _selectedProjectId = thr.ProjectId;
+            }
             if (thr.Unread)
             {
                 _ = _sparks.UpdateThread(threadId, unread: false);
             }
         }
-        ReloadSelectedThread();
-        if (_selectedProjectId != prevProject)
+        ReloadSelectedThread(syncRemote: true);
+        var currentEffectiveProject = ActiveProject?.Id;
+        if (currentEffectiveProject != prevEffectiveProject
+            || _projectMcp?.ProjectId != currentEffectiveProject)
         {
             ReloadProjectAux();
         }
         RenderAll();
     }
 
-    private void ReloadSelectedThread(bool? includeDiff = null)
+    private void ReloadSelectedThread(bool? includeDiff = null, bool syncRemote = false)
     {
         if (_selectedThreadId is not { } tid)
         {
@@ -350,7 +375,11 @@ internal sealed partial class SparksWindow : Window
             _ = LoadRemoteMetadataAsync(rt.EnvironmentId);
         }
         var transitioned = RecordRunTransitions(_detail?.Runs ?? []);
-        if (syncDiff)
+        if (isRemote && (syncRemote || transitioned))
+        {
+            _ = HydrateRemoteThreadDetailAsync(tid, includeDiff: wantsDiff || (transitioned && _inspectorVisible && !_inspectorShowSubagents));
+        }
+        else if (syncDiff)
         {
             _diffSummary = _detail?.Diff;
             _ = LoadSelectedPatchIfNeededAsync(tid);
@@ -405,14 +434,14 @@ internal sealed partial class SparksWindow : Window
 
     private void ReloadProjectAux()
     {
-        if (ActiveProject?.Id is not { } pid)
+        if (ActiveProject is not { IsLocalWorkspace: true } proj)
         {
             _projectMcp = null;
             _skills = [];
             return;
         }
-        _projectMcp = _sparks.ProjectMcpStatus(pid);
-        _skills = _sparks.ListSkills(pid);
+        _projectMcp = _sparks.ProjectMcpStatus(proj.Id);
+        _skills = _sparks.ListSkills(proj.Id);
     }
 
     private async Task LoadRemoteMetadataAsync(string envId, bool userInitiated = false)
@@ -704,6 +733,7 @@ internal sealed partial class SparksWindow : Window
         envRow.Children.Add(_envPickerButton);
         envRow.Children.Add(_machinesButton);
         selectors.Children.Add(envRow);
+        selectors.Children.Add(_searchBox);
         Grid.SetRow(selectors, 2);
 
         var listScroll = new ScrollViewer

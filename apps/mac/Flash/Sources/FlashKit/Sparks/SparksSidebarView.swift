@@ -15,6 +15,7 @@ struct SparksSidebarView: View {
             projectSelector
             environmentSelector
             if model.sidebarTab == .threads {
+                searchBar
                 filterBar
                 threadList
             } else {
@@ -84,7 +85,7 @@ struct SparksSidebarView: View {
             Menu {
                 Button("All Workspaces") { model.selectProject(nil) }
                 Divider()
-                ForEach(model.controller.projects) { project in
+                ForEach(model.controller.localProjects) { project in
                     Button(project.name) { model.selectProject(project.id) }
                 }
                 Divider()
@@ -94,10 +95,14 @@ struct SparksSidebarView: View {
                     Image(systemName: "folder.fill")
                         .font(SparksMetrics.captionFont)
                         .foregroundStyle(FlashStyle.accentText)
-                    Text(model.activeProject?.name ?? "Select Workspace")
-                        .font(SparksMetrics.subtitleFont)
-                        .foregroundStyle(FlashStyle.textPrimary)
-                        .lineLimit(SparksMetrics.singleLine)
+                    Text(
+                        model.selectedProjectId.flatMap { pid in
+                            model.controller.projects.first { $0.id == pid }?.name
+                        } ?? "All Workspaces"
+                    )
+                    .font(SparksMetrics.subtitleFont)
+                    .foregroundStyle(FlashStyle.textPrimary)
+                    .lineLimit(SparksMetrics.singleLine)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(SparksMetrics.microFont)
@@ -194,6 +199,36 @@ struct SparksSidebarView: View {
         .padding(.bottom, SparksMetrics.spaceS)
     }
 
+    private var searchBar: some View {
+        HStack(spacing: SparksMetrics.spaceXS) {
+            Image(systemName: "magnifyingglass")
+                .font(SparksMetrics.microFont)
+                .foregroundStyle(FlashStyle.textTertiary)
+            TextField("Search sessions across machines\u{2026}", text: $model.searchQuery)
+                .textFieldStyle(.plain)
+                .font(SparksMetrics.captionFont)
+                .accessibilityIdentifier("flash.sparks.search")
+            if !model.searchQuery.isEmpty {
+                Button {
+                    model.searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(SparksMetrics.microFont)
+                        .foregroundStyle(FlashStyle.textTertiary)
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+            }
+        }
+        .padding(.horizontal, SparksMetrics.spaceS)
+        .padding(.vertical, SparksMetrics.spaceXS)
+        .background(
+            RoundedRectangle(cornerRadius: SparksMetrics.controlRadius, style: .continuous)
+                .fill(SparksMetrics.cardFill(dark: isDark))
+        )
+        .padding(.horizontal, SparksMetrics.spaceS)
+        .padding(.bottom, SparksMetrics.spaceXS)
+    }
+
     private var filterBar: some View {
         HStack(spacing: SparksMetrics.spaceXS) {
             ForEach(SparksInboxFilter.allCases) { filter in
@@ -221,14 +256,142 @@ struct SparksSidebarView: View {
 
     private var threadList: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: SparksMetrics.spaceTiny) {
-                if model.filteredRootThreads.isEmpty {
-                    Text(model.controller.projects.isEmpty ? "Add a workspace to start." : "No threads yet.")
-                        .font(SparksMetrics.captionFont)
-                        .foregroundStyle(FlashStyle.textTertiary)
-                        .padding(SparksMetrics.spaceM)
+            LazyVStack(alignment: .leading, spacing: SparksMetrics.spaceXS) {
+                let outbound = model.controller.outboundEnvironments
+                if outbound.isEmpty {
+                    if model.filteredRootThreads.isEmpty {
+                        Text(model.controller.projects.isEmpty ? "Add a workspace to start." : "No threads yet.")
+                            .font(SparksMetrics.captionFont)
+                            .foregroundStyle(FlashStyle.textTertiary)
+                            .padding(SparksMetrics.spaceM)
+                    } else {
+                        ForEach(model.filteredRootThreads) { thread in
+                            threadRow(thread, isChild: false)
+                            ForEach(model.visibleChildren(of: thread.id)) { child in
+                                threadRow(child, isChild: true)
+                            }
+                        }
+                    }
                 } else {
-                    ForEach(model.filteredRootThreads) { thread in
+                    // Unified T3 Connect multi-machine grouped sidebar
+                    machineSection(
+                        envId: "local",
+                        label: "This Mac",
+                        isOnline: true,
+                        isRemote: false,
+                        threads: model.filteredRootThreads(forEnvironment: "local")
+                    )
+                    ForEach(outbound) { env in
+                        machineSection(
+                            envId: env.id,
+                            label: env.label,
+                            isOnline: env.isOnline,
+                            isRemote: true,
+                            threads: model.filteredRootThreads(forEnvironment: env.id)
+                        )
+                    }
+                }
+            }
+            .padding(.horizontal, SparksMetrics.spaceS)
+            .padding(.vertical, SparksMetrics.spaceXS)
+        }
+    }
+
+    private func machineSection(
+        envId: String,
+        label: String,
+        isOnline: Bool,
+        isRemote: Bool,
+        threads: [SparksThread]
+    ) -> some View {
+        let collapsed = model.collapsedEnvironmentIds.contains(envId)
+        let activeCount = threads.filter { $0.status == "running" || $0.status == "waiting_approval" }.count
+        return VStack(alignment: .leading, spacing: SparksMetrics.spaceTiny) {
+            HStack(spacing: SparksMetrics.spaceXS) {
+                Button {
+                    model.toggleEnvironmentCollapsed(envId)
+                } label: {
+                    HStack(spacing: SparksMetrics.spaceXS) {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .font(SparksMetrics.microFont)
+                            .foregroundStyle(FlashStyle.textTertiary)
+                        Circle()
+                            .fill(isOnline ? FlashStyle.statusSuccess : FlashStyle.textTertiary)
+                            .frame(width: SparksMetrics.statusDotSize, height: SparksMetrics.statusDotSize)
+                        Text(label)
+                            .font(SparksMetrics.captionFont)
+                            .foregroundStyle(FlashStyle.textSecondary)
+                            .lineLimit(SparksMetrics.singleLine)
+                        if activeCount > 0 {
+                            Text("\(activeCount)")
+                                .font(SparksMetrics.microFont)
+                                .foregroundStyle(FlashStyle.accentText)
+                                .padding(.horizontal, SparksMetrics.spaceXS)
+                                .background(
+                                    RoundedRectangle(cornerRadius: SparksMetrics.badgeRadius, style: .continuous)
+                                        .fill(SparksMetrics.badgeFill(FlashStyle.accentText))
+                                )
+                        }
+                    }
+                }
+                .buttonStyle(StitchPlainButtonStyle())
+                Spacer(minLength: 0)
+                if isRemote {
+                    Button {
+                        model.syncRemoteSessions(for: envId, userInitiated: true)
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(SparksMetrics.microFont)
+                            .foregroundStyle(FlashStyle.textTertiary)
+                    }
+                    .buttonStyle(StitchPlainButtonStyle())
+                    .help("Sync sessions from \(label)")
+
+                    let remoteProjects = model.remoteProjectsByEnv[envId] ?? []
+                    if !remoteProjects.isEmpty {
+                        Menu {
+                            ForEach(remoteProjects) { rp in
+                                Button("New on \(rp.name)") {
+                                    model.createThreadOnRemote(
+                                        environmentId: envId,
+                                        remoteProjectId: rp.id,
+                                        remoteProjectName: rp.name
+                                    )
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(SparksMetrics.microFont)
+                                .foregroundStyle(FlashStyle.accentText)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .help("New thread on \(label)")
+                    }
+                } else {
+                    Button {
+                        model.selectEnvironment("local")
+                        model.createNewThread()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(SparksMetrics.microFont)
+                            .foregroundStyle(FlashStyle.textSecondary)
+                    }
+                    .buttonStyle(StitchPlainButtonStyle())
+                    .help("New local thread")
+                }
+            }
+            .padding(.horizontal, SparksMetrics.spaceXS)
+            .padding(.top, SparksMetrics.spaceXS)
+
+            if !collapsed {
+                if threads.isEmpty {
+                    Text(isRemote ? "No synced sessions" : "No local threads")
+                        .font(SparksMetrics.microFont)
+                        .foregroundStyle(FlashStyle.textTertiary)
+                        .padding(.leading, SparksMetrics.spaceM)
+                        .padding(.vertical, SparksMetrics.spaceTiny)
+                } else {
+                    ForEach(threads) { thread in
                         threadRow(thread, isChild: false)
                         ForEach(model.visibleChildren(of: thread.id)) { child in
                             threadRow(child, isChild: true)
@@ -236,8 +399,6 @@ struct SparksSidebarView: View {
                     }
                 }
             }
-            .padding(.horizontal, SparksMetrics.spaceS)
-            .padding(.vertical, SparksMetrics.spaceXS)
         }
     }
 
@@ -308,16 +469,23 @@ struct SparksSidebarView: View {
         .buttonStyle(StitchPlainButtonStyle())
         .contextMenu {
             Button(thread.pinned ? "Unpin Thread" : "Pin Thread") {
-                _ = model.controller.updateThread(threadId: thread.id, pinned: !thread.pinned)
+                Task { @MainActor in
+                    _ = await model.controller.updateThreadAsync(threadId: thread.id, pinned: !thread.pinned)
+                }
             }
             Button("Archive Thread") {
-                _ = model.controller.updateThread(threadId: thread.id, archived: true)
-                if model.selectedThreadId == thread.id { model.selectThread(nil) }
+                Task { @MainActor in
+                    _ = await model.controller.updateThreadAsync(threadId: thread.id, archived: true)
+                    if model.selectedThreadId == thread.id { model.selectThread(nil) }
+                }
             }
             Divider()
             Button("Delete Thread", role: .destructive) {
-                _ = model.controller.deleteThread(threadId: thread.id, force: true)
-                if model.selectedThreadId == thread.id { model.selectThread(nil) }
+                Task { @MainActor in
+                    _ = await model.controller.deleteThreadAsync(
+                        threadId: thread.id, force: true, deleteRemote: thread.isRemote)
+                    if model.selectedThreadId == thread.id { model.selectThread(nil) }
+                }
             }
         }
     }

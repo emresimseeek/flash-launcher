@@ -188,6 +188,11 @@ public struct SparksProject: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isRemoteExposed: Bool { remoteExposed ?? true }
+
+    /// True for real local workspaces; false for virtual mirrored remote projects.
+    public var isLocalWorkspace: Bool {
+        (environmentId.isEmpty || environmentId == "local") && !rootPath.isEmpty
+    }
 }
 
 /// Persistent Flash Sparks thread (root or delegated child).

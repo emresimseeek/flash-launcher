@@ -15,6 +15,11 @@ extension SparksController {
         environments.filter(\.isOutboundReachable)
     }
 
+    /// Local filesystem workspaces (excluding remote-only mirrored virtual projects).
+    public var localProjects: [SparksProject] {
+        projects.filter { $0.environmentId == "local" && !$0.rootPath.isEmpty }
+    }
+
     public func environment(for id: String?) -> SparksEnvironment? {
         guard let id, !id.isEmpty, id != "local" else { return nil }
         return environments.first { $0.id == id }
@@ -125,8 +130,10 @@ extension SparksController {
     }
 
     @discardableResult
-    public func envPairApprove(pairId: String) -> Bool {
-        guard send(["op": "env_pair_approve", "pair_id": pairId]) != nil else { return false }
+    public func envPairApprove(pairId: String, shareLocalSessions: Bool? = nil) -> Bool {
+        var payload: [String: Any] = ["op": "env_pair_approve", "pair_id": pairId]
+        if let shareLocalSessions { payload["share_local_sessions"] = shareLocalSessions }
+        guard send(payload) != nil else { return false }
         onStatus?("Approved remote machine link")
         refresh()
         return true
@@ -240,7 +247,8 @@ extension SparksController {
         endpointUrl: String? = nil,
         transport: String? = nil,
         remoteMaxPolicy: String? = nil,
-        autoConnect: Bool? = nil
+        autoConnect: Bool? = nil,
+        shareLocalSessions: Bool? = nil
     ) -> SparksEnvironment? {
         struct Reply: Decodable { let environment: SparksEnvironment }
         var payload: [String: Any] = [
@@ -252,6 +260,7 @@ extension SparksController {
         if let transport { payload["transport"] = transport }
         if let remoteMaxPolicy { payload["remote_max_policy"] = remoteMaxPolicy }
         if let autoConnect { payload["auto_connect"] = autoConnect }
+        if let shareLocalSessions { payload["share_local_sessions"] = shareLocalSessions }
         guard let raw = send(payload), let reply = SparksJSON.decode(Reply.self, raw) else { return nil }
         refresh()
         return reply.environment
@@ -264,7 +273,8 @@ extension SparksController {
         endpointUrl: String? = nil,
         transport: String? = nil,
         remoteMaxPolicy: String? = nil,
-        autoConnect: Bool? = nil
+        autoConnect: Bool? = nil,
+        shareLocalSessions: Bool? = nil
     ) async -> SparksEnvironment? {
         struct Reply: Decodable { let environment: SparksEnvironment }
         var payload: [String: Any] = [
@@ -276,9 +286,91 @@ extension SparksController {
         if let transport { payload["transport"] = transport }
         if let remoteMaxPolicy { payload["remote_max_policy"] = remoteMaxPolicy }
         if let autoConnect { payload["auto_connect"] = autoConnect }
+        if let shareLocalSessions { payload["share_local_sessions"] = shareLocalSessions }
         guard let raw = await sendAsync(payload), let reply = SparksJSON.decode(Reply.self, raw) else { return nil }
         refresh()
         return reply.environment
+    }
+
+    @discardableResult
+    public func envSyncSessionsAsync(
+        environmentId: String,
+        suppressError: Bool = false
+    ) async -> SparksEnvSyncResult? {
+        guard
+            let raw = await sendAsync(
+                ["op": "env_sync_sessions", "environment_id": environmentId],
+                suppressError: suppressError),
+            let reply = SparksJSON.decode(SparksEnvSyncResult.self, raw)
+        else { return nil }
+        refresh()
+        return reply
+    }
+
+    @discardableResult
+    public func updateThreadAsync(
+        threadId: String,
+        title: String? = nil,
+        pinned: Bool? = nil,
+        archived: Bool? = nil,
+        unread: Bool? = nil,
+        approvalPolicy: String? = nil,
+        interactionMode: String? = nil,
+        reasoningEffort: String? = nil
+    ) async -> Bool {
+        var payload: [String: Any] = ["op": "thread_update", "thread_id": threadId]
+        if let title { payload["title"] = title }
+        if let pinned { payload["pinned"] = pinned }
+        if let archived { payload["archived"] = archived }
+        if let unread { payload["unread"] = unread }
+        if let approvalPolicy { payload["approval_policy"] = approvalPolicy }
+        if let interactionMode { payload["interaction_mode"] = interactionMode }
+        if let reasoningEffort { payload["reasoning_effort"] = reasoningEffort }
+        guard await sendAsync(payload) != nil else { return false }
+        refresh()
+        return true
+    }
+
+    @discardableResult
+    public func switchDriverAsync(threadId: String, driver: String, model: String? = nil) async -> Bool {
+        var payload: [String: Any] = [
+            "op": "thread_switch_driver",
+            "thread_id": threadId,
+            "driver": driver,
+        ]
+        if let model { payload["model"] = model }
+        guard await sendAsync(payload) != nil else { return false }
+        refresh()
+        return true
+    }
+
+    @discardableResult
+    public func deleteThreadAsync(threadId: String, force: Bool = false, deleteRemote: Bool = false) async -> Bool {
+        var payload: [String: Any] = ["op": "thread_delete", "thread_id": threadId, "force": force]
+        if deleteRemote { payload["delete_remote"] = true }
+        guard await sendAsync(payload) != nil else { return false }
+        refresh()
+        return true
+    }
+
+    public func threadDetailAsync(
+        threadId: String,
+        includeDiff: Bool = false,
+        syncRemote: Bool = true,
+        suppressError: Bool = true
+    ) async -> SparksThreadDetail? {
+        guard
+            let raw = await sendAsync(
+                [
+                    "op": "thread_get",
+                    "thread_id": threadId,
+                    "include_diff": includeDiff,
+                    "sync_remote": syncRemote,
+                ],
+                suppressError: suppressError
+            )
+        else { return nil }
+        return SparksJSON.decode(SparksThreadDetail.self, raw)
     }
 
     @discardableResult
@@ -358,7 +450,7 @@ extension SparksController {
 
     @discardableResult
     public func createThreadAsync(
-        projectId: String,
+        projectId: String? = nil,
         title: String? = nil,
         driver: String? = nil,
         model: String? = nil,
@@ -366,21 +458,23 @@ extension SparksController {
         interactionMode: String = "default",
         reasoningEffort: String = "medium",
         environmentId: String? = nil,
-        remoteProjectId: String? = nil
+        remoteProjectId: String? = nil,
+        remoteProjectName: String? = nil
     ) async -> SparksThread? {
         struct Reply: Decodable { let thread: SparksThread }
         var payload: [String: Any] = [
             "op": "thread_create",
-            "project_id": projectId,
             "interaction_mode": interactionMode,
             "reasoning_effort": reasoningEffort,
         ]
+        if let projectId, !projectId.isEmpty { payload["project_id"] = projectId }
         if let title, !title.isEmpty { payload["title"] = title }
         if let driver, !driver.isEmpty { payload["driver"] = driver }
         if let model, !model.isEmpty { payload["model"] = model }
         if let worktreeMode, !worktreeMode.isEmpty { payload["worktree_mode"] = worktreeMode }
         if let environmentId, !environmentId.isEmpty { payload["environment_id"] = environmentId }
         if let remoteProjectId, !remoteProjectId.isEmpty { payload["remote_project_id"] = remoteProjectId }
+        if let remoteProjectName, !remoteProjectName.isEmpty { payload["remote_project_name"] = remoteProjectName }
         guard let raw = await sendAsync(payload),
             let reply = SparksJSON.decode(Reply.self, raw)
         else { return nil }

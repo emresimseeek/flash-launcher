@@ -62,7 +62,13 @@ public sealed record SparksProject(
     string GitRemoteNorm,
     bool RemoteExposed,
     long CreatedAtMs,
-    long UpdatedAtMs);
+    long UpdatedAtMs)
+{
+    /// <summary>True for real local workspaces; false for virtual mirrored remote projects.</summary>
+    public bool IsLocalWorkspace =>
+        (string.IsNullOrEmpty(EnvironmentId) || EnvironmentId == "local")
+        && !string.IsNullOrEmpty(RootPath);
+}
 
 /// <summary>Persistent Flash Sparks thread (local root, delegated child, or remote proxy).</summary>
 public sealed record SparksThread(
@@ -362,6 +368,7 @@ public sealed record SparksEnvironment(
     long LastEventSeq,
     string RemoteMaxPolicy,
     bool AutoConnect,
+    bool ShareLocalSessions,
     long CreatedAtMs,
     long UpdatedAtMs)
 {
@@ -454,7 +461,17 @@ public sealed record SparksEnvCapabilities(
     string HostName,
     uint ProtocolVersion,
     string RemotePolicyCeiling,
-    IReadOnlyList<SparksDriverInfo> Drivers);
+    IReadOnlyList<SparksDriverInfo> Drivers,
+    bool ShareLocalSessions = false,
+    int ExposedProjectCount = 0,
+    int SharedThreadCount = 0);
+
+/// <summary>Result returned by <c>env_sync_sessions</c> after syncing a peer's T3 Connect sessions.</summary>
+public sealed record SparksEnvSyncResult(
+    string EnvironmentId,
+    int SyncedThreads,
+    int RemovedThreads,
+    bool ShareLocalSessions);
 
 /// <summary>Redacted summary of one <c>remote_exposed</c> project on a paired remote machine.</summary>
 public sealed record SparksRemoteProjectSummary(

@@ -58,6 +58,16 @@ public sealed partial class SparksController
     public IReadOnlyList<SparksEnvironment> OutboundEnvironments =>
         State.Environments.Where(static e => e.IsOutboundReachable).ToList();
 
+    /// <summary>Registered local workspaces (excluding virtual mirrored remote projects).</summary>
+    public IReadOnlyList<SparksProject> LocalProjects =>
+        State.Projects.Where(static p => p.IsLocalWorkspace).ToList();
+
+    /// <summary>Human name of a registered or mirrored project id.</summary>
+    public string ProjectName(string? projectId) =>
+        string.IsNullOrEmpty(projectId)
+            ? ""
+            : State.Projects.FirstOrDefault(p => p.Id == projectId)?.Name ?? "";
+
     /// <summary>Looks up a paired environment by id.</summary>
     public SparksEnvironment? EnvironmentOf(string? envId) =>
         string.IsNullOrEmpty(envId) || envId == "local"
@@ -277,7 +287,7 @@ public sealed partial class SparksController
         string interactionMode = "default",
         string reasoningEffort = "medium")
     {
-        var raw = Send(BuildThreadCreateJson(projectId, title, driver, worktreeMode, interactionMode, reasoningEffort, null, null));
+        var raw = Send(BuildThreadCreateJson(projectId, title, driver, worktreeMode, interactionMode, reasoningEffort, null, null, null));
         if (raw is null || SparksJson.ParseWrappedThread(raw) is not { } thr)
         {
             return null;
@@ -288,17 +298,18 @@ public sealed partial class SparksController
 
     /// <summary>Creates a local or remote proxy thread asynchronously off the UI thread.</summary>
     public async Task<SparksThread?> CreateThreadAsync(
-        string projectId,
+        string? projectId,
         string? title = null,
         string? driver = null,
         string? worktreeMode = null,
         string interactionMode = "default",
         string reasoningEffort = "medium",
         string? environmentId = null,
-        string? remoteProjectId = null)
+        string? remoteProjectId = null,
+        string? remoteProjectName = null)
     {
         var raw = await SendAsync(BuildThreadCreateJson(
-            projectId, title, driver, worktreeMode, interactionMode, reasoningEffort, environmentId, remoteProjectId));
+            projectId, title, driver, worktreeMode, interactionMode, reasoningEffort, environmentId, remoteProjectId, remoteProjectName));
         if (raw is null || SparksJson.ParseWrappedThread(raw) is not { } thr)
         {
             return null;
@@ -319,7 +330,35 @@ public sealed partial class SparksController
         return raw is null ? null : SparksJson.ParseThreadDetail(raw);
     }
 
-    /// <summary>Updates thread metadata (pinned, archived, unread, approval policy, mode, reasoning effort).</summary>
+    /// <summary>
+    /// Loads full thread detail off the UI thread, optionally hydrating full remote history,
+    /// runs, events, approvals, and diff from the owning peer when <paramref name="syncRemote"/> is true.
+    /// </summary>
+    public async Task<SparksThreadDetail?> ThreadDetailAsync(
+        string threadId,
+        bool includeDiff = false,
+        bool syncRemote = false,
+        bool suppressError = false)
+    {
+        var raw = await SendAsync(SparksJson.WriteObject(w =>
+        {
+            w.WriteString("op", "thread_get");
+            w.WriteString("thread_id", threadId);
+            w.WriteBoolean("include_diff", includeDiff);
+            if (syncRemote)
+            {
+                w.WriteBoolean("sync_remote", true);
+            }
+        }), suppressError);
+        var detail = raw is null ? null : SparksJson.ParseThreadDetail(raw);
+        if (syncRemote && detail is not null)
+        {
+            Refresh();
+        }
+        return detail;
+    }
+
+    /// <summary>Updates thread metadata synchronously (prefer <see cref="UpdateThreadAsync"/> for remote threads).</summary>
     public bool UpdateThread(
         string threadId,
         bool? pinned = null,
@@ -329,35 +368,7 @@ public sealed partial class SparksController
         string? interactionMode = null,
         string? reasoningEffort = null)
     {
-        var raw = Send(SparksJson.WriteObject(w =>
-        {
-            w.WriteString("op", "thread_update");
-            w.WriteString("thread_id", threadId);
-            if (pinned is { } p)
-            {
-                w.WriteBoolean("pinned", p);
-            }
-            if (archived is { } a)
-            {
-                w.WriteBoolean("archived", a);
-            }
-            if (unread is { } u)
-            {
-                w.WriteBoolean("unread", u);
-            }
-            if (approvalPolicy is not null)
-            {
-                w.WriteString("approval_policy", approvalPolicy);
-            }
-            if (interactionMode is not null)
-            {
-                w.WriteString("interaction_mode", interactionMode);
-            }
-            if (reasoningEffort is not null)
-            {
-                w.WriteString("reasoning_effort", reasoningEffort);
-            }
-        }));
+        var raw = Send(BuildThreadUpdateJson(threadId, pinned, archived, unread, approvalPolicy, interactionMode, reasoningEffort));
         if (raw is null)
         {
             return false;
@@ -366,19 +377,41 @@ public sealed partial class SparksController
         return true;
     }
 
-    /// <summary>Switches the active execution driver mid-thread.</summary>
+    /// <summary>Updates thread metadata asynchronously off the UI thread (safe for remote proxy threads).</summary>
+    public async Task<bool> UpdateThreadAsync(
+        string threadId,
+        bool? pinned = null,
+        bool? archived = null,
+        bool? unread = null,
+        string? approvalPolicy = null,
+        string? interactionMode = null,
+        string? reasoningEffort = null)
+    {
+        var raw = await SendAsync(BuildThreadUpdateJson(threadId, pinned, archived, unread, approvalPolicy, interactionMode, reasoningEffort));
+        if (raw is null)
+        {
+            return false;
+        }
+        Refresh();
+        return true;
+    }
+
+    /// <summary>Switches the active execution driver mid-thread synchronously.</summary>
     public bool SwitchDriver(string threadId, string driver, string? model = null)
     {
-        var raw = Send(SparksJson.WriteObject(w =>
+        var raw = Send(BuildSwitchDriverJson(threadId, driver, model));
+        if (raw is null)
         {
-            w.WriteString("op", "thread_switch_driver");
-            w.WriteString("thread_id", threadId);
-            w.WriteString("driver", driver);
-            if (model is not null)
-            {
-                w.WriteString("model", model);
-            }
-        }));
+            return false;
+        }
+        Refresh();
+        return true;
+    }
+
+    /// <summary>Switches the active execution driver asynchronously off the UI thread (safe for remote threads).</summary>
+    public async Task<bool> SwitchDriverAsync(string threadId, string driver, string? model = null)
+    {
+        var raw = await SendAsync(BuildSwitchDriverJson(threadId, driver, model));
         if (raw is null)
         {
             return false;
@@ -388,13 +421,38 @@ public sealed partial class SparksController
     }
 
     /// <summary>Deletes a thread and optionally forces removal of dirty worktrees.</summary>
-    public bool DeleteThread(string threadId, bool force = false)
+    public bool DeleteThread(string threadId, bool force = false, bool deleteRemote = false)
     {
         var raw = Send(SparksJson.WriteObject(w =>
         {
             w.WriteString("op", "thread_delete");
             w.WriteString("thread_id", threadId);
             w.WriteBoolean("force", force);
+            if (deleteRemote)
+            {
+                w.WriteBoolean("delete_remote", true);
+            }
+        }));
+        if (raw is null)
+        {
+            return false;
+        }
+        Refresh();
+        return true;
+    }
+
+    /// <summary>Deletes a local or remote thread asynchronously off the UI thread.</summary>
+    public async Task<bool> DeleteThreadAsync(string threadId, bool force = false, bool deleteRemote = false)
+    {
+        var raw = await SendAsync(SparksJson.WriteObject(w =>
+        {
+            w.WriteString("op", "thread_delete");
+            w.WriteString("thread_id", threadId);
+            w.WriteBoolean("force", force);
+            if (deleteRemote)
+            {
+                w.WriteBoolean("delete_remote", true);
+            }
         }));
         if (raw is null)
         {
@@ -651,18 +709,22 @@ public sealed partial class SparksController
     // ---- Bridge Helpers ----
 
     private static string BuildThreadCreateJson(
-        string projectId,
+        string? projectId,
         string? title,
         string? driver,
         string? worktreeMode,
         string interactionMode,
         string reasoningEffort,
         string? environmentId,
-        string? remoteProjectId) =>
+        string? remoteProjectId,
+        string? remoteProjectName) =>
         SparksJson.WriteObject(w =>
         {
             w.WriteString("op", "thread_create");
-            w.WriteString("project_id", projectId);
+            if (!string.IsNullOrWhiteSpace(projectId))
+            {
+                w.WriteString("project_id", projectId);
+            }
             w.WriteString("interaction_mode", interactionMode);
             w.WriteString("reasoning_effort", reasoningEffort);
             if (!string.IsNullOrWhiteSpace(title))
@@ -684,6 +746,60 @@ public sealed partial class SparksController
             if (!string.IsNullOrWhiteSpace(remoteProjectId))
             {
                 w.WriteString("remote_project_id", remoteProjectId);
+            }
+            if (!string.IsNullOrWhiteSpace(remoteProjectName))
+            {
+                w.WriteString("remote_project_name", remoteProjectName);
+            }
+        });
+
+    private static string BuildThreadUpdateJson(
+        string threadId,
+        bool? pinned,
+        bool? archived,
+        bool? unread,
+        string? approvalPolicy,
+        string? interactionMode,
+        string? reasoningEffort) =>
+        SparksJson.WriteObject(w =>
+        {
+            w.WriteString("op", "thread_update");
+            w.WriteString("thread_id", threadId);
+            if (pinned is { } p)
+            {
+                w.WriteBoolean("pinned", p);
+            }
+            if (archived is { } a)
+            {
+                w.WriteBoolean("archived", a);
+            }
+            if (unread is { } u)
+            {
+                w.WriteBoolean("unread", u);
+            }
+            if (approvalPolicy is not null)
+            {
+                w.WriteString("approval_policy", approvalPolicy);
+            }
+            if (interactionMode is not null)
+            {
+                w.WriteString("interaction_mode", interactionMode);
+            }
+            if (reasoningEffort is not null)
+            {
+                w.WriteString("reasoning_effort", reasoningEffort);
+            }
+        });
+
+    private static string BuildSwitchDriverJson(string threadId, string driver, string? model) =>
+        SparksJson.WriteObject(w =>
+        {
+            w.WriteString("op", "thread_switch_driver");
+            w.WriteString("thread_id", threadId);
+            w.WriteString("driver", driver);
+            if (model is not null)
+            {
+                w.WriteString("model", model);
             }
         });
 

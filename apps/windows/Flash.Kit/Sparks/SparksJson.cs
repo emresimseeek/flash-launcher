@@ -313,6 +313,21 @@ public static class SparksJson
             : null;
     }
 
+    internal static SparksEnvSyncResult? ParseEnvSyncResult(string raw)
+    {
+        using var doc = TryParse(raw);
+        if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        var r = doc.RootElement;
+        return new SparksEnvSyncResult(
+            Str(r, "environment_id"),
+            I32(r, "synced_threads"),
+            I32(r, "removed_threads"),
+            Bool(r, "share_local_sessions"));
+    }
+
     internal static IReadOnlyList<SparksRemoteProjectSummary>? ParseRemoteProjects(string raw)
     {
         using var doc = TryParse(raw);
@@ -582,6 +597,7 @@ public static class SparksJson
         I64(e, "last_event_seq"),
         Str(e, "remote_max_policy", "workspace_auto"),
         Bool(e, "auto_connect", true),
+        Bool(e, "share_local_sessions"),
         I64(e, "created_at_ms"),
         I64(e, "updated_at_ms"));
 
@@ -614,7 +630,10 @@ public static class SparksJson
         Str(e, "host_name"),
         U32(e, "protocol_version", 1),
         Str(e, "remote_policy_ceiling", "workspace_auto"),
-        ReadArray(e, "drivers", ReadDriver));
+        ReadArray(e, "drivers", ReadDriver),
+        Bool(e, "share_local_sessions"),
+        I32(e, "exposed_project_count"),
+        I32(e, "shared_thread_count"));
 
     private static IReadOnlyList<T> ReadArray<T>(JsonElement obj, string name, Func<JsonElement, T> map)
     {
