@@ -22,6 +22,14 @@ public enum SparksMetrics {
     public static let trafficLightClearance = SettingsSidebarMetrics.trafficLightClearance
     public static let sheetWidth: CGFloat = 520
     public static let sheetHeight: CGFloat = 480
+    public static let machinesSheetWidth: CGFloat = 660
+    public static let machinesSheetHeight: CGFloat = 640
+    public static let handoffSheetWidth: CGFloat = 520
+    public static let handoffPromptHeight: CGFloat = 96
+    public static let compactPickerWidth: CGFloat = 170
+    public static let fingerprintPrefixLength = 16
+    public static let sasPollIntervalNanoseconds: UInt64 = 1_000_000_000
+    public static let maxSasPollAttempts = 125
 
     // Spacing & radii
     public static let spaceTiny: CGFloat = 2
@@ -62,6 +70,7 @@ public enum SparksMetrics {
     public static let microFont = Font.system(size: 10, weight: .semibold)
     public static let monoFont = Font.system(size: 11.5, weight: .regular, design: .monospaced)
     public static let monoBadgeFont = Font.system(size: 10.5, weight: .medium, design: .monospaced)
+    public static let sasCodeFont = Font.system(size: 24, weight: .bold, design: .monospaced)
 
     // Opacities
     public static let cardFillOpacity: Double = 0.045

@@ -13,6 +13,7 @@ struct SparksSidebarView: View {
             navTabs
             Divider().overlay(FlashStyle.strokeDivider)
             projectSelector
+            environmentSelector
             if model.sidebarTab == .threads {
                 filterBar
                 threadList
@@ -124,7 +125,73 @@ struct SparksSidebarView: View {
             .accessibilityIdentifier("flash.sparks.addProject")
         }
         .padding(.horizontal, SparksMetrics.spaceS)
-        .padding(.vertical, SparksMetrics.spaceS)
+        .padding(.top, SparksMetrics.spaceS)
+        .padding(.bottom, SparksMetrics.spaceXS)
+    }
+
+    private var environmentSelector: some View {
+        let hasPendingPair = !model.controller.pendingPairApprovals.isEmpty
+        return HStack(spacing: SparksMetrics.spaceXS) {
+            Menu {
+                Button("This Mac (Local)") { model.selectEnvironment("local") }
+                if !model.controller.environments.isEmpty {
+                    Divider()
+                    ForEach(model.controller.environments) { env in
+                        Button("\(env.label) (\(env.isOnline ? "Online" : env.status))") {
+                            model.selectEnvironment(env.id)
+                        }
+                    }
+                }
+                Divider()
+                Button("Machines & Pairing\u{2026}") {
+                    model.showingMachinesSheet = true
+                }
+            } label: {
+                HStack(spacing: SparksMetrics.spaceXS) {
+                    Image(systemName: model.selectedEnvironmentId == "local" ? "laptopcomputer" : "network")
+                        .font(SparksMetrics.captionFont)
+                        .foregroundStyle(
+                            model.selectedEnvironmentId == "local" ? FlashStyle.textSecondary : FlashStyle.accentText
+                        )
+                    Text(model.selectedEnvironmentLabel)
+                        .font(SparksMetrics.captionFont)
+                        .foregroundStyle(FlashStyle.textPrimary)
+                        .lineLimit(SparksMetrics.singleLine)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(SparksMetrics.microFont)
+                        .foregroundStyle(FlashStyle.textTertiary)
+                }
+                .padding(.horizontal, SparksMetrics.spaceS)
+                .padding(.vertical, SparksMetrics.spaceXS)
+                .background(
+                    RoundedRectangle(cornerRadius: SparksMetrics.controlRadius, style: .continuous)
+                        .fill(SparksMetrics.cardFill(dark: isDark))
+                )
+            }
+            .menuStyle(.borderlessButton)
+
+            Button {
+                model.showingMachinesSheet = true
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "network")
+                        .font(SparksMetrics.captionFont)
+                        .foregroundStyle(hasPendingPair ? FlashStyle.statusWarning : FlashStyle.textSecondary)
+                        .frame(width: SparksMetrics.iconButtonSize, height: SparksMetrics.iconButtonSize)
+                    if hasPendingPair {
+                        Circle()
+                            .fill(FlashStyle.statusWarning)
+                            .frame(width: SparksMetrics.statusDotSize, height: SparksMetrics.statusDotSize)
+                    }
+                }
+            }
+            .buttonStyle(StitchPlainButtonStyle())
+            .help("Remote Machines & Pairing")
+            .accessibilityIdentifier("flash.sparks.machines")
+        }
+        .padding(.horizontal, SparksMetrics.spaceS)
+        .padding(.bottom, SparksMetrics.spaceS)
     }
 
     private var filterBar: some View {
@@ -202,6 +269,12 @@ struct SparksSidebarView: View {
                             .lineLimit(SparksMetrics.singleLine)
                     }
                     HStack(spacing: SparksMetrics.spaceXS) {
+                        if thread.isRemote {
+                            Text(model.controller.environmentLabel(for: thread.environmentId))
+                                .font(SparksMetrics.microFont)
+                                .foregroundStyle(FlashStyle.accentText)
+                                .lineLimit(SparksMetrics.singleLine)
+                        }
                         Text(driverShortLabel(thread.driver))
                             .font(SparksMetrics.microFont)
                             .foregroundStyle(FlashStyle.textTertiary)

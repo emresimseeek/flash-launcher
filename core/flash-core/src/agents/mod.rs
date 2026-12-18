@@ -556,7 +556,7 @@ impl AgentsService {
 
             "thread_list" | "thread_inbox" => self.op_thread_list(&v),
             "thread_get" => self.op_thread_get(&v),
-            "thread_create" => self.op_thread_create(&v),
+            "thread_create" => self.op_thread_create_routed(&v),
             "thread_update" => self.op_thread_update(&v),
             "thread_switch_driver" => self.op_thread_switch_driver(&v),
             "thread_delete" => self.op_thread_delete(&v),

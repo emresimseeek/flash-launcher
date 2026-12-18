@@ -464,6 +464,141 @@ struct SparksTests {
         }
         #expect(CommandSymbols.symbol(forIconKey: "sparks.future_command") == "bolt.square.fill")
     }
+
+    @Test(
+        "two-node loopback E2EE flash-link pairing, capabilities, project link, remote thread create, handoff, and unlink"
+    )
+    func remoteFlashLinkPairingAndHandoffLifecycle() async throws {
+        let host = try SparksCoreFixture("sparks-remote-host")
+        let client = try SparksCoreFixture("sparks-remote-client")
+        defer {
+            _ = host.controller.envHostStop()
+        }
+
+        host.controller.ensureLoaded()
+        client.controller.ensureLoaded()
+
+        let hostProj = try #require(
+            host.controller.addProject(
+                rootPath: host.repoURL.path(percentEncoded: false), name: "HostRepo", worktreeMode: "in_place")
+        )
+        let clientProj = try #require(
+            client.controller.addProject(
+                rootPath: client.repoURL.path(percentEncoded: false), name: "ClientRepo", worktreeMode: "in_place")
+        )
+
+        // 1. Host starts loopback daemon on an ephemeral port and generates a 5-min flash-link://.
+        let hostStatus = try #require(host.controller.envHostStart(port: 0))
+        #expect(hostStatus.running)
+        #expect(host.controller.remoteHostRunning)
+        let flashLink = try #require(host.controller.envPairFlashLink())
+        #expect(flashLink.flashLink.hasPrefix("flash-link://pair/v1?"))
+
+        // 2. Client pairs via one-paste flash-link:// off @MainActor.
+        let pairedEnv = try #require(
+            await client.controller.envPairLinkAsync(flashLink: flashLink.flashLink, label: "Windows Rig")
+        )
+        #expect(pairedEnv.label == "Windows Rig")
+        #expect(client.controller.environments.contains { $0.id == pairedEnv.id })
+        #expect(client.controller.environmentLabel(for: pairedEnv.id) == "Windows Rig")
+
+        // 3. Ping, capabilities, and exposed project discovery over E2EE.
+        let ping = try #require(await client.controller.envPingAsync(environmentId: pairedEnv.id))
+        #expect(ping.ok)
+        let caps = try #require(await client.controller.envCapabilitiesAsync(environmentId: pairedEnv.id))
+        #expect(caps.protocolVersion == 1)
+        #expect(!caps.drivers.isEmpty)
+
+        let discovered = await client.controller.envProjectsListAsync(environmentId: pairedEnv.id)
+        #expect(discovered.contains { $0.id == hostProj.id })
+
+        // 4. Explicit local -> remote project link + direct remote thread creation.
+        #expect(
+            client.controller.projectLinkRemote(
+                localProjectId: clientProj.id, environmentId: pairedEnv.id, remoteProjectId: hostProj.id)
+        )
+        #expect(
+            client.controller.linkedRemoteProjectId(localProjectId: clientProj.id, environmentId: pairedEnv.id)
+                == hostProj.id
+        )
+
+        let remoteThread = try #require(
+            await client.controller.createThreadAsync(
+                projectId: clientProj.id,
+                title: "Build on Windows",
+                environmentId: pairedEnv.id
+            )
+        )
+        #expect(remoteThread.isRemote)
+        #expect(remoteThread.effectiveEnvironmentId == pairedEnv.id)
+
+        // Remote threads must disable local worktree terminal directory.
+        let model = SparksWorkspaceModel(controller: client.controller)
+        model.selectEnvironment(pairedEnv.id)
+        #expect(model.selectedEnvironmentId == pairedEnv.id)
+        model.selectThread(remoteThread.id)
+        #expect(model.activeWorktreeDirectory == nil)
+
+        // 5. Cross-machine thread handoff archives local source thread and creates remote proxy.
+        let localThread = try #require(
+            client.controller.createThread(
+                projectId: clientProj.id, title: "Local To Remote", worktreeMode: "in_place")
+        )
+        let handoff = try #require(
+            await client.controller.threadHandoffAsync(
+                threadId: localThread.id,
+                targetEnvironmentId: pairedEnv.id,
+                includePatch: false
+            )
+        )
+        #expect(handoff.targetThread.isRemote)
+        #expect(handoff.sourceThread?.archived == true)
+        #expect(handoff.targetEnvironmentLabel == "Windows Rig")
+
+        // 6. Hiding host project via remote_exposed = false removes it from remote discovery.
+        #expect(host.controller.updateProject(id: hostProj.id, remoteExposed: false))
+        let afterHide = await client.controller.envProjectsListAsync(environmentId: pairedEnv.id)
+        #expect(afterHide.isEmpty)
+
+        // 7. Unlink immediately revokes peer and resets Environment Switcher to "local".
+        model.unlinkEnvironment(pairedEnv.id)
+        #expect(model.selectedEnvironmentId == "local")
+        #expect(client.controller.environments.isEmpty)
+    }
+
+    @Test("two-node interactive Vaudenay visual SAS pairing matches 6-digit code and approves cleanly")
+    func interactiveVisualSasPairing() async throws {
+        let host = try SparksCoreFixture("sparks-sas-host")
+        let client = try SparksCoreFixture("sparks-sas-client")
+        defer {
+            _ = host.controller.envHostStop()
+        }
+
+        host.controller.ensureLoaded()
+        client.controller.ensureLoaded()
+
+        let hostStatus = try #require(host.controller.envHostStart(port: 0))
+        let endpoint = try #require(hostStatus.loopbackUrl)
+        #expect(host.controller.envPairWindowOpen() != nil)
+
+        let begun = try #require(
+            await client.controller.envPairBeginAsync(endpointUrl: endpoint, label: "Mac Studio")
+        )
+        #expect(begun.sasCode.count == 7)  // XXX-XXX
+
+        let updatedHost = try #require(host.controller.envHostStatus())
+        let pending = try #require(updatedHost.pendingPairApprovals.first { $0.pairId == begun.pairId })
+        #expect(pending.sasCode == begun.sasCode)
+
+        #expect(host.controller.envPairApprove(pairId: begun.pairId))
+
+        let polled = try #require(await client.controller.envPairPollAsync(pairId: begun.pairId))
+        #expect(polled.state == "approved")
+        #expect(polled.environment?.label == "Mac Studio")
+        #expect(client.controller.environments.count == 1)
+
+        #expect(client.controller.envUnlink(environmentId: try #require(polled.environment?.id)))
+    }
 }
 
 private final class TerminalWaiter: @unchecked Sendable {

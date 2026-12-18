@@ -1,12 +1,14 @@
 //! Remote proxy forwarding helpers for threads, runs, approvals, and secrets hosted on a linked
 //! peer machine.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use flash_agents::{
-    AgentRun, AgentThread, ApprovalDecision, DEFAULT_ENVIRONMENT_ID, InteractionMode,
-    ReasoningEffort, RunStatus, ThreadStatus, allocate_id, scrubbed_env_keys_from_current,
+    AgentRun, AgentThread, ApprovalDecision, ApprovalPolicy, DEFAULT_ENVIRONMENT_ID, DriverKind,
+    InteractionMode, ReasoningEffort, RunStatus, ThreadStatus, WorktreeMode, allocate_id,
+    scrubbed_env_keys_from_current,
 };
 use flash_plugin_host::program::{Capture, RunOutcome, RunSpec, RunStop, run as run_program};
 use flash_plugin_host::secret::SecretBytes;
@@ -16,11 +18,186 @@ use serde_json::{Value as JsonValue, json};
 use crate::error::Error;
 use crate::sync::lock;
 
-use super::convert::{map_agent_err, run_to_row, thread_to_row, to_json, truncate_title};
+use super::convert::{
+    map_agent_err, opt_str, require_str, run_to_row, thread_to_row, to_json, truncate_title,
+};
 use super::ops::StartRunOptions;
 use super::{AgentsService, commit_op, commit_ops, emit_agents_changed_force};
 
 impl AgentsService {
+    /// Routes `thread_create` to a paired remote host when `environment_id` names a remote peer,
+    /// otherwise creates a local thread via [`Self::op_thread_create`].
+    pub(super) fn op_thread_create_routed(
+        self: &Arc<Self>,
+        v: &JsonValue,
+    ) -> Result<String, Error> {
+        if let Some(env_id) =
+            opt_str(v, "environment_id").filter(|e| !e.is_empty() && *e != DEFAULT_ENVIRONMENT_ID)
+        {
+            return self.remote_proxy_thread_create(env_id, v);
+        }
+        self.op_thread_create(v)
+    }
+
+    /// Creates a new root thread on a paired remote machine and persists a local proxy thread.
+    fn remote_proxy_thread_create(
+        self: &Arc<Self>,
+        env_id: &str,
+        v: &JsonValue,
+    ) -> Result<String, Error> {
+        let project_id = require_str(v, "project_id")?;
+        let (project, env_ceiling) = {
+            let g = lock(&self.inner);
+            if g.shutting_down {
+                return Err(Error::ShuttingDown);
+            }
+            let project = g
+                .projects
+                .iter()
+                .find(|p| p.id == project_id)
+                .cloned()
+                .ok_or(Error::NotFound {
+                    what: "agent project",
+                })?;
+            let env = g
+                .environments
+                .iter()
+                .find(|e| e.id == env_id && e.status != "revoked")
+                .ok_or(Error::NotFound {
+                    what: "remote environment",
+                })?;
+            (project, env.remote_max_policy)
+        };
+        let remote_project_id =
+            self.resolve_remote_project_id(&project.id, env_id, opt_str(v, "remote_project_id"))?;
+        let driver = opt_str(v, "driver")
+            .and_then(|s| s.parse::<DriverKind>().ok())
+            .unwrap_or(project.default_driver);
+        let model =
+            opt_str(v, "model").map_or_else(|| project.default_model.clone(), str::to_owned);
+        let title = opt_str(v, "title").map_or_else(|| "New Thread".to_owned(), truncate_title);
+        let interaction_mode = opt_str(v, "interaction_mode")
+            .and_then(|s| s.parse::<InteractionMode>().ok())
+            .unwrap_or(InteractionMode::Default);
+        let reasoning_effort = opt_str(v, "reasoning_effort")
+            .and_then(|s| s.parse::<ReasoningEffort>().ok())
+            .unwrap_or(ReasoningEffort::Medium);
+        let requested_policy = opt_str(v, "approval_policy")
+            .and_then(|s| s.parse::<ApprovalPolicy>().ok())
+            .unwrap_or(project.approval_policy);
+        let effective_policy = if interaction_mode == InteractionMode::Plan {
+            ApprovalPolicy::ReadOnly
+        } else {
+            requested_policy.clamp_ceiling(env_ceiling)
+        };
+
+        let created = self.remote_call_json(
+            env_id,
+            &json!({
+                "op": "thread_create",
+                "project_id": remote_project_id,
+                "title": title,
+                "driver": driver.as_str(),
+                "model": model,
+                "interaction_mode": interaction_mode.as_str(),
+                "reasoning_effort": reasoning_effort.as_str(),
+                "worktree_mode": WorktreeMode::Isolated.as_str(),
+                "approval_policy": effective_policy.as_str(),
+            }),
+        )?;
+        let remote_tid = created
+            .get("thread")
+            .and_then(|t| t.get("id"))
+            .and_then(JsonValue::as_str)
+            .ok_or(Error::Internal {
+                message: "remote host did not return thread.id".to_owned(),
+            })?
+            .to_owned();
+        let remote_branch = created
+            .get("thread")
+            .and_then(|t| t.get("branch_name"))
+            .and_then(JsonValue::as_str)
+            .map(ToOwned::to_owned);
+        let host_policy = created
+            .get("thread")
+            .and_then(|t| t.get("approval_policy"))
+            .and_then(JsonValue::as_str)
+            .and_then(|s| s.parse::<ApprovalPolicy>().ok())
+            .map_or(effective_policy, |p| p.clamp_ceiling(effective_policy));
+
+        let proxy = Self::make_remote_proxy_thread(
+            project.id,
+            env_id.to_owned(),
+            remote_tid,
+            remote_branch,
+            title,
+            driver,
+            model,
+            interaction_mode,
+            reasoning_effort,
+            host_policy,
+            self.clock.now_ms(),
+        );
+        let (writer, shared) = {
+            let mut g = lock(&self.inner);
+            g.threads.insert(0, proxy.clone());
+            (g.writer.clone(), g.shared.clone())
+        };
+        commit_op(writer, WriteOp::AgentThreadPut(thread_to_row(&proxy)))?;
+        self.ensure_peer_subscriber(env_id);
+        emit_agents_changed_force(shared.as_ref());
+        to_json(&json!({ "thread": proxy }))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "constructs an AgentThread proxy record from validated remote creation fields"
+    )]
+    fn make_remote_proxy_thread(
+        project_id: String,
+        environment_id: String,
+        remote_thread_id: String,
+        branch_name: Option<String>,
+        title: String,
+        driver: DriverKind,
+        model: String,
+        interaction_mode: InteractionMode,
+        reasoning_effort: ReasoningEffort,
+        approval_policy: ApprovalPolicy,
+        now_ms: i64,
+    ) -> AgentThread {
+        AgentThread {
+            id: allocate_id("thr"),
+            project_id,
+            parent_thread_id: None,
+            environment_id,
+            remote_thread_id: Some(remote_thread_id),
+            remote_run_id: None,
+            wake_parent: false,
+            role: String::new(),
+            title,
+            status: ThreadStatus::Idle,
+            driver,
+            model,
+            interaction_mode,
+            reasoning_effort,
+            worktree_mode: WorktreeMode::Isolated,
+            approval_policy,
+            worktree_path: None,
+            branch_name,
+            base_commit: None,
+            driver_sessions: BTreeMap::new(),
+            linked_pr_url: None,
+            pr_watch_enabled: false,
+            pr_last_state_json: None,
+            unread: false,
+            pinned: false,
+            archived: false,
+            created_at_ms: now_ms,
+            updated_at_ms: now_ms,
+        }
+    }
+
     /// Returns `(environment_id, remote_thread_id, remote_run_id)` if `thread_id` is a remote proxy.
     pub(super) fn remote_proxy_target(
         &self,

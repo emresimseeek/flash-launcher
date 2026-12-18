@@ -39,7 +39,15 @@ extension AppDelegate {
             self?.openSparks(threadId: threadId)
         }
         hud.onQuickApprove = { [weak self] approvalId, decision in
-            _ = self?.sparks?.decideApproval(approvalId: approvalId, decision: decision)
+            guard let self, let sparks = self.sparks else { return }
+            let envId = sparks.presence?.topApproval?.environmentId
+            if let envId, !envId.isEmpty, envId != "local" {
+                Task { @MainActor in
+                    _ = await sparks.decideApprovalAsync(approvalId: approvalId, decision: decision)
+                }
+            } else {
+                _ = sparks.decideApproval(approvalId: approvalId, decision: decision)
+            }
         }
 
         self.sparks = controller
@@ -57,11 +65,25 @@ extension AppDelegate {
     /// Syncs Menu Bar presence lines and opt-in Ambient Presence HUD pill from the latest `SparksState`.
     func syncSparksPresence(_ state: SparksState) {
         let p = state.presence
-        model.sparksPresenceLabel = p.isIdle ? "Sparks \u{00B7} Idle" : "Sparks \u{00B7} \(p.pillLabel)"
+        let remoteEnvId = p.topApproval?.environmentId.flatMap { !$0.isEmpty && $0 != "local" ? $0 : nil }
+        let remoteLabel = remoteEnvId.map { id in
+            state.environments.first { $0.id == id }?.label ?? id
+        }
+        if p.isIdle {
+            model.sparksPresenceLabel = "Sparks \u{00B7} Idle"
+        } else if let remoteLabel {
+            model.sparksPresenceLabel = "Sparks \u{00B7} \(remoteLabel) \u{00B7} \(p.pillLabel)"
+        } else {
+            model.sparksPresenceLabel = "Sparks \u{00B7} \(p.pillLabel)"
+        }
         model.sparksTopApprovalId = p.topApproval?.approvalId
         model.sparksTopApprovalTool = p.topApproval?.toolName
         model.sparksPrimaryThreadId = p.primaryThreadId
-        sparksHud?.update(presence: p, enabled: state.enabled && state.settings.ambientHudEnabled)
+        sparksHud?.update(
+            presence: p,
+            enabled: state.enabled && state.settings.ambientHudEnabled,
+            remoteMachineLabel: remoteLabel
+        )
     }
 
     /// Routes launcher commands for Flash Sparks.
@@ -118,8 +140,15 @@ extension AppDelegate {
     }
 
     func approveTopSparksRequest(decision: String) {
-        guard let aid = model.sparksTopApprovalId else { return }
-        _ = sparks?.decideApproval(approvalId: aid, decision: decision)
+        guard let aid = model.sparksTopApprovalId, let sparks else { return }
+        let envId = sparks.presence?.topApproval?.environmentId
+        if let envId, !envId.isEmpty, envId != "local" {
+            Task { @MainActor in
+                _ = await sparks.decideApprovalAsync(approvalId: aid, decision: decision)
+            }
+        } else {
+            _ = sparks.decideApproval(approvalId: aid, decision: decision)
+        }
     }
 
     func shutdownSparks() {

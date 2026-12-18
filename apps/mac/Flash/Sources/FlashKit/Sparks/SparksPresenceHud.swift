@@ -17,7 +17,7 @@ public final class SparksPresenceHudController {
 
     public init() {}
 
-    public func update(presence: SparksPresence?, enabled: Bool) {
+    public func update(presence: SparksPresence?, enabled: Bool, remoteMachineLabel: String? = nil) {
         guard enabled, let presence, !presence.isIdle else {
             close()
             return
@@ -28,6 +28,7 @@ public final class SparksPresenceHudController {
         }
         let view = SparksPresencePillView(
             presence: presence,
+            remoteMachineLabel: remoteMachineLabel,
             onOpen: { [weak self] in self?.onOpenSparks?(presence.primaryThreadId) },
             onApprove: { [weak self] aid, decision in self?.onQuickApprove?(aid, decision) }
         )
@@ -110,16 +111,24 @@ public final class SparksPresenceHudController {
 
 struct SparksPresencePillView: View {
     let presence: SparksPresence
+    let remoteMachineLabel: String?
     let onOpen: @MainActor () -> Void
     let onApprove: @MainActor (_ approvalId: String, _ decision: String) -> Void
 
     private var isDark: Bool { FlashThemeStore.shared.isDarkTheme }
 
+    private var displayLabel: String {
+        if let machine = remoteMachineLabel, !machine.isEmpty {
+            return "\(machine) \u{00B7} \(presence.pillLabel)"
+        }
+        return presence.pillLabel
+    }
+
     var body: some View {
         HStack(spacing: SparksMetrics.spaceS) {
             SparksEmblemView(size: SparksMetrics.emblemSize)
             Button(action: onOpen) {
-                Text(presence.pillLabel)
+                Text(displayLabel)
                     .font(SparksMetrics.captionFont)
                     .foregroundStyle(FlashStyle.textPrimary)
                     .lineLimit(SparksMetrics.singleLine)

@@ -519,3 +519,74 @@ fn two_node_sas_pairing_secret_gate_and_sse_outbox_delivery() {
     node_a.shutdown();
     node_b.shutdown();
 }
+
+#[test]
+fn thread_create_routes_to_paired_remote_peer_and_clamps_policy() {
+    let tmp = temp_dir("sparks-remote-create");
+    let data_a = tmp.join("node_a");
+    let data_b = tmp.join("node_b");
+    let repo_a = tmp.join("repo_a");
+    let repo_b = tmp.join("repo_b");
+    std::fs::create_dir_all(&repo_a).unwrap();
+    std::fs::create_dir_all(&repo_b).unwrap();
+    init_temp_git_repo(&repo_a, "git@github.com:acme/flash-create.git");
+    init_temp_git_repo(&repo_b, "https://github.com/acme/flash-create.git");
+
+    let (node_a, _rx_a) = core_with_agents(&data_a);
+    let (node_b, _rx_b) = core_with_agents(&data_b);
+
+    let proj_a = cmd(
+        &node_a,
+        &json!({ "op": "project_add", "root_path": repo_a.to_string_lossy() }),
+    );
+    let proj_b = cmd(
+        &node_b,
+        &json!({ "op": "project_add", "root_path": repo_b.to_string_lossy() }),
+    );
+    let local_proj_id = proj_a["project"]["id"].as_str().unwrap().to_owned();
+    let remote_proj_id = proj_b["project"]["id"].as_str().unwrap().to_owned();
+
+    let _ = cmd(&node_b, &json!({ "op": "env_host_start", "port": 0 }));
+    let link = cmd(&node_b, &json!({ "op": "env_pair_flash_link" }));
+    let paired = cmd(
+        &node_a,
+        &json!({
+            "op": "env_pair_link",
+            "flash_link": link["flash_link"].as_str().unwrap(),
+            "label": "WinRig"
+        }),
+    );
+    let env_id = paired["environment"]["id"].as_str().unwrap().to_owned();
+    let _ = cmd(
+        &node_a,
+        &json!({
+            "op": "project_link_remote",
+            "local_project_id": local_proj_id,
+            "environment_id": env_id,
+            "remote_project_id": remote_proj_id,
+        }),
+    );
+
+    // Direct `thread_create` targeting `env_id` creates a remote host thread + local proxy and
+    // clamps `full_access` down to the ceiling (`workspace_auto`).
+    let created = cmd(
+        &node_a,
+        &json!({
+            "op": "thread_create",
+            "project_id": local_proj_id,
+            "environment_id": env_id,
+            "title": "Direct Remote Build",
+            "approval_policy": "full_access",
+        }),
+    );
+    assert_eq!(created["thread"]["environment_id"], json!(env_id));
+    assert!(created["thread"]["remote_thread_id"].as_str().is_some());
+    assert_eq!(
+        created["thread"]["approval_policy"],
+        json!("workspace_auto")
+    );
+    assert_eq!(created["thread"]["worktree_mode"], json!("isolated"));
+
+    node_a.shutdown();
+    node_b.shutdown();
+}
