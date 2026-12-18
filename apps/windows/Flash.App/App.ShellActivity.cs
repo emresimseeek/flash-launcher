@@ -36,7 +36,7 @@ public partial class App
             return;
         }
         var art = _shellMedia.HasTrack && _shellArtFileKey == _shellMedia.ArtKey ? _shellArtFile : null;
-        host.SendActivity(ShellActivityJson.Full(_shellDictation, 0, _shellTimer, _shellMedia, art, ShellNextEvent(), _shellWeather), full: true);
+        host.SendActivity(ShellActivityJson.Full(_shellDictation, 0, _shellTimer, _shellMedia, art, ShellNextEvent(), _shellWeather, _shellSparks), full: true);
         // One read per cover: snapshots keep coming while it is read and must not restart it.
         if (_shellMedia.HasTrack && _shellArtFileKey != _shellMedia.ArtKey && _shellArtPending != _shellMedia.ArtKey)
         {

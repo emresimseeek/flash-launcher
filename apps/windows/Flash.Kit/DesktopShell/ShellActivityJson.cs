@@ -10,6 +10,21 @@ namespace Flash.Kit.DesktopShell;
 /// <param name="EndsMs">When it ends, in Unix milliseconds.</param>
 public sealed record ShellCalendarEvent(string Title, long StartsMs, long EndsMs);
 
+/// <summary>Flash Sparks ambient presence shown in the shell helper's island (path-free and secret-free).</summary>
+/// <param name="Attention">Attention tier (<c>needs_approval</c>, <c>failed_unread</c>, <c>running</c>, <c>completed_unread</c>).</param>
+/// <param name="Label">Concise pill label (prefixed with remote machine label when applicable).</param>
+/// <param name="ApprovalId">Pending approval id for 1-click Allow/Deny, if any.</param>
+/// <param name="ToolName">Tool name requesting approval, if any.</param>
+/// <param name="RemoteLabel">Remote machine display name when the attention item is from a paired peer.</param>
+/// <param name="ThreadId">Primary thread id to open when clicking Sparks.</param>
+public sealed record ShellSparksActivity(
+    string Attention,
+    string Label,
+    string? ApprovalId = null,
+    string? ToolName = null,
+    string? RemoteLabel = null,
+    string? ThreadId = null);
+
 /// <summary>
 /// The <c>activity</c> object the shell helper's island and bar read: dictation, the floating timer, the followed
 /// track, the next calendar event. Every key is always written; <c>null</c> tells the helper the part ended. A level
@@ -21,8 +36,15 @@ public static class ShellActivityJson
     public static string Full(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next) =>
         Full(dictation, level, timer, media, artPath, next, weather: null);
 
-    /// <summary>The whole snapshot.</summary>
-    public static string Full(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next, ShellWeather? weather)
+    /// <summary>The whole snapshot without a Sparks reading.</summary>
+    public static string Full(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next, ShellWeather? weather) =>
+        FullCore(dictation, level, timer, media, artPath, next, weather, includeSparks: false, sparks: null);
+
+    /// <summary>The whole snapshot including Flash Sparks ambient presence.</summary>
+    public static string Full(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next, ShellWeather? weather, ShellSparksActivity? sparks) =>
+        FullCore(dictation, level, timer, media, artPath, next, weather, includeSparks: true, sparks: sparks);
+
+    private static string FullCore(ShellDictationPhase dictation, double level, ShellTimer timer, ShellMedia media, string? artPath, ShellCalendarEvent? next, ShellWeather? weather, bool includeSparks, ShellSparksActivity? sparks)
     {
         ArgumentNullException.ThrowIfNull(media);
         return Write(w =>
@@ -90,7 +112,40 @@ public static class ShellActivityJson
             {
                 w.WriteNull("weather");
             }
+            if (includeSparks)
+            {
+                Sparks(w, sparks);
+            }
         });
+    }
+
+    private static void Sparks(Utf8JsonWriter w, ShellSparksActivity? sparks)
+    {
+        if (sparks is null || string.IsNullOrWhiteSpace(sparks.Label) || sparks.Attention == "idle")
+        {
+            w.WriteNull("sparks");
+            return;
+        }
+        w.WriteStartObject("sparks");
+        w.WriteString("attention", sparks.Attention);
+        w.WriteString("label", sparks.Label);
+        if (sparks.ApprovalId is { Length: > 0 } aid)
+        {
+            w.WriteString("approval_id", aid);
+        }
+        if (sparks.ToolName is { Length: > 0 } tool)
+        {
+            w.WriteString("tool_name", tool);
+        }
+        if (sparks.RemoteLabel is { Length: > 0 } remote)
+        {
+            w.WriteString("remote_label", remote);
+        }
+        if (sparks.ThreadId is { Length: > 0 } tid)
+        {
+            w.WriteString("thread_id", tid);
+        }
+        w.WriteEndObject();
     }
 
     /// <summary>The dictation part alone (the live level while it listens).</summary>

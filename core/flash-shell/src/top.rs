@@ -401,7 +401,12 @@ impl Top {
 
     fn on_mouse(&mut self, ui: &Ui, hwnd: HWND, input: (crate::ui::Mouse, i32, i32)) {
         if let Some(i) = self.island.as_mut().filter(|i| i.hwnd() == hwnd) {
-            i.on_mouse(ui, input.0, input.1, input.2);
+            let sparks_has_approval = self
+                .activity
+                .sparks
+                .as_ref()
+                .is_some_and(crate::island::activity::SparksActivity::needs_approval);
+            i.on_mouse(ui, input.0, input.1, input.2, sparks_has_approval);
             return;
         }
         let dark = self.dark();

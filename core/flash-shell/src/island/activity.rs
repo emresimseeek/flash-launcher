@@ -124,6 +124,31 @@ pub struct Weather {
     pub range: Option<(f32, f32)>,
 }
 
+/// Flash Sparks agent ambient presence shown in the island.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SparksActivity {
+    /// Attention tier (`"needs_approval"`, `"failed_unread"`, `"running"`, `"completed_unread"`).
+    pub attention: String,
+    /// Path-free, secret-free pill label (already prefixed with remote machine label if remote).
+    pub label: String,
+    /// Pending approval identifier when quick Allow/Deny buttons should appear.
+    pub approval_id: Option<String>,
+    /// Short tool name for the pending approval, if any.
+    pub tool_name: Option<String>,
+    /// Remote machine display label when the attention item originates from a paired peer.
+    pub remote_label: Option<String>,
+    /// Primary thread identifier to focus when clicking Open.
+    pub thread_id: Option<String>,
+}
+
+impl SparksActivity {
+    /// Whether this Sparks activity is awaiting an approval decision.
+    #[must_use]
+    pub fn needs_approval(&self) -> bool {
+        self.attention == "needs_approval" && self.approval_id.is_some()
+    }
+}
+
 /// What the island can show, in rising priority.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Live {
@@ -134,6 +159,8 @@ pub enum Live {
     Media,
     /// A timer counts.
     Timer,
+    /// Flash Sparks has an active run, unread completion, or pending approval.
+    Sparks,
     /// Dictation listens or transcribes.
     Dictation,
 }
@@ -151,6 +178,8 @@ pub struct Activity {
     pub calendar: Option<Event>,
     /// The weather.
     pub weather: Option<Weather>,
+    /// Flash Sparks ambient presence, while agents need attention.
+    pub sparks: Option<SparksActivity>,
 }
 
 impl Activity {
@@ -171,13 +200,18 @@ impl Activity {
         if let Some(w) = v.get("weather") {
             self.weather = read_weather(w);
         }
+        if let Some(s) = v.get("sparks") {
+            self.sparks = read_sparks(s);
+        }
     }
 
-    /// The activity with the highest priority: dictation, then a timer, then a playing track.
+    /// The activity with the highest priority: dictation, then Sparks, then a timer, then a playing track.
     #[must_use]
     pub fn live(&self) -> Live {
         if self.dictation.is_some() {
             Live::Dictation
+        } else if self.sparks.is_some() {
+            Live::Sparks
         } else if self.timer.is_some() {
             Live::Timer
         } else if self.media.as_ref().is_some_and(|m| m.playing) {
@@ -265,6 +299,25 @@ fn read_weather(v: &Value) -> Option<Weather> {
         range: unit(v, "high_c")
             .zip(unit(v, "low_c"))
             .map(|(h, l)| (h.clamp(-100.0, 100.0) as f32, l.clamp(-100.0, 100.0) as f32)),
+    })
+}
+
+fn read_sparks(v: &Value) -> Option<SparksActivity> {
+    if !v.is_object() {
+        return None;
+    }
+    let attention = owned(v, "attention")?;
+    if attention == "idle" {
+        return None;
+    }
+    let label = owned(v, "label")?;
+    Some(SparksActivity {
+        attention,
+        label,
+        approval_id: owned(v, "approval_id"),
+        tool_name: owned(v, "tool_name"),
+        remote_label: owned(v, "remote_label"),
+        thread_id: owned(v, "thread_id"),
     })
 }
 

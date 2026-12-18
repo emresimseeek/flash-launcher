@@ -36,6 +36,12 @@ pub enum Button {
     TimerToggle,
     /// Cancel the timer.
     TimerCancel,
+    /// Open Flash Sparks focused on the active thread.
+    SparksOpen,
+    /// Approve the pending Flash Sparks tool call (`allow_once`).
+    SparksApprove,
+    /// Deny the pending Flash Sparks tool call.
+    SparksDeny,
 }
 
 impl Button {
@@ -48,6 +54,9 @@ impl Button {
             Self::Next => "media_next",
             Self::TimerToggle => "timer_toggle",
             Self::TimerCancel => "timer_cancel",
+            Self::SparksOpen => "sparks_open",
+            Self::SparksApprove => "sparks_approve",
+            Self::SparksDeny => "sparks_deny",
         }
     }
 }
@@ -55,7 +64,7 @@ impl Button {
 /// The buttons of `live`'s expanded card, as `(button, left, top, side)` in DIPs from the
 /// island's top-left corner.
 #[must_use]
-pub fn buttons(live: Live, size: Size) -> Vec<(Button, f32, f32, f32)> {
+pub fn buttons(live: Live, size: Size, sparks_has_approval: bool) -> Vec<(Button, f32, f32, f32)> {
     match live {
         Live::Media => {
             let side = 34.0;
@@ -79,6 +88,24 @@ pub fn buttons(live: Live, size: Size) -> Vec<(Button, f32, f32, f32)> {
                 ),
                 (Button::TimerCancel, size.w - 20.0 - side, top, side),
             ]
+        }
+        Live::Sparks => {
+            let side = 36.0;
+            let top = size.h - side - 14.0;
+            if sparks_has_approval {
+                vec![
+                    (Button::SparksOpen, 20.0, top, side),
+                    (
+                        Button::SparksApprove,
+                        size.w - 20.0 - side * 2.0 - 10.0,
+                        top,
+                        side,
+                    ),
+                    (Button::SparksDeny, size.w - 20.0 - side, top, side),
+                ]
+            } else {
+                vec![(Button::SparksOpen, size.w - 20.0 - side, top, side)]
+            }
         }
         Live::Idle | Live::Dictation => Vec::new(),
     }
@@ -235,6 +262,19 @@ fn compact_line(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result
                 ink_a(0.7 * a),
             )?;
         }
+        Live::Sparks => {
+            let Some(sp) = s.activity.sparks.as_ref() else {
+                return Ok(());
+            };
+            let dot_color = if sp.needs_approval() {
+                of(theme::DANGER, a)
+            } else {
+                accent(a)
+            };
+            ink::dot(dc, x + 16.0 * k, mid, 4.5 * k, dot_color)?;
+            let l = ink::label(gfx, &sp.label, font, (w - 42.0 * k).max(10.0))?;
+            ink::text(dc, &l, x + 28.0 * k, mid - l.height / 2.0, ink_a(0.95 * a))?;
+        }
         Live::Dictation => {
             let pulse = 0.55 + 0.45 * (s.time * 4.0).sin().abs();
             ink::dot(dc, x + 16.0 * k, mid, 4.5 * k, of(theme::DANGER, a * pulse))?;
@@ -341,7 +381,7 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                     accent(a),
                 )?;
             }
-            for (b, l, t, side) in buttons(Live::Media, s.size) {
+            for (b, l, t, side) in buttons(Live::Media, s.size, false) {
                 let glyph = match b {
                     Button::Previous => Glyph::Previous,
                     Button::Next => Glyph::Next,
@@ -384,11 +424,45 @@ fn card(gfx: &Gfx, dc: &ID2D1DeviceContext, s: &Scene, a: f32) -> Result<()> {
                 None => lx,
             };
             ink::text(dc, &c, digits_x, digits_y, ink_a(a))?;
-            for (b, l, tt, side) in buttons(Live::Timer, s.size) {
+            for (b, l, tt, side) in buttons(Live::Timer, s.size, false) {
                 let glyph = match b {
                     Button::TimerCancel => Glyph::Close,
                     _ if t.running => Glyph::Pause,
                     _ => Glyph::Play,
+                };
+                button(gfx, dc, s, (b, l, tt, side), glyph, a)?;
+            }
+        }
+        Live::Sparks => {
+            let Some(sp) = s.activity.sparks.as_ref() else {
+                return Ok(());
+            };
+            let (lx, ly) = at(20.0, 14.0);
+            let header = match sp.remote_label.as_deref() {
+                Some(remote) => format!("Flash Sparks \u{00B7} {remote}"),
+                None => "Flash Sparks".to_owned(),
+            };
+            let hl = ink::label(gfx, &header, body, (w - 40.0 * k).max(10.0))?;
+            ink::dot(
+                dc,
+                lx + 4.0 * k,
+                ly + hl.height / 2.0,
+                4.0 * k,
+                if sp.needs_approval() {
+                    of(theme::DANGER, a)
+                } else {
+                    accent(a)
+                },
+            )?;
+            ink::text(dc, &hl, lx + 14.0 * k, ly, ink_a(0.72 * a))?;
+            let sub = ink::label(gfx, &sp.label, title, (w - 40.0 * k).max(10.0))?;
+            ink::text(dc, &sub, lx, ly + hl.height + 6.0 * k, ink_a(a))?;
+            for (b, l, tt, side) in buttons(Live::Sparks, s.size, sp.needs_approval()) {
+                let glyph = match b {
+                    Button::SparksOpen => Glyph::Bolt,
+                    Button::SparksApprove => Glyph::Play,
+                    Button::SparksDeny => Glyph::Close,
+                    _ => Glyph::Bolt,
                 };
                 button(gfx, dc, s, (b, l, tt, side), glyph, a)?;
             }
@@ -428,7 +502,10 @@ fn button(
     let (x, y, _, _) = s.rect;
     let (bx, by, bs) = (x + l * k, y + t * k, side * k);
     let hot = s.hover == Some(b);
-    let main = matches!(b, Button::Toggle | Button::TimerToggle);
+    let main = matches!(
+        b,
+        Button::Toggle | Button::TimerToggle | Button::SparksApprove
+    );
     let back = if main {
         accent(if hot { 1.0 } else { 0.9 } * a)
     } else {

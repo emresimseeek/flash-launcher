@@ -283,7 +283,7 @@ impl Island {
 
     fn set_ticking(&mut self, ui: &Ui, activity: &Activity) {
         let moving = match self.live {
-            Live::Idle => false,
+            Live::Idle | Live::Sparks => false,
             Live::Media => activity.media.as_ref().is_some_and(|m| m.playing),
             Live::Timer => activity.timer.is_some_and(|t| t.running),
             Live::Dictation => true,
@@ -317,7 +317,7 @@ impl Island {
         clippy::many_single_char_names,
         reason = "drawing code names its corners"
     )]
-    pub fn on_mouse(&mut self, ui: &Ui, kind: Mouse, x: i32, y: i32) {
+    pub fn on_mouse(&mut self, ui: &Ui, kind: Mouse, x: i32, y: i32, sparks_has_approval: bool) {
         let k = self.view.scale;
         let (dx, dy) = (units::f(x) / k, units::f(y) / k);
         let now = self.size_now();
@@ -333,7 +333,7 @@ impl Island {
         let (l, t) = geometry::place(now);
         let (ix, iy) = (dx - l, dy - t);
         let hot = if self.open.value > 0.85 {
-            paint::buttons(self.live, now)
+            paint::buttons(self.live, now, sparks_has_approval)
                 .into_iter()
                 .find(|&(_, bl, bt, side)| {
                     ix >= bl && ix <= bl + side && iy >= bt && iy <= bt + side

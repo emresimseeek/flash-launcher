@@ -153,6 +153,9 @@ public partial class App
             case "studio_themes" or "studio_widgets" or "studio_e2ee_settings":
                 RunStudioCommand(name);
                 break;
+            case "sparks_open" or "sparks_new" or "sparks_automations" or "sparks_mcp":
+                RunSparksCommand(name);
+                break;
             case "migrator_open":
                 OpenSettingsWindow(new Flash.Kit.Settings.SettingsTarget(
                     Flash.Kit.Settings.SettingsTarget.AdvancedPage,
