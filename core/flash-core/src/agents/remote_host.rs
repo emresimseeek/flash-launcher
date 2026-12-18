@@ -175,6 +175,7 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
         let (writer, shared, env_row) = {
             let mut g = lock(&svc.inner);
             let ceiling = g.settings.remote_policy_ceiling;
+            let default_share = g.default_share_local_sessions;
             let env = if let Some(existing) =
                 g.environments.iter_mut().find(|e| e.id == peer.peer_env_id)
             {
@@ -182,6 +183,9 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
                 client_os.clone_into(&mut existing.os);
                 existing.fingerprint_hex = peer.fingerprint_hex();
                 "online".clone_into(&mut existing.status);
+                if default_share {
+                    existing.share_local_sessions = true;
+                }
                 existing.last_seen_at_ms = Some(now);
                 existing.updated_at_ms = now;
                 existing.clone()
@@ -198,7 +202,7 @@ impl RemoteRpcHandler for AgentsRemoteHostHandler {
                     last_event_seq: 0,
                     remote_max_policy: ceiling,
                     auto_connect: false,
-                    share_local_sessions: false,
+                    share_local_sessions: default_share,
                     created_at_ms: now,
                     updated_at_ms: now,
                 };

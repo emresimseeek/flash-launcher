@@ -5,23 +5,51 @@ use std::io;
 use std::os::raw::c_int;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, Command};
+use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::api::BoxConfinement;
 
 // `sys/signal.h` and `sys/errno.h`; the same values on macOS and Linux.
+const SIGINT: c_int = 2;
 const SIGKILL: c_int = 9;
+const SIGTERM: c_int = 15;
 const ESRCH: i32 = 3;
 #[cfg(target_os = "macos")]
 const F_SETNOSIGPIPE: c_int = 73;
 
-// Declared here rather than through the libc crate: two calls do not justify a dependency.
+// Declared here rather than through the libc crate: three calls do not justify a dependency.
 unsafe extern "C" {
     fn kill(pid: i32, sig: c_int) -> c_int;
     fn setsid() -> i32;
+    fn signal(sig: c_int, handler: usize) -> usize;
     // Variadic, as in `sys/fcntl.h`: Apple arm64 passes variadic arguments on the stack, so a
     // fixed declaration would hand the flag over in a register fcntl never reads.
     #[cfg(target_os = "macos")]
     fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
+}
+
+static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
+static SIGNAL_HANDLER_INIT: Once = Once::new();
+
+extern "C" fn handle_shutdown_signal(_sig: c_int) {
+    SHUTDOWN_REQUESTED.store(true, Ordering::Release);
+}
+
+/// Installs an async-signal-safe `SIGINT`/`SIGTERM` handler and returns a flag set to `true` when
+/// termination is requested. Idempotent.
+#[must_use]
+pub fn install_shutdown_signal_handler() -> &'static AtomicBool {
+    SIGNAL_HANDLER_INIT.call_once(|| {
+        let handler = handle_shutdown_signal as *const () as usize;
+        // SAFETY: `handle_shutdown_signal` is an `extern "C" fn(c_int)` that only performs an
+        // async-signal-safe `AtomicBool::store` and touches no locks, heap memory, or stdio.
+        unsafe {
+            let _ = signal(SIGINT, handler);
+            let _ = signal(SIGTERM, handler);
+        }
+    });
+    &SHUTDOWN_REQUESTED
 }
 
 /// The process group to kill: the plugin's pid, since it leads its own group.

@@ -11,12 +11,16 @@
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
-pub use unix::{KillTarget, contain, contain_box, guard_sigpipe, prepare};
+pub use unix::{
+    KillTarget, contain, contain_box, guard_sigpipe, install_shutdown_signal_handler, prepare,
+};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{KillTarget, contain, contain_box, guard_sigpipe, prepare};
+pub use windows::{
+    KillTarget, contain, contain_box, guard_sigpipe, install_shutdown_signal_handler, prepare,
+};
 
 #[cfg(feature = "test-hooks")]
 pub mod test_support;
