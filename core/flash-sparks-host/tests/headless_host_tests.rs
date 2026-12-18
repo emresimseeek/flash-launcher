@@ -25,6 +25,8 @@ fn cmd(core: &Core, payload: &JsonValue) -> JsonValue {
 fn cli_parser_handles_start_status_and_errors() {
     assert_eq!(parse_args(Vec::<String>::new()), Ok(HostCommand::Help));
     assert_eq!(parse_args(["--version"]), Ok(HostCommand::Version));
+    assert_eq!(parse_args(["start", "--help"]), Ok(HostCommand::Help));
+    assert_eq!(parse_args(["status", "--help"]), Ok(HostCommand::Help));
 
     let parsed = parse_args([
         "start",
@@ -62,6 +64,8 @@ fn cli_parser_handles_start_status_and_errors() {
     );
 
     assert!(parse_args(["start", "--port", "not-a-number"]).is_err());
+    assert!(parse_args(["start", "--endpoint-url", "ftp://bad.host"]).is_err());
+    assert!(parse_args(["start", "--endpoint-url", "http://public.example.com"]).is_err());
     assert!(parse_args(["unknown"]).is_err());
 }
 
@@ -88,6 +92,17 @@ fn file_secret_store_roundtrip_limits_and_unix_permissions() {
         store.secret_read("sparks.remote.identity"),
         SecretReadResult::Found(b"rotated-secret".to_vec())
     );
+
+    // Max-length 256-byte valid key succeeds (BLAKE3 hashed filename stays 68 bytes).
+    let long_key = "k".repeat(256);
+    store
+        .secret_write(&long_key, b"max-key-secret")
+        .expect("write 256-byte key");
+    assert_eq!(
+        store.secret_read(&long_key),
+        SecretReadResult::Found(b"max-key-secret".to_vec())
+    );
+    store.secret_delete(&long_key).expect("delete long key");
 
     // Enforce SECRET_VALUE_BYTES ceiling and invalid key rejection.
     let too_big = vec![0xAB_u8; SECRET_VALUE_BYTES + 1];
@@ -129,6 +144,44 @@ fn file_secret_store_roundtrip_limits_and_unix_permissions() {
 }
 
 #[test]
+fn offline_status_is_readonly_and_console_handles_quoted_paths() {
+    let scratch = Scratch::new("sparks-host", "console-readonly");
+    let missing_dir = scratch.path().join("does-not-exist");
+    let missing_msg = offline_status_summary(&missing_dir).expect("missing offline status");
+    assert!(missing_msg.contains("uninitialized"));
+    assert!(!missing_dir.exists());
+
+    let host_data = scratch.path().join("host-data");
+    let repo_dir = scratch.path().join("base-repo");
+    std::fs::create_dir_all(&repo_dir).expect("create repo dir");
+    let args = StartArgs {
+        data_dir: host_data.clone(),
+        port: 0,
+        projects: vec![repo_dir],
+        share_sessions: true,
+        ..StartArgs::default()
+    };
+    let mut host = HeadlessHost::start(&args).expect("boot headless host");
+
+    // Offline status runs strictly read-only even while HeadlessHost is live.
+    let live_readonly = offline_status_summary(&host_data).expect("live read-only status");
+    assert!(live_readonly.contains("1 local project(s)"));
+
+    // Quoted paths with spaces work in `add "..."`.
+    let spaced_repo = scratch.path().join("spaced repo name");
+    std::fs::create_dir_all(&spaced_repo).expect("create spaced repo");
+    let add_out = host
+        .execute_console_line(&format!("add \"{}\"", spaced_repo.display()))
+        .expect("add quoted spaced path");
+    assert!(matches!(add_out, ConsoleOutcome::Output(s) if s.contains("spaced repo name")));
+
+    host.shutdown();
+    drop(host);
+    let after = offline_status_summary(&host_data).expect("offline status after shutdown");
+    assert!(after.contains("2 local project(s)"));
+}
+
+#[test]
 fn headless_host_pairs_with_client_syncs_t3_connect_sessions_and_shuts_down() {
     let scratch = Scratch::new("sparks-host", "e2e");
     let host_data = scratch.path().join("host-data");
@@ -145,7 +198,6 @@ fn headless_host_pairs_with_client_syncs_t3_connect_sessions_and_shuts_down() {
     };
     let mut host = HeadlessHost::start(&args).expect("boot headless host");
 
-    // Verify status banner and console projects/peers commands.
     let banner = host.format_status_banner().expect("status banner");
     assert!(banner.contains("running"));
     assert!(banner.contains("1 local project(s)"));
@@ -169,7 +221,6 @@ fn headless_host_pairs_with_client_syncs_t3_connect_sessions_and_shuts_down() {
         .expect("host thread id")
         .to_owned();
 
-    // Generate single-use 5-min flash-link:// and pair a separate client Core over E2EE.
     let link = host.generate_flash_link(None).expect("generate flash-link");
     let flash_link = link["flash_link"].as_str().expect("flash_link string");
     assert!(flash_link.starts_with("flash-link://pair/v1?"));
@@ -196,20 +247,8 @@ fn headless_host_pairs_with_client_syncs_t3_connect_sessions_and_shuts_down() {
         .expect("paired env id")
         .to_owned();
 
-    // Console `peers` lists the newly paired client; `share <id> on` enables T3 Connect sharing.
-    let host_state_after = host.state().expect("host state after pair");
-    let inbound_peer_id = host_state_after["environments"][0]["id"]
-        .as_str()
-        .expect("inbound peer id")
-        .to_owned();
-    let share_out = host
-        .execute_console_line(&format!("share {inbound_peer_id} on"))
-        .expect("share command");
-    assert!(
-        matches!(share_out, ConsoleOutcome::Output(s) if s.contains("share_local_sessions=on"))
-    );
-
-    // Client syncs sessions from headless host and sees the VPS thread mirrored.
+    // Client pairs via flash-link:// and AUTOMATICALLY inherits share_local_sessions=true from
+    // `--share-sessions` without needing any manual console `share` command.
     let synced = cmd(
         &client,
         &json!({
@@ -219,6 +258,23 @@ fn headless_host_pairs_with_client_syncs_t3_connect_sessions_and_shuts_down() {
     );
     assert_eq!(synced["share_local_sessions"], json!(true));
     assert_eq!(synced["synced_threads"], json!(1));
+
+    // Console parser handles consecutive whitespace cleanly (`share  <id>  off` / `on`).
+    let host_state_after = host.state().expect("host state after pair");
+    let inbound_peer_id = host_state_after["environments"][0]["id"]
+        .as_str()
+        .expect("inbound peer id")
+        .to_owned();
+    let share_off = host
+        .execute_console_line(&format!("share   {inbound_peer_id}   off"))
+        .expect("share off with consecutive spaces");
+    assert!(
+        matches!(share_off, ConsoleOutcome::Output(s) if s.contains("share_local_sessions=off"))
+    );
+    let share_on = host
+        .execute_console_line(&format!("share\t {inbound_peer_id}\t on"))
+        .expect("share on with tabs/spaces");
+    assert!(matches!(share_on, ConsoleOutcome::Output(s) if s.contains("share_local_sessions=on")));
 
     let client_state: JsonValue =
         serde_json::from_str(&client.agents_state_json().expect("client state")).expect("json");
@@ -230,7 +286,6 @@ fn headless_host_pairs_with_client_syncs_t3_connect_sessions_and_shuts_down() {
         .expect("VPS thread mirrored on client");
     assert_eq!(mirrored["title"], json!("VPS Build Pipeline"));
 
-    // Console quit + graceful shutdown.
     assert_eq!(
         host.execute_console_line("quit").expect("quit"),
         ConsoleOutcome::Quit
@@ -238,7 +293,6 @@ fn headless_host_pairs_with_client_syncs_t3_connect_sessions_and_shuts_down() {
     host.shutdown();
     drop(host);
 
-    // Offline status inspects persisted store cleanly.
     let offline = offline_status_summary(&host_data).expect("offline status");
     assert!(offline.contains("1 local project(s)"));
     assert!(offline.contains("1 paired peer(s)"));

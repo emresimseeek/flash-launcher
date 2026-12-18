@@ -63,6 +63,13 @@ impl HeadlessHost {
     /// Opens SQLite + `0600` keystore, registers configured projects, starts the loopback E2EE
     /// Host daemon, and optionally enables private Tailscale Serve.
     pub fn start(args: &StartArgs) -> Result<Self, HostError> {
+        let validated_endpoint = match &args.endpoint_url {
+            Some(ep) => Some(
+                flash_agents::remote::validate_endpoint_url(ep)
+                    .map_err(|err| HostError::Core(format!("invalid endpoint_url: {err}")))?,
+            ),
+            None => None,
+        };
         let keystore = FileSecretStore::open(&args.data_dir)?;
         let core = Core::new(CoreConfig {
             data_dir: args.data_dir.clone(),
@@ -75,7 +82,7 @@ impl HeadlessHost {
         let mut host = Self {
             core,
             tailscale_serve_port: None,
-            default_endpoint_url: args.endpoint_url.clone(),
+            default_endpoint_url: validated_endpoint,
             default_share_sessions: args.share_sessions,
             stopped: false,
         };
@@ -87,6 +94,7 @@ impl HeadlessHost {
         let _ = host.command(&json!({
             "op": "env_host_start",
             "port": args.port,
+            "share_local_sessions": args.share_sessions,
         }))?;
 
         if args.tailscale_serve {
@@ -274,10 +282,11 @@ impl HeadlessHost {
         if trimmed.is_empty() {
             return Ok(ConsoleOutcome::Empty);
         }
-        let mut parts = trimmed.splitn(3, char::is_whitespace);
+        let mut parts = trimmed.split_whitespace();
         let cmd = parts.next().unwrap_or("");
-        let arg1 = parts.next().map(str::trim).filter(|s| !s.is_empty());
-        let arg2 = parts.next().map(str::trim).filter(|s| !s.is_empty());
+        let arg1 = parts.next();
+        let arg2 = parts.next();
+        let extra = parts.next();
 
         match cmd {
             "quit" | "exit" => Ok(ConsoleOutcome::Quit),
@@ -286,6 +295,9 @@ impl HeadlessHost {
             )),
             "status" => self.format_status_banner().map(ConsoleOutcome::Output),
             "link" => {
+                if arg2.is_some() {
+                    return Ok(ConsoleOutcome::Output("Usage: link [endpoint_url]".to_owned()));
+                }
                 let res = self.generate_flash_link(arg1)?;
                 let uri = res["flash_link"].as_str().unwrap_or("");
                 Ok(ConsoleOutcome::Output(format!(
@@ -300,14 +312,14 @@ impl HeadlessHost {
             }
             "pending" => self.format_pending().map(ConsoleOutcome::Output),
             "approve" => {
-                let Some(pair_id) = arg1 else {
+                let (Some(pair_id), None) = (arg1, arg2) else {
                     return Ok(ConsoleOutcome::Output("Usage: approve <pair_id>".to_owned()));
                 };
                 let _ = self.approve_pair(pair_id, self.default_share_sessions)?;
                 Ok(ConsoleOutcome::Output(format!("Approved pairing request {pair_id}.")))
             }
             "reject" => {
-                let Some(pair_id) = arg1 else {
+                let (Some(pair_id), None) = (arg1, arg2) else {
                     return Ok(ConsoleOutcome::Output("Usage: reject <pair_id>".to_owned()));
                 };
                 let _ = self.reject_pair(pair_id)?;
@@ -315,7 +327,7 @@ impl HeadlessHost {
             }
             "peers" => self.format_peers().map(ConsoleOutcome::Output),
             "share" => {
-                let (Some(env_id), Some(flag)) = (arg1, arg2) else {
+                let (Some(env_id), Some(flag), None) = (arg1, arg2, extra) else {
                     return Ok(ConsoleOutcome::Output("Usage: share <env_id> on|off".to_owned()));
                 };
                 let enabled = match flag {
@@ -334,7 +346,7 @@ impl HeadlessHost {
                 )))
             }
             "unlink" => {
-                let Some(env_id) = arg1 else {
+                let (Some(env_id), None) = (arg1, arg2) else {
                     return Ok(ConsoleOutcome::Output("Usage: unlink <env_id>".to_owned()));
                 };
                 let _ = self.unlink_peer(env_id)?;
@@ -342,7 +354,7 @@ impl HeadlessHost {
             }
             "projects" => self.format_projects().map(ConsoleOutcome::Output),
             "add" => {
-                let rest = trimmed.strip_prefix("add").map_or("", str::trim);
+                let rest = strip_outer_quotes(trimmed.strip_prefix("add").map_or("", str::trim));
                 if rest.is_empty() {
                     return Ok(ConsoleOutcome::Output("Usage: add <workspace_path>".to_owned()));
                 }
@@ -473,30 +485,45 @@ impl Drop for HeadlessHost {
     }
 }
 
-/// Inspects a data directory offline without binding any network port.
+/// Inspects a data directory strictly read-only without creating files, mutating SQLite, or
+/// binding any network port (safe to run alongside a live `flash-sparks-host start` daemon).
 pub fn offline_status_summary(data_dir: &Path) -> Result<String, HostError> {
-    let keystore = FileSecretStore::open(data_dir)?;
-    let core = Core::new(CoreConfig {
-        data_dir: data_dir.to_path_buf(),
-        agents: true,
-        host_services: Some(Arc::new(keystore)),
-        ..Default::default()
-    })
-    .map_err(|err| HostError::Core(err.to_string()))?;
-
-    let raw = core
-        .agents_state_json()
-        .map_err(|err| HostError::Core(err.to_string()))?;
-    let state: JsonValue =
-        serde_json::from_str(&raw).map_err(|err| HostError::Protocol(err.to_string()))?;
-    let peers = state["environments"].as_array().map_or(0, Vec::len);
-    let projects = state["projects"].as_array().map_or(0, |a| {
-        a.iter()
-            .filter(|p| p["environment_id"].as_str() == Some("local"))
-            .count()
-    });
-    let threads = state["inbox"].as_array().map_or(0, Vec::len);
+    let db_dir = flash_core::db_dir(data_dir);
+    let db_file = db_dir.join("flash.db");
+    if !db_file.is_file() {
+        return Ok(
+            "Flash Sparks Headless Store: uninitialized (no flash.db in data directory)".to_owned(),
+        );
+    }
+    let reader =
+        flash_store::open_reader(&db_dir).map_err(|err| HostError::Core(err.to_string()))?;
+    let projects = reader
+        .load_agent_projects()
+        .map_err(|err| HostError::Core(err.to_string()))?
+        .into_iter()
+        .filter(|p| p.environment_id == "local")
+        .count();
+    let threads = reader
+        .load_agent_inbox_threads(true)
+        .map_err(|err| HostError::Core(err.to_string()))?
+        .len();
+    let peers = reader
+        .load_agent_environments()
+        .map_err(|err| HostError::Core(err.to_string()))?
+        .len();
     Ok(format!(
         "Flash Sparks Headless Store: {projects} local project(s), {threads} thread(s), {peers} paired peer(s)"
     ))
+}
+
+fn strip_outer_quotes(s: &str) -> &str {
+    let trimmed = s.trim();
+    if trimmed.len() >= 2
+        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+    {
+        &trimmed[1..trimmed.len() - 1]
+    } else {
+        trimmed
+    }
 }

@@ -100,7 +100,7 @@ where
     match first {
         "-h" | "--help" | "help" => Ok(HostCommand::Help),
         "-V" | "--version" | "version" => Ok(HostCommand::Version),
-        "start" => parse_start(&args[1..]).map(HostCommand::Start),
+        "start" => parse_start(&args[1..]),
         "status" => parse_status(&args[1..]),
         other => Err(format!(
             "unknown subcommand '{other}'; run 'flash-sparks-host --help'"
@@ -108,12 +108,12 @@ where
     }
 }
 
-fn parse_start(args: &[String]) -> Result<StartArgs, String> {
+fn parse_start(args: &[String]) -> Result<HostCommand, String> {
     let mut cfg = StartArgs::default();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "-h" | "--help" => return Err(usage_text().to_owned()),
+            "-h" | "--help" => return Ok(HostCommand::Help),
             "--data-dir" => {
                 let val = next_value(args, &mut i, "--data-dir")?;
                 cfg.data_dir = PathBuf::from(val);
@@ -133,7 +133,9 @@ fn parse_start(args: &[String]) -> Result<StartArgs, String> {
             }
             "--endpoint-url" => {
                 let val = next_value(args, &mut i, "--endpoint-url")?;
-                cfg.endpoint_url = Some(val);
+                let validated = flash_agents::remote::validate_endpoint_url(&val)
+                    .map_err(|err| format!("invalid --endpoint-url: {err}"))?;
+                cfg.endpoint_url = Some(validated);
             }
             "--project" => {
                 let val = next_value(args, &mut i, "--project")?;
@@ -146,7 +148,7 @@ fn parse_start(args: &[String]) -> Result<StartArgs, String> {
         }
         i += 1;
     }
-    Ok(cfg)
+    Ok(HostCommand::Start(cfg))
 }
 
 fn parse_status(args: &[String]) -> Result<HostCommand, String> {
@@ -154,6 +156,7 @@ fn parse_status(args: &[String]) -> Result<HostCommand, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "-h" | "--help" => return Ok(HostCommand::Help),
             "--data-dir" => {
                 data_dir = PathBuf::from(next_value(args, &mut i, "--data-dir")?);
             }

@@ -98,6 +98,7 @@ pub(super) struct ActiveRunHandle {
 pub(super) struct AgentsInner {
     pub(super) host_enabled: bool,
     pub(super) shutting_down: bool,
+    pub(super) default_share_local_sessions: bool,
     pub(super) settings: AgentsSettings,
     pub(super) writer: Option<WriterHandle>,
     pub(super) shared: Option<Arc<Shared>>,
@@ -162,6 +163,7 @@ impl AgentsService {
             inner: Arc::new(Mutex::new(AgentsInner {
                 host_enabled: true,
                 shutting_down: false,
+                default_share_local_sessions: false,
                 settings: AgentsSettings::default(),
                 writer: None,
                 shared: None,

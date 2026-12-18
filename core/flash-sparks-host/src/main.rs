@@ -4,6 +4,8 @@
 
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::ExitCode;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use flash_sparks_host::{
     ConsoleOutcome, HeadlessHost, HostCommand, StartArgs, offline_status_summary, parse_args,
@@ -68,16 +70,24 @@ fn run_start(args: &StartArgs) -> ExitCode {
             }
             Err(err) => {
                 let _ = writeln!(io::stderr(), "failed to generate flash-link: {err}");
+                host.shutdown();
+                return ExitCode::FAILURE;
             }
         }
     }
 
     if args.non_interactive {
-        let _ = writeln!(io::stdout(), "Serving in non-interactive daemon mode.");
+        let stop_flag = flash_plugin_host::os::install_shutdown_signal_handler();
+        let _ = writeln!(
+            io::stdout(),
+            "Serving in non-interactive daemon mode (send SIGINT/SIGTERM to stop)."
+        );
         let _ = io::stdout().flush();
-        loop {
-            std::thread::park();
+        while !stop_flag.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(200));
         }
+        host.shutdown();
+        return ExitCode::SUCCESS;
     }
 
     let interactive = io::stdin().is_terminal();

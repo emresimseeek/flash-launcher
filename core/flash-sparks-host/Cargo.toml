@@ -15,7 +15,11 @@ name = "flash-sparks-host"
 path = "src/main.rs"
 
 [dependencies]
+blake3 = { workspace = true }
+flash-agents = { workspace = true }
 flash-core = { workspace = true }
+flash-plugin-host = { workspace = true }
+flash-store = { workspace = true }
 getrandom = { workspace = true }
 serde_json = { workspace = true }
 

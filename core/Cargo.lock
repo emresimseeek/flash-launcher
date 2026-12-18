@@ -852,7 +852,11 @@ dependencies = [
 name = "flash-sparks-host"
 version = "0.3.3"
 dependencies = [
+ "blake3",
+ "flash-agents",
  "flash-core",
+ "flash-plugin-host",
+ "flash-store",
  "flash-testkit",
  "getrandom 0.4.3",
  "serde_json",

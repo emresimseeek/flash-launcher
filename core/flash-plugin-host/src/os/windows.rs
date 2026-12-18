@@ -9,6 +9,8 @@ use std::mem::{align_of, offset_of, size_of};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::{ChildExt, CommandExt};
 use std::process::{Child, ChildStdin, Command};
+use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::api::BoxConfinement;
 
@@ -257,4 +259,38 @@ impl KillTarget {
 pub fn guard_sigpipe(stdin: &ChildStdin) -> io::Result<()> {
     let _ = stdin;
     Ok(())
+}
+
+static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
+static CTRL_HANDLER_INIT: Once = Once::new();
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn SetConsoleCtrlHandler(
+        handler: Option<unsafe extern "system" fn(u32) -> i32>,
+        add: i32,
+    ) -> i32;
+}
+
+unsafe extern "system" fn handle_console_ctrl(ctrl_type: u32) -> i32 {
+    // CTRL_C_EVENT (0), CTRL_BREAK_EVENT (1), CTRL_CLOSE_EVENT (2), CTRL_SHUTDOWN_EVENT (6).
+    if matches!(ctrl_type, 0 | 1 | 2 | 6) {
+        SHUTDOWN_REQUESTED.store(true, Ordering::Release);
+        1
+    } else {
+        0
+    }
+}
+
+/// Installs a Windows console control handler (`Ctrl+C`, `Ctrl+Break`, `Close`, `Shutdown`) and
+/// returns a flag set to `true` when termination is requested. Idempotent.
+#[must_use]
+pub fn install_shutdown_signal_handler() -> &'static AtomicBool {
+    CTRL_HANDLER_INIT.call_once(|| {
+        // SAFETY: `handle_console_ctrl` only sets an `AtomicBool` and returns a Win32 `BOOL`.
+        unsafe {
+            let _ = SetConsoleCtrlHandler(Some(handle_console_ctrl), 1);
+        }
+    });
+    &SHUTDOWN_REQUESTED
 }

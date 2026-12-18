@@ -84,6 +84,9 @@ impl AgentsService {
 
     /// Starts the loopback `127.0.0.1` remote Sparks host daemon (idempotent).
     pub(super) fn op_env_host_start(self: &Arc<Self>, v: &JsonValue) -> Result<String, Error> {
+        if let Some(share) = v.get("share_local_sessions").and_then(JsonValue::as_bool) {
+            lock(&self.inner).default_share_local_sessions = share;
+        }
         let port = v
             .get("port")
             .and_then(JsonValue::as_u64)

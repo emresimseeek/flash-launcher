@@ -1,12 +1,14 @@
 //! Headless file-backed [`HostServices`] keystore for servers and Linux VPS nodes without a
 //! desktop keychain.
 //!
-//! Secrets are stored under `<data_dir>/secrets/<hex-encoded-key>.sec` with owner-only
-//! permissions (`0700` directory, `0600` files on Unix), written atomically via random temporary
-//! files, never logged, and protected against symlink traversal.
+//! Secrets are stored under `<data_dir>/secrets/<blake3-hex>.sec` (always 68 bytes, supporting
+//! full `SECRET_KEY_BYTES` keys without hitting filesystem filename limits or leaking key names in
+//! directory listings) with owner-only permissions (`0700` directory, `0600` files on Unix), written
+//! atomically via random temporary files, and verified against symlink TOCTOU races on every read
+//! and delete.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -23,8 +25,9 @@ pub struct FileSecretStore {
 impl FileSecretStore {
     /// Creates or opens `<data_dir>/secrets` with owner-only permissions on Unix.
     pub fn open(data_dir: &Path) -> std::io::Result<Self> {
+        fs::create_dir_all(data_dir)?;
         let dir = data_dir.join("secrets");
-        fs::create_dir_all(&dir)?;
+        create_dir_owner_only(&dir)?;
         if fs::symlink_metadata(&dir)?.file_type().is_symlink() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -51,8 +54,8 @@ impl FileSecretStore {
         {
             return Err((HostStatus::Failed, 22));
         }
-        let hex = encode_hex(key.as_bytes());
-        Ok(self.dir.join(format!("{hex}.sec")))
+        let digest = blake3::hash(key.as_bytes()).to_hex();
+        Ok(self.dir.join(format!("{digest}.sec")))
     }
 }
 
@@ -65,23 +68,38 @@ impl HostServices for FileSecretStore {
             .guard
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let meta = match fs::symlink_metadata(&path) {
+        let lstat = match fs::symlink_metadata(&path) {
             Ok(m) => m,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 return SecretReadResult::NotFound;
             }
             Err(err) => return SecretReadResult::Failed(os_code(&err)),
         };
-        if !meta.file_type().is_file() {
+        if !lstat.file_type().is_file() {
             return SecretReadResult::Denied(13);
         }
-        if meta.len() > SECRET_VALUE_BYTES as u64 {
+        let file = match File::open(&path) {
+            Ok(f) => f,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return SecretReadResult::NotFound;
+            }
+            Err(err) => return SecretReadResult::Failed(os_code(&err)),
+        };
+        let fstat = match file.metadata() {
+            Ok(m) => m,
+            Err(err) => return SecretReadResult::Failed(os_code(&err)),
+        };
+        if !fstat.is_file() || !same_regular_file(&lstat, &fstat) {
+            return SecretReadResult::Denied(13);
+        }
+        if fstat.len() > SECRET_VALUE_BYTES as u64 {
             return SecretReadResult::TooLarge(34);
         }
-        match fs::read(&path) {
-            Ok(bytes) if bytes.len() > SECRET_VALUE_BYTES => SecretReadResult::TooLarge(34),
-            Ok(bytes) => SecretReadResult::Found(bytes),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => SecretReadResult::NotFound,
+        let mut buf = Vec::new();
+        let cap = (SECRET_VALUE_BYTES as u64).saturating_add(1);
+        match file.take(cap).read_to_end(&mut buf) {
+            Ok(_) if buf.len() > SECRET_VALUE_BYTES => SecretReadResult::TooLarge(34),
+            Ok(_) => SecretReadResult::Found(buf),
             Err(err) => SecretReadResult::Failed(os_code(&err)),
         }
     }
@@ -138,19 +156,25 @@ impl HostServices for FileSecretStore {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match fs::symlink_metadata(&path) {
-            Ok(meta) => {
-                if !meta.file_type().is_file() {
+            Ok(lstat) => {
+                if !lstat.file_type().is_file() {
                     return Err((HostStatus::Denied, 13));
                 }
-                // Best-effort zero-overwrite before unlinking secret material.
-                let len = usize::try_from(meta.len())
+                // Best-effort zero-overwrite only after verifying the opened fd matches `lstat`.
+                let len = usize::try_from(lstat.len())
                     .unwrap_or(0)
                     .min(SECRET_VALUE_BYTES);
                 if len > 0
                     && let Ok(mut f) = OpenOptions::new().write(true).open(&path)
                 {
-                    let zeros = vec![0_u8; len];
-                    let _ = f.write_all(&zeros).and_then(|()| f.sync_all());
+                    let verified = f
+                        .metadata()
+                        .is_ok_and(|fstat| fstat.is_file() && same_regular_file(&lstat, &fstat));
+                    if verified {
+                        let zeros = vec![0_u8; len];
+                        let _ = f.write_all(&zeros).and_then(|()| f.sync_all());
+                    }
+                    drop(f);
                 }
                 fs::remove_file(&path).map_err(|err| (HostStatus::Failed, os_code(&err)))
             }
@@ -176,6 +200,32 @@ fn encode_hex(bytes: &[u8]) -> String {
 
 fn os_code(err: &std::io::Error) -> i32 {
     err.raw_os_error().unwrap_or(5)
+}
+
+#[cfg(unix)]
+fn same_regular_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(not(unix))]
+fn same_regular_file(_a: &fs::Metadata, _b: &fs::Metadata) -> bool {
+    true
+}
+
+#[cfg(unix)]
+fn create_dir_owner_only(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt as _;
+    match fs::DirBuilder::new().mode(0o700).create(path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
+#[cfg(not(unix))]
+fn create_dir_owner_only(path: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(path)
 }
 
 #[cfg(unix)]
