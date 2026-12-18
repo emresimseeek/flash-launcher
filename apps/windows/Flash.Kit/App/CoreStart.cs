@@ -114,7 +114,8 @@ public static class CoreStart
         | CoreFeatures2.Pack36F
         | CoreFeatures2.Pack30C
         | CoreFeatures2.Pack30D
-        | CoreFeatures2.HostTools;
+        | CoreFeatures2.HostTools
+        | CoreFeatures2.Agents;
 
     /// <summary>The sandbox helper's folder beside the app; the CLI shares it so neither collides with Flash.exe.</summary>
     public const string HelperFolder = "helpers";

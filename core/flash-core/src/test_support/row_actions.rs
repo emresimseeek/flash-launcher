@@ -423,10 +423,6 @@ pub(crate) fn verbs(is_mac: bool) -> Vec<(&'static str, &'static str)> {
                         | "contacts.search"
                         | "reminders.search"
                         | "reminders.add"
-                        | "sparks.open"
-                        | "sparks.new"
-                        | "sparks.automations"
-                        | "sparks.mcp"
                 )
         })
         .collect();

@@ -2,7 +2,7 @@
 //! lazy zero-idle automation scheduler, `/s/flash` MCP tools, and loopback native runs.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -329,14 +329,45 @@ fn local_mcp_exposes_agents_read_and_write_gated_tools() {
     core.shutdown();
 }
 
+fn drain_http_request(stream: &mut TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let mut raw = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut header_end = None;
+    let mut content_len = 0usize;
+    while let Ok(n) = stream.read(&mut chunk) {
+        if n == 0 {
+            break;
+        }
+        raw.extend_from_slice(&chunk[..n]);
+        if header_end.is_none()
+            && let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+        {
+            header_end = Some(pos + 4);
+            let headers = String::from_utf8_lossy(&raw[..pos]);
+            for line in headers.lines() {
+                if let Some((k, v)) = line.split_once(':')
+                    && k.trim().eq_ignore_ascii_case("content-length")
+                {
+                    content_len = v.trim().parse().unwrap_or(0);
+                }
+            }
+        }
+        if let Some(end) = header_end
+            && raw.len().saturating_sub(end) >= content_len
+        {
+            break;
+        }
+    }
+}
+
 #[test]
 fn native_run_executes_against_loopback_sse_and_persists_events() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock sse");
     let addr = listener.local_addr().unwrap();
     let server = thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
-        let mut buf = [0u8; 4096];
-        let _ = stream.read(&mut buf);
+        drain_http_request(&mut stream);
         let body = concat!(
             "data: {\"choices\":[{\"delta\":{\"content\":\"Sparks \"}}]}\n\n",
             "data: {\"choices\":[{\"delta\":{\"content\":\"ready!\"}}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":5}}\n\n",
@@ -349,6 +380,7 @@ fn native_run_executes_against_loopback_sse_and_persists_events() {
         );
         let _ = stream.write_all(resp.as_bytes());
         let _ = stream.flush();
+        let _ = stream.shutdown(Shutdown::Write);
     });
 
     let tmp = temp_dir("agents-run");
@@ -544,8 +576,7 @@ fn sparks_thread_pr_link_mode_effort_and_subagent_delegation_lifecycle() {
             let Ok((mut stream, _)) = listener.accept() else {
                 break;
             };
-            let mut buf = [0u8; 4096];
-            let _ = stream.read(&mut buf);
+            drain_http_request(&mut stream);
             let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Child review clean.\"}}]}\n\ndata: [DONE]\n\n";
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -554,6 +585,7 @@ fn sparks_thread_pr_link_mode_effort_and_subagent_delegation_lifecycle() {
             );
             let _ = stream.write_all(resp.as_bytes());
             let _ = stream.flush();
+            let _ = stream.shutdown(Shutdown::Write);
         }
     });
 
@@ -707,8 +739,7 @@ fn sparks_shared_child_delete_preserves_parent_worktree_and_parent_delete_clears
             let Ok((mut stream, _)) = listener.accept() else {
                 break;
             };
-            let mut buf = [0u8; 4096];
-            let _ = stream.read(&mut buf);
+            drain_http_request(&mut stream);
             let body =
                 "data: {\"choices\":[{\"delta\":{\"content\":\"Done.\"}}]}\n\ndata: [DONE]\n\n";
             let resp = format!(
@@ -718,6 +749,7 @@ fn sparks_shared_child_delete_preserves_parent_worktree_and_parent_delete_clears
             );
             let _ = stream.write_all(resp.as_bytes());
             let _ = stream.flush();
+            let _ = stream.shutdown(Shutdown::Write);
         }
     });
 

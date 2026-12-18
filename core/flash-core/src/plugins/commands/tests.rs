@@ -145,8 +145,7 @@ fn commands_view_is_reused_and_learns() {
 }
 
 // Contacts and Reminders need macOS frameworks; of the capture rows only area and copy have a
-// Windows editor. Sparks commands ship on macOS first and join the Windows table with the Windows
-// Sparks UI.
+// Windows editor.
 fn is_mac_only(stable_id: &str) -> bool {
     matches!(
         stable_id,
@@ -156,10 +155,6 @@ fn is_mac_only(stable_id: &str) -> bool {
             | "contacts.search"
             | "reminders.search"
             | "reminders.add"
-            | "sparks.open"
-            | "sparks.new"
-            | "sparks.automations"
-            | "sparks.mcp"
     )
 }
 

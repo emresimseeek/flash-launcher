@@ -242,6 +242,8 @@ public enum CoreFeatures2 : ulong
     Pack30D = NativeMethods.FLASH_CONFIG_FLAG2_PACK30_D,
     /// <summary>Enable searchable native host tool commands (<c>FLASH_CONFIG_FLAG2_HOST_TOOLS</c>).</summary>
     HostTools = NativeMethods.FLASH_CONFIG_FLAG2_HOST_TOOLS,
+    /// <summary>Enable Flash Sparks autonomous coding agents and remote environments (<c>FLASH_CONFIG_FLAG2_AGENTS</c>).</summary>
+    Agents = NativeMethods.FLASH_CONFIG_FLAG2_AGENTS,
 }
 
 /// <summary>Start-up options for <see cref="Core"/>.</summary>
@@ -465,6 +467,10 @@ public sealed partial class Core : IDisposable
             else if (kind == (uint)FlashEventKind.StudioChanged)
             {
                 flashEvent = new StudioChangedEvent();
+            }
+            else if (kind == (uint)FlashEventKind.AgentsChanged)
+            {
+                flashEvent = new AgentsChangedEvent();
             }
             else if (kind == (uint)FlashEventKind.PluginSecretsWanted && payload != null)
             {

@@ -58,10 +58,12 @@ public partial class App
         ApplyDictationAppearance(appearance);
         ApplyAiAppearance(appearance);
         ApplyMcpAppearance(appearance);
+        ApplySparksAppearance(appearance);
     }
 
     private void DisposeAllOverlays()
     {
+        DisposeSparks();
         DisposeMcp();
         DisposeAi();
         DisposeDictation();

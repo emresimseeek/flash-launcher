@@ -401,7 +401,7 @@ impl Top {
 
     fn on_mouse(&mut self, ui: &Ui, hwnd: HWND, input: (crate::ui::Mouse, i32, i32)) {
         if let Some(i) = self.island.as_mut().filter(|i| i.hwnd() == hwnd) {
-            i.on_mouse(ui, input.0, input.1, input.2);
+            i.on_mouse(ui, input.0, input.1, input.2, self.activity.sparks.as_ref());
             return;
         }
         let dark = self.dark();

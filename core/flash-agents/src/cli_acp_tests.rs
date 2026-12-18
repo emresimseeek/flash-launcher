@@ -1,17 +1,24 @@
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::sync::Arc;
+#[cfg(unix)]
 use std::thread;
 use std::time::Duration;
 
 use flash_plugin_host::program::RunStop;
 
+#[cfg(unix)]
 use crate::driver::acp::{AcpServerConfig, AcpStdioDriver};
 use crate::driver::cli_agy::{AgyCliDriver, parse_agy_stream_line};
 use crate::driver::cli_claude::{ClaudeCliDriver, ClaudeStreamState, parse_claude_stream_line};
 use crate::driver::cli_codex::{CodexCliDriver, CodexStreamState, parse_codex_jsonl_line};
 use crate::driver::cli_common::ExternalCliRequest;
-use crate::model::{AgentEvent, ApprovalDecision, ApprovalPolicy, ApprovalRisk, RunStatus};
-use crate::runtime::{ApprovalGate, VecEventSink};
+#[cfg(unix)]
+use crate::model::RunStatus;
+use crate::model::{AgentEvent, ApprovalDecision, ApprovalPolicy, ApprovalRisk};
+#[cfg(unix)]
+use crate::runtime::ApprovalGate;
+use crate::runtime::VecEventSink;
 use crate::sparks_types::{InteractionMode, ReasoningEffort};
 
 fn sample_cli_request(worktree: PathBuf) -> ExternalCliRequest {

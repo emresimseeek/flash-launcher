@@ -207,6 +207,10 @@ public static class RowGlyphs
         ["studio.widgets"] = "ViewAll",
         ["studio.e2ee_settings"] = "Permissions",
         ["migrator.open"] = "Import",
+        ["sparks.open"] = "Play",
+        ["sparks.new"] = "Add",
+        ["sparks.automations"] = "Sync",
+        ["sparks.mcp"] = "Repair",
     };
 
     /// <summary>A command whose icon key has no symbol here.</summary>
