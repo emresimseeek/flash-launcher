@@ -280,19 +280,21 @@ struct SparksCreatePrSheet: View {
                 Spacer(minLength: 0)
                 Button("Cancel") { dismiss() }
                 Button("Create PR") {
-                    if let tid = model.selectedThreadId,
-                        model.controller.createPullRequest(
-                            threadId: tid,
-                            title: model.prTitleDraft,
-                            body: model.prBodyDraft,
-                            draft: model.prDraftToggle) != nil
-                    {
-                        model.reloadSelectedThread()
+                    guard let tid = model.selectedThreadId else { return }
+                    model.createPullRequest(
+                        threadId: tid,
+                        title: model.prTitleDraft,
+                        body: model.prBodyDraft,
+                        draft: model.prDraftToggle
+                    ) {
                         dismiss()
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(model.prTitleDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(
+                    model.prTitleDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || model.isRemoteBusy
+                )
             }
         }
         .padding(SparksMetrics.spaceXL)

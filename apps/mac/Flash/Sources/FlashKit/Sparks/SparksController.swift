@@ -10,8 +10,8 @@ import Observation
 @MainActor
 @Observable
 public final class SparksController {
-    @ObservationIgnored private var core: (any CoreClient)?
-    @ObservationIgnored private let log: LogSink
+    @ObservationIgnored var core: (any CoreClient)?
+    @ObservationIgnored let log: LogSink
 
     public internal(set) var state: SparksState?
     public private(set) var drivers: [SparksDriverInfo] = []
@@ -31,6 +31,11 @@ public final class SparksController {
     public var pendingApprovals: [SparksApproval] { state?.pendingApprovals ?? [] }
     public var automations: [SparksAutomation] { state?.automations ?? [] }
     public var presence: SparksPresence? { state?.presence }
+    public var environments: [SparksEnvironment] { state?.environments ?? [] }
+    public var projectLinks: [SparksProjectLink] { state?.projectLinks ?? [] }
+    public var remoteHostRunning: Bool { state?.remoteHostRunning ?? false }
+    public var tailscaleServeUrl: String? { state?.tailscaleServeUrl }
+    public var pendingPairApprovals: [SparksPendingPairApproval] { state?.pendingPairApprovals ?? [] }
 
     public func ensureLoaded() {
         if state == nil {
@@ -92,7 +97,8 @@ public final class SparksController {
         approvalPolicy: String? = nil,
         defaultDriver: String? = nil,
         defaultModel: String? = nil,
-        mcpWriteEnabled: Bool? = nil
+        mcpWriteEnabled: Bool? = nil,
+        remoteExposed: Bool? = nil
     ) -> Bool {
         var payload: [String: Any] = ["op": "project_update", "id": id]
         if let worktreeMode { payload["worktree_mode"] = worktreeMode }
@@ -100,6 +106,7 @@ public final class SparksController {
         if let defaultDriver { payload["default_driver"] = defaultDriver }
         if let defaultModel { payload["default_model"] = defaultModel }
         if let mcpWriteEnabled { payload["mcp_write_enabled"] = mcpWriteEnabled }
+        if let remoteExposed { payload["remote_exposed"] = remoteExposed }
         guard send(payload) != nil else { return false }
         refresh()
         return true
@@ -168,7 +175,9 @@ public final class SparksController {
         model: String? = nil,
         worktreeMode: String? = nil,
         interactionMode: String = "default",
-        reasoningEffort: String = "medium"
+        reasoningEffort: String = "medium",
+        environmentId: String? = nil,
+        remoteProjectId: String? = nil
     ) -> SparksThread? {
         struct Reply: Decodable { let thread: SparksThread }
         var payload: [String: Any] = [
@@ -181,6 +190,8 @@ public final class SparksController {
         if let driver, !driver.isEmpty { payload["driver"] = driver }
         if let model, !model.isEmpty { payload["model"] = model }
         if let worktreeMode, !worktreeMode.isEmpty { payload["worktree_mode"] = worktreeMode }
+        if let environmentId, !environmentId.isEmpty { payload["environment_id"] = environmentId }
+        if let remoteProjectId, !remoteProjectId.isEmpty { payload["remote_project_id"] = remoteProjectId }
         guard let raw = send(payload), let reply = SparksJSON.decode(Reply.self, raw) else { return nil }
         refresh()
         return reply.thread
@@ -339,7 +350,10 @@ public final class SparksController {
         role: String,
         driver: String? = nil,
         model: String? = nil,
-        isolation: String = "shared"
+        isolation: String = "shared",
+        environmentId: String? = nil,
+        remoteProjectId: String? = nil,
+        wakeParent: Bool? = nil
     ) -> Bool {
         var payload: [String: Any] = [
             "op": "thread_delegate",
@@ -350,6 +364,9 @@ public final class SparksController {
         ]
         if let driver, !driver.isEmpty { payload["driver"] = driver }
         if let model, !model.isEmpty { payload["model"] = model }
+        if let environmentId, !environmentId.isEmpty { payload["environment_id"] = environmentId }
+        if let remoteProjectId, !remoteProjectId.isEmpty { payload["remote_project_id"] = remoteProjectId }
+        if let wakeParent { payload["wake_parent"] = wakeParent }
         guard send(payload) != nil else { return false }
         refresh()
         return true
@@ -503,9 +520,9 @@ public final class SparksController {
         return reply.threadId
     }
 
-    // MARK: Private Bridge
+    // MARK: Internal Bridge
 
-    private func send(_ payload: [String: Any]) -> String? {
+    func send(_ payload: [String: Any]) -> String? {
         guard let core, let json = SparksJSON.encodeObject(payload) else { return nil }
         do {
             let reply = try core.agentsCommandJSON(json)
@@ -516,5 +533,35 @@ public final class SparksController {
             log.write(.info, "Flash Sparks command failed: \(error.kind)")
             return nil
         }
+    }
+
+    /// Executes a potentially blocking remote network command on a global background queue (never
+    /// pinning `@MainActor` or the Swift cooperative thread pool) and updates observable error state
+    /// back on `@MainActor`. Pass `suppressError: true` for passive background metadata refreshes so
+    /// they never clobber user-facing command errors.
+    func sendAsync(_ payload: [String: Any], suppressError: Bool = false) async -> String? {
+        guard let core, let json = SparksJSON.encodeObject(payload) else { return nil }
+        let outcome: (reply: String?, message: String?, kind: String?) = await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    cont.resume(returning: (try core.agentsCommandJSON(json), nil, nil))
+                } catch let err as FlashError {
+                    cont.resume(returning: (nil, err.message, "\(err.kind)"))
+                } catch {
+                    cont.resume(returning: (nil, error.localizedDescription, "unknown"))
+                }
+            }
+        }
+        if let reply = outcome.reply {
+            if !suppressError { errorText = nil }
+            return reply
+        }
+        if !suppressError {
+            errorText = outcome.message
+            if let kind = outcome.kind {
+                log.write(.info, "Flash Sparks async command failed: \(kind)")
+            }
+        }
+        return nil
     }
 }

@@ -43,6 +43,12 @@ struct SparksWindowView: View {
         .sheet(isPresented: $model.showingNewAutomationSheet) {
             SparksNewAutomationSheet(model: model)
         }
+        .sheet(isPresented: $model.showingMachinesSheet) {
+            SparksMachinesSheet(model: model)
+        }
+        .sheet(isPresented: $model.showingHandoffSheet) {
+            SparksHandoffSheet(model: model)
+        }
         .accessibilityIdentifier("flash.sparks.workspace")
     }
 

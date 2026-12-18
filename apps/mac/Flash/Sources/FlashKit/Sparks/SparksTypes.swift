@@ -59,6 +59,11 @@ public struct SparksSettings: Codable, Equatable, Sendable {
     public var ambientHudEnabled: Bool
     public var mcpBridgeEnabled: Bool
     public var retentionDays: Int
+    public var remoteDaemonEnabled: Bool
+    public var remoteDaemonPort: UInt16
+    public var remoteTailscalePort: UInt16
+    public var remotePolicyCeiling: String
+    public var remoteAutoWakeParent: Bool
 
     enum CodingKeys: String, CodingKey {
         case enabled
@@ -72,6 +77,31 @@ public struct SparksSettings: Codable, Equatable, Sendable {
         case ambientHudEnabled = "ambient_hud_enabled"
         case mcpBridgeEnabled = "mcp_bridge_enabled"
         case retentionDays = "retention_days"
+        case remoteDaemonEnabled = "remote_daemon_enabled"
+        case remoteDaemonPort = "remote_daemon_port"
+        case remoteTailscalePort = "remote_tailscale_port"
+        case remotePolicyCeiling = "remote_policy_ceiling"
+        case remoteAutoWakeParent = "remote_auto_wake_parent"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decode(Bool.self, forKey: .enabled)
+        defaultDriver = try c.decode(String.self, forKey: .defaultDriver)
+        defaultModel = try c.decode(String.self, forKey: .defaultModel)
+        defaultProvider = try c.decode(String.self, forKey: .defaultProvider)
+        defaultWorktreeMode = try c.decode(String.self, forKey: .defaultWorktreeMode)
+        maxConcurrentRuns = try c.decode(Int.self, forKey: .maxConcurrentRuns)
+        maxStepsPerRun = try c.decode(Int.self, forKey: .maxStepsPerRun)
+        runTimeoutMs = try c.decode(UInt64.self, forKey: .runTimeoutMs)
+        ambientHudEnabled = try c.decode(Bool.self, forKey: .ambientHudEnabled)
+        mcpBridgeEnabled = try c.decode(Bool.self, forKey: .mcpBridgeEnabled)
+        retentionDays = try c.decode(Int.self, forKey: .retentionDays)
+        remoteDaemonEnabled = try c.decodeIfPresent(Bool.self, forKey: .remoteDaemonEnabled) ?? false
+        remoteDaemonPort = try c.decodeIfPresent(UInt16.self, forKey: .remoteDaemonPort) ?? 8139
+        remoteTailscalePort = try c.decodeIfPresent(UInt16.self, forKey: .remoteTailscalePort) ?? 18443
+        remotePolicyCeiling = try c.decodeIfPresent(String.self, forKey: .remotePolicyCeiling) ?? "workspace_auto"
+        remoteAutoWakeParent = try c.decodeIfPresent(Bool.self, forKey: .remoteAutoWakeParent) ?? true
     }
 }
 
@@ -79,6 +109,7 @@ public struct SparksSettings: Codable, Equatable, Sendable {
 public struct SparksPresenceApprovalPreview: Codable, Equatable, Sendable {
     public var approvalId: String
     public var threadId: String
+    public var environmentId: String?
     public var toolName: String
     public var risk: String
     public var canAllowThread: Bool
@@ -86,6 +117,7 @@ public struct SparksPresenceApprovalPreview: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case approvalId = "approval_id"
         case threadId = "thread_id"
+        case environmentId = "environment_id"
         case toolName = "tool_name"
         case risk
         case canAllowThread = "can_allow_thread"
@@ -134,6 +166,8 @@ public struct SparksProject: Codable, Equatable, Identifiable, Sendable {
     public var defaultModel: String
     public var mcpWriteEnabled: Bool
     public var environmentId: String
+    public var gitRemoteNorm: String?
+    public var remoteExposed: Bool?
     public var createdAtMs: Int64
     public var updatedAtMs: Int64
 
@@ -147,9 +181,13 @@ public struct SparksProject: Codable, Equatable, Identifiable, Sendable {
         case defaultModel = "default_model"
         case mcpWriteEnabled = "mcp_write_enabled"
         case environmentId = "environment_id"
+        case gitRemoteNorm = "git_remote_norm"
+        case remoteExposed = "remote_exposed"
         case createdAtMs = "created_at_ms"
         case updatedAtMs = "updated_at_ms"
     }
+
+    public var isRemoteExposed: Bool { remoteExposed ?? true }
 }
 
 /// Persistent Flash Sparks thread (root or delegated child).
@@ -158,6 +196,9 @@ public struct SparksThread: Codable, Equatable, Identifiable, Sendable {
     public var projectId: String
     public var parentThreadId: String?
     public var environmentId: String?
+    public var remoteThreadId: String?
+    public var remoteRunId: String?
+    public var wakeParent: Bool?
     public var role: String?
     public var title: String
     public var status: String
@@ -185,6 +226,9 @@ public struct SparksThread: Codable, Equatable, Identifiable, Sendable {
         case projectId = "project_id"
         case parentThreadId = "parent_thread_id"
         case environmentId = "environment_id"
+        case remoteThreadId = "remote_thread_id"
+        case remoteRunId = "remote_run_id"
+        case wakeParent = "wake_parent"
         case role, title, status, driver, model
         case interactionMode = "interaction_mode"
         case reasoningEffort = "reasoning_effort"
@@ -202,6 +246,12 @@ public struct SparksThread: Codable, Equatable, Identifiable, Sendable {
         case updatedAtMs = "updated_at_ms"
     }
 
+    public var effectiveEnvironmentId: String {
+        guard let eid = environmentId, !eid.isEmpty else { return "local" }
+        return eid
+    }
+
+    public var isRemote: Bool { effectiveEnvironmentId != "local" }
     public var effectiveMode: String { interactionMode ?? "default" }
     public var effectiveEffort: String { reasoningEffort ?? "medium" }
     public var isRunning: Bool { status == "running" || status == "waiting_approval" }
@@ -330,6 +380,11 @@ public struct SparksState: Codable, Equatable, Sendable {
     public var pendingApprovals: [SparksApproval]
     public var activeRunIds: [String]
     public var automations: [SparksAutomation]
+    public var environments: [SparksEnvironment]
+    public var projectLinks: [SparksProjectLink]
+    public var remoteHostRunning: Bool
+    public var tailscaleServeUrl: String?
+    public var pendingPairApprovals: [SparksPendingPairApproval]
     public var counts: SparksCounts
     public var schedulerRunning: Bool
 
@@ -337,8 +392,34 @@ public struct SparksState: Codable, Equatable, Sendable {
         case enabled, settings, presence, projects, inbox
         case pendingApprovals = "pending_approvals"
         case activeRunIds = "active_run_ids"
-        case automations, counts
+        case automations
+        case environments
+        case projectLinks = "project_links"
+        case remoteHostRunning = "remote_host_running"
+        case tailscaleServeUrl = "tailscale_serve_url"
+        case pendingPairApprovals = "pending_pair_approvals"
+        case counts
         case schedulerRunning = "scheduler_running"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decode(Bool.self, forKey: .enabled)
+        settings = try c.decode(SparksSettings.self, forKey: .settings)
+        presence = try c.decode(SparksPresence.self, forKey: .presence)
+        projects = try c.decode([SparksProject].self, forKey: .projects)
+        inbox = try c.decode([SparksThread].self, forKey: .inbox)
+        pendingApprovals = try c.decode([SparksApproval].self, forKey: .pendingApprovals)
+        activeRunIds = try c.decode([String].self, forKey: .activeRunIds)
+        automations = try c.decode([SparksAutomation].self, forKey: .automations)
+        environments = try c.decodeIfPresent([SparksEnvironment].self, forKey: .environments) ?? []
+        projectLinks = try c.decodeIfPresent([SparksProjectLink].self, forKey: .projectLinks) ?? []
+        remoteHostRunning = try c.decodeIfPresent(Bool.self, forKey: .remoteHostRunning) ?? false
+        tailscaleServeUrl = try c.decodeIfPresent(String.self, forKey: .tailscaleServeUrl)
+        pendingPairApprovals =
+            try c.decodeIfPresent([SparksPendingPairApproval].self, forKey: .pendingPairApprovals) ?? []
+        counts = try c.decode(SparksCounts.self, forKey: .counts)
+        schedulerRunning = try c.decode(Bool.self, forKey: .schedulerRunning)
     }
 }
 

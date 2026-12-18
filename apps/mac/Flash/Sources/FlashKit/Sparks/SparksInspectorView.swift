@@ -158,17 +158,11 @@ struct SparksInspectorView: View {
                         .font(SparksMetrics.captionFont)
                     HStack(spacing: SparksMetrics.spaceS) {
                         Button("Discard", role: .destructive) {
-                            _ = model.controller.discardWorktree(threadId: thread.id)
-                            model.refreshDiff()
+                            model.discardActiveWorktree(threadId: thread.id)
                         }
                         Spacer(minLength: 0)
                         Button("Commit") {
-                            let msg = model.commitMessage.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !msg.isEmpty else { return }
-                            if model.controller.commitWorktree(threadId: thread.id, message: msg) {
-                                model.commitMessage = ""
-                                model.refreshDiff()
-                            }
+                            model.commitActiveWorktree(threadId: thread.id)
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(model.commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -242,8 +236,7 @@ struct SparksInspectorView: View {
                                         .font(SparksMetrics.captionFont)
                                     if child.status == "running" {
                                         Button("Stop") {
-                                            _ = model.controller.cancelChild(childThreadId: child.id)
-                                            model.reloadSelectedThread()
+                                            model.cancelChildThread(child.id)
                                         }
                                         .font(SparksMetrics.captionFont)
                                     }
@@ -271,16 +264,21 @@ struct SparksInspectorView: View {
     // MARK: Lazy Worktree Terminal
 
     private var terminalTab: some View {
-        VStack(spacing: 0) {
+        let isRemote = model.activeThread?.isRemote == true
+        return VStack(spacing: 0) {
             HStack(spacing: SparksMetrics.spaceXS) {
-                Image(systemName: "folder")
+                Image(systemName: isRemote ? "network" : "folder")
                     .font(SparksMetrics.microFont)
                     .foregroundStyle(FlashStyle.textTertiary)
-                Text(model.activeWorktreeDirectory ?? "No active worktree")
-                    .font(SparksMetrics.monoBadgeFont)
-                    .foregroundStyle(FlashStyle.textSecondary)
-                    .lineLimit(SparksMetrics.singleLine)
-                    .truncationMode(.head)
+                Text(
+                    isRemote
+                        ? "Remote thread on \(model.controller.environmentLabel(for: model.activeThread?.environmentId))"
+                        : (model.activeWorktreeDirectory ?? "No active worktree")
+                )
+                .font(SparksMetrics.monoBadgeFont)
+                .foregroundStyle(FlashStyle.textSecondary)
+                .lineLimit(SparksMetrics.singleLine)
+                .truncationMode(.head)
                 Spacer(minLength: 0)
                 if !model.terminalOutput.isEmpty {
                     Button("Clear") { model.terminalOutput = "" }
@@ -290,12 +288,19 @@ struct SparksInspectorView: View {
             .padding(SparksMetrics.spaceS)
 
             ScrollView {
-                Text(model.terminalOutput.isEmpty ? "Run a command inside this worktree\u{2026}" : model.terminalOutput)
-                    .font(SparksMetrics.monoFont)
-                    .foregroundStyle(model.terminalOutput.isEmpty ? FlashStyle.textTertiary : FlashStyle.textPrimary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(SparksMetrics.spaceS)
+                Text(
+                    isRemote
+                        ? "Local shell terminal is disabled for remote threads. Send instructions through the remote agent or switch to a local thread."
+                        : (model.terminalOutput.isEmpty
+                            ? "Run a command inside this worktree\u{2026}" : model.terminalOutput)
+                )
+                .font(SparksMetrics.monoFont)
+                .foregroundStyle(
+                    isRemote || model.terminalOutput.isEmpty ? FlashStyle.textTertiary : FlashStyle.textPrimary
+                )
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(SparksMetrics.spaceS)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SparksMetrics.codeWellFill(dark: isDark))
@@ -304,13 +309,14 @@ struct SparksInspectorView: View {
                 TextField("Command (e.g. git status)\u{2026}", text: $model.terminalCommand)
                     .textFieldStyle(.roundedBorder)
                     .font(SparksMetrics.monoFont)
+                    .disabled(isRemote)
                     .onSubmit { model.runTerminalCommand() }
                 if model.isRunningTerminalCommand {
                     Button("Stop", role: .destructive) { model.cancelTerminalCommand() }
                 } else {
                     Button("Run") { model.runTerminalCommand() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(model.activeWorktreeDirectory == nil)
+                        .disabled(isRemote || model.activeWorktreeDirectory == nil)
                 }
             }
             .padding(SparksMetrics.spaceS)

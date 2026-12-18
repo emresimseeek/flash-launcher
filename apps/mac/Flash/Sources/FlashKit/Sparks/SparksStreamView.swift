@@ -24,13 +24,21 @@ struct SparksStreamView: View {
     private var toolbar: some View {
         HStack(spacing: SparksMetrics.spaceS) {
             if let thread = model.activeThread {
+                if thread.isRemote {
+                    pillBadge(
+                        icon: "network",
+                        text: model.controller.environmentLabel(for: thread.environmentId),
+                        tint: FlashStyle.accentText
+                    )
+                }
+
                 if let branch = thread.branchName, !branch.isEmpty {
                     pillBadge(icon: "arrow.triangle.branch", text: branch, tint: FlashStyle.accentText)
                 }
 
                 // Mid-thread Driver Switcher
                 Menu {
-                    ForEach(driverChoices, id: \.0) { id, label in
+                    ForEach(driverChoices(for: thread), id: \.0) { id, label in
                         Button(label) {
                             _ = model.controller.switchDriver(threadId: thread.id, driver: id)
                             model.reloadSelectedThread()
@@ -96,8 +104,7 @@ struct SparksStreamView: View {
                 if let prUrl = thread.linkedPrUrl, !prUrl.isEmpty {
                     let snap = thread.parsedPrSnapshot
                     Button {
-                        _ = model.controller.refreshPullRequestStatus(threadId: thread.id)
-                        model.reloadSelectedThread()
+                        model.refreshPullRequestStatus(threadId: thread.id)
                     } label: {
                         pillBadge(
                             icon: "arrow.triangle.pull",
@@ -115,6 +122,16 @@ struct SparksStreamView: View {
                         pillBadge(icon: "arrow.triangle.pull", text: "Create PR", tint: FlashStyle.textSecondary)
                     }
                     .buttonStyle(StitchPlainButtonStyle())
+                }
+
+                if !thread.isRemote && !model.controller.outboundEnvironments.isEmpty {
+                    Button {
+                        model.showingHandoffSheet = true
+                    } label: {
+                        pillBadge(icon: "arrow.right.circle", text: "Hand Off", tint: FlashStyle.accentText)
+                    }
+                    .buttonStyle(StitchPlainButtonStyle())
+                    .help("Hand off this thread to a paired remote machine")
                 }
 
                 Button {
@@ -166,12 +183,12 @@ struct SparksStreamView: View {
 
                     let pendingApprovals = detail.approvals.filter(\.isPending)
                     ForEach(pendingApprovals) { approval in
-                        approvalCard(approval)
+                        approvalCard(approval, thread: thread)
                     }
                 }
 
                 ForEach(model.pendingSecretPrompts) { secretPrompt in
-                    secretCard(secretPrompt)
+                    secretCard(secretPrompt, thread: thread)
                 }
 
                 if let err = model.controller.errorText, !err.isEmpty {
@@ -312,7 +329,7 @@ struct SparksStreamView: View {
 
     // MARK: Inline Approval, Secret & Repo MCP Trust Cards
 
-    private func approvalCard(_ approval: SparksApproval) -> some View {
+    private func approvalCard(_ approval: SparksApproval, thread: SparksThread) -> some View {
         let tint = approval.risk == "destructive" ? FlashStyle.statusDanger : FlashStyle.statusWarning
         return VStack(alignment: .leading, spacing: SparksMetrics.spaceS) {
             HStack(spacing: SparksMetrics.spaceS) {
@@ -321,6 +338,11 @@ struct SparksStreamView: View {
                 Text("Approval Required \u{00B7} \(approval.toolName)")
                     .font(SparksMetrics.subtitleFont)
                     .foregroundStyle(FlashStyle.textPrimary)
+                if thread.isRemote {
+                    Text(model.controller.environmentLabel(for: thread.environmentId))
+                        .font(SparksMetrics.microFont)
+                        .foregroundStyle(FlashStyle.accentText)
+                }
                 Spacer(minLength: 0)
                 Text(approval.risk.uppercased())
                     .font(SparksMetrics.microFont)
@@ -332,18 +354,15 @@ struct SparksStreamView: View {
                 .lineLimit(SparksMetrics.threeLines)
             HStack(spacing: SparksMetrics.spaceS) {
                 Button("Deny") {
-                    _ = model.controller.decideApproval(approvalId: approval.id, decision: "deny")
-                    model.reloadSelectedThread()
+                    model.decideApproval(approval, decision: "deny")
                 }
                 Button("Allow Once") {
-                    _ = model.controller.decideApproval(approvalId: approval.id, decision: "allow_once")
-                    model.reloadSelectedThread()
+                    model.decideApproval(approval, decision: "allow_once")
                 }
                 .buttonStyle(.borderedProminent)
                 if approval.canAllowThread {
                     Button("Allow Thread") {
-                        _ = model.controller.decideApproval(approvalId: approval.id, decision: "allow_thread")
-                        model.reloadSelectedThread()
+                        model.decideApproval(approval, decision: "allow_thread")
                     }
                 }
             }
@@ -359,13 +378,18 @@ struct SparksStreamView: View {
         )
     }
 
-    private func secretCard(_ prompt: SparksPendingSecretPrompt) -> some View {
+    private func secretCard(_ prompt: SparksPendingSecretPrompt, thread: SparksThread) -> some View {
         VStack(alignment: .leading, spacing: SparksMetrics.spaceS) {
             HStack(spacing: SparksMetrics.spaceS) {
                 Image(systemName: "key.fill")
                     .foregroundStyle(FlashStyle.statusWarning)
                 Text("Private Secret Requested \u{00B7} \(prompt.label)")
                     .font(SparksMetrics.subtitleFont)
+                if thread.isRemote {
+                    Text(model.controller.environmentLabel(for: thread.environmentId))
+                        .font(SparksMetrics.microFont)
+                        .foregroundStyle(FlashStyle.accentText)
+                }
                 Spacer(minLength: 0)
                 Text(prompt.delivery.uppercased())
                     .font(SparksMetrics.microFont)
@@ -374,9 +398,13 @@ struct SparksStreamView: View {
             Text(prompt.reason)
                 .font(SparksMetrics.captionFont)
                 .foregroundStyle(FlashStyle.textSecondary)
-            Text("Delivered strictly in-memory; never saved to disk, SQLite, or chat history.")
-                .font(SparksMetrics.microFont)
-                .foregroundStyle(FlashStyle.textTertiary)
+            Text(
+                thread.isRemote
+                    ? "Sent end-to-end encrypted (padded) directly into remote process RAM; never saved to disk or history."
+                    : "Delivered strictly in-memory; never saved to disk, SQLite, or chat history."
+            )
+            .font(SparksMetrics.microFont)
+            .foregroundStyle(FlashStyle.textTertiary)
             HStack(spacing: SparksMetrics.spaceS) {
                 SecureField(
                     "Enter private secret\u{2026}",
@@ -443,8 +471,7 @@ struct SparksStreamView: View {
 
                 if thread.isRunning {
                     Button {
-                        _ = model.controller.cancelRun(threadId: thread.id)
-                        model.reloadSelectedThread()
+                        model.cancelActiveRun(threadId: thread.id)
                     } label: {
                         Image(systemName: "stop.circle.fill")
                             .font(SparksMetrics.titleFont)
@@ -461,7 +488,10 @@ struct SparksStreamView: View {
                             .foregroundStyle(FlashStyle.accentText)
                     }
                     .buttonStyle(StitchPlainButtonStyle())
-                    .disabled(model.composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(
+                        model.composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            || (thread.isRemote && model.isRemoteBusy)
+                    )
                     .help("Send Prompt (\u{2318}\u{21A9})")
                 }
             }
@@ -497,7 +527,17 @@ struct SparksStreamView: View {
                 Button("Add Workspace") { model.pickAndAddProject() }
                 Button("New Thread") { model.createNewThread() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.controller.projects.isEmpty)
+                    .disabled(model.controller.projects.isEmpty || model.isRemoteBusy)
+            }
+            if let err = model.controller.errorText, !err.isEmpty {
+                Text(err)
+                    .font(SparksMetrics.captionFont)
+                    .foregroundStyle(FlashStyle.statusDanger)
+                    .padding(SparksMetrics.spaceS)
+                    .background(
+                        RoundedRectangle(cornerRadius: SparksMetrics.controlRadius, style: .continuous)
+                            .fill(SparksMetrics.badgeFill(FlashStyle.statusDanger))
+                    )
             }
             Spacer(minLength: 0)
         }
@@ -521,6 +561,17 @@ struct SparksStreamView: View {
             RoundedRectangle(cornerRadius: SparksMetrics.badgeRadius, style: .continuous)
                 .fill(SparksMetrics.cardFill(dark: isDark))
         )
+    }
+
+    private func driverChoices(for thread: SparksThread) -> [(String, String)] {
+        if thread.isRemote, let caps = model.remoteCapabilitiesByEnv[thread.effectiveEnvironmentId],
+            !caps.drivers.isEmpty
+        {
+            return caps.drivers.map { d in
+                (d.id, d.available ? d.label : "\(d.label) (Unavailable)")
+            }
+        }
+        return driverChoices
     }
 
     private var driverChoices: [(String, String)] {

@@ -23,11 +23,16 @@ public final class SparksWorkspaceModel {
     @ObservationIgnored private var lastObservedRunStatuses: [String: String] = [:]
     @ObservationIgnored private var activeTerminalHandle: SparksTerminalHandle?
     @ObservationIgnored private var activeTerminalTimeoutTask: Task<Void, Never>?
+    @ObservationIgnored var sasPollTask: Task<Void, Never>?
+    @ObservationIgnored private var remoteDiffTask: Task<Void, Never>?
+    @ObservationIgnored var loadingMetadataEnvs: Set<String> = []
+    private var remoteBusyCount = 0
 
     public var sidebarTab: SparksSidebarTab = .threads
     public var rightTab: SparksRightTab = .changes
     public var inboxFilter: SparksInboxFilter = .all
     public var isInspectorVisible = true
+    public var selectedEnvironmentId = "local"
     public var selectedProjectId: String?
     public var selectedThreadId: String?
     public var threadDetail: SparksThreadDetail?
@@ -37,6 +42,24 @@ public final class SparksWorkspaceModel {
     public var selectedDiffPatch: SparksDiffFilePatch?
     public var projectMcpStatus: SparksProjectMcpStatus?
     public var skills: [SparksSkillSummary] = []
+
+    // Remote environments & pairing state
+    public var showingMachinesSheet = false
+    public var showingHandoffSheet = false
+    public var hostStatus: SparksHostStatus?
+    public var tailscaleStatus: SparksTailscaleStatus?
+    public var remoteCapabilitiesByEnv: [String: SparksEnvCapabilities] = [:]
+    public var remoteProjectsByEnv: [String: [SparksRemoteProjectSummary]] = [:]
+    public var pingResultsByEnv: [String: SparksPingResult] = [:]
+    public var activeSasPair: SparksPairBeginResult?
+    public var generatedFlashLink: SparksFlashLinkResult?
+    public var pairingWindowExpiresAtMs: Int64?
+    public var remoteNotice: String?
+
+    public var isRemoteBusy: Bool { remoteBusyCount > 0 }
+
+    func beginRemoteBusy() { remoteBusyCount += 1 }
+    func endRemoteBusy() { remoteBusyCount = max(0, remoteBusyCount - 1) }
 
     // Composer & inline dialogs
     public var composerText = ""
@@ -59,6 +82,8 @@ public final class SparksWorkspaceModel {
     deinit {
         activeTerminalTimeoutTask?.cancel()
         activeTerminalHandle?.cancel()
+        sasPollTask?.cancel()
+        remoteDiffTask?.cancel()
     }
 
     public func secretDraft(for promptId: String) -> String {
@@ -85,7 +110,8 @@ public final class SparksWorkspaceModel {
     }
 
     public var activeWorktreeDirectory: String? {
-        activeThread?.worktreePath ?? activeProject?.rootPath
+        if activeThread?.isRemote == true { return nil }
+        return activeThread?.worktreePath ?? activeProject?.rootPath
     }
 
     public var filteredRootThreads: [SparksThread] {
@@ -202,6 +228,7 @@ public final class SparksWorkspaceModel {
 
     public func reloadSelectedThread(includeDiff: Bool? = nil) {
         guard let tid = selectedThreadId else {
+            remoteDiffTask?.cancel()
             threadDetail = nil
             childThreads = []
             diffSummary = nil
@@ -210,14 +237,27 @@ public final class SparksWorkspaceModel {
             lastObservedRunStatuses.removeAll()
             return
         }
+        let isRemote =
+            controller.inbox.first(where: { $0.id == tid })?.isRemote
+            ?? threadDetail?.thread.isRemote
+            ?? false
         let wantsDiff = includeDiff ?? (isInspectorVisible && rightTab == .changes)
-        let detail = controller.threadDetail(threadId: tid, includeDiff: wantsDiff)
+        // Never block @MainActor fetching remote diffs synchronously; load cached thread state
+        // immediately and dispatch remote diff fetches asynchronously.
+        let syncDiff = wantsDiff && !isRemote
+        let detail = controller.threadDetail(threadId: tid, includeDiff: syncDiff)
         threadDetail = detail
 
+        if let envId = detail?.thread.effectiveEnvironmentId, envId != "local",
+            remoteCapabilitiesByEnv[envId] == nil
+        {
+            loadRemoteMetadata(for: envId)
+        }
+
         let transitionedToTerminal = recordRunStatusTransitions(detail?.runs ?? [])
-        if wantsDiff {
+        if syncDiff {
             applyDiffSummary(detail?.diff, threadId: tid)
-        } else if transitionedToTerminal, isInspectorVisible, rightTab == .changes {
+        } else if (wantsDiff && isRemote) || (transitionedToTerminal && isInspectorVisible && rightTab == .changes) {
             refreshDiff()
         }
         childThreads = controller.childThreads(parentThreadId: tid)
@@ -286,6 +326,26 @@ public final class SparksWorkspaceModel {
             pickAndAddProject()
             return
         }
+        let targetEnv = selectedEnvironmentId
+        if targetEnv != "local" {
+            guard !isRemoteBusy else { return }
+            let linkedRemotePid = controller.linkedRemoteProjectId(localProjectId: pid, environmentId: targetEnv)
+            beginRemoteBusy()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let created = await self.controller.createThreadAsync(
+                    projectId: pid,
+                    environmentId: targetEnv,
+                    remoteProjectId: linkedRemotePid
+                )
+                self.endRemoteBusy()
+                if let created {
+                    self.sidebarTab = .threads
+                    self.selectThread(created.id)
+                }
+            }
+            return
+        }
         if let created = controller.createThread(projectId: pid) {
             sidebarTab = .threads
             selectThread(created.id)
@@ -295,13 +355,62 @@ public final class SparksWorkspaceModel {
     public func sendPrompt() {
         let text = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        if text.hasPrefix("/review") {
+            if selectedThreadId != nil {
+                composerText = ""
+                showingMultiReviewSheet = true
+            }
+            return
+        }
         if selectedThreadId == nil {
+            if selectedEnvironmentId != "local" {
+                guard !isRemoteBusy else { return }
+                guard let pid = activeProject?.id else {
+                    pickAndAddProject()
+                    return
+                }
+                let targetEnv = selectedEnvironmentId
+                let linkedRemotePid = controller.linkedRemoteProjectId(localProjectId: pid, environmentId: targetEnv)
+                composerText = ""
+                beginRemoteBusy()
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    var sent = false
+                    if let created = await self.controller.createThreadAsync(
+                        projectId: pid,
+                        environmentId: targetEnv,
+                        remoteProjectId: linkedRemotePid
+                    ) {
+                        self.sidebarTab = .threads
+                        self.selectThread(created.id)
+                        sent = await self.controller.startRunAsync(threadId: created.id, prompt: text) != nil
+                        self.reloadSelectedThread(includeDiff: false)
+                    }
+                    if !sent, self.composerText.isEmpty {
+                        self.composerText = text
+                    }
+                    self.endRemoteBusy()
+                }
+                return
+            }
             createNewThread()
         }
         guard let tid = selectedThreadId else { return }
-        if text.hasPrefix("/review") {
+        if activeThread?.isRemote == true {
+            guard !isRemoteBusy else { return }
             composerText = ""
-            showingMultiReviewSheet = true
+            beginRemoteBusy()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let run = await self.controller.startRunAsync(threadId: tid, prompt: text)
+                if run == nil, self.composerText.isEmpty {
+                    self.composerText = text
+                }
+                self.endRemoteBusy()
+                if self.selectedThreadId == tid {
+                    self.reloadSelectedThread(includeDiff: false)
+                }
+            }
             return
         }
         if controller.startRun(threadId: tid, prompt: text) != nil {
@@ -313,25 +422,201 @@ public final class SparksWorkspaceModel {
     public func selectDiffFile(_ path: String) {
         guard let tid = selectedThreadId else { return }
         selectedDiffPath = path
+        if activeThread?.isRemote == true {
+            remoteDiffTask?.cancel()
+            remoteDiffTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let patch = await self.controller.diffFileAsync(threadId: tid, path: path)
+                guard !Task.isCancelled, self.selectedThreadId == tid, self.selectedDiffPath == path else { return }
+                self.selectedDiffPatch = patch
+            }
+            return
+        }
         selectedDiffPatch = controller.diffFile(threadId: tid, path: path)
     }
 
     public func refreshDiff() {
         guard let tid = selectedThreadId else { return }
+        if activeThread?.isRemote == true {
+            remoteDiffTask?.cancel()
+            remoteDiffTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let summary = await self.controller.diffSummaryAsync(threadId: tid)
+                guard !Task.isCancelled, self.selectedThreadId == tid else { return }
+                self.diffSummary = summary
+                let availablePaths = Set(summary?.files.map(\.path) ?? [])
+                let targetPath: String?
+                if let current = self.selectedDiffPath, availablePaths.contains(current) {
+                    targetPath = current
+                } else {
+                    targetPath = summary?.files.first?.path
+                }
+                self.selectedDiffPath = targetPath
+                if let targetPath {
+                    let patch = await self.controller.diffFileAsync(threadId: tid, path: targetPath)
+                    guard !Task.isCancelled, self.selectedThreadId == tid, self.selectedDiffPath == targetPath else {
+                        return
+                    }
+                    self.selectedDiffPatch = patch
+                } else {
+                    self.selectedDiffPatch = nil
+                }
+            }
+            return
+        }
         applyDiffSummary(controller.diffSummary(threadId: tid), threadId: tid)
+    }
+
+    public func decideApproval(_ approval: SparksApproval, decision: String) {
+        if activeThread?.isRemote == true {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.decideApprovalAsync(approvalId: approval.id, decision: decision)
+                self.reloadSelectedThread(includeDiff: false)
+            }
+            return
+        }
+        _ = controller.decideApproval(approvalId: approval.id, decision: decision)
+        reloadSelectedThread(includeDiff: false)
+    }
+
+    public func cancelActiveRun(threadId: String) {
+        if activeThread?.isRemote == true {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.cancelRunAsync(threadId: threadId)
+                self.reloadSelectedThread(includeDiff: false)
+            }
+            return
+        }
+        _ = controller.cancelRun(threadId: threadId)
+        reloadSelectedThread(includeDiff: false)
     }
 
     public func submitSecretPrompt(_ prompt: SparksPendingSecretPrompt) {
         let val = secretDraft(for: prompt.id)
         guard !val.isEmpty else { return }
         secretDrafts.removeValue(forKey: prompt.id)
+        if activeThread?.isRemote == true {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.submitSecretAsync(
+                    runId: prompt.runId, requestId: prompt.requestId, value: val)
+                self.reloadSelectedThread(includeDiff: false)
+            }
+            return
+        }
         _ = controller.submitSecret(runId: prompt.runId, requestId: prompt.requestId, value: val)
         reloadSelectedThread(includeDiff: false)
     }
 
     public func denySecretPrompt(_ prompt: SparksPendingSecretPrompt) {
         secretDrafts.removeValue(forKey: prompt.id)
+        if activeThread?.isRemote == true {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.denySecretAsync(runId: prompt.runId, requestId: prompt.requestId)
+                self.reloadSelectedThread(includeDiff: false)
+            }
+            return
+        }
         _ = controller.denySecret(runId: prompt.runId, requestId: prompt.requestId)
+        reloadSelectedThread(includeDiff: false)
+    }
+
+    public func commitActiveWorktree(threadId: String) {
+        let msg = commitMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !msg.isEmpty else { return }
+        if activeThread?.isRemote == true {
+            guard !isRemoteBusy else { return }
+            commitMessage = ""
+            beginRemoteBusy()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let ok = await self.controller.commitWorktreeAsync(threadId: threadId, message: msg)
+                self.endRemoteBusy()
+                if ok {
+                    if self.selectedThreadId == threadId { self.refreshDiff() }
+                } else if self.commitMessage.isEmpty {
+                    self.commitMessage = msg
+                }
+            }
+            return
+        }
+        if controller.commitWorktree(threadId: threadId, message: msg) {
+            commitMessage = ""
+            refreshDiff()
+        }
+    }
+
+    public func discardActiveWorktree(threadId: String) {
+        if activeThread?.isRemote == true {
+            beginRemoteBusy()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.discardWorktreeAsync(threadId: threadId)
+                self.endRemoteBusy()
+                if self.selectedThreadId == threadId { self.refreshDiff() }
+            }
+            return
+        }
+        _ = controller.discardWorktree(threadId: threadId)
+        refreshDiff()
+    }
+
+    public func refreshPullRequestStatus(threadId: String) {
+        if activeThread?.isRemote == true {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.refreshPullRequestStatusAsync(threadId: threadId)
+                if self.selectedThreadId == threadId { self.reloadSelectedThread(includeDiff: false) }
+            }
+            return
+        }
+        _ = controller.refreshPullRequestStatus(threadId: threadId)
+        reloadSelectedThread(includeDiff: false)
+    }
+
+    public func createPullRequest(
+        threadId: String,
+        title: String,
+        body: String,
+        draft: Bool,
+        onSuccess: @escaping @MainActor () -> Void
+    ) {
+        if activeThread?.isRemote == true {
+            beginRemoteBusy()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let url = await self.controller.createPullRequestAsync(
+                    threadId: threadId, title: title, body: body, draft: draft)
+                self.endRemoteBusy()
+                if url != nil {
+                    if self.selectedThreadId == threadId { self.reloadSelectedThread(includeDiff: false) }
+                    onSuccess()
+                }
+            }
+            return
+        }
+        if controller.createPullRequest(threadId: threadId, title: title, body: body, draft: draft) != nil {
+            reloadSelectedThread(includeDiff: false)
+            onSuccess()
+        }
+    }
+
+    public func cancelChildThread(_ childThreadId: String) {
+        let isRemote =
+            activeThread?.isRemote == true
+            || controller.inbox.first(where: { $0.id == childThreadId })?.isRemote == true
+        if isRemote {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.controller.cancelChildAsync(childThreadId: childThreadId)
+                self.reloadSelectedThread(includeDiff: false)
+            }
+            return
+        }
+        _ = controller.cancelChild(childThreadId: childThreadId)
         reloadSelectedThread(includeDiff: false)
     }
 
@@ -440,6 +725,8 @@ public final class SparksWindowController {
         hosted.onCancel = { true }
         hosted.onClose = { [weak self] in
             self?.model?.cancelTerminalCommand()
+            self?.model?.cancelSasPairing()
+            self?.model?.generatedFlashLink = nil
             self?.model = nil
         }
     }
@@ -472,6 +759,8 @@ public final class SparksWindowController {
 
     public func close() {
         model?.cancelTerminalCommand()
+        model?.cancelSasPairing()
+        model?.generatedFlashLink = nil
         hosted.close()
         model = nil
     }
