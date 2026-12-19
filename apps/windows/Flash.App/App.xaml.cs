@@ -140,7 +140,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartAi();
         StartMcp();
         StartStudio();
-        _coreClient = _core is not null ? new CoreClient(_core) : null;
         ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {

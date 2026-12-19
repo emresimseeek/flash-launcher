@@ -18,7 +18,7 @@ public partial class App
     // own Changed, which every enter, leave and hide raises.
     private void StartNowPlaying()
     {
-        if (_core is not { } core || _session is not { } session || _window is not { } window)
+        if (_core is null || _session is not { } session || _window is not { } window)
         {
             return;
         }

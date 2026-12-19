@@ -22,7 +22,7 @@ public partial class App
 
     private void OpenCalendarWindow(string eventKey)
     {
-        if (_core is null || _timers is null || _uiState is null)
+        if (_coreClient is null || _timers is null || _uiState is null)
         {
             return;
         }
@@ -35,7 +35,7 @@ public partial class App
                 () => OpenSettingsWindow(),
                 OpenMeetingNote,
                 CalendarWriteStarted);
-            var state = new CalendarWindowState(new CoreClient(_core), clock, _uiState, hooks);
+            var state = new CalendarWindowState(_coreClient, clock, _uiState, hooks);
             var window = new CalendarWindow(state, _timers);
             WindowGlue.ApplyAppearance(window.RootElement, Appearance());
             window.Gone += () =>
@@ -74,14 +74,14 @@ public partial class App
     // the launcher's Flash Notes scope then shows it, as Windows has no notes window.
     private void OpenMeetingNote(CalendarEventRecord ev)
     {
-        if (_core is null)
+        if (_coreClient is null)
         {
             return;
         }
         var note = CalendarText.MeetingNote(ev, TimeZoneInfo.Local, CultureInfo.CurrentCulture);
         try
         {
-            _ = CalendarMeetingNotes.Ensure(new CoreClient(_core), note);
+            _ = CalendarMeetingNotes.Ensure(_coreClient, note);
         }
         catch (FlashException e)
         {

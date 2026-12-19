@@ -369,20 +369,20 @@ public partial interface ICoreClient
 public sealed partial class CoreClient : ICoreClient
 {
     /// <inheritdoc />
-    public void AppsSync(IReadOnlyList<AppRecord> apps) => LiveCore.AppsSync(apps);
+    public void AppsSync(IReadOnlyList<AppRecord> apps) => CurrentCore?.AppsSync(apps);
 
     /// <inheritdoc />
-    public void AppsChanged(IReadOnlyList<AppRecord> added, IReadOnlyList<string> removed) => LiveCore.AppsChanged(added, removed);
+    public void AppsChanged(IReadOnlyList<AppRecord> added, IReadOnlyList<string> removed) => CurrentCore?.AppsChanged(added, removed);
 
     /// <inheritdoc />
-    public ulong Search(string text, SearchScope scope = SearchScope.Root) => LiveCore.Search(text, scope);
+    public ulong Search(string text, SearchScope scope = SearchScope.Root) => CurrentCore is { } c ? c.Search(text, scope) : Detached.Search(text, scope);
 
     /// <inheritdoc />
     public ulong Search(string text, SearchScope scope, ClipKinds clipKinds, string tag) =>
-        LiveCore.Search(text, scope, clipKinds: clipKinds, tag: tag);
+        CurrentCore is { } c ? c.Search(text, scope, clipKinds: clipKinds, tag: tag) : Detached.Search(text, scope, clipKinds, tag);
 
     /// <inheritdoc />
-    public FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary) => LiveCore.Activate(queryNo, blockNo, row, pick);
+    public FlashAction Activate(ulong queryNo, ulong blockNo, uint row, Pick pick = Pick.Primary) => CurrentCore is { } c ? c.Activate(queryNo, blockNo, row, pick) : Detached.Activate(queryNo, blockNo, row, pick);
 
     /// <inheritdoc />
     public (IRowBlock Block, HomeSections Sections) Home(uint suggestionLimit, bool whatsNew)
@@ -395,10 +395,10 @@ public sealed partial class CoreClient : ICoreClient
     public string RowItemKey(ulong queryNo, ulong blockNo, uint row) => LiveCore.RowItemKey(queryNo, blockNo, row);
 
     /// <inheritdoc />
-    public IReadOnlyList<RowAction> RowActions(ulong queryNo, ulong blockNo, uint row) => LiveCore.RowActions(queryNo, blockNo, row);
+    public IReadOnlyList<RowAction> RowActions(ulong queryNo, ulong blockNo, uint row) => CurrentCore is { } c ? c.RowActions(queryNo, blockNo, row) : Detached.RowActions(queryNo, blockNo, row);
 
     /// <inheritdoc />
-    public IReadOnlyList<CommandEntry> CommandList() => LiveCore.CommandList();
+    public IReadOnlyList<CommandEntry> CommandList() => CurrentCore is { } c ? c.CommandList() : Detached.CommandList();
 
     /// <inheritdoc />
     public void SetPin(string itemKey, uint position = uint.MaxValue) => LiveCore.SetPin(itemKey, position);
@@ -407,7 +407,7 @@ public sealed partial class CoreClient : ICoreClient
     public void RemovePin(string itemKey) => LiveCore.RemovePin(itemKey);
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Pins() => LiveCore.Pins();
+    public IReadOnlyList<string> Pins() => CurrentCore is { } c ? c.Pins() : Detached.Pins();
 
     /// <inheritdoc />
     public void HideSuggestion(string itemKey) => LiveCore.HideSuggestion(itemKey);
@@ -416,7 +416,7 @@ public sealed partial class CoreClient : ICoreClient
     public void UnhideAllSuggestions() => LiveCore.UnhideAllSuggestions();
 
     /// <inheritdoc />
-    public IReadOnlyList<(string Combo, string ItemKey)> Hotkeys() => LiveCore.Hotkeys();
+    public IReadOnlyList<(string Combo, string ItemKey)> Hotkeys() => CurrentCore is { } c ? c.Hotkeys() : Detached.Hotkeys();
 
     /// <inheritdoc />
     public void SetHotkey(string combo, string itemKey) => LiveCore.SetHotkey(combo, itemKey);
@@ -425,10 +425,10 @@ public sealed partial class CoreClient : ICoreClient
     public void RemoveHotkey(string itemKey) => LiveCore.RemoveHotkey(itemKey);
 
     /// <inheritdoc />
-    public FlashAction HotkeyFired(string combo) => LiveCore.HotkeyFired(combo);
+    public FlashAction HotkeyFired(string combo) => CurrentCore is { } c ? c.HotkeyFired(combo) : Detached.HotkeyFired(combo);
 
     /// <inheritdoc />
-    public IReadOnlyList<(string Alias, string ItemKey)> Aliases() => LiveCore.Aliases();
+    public IReadOnlyList<(string Alias, string ItemKey)> Aliases() => CurrentCore is { } c ? c.Aliases() : Detached.Aliases();
 
     /// <inheritdoc />
     public void AddAlias(string alias, string itemKey) => LiveCore.AddAlias(alias, itemKey);
@@ -437,10 +437,10 @@ public sealed partial class CoreClient : ICoreClient
     public void RemoveAlias(string alias) => LiveCore.RemoveAlias(alias);
 
     /// <inheritdoc />
-    public DanglingShortcuts GetDanglingShortcuts() => LiveCore.GetDanglingShortcuts();
+    public DanglingShortcuts GetDanglingShortcuts() => CurrentCore is { } c ? c.GetDanglingShortcuts() : Detached.GetDanglingShortcuts();
 
     /// <inheritdoc />
-    public IReadOnlyList<Quicklink> Quicklinks() => LiveCore.Quicklinks();
+    public IReadOnlyList<Quicklink> Quicklinks() => CurrentCore is { } c ? c.Quicklinks() : Detached.Quicklinks();
 
     /// <inheritdoc />
     public long AddQuicklink(string name, string urlTemplate) => LiveCore.AddQuicklink(name, urlTemplate);
@@ -464,13 +464,13 @@ public sealed partial class CoreClient : ICoreClient
     public void SetSetting(string key, string value) => LiveCore.SetSetting(key, value);
 
     /// <inheritdoc />
-    public IReadOnlyList<SettingDescriptor> SettingDescriptors() => LiveCore.SettingDescriptors();
+    public IReadOnlyList<SettingDescriptor> SettingDescriptors() => CurrentCore is { } c ? c.SettingDescriptors() : Detached.SettingDescriptors();
 
     /// <inheritdoc />
     public void ClearLearnedHistory() => LiveCore.ClearLearnedHistory();
 
     /// <inheritdoc />
-    public void ClipboardChanged(ClipContent content, string? sourceApp) => LiveCore.ClipboardChanged(content, sourceApp);
+    public void ClipboardChanged(ClipContent content, string? sourceApp) => CurrentCore?.ClipboardChanged(content, sourceApp);
 
     /// <inheritdoc />
     public Clip Clip(string id) => LiveCore.Clip(id);
@@ -482,7 +482,7 @@ public sealed partial class CoreClient : ICoreClient
     public ulong ClearClips(ClipClear mode) => LiveCore.ClearClips(mode);
 
     /// <inheritdoc />
-    public IReadOnlyList<Snippet> GetSnippets() => LiveCore.GetSnippets();
+    public IReadOnlyList<Snippet> GetSnippets() => CurrentCore is { } c ? c.GetSnippets() : Detached.GetSnippets();
 
     /// <inheritdoc />
     public long AddSnippet(string name, string keyword, string text) => LiveCore.AddSnippet(name, keyword, text);
@@ -494,7 +494,7 @@ public sealed partial class CoreClient : ICoreClient
     public void RemoveSnippet(long id) => LiveCore.RemoveSnippet(id);
 
     /// <inheritdoc />
-    public KeyDecision KeyTyped(KeyEvent key) => LiveCore.KeyTyped(key);
+    public KeyDecision KeyTyped(KeyEvent key) => CurrentCore is { } c ? c.KeyTyped(key) : Detached.KeyTyped(key);
 
     /// <inheritdoc />
     public void ScanFiles() => LiveCore.ScanFiles();
@@ -513,7 +513,7 @@ public sealed partial class CoreClient : ICoreClient
     public void EnableItem(string itemKey) => LiveCore.EnableItem(itemKey);
 
     /// <inheritdoc />
-    public IReadOnlyList<DisabledItem> DisabledItems() => LiveCore.DisabledItems();
+    public IReadOnlyList<DisabledItem> DisabledItems() => CurrentCore is { } c ? c.DisabledItems() : Detached.DisabledItems();
 
     /// <inheritdoc />
     public void ForgetRanking(string itemKey) => LiveCore.ForgetRanking(itemKey);
@@ -528,7 +528,7 @@ public sealed partial class CoreClient : ICoreClient
     public ulong ClearCalcHistory() => LiveCore.ClearCalcHistory();
 
     /// <inheritdoc />
-    public IReadOnlyList<FallbackEntry> FallbackList() => LiveCore.FallbackList();
+    public IReadOnlyList<FallbackEntry> FallbackList() => CurrentCore is { } c ? c.FallbackList() : Detached.FallbackList();
 
     /// <inheritdoc />
     public void EditFallback(string itemKey, FallbackEdit edit, uint position = uint.MaxValue) =>
@@ -545,29 +545,29 @@ public sealed partial class CoreClient : ICoreClient
         LiveCore.RenderSnippet(text, request);
 
     /// <inheritdoc />
-    public IReadOnlyList<ArgumentSpec> ItemArguments(string itemKey) => LiveCore.ItemArguments(itemKey);
+    public IReadOnlyList<ArgumentSpec> ItemArguments(string itemKey) => CurrentCore is { } c ? c.ItemArguments(itemKey) : Detached.ItemArguments(itemKey);
 
     /// <inheritdoc />
     public RenderedQuicklink RenderQuicklink(long id, SnippetRenderRequest request = default) =>
         LiveCore.RenderQuicklink(id, request);
 
     /// <inheritdoc />
-    public ulong SearchPlugin(string text, string plugin) => LiveCore.Search(text, SearchScope.Plugin, plugin: plugin);
+    public ulong SearchPlugin(string text, string plugin) => CurrentCore is { } c ? c.Search(text, SearchScope.Plugin, plugin: plugin) : Detached.SearchPlugin(text, plugin);
 
     /// <inheritdoc />
     public ulong SearchPlugin(string text, string plugin, string filter, string cursor) =>
-        LiveCore.Search(text, SearchScope.Plugin, plugin: plugin, filter: filter, cursor: cursor);
+        CurrentCore is { } c ? c.Search(text, SearchScope.Plugin, plugin: plugin, filter: filter, cursor: cursor) : Detached.SearchPlugin(text, plugin, filter, cursor);
 
     /// <inheritdoc />
     public ulong SearchPluginPage(string text, string plugin, string filter, string cursor) =>
-        LiveCore.Search(text, SearchScope.PluginPage, plugin: plugin, filter: filter, cursor: cursor);
+        CurrentCore is { } c ? c.Search(text, SearchScope.PluginPage, plugin: plugin, filter: filter, cursor: cursor) : Detached.SearchPluginPage(text, plugin, filter, cursor);
 
     /// <inheritdoc />
-    public void ScopeShown(SearchScope scope) => LiveCore.ScopeShown(scope);
+    public void ScopeShown(SearchScope scope) => CurrentCore?.ScopeShown(scope);
 
     /// <inheritdoc />
     public IReadOnlyList<DocRun> PluginRowDetail(ulong queryNo, ulong blockNo, uint row) =>
-        LiveCore.PluginRowDetail(queryNo, blockNo, row);
+        CurrentCore is { } c ? c.PluginRowDetail(queryNo, blockNo, row) : Detached.PluginRowDetail(queryNo, blockNo, row);
 
     /// <inheritdoc />
     public FlashAction ActivatePluginAction(ulong queryNo, ulong blockNo, uint row, uint actionIndex) =>
@@ -575,35 +575,35 @@ public sealed partial class CoreClient : ICoreClient
 
     /// <inheritdoc />
     public (BlockLayoutInfo Info, IReadOnlyList<LayoutRecord> Records) BlockLayout(ulong queryNo, ulong blockNo) =>
-        LiveCore.BlockLayout(queryNo, blockNo);
+        CurrentCore is { } c ? c.BlockLayout(queryNo, blockNo) : Detached.BlockLayout(queryNo, blockNo);
 
     /// <inheritdoc />
-    public ImageOpenResult ImageOpen(string plugin, string imageRef) => LiveCore.ImageOpen(plugin, imageRef);
+    public ImageOpenResult ImageOpen(string plugin, string imageRef) => CurrentCore is { } c ? c.ImageOpen(plugin, imageRef) : Detached.ImageOpen(plugin, imageRef);
 
     /// <inheritdoc />
     public PagePayload PageGet(string plugin, uint pageNo) => LiveCore.PageGet(plugin, pageNo);
 
     /// <inheritdoc />
-    public IReadOnlyList<RowAction> PageActions(string plugin, uint pageNo) => LiveCore.PageActions(plugin, pageNo);
+    public IReadOnlyList<RowAction> PageActions(string plugin, uint pageNo) => CurrentCore is { } c ? c.PageActions(plugin, pageNo) : Detached.PageActions(plugin, pageNo);
 
     /// <inheritdoc />
     public FlashAction PageActivate(string plugin, uint pageNo, uint pick) => LiveCore.PageActivate(plugin, pageNo, pick);
 
     /// <inheritdoc />
-    public uint PageClose(string plugin, uint pageNo) => LiveCore.PageClose(plugin, pageNo);
+    public uint PageClose(string plugin, uint pageNo) => CurrentCore is { } c ? c.PageClose(plugin, pageNo) : Detached.PageClose(plugin, pageNo);
 
     /// <inheritdoc />
-    public IReadOnlyList<PageStateRecord> PageState(string plugin, uint pageNo) => LiveCore.PageState(plugin, pageNo);
+    public IReadOnlyList<PageStateRecord> PageState(string plugin, uint pageNo) => CurrentCore is { } c ? c.PageState(plugin, pageNo) : Detached.PageState(plugin, pageNo);
 
     /// <inheritdoc />
     public void FormSubmit(string plugin, uint pageNo, IReadOnlyDictionary<string, string> values) =>
         LiveCore.FormSubmit(plugin, pageNo, values);
 
     /// <inheritdoc />
-    public IReadOnlyList<DocRun> PluginHelp(string plugin) => LiveCore.PluginHelp(plugin);
+    public IReadOnlyList<DocRun> PluginHelp(string plugin) => CurrentCore is { } c ? c.PluginHelp(plugin) : Detached.PluginHelp(plugin);
 
     /// <inheritdoc />
-    public IReadOnlyList<InstalledPlugin> Plugins() => LiveCore.Plugins();
+    public IReadOnlyList<InstalledPlugin> Plugins() => CurrentCore is { } c ? c.Plugins() : Detached.Plugins();
 
     /// <inheritdoc />
     public void SetPluginEnabled(string id, bool enabled) => LiveCore.SetPluginEnabled(id, enabled);
@@ -618,7 +618,7 @@ public sealed partial class CoreClient : ICoreClient
     public void ApprovePlugin(string folder, string hash) => LiveCore.ApprovePlugin(folder, hash);
 
     /// <inheritdoc />
-    public IReadOnlyList<PluginSetting> PluginSettings(string id) => LiveCore.PluginSettings(id);
+    public IReadOnlyList<PluginSetting> PluginSettings(string id) => CurrentCore is { } c ? c.PluginSettings(id) : Detached.PluginSettings(id);
 
     /// <inheritdoc />
     public void SetPluginSetting(string id, string key, string value) => LiveCore.SetPluginSetting(id, key, value);
@@ -627,13 +627,13 @@ public sealed partial class CoreClient : ICoreClient
     public void ProvidePluginSecret(string id, string key, string value) => LiveCore.ProvidePluginSecret(id, key, value);
 
     /// <inheritdoc />
-    public IReadOnlyList<StoreDetailLine> StoreDetail(string itemKey) => LiveCore.StoreDetail(itemKey);
+    public IReadOnlyList<StoreDetailLine> StoreDetail(string itemKey) => CurrentCore is { } c ? c.StoreDetail(itemKey) : Detached.StoreDetail(itemKey);
 
     /// <inheritdoc />
     public void StorePublishPrepare(string folder) => LiveCore.StorePublishPrepare(folder);
 
     /// <inheritdoc />
-    public OAuthGrantRecord PluginOAuth(string plugin) => LiveCore.PluginOAuth(plugin);
+    public OAuthGrantRecord PluginOAuth(string plugin) => CurrentCore is { } c ? c.PluginOAuth(plugin) : Detached.PluginOAuth(plugin);
 
     /// <inheritdoc />
     public void SignInPlugin(string plugin) => LiveCore.SignInPlugin(plugin);
@@ -642,14 +642,14 @@ public sealed partial class CoreClient : ICoreClient
     public void SignOutPlugin(string plugin) => LiveCore.SignOutPlugin(plugin);
 
     /// <inheritdoc />
-    public IReadOnlyList<PluginMenuItem> PluginMenu(string plugin) => LiveCore.PluginMenu(plugin);
+    public IReadOnlyList<PluginMenuItem> PluginMenu(string plugin) => CurrentCore is { } c ? c.PluginMenu(plugin) : Detached.PluginMenu(plugin);
 
     /// <inheritdoc />
     public FlashAction ActivatePluginMenuItem(string plugin, uint snapshot, uint index) =>
         LiveCore.ActivatePluginMenuItem(plugin, snapshot, index);
 
     /// <inheritdoc />
-    public void PluginMenuOpened(string plugin) => LiveCore.PluginMenuOpened(plugin);
+    public void PluginMenuOpened(string plugin) => CurrentCore?.PluginMenuOpened(plugin);
 
     /// <inheritdoc />
     public void SetPluginMenuEnabled(string plugin, bool enabled) => LiveCore.SetPluginMenuEnabled(plugin, enabled);
@@ -658,37 +658,37 @@ public sealed partial class CoreClient : ICoreClient
     public FlashAction CreatePlugin(string templateId, string name) => LiveCore.CreatePlugin(templateId, name);
 
     /// <inheritdoc />
-    public IReadOnlyList<PluginEntry> PluginEntries(string id) => LiveCore.PluginEntries(id);
+    public IReadOnlyList<PluginEntry> PluginEntries(string id) => CurrentCore is { } c ? c.PluginEntries(id) : Detached.PluginEntries(id);
 
     /// <inheritdoc />
-    public void AllowPluginInput(string plugin, bool allowed) => LiveCore.AllowPluginInput(plugin, allowed);
+    public void AllowPluginInput(string plugin, bool allowed) => CurrentCore?.AllowPluginInput(plugin, allowed);
 
     /// <inheritdoc />
-    public string GitFetchPlugin(string url) => LiveCore.GitFetchPlugin(url);
+    public string GitFetchPlugin(string url) => CurrentCore is { } c ? c.GitFetchPlugin(url) : Detached.GitFetchPlugin(url);
 
     /// <inheritdoc />
-    public void FormSuggest(string plugin, uint pageNo, uint fieldNo, string text) => LiveCore.FormSuggest(plugin, pageNo, fieldNo, text);
+    public void FormSuggest(string plugin, uint pageNo, uint fieldNo, string text) => CurrentCore?.FormSuggest(plugin, pageNo, fieldNo, text);
 
     /// <inheritdoc />
-    public IReadOnlyList<CalendarAccountRecord> CalendarAccounts() => LiveCore.CalendarAccounts();
+    public IReadOnlyList<CalendarAccountRecord> CalendarAccounts() => CurrentCore is { } c ? c.CalendarAccounts() : Detached.CalendarAccounts();
 
     /// <inheritdoc />
-    public IReadOnlyList<CalendarRecord> CalendarList() => LiveCore.CalendarList();
+    public IReadOnlyList<CalendarRecord> CalendarList() => CurrentCore is { } c ? c.CalendarList() : Detached.CalendarList();
 
     /// <inheritdoc />
-    public IReadOnlyList<CalendarEventRecord> CalendarEvents() => LiveCore.CalendarEvents();
+    public IReadOnlyList<CalendarEventRecord> CalendarEvents() => CurrentCore is { } c ? c.CalendarEvents() : Detached.CalendarEvents();
 
     /// <inheritdoc />
-    public void CalendarRefresh() => LiveCore.CalendarRefresh();
+    public void CalendarRefresh() => CurrentCore?.CalendarRefresh();
 
     /// <inheritdoc />
-    public void CalendarEventAction(string itemKey, string op) => LiveCore.CalendarEventAction(itemKey, op);
+    public void CalendarEventAction(string itemKey, string op) => CurrentCore?.CalendarEventAction(itemKey, op);
 
     /// <inheritdoc />
-    public IReadOnlyList<FlashNoteItem> NotesList() => LiveCore.NotesList();
+    public IReadOnlyList<FlashNoteItem> NotesList() => CurrentCore is { } c ? c.NotesList() : Detached.NotesList();
 
     /// <inheritdoc />
-    public string NotesSave(string title, string body) => LiveCore.NotesSave(title, body);
+    public string NotesSave(string title, string body) => CurrentCore is { } c ? c.NotesSave(title, body) : Detached.NotesSave(title, body);
 
     /// <inheritdoc />
     public string FocusStateJson() => LiveCore.FocusStateJson();

@@ -26,12 +26,16 @@ internal sealed partial class SettingsWindow : Window
     private readonly SettingsHistory _history = new();
     private readonly Func<string, Symbol?> _symbolOf;
     private readonly Microsoft.UI.System.ThemeSettings _contrast;
-    private string? _currentPageId;
+    private bool _currentPageAvailableWithoutCore;
     private bool _building;
     private bool _quitting;
 
-    private bool IsPageHostEnabled =>
-        !_host.CoreMissing || string.Equals(_currentPageId, SettingsTarget.GeneralPage, StringComparison.Ordinal);
+    private bool IsPageHostEnabled => !_host.CoreMissing || _currentPageAvailableWithoutCore;
+
+    private string InitialPageId =>
+        _host.CoreMissing
+            ? (_model.Entries.FirstOrDefault(e => e.AvailableWithoutCore)?.Id ?? _model.Initial.Id)
+            : _model.Initial.Id;
 
     /// <summary>Raised when the window was destroyed, which only quitting does; the owner drops it.</summary>
     public event Action? Gone;
@@ -109,7 +113,7 @@ internal sealed partial class SettingsWindow : Window
             PageHost.Content = null;
             Gone?.Invoke();
         };
-        ShowPage(coreMissing ? SettingsTarget.GeneralPage : _model.Initial.Id);
+        ShowPage(InitialPageId);
     }
 
     /// <summary>Whether the window is on screen; false while it is hidden between opens.</summary>
@@ -143,7 +147,7 @@ internal sealed partial class SettingsWindow : Window
     {
         if (target is null || !OpenAt(target))
         {
-            ShowPage(_host.CoreMissing ? SettingsTarget.GeneralPage : _model.Initial.Id);
+            ShowPage(InitialPageId);
         }
         SystemBackdrop ??= NewMica();
         AppWindow.Show();
@@ -276,7 +280,7 @@ internal sealed partial class SettingsWindow : Window
         CancelRecording?.Invoke();
         CloseSheet();
         var model = _model.Select(entry.Id);
-        _currentPageId = entry.Id;
+        _currentPageAvailableWithoutCore = entry.AvailableWithoutCore;
         PageHost.IsEnabled = IsPageHostEnabled;
         model.Reload();
         _history.Visit(entry.Id);

@@ -393,6 +393,7 @@ public partial class App
         }
         var start = CoreStart.Open(_paths.Data, OnCoreEvent, SynchronizationContext.Current, _secrets, CoreStart.ResolveBoxHelper(AppContext.BaseDirectory));
         _core = start.Core;
+        _coreClient = _core is not null ? new CoreClient(_core) : null;
         _startError = start.Error;
         _startErrorKind = start.ErrorKind;
         if (_core is not null)

@@ -24,6 +24,7 @@ internal static class SettingsPages
         {
             Group = SettingsGroups.General,
             Description = "Hotkey, startup, updates and launcher behavior.",
+            AvailableWithoutCore = true,
         });
         registry.Register(new(SettingsTarget.AppearancePage, "Appearance", "View", core => new AppearancePageModel(core, services), AppearancePageModel.Sections,
             (host, model) => new AppearancePage(host, (AppearancePageModel)model))
