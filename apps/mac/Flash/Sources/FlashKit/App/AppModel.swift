@@ -148,6 +148,8 @@ public final class AppModel {
     @ObservationIgnored public var onMenuBarInsertedChanged: (@MainActor (Bool) -> Void)?
     /// Core failed to start, or the ABI does not match: the panel can show nothing else.
     public var startError: String?
+    /// Structured kind for `startError` when the failure came from the core bridge.
+    public var startErrorKind: FlashErrorKind?
     public var hotkeyState: HotKeyState = .idle
     /// The registered combo shown next to "Open Flash"; nil when none is registered.
     public var hotkeyDisplay: String? = (try? Combo(parsing: defaultLauncherCombo))?.display

@@ -958,4 +958,77 @@ private final class FakeUpdateInstaller: UpdateInstalling, @unchecked Sendable {
         service.checkNow(userInitiated: false)
         #expect(finished.count == 1)
     }
+
+    @Test func schemaVersionParsingAndHistoricalFallback() {
+        #expect(AppReleaseChannel.schemaVersion(inInfoPlist: [AppReleaseChannel.schemaVersionPlistKey: 30]) == 30)
+        #expect(
+            AppReleaseChannel.schemaVersion(
+                inInfoPlist: [AppReleaseChannel.schemaVersionPlistKey: NSNumber(value: 35)]) == 35)
+        #expect(AppReleaseChannel.schemaVersion(inInfoPlist: [AppReleaseChannel.schemaVersionPlistKey: "34"]) == 34)
+        #expect(AppReleaseChannel.schemaVersion(inInfoPlist: [AppReleaseChannel.schemaVersionPlistKey: "bad"]) == nil)
+        #expect(AppReleaseChannel.fallbackSchemaVersion(for: "0.3.3") == 30)
+        #expect(AppReleaseChannel.fallbackSchemaVersion(for: "0.3.4") == 30)
+        #expect(AppReleaseChannel.fallbackSchemaVersion(for: "0.3.2") == 30)
+        #expect(AppReleaseChannel.fallbackSchemaVersion(for: "0.3.4-nightly.20261218.33") == nil)
+        #expect(AppReleaseChannel.fallbackSchemaVersion(for: "0.3.5") == nil)
+        #expect(AppReleaseChannel.fallbackSchemaVersion(for: "0.4.0") == nil)
+    }
+
+    @Test func installReadyUpdateHonorsBeforeInstallHookOutcomes() async throws {
+        let cancelInstaller = FakeUpdateInstaller()
+        let cancelReady = UpdateService(
+            channel: .stable, currentVersion: "0.1.0",
+            bundleURL: URL(filePath: "/Applications/Flash.app"), store: MemoryStore(), timers: ManualTimers(),
+            transport: readyTransport(), verifier: FakeUpdateVerifier(), installer: cancelInstaller)
+        await cancelReady.performCheck(userInitiated: false)
+        cancelReady.onBeforeInstall = { _ in .cancelled }
+        cancelReady.installReadyUpdate()
+        #expect(cancelReady.state.readyUpdate != nil)
+        #expect(cancelInstaller.replacedPairs.isEmpty)
+
+        let failInstaller = FakeUpdateInstaller()
+        let failService = UpdateService(
+            channel: .stable, currentVersion: "0.1.0",
+            bundleURL: URL(filePath: "/Applications/Flash.app"), store: MemoryStore(), timers: ManualTimers(),
+            transport: readyTransport(), verifier: FakeUpdateVerifier(), installer: failInstaller)
+        await failService.performCheck(userInitiated: false)
+        failService.onBeforeInstall = { _ in .failed("Downgrade cancelled safely") }
+        failService.installReadyUpdate()
+        #expect(failService.state == .failed("Downgrade cancelled safely"))
+        #expect(failInstaller.replacedPairs.isEmpty)
+
+        let okInstaller = FakeUpdateInstaller()
+        let okService = UpdateService(
+            channel: .stable, currentVersion: "0.1.0",
+            bundleURL: URL(filePath: "/Applications/Flash.app"), store: MemoryStore(), timers: ManualTimers(),
+            transport: readyTransport(), verifier: FakeUpdateVerifier(), installer: okInstaller)
+        await okService.performCheck(userInitiated: false)
+        var relaunched = false
+        okService.onRelaunch = { _ in relaunched = true }
+        okService.onBeforeInstall = { _ in .proceed }
+        okService.installReadyUpdate()
+        #expect(await eventually { relaunched })
+        #expect(okInstaller.replacedPairs.count == 1)
+    }
+
+    @Test func settingsModelInitializesAndReloadsWithUnavailableCoreInRecoveryMode() {
+        let store = MemoryStore()
+        let model = SettingsModel(
+            core: UnavailableCore(),
+            loginItem: FakeLoginItem(),
+            store: store,
+            recorder: nil,
+            installedReleaseChannel: .stable,
+            installedVersion: "0.3.4")
+        model.isCoreUnavailable = true
+        model.coreStartError = "Flash could not start: flash.db was written by a newer Flash"
+        model.isDatabaseTooNew = true
+        var switched = false
+        model.onSwitchToNightly = { switched = true }
+        model.reloadAll()
+        model.switchToNightlyToRecover()
+        #expect(model.isCoreUnavailable)
+        #expect(model.isDatabaseTooNew)
+        #expect(switched)
+    }
 }

@@ -463,6 +463,7 @@ pub(super) fn null_outs(c: &mut Case, core: *mut FlashCore) {
         )
     };
     covered.push(("flash_store_detail.out_list", store_detail_status));
+    null_outs_store_version(&mut covered);
     for (name, st) in &covered {
         c.want(name, *st, INVALID);
     }
@@ -471,6 +472,28 @@ pub(super) fn null_outs(c: &mut Case, core: *mut FlashCore) {
         if !covered.iter().any(|(n, _)| *n == out) {
             c.failures.push(format!("the null_outs table misses {out}"));
         }
+    }
+}
+
+fn null_outs_store_version(covered: &mut Vec<(&'static str, FlashStatus)>) {
+    let mut schema_out = 0_u32;
+    let e = ptr::null_mut();
+    // SAFETY: each call passes one NULL out and otherwise valid arguments; NULL out_err is allowed.
+    unsafe {
+        covered.extend([
+            (
+                "flash_store_schema_version.out_known",
+                flash_ffi::flash_store_schema_version(ptr::null_mut(), &raw mut schema_out, e),
+            ),
+            (
+                "flash_store_schema_version.out_min_compat",
+                flash_ffi::flash_store_schema_version(&raw mut schema_out, ptr::null_mut(), e),
+            ),
+            (
+                "flash_store_prepare_downgrade.out_backup_created",
+                flash_ffi::flash_store_prepare_downgrade(super::fs(b"x"), 30, ptr::null_mut(), e),
+            ),
+        ]);
     }
 }
 

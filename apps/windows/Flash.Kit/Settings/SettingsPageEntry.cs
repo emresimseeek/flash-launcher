@@ -35,6 +35,9 @@ public sealed record SettingsPageEntry(
     /// account card above the list opens it, as the Mac's account row does.</summary>
     public bool InSidebar { get; init; } = true;
 
+    /// <summary>Whether the page remains interactive when Flash core is unavailable (Recovery Mode and updates).</summary>
+    public bool AvailableWithoutCore { get; init; }
+
     /// <summary>Additional setting labels and topics this page owns, matched by the sidebar search box.</summary>
     public IReadOnlyList<string> Keywords { get; init; } = [];
 }

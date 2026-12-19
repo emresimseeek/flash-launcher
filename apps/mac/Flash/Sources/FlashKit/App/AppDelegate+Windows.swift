@@ -150,13 +150,14 @@ extension AppDelegate {
         actions.openSparks = { [weak self] in self?.openSparks(threadId: self?.model.sparksPrimaryThreadId) }
         actions.approveTopSparks = { [weak self] in self?.approveTopSparksRequest(decision: "allow_once") }
         actions.denyTopSparks = { [weak self] in self?.approveTopSparksRequest(decision: "deny") }
+        actions.switchToNightlyRecovery = { [weak self] in self?.switchToNightlyToRecover() }
         return actions
     }
 
     // MARK: windows
 
     public func openSettings(_ target: SettingsTarget) {
-        guard let core else { return }
+        let settingsCore: CoreClient = core ?? UnavailableCore()
         controller?.hide(.action)
         if settingsWindow == nil {
             let window = makeWindow(
@@ -185,10 +186,12 @@ extension AppDelegate {
             settingsWindow = window
         }
         if settingsModel == nil {
-            flashShortcutCombos = Set(((try? core.rowActionShortcuts()) ?? []).map(\.combo))
+            if let core {
+                flashShortcutCombos = Set(((try? core.rowActionShortcuts()) ?? []).map(\.combo))
+            }
             let icons = self.icons
             let commands = commandHotKeys
-            let account = AccountModel(core: core, notifier: notifier)
+            let account = AccountModel(core: settingsCore, notifier: notifier)
             account.onAttentionChanged = { [weak self] needs in
                 self?.model.accountNeedsAttention = needs
             }
@@ -200,7 +203,7 @@ extension AppDelegate {
                 pluginOpenURL = AccountModel.liveOpenURL
             }
             let model = SettingsModel(
-                core: core, loginItem: loginItem ?? FakeLoginItem(), store: store, recorder: recorder,
+                core: settingsCore, loginItem: loginItem ?? FakeLoginItem(), store: store, recorder: recorder,
                 sources: SettingsSources(
                     appTitle: { [weak icons] id in icons?.appTitle(forIconKey: id) },
                     hotkeyProblems: { [weak commands] in commands?.problems ?? [:] },
@@ -233,30 +236,39 @@ extension AppDelegate {
             model.onUpdateTrackChanged = { [weak self] track in self?.setUpdateTrack(track) }
             model.onCheckForUpdates = { [weak self] in self?.checkForUpdatesFromSettings() }
             model.onInstallReadyUpdate = { [weak self] in self?.installReadyUpdate() }
+            model.isCoreUnavailable = (self.core == nil)
+            model.coreStartError = self.model.startError
+            model.isDatabaseTooNew = (self.model.startErrorKind == .databaseTooNew)
+            model.onSwitchToNightly = { [weak self] in self?.switchToNightlyToRecover() }
             if let dangling = self.model.dangling { model.updateDangling(dangling) }
-            wireSnippets(model)
-            wireClipboard(model)
-            wireFiles(model.files)
-            wireAppActions(model)
-            wireErgonomics(model)
-            wireFocusAndDictationSettings(model)
-            model.windows.installedApps = { [weak self] in
-                self?.discovery?.installedApps ?? []
-            }
-            model.windows.reload()
-            model.windows.onHotkeysChanged = { [weak self] in
-                self?.applyCommandHotkeys()
-            }
-            model.windows.captureWindows = { [weak self] in
-                guard let applier = self?.layoutApplier else {
-                    return LayoutCaptureResult(screens: [], windows: [], totalFound: 0)
+            if self.core != nil {
+                wireSnippets(model)
+                wireClipboard(model)
+                wireFiles(model.files)
+                wireAppActions(model)
+                wireErgonomics(model)
+                wireFocusAndDictationSettings(model)
+                model.windows.installedApps = { [weak self] in
+                    self?.discovery?.installedApps ?? []
                 }
-                return await applier.captureCurrentWindows()
+                model.windows.reload()
+                model.windows.onHotkeysChanged = { [weak self] in
+                    self?.applyCommandHotkeys()
+                }
+                model.windows.captureWindows = { [weak self] in
+                    guard let applier = self?.layoutApplier else {
+                        return LayoutCaptureResult(screens: [], windows: [], totalFound: 0)
+                    }
+                    return await applier.captureCurrentWindows()
+                }
             }
             settingsModel = model
         }
         guard let model = settingsModel, let window = settingsWindow else { return }
-        model.focus(target)
+        model.isCoreUnavailable = (self.core == nil)
+        model.coreStartError = self.model.startError
+        model.isDatabaseTooNew = (self.model.startErrorKind == .databaseTooNew)
+        model.focus(self.core == nil ? .general : target)
         window.show(
             SettingsView(model: model, onClose: { [weak window] in window?.close() }),
             model: model

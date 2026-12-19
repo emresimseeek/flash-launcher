@@ -5607,6 +5607,37 @@ namespace Flash.Core.Native
         internal static extern FlashStatus flash_build_version(FlashStr* @out, FlashError** out_err);
 
         /// <summary>
+        ///  Writes this build's known database schema version to `*out_known` and its minimum compatible
+        ///  schema version to `*out_min_compat`.
+        ///
+        ///  Both out pointers are reset to 0 on failure. A NULL out pointer returns
+        ///  `FLASH_STATUS_INVALID_ARGUMENT`. Thread-safe.
+        ///
+        ///  # Safety
+        ///  `out_known` and `out_min_compat` must be NULL or valid for writing a `uint32_t`; `out_err`
+        ///  must be NULL or valid for writing one pointer.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_store_schema_version", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_store_schema_version(uint* out_known, uint* out_min_compat, FlashError** out_err);
+
+        /// <summary>
+        ///  Backs up and prepares `flash.db` inside `data_dir/db` for an older build targeting
+        ///  `target_version`.
+        ///
+        ///  Writes `1` to `*out_backup_created` when a backup was created and the database was downgraded
+        ///  or restored from a verified backup, or `0` when no downgrade was needed. Resets
+        ///  `*out_backup_created` to `0` on failure. Call only after closing every `FlashCore` handle on
+        ///  `data_dir`.
+        ///
+        ///  # Safety
+        ///  `data_dir.ptr` must be valid for reading `data_dir.len` bytes for the duration of this call;
+        ///  `out_backup_created` must be NULL or valid for writing a `uint8_t`; `out_err` must be NULL or
+        ///  valid for writing one pointer.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "flash_store_prepare_downgrade", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern FlashStatus flash_store_prepare_downgrade(FlashStr data_dir, uint target_version, byte* out_backup_created, FlashError** out_err);
+
+        /// <summary>
         ///  Classifies `url` for Flash's web panel and writes the answer to `*out`.
         ///
         ///  `*out` is zeroed for `out_size` bytes first and on failure. A NULL `core` or `out`, a NULL

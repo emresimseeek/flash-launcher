@@ -3,7 +3,6 @@ using Flash.Kit.Actions;
 using Flash.Kit.Mcp;
 using Flash.Kit.Settings;
 using Flash.Kit.Shell;
-using Flash.Kit.Support;
 
 namespace Flash.App;
 
@@ -19,12 +18,12 @@ public partial class App
 
     private void StartMcp()
     {
-        if (_core is null)
+        if (_coreClient is null)
         {
             return;
         }
         _mcp = new McpController(
-            new CoreMcp(new CoreClient(_core)),
+            new CoreMcp(_coreClient),
             new McpDesktop(this),
             line => ((IActionHost)this).SetActionStatus(line));
         _ = _mcp.Refresh();

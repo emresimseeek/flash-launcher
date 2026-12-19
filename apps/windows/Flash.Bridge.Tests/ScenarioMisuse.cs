@@ -224,6 +224,9 @@ internal static unsafe class Misuse
             c.Want("flash_calc_history_clear.out_removed", NativeMethods.flash_calc_history_clear(h, null, null), Invalid);
             c.Want("flash_version.out_abi", NativeMethods.flash_version(null, null), Invalid);
             c.Want("flash_build_version.out", NativeMethods.flash_build_version(null, null), Invalid);
+            c.Want("flash_store_schema_version.out_known", NativeMethods.flash_store_schema_version(null, &u, null), Invalid);
+            c.Want("flash_store_schema_version.out_min_compat", NativeMethods.flash_store_schema_version(&u, null, null), Invalid);
+            c.Want("flash_store_prepare_downgrade.out_backup_created", NativeMethods.flash_store_prepare_downgrade(new FlashStr { ptr = dp, len = (nuint)dir.Length }, 30, null, null), Invalid);
             var cfg = new FlashConfig { struct_size = 48, data_dir = new FlashStr { ptr = dp, len = (nuint)dir.Length } };
             c.Want("flash_core_new.out_core", NativeMethods.flash_core_new(&cfg, null, null), Invalid);
             c.Want("flash_setting_describe.out_info", NativeMethods.flash_setting_describe(h, 0, null, (nuint)sizeof(FlashSettingInfo), null), Invalid);

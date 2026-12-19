@@ -398,6 +398,32 @@ public enum UpdateAssetKind
     Zip,
 }
 
+/// <summary>Outcome of an optional pre-install hook (such as database downgrade confirmation and backup).</summary>
+/// <param name="Kind">Whether installation should proceed, cancel, or fail.</param>
+/// <param name="Error">User-facing failure message when <paramref name="Kind"/> is <see cref="BeforeInstallKind.Failed"/>.</param>
+public readonly record struct BeforeInstallOutcome(BeforeInstallKind Kind, string? Error = null)
+{
+    /// <summary>Continue installing the staged update.</summary>
+    public static BeforeInstallOutcome Proceed { get; } = new(BeforeInstallKind.Proceed);
+
+    /// <summary>Abort installation and keep the update ready.</summary>
+    public static BeforeInstallOutcome Cancelled { get; } = new(BeforeInstallKind.Cancelled);
+
+    /// <summary>Abort installation and show <paramref name="error"/>.</summary>
+    public static BeforeInstallOutcome Failed(string error) => new(BeforeInstallKind.Failed, error);
+}
+
+/// <summary>Result kind of <see cref="BeforeInstallOutcome"/>.</summary>
+public enum BeforeInstallKind
+{
+    /// <summary>Proceed with installation.</summary>
+    Proceed,
+    /// <summary>User cancelled installation.</summary>
+    Cancelled,
+    /// <summary>Pre-install preparation failed.</summary>
+    Failed,
+}
+
 /// <summary>A downloaded, verified update waiting for the user.</summary>
 /// <param name="Version">The version it brings (Stable) or the version/tag (Nightly).</param>
 /// <param name="Tag">The release tag.</param>
@@ -407,7 +433,8 @@ public enum UpdateAssetKind
 /// <param name="FilePath">The staged file.</param>
 /// <param name="Kind">What the staged file is.</param>
 /// <param name="IsChannelSwitch">Whether installing this update switches between Stable and Nightly tracks.</param>
-public sealed record ReadyUpdate(string Version, string Tag, ReleaseChannel Channel, string Sha256, string Notes, string FilePath, UpdateAssetKind Kind, bool IsChannelSwitch = false)
+/// <param name="TargetSchemaVersion">Expected <c>flash.db</c> schema version for the staged build, if known.</param>
+public sealed record ReadyUpdate(string Version, string Tag, ReleaseChannel Channel, string Sha256, string Notes, string FilePath, UpdateAssetKind Kind, bool IsChannelSwitch = false, uint? TargetSchemaVersion = null)
 {
     /// <summary>Display version string, falling back to the short digest for legacy unversioned nightly tags.</summary>
     public string VersionLabel => Channel == ReleaseChannel.Nightly && string.Equals(Version, "nightly", StringComparison.OrdinalIgnoreCase)

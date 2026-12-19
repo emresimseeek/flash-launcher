@@ -470,6 +470,30 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void DetachedCoreClientMatchesNoCoreClient()
+    {
+        using var scratch = new Scratch("core-detach");
+        var real = new Flash.Core.Core(new CoreConfig { DataDir = scratch.Path, OnEvent = _ => { } });
+        var client = new CoreClient(real);
+        client.Detach();
+        real.Dispose();
+
+        Assert.Equal(0UL, client.Search("hello"));
+        Assert.Equal(0UL, client.SearchPlugin("hello", "p"));
+        Assert.Empty(client.Plugins());
+        Assert.Empty(client.CommandList());
+        Assert.Empty(client.Pins());
+        Assert.Empty(client.RowActions(1, 1, 0));
+        Assert.Empty(client.NotesList());
+        Assert.Equal(FlashActionKind.None, client.Activate(1, 1, 0).Kind);
+        Assert.Equal(ImageOpenState.Refused, client.ImageOpen("p", "img").State);
+
+        _ = Assert.Throws<FlashException>(() => client.GetSetting("ui.appearance"));
+        _ = Assert.Throws<FlashException>(() => client.SetSetting("ui.appearance", "\"dark\""));
+        _ = Assert.Throws<FlashException>(() => client.Home(5, false));
+    }
+
+    [Fact]
     public void CommandsPageJoinsAliasesAndHotkeysByItemKey()
     {
         _core.AliasList.Add(("pt", "apps:paint"));

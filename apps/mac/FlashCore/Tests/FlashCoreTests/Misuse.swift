@@ -233,6 +233,13 @@ enum Misuse {
             c.want("flash_calc_history_clear.out_removed", flash_calc_history_clear(h, nil, nil), invalid)
             c.want("flash_version.out_abi", flash_version(nil, nil), invalid)
             c.want("flash_build_version.out", flash_build_version(nil, nil), invalid)
+            c.want("flash_store_schema_version.out_known", flash_store_schema_version(nil, &u, nil), invalid)
+            c.want("flash_store_schema_version.out_min_compat", flash_store_schema_version(&u, nil, nil), invalid)
+            c.want(
+                "flash_store_prepare_downgrade.out_backup_created",
+                dir.withUnsafeBufferPointer { d in
+                    flash_store_prepare_downgrade(FlashStr(ptr: d.baseAddress, len: d.count), 30, nil, nil)
+                }, invalid)
             c.want(
                 "flash_core_new.out_core",
                 dir.withUnsafeBufferPointer { d in

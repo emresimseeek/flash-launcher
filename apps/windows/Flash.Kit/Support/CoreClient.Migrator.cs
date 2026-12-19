@@ -11,7 +11,7 @@ public partial interface ICoreClient
 public sealed partial class CoreClient
 {
     /// <inheritdoc />
-    public string MigratorCommandJson(string commandJson) => core.MigratorCommandJson(commandJson);
+    public string MigratorCommandJson(string commandJson) => LiveCore.MigratorCommandJson(commandJson);
 }
 
 public sealed partial class NoCoreClient

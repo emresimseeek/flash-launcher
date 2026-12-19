@@ -63,6 +63,7 @@ mod web_api;
 pub use self::config::CoreConfig;
 pub use self::events::{DeveloperModeHook, Event, EventSink, KeyDecision, PluginToastPayload};
 pub(crate) use self::seed::named_item_keys;
+pub use self::start::{prepare_store_downgrade, store_schema_info};
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};

@@ -168,6 +168,7 @@ pub use crate::core::{
     Core, CoreConfig, DB_DIR, DeveloperModeHook, Event, EventSink, KeyDecision, MAX_FLUSH,
     PluginToastPayload, db_dir,
 };
+pub use crate::core::{prepare_store_downgrade, store_schema_info};
 pub use crate::dangling::DanglingShortcuts;
 pub use crate::error::{Error, ErrorKind};
 pub use crate::export::{ExportKind, ExportedFile};
@@ -240,4 +241,4 @@ pub use flash_index::Priority as IndexPriority;
 pub use flash_index::RootState as IndexRootState;
 pub use flash_plugin_host::{SecretBytes, SecretString};
 pub use flash_search::Key;
-pub use flash_store::StoreError;
+pub use flash_store::{SchemaInfo, StoreError};

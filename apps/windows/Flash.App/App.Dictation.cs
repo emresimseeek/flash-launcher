@@ -111,7 +111,7 @@ public partial class App
             LocalWhisperSetup,
             () => Path.Combine(Path.GetTempPath(), "Flash"));
         IMediaOutput output = Program.Switches.IsTestLaunch ? new SilentOutput() : new Win32MediaOutput();
-        var client = new CoreClient(_core!);
+        ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
         _dictation = new DictationController(
             new DictationEngineRouter(_speech, () => local, () => CurrentDictationSettings().Engine),
             new MediaOutputDucker(output),

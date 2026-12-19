@@ -25,4 +25,36 @@ public static class FlashCore
         FlashException.Check(NativeMethods.flash_build_version(&version, &error), error);
         return Strings.Read(version);
     }
+
+    /// <summary>Database schema bounds compiled into this build.</summary>
+    public readonly record struct StoreSchemaVersion(uint Known, uint MinCompatible);
+
+    /// <summary>Reads this build's known and minimum compatible <c>flash.db</c> schema versions.</summary>
+    public static unsafe StoreSchemaVersion SchemaVersion()
+    {
+        uint known;
+        uint minCompat;
+        FlashError* error = null;
+        FlashException.Check(NativeMethods.flash_store_schema_version(&known, &minCompat, &error), error);
+        return new StoreSchemaVersion(known, minCompat);
+    }
+
+    /// <summary>
+    /// Backs up and prepares <c>flash.db</c> inside <paramref name="dataDir"/> for an older build
+    /// targeting <paramref name="targetVersion"/>. Call only after disposing every <see cref="Core"/>
+    /// handle on <paramref name="dataDir"/>.
+    /// </summary>
+    public static unsafe bool PrepareDowngrade(string dataDir, uint targetVersion)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(dataDir);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(dataDir);
+        byte changed;
+        FlashError* error = null;
+        fixed (byte* ptr = bytes)
+        {
+            var dirStr = new FlashStr { ptr = ptr, len = (nuint)bytes.Length };
+            FlashException.Check(NativeMethods.flash_store_prepare_downgrade(dirStr, targetVersion, &changed, &error), error);
+        }
+        return changed != 0;
+    }
 }

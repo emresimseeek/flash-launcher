@@ -54,4 +54,37 @@ import Testing
             #expect(toolsMenu.items.contains { $0.title == "MCP Hub" })
         }
     }
+
+    @Test @MainActor func databaseTooNewShowsRecoveryMenuItemOnStableOnly() {
+        let model = AppModel()
+        model.releaseChannel = .stable
+        model.startErrorKind = .databaseTooNew
+        var recovered = false
+        var actions = MenuActions(open: {}, openLogFolder: {}, quit: {})
+        actions.switchToNightlyRecovery = { recovered = true }
+        let controller = MainMenuBarController(model: model) { actions }
+        let root = NSMenu()
+        controller.populateRootMenu(root, actions: actions)
+        let recovery = root.items.first { $0.title == "Switch to Nightly to Recover\u{2026}" }
+        #expect(recovery != nil)
+        if let recovery {
+            controller.invokeItem(recovery)
+        }
+        #expect(recovered)
+
+        // Not shown when already on Nightly or when start error is not databaseTooNew.
+        let nightly = AppModel()
+        nightly.releaseChannel = .nightly
+        nightly.startErrorKind = .databaseTooNew
+        let nightlyMenu = NSMenu()
+        MainMenuBarController(model: nightly) { actions }.populateRootMenu(nightlyMenu, actions: actions)
+        #expect(!nightlyMenu.items.contains { $0.title == "Switch to Nightly to Recover\u{2026}" })
+
+        let ioErr = AppModel()
+        ioErr.releaseChannel = .stable
+        ioErr.startErrorKind = .io
+        let ioMenu = NSMenu()
+        MainMenuBarController(model: ioErr) { actions }.populateRootMenu(ioMenu, actions: actions)
+        #expect(!ioMenu.items.contains { $0.title == "Switch to Nightly to Recover\u{2026}" })
+    }
 }

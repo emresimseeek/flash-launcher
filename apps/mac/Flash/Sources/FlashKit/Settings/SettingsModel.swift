@@ -112,6 +112,7 @@ public final class SettingsModel {
     @ObservationIgnored public var onUpdateTrackChanged: (@MainActor (AppReleaseChannel) -> Void)?
     @ObservationIgnored public var onCheckForUpdates: (@MainActor () -> Void)?
     @ObservationIgnored public var onInstallReadyUpdate: (@MainActor () -> Void)?
+    @ObservationIgnored public var onSwitchToNightly: (@MainActor () -> Void)?
 
     /// The Snippets page's list and form, and the Clipboard page; both live with the window.
     @ObservationIgnored public let snippetEditor: SnippetEditorModel
@@ -180,6 +181,9 @@ public final class SettingsModel {
     public let installedBuildCommit: String?
     public var updateTrack: AppReleaseChannel
     public var updateState: UpdateState = .idle
+    public var isCoreUnavailable = false
+    public var coreStartError: String?
+    public var isDatabaseTooNew = false
     public var launcherCombo = ""
     public var loginState = LoginItemState.off
     public var appearance = ""
@@ -677,6 +681,10 @@ public final class SettingsModel {
 
     public func installReadyUpdate() {
         onInstallReadyUpdate?()
+    }
+
+    public func switchToNightlyToRecover() {
+        onSwitchToNightly?()
     }
 
     /// File search's live state changed.

@@ -2,7 +2,6 @@ using Flash.App.Sparks;
 using Flash.Kit.Actions;
 using Flash.Kit.DesktopShell;
 using Flash.Kit.Sparks;
-using Flash.Kit.Support;
 
 namespace Flash.App;
 
@@ -19,11 +18,11 @@ public partial class App
 
     private void StartSparks()
     {
-        if (_core is null)
+        if (_coreClient is null)
         {
             return;
         }
-        _sparks = new SparksController(new CoreSparks(new CoreClient(_core)), line => ((IActionHost)this).SetActionStatus(line));
+        _sparks = new SparksController(new CoreSparks(_coreClient), line => ((IActionHost)this).SetActionStatus(line));
         _sparks.StateChanged += OnSparksStateChanged;
         _sparks.Refresh();
     }

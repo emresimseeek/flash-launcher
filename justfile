@@ -828,12 +828,14 @@ mac-app: xcframework
         *) echo "mac-app: FLASH_RELEASE_CHANNEL must be 'stable' or 'nightly' (got '$channel')" >&2; exit 1 ;;
     esac
     commit_sha="${FLASH_BUILD_COMMIT:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo dev)}"
+    schema_version="$(python3 -c 'import re, pathlib; text = pathlib.Path("core/flash-store/src/migrations.rs").read_text(encoding="utf-8"); m = re.search(r"pub static STEPS: &\[Step\] = &\[(.*?)\n\];", text, re.S); print(len(re.findall(r"^\s{4}Step\s*\{", m.group(1), re.M))) if m else exit(1)')"
     rm -rf "$app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
     sed -e "s/@VERSION@/$short_version/g" \
         -e "s/@BUILD_VERSION@/$bundle_version/g" \
         -e "s/@CHANNEL@/$channel/g" \
         -e "s/@COMMIT@/$commit_sha/g" \
+        -e "s/@SCHEMA_VERSION@/$schema_version/g" \
         -e "s/@BUNDLE_ID@/$bundle_id/g" \
         -e "s/@APP_NAME@/$app_name/g" \
         "$pkg/Bundle/Info.plist" >"$app/Contents/Info.plist"
@@ -909,6 +911,7 @@ mac-app: xcframework
     expect CFBundleVersion "$bundle_version"
     expect FlashReleaseChannel "$channel"
     expect FlashBuildCommit "$commit_sha"
+    expect FlashSchemaVersion "$schema_version"
     # Usage descriptions required for Apple events (system commands), Contacts, Reminders, and opt-in Local Network plugins.
     for key in NSAppleEventsUsageDescription NSContactsUsageDescription NSRemindersFullAccessUsageDescription NSLocalNetworkUsageDescription; do
         [ -n "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null || true)" ] || { echo "mac-app: $key is missing or empty" >&2; status=1; }

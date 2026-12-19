@@ -105,6 +105,7 @@ public final class UpdateService {
     public var onStateChange: (@MainActor (UpdateState) -> Void)?
     public var onTrackChange: (@MainActor (AppReleaseChannel) -> Void)?
     public var onManualCheckFinished: (@MainActor (UpdateState) -> Void)?
+    public var onBeforeInstall: (@MainActor (ReadyUpdate) -> BeforeInstallResult)?
     public var onRelaunch: (@MainActor (URL) -> Void)?
 
     private let store: KeyValueStore
@@ -284,6 +285,17 @@ public final class UpdateService {
     /// Atomically replaces the running `.app` with the staged verified update and triggers relaunch.
     public func installReadyUpdate() {
         guard let ready = state.readyUpdate else { return }
+        if let onBeforeInstall {
+            switch onBeforeInstall(ready) {
+            case .proceed:
+                break
+            case .cancelled:
+                return
+            case .failed(let message):
+                state = .failed(message)
+                return
+            }
+        }
         state = .installing
         let currentURL = bundleURL
         let stagedURL = ready.stagedAppURL
@@ -456,6 +468,13 @@ public final class UpdateService {
             // Remove downloaded DMG once the verified `.app` is staged cleanly.
             try? FileManager.default.removeItem(at: dmgFile)
             let notes = (release.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let plistURL = stagedApp.appending(path: "Contents/Info.plist")
+            let stagedDict = (try? Data(contentsOf: plistURL)).flatMap {
+                try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
+            }
+            let targetSchema =
+                stagedDict.flatMap(AppReleaseChannel.schemaVersion(inInfoPlist:))
+                ?? AppReleaseChannel.fallbackSchemaVersion(for: targetVersion)
             state = .ready(
                 ReadyUpdate(
                     version: targetVersion,
@@ -465,7 +484,8 @@ public final class UpdateService {
                     releaseNotes: notes,
                     stagedAppURL: stagedApp,
                     workingDirURL: workDir,
-                    isChannelSwitch: isChannelSwitch))
+                    isChannelSwitch: isChannelSwitch,
+                    targetSchemaVersion: targetSchema))
         } catch let verifyError as UpdateVerificationError {
             try? FileManager.default.removeItem(at: workDir)
             guard trackGeneration == generation else { return }

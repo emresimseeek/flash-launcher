@@ -20,11 +20,11 @@ public partial interface ICoreClient
 public sealed partial class CoreClient
 {
     /// <inheritdoc />
-    public void CalendarAccountAdd(CalendarProvider provider, string user = "", string password = "") => core.CalendarAccountAdd(provider, user, password);
+    public void CalendarAccountAdd(CalendarProvider provider, string user = "", string password = "") => LiveCore.CalendarAccountAdd(provider, user, password);
 
     /// <inheritdoc />
-    public void CalendarAccountRemove(ulong accountId) => core.CalendarAccountRemove(accountId);
+    public void CalendarAccountRemove(ulong accountId) => LiveCore.CalendarAccountRemove(accountId);
 
     /// <inheritdoc />
-    public void CalendarSet(ulong accountId, ulong calendarId, CalendarFlags flags) => core.CalendarSet(accountId, calendarId, flags);
+    public void CalendarSet(ulong accountId, ulong calendarId, CalendarFlags flags) => LiveCore.CalendarSet(accountId, calendarId, flags);
 }

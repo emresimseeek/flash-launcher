@@ -6,11 +6,17 @@
 
 use rusqlite_migration::{M, Migrations};
 
+use crate::downgrade::{DOWN_STEP_31, DOWN_STEP_32, DOWN_STEP_33, DOWN_STEP_34, DOWN_STEP_35};
+
 /// One schema step and the plugin that owns it.
 #[derive(Debug, Clone, Copy)]
 pub struct Step {
     /// The owning plugin or core service, for example `"ranking"`.
     pub owner: &'static str,
+    /// Whether this step prevents older builds from safely opening the migrated schema.
+    pub breaking: bool,
+    /// Optional SQL that reverts this step cleanly when downgrading.
+    pub down_sql: Option<&'static str>,
     /// The SQL applied once, inside the migration transaction.
     pub sql: &'static str,
 }
@@ -19,6 +25,8 @@ pub struct Step {
 pub static STEPS: &[Step] = &[
     Step {
         owner: "ranking",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE frecency (
     item_key TEXT PRIMARY KEY NOT NULL,
     stamp    REAL NOT NULL
@@ -34,6 +42,8 @@ CREATE TABLE query_picks (
     // id is never handed out again, and an alias naming `quicklinks:7` cannot retarget.
     Step {
         owner: "quicklinks",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE quicklink (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     name         TEXT NOT NULL,
@@ -45,6 +55,8 @@ CREATE TABLE query_picks (
     // unambiguous after deletes.
     Step {
         owner: "clipboard",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE clip (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     kind         INTEGER NOT NULL,
@@ -66,6 +78,8 @@ CREATE VIRTUAL TABLE clip_fts USING fts5(
     // AUTOINCREMENT keeps a removed snippet's id from ever being handed out again.
     Step {
         owner: "snippets",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE snippet (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     name    TEXT NOT NULL,
@@ -77,22 +91,30 @@ CREATE VIRTUAL TABLE clip_fts USING fts5(
     // deleted is never added again, across restarts.
     Step {
         owner: "quicklinks",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE quicklink_seed (name TEXT PRIMARY KEY) STRICT;",
     },
     // An image clip's pixel size, read from its PNG header at capture; 0 for older rows and text.
     Step {
         owner: "clipboard",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE clip ADD COLUMN width INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE clip ADD COLUMN height INTEGER NOT NULL DEFAULT 0;",
     },
     // Whether the clip is pinned to the top of clipboard history; 0 for unpinned, 1 for pinned.
     Step {
         owner: "clipboard",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE clip ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;",
     },
     // Active timers and the pomodoro survive a restart; keep awake stays in RAM only.
     Step {
         owner: "timers",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE timer (
     id              INTEGER PRIMARY KEY,
     kind            INTEGER NOT NULL,
@@ -111,6 +133,8 @@ ALTER TABLE clip ADD COLUMN height INTEGER NOT NULL DEFAULT 0;",
     // a saved alias or hotkey.
     Step {
         owner: "windows",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE window_command (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     name          TEXT NOT NULL,
@@ -129,6 +153,8 @@ ALTER TABLE clip ADD COLUMN height INTEGER NOT NULL DEFAULT 0;",
     // retargeting saved shortcuts.
     Step {
         owner: "windows",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE window_layout (
     id     INTEGER PRIMARY KEY AUTOINCREMENT,
     name   TEXT NOT NULL,
@@ -150,6 +176,8 @@ CREATE TABLE window_layout_entry (
     // Calculator history entries keyed by blake3 hash of the trimmed expression.
     Step {
         owner: "calculator",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE calc_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     hash       BLOB    NOT NULL UNIQUE,
@@ -161,6 +189,8 @@ CREATE TABLE window_layout_entry (
     // Recent shell commands run from Flash, capped at 100 newest rows.
     Step {
         owner: "shell",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE shell_history (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     command     TEXT    NOT NULL UNIQUE,
@@ -170,34 +200,46 @@ CREATE TABLE window_layout_entry (
     // LF-joined tags on snippets.
     Step {
         owner: "snippets",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE snippet ADD COLUMN tags TEXT NOT NULL DEFAULT '';",
     },
     // LF-joined tags and optional Open With app stable id on quicklinks.
     Step {
         owner: "quicklinks",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE quicklink ADD COLUMN tags TEXT NOT NULL DEFAULT '';
 ALTER TABLE quicklink ADD COLUMN open_with TEXT NOT NULL DEFAULT '';",
     },
     // Optional user-assigned title on clipboard entries.
     Step {
         owner: "clipboard",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE clip ADD COLUMN title TEXT NOT NULL DEFAULT '';",
     },
     // Portable 128-bit sync record id on snippets; unique when assigned.
     Step {
         owner: "snippets",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE snippet ADD COLUMN sync_id TEXT;
 CREATE UNIQUE INDEX snippet_sync_id ON snippet (sync_id) WHERE sync_id IS NOT NULL;",
     },
     // Portable 128-bit sync record id on quicklinks; unique when assigned.
     Step {
         owner: "quicklinks",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE quicklink ADD COLUMN sync_id TEXT;
 CREATE UNIQUE INDEX quicklink_sync_id ON quicklink (sync_id) WHERE sync_id IS NOT NULL;",
     },
     // Local sync engine state, agreed item digests, pending marks, held items, and declined offers.
     Step {
         owner: "sync",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE sync_state (
     id             INTEGER PRIMARY KEY CHECK (id = 1),
     api_origin     TEXT NOT NULL,
@@ -236,11 +278,15 @@ CREATE TABLE sync_declined (
     // Where a web quicklink opens (0 = default browser, 1 = Flash web panel).
     Step {
         owner: "quicklinks",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE quicklink ADD COLUMN opens_in INTEGER NOT NULL DEFAULT 0;",
     },
     // Web panel browsing history; AUTOINCREMENT ids are never reused after delete.
     Step {
         owner: "webhistory",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE web_history (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     url      TEXT NOT NULL UNIQUE,
@@ -255,12 +301,16 @@ CREATE INDEX web_history_last_ms ON web_history (last_ms);",
     // 3 not readable).
     Step {
         owner: "clipboard",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE clip ADD COLUMN image_text_state INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE clip ADD COLUMN image_text TEXT NOT NULL DEFAULT '';",
     },
     // Recognized text for screenshot files and its contentless FTS5 index.
     Step {
         owner: "screenshots",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE screenshot_text (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     path       TEXT NOT NULL UNIQUE,
@@ -276,6 +326,8 @@ CREATE VIRTUAL TABLE screenshot_fts USING fts5(
     // Native calendar accounts, per-calendar visibility/sync state, 14-day event cache, and attendees.
     Step {
         owner: "calendar",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE calendar_account (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     provider    INTEGER NOT NULL,
@@ -341,6 +393,8 @@ CREATE INDEX calendar_attendee_event ON calendar_attendee (event_id);",
     // local tasks with soft-delete tombstones for encrypted account sync.
     Step {
         owner: "notes",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE flash_notes (
     id         TEXT    PRIMARY KEY,
     title      TEXT    NOT NULL,
@@ -387,6 +441,8 @@ CREATE INDEX flash_tasks_active ON flash_tasks (completed, due_date, priority DE
     // Persisted live subtitle overrides for plugin commands (`ctx.updateCommandMetadata`, api 1.11).
     Step {
         owner: "plugins",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE plugin_command_meta (
     plugin_id  TEXT    NOT NULL,
     command_id TEXT    NOT NULL,
@@ -398,11 +454,15 @@ CREATE INDEX flash_tasks_active ON flash_tasks (completed, due_date, priority DE
     // LF-joined automatic/user tags on clipboard entries (encrypted when at-rest encryption is on).
     Step {
         owner: "clipboard",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE clip ADD COLUMN tags TEXT NOT NULL DEFAULT '';",
     },
     // Flash Focus categories/session state and offline Dictation history.
     Step {
         owner: "focus_dictation",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE focus_categories (
     id            TEXT    PRIMARY KEY,
     name          TEXT    NOT NULL,
@@ -448,6 +508,8 @@ CREATE INDEX idx_dictation_history_created ON dictation_history(created_at DESC)
     // Flash AI workspace tables (custom commands, chats, messages, memories, Quick AI history).
     Step {
         owner: "ai",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE ai_commands (
     id          TEXT    PRIMARY KEY,
     title       TEXT    NOT NULL,
@@ -502,11 +564,15 @@ CREATE INDEX idx_ai_quick_history_created ON ai_quick_history(created_at DESC);"
     // Step 29: browser extension quicklink prefer_existing_tab flag (default 0 = false).
     Step {
         owner: "quicklinks",
+        breaking: true,
+        down_sql: None,
         sql: "ALTER TABLE quicklink ADD COLUMN prefer_existing_tab INTEGER NOT NULL DEFAULT 0;",
     },
     // Step 30: AI model discovery cache, command slug/output_mode, and message tool_events/attachments.
     Step {
         owner: "ai",
+        breaking: true,
+        down_sql: None,
         sql: "CREATE TABLE ai_model_cache (
     provider        TEXT    NOT NULL,
     model_id        TEXT    NOT NULL,
@@ -526,6 +592,8 @@ ALTER TABLE ai_messages ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '';
     // Step 31: Flash Agents projects, threads, runs, event log, approvals, and automations.
     Step {
         owner: "agents",
+        breaking: false,
+        down_sql: Some(DOWN_STEP_31),
         sql: "CREATE TABLE agent_projects (
     id                TEXT    PRIMARY KEY,
     name              TEXT    NOT NULL,
@@ -635,6 +703,8 @@ CREATE INDEX idx_agent_automations_due ON agent_automations(enabled, next_run_at
     },
     Step {
         owner: "agents",
+        breaking: false,
+        down_sql: Some(DOWN_STEP_32),
         sql: "\
 ALTER TABLE agent_projects ADD COLUMN environment_id TEXT NOT NULL DEFAULT 'local';
 
@@ -671,6 +741,8 @@ CREATE TABLE agent_project_mcp_trust (
     },
     Step {
         owner: "agents",
+        breaking: false,
+        down_sql: Some(DOWN_STEP_33),
         sql: "\
 ALTER TABLE agent_projects ADD COLUMN git_remote_norm TEXT NOT NULL DEFAULT '';
 ALTER TABLE agent_projects ADD COLUMN remote_exposed INTEGER NOT NULL DEFAULT 1;
@@ -722,7 +794,18 @@ CREATE TABLE agent_remote_pending_ops (
     },
     Step {
         owner: "agents",
+        breaking: false,
+        down_sql: Some(DOWN_STEP_34),
         sql: "ALTER TABLE agent_environments\n    ADD COLUMN share_local_sessions INTEGER NOT NULL DEFAULT 0;",
+    },
+    Step {
+        owner: "store",
+        breaking: false,
+        down_sql: Some(DOWN_STEP_35),
+        sql: "CREATE TABLE schema_meta (
+    key   TEXT    PRIMARY KEY,
+    value INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;",
     },
 ];
 
@@ -732,6 +815,17 @@ pub fn known() -> u32 {
     u32::try_from(STEPS.len()).unwrap_or(u32::MAX)
 }
 
+/// Oldest `user_version` that can safely open a database written by this build.
+#[must_use]
+pub fn min_compatible_version() -> u32 {
+    STEPS
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, step)| step.breaking)
+        .map_or(0, |(idx, _)| u32::try_from(idx + 1).unwrap_or(u32::MAX))
+}
+
 /// The steps as `rusqlite_migration` runs them.
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -739,130 +833,5 @@ pub fn migrations() -> Migrations<'static> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{STEPS, migrations};
-
-    // FNV-1a 64: tiny, stable, and enough to notice an edited step; no crate needed for it.
-    fn fnv1a(text: &str) -> u64 {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in text.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        hash
-    }
-
-    /// (step number, FNV-1a 64 of its SQL). Appending a step means appending a line here; an
-    /// existing line never changes.
-    const GOLDEN: &[(usize, u64)] = &[
-        (1, 0x7196_0c61_0de5_1d94),
-        (2, 0x26ef_2292_5d63_f5ae),
-        (3, 0x2a45_5861_7289_62df),
-        (4, 0x9707_ceb4_001a_614f),
-        (5, 0x918d_baec_167b_86f2),
-        (6, 0xb449_2af5_3af7_4244),
-        (7, 0xc20d_41bb_eeaf_8d56),
-        (8, 0xf409_f9ef_c2b4_fc88),
-        (9, 0x5c48_8887_e2e8_e223),
-        (10, 0x5ad5_8141_cfca_5adb),
-        (11, 0x23a7_0f35_5fe2_3f7f),
-        (12, 0x70a6_7697_24bd_1e46),
-        (13, 0x7b7c_b911_4b73_fe67),
-        (14, 0xbe73_a9ec_af9d_00bf),
-        (15, 0xd2b9_0f20_5925_cdad),
-        (16, 0xcdb5_6715_4b39_f6ef),
-        (17, 0x89de_f14d_711e_2711),
-        (18, 0x04ef_5145_9e17_5b5c),
-        (19, 0xdf3e_5b6c_52dc_5c7e),
-        (20, 0x941b_7a7f_b495_1aef),
-        (21, 0x055c_849d_d8a9_7aac),
-        (22, 0x8097_7387_60cb_8623),
-        (23, 0xf1a7_defc_c5a1_b1d9),
-        (24, 0xecf0_288b_e8bf_54c9),
-        (25, 0x4311_e30c_61e0_813c),
-        (26, 0x8a10_441b_175c_d2f2),
-        (27, 0x2bda_6b04_c8fd_262a),
-        (28, 0x78ba_56de_88f4_4cb1),
-        (29, 0xfd70_77e1_44ba_a423),
-        (30, 0x5285_002c_91cb_a7b7),
-        (31, 0x3392_f3fa_8329_1f83),
-        (32, 0xaa2c_b205_9097_7dbf),
-        (33, 0x4a8c_fc90_be43_fbd8),
-        (34, 0x2c17_4188_b245_2695),
-    ];
-
-    #[test]
-    fn steps_are_append_only() {
-        assert!(
-            STEPS.len() >= GOLDEN.len(),
-            "a step was removed: {} steps, {} committed",
-            STEPS.len(),
-            GOLDEN.len()
-        );
-        for &(number, hash) in GOLDEN {
-            let step = &STEPS[number - 1];
-            let got = fnv1a(step.sql);
-            assert_eq!(
-                got, hash,
-                "step {number} (owner {:?}) changed: hash {got:#018x}; steps are append-only, add a new step instead",
-                step.owner
-            );
-        }
-        assert_eq!(
-            STEPS.len(),
-            GOLDEN.len(),
-            "a new step needs its line in GOLDEN"
-        );
-    }
-
-    #[test]
-    fn fnv_matches_the_reference_vectors() {
-        assert_eq!(fnv1a(""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fnv1a("a"), 0xaf63_dc4c_8601_ec8c);
-    }
-
-    #[test]
-    fn migrations_validate() {
-        migrations().validate().unwrap();
-    }
-
-    #[test]
-    fn every_step_names_its_owner() {
-        assert!(STEPS.iter().all(|s| !s.owner.is_empty()));
-        assert_eq!(STEPS[0].owner, "ranking");
-        assert_eq!(STEPS[1].owner, "quicklinks");
-        assert_eq!(STEPS[2].owner, "clipboard");
-        assert_eq!(STEPS[3].owner, "snippets");
-        assert_eq!(STEPS[4].owner, "quicklinks");
-        assert_eq!(STEPS[5].owner, "clipboard");
-        assert_eq!(STEPS[6].owner, "clipboard");
-        assert_eq!(STEPS[7].owner, "timers");
-        assert_eq!(STEPS[8].owner, "windows");
-        assert_eq!(STEPS[9].owner, "windows");
-        assert_eq!(STEPS[10].owner, "calculator");
-        assert_eq!(STEPS[11].owner, "shell");
-        assert_eq!(STEPS[12].owner, "snippets");
-        assert_eq!(STEPS[13].owner, "quicklinks");
-        assert_eq!(STEPS[14].owner, "clipboard");
-        assert_eq!(STEPS[15].owner, "snippets");
-        assert_eq!(STEPS[16].owner, "quicklinks");
-        assert_eq!(STEPS[17].owner, "sync");
-        assert_eq!(STEPS[18].owner, "quicklinks");
-        assert_eq!(STEPS[19].owner, "webhistory");
-        assert_eq!(STEPS[20].owner, "clipboard");
-        assert_eq!(STEPS[21].owner, "screenshots");
-        assert_eq!(STEPS[22].owner, "calendar");
-        assert_eq!(STEPS[23].owner, "notes");
-        assert_eq!(STEPS[24].owner, "plugins");
-        assert_eq!(STEPS[25].owner, "clipboard");
-        assert_eq!(STEPS[30].owner, "agents");
-        assert_eq!(STEPS[31].owner, "agents");
-        assert_eq!(STEPS[32].owner, "agents");
-        assert_eq!(STEPS[33].owner, "agents");
-    }
-
-    #[test]
-    fn every_step_is_known() {
-        assert_eq!(super::known(), 34);
-    }
-}
+#[path = "migrations_tests.rs"]
+mod tests;

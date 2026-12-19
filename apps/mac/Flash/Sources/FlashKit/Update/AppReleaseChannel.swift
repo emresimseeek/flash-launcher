@@ -9,6 +9,7 @@ public enum AppReleaseChannel: String, CaseIterable, Equatable, Sendable {
 
     public static let plistKey = "FlashReleaseChannel"
     public static let commitPlistKey = "FlashBuildCommit"
+    public static let schemaVersionPlistKey = "FlashSchemaVersion"
     public static let updateTrackDefaultsKey = "flash.updateTrack"
 
     /// Unified macOS bundle identifier shared by both Stable and Nightly builds.
@@ -76,6 +77,39 @@ public enum AppReleaseChannel: String, CaseIterable, Equatable, Sendable {
     public static func appVersion(bundle: Bundle = .main) -> String {
         let short = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return short?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? "0.1.0"
+    }
+
+    /// Embedded `FlashSchemaVersion` from `Info.plist`, if present and valid.
+    public static func schemaVersion(bundle: Bundle = .main) -> UInt32? {
+        guard let dict = bundle.infoDictionary else { return nil }
+        return schemaVersion(inInfoPlist: dict)
+    }
+
+    /// Reads `FlashSchemaVersion` from a decoded `Info.plist` dictionary.
+    public static func schemaVersion(inInfoPlist dict: [String: Any]) -> UInt32? {
+        guard let raw = dict[schemaVersionPlistKey] else { return nil }
+        if let value = raw as? Int, value >= 0 {
+            return UInt32(exactly: value)
+        }
+        if let value = raw as? NSNumber, value.int64Value >= 0 {
+            return UInt32(exactly: value.int64Value)
+        }
+        if let text = raw as? String {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return UInt32(trimmed)
+        }
+        return nil
+    }
+
+    /// Known schema version for historical releases built before `FlashSchemaVersion` existed.
+    public static func fallbackSchemaVersion(for version: String) -> UInt32? {
+        guard let parsed = SemVer(parsing: version),
+            let cutoff = SemVer(parsing: "0.3.4"),
+            parsed <= cutoff
+        else {
+            return nil
+        }
+        return 30
     }
 
     public var isNightly: Bool { self == .nightly }
