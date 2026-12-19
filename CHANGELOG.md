@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4 — 2026-12-19
+
+### Highlights
+
+- **Safe Stable / Nightly Database Compatibility:** Opening a newer `flash.db` written by Nightly no longer soft-locks Stable when the schema change is additive (`schema_meta.min_compatible_version <= known()` or known additive Sparks Nightly tables), while unknown future schemas remain refused and untouched.
+- **Automatic Backups & Atomic Downgrades:** Saves atomic `VACUUM INTO` snapshots in `db/backups/` before forward migrations and before confirmed downgrades (retaining the 2 newest copies), with verified backup fallback and transactional rollback.
+- **macOS & Windows Recovery Mode:** Auto-updater starts even when the core fails to open `flash.db`, Settings opens in Recovery Mode with **Switch to Nightly** and **Reveal Logs**, and the macOS menu bar offers **Switch to Nightly to Recover…** when `flash.db` is too new.
+
 ## 0.3.3 — 2026-12-16
 
 ### Highlights
