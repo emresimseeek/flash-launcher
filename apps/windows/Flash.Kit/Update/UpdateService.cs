@@ -113,6 +113,13 @@ public sealed class UpdateService
     /// <summary>The running version.</summary>
     public SemVer RunningVersion => _env.RunningVersion;
 
+    /// <summary>Optional pre-install hook invoked before replacing the running package.</summary>
+    public Func<ReadyUpdate, Task<BeforeInstallOutcome>>? BeforeInstallAsync { get; set; }
+
+    /// <summary>Known schema version for historical releases built before schema metadata existed.</summary>
+    public static uint? FallbackSchemaVersion(string version) =>
+        SemVer.Parse(version) is { } parsed && parsed <= new SemVer(0, 3, 3) ? 30u : null;
+
     /// <summary>Raised on the UI thread after every state change.</summary>
     public event Action<UpdateState>? Changed;
 
@@ -227,6 +234,19 @@ public sealed class UpdateService
                 Set(new UpdateState(UpdatePhase.Failed, Error: shown));
             }
             return;
+        }
+        if (BeforeInstallAsync is { } beforeInstall)
+        {
+            var outcome = await beforeInstall(ready);
+            if (outcome.Kind == BeforeInstallKind.Cancelled)
+            {
+                return;
+            }
+            if (outcome.Kind == BeforeInstallKind.Failed)
+            {
+                Set(new UpdateState(UpdatePhase.Failed, Error: outcome.Error ?? UpdateText.InstallFailed));
+                return;
+            }
         }
         Set(new UpdateState(UpdatePhase.Installing, ready.Version, Ready: ready));
         // Windows may close Flash before the install call returns, so the digest is stored first and put
@@ -485,7 +505,7 @@ public sealed class UpdateService
             return userInitiated ? new UpdateState(UpdatePhase.Failed, Error: failure) : UpdateState.Idle;
         }
         CleanStaging(keep: folder);
-        var ready = new ReadyUpdate(version, release.TagName, targetTrack, expected, (release.Body ?? "").Trim(), file, kind, IsChannelSwitch: isChannelSwitch);
+        var ready = new ReadyUpdate(version, release.TagName, targetTrack, expected, (release.Body ?? "").Trim(), file, kind, IsChannelSwitch: isChannelSwitch, TargetSchemaVersion: FallbackSchemaVersion(version));
         AppLog.Info($"update ready kind={kind}");
         return new UpdateState(UpdatePhase.Ready, version, Ready: ready);
     }

@@ -8,7 +8,8 @@ namespace Flash.Kit.App;
 /// <summary>The core as start-up left it: running, or the reason it is not.</summary>
 /// <param name="Core">The running core, or null.</param>
 /// <param name="Error">The status line's text when the core did not start, or null.</param>
-public sealed record CoreStartResult(Flash.Core.Core? Core, string? Error)
+/// <param name="ErrorKind">The structured error kind when the failure came from the core bridge, or null.</param>
+public sealed record CoreStartResult(Flash.Core.Core? Core, string? Error, FlashErrorKind? ErrorKind = null)
 {
     /// <summary>The catalog, its watchers and the icon pass run only with a core: without one there is
     /// nothing to give the app list to.</summary>
@@ -204,7 +205,7 @@ public static class CoreStart
             AppLog.Error($"core failed to start kind={e.Kind}");
             return new(null, e.Kind == FlashErrorKind.DatabaseTooNew
                 ? "flash.db was written by a newer Flash; it was left untouched"
-                : $"Flash could not start: {e.Message}");
+                : $"Flash could not start: {e.Message}", e.Kind);
         }
         catch (DllNotFoundException)
         {

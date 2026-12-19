@@ -1,4 +1,5 @@
 using Flash.App.Update;
+using Flash.Core;
 using Flash.Kit.Actions;
 using Flash.Kit.Support;
 using Flash.Kit.Update;
@@ -30,6 +31,7 @@ public partial class App
         var env = new UpdateEnvironment(BuildChannel, running.Identity, running.Signed, Path.Combine(_paths.Cache, "updates"), IsStoreManaged: running.StoreManaged);
         _updateTransport = new HttpUpdateTransport(env.UserAgent);
         _updater = new UpdateService(env, _updateTransport, new Win32UpdateTrust(), new MsixUpdateInstaller(RevealUpdate), _appState, _timers);
+        _updater.BeforeInstallAsync = PrepareForUpdateInstallAsync;
         _updater.Changed += OnUpdateState;
         // Packaged Microsoft Store builds delegate updates to Microsoft Store (Policy 10.2.7);
         // developer registrations (just win-app) still check when asked in Settings, never on their own.
@@ -38,6 +40,75 @@ public partial class App
             _updater.Start();
         }
         AppLog.Info($"updater ready channel={ReleaseChannels.Name(BuildChannel)} signed={running.Signed} store={running.StoreManaged} polling={!running.Development && !running.StoreManaged}");
+    }
+
+    private void SwitchToNightlyToRecover()
+    {
+        if (_updater is { } updater && !updater.IsStoreManaged)
+        {
+            if (updater.SelectedTrack == ReleaseChannel.Nightly)
+            {
+                updater.CheckNow();
+            }
+            else
+            {
+                updater.SetSelectedTrack(ReleaseChannel.Nightly, triggerCheck: true);
+            }
+            return;
+        }
+        _ = ShellOpen(ReleaseChannels.ReleasesPage(ReleaseChannel.Nightly).AbsoluteUri);
+    }
+
+    private async Task<BeforeInstallOutcome> PrepareForUpdateInstallAsync(ReadyUpdate update)
+    {
+        var targetSchema = update.TargetSchemaVersion ?? UpdateService.FallbackSchemaVersion(update.Version);
+        if (targetSchema is not { } target)
+        {
+            return BeforeInstallOutcome.Proceed;
+        }
+        uint localSchema;
+        try
+        {
+            localSchema = FlashCore.SchemaVersion().Known;
+        }
+        catch (Exception e) when (e is FlashException or DllNotFoundException)
+        {
+            return BeforeInstallOutcome.Proceed;
+        }
+        if (target >= localSchema)
+        {
+            return BeforeInstallOutcome.Proceed;
+        }
+        if (_settings?.RootElement.XamlRoot is not { } xamlRoot)
+        {
+            return BeforeInstallOutcome.Failed("Open Flash Settings to confirm database downgrade.");
+        }
+        var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            RequestedTheme = Look.ThemeApplier.ElementTheme,
+            Title = $"Downgrade database for {update.Label}?",
+            Content = "Flash will save an automatic backup of your current database before rolling back Nightly-only tables. Your Stable items and settings will be preserved.",
+            PrimaryButtonText = "Back Up, Downgrade & Restart",
+            CloseButtonText = "Cancel",
+            DefaultButton = Microsoft.UI.Xaml.Controls.ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary)
+        {
+            return BeforeInstallOutcome.Cancelled;
+        }
+        _core?.Dispose();
+        _core = null;
+        try
+        {
+            _ = FlashCore.PrepareDowngrade(_paths.Data, target);
+            return BeforeInstallOutcome.Proceed;
+        }
+        catch (FlashException e)
+        {
+            AppLog.Error($"database downgrade failed kind={e.Kind}");
+            return BeforeInstallOutcome.Failed($"Could not prepare database for downgrade: {e.Message}");
+        }
     }
 
     private void StopUpdater()

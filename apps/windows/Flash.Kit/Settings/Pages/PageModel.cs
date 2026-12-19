@@ -130,6 +130,21 @@ public sealed class SettingsServices
 
     /// <summary>Notifies the app when the Settings → Widgets live preview becomes visible or hidden so feeds stay zero-idle.</summary>
     public Action<bool, Flash.Kit.Studio.WidgetsSnapshot?>? SetWidgetPreviewLive { get; init; }
+
+    /// <summary>Whether the core failed to start and Settings is showing recovery controls.</summary>
+    public bool IsCoreUnavailable { get; init; }
+
+    /// <summary>The core start-up failure message shown in recovery mode, if any.</summary>
+    public string? CoreStartError { get; init; }
+
+    /// <summary>Whether the start-up failure was <c>DatabaseTooNew</c>.</summary>
+    public bool IsDatabaseTooNew { get; init; }
+
+    /// <summary>Switches the updater to Nightly to recover from a newer <c>flash.db</c>.</summary>
+    public Action? SwitchToNightlyToRecover { get; init; }
+
+    /// <summary>Opens the log folder from recovery mode.</summary>
+    public Action? OpenLogs { get; init; }
 }
 
 /// <summary>The common part of every page model: the change event and the error line per control.</summary>

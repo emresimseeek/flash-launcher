@@ -53,6 +53,20 @@ internal sealed partial class GeneralPage : UserControl
     {
         Body.Children.Clear();
 
+        if (_model.IsCoreUnavailable)
+        {
+            Body.Children.Add(Heading("Recovery Mode"));
+            var actions = new List<UIElement>();
+            if (_model.IsDatabaseTooNew && _model.Updates is not { IsStoreManaged: true })
+            {
+                actions.Add(Button("Switch to Nightly", _model.SwitchToNightlyToRecover, primary: true, automationId: "flash.settings.recovery-switch-nightly"));
+            }
+            actions.Add(Button("Reveal Logs", _model.OpenLogs, automationId: "flash.settings.recovery-reveal-logs"));
+            Body.Children.Add(Card(
+                Row("Database Recovery", Buttons(actions.ToArray()),
+                    Note(_model.CoreStartError ?? "Flash core could not start."))));
+        }
+
         _shortcut = new ShortcutRecorderControl(_recorder, _model.LauncherCombo, "flash.settings.launcher-shortcut", "Launcher shortcut")
         {
             Taken = combo => _model.SetLauncherCombo(combo),

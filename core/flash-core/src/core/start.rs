@@ -93,6 +93,18 @@ fn open_store(data_dir: &Path, now_ms: i64) -> Result<flash_store::Started, Erro
     )?)
 }
 
+/// Returns the schema version bounds compiled into this core build.
+#[must_use]
+pub fn store_schema_info() -> flash_store::SchemaInfo {
+    flash_store::schema_info()
+}
+
+/// Backs up and prepares `flash.db` under `data_dir` for an older build targeting `target_version`.
+pub fn prepare_store_downgrade(data_dir: &Path, target_version: u32) -> Result<bool, Error> {
+    let db = db_dir(data_dir);
+    Ok(flash_store::prepare_downgrade(&db, target_version)?)
+}
+
 impl Core {
     /// Creates a core with the built-in plugins: opens and migrates flash.db, loads the ranking
     /// mirror and the settings, then starts the search thread, the writer and the config watcher.

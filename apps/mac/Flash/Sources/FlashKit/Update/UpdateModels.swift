@@ -1,5 +1,12 @@
 import Foundation
 
+/// Outcome of an optional pre-install hook (such as database downgrade confirmation and backup).
+public enum BeforeInstallResult: Equatable, Sendable {
+    case proceed
+    case cancelled
+    case failed(String)
+}
+
 /// A verified macOS update staged on disk and ready for user-triggered atomic installation.
 public struct ReadyUpdate: Equatable, Sendable {
     public let version: String
@@ -10,6 +17,7 @@ public struct ReadyUpdate: Equatable, Sendable {
     public let stagedAppURL: URL
     public let workingDirURL: URL
     public let isChannelSwitch: Bool
+    public let targetSchemaVersion: UInt32?
 
     public init(
         version: String,
@@ -19,7 +27,8 @@ public struct ReadyUpdate: Equatable, Sendable {
         releaseNotes: String,
         stagedAppURL: URL,
         workingDirURL: URL,
-        isChannelSwitch: Bool = false
+        isChannelSwitch: Bool = false,
+        targetSchemaVersion: UInt32? = nil
     ) {
         self.version = version
         self.tag = tag
@@ -29,6 +38,7 @@ public struct ReadyUpdate: Equatable, Sendable {
         self.stagedAppURL = stagedAppURL
         self.workingDirURL = workingDirURL
         self.isChannelSwitch = isChannelSwitch
+        self.targetSchemaVersion = targetSchemaVersion
     }
 
     public var versionLabel: String {

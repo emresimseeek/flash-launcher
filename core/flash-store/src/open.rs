@@ -11,6 +11,10 @@ use rusqlite::{Connection, OpenFlags, Row};
 use tracing::warn;
 
 use crate::clips::{ClipRow, START_CLIPS};
+use crate::downgrade::{
+    MAX_BACKUP_KEEP, MIGRATION_BACKUP_PREFIX, backup_database, is_forward_compatible,
+    write_schema_meta_if_present,
+};
 use crate::error::{StoreError, is_corrupt};
 use crate::migrations::{known, migrations};
 use crate::plugin_meta::PluginCommandMetaRow;
@@ -22,14 +26,14 @@ use crate::timers::TimerRow;
 use crate::windows::{WindowCommandRow, WindowLayoutRow};
 
 /// SQLite WAL-mode sidecar suffixes moved and cleaned up alongside the main database file.
-const SIDECARS: [&str; 2] = ["-wal", "-shm"];
+pub(crate) const SIDECARS: [&str; 2] = ["-wal", "-shm"];
 
 /// The database file name inside the data folder.
 pub const DB_FILE: &str = "flash.db";
 
 // Long enough to ride out a checkpoint or a second process; short enough that start-up and the
 // writer report trouble instead of hanging.
-const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
 
 /// A calendar date in UTC, passed in by the core so this crate never reads a clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -349,12 +353,19 @@ fn try_open(path: &Path) -> Result<WriterConn, Failure> {
     let found: u32 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|e| step("reading user_version", e))?;
-    if found > known() {
-        return Err(Failure::Other(StoreError::TooNew {
-            found,
-            known: known(),
-        }));
-    }
+    let forward_compat = if found > known() {
+        let compat = is_forward_compatible(&conn, found)
+            .map_err(|e| step("checking schema compatibility", e))?;
+        if !compat {
+            return Err(Failure::Other(StoreError::TooNew {
+                found,
+                known: known(),
+            }));
+        }
+        true
+    } else {
+        false
+    };
     let mode: String = conn
         .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))
         .map_err(|e| step("setting journal_mode", e))?;
@@ -368,13 +379,31 @@ fn try_open(path: &Path) -> Result<WriterConn, Failure> {
         .map_err(|e| step("setting synchronous", e))?;
     conn.pragma_update(None, "foreign_keys", "ON")
         .map_err(|e| step("setting foreign_keys", e))?;
-    migrations().to_latest(&mut conn).map_err(|e| match e {
-        rusqlite_migration::Error::RusqliteError { err, .. } => step("migrating flash.db", err),
-        other => Failure::Other(StoreError::Sqlite {
-            context: "migrating flash.db",
-            source: generic(other.to_string()),
-        }),
-    })?;
+    if !forward_compat {
+        if found > 0
+            && found < known()
+            && let Some(db_dir) = path.parent()
+        {
+            backup_database(
+                &conn,
+                db_dir,
+                &format!("{MIGRATION_BACKUP_PREFIX}{found}"),
+                MIGRATION_BACKUP_PREFIX,
+                MAX_BACKUP_KEEP,
+            )
+            .map_err(Failure::Other)?;
+        }
+        migrations().to_latest(&mut conn).map_err(|e| match e {
+            rusqlite_migration::Error::RusqliteError { err, .. } => step("migrating flash.db", err),
+            other => Failure::Other(StoreError::Sqlite {
+                context: "migrating flash.db",
+                source: generic(other.to_string()),
+            }),
+        })?;
+        if found < known() {
+            write_schema_meta_if_present(&conn).map_err(|e| step("updating schema_meta", e))?;
+        }
+    }
     // Opening is lazy; this makes SQLite read the schema pages, so damage shows up now and not in
     // the first write minutes later.
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| {

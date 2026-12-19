@@ -68,6 +68,21 @@ public sealed class GeneralPageModel(ICoreClient core, SettingsServices services
     /// <summary>The auto-updater, when this run has one.</summary>
     public Flash.Kit.Update.UpdateService? Updates => services.Updates;
 
+    /// <summary>Whether the core failed to start and Settings is running in recovery mode.</summary>
+    public bool IsCoreUnavailable => services.IsCoreUnavailable;
+
+    /// <summary>The core start-up failure line shown in recovery mode.</summary>
+    public string? CoreStartError => services.CoreStartError;
+
+    /// <summary>Whether the start-up failure was <c>DatabaseTooNew</c>.</summary>
+    public bool IsDatabaseTooNew => services.IsDatabaseTooNew;
+
+    /// <summary>Switches the update track to Nightly to recover from a newer <c>flash.db</c>.</summary>
+    public void SwitchToNightlyToRecover() => services.SwitchToNightlyToRecover?.Invoke();
+
+    /// <summary>Opens the Flash log folder from recovery mode.</summary>
+    public void OpenLogs() => services.OpenLogs?.Invoke();
+
     /// <summary>The Game Mode Guard, when the app runs one.</summary>
     public Flash.Kit.GameMode.GameModeGuard? GameMode => services.GameMode;
 

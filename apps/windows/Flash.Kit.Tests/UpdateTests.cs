@@ -892,4 +892,44 @@ public sealed class UpdateTests : IDisposable
         model.ActionError = "That link could not be opened";
         Assert.Equal("That link could not be opened", model.Current!.Text);
     }
+
+    [Fact]
+    public async Task FallbackSchemaVersionAndBeforeInstallHookOutcomes()
+    {
+        Assert.Equal(30u, UpdateService.FallbackSchemaVersion("0.3.3"));
+        Assert.Equal(30u, UpdateService.FallbackSchemaVersion("0.3.2"));
+        Assert.Null(UpdateService.FallbackSchemaVersion("0.3.4"));
+        Assert.Null(UpdateService.FallbackSchemaVersion("0.4.0"));
+
+        const string name = "Flash-v0.3.2-windows-x64.msix";
+
+        var cancelled = Make();
+        Publish(cancelled, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, Msix());
+        await cancelled.Service.CheckAsync(userInitiated: true);
+        Assert.Equal(30u, cancelled.Service.State.Ready!.TargetSchemaVersion);
+        cancelled.Service.BeforeInstallAsync = _ => Task.FromResult(BeforeInstallOutcome.Cancelled);
+        await cancelled.Service.InstallAsync();
+        Assert.Equal(UpdatePhase.Ready, cancelled.Service.State.Phase);
+        Assert.Empty(cancelled.Installer.Installed);
+
+        var failed = Make();
+        Publish(failed, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, Msix());
+        await failed.Service.CheckAsync(userInitiated: true);
+        failed.Service.BeforeInstallAsync = _ => Task.FromResult(BeforeInstallOutcome.Failed("Downgrade blocked"));
+        await failed.Service.InstallAsync();
+        Assert.Equal(UpdatePhase.Failed, failed.Service.State.Phase);
+        Assert.Equal("Downgrade blocked", failed.Service.State.Error);
+        Assert.Empty(failed.Installer.Installed);
+
+        var proceeded = Make();
+        Publish(proceeded, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, Msix());
+        await proceeded.Service.CheckAsync(userInitiated: true);
+        proceeded.Service.BeforeInstallAsync = _ => Task.FromResult(BeforeInstallOutcome.Proceed);
+        await proceeded.Service.InstallAsync();
+        Assert.Equal(UpdatePhase.Installing, proceeded.Service.State.Phase);
+        Assert.Single(proceeded.Installer.Installed);
+
+        var errResult = new Flash.Kit.App.CoreStartResult(null, "too new", Flash.Core.FlashErrorKind.DatabaseTooNew);
+        Assert.Equal(Flash.Core.FlashErrorKind.DatabaseTooNew, errResult.ErrorKind);
+    }
 }

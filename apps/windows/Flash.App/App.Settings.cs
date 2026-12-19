@@ -247,6 +247,11 @@ public partial class App : IAnnouncerHost, IRowActionHost
         WidgetLive = _widgetLive,
         SetWidgetPreviewLive = SetSettingsWidgetsLive,
         Updates = _updater,
+        IsCoreUnavailable = _core is null,
+        CoreStartError = _startError,
+        IsDatabaseTooNew = _startErrorKind == Flash.Core.FlashErrorKind.DatabaseTooNew,
+        SwitchToNightlyToRecover = SwitchToNightlyToRecover,
+        OpenLogs = () => OpenFolder(_paths.Logs),
     };
 
     // The folder picker of the Files page, owned by the settings window.

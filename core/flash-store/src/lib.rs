@@ -13,6 +13,9 @@ mod calendar;
 mod clips;
 mod clips_crypto;
 mod dictation;
+mod downgrade;
+#[cfg(test)]
+mod downgrade_tests;
 mod error;
 mod focus;
 pub mod foreign;
@@ -48,6 +51,7 @@ pub use crate::clips::{
 };
 pub use crate::clips_crypto::{ClipRewrittenRow, ClipStoredRow};
 pub use crate::dictation::{DictationHistoryRow, MAX_DICTATION_HISTORY};
+pub use crate::downgrade::{SchemaInfo, prepare_downgrade, schema_info};
 pub use crate::error::StoreError;
 pub use crate::focus::{FocusCategoryRow, FocusSessionRow};
 pub use crate::foreign::{

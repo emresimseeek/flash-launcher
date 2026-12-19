@@ -10,6 +10,34 @@ struct StitchGeneralTab: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: SettingsMetrics.cardGap) {
+                if model.isCoreUnavailable {
+                    StitchSettingsSection("Recovery Mode", isDark: isDark) {
+                        StitchSettingRow(
+                            "Database Recovery",
+                            subtitle: model.coreStartError ?? "Flash core could not start."
+                        ) {
+                            HStack(spacing: SettingsMetrics.rowSpacing) {
+                                if model.isDatabaseTooNew && !model.installedReleaseChannel.isNightly {
+                                    StitchInvertedButton(
+                                        title: "Switch to Nightly",
+                                        keycap: nil,
+                                        prominent: true,
+                                        identifier: "flash.settings.recovery-switch-nightly"
+                                    ) {
+                                        model.switchToNightlyToRecover()
+                                    }
+                                }
+                                StitchPillButton(
+                                    title: "Reveal Logs",
+                                    isDark: isDark,
+                                    identifier: "flash.settings.recovery-reveal-logs"
+                                ) {
+                                    model.onOpenLogFolder?()
+                                }
+                            }
+                        }
+                    }
+                }
                 StitchGlassCard(isDark: isDark) {
                     StitchSettingRow("Flash Hotkey", subtitle: "Keyboard shortcut to open Flash anywhere") {
                         StitchRecorderPill(

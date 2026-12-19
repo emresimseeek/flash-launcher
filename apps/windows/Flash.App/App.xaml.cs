@@ -32,6 +32,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     private readonly Flash.Kit.Secrets.SecretVault _secrets =
         Program.Switches.IsTestLaunch ? Flash.Kit.Secrets.SecretVault.InMemory() : Flash.Kit.Secrets.SecretVault.Windows();
     private string? _startError;
+    private Flash.Core.FlashErrorKind? _startErrorKind;
     private OwnerWindow? _owner;
     private TrayIcon? _trayIcon;
     private TrayController? _tray;
