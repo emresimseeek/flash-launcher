@@ -615,7 +615,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
     private void StartActionsPanel()
     {
         _actions = new ActionPanelModel();
-        ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
+        ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
         _rowActions = new RowActionRunner(client, _session!, this);
         _actionsPanel = new ActionsPanel(_actions, _window!.ActionsHost)
         {

@@ -15,6 +15,7 @@ public partial class App
 {
     private UpdateService? _updater;
     private HttpUpdateTransport? _updateTransport;
+    private bool _releasedCoreForDowngrade;
 
     // The channel is fixed when the app is built: FLASH_RELEASE_CHANNEL=nightly defines FLASH_NIGHTLY.
 #if FLASH_NIGHTLY
@@ -123,18 +124,20 @@ public partial class App
     // PrepareDowngrade never races with live SQLite connections or leaves dangling callers.
     private void ReleaseCoreHoldersForDowngrade()
     {
+        _releasedCoreForDowngrade = true;
         StopFiles();
         CloseSecondaryWindows();
         _actionsPanel?.HidePanel();
         _commandHotkeys?.ReleaseAll();
         _hotkey?.Release();
-        ((Flash.Kit.Keys.IKeyWatcherControl)this).Stop();
+        ((IQuitSteps)this).StopKeyWatcher();
         StopCapture();
         StopErgonomics();
         StopWidgets();
         DisposeStudio();
         DisposeAi();
         DisposeMcp();
+        DisposeWebPanel();
         _watchers?.Stop();
         _scheduler?.Stop();
         _systemWorker?.Dispose();
@@ -143,14 +146,19 @@ public partial class App
         _launcher?.Dispose();
         StopMediaController();
         _mediaSessions?.Dispose();
+        _nowPlaying = null;
+        _catalog = null;
         _session?.Clear();
         _pluginHostCalls = null;
         if (_window is not null)
         {
             _window.ClipSource = null;
+            _window.AfterReset = null;
         }
         _controller?.Hide(HideReason.Action);
         Program.Links.Attach(LinkCore.For(null), this);
+        _coreClient?.Detach();
+        _coreClient = null;
         _core?.Dispose();
         _core = null;
     }
@@ -173,6 +181,12 @@ public partial class App
         {
             _model.UpdateNotice = notice;
             _window?.StatusChanged();
+        }
+        if (_releasedCoreForDowngrade && state.Phase == UpdatePhase.Failed && _core is null && _settings is null)
+        {
+            _startError ??= state.Error ?? UpdateText.InstallFailed;
+            _model.StartError ??= _startError;
+            OpenSettingsWindow();
         }
     }
 

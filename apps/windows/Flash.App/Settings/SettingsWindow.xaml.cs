@@ -143,7 +143,7 @@ internal sealed partial class SettingsWindow : Window
     {
         if (target is null || !OpenAt(target))
         {
-            ShowPage(coreMissing ? SettingsTarget.GeneralPage : _model.Initial.Id);
+            ShowPage(_host.CoreMissing ? SettingsTarget.GeneralPage : _model.Initial.Id);
         }
         SystemBackdrop ??= NewMica();
         AppWindow.Show();

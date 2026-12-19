@@ -26,6 +26,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
     private readonly DataPaths _paths;
     private readonly TimingProbe _timing;
     private Flash.Core.Core? _core;
+    private CoreClient? _coreClient;
 
     // Every test launch keeps its secrets in memory, as on the Mac: a test run must neither read nor
     // change the user's Credential Manager, whichever settings store it asked for.
@@ -139,7 +140,8 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartAi();
         StartMcp();
         StartStudio();
-        ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
+        _coreClient = _core is not null ? new CoreClient(_core) : null;
+        ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
         {
             Mode = WindowModes.Parse(ReadSetting("ui.window_mode")),
@@ -308,7 +310,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
                     AppLog.Warn("home prefetch dropped: the app is quitting");
                 }
             },
-            () => !_quitting && _session is { Mode: WindowMode.Expanded } s && (_controller?.IsVisible != true || s.Text.Trim().Length == 0),
+            () => !_quitting && _core is not null && _session is { Mode: WindowMode.Expanded } s && (_controller?.IsVisible != true || s.Text.Trim().Length == 0),
             () =>
             {
                 var started = TimingProbe.Now();

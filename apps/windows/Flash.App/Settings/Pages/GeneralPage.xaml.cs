@@ -36,6 +36,7 @@ internal sealed partial class GeneralPage : UserControl
             {
                 updates.Changed += Changed;
                 updates.TrackChanged += TrackChanged;
+                ShowUpdate(updates.State);
             };
             Unloaded += (_, _) =>
             {
@@ -131,14 +132,17 @@ internal sealed partial class GeneralPage : UserControl
             Row("Search history", Button("Clear…", ConfirmClear, automationId: "flash.settings.clear-history"), Error(_model.ErrorOf(GeneralPageModel.HistoryControl))))));
     }
 
-    private Border CoreCard(Border card)
-    {
-        if (_model.IsCoreUnavailable)
-        {
-            card.IsEnabled = false;
-        }
-        return card;
-    }
+    private UIElement CoreCard(UIElement card) =>
+        _model.IsCoreUnavailable
+            ? new ContentControl
+            {
+                Content = card,
+                IsEnabled = false,
+                IsTabStop = false,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            }
+            : card;
 
     private Border UpdateCard(UpdateService updater)
     {

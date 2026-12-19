@@ -20,16 +20,16 @@ public partial interface ICoreClient
 public sealed partial class CoreClient
 {
     /// <inheritdoc />
-    public AccountRecord Account() => core.Account();
+    public AccountRecord Account() => LiveCore.Account();
 
     /// <inheritdoc />
-    public void SignIn() => core.SignIn();
+    public void SignIn() => LiveCore.SignIn();
 
     /// <inheritdoc />
-    public void SignOut() => core.SignOut();
+    public void SignOut() => LiveCore.SignOut();
 
     /// <inheritdoc />
-    public void RefreshAccount() => core.RefreshAccount();
+    public void RefreshAccount() => LiveCore.RefreshAccount();
 }
 
 public sealed partial class NoCoreClient
