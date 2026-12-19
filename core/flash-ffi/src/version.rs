@@ -1,8 +1,10 @@
 //! Library versions: the ABI version apps check, and the build version for logs.
 
-use flash_core::Error;
+use std::path::Path;
 
-use crate::boundary::boundary_with_reset;
+use flash_core::{Error, prepare_store_downgrade, store_schema_info};
+
+use crate::boundary::{boundary_with_reset, str_arg};
 use crate::string::{EMPTY_STR, borrowed_str};
 use crate::types::{FLASH_ABI_VERSION, FlashError, FlashStatus, FlashStr};
 
@@ -68,6 +70,97 @@ pub unsafe extern "C" fn flash_build_version(
         }
         // SAFETY: non-NULL, and the caller guarantees it is valid for writes.
         unsafe { out.write(borrowed_str(BUILD_VERSION)) };
+        Ok(())
+    };
+    // SAFETY: the caller guarantees `out_err` per this function's contract.
+    unsafe { boundary_with_reset(out_err, reset, body) }
+}
+
+/// Writes this build's known database schema version to `*out_known` and its minimum compatible
+/// schema version to `*out_min_compat`.
+///
+/// Both out pointers are reset to 0 on failure. A NULL out pointer returns
+/// `FLASH_STATUS_INVALID_ARGUMENT`. Thread-safe.
+///
+/// # Safety
+/// `out_known` and `out_min_compat` must be NULL or valid for writing a `uint32_t`; `out_err`
+/// must be NULL or valid for writing one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flash_store_schema_version(
+    out_known: *mut u32,
+    out_min_compat: *mut u32,
+    out_err: *mut *mut FlashError,
+) -> FlashStatus {
+    let reset = || {
+        if !out_known.is_null() {
+            // SAFETY: non-NULL, and the caller guarantees it is valid for writes.
+            unsafe { out_known.write(0) };
+        }
+        if !out_min_compat.is_null() {
+            // SAFETY: non-NULL, and the caller guarantees it is valid for writes.
+            unsafe { out_min_compat.write(0) };
+        }
+    };
+    let body = || {
+        if out_known.is_null() {
+            return Err(Error::InvalidArgument { what: "out_known" });
+        }
+        if out_min_compat.is_null() {
+            return Err(Error::InvalidArgument {
+                what: "out_min_compat",
+            });
+        }
+        let info = store_schema_info();
+        // SAFETY: both pointers are non-NULL and valid for writes per contract.
+        unsafe {
+            out_known.write(info.known_version);
+            out_min_compat.write(info.min_compatible_version);
+        }
+        Ok(())
+    };
+    // SAFETY: the caller guarantees `out_err` per this function's contract.
+    unsafe { boundary_with_reset(out_err, reset, body) }
+}
+
+/// Backs up and prepares `flash.db` inside `data_dir/db` for an older build targeting
+/// `target_version`.
+///
+/// Writes `1` to `*out_backup_created` when a backup was created and the database was downgraded
+/// or restored from a verified backup, or `0` when no downgrade was needed. Resets
+/// `*out_backup_created` to `0` on failure. Call only after closing every `FlashCore` handle on
+/// `data_dir`.
+///
+/// # Safety
+/// `data_dir.ptr` must be valid for reading `data_dir.len` bytes for the duration of this call;
+/// `out_backup_created` must be NULL or valid for writing a `uint8_t`; `out_err` must be NULL or
+/// valid for writing one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flash_store_prepare_downgrade(
+    data_dir: FlashStr,
+    target_version: u32,
+    out_backup_created: *mut u8,
+    out_err: *mut *mut FlashError,
+) -> FlashStatus {
+    let reset = || {
+        if !out_backup_created.is_null() {
+            // SAFETY: non-NULL, and the caller guarantees it is valid for writes.
+            unsafe { out_backup_created.write(0) };
+        }
+    };
+    let body = || {
+        if out_backup_created.is_null() {
+            return Err(Error::InvalidArgument {
+                what: "out_backup_created",
+            });
+        }
+        // SAFETY: forwarded from caller contract.
+        let dir = unsafe { str_arg(data_dir.ptr, data_dir.len, "data_dir") }?;
+        if dir.is_empty() {
+            return Err(Error::InvalidArgument { what: "data_dir" });
+        }
+        let changed = prepare_store_downgrade(Path::new(dir), target_version)?;
+        // SAFETY: non-NULL and valid for writes per contract.
+        unsafe { out_backup_created.write(u8::from(changed)) };
         Ok(())
     };
     // SAFETY: the caller guarantees `out_err` per this function's contract.

@@ -264,6 +264,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         startCore(paths: paths, abi: abi)
         startHotkeys(paths: paths)
         startPanel(paths: paths)
+        startUpdater(paths: paths)
 
         guard let core, let icons else {
             writeReady()
@@ -337,12 +338,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startCore(paths: DataPaths, abi: UInt32?) {
         if abi != expectedABIVersion {
             model.startError = StatusText.versionMismatch
+            model.startErrorKind = nil
             services.log.write(
                 .error, "core ABI \(abi.map(String.init) ?? "none") does not match \(expectedABIVersion)")
             return
         }
         do {
             core = try services.makeCore(paths.dataFolder) { [weak self] event in self?.handle(event) }
+            model.startErrorKind = nil
             if let core {
                 let feed = LocaleFeed(core: core, log: services.log)
                 feed.start()
@@ -352,6 +355,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startIntegrationFakes(paths: paths)
             startAccount()
         } catch {
+            model.startErrorKind = error.kind
             model.startError = StatusText.coreFailed(
                 error, dataFolder: paths.dataFolder.path(percentEncoded: false))
             services.log.write(.error, "the core did not start: \(error.kind) \(error.message)")
@@ -761,6 +765,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func shutdown() {
         writeHostCountsProbeLine()
+        releaseCoreHolders()
+        settingsWindow?.close()
+        whatsNewWindow?.close()
+        settingsModel = nil
+        settingsWindow = nil
+        mainMenuBar?.teardown()
+        mainMenuBar = nil
+        whatsNewWindow = nil
+        updater?.stop()
+        updater = nil
+        // The timing lines are written off main; the last ones land before the process ends.
+        probe.flush()
+        services.shutdownLog()
+    }
+
+    /// Stops every subsystem holding a `Core` reference and releases `core` so `flash_core_free`
+    /// runs before the database is modified or the process exits. Keeps the app shell and updater
+    /// alive so downgrade confirmation failures can still be surfaced cleanly.
+    func releaseCoreHolders() {
         // The new holders of the core go first: the settings model, a running recording (its
         // resume is skipped), a pending clipboard restore and the command hotkeys.
         recorder?.abandon()
@@ -813,22 +836,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownStudio()
         notifier = nil
         settingsModel?.detach()
-        settingsWindow?.close()
-        whatsNewWindow?.close()
-        settingsModel = nil
-        settingsWindow = nil
-        mainMenuBar?.teardown()
-        mainMenuBar = nil
         automationDenied?.close()
         automationDenied = nil
         filesPagePoll?.cancel()
         filesPagePoll = nil
-        whatsNewWindow = nil
         onboarding?.close()
         onboarding = nil
         welcomePoller?.stop()
-        updater?.stop()
-        updater = nil
         welcomeWindow?.close()
         welcomeWindow = nil
         // The stream stops and its queue drains before anything that holds the core goes.
@@ -839,6 +853,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         filesPower = nil
         if let activeObserver {
             NotificationCenter.default.removeObserver(activeObserver)
+            self.activeObserver = nil
         }
         shutdownErgonomics()
         // Before the core and the paster go: the key thread ends, the injector drains, and a pending
@@ -895,8 +910,5 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         discovery = nil
         hotkeys = nil
         core = nil
-        // The timing lines are written off main; the last ones land before the process ends.
-        probe.flush()
-        services.shutdownLog()
     }
 }

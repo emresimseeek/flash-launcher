@@ -123,6 +123,43 @@ public enum Flash {
         return string(out)
     }
 
+    /// Database schema bounds compiled into this build.
+    public struct StoreSchemaVersion: Equatable, Sendable {
+        public let known: UInt32
+        public let minCompatible: UInt32
+
+        public init(known: UInt32, minCompatible: UInt32) {
+            self.known = known
+            self.minCompatible = minCompatible
+        }
+    }
+
+    /// Reads this build's known and minimum compatible `flash.db` schema versions.
+    public static func schemaVersion() throws(FlashError) -> StoreSchemaVersion {
+        var known: UInt32 = 0
+        var minCompat: UInt32 = 0
+        try check { flash_store_schema_version(&known, &minCompat, $0) }
+        return StoreSchemaVersion(known: known, minCompatible: minCompat)
+    }
+
+    /// Backs up and prepares `flash.db` under `dataFolder` for an older build targeting `targetVersion`.
+    /// Call only after closing every `Core` handle on `dataFolder`.
+    @discardableResult
+    public static func prepareDowngrade(dataFolder: URL, targetVersion: UInt32) throws(FlashError) -> Bool {
+        var path = dataFolder.path(percentEncoded: false)
+        var changed: UInt8 = 0
+        try path.withTypedUTF8 { bytes throws(FlashError) in
+            try check {
+                flash_store_prepare_downgrade(
+                    FlashStr(ptr: bytes.baseAddress, len: bytes.count),
+                    targetVersion,
+                    &changed,
+                    $0)
+            }
+        }
+        return changed != 0
+    }
+
     static func testForceError(kind: UInt32) throws(FlashError) {
         try check { flash_test_force_error(kind, $0) }
     }

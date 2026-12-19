@@ -228,7 +228,9 @@ pub use crate::test_hooks::{
 };
 pub use crate::text::{flash_text_input_clear, flash_text_input_set};
 pub use crate::types::*;
-pub use crate::version::{flash_build_version, flash_version};
+pub use crate::version::{
+    flash_build_version, flash_store_prepare_downgrade, flash_store_schema_version, flash_version,
+};
 pub use crate::web::{
     flash_web_actions, flash_web_check, flash_web_history_clear, flash_web_history_delete,
     flash_web_visit,

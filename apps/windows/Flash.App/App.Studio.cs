@@ -2,7 +2,6 @@ using Flash.Kit.Actions;
 using Flash.Kit.Look;
 using Flash.Kit.Settings;
 using Flash.Kit.Studio;
-using Flash.Kit.Support;
 
 namespace Flash.App;
 
@@ -17,12 +16,12 @@ public partial class App
 
     private void StartStudio()
     {
-        if (_core is null)
+        if (_coreClient is null)
         {
             return;
         }
         _studio = new StudioController(
-            new CoreStudio(new CoreClient(_core)),
+            new CoreStudio(_coreClient),
             new StudioDesktop(this),
             line => ((IActionHost)this).SetActionStatus(line));
         _ = _studio.Refresh();

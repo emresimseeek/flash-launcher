@@ -74,6 +74,7 @@ public sealed class UpdateService
     private readonly IUiTimers _timers;
     private IDisposable? _poll;
     private bool _busy;
+    private bool _installing;
     private long _trackGeneration;
 
     /// <summary>An updater for the build <paramref name="env"/> describes.</summary>
@@ -112,6 +113,13 @@ public sealed class UpdateService
 
     /// <summary>The running version.</summary>
     public SemVer RunningVersion => _env.RunningVersion;
+
+    /// <summary>Optional pre-install hook invoked before replacing the running package.</summary>
+    public Func<ReadyUpdate, Task<BeforeInstallOutcome>>? BeforeInstallAsync { get; set; }
+
+    /// <summary>Known schema version for historical releases built before schema metadata existed.</summary>
+    public static uint? FallbackSchemaVersion(string version) =>
+        SemVer.Parse(version) is { } parsed && parsed <= new SemVer(0, 3, 4) ? 30u : null;
 
     /// <summary>Raised on the UI thread after every state change.</summary>
     public event Action<UpdateState>? Changed;
@@ -215,30 +223,55 @@ public sealed class UpdateService
     /// <summary>Hands the staged update to Windows. An MSIX update closes Flash and Windows starts it again.</summary>
     public async Task InstallAsync()
     {
-        if (_env.IsStoreManaged || State.Ready is not { } ready || State.Phase != UpdatePhase.Ready)
+        if (_installing || _env.IsStoreManaged || State.Ready is not { } ready || State.Phase != UpdatePhase.Ready)
         {
             return;
         }
-        if (ready.Kind == UpdateAssetKind.Zip)
+        _installing = true;
+        try
         {
-            if (await _installer.InstallAsync(ready) is { } shown)
+            if (ready.Kind == UpdateAssetKind.Zip)
             {
-                AppLog.Warn("update file not shown");
-                Set(new UpdateState(UpdatePhase.Failed, Error: shown));
+                if (await _installer.InstallAsync(ready) is { } shown)
+                {
+                    AppLog.Warn("update file not shown");
+                    Set(new UpdateState(UpdatePhase.Failed, Error: shown));
+                }
+                return;
             }
-            return;
+            if (BeforeInstallAsync is { } beforeInstall)
+            {
+                var outcome = await beforeInstall(ready);
+                if (outcome.Kind == BeforeInstallKind.Cancelled)
+                {
+                    return;
+                }
+                if (outcome.Kind == BeforeInstallKind.Failed)
+                {
+                    Set(new UpdateState(UpdatePhase.Failed, Error: outcome.Error ?? UpdateText.InstallFailed));
+                    return;
+                }
+                if (!ReferenceEquals(State.Ready, ready) || State.Phase != UpdatePhase.Ready)
+                {
+                    return;
+                }
+            }
+            Set(new UpdateState(UpdatePhase.Installing, ready.Version, Ready: ready));
+            // Windows may close Flash before the install call returns, so the digest is stored first and put
+            // back when Windows refuses.
+            var digestKey = DigestKey(ready.Channel);
+            var previous = _store.Get(digestKey);
+            _store.Set(digestKey, ready.Sha256);
+            if (await _installer.InstallAsync(ready) is { } failed)
+            {
+                _store.Set(digestKey, previous ?? "");
+                AppLog.Warn("update install refused");
+                Set(new UpdateState(UpdatePhase.Failed, Error: failed));
+            }
         }
-        Set(new UpdateState(UpdatePhase.Installing, ready.Version, Ready: ready));
-        // Windows may close Flash before the install call returns, so the digest is stored first and put
-        // back when Windows refuses.
-        var digestKey = DigestKey(ready.Channel);
-        var previous = _store.Get(digestKey);
-        _store.Set(digestKey, ready.Sha256);
-        if (await _installer.InstallAsync(ready) is { } failed)
+        finally
         {
-            _store.Set(digestKey, previous ?? "");
-            AppLog.Warn("update install refused");
-            Set(new UpdateState(UpdatePhase.Failed, Error: failed));
+            _installing = false;
         }
     }
 
@@ -485,7 +518,7 @@ public sealed class UpdateService
             return userInitiated ? new UpdateState(UpdatePhase.Failed, Error: failure) : UpdateState.Idle;
         }
         CleanStaging(keep: folder);
-        var ready = new ReadyUpdate(version, release.TagName, targetTrack, expected, (release.Body ?? "").Trim(), file, kind, IsChannelSwitch: isChannelSwitch);
+        var ready = new ReadyUpdate(version, release.TagName, targetTrack, expected, (release.Body ?? "").Trim(), file, kind, IsChannelSwitch: isChannelSwitch, TargetSchemaVersion: FallbackSchemaVersion(version));
         AppLog.Info($"update ready kind={kind}");
         return new UpdateState(UpdatePhase.Ready, version, Ready: ready);
     }

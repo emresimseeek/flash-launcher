@@ -117,30 +117,6 @@ extension AppDelegate {
             self.nowPlayingMenuBar = npMenuBar
             npMenuBar.start()
         }
-        if paths.timingFile == nil, Bundle.main.bundleURL.pathExtension == "app" {
-            let service = UpdateService(store: store, timers: timers)
-            self.model.selectedUpdateTrack = service.selectedTrack
-            service.onStateChange = { [weak self, weak controller] newState in
-                self?.model.updateState = newState
-                self?.settingsModel?.updateState = newState
-                controller?.setUpdateReady(newState.readyUpdate)
-            }
-            service.onTrackChange = { [weak self] newTrack in
-                self?.model.selectedUpdateTrack = newTrack
-                self?.settingsModel?.updateTrack = newTrack
-            }
-            service.onManualCheckFinished = { [weak self] finalState in
-                self?.presentManualUpdateResult(finalState)
-            }
-            service.onRelaunch = { [weak self] url in
-                self?.relaunchApp(at: url)
-            }
-            controller.onInstallUpdate = { [weak service] in
-                service?.installReadyUpdate()
-            }
-            self.updater = service
-            service.start()
-        }
         wireBrowserTabsScope(
             coreClient: coreClient, controller: controller, reader: reader, paths: paths, timing: timing)
 

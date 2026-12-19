@@ -20,6 +20,8 @@
 	<string>@CHANNEL@</string>
 	<key>FlashBuildCommit</key>
 	<string>@COMMIT@</string>
+	<key>FlashSchemaVersion</key>
+	<integer>@SCHEMA_VERSION@</integer>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon.icns</string>
 	<key>CFBundleIconName</key>

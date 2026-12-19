@@ -14,10 +14,10 @@ public partial interface ICoreClient
 public sealed partial class CoreClient
 {
     /// <inheritdoc />
-    public string AgentsStateJson() => core.AgentsStateJson();
+    public string AgentsStateJson() => LiveCore.AgentsStateJson();
 
     /// <inheritdoc />
-    public string AgentsCommandJson(string commandJson) => core.AgentsCommandJson(commandJson);
+    public string AgentsCommandJson(string commandJson) => LiveCore.AgentsCommandJson(commandJson);
 }
 
 public sealed partial class NoCoreClient

@@ -50,7 +50,7 @@ public partial class App
         {
             // A batch has no progress of its own, so in timing mode the index's count is read a moment
             // after each window, when the core has applied it.
-            var core = new CoreClient(_core!);
+            var core = _coreClient!;
             var loop = _filesLoop;
             _watchPath.Funnel.Sent += () => _ = loop.After(TimeSpan.FromMilliseconds(500), () =>
             {
@@ -62,7 +62,7 @@ public partial class App
         {
             _watchPath.StartBuffer = Program.Switches.ProbeFilesBuffer;
         }
-        controller = new FileIndexController(new CoreClient(_core!), _watchPath, _watchPath.Funnel, _filesStatus, FilesHome, FilesTiming);
+        controller = new FileIndexController(_coreClient!, _watchPath, _watchPath.Funnel, _filesStatus, FilesHome, FilesTiming);
         _files = controller;
         controller.Start();
     }

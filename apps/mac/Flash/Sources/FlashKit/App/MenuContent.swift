@@ -162,6 +162,12 @@ public final class MainMenuBarController: NSObject, NSMenuDelegate {
         if model.releaseChannel.isNightly {
             menu.addItem(infoItem(nightlyLine))
         }
+        if model.startErrorKind == .databaseTooNew && !model.releaseChannel.isNightly {
+            menu.addItem(
+                actionItem(
+                    "Switch to Nightly to Recover\u{2026}", symbol: "arrow.triangle.2.circlepath.circle.fill",
+                    action: actions.switchToNightlyRecovery))
+        }
         if let ready = model.updateState.readyUpdate {
             let installTitle =
                 ready.isChannelSwitch

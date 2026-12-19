@@ -36,11 +36,11 @@ public partial class App
 
     private void StartAi()
     {
-        if (_core is null)
+        if (_coreClient is null)
         {
             return;
         }
-        _ai = new AiController(new CoreAi(new CoreClient(_core)), new AiDesktop(this), line => ((IActionHost)this).SetActionStatus(line));
+        _ai = new AiController(new CoreAi(_coreClient), new AiDesktop(this), line => ((IActionHost)this).SetActionStatus(line));
         _ai.Dictated += OnAiDictated;
         _ = _ai.Refresh();
     }
@@ -319,13 +319,13 @@ public partial class App
     /// <summary>Whether a selection an app does not share is copied with Ctrl+C instead (<c>text.copy_fallback</c>).</summary>
     private bool CopyFallbackOn()
     {
-        if (_core is null)
+        if (_coreClient is null)
         {
             return false;
         }
         try
         {
-            return new CoreClient(_core).GetSetting("text.copy_fallback")?.Trim() == "true";
+            return _coreClient.GetSetting("text.copy_fallback")?.Trim() == "true";
         }
         catch (Flash.Core.FlashException e)
         {

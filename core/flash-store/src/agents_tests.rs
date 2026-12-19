@@ -143,8 +143,8 @@ fn migration_step_31_creates_tables_indexes_and_defaults() {
         .conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 34);
-    assert_eq!(migrations::known(), 34);
+    assert_eq!(version, 35);
+    assert_eq!(migrations::known(), 35);
 
     opened
         .writer

@@ -14,10 +14,10 @@ public partial interface ICoreClient
 public sealed partial class CoreClient
 {
     /// <inheritdoc />
-    public string McpStateJson() => core.McpStateJson();
+    public string McpStateJson() => LiveCore.McpStateJson();
 
     /// <inheritdoc />
-    public string McpCommandJson(string commandJson) => core.McpCommandJson(commandJson);
+    public string McpCommandJson(string commandJson) => LiveCore.McpCommandJson(commandJson);
 }
 
 public sealed partial class NoCoreClient

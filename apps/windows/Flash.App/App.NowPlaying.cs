@@ -18,7 +18,7 @@ public partial class App
     // own Changed, which every enter, leave and hide raises.
     private void StartNowPlaying()
     {
-        if (_core is not { } core || _session is not { } session || _window is not { } window)
+        if (_core is null || _session is not { } session || _window is not { } window)
         {
             return;
         }
@@ -26,7 +26,7 @@ public partial class App
         var record = Program.Switches.IsTestLaunch && Program.Switches.RecordSystemCommands;
         _nowPlaying = new NowPlayingFeed(
             MediaSessions,
-            records => core.SetNowPlaying(records),
+            records => _core?.SetNowPlaying(records),
             id => _catalog?.Find(id)?.Name,
             work => queue.TryEnqueue(() => work()),
             name => _systemRunner?.Run(name, _ => { }),

@@ -254,6 +254,11 @@ public partial class App : IAnnouncerHost, IRowActionHost
         WidgetLive = _widgetLive,
         SetWidgetPreviewLive = SetSettingsWidgetsLive,
         Updates = _updater,
+        IsCoreUnavailable = _core is null,
+        CoreStartError = _startError,
+        IsDatabaseTooNew = _startErrorKind == Flash.Core.FlashErrorKind.DatabaseTooNew,
+        SwitchToNightlyToRecover = SwitchToNightlyToRecover,
+        OpenLogs = () => OpenFolder(_paths.Logs),
     };
 
     // The folder picker of the Files page, owned by the settings window.
@@ -401,7 +406,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
                 u => _ = ShellOpen(u.AbsoluteUri),
                 t => ((IActionPerformers)this).CopyText(t, _ => { }),
                 PickMigrationFile);
-            ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
+            ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
             var model = new SettingsModel(registry, client, _uiState!);
             _settings = new SettingsWindow(model, _sheets, _core is null, SettingsPages.SymbolOf, this);
         }
@@ -418,11 +423,19 @@ public partial class App : IAnnouncerHost, IRowActionHost
         TrackActivation(_settings);
         _settings.CancelRecording += () => _recorder?.Cancel();
         _settings.Reactivated += () => _ = RefreshLogin();
-        _settings.Gone += () =>
+        var settings = _settings;
+        var recorder = _recorder;
+        settings.Gone += () =>
         {
-            _recorder?.Cancel();
-            _recorder = null;
-            _settings = null;
+            recorder?.Cancel();
+            if (ReferenceEquals(_recorder, recorder))
+            {
+                _recorder = null;
+            }
+            if (ReferenceEquals(_settings, settings))
+            {
+                _settings = null;
+            }
         };
         if (target is not null)
         {
@@ -566,7 +579,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         var registered = _hotkey?.Registered;
         // The hotkey cards write through the General page's model, so the welcome window applies the same
         // refusals, trial registration and overlap warning the Settings recorder does.
-        var general = _core is not null ? new GeneralPageModel(new CoreClient(_core), SettingsServicesNow()) : null;
+        var general = _coreClient is not null ? new GeneralPageModel(_coreClient, SettingsServicesNow()) : null;
         general?.Reload();
         var services = new WelcomeServices
         {
@@ -604,6 +617,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
         {
             _recorder?.CancelForQuit();
             _settings?.CloseForQuit();
+            _settings = null;
             _whatsNewWindow?.Close();
             _welcomeWindow?.Close();
             CloseCalendarWindow();
@@ -617,7 +631,7 @@ public partial class App : IAnnouncerHost, IRowActionHost
     private void StartActionsPanel()
     {
         _actions = new ActionPanelModel();
-        ICoreClient client = _core is not null ? new CoreClient(_core) : new NoCoreClient();
+        ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
         _rowActions = new RowActionRunner(client, _session!, this);
         _actionsPanel = new ActionsPanel(_actions, _window!.ActionsHost)
         {

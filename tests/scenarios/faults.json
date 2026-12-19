@@ -161,7 +161,7 @@
    "steps": [
     {"op": "start"},
     {"op": "free"},
-    {"op": "fault", "kind": "sql", "sql": "PRAGMA user_version = 99"},
+    {"op": "fault", "kind": "sql", "sql": "PRAGMA user_version = 99; UPDATE schema_meta SET value = 99 WHERE key = 'min_compatible_version'"},
     {"op": "fault", "kind": "remember_db"},
     {"op": "start", "expect": {"status": "database_too_new"}},
     {"op": "fault", "kind": "inspect", "expect": {"unchanged": true}}

@@ -59,7 +59,8 @@ public partial class App
     private void StartCatalog(Flash.Core.Core core)
     {
         var family = Windows.ApplicationModel.Package.Current.Id.FamilyName;
-        _catalog = new AppCatalog(new CoreClient(core), family + "!Flash");
+        _coreClient ??= new CoreClient(core);
+        _catalog = new AppCatalog(_coreClient, family + "!Flash");
         _source = new AppsFolderSource(PackageIndex.Read);
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _scanWorker = new ScanWorker(_source, TimeSpan.FromMilliseconds(ScanTimeBoxMs), work =>
@@ -392,7 +393,9 @@ public partial class App
         }
         var start = CoreStart.Open(_paths.Data, OnCoreEvent, SynchronizationContext.Current, _secrets, CoreStart.ResolveBoxHelper(AppContext.BaseDirectory));
         _core = start.Core;
+        _coreClient = _core is not null ? new CoreClient(_core) : null;
         _startError = start.Error;
+        _startErrorKind = start.ErrorKind;
         if (_core is not null)
         {
             StartPluginHostCalls(_core);
@@ -445,6 +448,14 @@ public partial class App
 
     private void HandleCoreEvent(FlashEvent e)
     {
+        if (_core is null)
+        {
+            if (e is ResultsEvent dropped)
+            {
+                dropped.Block.Dispose();
+            }
+            return;
+        }
         switch (e)
         {
             case ResultsEvent r:
