@@ -90,7 +90,11 @@ extension AppDelegate {
             return .proceed
         } catch {
             services.log.write(.error, "database downgrade failed: \(error.kind)")
-            return .failed("Could not prepare database for downgrade: \(error.message)")
+            let message = "Could not prepare database for downgrade: \(error.message)"
+            model.startError = message
+            settingsModel?.isCoreUnavailable = true
+            settingsModel?.coreStartError = message
+            return .failed(message)
         }
     }
 }

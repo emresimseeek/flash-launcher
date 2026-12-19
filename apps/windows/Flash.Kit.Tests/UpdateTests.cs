@@ -902,9 +902,10 @@ public sealed class UpdateTests : IDisposable
         Assert.Null(UpdateService.FallbackSchemaVersion("0.4.0"));
 
         const string name = "Flash-v0.3.2-windows-x64.msix";
+        var pkg = Msix(file: "before-install.msix");
 
         var cancelled = Make();
-        Publish(cancelled, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, Msix());
+        Publish(cancelled, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, pkg);
         await cancelled.Service.CheckAsync(userInitiated: true);
         Assert.Equal(30u, cancelled.Service.State.Ready!.TargetSchemaVersion);
         cancelled.Service.BeforeInstallAsync = _ => Task.FromResult(BeforeInstallOutcome.Cancelled);
@@ -913,7 +914,7 @@ public sealed class UpdateTests : IDisposable
         Assert.Empty(cancelled.Installer.Installed);
 
         var failed = Make();
-        Publish(failed, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, Msix());
+        Publish(failed, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, pkg);
         await failed.Service.CheckAsync(userInitiated: true);
         failed.Service.BeforeInstallAsync = _ => Task.FromResult(BeforeInstallOutcome.Failed("Downgrade blocked"));
         await failed.Service.InstallAsync();
@@ -922,7 +923,7 @@ public sealed class UpdateTests : IDisposable
         Assert.Empty(failed.Installer.Installed);
 
         var proceeded = Make();
-        Publish(proceeded, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, Msix());
+        Publish(proceeded, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, pkg);
         await proceeded.Service.CheckAsync(userInitiated: true);
         proceeded.Service.BeforeInstallAsync = _ => Task.FromResult(BeforeInstallOutcome.Proceed);
         await proceeded.Service.InstallAsync();
@@ -931,5 +932,22 @@ public sealed class UpdateTests : IDisposable
 
         var errResult = new Flash.Kit.App.CoreStartResult(null, "too new", Flash.Core.FlashErrorKind.DatabaseTooNew);
         Assert.Equal(Flash.Core.FlashErrorKind.DatabaseTooNew, errResult.ErrorKind);
+
+        var reentrant = Make();
+        Publish(reentrant, ReleaseChannel.Stable, Json("v0.3.2", msix: name), "v0.3.2", name, pkg);
+        await reentrant.Service.CheckAsync(userInitiated: true);
+        var gate = new TaskCompletionSource<BeforeInstallOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var beforeCalls = 0;
+        reentrant.Service.BeforeInstallAsync = _ =>
+        {
+            beforeCalls++;
+            return gate.Task;
+        };
+        var first = reentrant.Service.InstallAsync();
+        var second = reentrant.Service.InstallAsync();
+        gate.SetResult(BeforeInstallOutcome.Proceed);
+        await Task.WhenAll(first, second);
+        Assert.Equal(1, beforeCalls);
+        Assert.Single(reentrant.Installer.Installed);
     }
 }

@@ -1,6 +1,8 @@
 using Flash.App.Update;
 using Flash.Core;
 using Flash.Kit.Actions;
+using Flash.Kit.App;
+using Flash.Kit.Launcher;
 using Flash.Kit.Support;
 using Flash.Kit.Update;
 using Windows.ApplicationModel;
@@ -97,8 +99,10 @@ public partial class App
         {
             return BeforeInstallOutcome.Cancelled;
         }
-        _core?.Dispose();
-        _core = null;
+        if (_core is not null)
+        {
+            ReleaseCoreHoldersForDowngrade();
+        }
         try
         {
             _ = FlashCore.PrepareDowngrade(_paths.Data, target);
@@ -107,8 +111,48 @@ public partial class App
         catch (FlashException e)
         {
             AppLog.Error($"database downgrade failed kind={e.Kind}");
-            return BeforeInstallOutcome.Failed($"Could not prepare database for downgrade: {e.Message}");
+            var message = $"Could not prepare database for downgrade: {e.Message}";
+            _startError = message;
+            _model.StartError = message;
+            OpenSettingsWindow();
+            return BeforeInstallOutcome.Failed(message);
         }
+    }
+
+    // Stops every subsystem holding a Core/CoreClient lease before disposing _core so
+    // PrepareDowngrade never races with live SQLite connections or leaves dangling callers.
+    private void ReleaseCoreHoldersForDowngrade()
+    {
+        StopFiles();
+        CloseSecondaryWindows();
+        _actionsPanel?.HidePanel();
+        _commandHotkeys?.ReleaseAll();
+        _hotkey?.Release();
+        ((Flash.Kit.Keys.IKeyWatcherControl)this).Stop();
+        StopCapture();
+        StopErgonomics();
+        StopWidgets();
+        DisposeStudio();
+        DisposeAi();
+        DisposeMcp();
+        _watchers?.Stop();
+        _scheduler?.Stop();
+        _systemWorker?.Dispose();
+        _scanWorker?.Dispose();
+        _icons?.Dispose();
+        _launcher?.Dispose();
+        StopMediaController();
+        _mediaSessions?.Dispose();
+        _session?.Clear();
+        _pluginHostCalls = null;
+        if (_window is not null)
+        {
+            _window.ClipSource = null;
+        }
+        _controller?.Hide(HideReason.Action);
+        Program.Links.Attach(LinkCore.For(null), this);
+        _core?.Dispose();
+        _core = null;
     }
 
     private void StopUpdater()

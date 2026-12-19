@@ -765,6 +765,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         releaseCoreHolders()
         settingsWindow?.close()
         whatsNewWindow?.close()
+        settingsModel = nil
         settingsWindow = nil
         mainMenuBar?.teardown()
         mainMenuBar = nil
@@ -831,7 +832,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownStudio()
         notifier = nil
         settingsModel?.detach()
-        settingsModel = nil
         automationDenied?.close()
         automationDenied = nil
         filesPagePoll?.cancel()

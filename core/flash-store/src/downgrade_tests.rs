@@ -372,4 +372,70 @@ fn prepare_downgrade_falls_back_to_backup_or_returns_too_new() {
         }) => {}
         other => panic!("expected TooNew(40, 30), got {other:?}"),
     }
+    assert!(!dir_none.join("backups/flash.db.nightly-v40").exists());
+}
+
+#[test]
+fn prepare_downgrade_rejects_breaking_schema_meta_and_unknown_agent_tables() {
+    let dir_meta = temp_dir("downgrade-breaking-meta");
+    {
+        let opened = open(&dir_meta, DAY).unwrap();
+        opened
+            .writer
+            .conn
+            .execute_batch(SPARKS_AGENT_TABLES_SQL)
+            .unwrap();
+        opened
+            .writer
+            .conn
+            .execute_batch(
+                "CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+                 INSERT INTO schema_meta VALUES ('min_compatible_version', 35);
+                 PRAGMA user_version = 35;
+                 PRAGMA wal_checkpoint(TRUNCATE);",
+            )
+            .unwrap();
+    }
+    match prepare_downgrade(&dir_meta, 30) {
+        Err(StoreError::TooNew {
+            found: 35,
+            known: 30,
+        }) => {}
+        other => panic!("expected TooNew(35, 30), got {other:?}"),
+    }
+    assert!(!dir_meta.join("backups/flash.db.nightly-v35").exists());
+
+    let dir_agent = temp_dir("downgrade-unknown-agent");
+    {
+        let opened = open(&dir_agent, DAY).unwrap();
+        opened
+            .writer
+            .conn
+            .execute_batch(SPARKS_AGENT_TABLES_SQL)
+            .unwrap();
+        opened
+            .writer
+            .conn
+            .execute_batch(
+                "CREATE TABLE agent_future_table (id INTEGER PRIMARY KEY) STRICT;
+                 PRAGMA user_version = 34;
+                 PRAGMA wal_checkpoint(TRUNCATE);",
+            )
+            .unwrap();
+    }
+    match open(&dir_agent, DAY) {
+        Err(StoreError::TooNew {
+            found: 34,
+            known: 30,
+        }) => {}
+        other => panic!("expected TooNew(34, 30) on open, got {other:?}"),
+    }
+    match prepare_downgrade(&dir_agent, 30) {
+        Err(StoreError::TooNew {
+            found: 34,
+            known: 30,
+        }) => {}
+        other => panic!("expected TooNew(34, 30) on prepare_downgrade, got {other:?}"),
+    }
+    assert!(!dir_agent.join("backups/flash.db.nightly-v34").exists());
 }

@@ -26,8 +26,12 @@ internal sealed partial class SettingsWindow : Window
     private readonly SettingsHistory _history = new();
     private readonly Func<string, Symbol?> _symbolOf;
     private readonly Microsoft.UI.System.ThemeSettings _contrast;
+    private string? _currentPageId;
     private bool _building;
     private bool _quitting;
+
+    private bool IsPageHostEnabled =>
+        !_host.CoreMissing || string.Equals(_currentPageId, SettingsTarget.GeneralPage, StringComparison.Ordinal);
 
     /// <summary>Raised when the window was destroyed, which only quitting does; the owner drops it.</summary>
     public event Action? Gone;
@@ -55,8 +59,6 @@ internal sealed partial class SettingsWindow : Window
         CoreLine.Text = SettingErrors.NoCoreText;
         CoreLine.Visibility = coreMissing ? Visibility.Visible : Visibility.Collapsed;
         CoreLine.Margin = new Thickness(SettingsLayout.PageInset, 0, SettingsLayout.PageInset, SettingsLayout.HeadingGap);
-        // Without the core every control of every page is disabled; the line above them says why.
-        PageHost.IsEnabled = !coreMissing;
         Root.Loaded += (_, _) =>
         {
             FitTitleBar();
@@ -107,7 +109,7 @@ internal sealed partial class SettingsWindow : Window
             PageHost.Content = null;
             Gone?.Invoke();
         };
-        ShowPage(_model.Initial.Id);
+        ShowPage(coreMissing ? SettingsTarget.GeneralPage : _model.Initial.Id);
     }
 
     /// <summary>Whether the window is on screen; false while it is hidden between opens.</summary>
@@ -141,7 +143,7 @@ internal sealed partial class SettingsWindow : Window
     {
         if (target is null || !OpenAt(target))
         {
-            ShowPage(_model.Initial.Id);
+            ShowPage(coreMissing ? SettingsTarget.GeneralPage : _model.Initial.Id);
         }
         SystemBackdrop ??= NewMica();
         AppWindow.Show();
@@ -274,6 +276,8 @@ internal sealed partial class SettingsWindow : Window
         CancelRecording?.Invoke();
         CloseSheet();
         var model = _model.Select(entry.Id);
+        _currentPageId = entry.Id;
+        PageHost.IsEnabled = IsPageHostEnabled;
         model.Reload();
         _history.Visit(entry.Id);
         PageTitle.Text = entry.Title;
@@ -323,7 +327,7 @@ internal sealed partial class SettingsWindow : Window
         }
         Sheet.Child = null;
         SheetLayer.Visibility = Visibility.Collapsed;
-        PageHost.IsEnabled = !_host.CoreMissing;
+        PageHost.IsEnabled = IsPageHostEnabled;
         Pages.IsEnabled = true;
         AccountCard.IsEnabled = true;
         NavCapsule.IsHitTestVisible = true;

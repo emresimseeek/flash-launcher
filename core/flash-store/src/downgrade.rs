@@ -82,6 +82,23 @@ pub(crate) const V30_KNOWN_TABLES: &[&str] = &[
     "ai_model_cache",
 ];
 
+/// Exact set of tables introduced by Sparks Nightly (v31–v34), matching
+/// [`DROP_SPARKS_NIGHTLY_AND_META_SQL`].
+const SPARKS_NIGHTLY_TABLES: &[&str] = &[
+    "agent_projects",
+    "agent_threads",
+    "agent_runs",
+    "agent_events",
+    "agent_approvals",
+    "agent_automations",
+    "agent_project_mcp_overrides",
+    "agent_project_mcp_trust",
+    "agent_environments",
+    "agent_project_links",
+    "agent_remote_outbox",
+    "agent_remote_pending_ops",
+];
+
 /// Drops known Sparks Nightly tables (v31–v34) and `schema_meta` in reverse FK order.
 const DROP_SPARKS_NIGHTLY_AND_META_SQL: &str = "\
 DROP TABLE IF EXISTS schema_meta;
@@ -103,8 +120,8 @@ pub(crate) const MAX_BACKUP_KEEP: usize = 2;
 pub(crate) const MIGRATION_BACKUP_PREFIX: &str = "flash.db.v";
 const NIGHTLY_BACKUP_PREFIX: &str = "flash.db.nightly-v";
 
-/// Returns `true` iff `agent_projects` exists and every non-`sqlite_%` table is either in
-/// [`V30_KNOWN_TABLES`], starts with `"agent_"`, or is `"schema_meta"` when allowed.
+/// Returns `true` iff `agent_projects` exists and every non-`sqlite_%` table is in
+/// [`V30_KNOWN_TABLES`], [`SPARKS_NIGHTLY_TABLES`], or is `"schema_meta"` when allowed.
 pub(crate) fn is_known_additive_sparks_nightly(
     conn: &Connection,
     allow_schema_meta: bool,
@@ -121,7 +138,9 @@ pub(crate) fn is_known_additive_sparks_nightly(
             saw_agent_projects = true;
             continue;
         }
-        if name.starts_with("agent_") || (allow_schema_meta && name == "schema_meta") {
+        if SPARKS_NIGHTLY_TABLES.contains(&name.as_str())
+            || (allow_schema_meta && name == "schema_meta")
+        {
             continue;
         }
         if !V30_KNOWN_TABLES.contains(&name.as_str()) {
@@ -129,6 +148,29 @@ pub(crate) fn is_known_additive_sparks_nightly(
         }
     }
     Ok(saw_agent_projects)
+}
+
+/// Parsed `schema_meta.min_compatible_version` state.
+enum SchemaMetaCompat {
+    Absent,
+    Value(u32),
+    MissingOrInvalid,
+}
+
+/// Reads `schema_meta.min_compatible_version` when `schema_meta` exists.
+fn read_min_compatible_version(conn: &Connection) -> Result<SchemaMetaCompat, rusqlite::Error> {
+    if !has_table(conn, "schema_meta")? {
+        return Ok(SchemaMetaCompat::Absent);
+    }
+    let mut stmt =
+        conn.prepare("SELECT value FROM schema_meta WHERE key = 'min_compatible_version'")?;
+    let mut rows = stmt.query([])?;
+    if let Some(row) = rows.next()? {
+        let value: i64 = row.get(0)?;
+        return Ok(u32::try_from(value)
+            .map_or(SchemaMetaCompat::MissingOrInvalid, SchemaMetaCompat::Value));
+    }
+    Ok(SchemaMetaCompat::MissingOrInvalid)
 }
 
 /// Strictly read-only forward-compatibility check for databases where `found > known()`.
@@ -139,15 +181,10 @@ pub(crate) fn is_forward_compatible(
     conn: &Connection,
     found: u32,
 ) -> Result<bool, rusqlite::Error> {
-    if has_table(conn, "schema_meta")? {
-        let mut stmt =
-            conn.prepare("SELECT value FROM schema_meta WHERE key = 'min_compatible_version'")?;
-        let mut rows = stmt.query([])?;
-        if let Some(row) = rows.next()? {
-            let value: i64 = row.get(0)?;
-            return Ok(u32::try_from(value).is_ok_and(|min_compat| min_compat <= known()));
-        }
-        return Ok(false);
+    match read_min_compatible_version(conn)? {
+        SchemaMetaCompat::Value(min_compat) => return Ok(min_compat <= known()),
+        SchemaMetaCompat::MissingOrInvalid => return Ok(false),
+        SchemaMetaCompat::Absent => {}
     }
     if known() == 30 && (31..=34).contains(&found) {
         return is_known_additive_sparks_nightly(conn, false);
@@ -242,10 +279,18 @@ pub fn prepare_downgrade(db_dir: &Path, target_version: u32) -> Result<bool, Sto
             usize::try_from(found)
                 .is_ok_and(|f| STEPS[t..f].iter().all(|step| step.down_sql.is_some()))
         });
+    let meta_allows_target = match read_min_compatible_version(&conn)
+        .map_err(|e| StoreError::sqlite("reading schema_meta for downgrade", e))?
+    {
+        SchemaMetaCompat::Absent => true,
+        SchemaMetaCompat::Value(min_compat) => min_compat <= target_version,
+        SchemaMetaCompat::MissingOrInvalid => false,
+    };
     let can_drop_sparks = !can_use_down_sql
         && known() == 30
         && target_version == 30
         && (31..=35).contains(&found)
+        && (found != 35 || meta_allows_target)
         && is_known_additive_sparks_nightly(&conn, found == 35)
             .map_err(|e| StoreError::sqlite("checking schema for downgrade", e))?;
     let can_restore_backup =
@@ -305,6 +350,15 @@ fn apply_sql_downgrade(
         } else {
             tx.execute_batch(DROP_SPARKS_NIGHTLY_AND_META_SQL)
                 .map_err(|e| StoreError::sqlite("downgrading flash.db", e))?;
+            let leftovers: bool = tx
+                .prepare(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND (name LIKE 'agent_%' OR name = 'schema_meta'))",
+                )
+                .and_then(|mut stmt| stmt.query_row([], |r| r.get(0)))
+                .map_err(|e| StoreError::sqlite("verifying dropped tables", e))?;
+            if leftovers {
+                return Err(StoreError::Corrupt);
+            }
         }
         tx.pragma_update(None, "user_version", target_version)
             .map_err(|e| StoreError::sqlite("updating user_version for downgrade", e))?;
@@ -364,8 +418,14 @@ fn restore_verified_backup(
     }
     for suffix in SIDECARS {
         let sidecar_path = sidecar_path(db_path, suffix);
-        if sidecar_path.exists() {
-            let _ = std::fs::remove_file(&sidecar_path);
+        if let Err(source) = std::fs::remove_file(&sidecar_path)
+            && source.kind() != std::io::ErrorKind::NotFound
+        {
+            let _ = std::fs::remove_file(&restore_tmp);
+            return Err(StoreError::Io {
+                context: "removing stale database sidecar",
+                source,
+            });
         }
     }
     if let Err(source) = std::fs::rename(&restore_tmp, db_path) {
@@ -435,7 +495,10 @@ fn set_dir_owner_only(path: &Path) -> Result<(), StoreError> {
 }
 
 #[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "unix implementation returns io errors"
+)]
 fn set_dir_owner_only(_path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
@@ -452,7 +515,10 @@ fn set_file_owner_only(path: &Path) -> Result<(), StoreError> {
 }
 
 #[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "unix implementation returns io errors"
+)]
 fn set_file_owner_only(_path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
