@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5 — 2026-12-20
+
+### Highlights
+
+- **Zero-Touch 3-Tier Smart Dictation (Core, macOS & Windows):** Works out of the box with zero manual setup while keeping spoken text, context hints, and AI prompts strictly out of logs.
+- **Tier 1 — Developer Vocabulary, Bilingual Phonetics & N-Best Recovery:** Expands built-in vocabulary to 220+ software, infrastructure, networking, and AI terms (`Nginx`, `cache`, `Layer 1`–`7`, `Tailscale`, `Cloudflare`, `worktree`, etc.), adds Unicode/Turkish-aware case folding, context-gated TR/EN phonetic corrections with Turkish suffix preservation (`"lazer bir tarafında enciniks keşi"` → `"Layer 1 tarafında Nginx cache'i"`, zero false positives on everyday words), Apple Speech N-best alternative recovery, transient RAM-only app context hints, custom `heard → replacement` rules, and inline **Fix & Learn** in macOS Dictation History.
+- **Tier 2 — Optional AI Cleanup (`Auto (On-Device)` / `On-Device Only` / `Flash AI` / `Off`):** Uses macOS 26 on-device `FoundationModels` when ready for the active locale, falls back to already-running local AI (Ollama, LM Studio, MLX) or configured Flash AI quick providers, enforces a 2.5s budget with strict output validation, and falls back seamlessly to Tier 1.
+- **Tier 3 — Bundled Static Metal `whisper-cli` & Smart Hybrid Mode:** Bundles a pinned, hardened-runtime static `whisper.cpp v1.9.6` helper with embedded Metal shaders (`Flash.app/Contents/Helpers/whisper-cli`, zero Homebrew dependencies), adds `Large v3 Turbo` (`ggml-large-v3-turbo-q5_0.bin`, 547 MB, SHA-1 verified) with progress/cancel and optional background download, and introduces **Smart Hybrid** mode streaming live OS speech preview refined locally by Whisper Turbo with bilingual core prompts.
+
 ## 0.3.4 — 2026-12-19
 
 ### Highlights

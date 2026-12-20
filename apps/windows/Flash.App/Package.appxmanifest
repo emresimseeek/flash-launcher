@@ -9,7 +9,7 @@
   IgnorableNamespaces="uap uap5 uap10 desktop4 rescap">
 
   <!-- A development identity; the Store's reserved name and publisher replace it at release. -->
-  <Identity Name="FlashLauncher.Flash" Publisher="CN=Flash Launcher" Version="0.3.4.0" ProcessorArchitecture="x64" />
+  <Identity Name="FlashLauncher.Flash" Publisher="CN=Flash Launcher" Version="0.3.5.0" ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>Flash</DisplayName>
