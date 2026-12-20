@@ -30,7 +30,7 @@ public enum BadgeTone
     /// <summary>Timers, media and colour.</summary>
     Rose,
 
-    /// <summary>Dictation, MCP and developer tools.</summary>
+    /// <summary>Dictation and developer tools.</summary>
     Teal,
 
     /// <summary>Emoji, bookmarks and tasks.</summary>
@@ -59,8 +59,6 @@ public static class BadgeTones
         "commands" => BadgeTone.Violet,
         "theme_studio" => BadgeTone.Violet,
         "widgets" => BadgeTone.Violet,
-        "ai" => BadgeTone.Magenta,
-        "mcp" => BadgeTone.Teal,
         "dictation" => BadgeTone.Teal,
         "clipboard" => BadgeTone.Indigo,
         "snippets" => BadgeTone.Emerald,
@@ -176,8 +174,6 @@ public static class BadgeTones
         ("snippets.", BadgeTone.Emerald),
         ("quicklinks.", BadgeTone.Sky),
         ("dictation.", BadgeTone.Teal),
-        ("ai.", BadgeTone.Magenta),
-        ("mcp.", BadgeTone.Teal),
         ("studio.", BadgeTone.Violet),
         ("migrator.", BadgeTone.Emerald),
         ("text.", BadgeTone.Teal),

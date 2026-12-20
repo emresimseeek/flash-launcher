@@ -643,7 +643,6 @@ dependencies = [
  "criterion",
  "flash-http",
  "flash-index",
- "flash-mcp",
  "flash-pages",
  "flash-plugin-capabilities",
  "flash-plugin-check",
@@ -710,21 +709,6 @@ dependencies = [
  "serde",
  "thiserror",
  "toml_edit",
-]
-
-[[package]]
-name = "flash-mcp"
-version = "0.3.3"
-dependencies = [
- "arc-swap",
- "blake3",
- "getrandom 0.4.3",
- "jiff",
- "serde",
- "serde_json",
- "thiserror",
- "toml_edit",
- "ureq",
 ]
 
 [[package]]

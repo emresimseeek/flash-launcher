@@ -31,17 +31,7 @@ public enum TrayCommand
     OpenSchedule,
     /// <summary>Queue a calendar sync.</summary>
     RefreshCalendars,
-    /// <summary>Open the Flash MCP Hub window.</summary>
-    OpenMcpHub,
-    /// <summary>Start or stop the Flash MCP Gateway.</summary>
-    McpToggleGateway,
 }
-
-/// <summary>Compact MCP Gateway status shown in the tray menu when MCP Hub is enabled.</summary>
-/// <param name="Title">Status line such as "MCP Gateway: Running (:8137)".</param>
-/// <param name="IsRunning">Whether the gateway is currently running or attached.</param>
-/// <param name="IsAttached">Whether Flash is attached to an external mcpgw daemon.</param>
-public sealed record McpTrayStatus(string Title, bool IsRunning, bool IsAttached = false);
 
 /// <summary>One menu row; a separator has no title. <paramref name="Checked"/> draws a check mark, and
 /// <paramref name="Argument"/> carries what the command acts on (an event key, a link).</summary>
@@ -60,18 +50,13 @@ public static class TrayMenuModel
 {
     /// <summary>The items for the registered combo's display text (null when none is held), the status
     /// line (null when all is well), the known-holder note (null when none), the snippet expand setting
-    /// (null without a core, which hides its item), the calendar's Up Next (null when nothing is up next) and
-    /// the MCP Gateway status (null when hidden).</summary>
-    public static IReadOnlyList<TrayMenuItem> Items(string? registeredCombo, string? status, string? holderNote, bool? expandOn = null, CalendarTrayUpNext? upNext = null, McpTrayStatus? mcp = null)
+    /// (null without a core, which hides its item) and the calendar's Up Next (null when nothing is up next).</summary>
+    public static IReadOnlyList<TrayMenuItem> Items(string? registeredCombo, string? status, string? holderNote, bool? expandOn = null, CalendarTrayUpNext? upNext = null)
     {
         var items = new List<TrayMenuItem>();
         if (upNext is not null)
         {
             AddUpNext(items, upNext);
-        }
-        if (mcp is not null)
-        {
-            AddMcp(items, mcp);
         }
         items.Add(new(registeredCombo is null ? "Open Flash" : $"Open Flash ({registeredCombo})", TrayCommand.OpenFlash, true));
         if (expandOn is { } on)
@@ -118,14 +103,4 @@ public static class TrayMenuModel
         items.Add(new(null, TrayCommand.None, false));
     }
 
-    private static void AddMcp(List<TrayMenuItem> items, McpTrayStatus mcp)
-    {
-        items.Add(new(mcp.Title, TrayCommand.None, false));
-        items.Add(new("Open MCP Hub…", TrayCommand.OpenMcpHub, true));
-        var toggleLabel = mcp.IsAttached
-            ? "Disconnect MCP Gateway"
-            : mcp.IsRunning ? "Stop MCP Gateway" : "Start MCP Gateway";
-        items.Add(new(toggleLabel, TrayCommand.McpToggleGateway, true, mcp.IsRunning));
-        items.Add(new(null, TrayCommand.None, false));
-    }
 }

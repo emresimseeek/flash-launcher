@@ -51,8 +51,6 @@ public static class CommandCategories
         ("snippets.", "Snippets"),
         ("quicklinks.", "Quicklinks"),
         ("dictation.", "Dictation"),
-        ("ai.", "AI"),
-        ("mcp.", "MCP Hub"),
         ("studio.", "Appearance"),
         ("migrator.", KindLabels.For(RecordKinds.SystemStat)),
         ("calculator.", KindLabels.For(RecordKinds.Calculator)),

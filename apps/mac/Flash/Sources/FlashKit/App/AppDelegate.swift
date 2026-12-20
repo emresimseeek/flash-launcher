@@ -490,7 +490,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startWatcherHub(core: core, paths: paths)
             startErgonomics(core: core, paths: paths)
             startFocusAndDictation(core: core, paths: paths)
-            wireMcp(core: core)
             wireStudio(core: core)
         }
         refreshStatus()
@@ -714,7 +713,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         case .aiChanged:
             break
         case .mcpChanged:
-            mcpCoreChanged()
+            break
         case .browserBridgeChanged:
             break
         case .studioChanged:
@@ -828,7 +827,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownVoiceNote()
         shutdownDictation()
         shutdownFocus()
-        shutdownMcp()
         shutdownStudio()
         notifier = nil
         settingsModel?.detach()

@@ -51,7 +51,6 @@ import Testing
         if let toolsMenu = toolsItem?.submenu {
             controller.menuNeedsUpdate(toolsMenu)
             #expect(toolsMenu.items.contains { $0.title == "Display & Focus" })
-            #expect(toolsMenu.items.contains { $0.title == "MCP Hub" })
         }
     }
 

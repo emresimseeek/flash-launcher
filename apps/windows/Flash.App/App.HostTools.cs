@@ -136,10 +136,6 @@ public partial class App
             case "dictate" or "dictate_to_note" or "dictation_history" or "dictation_vocabulary":
                 RunDictationCommand(name);
                 break;
-            case "mcp_hub" or "mcp_toggle_gateway" or "mcp_sync_clients" or "mcp_watch"
-                or "mcp_acl" or "mcp_doctor" or "mcp_add_server" or "mcp_settings":
-                RunMcpCommand(name);
-                break;
             case "studio_themes" or "studio_widgets" or "studio_e2ee_settings":
                 RunStudioCommand(name);
                 break;

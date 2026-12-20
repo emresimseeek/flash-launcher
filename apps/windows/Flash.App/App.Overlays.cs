@@ -57,12 +57,10 @@ public partial class App
         ApplyNotesAppearance(appearance);
         ApplyDictationAppearance(appearance);
         ApplyAiAppearance(appearance);
-        ApplyMcpAppearance(appearance);
     }
 
     private void DisposeAllOverlays()
     {
-        DisposeMcp();
         DisposeAi();
         DisposeDictation();
         RestoreWindowPinOpacity();

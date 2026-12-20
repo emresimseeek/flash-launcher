@@ -50,7 +50,7 @@ public sealed class WelcomeModel(IKeyValueStore state)
     public const string Tagline = "Launch apps, search files, and act faster, without leaving your keyboard. Everything stays on this PC.";
 
     /// <summary>The three pills on the first page.</summary>
-    public static readonly IReadOnlyList<string> Highlights = ["Instant Search", "Local AI & MCP", "Zero Telemetry"];
+    public static readonly IReadOnlyList<string> Highlights = ["Instant Search", "Local First", "Zero Telemetry"];
 
     /// <summary>The hotkey page's heading and line.</summary>
     public const string HotkeyTitle = "Choose your hotkey";

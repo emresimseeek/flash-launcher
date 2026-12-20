@@ -138,7 +138,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartErgonomics();
         StartGameModeGuard();
         StartSpaceQuickLook();
-        StartMcp();
         StartStudio();
         ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
         _session = new SearchSession(client, _timers, picked => _executor?.Perform(picked.Action, ActionOrigin.Panel, picked.Title))
@@ -742,9 +741,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         {
             case TrayCommand.OpenCalendar or TrayCommand.JoinMeeting or TrayCommand.OpenSchedule or TrayCommand.RefreshCalendars:
                 RunCalendarTrayCommand(command, argument);
-                break;
-            case TrayCommand.OpenMcpHub or TrayCommand.McpToggleGateway:
-                RunMcpTrayCommand(command);
                 break;
             case TrayCommand.OpenFlash:
                 _controller?.Show(ShowSource.Tray);

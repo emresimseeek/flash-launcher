@@ -16,8 +16,6 @@ colour falls under its contrast minimum (`design/README.md`).
 | crate | job |
 |---|---|
 | `flash-core` | the core handle, the plugin contract with scopes and two-phase plugins, the built-in plugins (apps, commands, quicklinks, calculator, clipboard history, snippets, files, and the fallback rows that end a root list), the search thread, the indexer thread, the ranking service, the shortcuts service (aliases, hotkeys) and its dangling count, the empty window (pins, hides, suggestions), the row action lists and the command list, the writer thread, settings and the config watcher, error kinds, the result and list block formats, the `migrator` engine (dry-run preview and atomic import across snippets, quicklinks, aliases, hotkeys, and window layouts); installed local plugins and script folders (`plugins/external`: the `[plugins]` section including `entries` and `scripts`, install and remove, the folder hash and its cache, the plugin loader, script commands 2.0 with positional arguments and inline refresh, the root entry rows and the plugin scope) |
-| `flash-ai` | pure-Rust local agent CLI (`claude`, `codex`, `agy` — zero API key, argv-only, stdin-only prompts and system instructions), local HTTP (`Ollama`, `LM Studio`, `Apple MLX`), and BYOK cloud (`OpenAI`, `Anthropic`, `Google Gemini`, `OpenRouter`) streaming AI client: SSE and NDJSON stream parsing, loopback local-model discovery, model catalog, cancellation tokens, and zero-secret logging; `#![forbid(unsafe_code)]` |
-| `flash-mcp` | pure-Rust `mcpgw`-compatible loopback MCP gateway, comment-preserving config and `0600` state management, one-click client sync, stacked server/client ACLs, per-server rate limiting, BLAKE3 tool pinning, redacted JSONL traffic capture, live watch tailer, and doctor diagnostics; `#![forbid(unsafe_code)]` |
 | `flash-plugin-protocol` | the plugin wire protocol v1 and harness protocol v1: serde types of every message, harness messages, and plugin.json, the limits, NDJSON line framing, decoding a plugin's line by its in-flight id, and the checks that turn rows and actions into checked types (one bad element drops only itself); no I/O, no threads; `schemars` derives only under its `schema` feature, which only xtask turns on |
 | `flash-plugin-check` | static validator shared by `flash-core`, `flash-plugin-host` and `flash-cli`: manifest and script-command header rules, JSON line/column diagnostics, portable folder walk (skip rules, symlinks, size and count caps), and TypeScript/SDK checks; no flash-core dependency |
 | `flash-plugin-host` | the plugin process host: the per-plugin threads, the lazy supervisor (every deadline, the crash policy, idle stops, one-shot script runs in `plugins/data/scripts_<slug>`), `run_once` for bounded subprocess execution, `SystemClock`, prep threads (manifest re-read, the folder check flash-core injects, Node discovery, the embedded runner, the spawn), the tree kill and the SIGPIPE guard (its `os` module, the only place with `unsafe`); behind the `ProcessHost` trait flash-core sees; no flash-core and no blake3 dependency |
@@ -635,7 +633,7 @@ when nothing changed), so a changed folder stops until it is installed again.
   protocol` regenerates the schemas and type definitions from `flash-plugin-protocol`, and
   `flash-plugin-scaffold` embeds `sdk/types/` for Create Plugin and `flash sdk`.
 
-## Core subsystems (`cloud`, `sync_engine`, `calendar`, `rates`, `notes`, `dictation`, `ai`, `mcp`)
+## Core subsystems (`cloud`, `sync_engine`, `calendar`, `rates`, `notes`, `dictation`)
 
 - **Cloud account (`core/flash-core/src/cloud`).** `CloudService` runs a lazy `flash.cloud`
   background worker thread (exiting when signed out and idle) and publishes account snapshots
@@ -685,13 +683,6 @@ when nothing changed), so a changed folder stops until it is installed again.
   `Code`, `Raw`), local SQLite dictation history, and `FLASH_EVENT_KIND_DICTATION_CHANGED`
   notifications, paired with native Apple Speech (smart on-device + automatic fallback), Apple
   Offline Only, local `whisper.cpp` engines, and the non-activating Liquid Glass waveform pill.
-- **Flash MCP Hub (`core/flash-mcp`, `core/flash-core/src/core/mcp*.rs`, `[mcp]`).** Hybrid
-  Embedded / Attached `mcpgw`-compatible loopback Streamable HTTP gateway with compact status bar,
-  5-tab segmented switcher, master-detail server inspector, constant-time Bearer
-  auth, non-loopback `Origin` 403 guard, argv-only stdio/HTTP upstreams, stacked server/client
-  ACLs, BLAKE3 tool pinning, one-click client sync (9 AI clients with dry-run, `0600` backups, and
-  eject), on-demand Live Watch tailer, Doctor diagnostics, a built-in read/write-gated Flash Local
-  MCP Server over `FLASH_EVENT_KIND_MCP_CHANGED`.
 - **Native Hyper Key & Auto-Quit (`[hyperkey]`, `[auto_quit]`).** Core settings and validation for
   Caps Lock Hyper modifier mapping (quick-tap Escape / Caps Lock / Nothing, optional Shift) and
   opt-in idle background app closing with per-app timeouts and exclusion lists, executed natively

@@ -521,10 +521,6 @@ public partial class App
                 OnDictationSettingsChanged();
                 _settings?.OnSettingsChanged("dictation");
                 break;
-            case SettingsChangedEvent { Section: "mcp" }:
-                OnMcpSettingsChanged();
-                _settings?.OnSettingsChanged("mcp");
-                break;
             case SettingsChangedEvent studio when IsStudioSection(studio.Section):
                 OnStudioSettingsChanged(studio.Section);
                 break;
@@ -601,9 +597,6 @@ public partial class App
             case DictationChangedEvent:
                 _settings?.OnSettingsChanged("dictation");
                 break;
-            case McpChangedEvent:
-                OnMcpChangedEvent();
-                break;
             case StudioChangedEvent:
                 OnStudioChangedEvent();
                 break;
@@ -653,7 +646,7 @@ public partial class App
         else if (notification == PInvoke.WM_CONTEXTMENU)
         {
             var note = _holderNote;
-            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn, CalendarUpNextSection(), McpTraySection());
+            var items = TrayMenuModel.Items(_hotkey?.Registered?.Display, _model.Current?.Text, note?.Text, _core is null ? null : _expandOn, CalendarUpNextSection());
             if (note is not null && _uiState is not null)
             {
                 // Shown once per app and combo: recorded as soon as the menu carries it.

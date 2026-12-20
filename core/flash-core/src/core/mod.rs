@@ -15,11 +15,6 @@ mod integrations;
 mod items_settings;
 mod lifecycle;
 mod lookups;
-pub(crate) mod mcp;
-pub(crate) mod mcp_local;
-mod mcp_ops;
-#[cfg(test)]
-mod mcp_tests;
 mod migrator;
 mod monitor;
 mod pack16_a;
@@ -320,7 +315,6 @@ pub struct Core {
     pub(super) calendar_enabled: bool,
     pub(super) focus: Arc<crate::focus::FocusService>,
     pub(super) dictation: Arc<crate::dictation::DictationService>,
-    pub(super) mcp: Arc<crate::core::mcp::McpService>,
     pub(super) browser_bridge: Arc<crate::browser_bridge::BrowserBridgeService>,
     pub(super) studio: Arc<self::studio::StudioService>,
     pub(super) image_text: Arc<ImageTextLane>,
@@ -702,19 +696,6 @@ impl Core {
         self.refuse_when_closing()?;
         self.dictation.sync_snapshot(&self.settings.snapshot());
         self.dictation.handle_command_json(raw)
-    }
-
-    /// Returns the Flash MCP Hub state snapshot (gateway mode, servers, clients, counts) as JSON.
-    /// Never includes bearer tokens, env values, headers, or OAuth secrets.
-    pub fn mcp_state_json(&self) -> Result<String, Error> {
-        self.refuse_when_closing()?;
-        self.mcp.state_json()
-    }
-
-    /// Executes one JSON-encoded Flash MCP Hub command (`{"op": ...}`) and returns its JSON result.
-    pub fn mcp_command_json(&self, raw: &str) -> Result<String, Error> {
-        self.refuse_when_closing()?;
-        self.mcp.handle_command_json(raw)
     }
 }
 

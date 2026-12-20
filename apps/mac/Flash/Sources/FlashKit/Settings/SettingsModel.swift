@@ -132,7 +132,6 @@ public final class SettingsModel {
     @ObservationIgnored public let web: WebSettingsModel
     @ObservationIgnored public let ergonomics: ErgonomicsSettingsModel
     @ObservationIgnored public let dictationSettings: DictationSettingsModel
-    @ObservationIgnored public let mcpSettings: McpSettingsModel
     @ObservationIgnored public let themeStudio: ThemeStudioModel
     @ObservationIgnored public let backupSync: BackupSyncSettingsModel
     public var pendingQuicklinkDraft: QuicklinkDraft?
@@ -277,7 +276,6 @@ public final class SettingsModel {
         web = WebSettingsModel(core: core)
         ergonomics = ErgonomicsSettingsModel(core: core)
         dictationSettings = DictationSettingsModel(core: core)
-        mcpSettings = McpSettingsModel(core: core)
         themeStudio = ThemeStudioModel(core: core, deferLoad: true)
         backupSync = BackupSyncSettingsModel(core: core, deferLoad: true)
         self.account = account ?? AccountModel(core: core)
@@ -421,8 +419,6 @@ public final class SettingsModel {
             ergonomics.reload(section: section)
         case "dictation", "dictation_locale":
             dictationSettings.reload()
-        case "mcp":
-            mcpSettings.reload()
         case "theme_studio", "widgets", "backup", "byo_sync", "sync_e2ee":
             reloadStudio(section: section)
         case "fallbacks":
@@ -706,7 +702,6 @@ public final class SettingsModel {
         appActions?.onDisappear()
         ergonomics.detach()
         dictationSettings.detach()
-        mcpSettings.detach()
         detachStudio()
         web.detach()
         account.detach()

@@ -113,11 +113,6 @@ public sealed class SettingsServices
     /// <summary>Pastes text into the app in front (a dictation from the history).</summary>
     public Action<string> PasteText { get; init; } = _ => { };
 
-    /// <summary>The shared Flash MCP Hub controller; null lets the settings page create one directly over the core.</summary>
-    public Flash.Kit.Mcp.McpController? Mcp { get; init; }
-
-    /// <summary>Opens the floating Flash MCP Hub window from Settings.</summary>
-    public Action? OpenMcpHub { get; init; }
 
     /// <summary>Opens the Calendar window from Settings.</summary>
     public Action? OpenCalendarWindow { get; init; }

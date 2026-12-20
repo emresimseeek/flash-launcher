@@ -6,7 +6,7 @@ public static class SettingsGroups
     /// <summary>The app's own setup: hotkeys, look and desktop.</summary>
     public const string General = "General";
 
-    /// <summary>AI, the MCP hub and dictation.</summary>
+    /// <summary>Dictation and the remaining extension pages.</summary>
     public const string Intelligence = "Intelligence";
 
     /// <summary>The everyday tools: clipboard, snippets, links and files.</summary>

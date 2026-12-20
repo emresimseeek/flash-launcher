@@ -514,7 +514,7 @@ public sealed class SettingsTests
         _core.CommandEntries.Add(new CommandEntry("commands:system.lock", "Lock", "", ""));
         _core.CommandEntries.Add(new CommandEntry("commands:windows.left_half", "Left Half", "", ""));
         _core.CommandEntries.Add(new CommandEntry("commands:clipboard.history", "Clipboard History", "", ""));
-        _core.CommandEntries.Add(new CommandEntry("commands:ai.chat", "AI Chat", "", ""));
+        _core.CommandEntries.Add(new CommandEntry("commands:dev.foo", "Dev Foo", "", ""));
         _core.AliasList.Add(("np", "apps:notepad"));
         var apps = new Flash.Kit.Apps.AppEntry[]
         {
@@ -542,7 +542,7 @@ public sealed class SettingsTests
         Assert.Equal("System", commands.Rows.Single(r => r.ItemKey == "commands:system.lock").Category);
         Assert.Equal("Window Management", commands.Rows.Single(r => r.ItemKey == "commands:windows.left_half").Category);
         Assert.Equal("Clipboard", commands.Rows.Single(r => r.ItemKey == "commands:clipboard.history").Category);
-        Assert.Equal("AI", commands.Rows.Single(r => r.ItemKey == "commands:ai.chat").Category);
+        Assert.Equal("Developer", commands.Rows.Single(r => r.ItemKey == "commands:dev.foo").Category);
         Assert.DoesNotContain(commands.Rows, r => r.Category.Contains("Built-in command", StringComparison.OrdinalIgnoreCase));
 
         // Category search works in Filter.

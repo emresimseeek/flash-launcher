@@ -15,7 +15,6 @@ mod ergonomics_schema;
 mod late;
 mod m2_schema;
 mod m3_schema;
-mod m5_schema;
 mod m6_schema;
 mod m7_schema;
 mod parse;
@@ -34,7 +33,6 @@ pub use self::m3_schema::{
     ALLOWED_SNOOZE_POLICIES, ALLOWED_WHISPER_MODELS, DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA,
     DICTATION_SMART_SCHEMA, FOCUS_SCHEMA,
 };
-pub use self::m5_schema::{ALLOWED_MCP_CAPTURE_MODES, MCP_SCHEMA};
 pub use self::m6_schema::BROWSER_EXTENSION_SCHEMA;
 pub(crate) use self::m7_schema::is_valid_widget_id;
 pub use self::m7_schema::{

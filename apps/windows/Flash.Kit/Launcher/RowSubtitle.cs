@@ -125,7 +125,6 @@ public static class RowSubtitle
             "store" or "plugins" => "Store",
             "media" or "audio" => "Media",
             "dictation" => "Dictation",
-            "mcp" => "MCP",
             "dev" or "shell" => "Developer",
             "network" or "net" or "wifi" or "bluetooth" => "Network",
             "browsers" or "browser" or "web" => "Browser",

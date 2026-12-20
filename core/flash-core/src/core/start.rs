@@ -277,7 +277,6 @@ impl Core {
         }
         self.attach_sync(writer_handle.clone());
         self.attach_focus_and_dictation(writer_handle.clone())?;
-        self.attach_mcp();
         self.attach_browser_bridge();
         self.attach_studio();
         if let Some(store) = &self.store {
@@ -438,30 +437,6 @@ impl Core {
         Ok(())
     }
 
-    fn attach_mcp(&self) {
-        let snap = self.settings.snapshot();
-        let mcp_settings = crate::core::mcp::McpSettings::from_snapshot(&snap);
-        let local_server = Arc::new(crate::core::mcp_local::FlashLocalMcpServer::new(
-            mcp_settings.local_server_enabled,
-            mcp_settings.local_server_write_enabled,
-            crate::core::mcp_local::LocalMcpDeps {
-                clock: Arc::clone(&self.clock),
-                notes: self.personal.notes.clone(),
-                calendar: Arc::clone(&self.calendar),
-                clipboard: self.clipboard.clone(),
-                snippets: self.snippets.clone(),
-                files: self.files.clone(),
-                windows: self.windows.clone(),
-            },
-        ));
-        self.mcp
-            .attach(Arc::clone(&self.search), local_server, mcp_settings);
-        let mcp_for_hook = Arc::clone(&self.mcp);
-        self.settings.set_mcp_hook(Arc::new(move |next_snap| {
-            mcp_for_hook.on_settings_changed(next_snap);
-        }));
-    }
-
     fn attach_browser_bridge(&self) {
         let snap = self.settings.snapshot();
         let browser_settings = crate::browser_bridge::BrowserBridgeSettings::from_snapshot(&snap);
@@ -541,9 +516,6 @@ fn build_core(
     let dictation = builtins
         .dictation
         .unwrap_or_else(|| Arc::new(crate::dictation::DictationService::new(Arc::clone(&clock))));
-    let mcp = Arc::new(crate::core::mcp::McpService::new(
-        env!("CARGO_PKG_VERSION").to_owned(),
-    ));
     let browser_bridge = Arc::new(crate::browser_bridge::BrowserBridgeService::new(
         config.data_dir.clone(),
         config.home_dir.clone(),
@@ -612,7 +584,6 @@ fn build_core(
         calendar_enabled: config.calendar,
         focus,
         dictation,
-        mcp,
         browser_bridge,
         studio,
         image_text,
