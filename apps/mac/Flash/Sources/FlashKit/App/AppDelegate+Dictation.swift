@@ -35,6 +35,17 @@ extension AppDelegate {
                 case .appleOnDevice:
                     return AppleSpeechDictationEngine(
                         scheduler: scheduler, strictlyOnDevice: true, languageProvider: langProvider)
+                case .hybridWhisper:
+                    return HybridWhisperDictationEngine(
+                        models: models,
+                        modelSize: {
+                            WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .turbo
+                        },
+                        scheduler: scheduler,
+                        languageProvider: langProvider,
+                        autoDownloadTurbo: {
+                            core.boolSetting("dictation_smart.auto_download_turbo") ?? true
+                        })
                 case .whisperLocal:
                     return WhisperLocalDictationEngine(
                         models: models,
@@ -60,13 +71,17 @@ extension AppDelegate {
             inserter = RecordingDictationInserter()
             liveStreamer = nil
         }
+        let cleanupService: DictationCleanupService =
+            record
+            ? NoOpDictationCleanupService()
+            : SmartDictationCleanupService { [weak self] in self?.core }
         let pill = DictationOverlayPanel(model: DictationPillModel(), ordersOnScreen: !record)
         let ducker = DictationAudioDucker(volume: AudioVolumeController(output: CoreAudioOutput()))
         let log: LogSink = services.log
         let repeating: RepeatingTimers = timers
         let dictation = DictationController(
             core: core, engineFor: engineFor, ducker: ducker, pill: pill, inserter: inserter, timers: repeating,
-            log: log, liveStreamer: liveStreamer)
+            log: log, liveStreamer: liveStreamer, cleanupService: cleanupService)
         dictation.onStatus = { [weak self] text in self?.showToolStatus(text) }
         dictation.onActiveChange = { [weak self] active in self?.model.isDictating = active }
         if !record {

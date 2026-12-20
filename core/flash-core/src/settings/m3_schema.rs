@@ -15,10 +15,16 @@ const MAX_APP_ID_BYTES: usize = 256;
 /// Allowed snooze policy strings for `[focus].snooze_policy`.
 pub const ALLOWED_SNOOZE_POLICIES: &[&str] = &["none", "1m", "3m", "5m", "10m"];
 /// Allowed dictation engine strings for `[dictation].engine`.
-pub const ALLOWED_DICTATION_ENGINES: &[&str] =
-    &["apple_speech", "apple_on_device", "whisper_local"];
+pub const ALLOWED_DICTATION_ENGINES: &[&str] = &[
+    "apple_speech",
+    "apple_on_device",
+    "whisper_local",
+    "hybrid_whisper",
+];
 /// Allowed whisper model sizes for `[dictation].whisper_model`.
-pub const ALLOWED_WHISPER_MODELS: &[&str] = &["tiny", "base", "small"];
+pub const ALLOWED_WHISPER_MODELS: &[&str] = &["tiny", "base", "small", "turbo"];
+/// Allowed AI post-processing modes for `[dictation_smart].ai_cleanup`.
+pub const ALLOWED_AI_CLEANUP_MODES: &[&str] = &["auto", "off", "on_device", "flash_ai"];
 /// Allowed hotkey trigger modes for `[dictation].hotkey_mode`.
 pub const ALLOWED_HOTKEY_MODES: &[&str] = &["toggle", "hold", "double_tap"];
 /// Allowed audio ducking modes while recording for `[dictation].duck_audio`.
@@ -114,7 +120,7 @@ pub const DICTATION_SCHEMA: Schema = Schema {
             key: "engine",
             kind: SettingKind::String,
             default: "\"apple_speech\"",
-            doc: "Transcription engine: \"apple_speech\" (Apple Speech with online fallback when on-device pack is missing), \"apple_on_device\" (Apple Speech strictly on-device), or \"whisper_local\" (local whisper.cpp).",
+            doc: "Transcription engine: \"apple_speech\" (Apple Speech with online fallback when on-device pack is missing), \"apple_on_device\" (Apple Speech strictly on-device), \"whisper_local\" (local whisper.cpp), or \"hybrid_whisper\" (live OS speech refined by local whisper.cpp).",
             check: Some(check_engine),
             sync: SyncRule::PLAIN,
         },
@@ -122,7 +128,7 @@ pub const DICTATION_SCHEMA: Schema = Schema {
             key: "whisper_model",
             kind: SettingKind::String,
             default: "\"base\"",
-            doc: "Local whisper.cpp GGML model size: \"tiny\", \"base\", or \"small\".",
+            doc: "Local whisper.cpp GGML model size: \"tiny\", \"base\", \"small\", or \"turbo\" (large-v3-turbo-q5_0).",
             check: Some(check_whisper_model),
             sync: SyncRule::PLAIN,
         },
@@ -187,6 +193,8 @@ pub const DICTATION_SCHEMA: Schema = Schema {
 };
 
 const MAX_LANGUAGE_BYTES: usize = 32;
+const MAX_REPLACEMENT_RULES: usize = 256;
+const MAX_REPLACEMENT_BYTES: usize = 128;
 
 /// Late-appended `[dictation_locale]` section (appended after `[sync_e2ee]` so earlier indices
 /// never shift) holding the preferred dictation speech recognition language tag.
@@ -200,6 +208,56 @@ pub const DICTATION_LOCALE_SCHEMA: Schema = Schema {
         check: Some(check_dictation_language),
         sync: SyncRule::PLAIN,
     }],
+    check: None,
+};
+
+/// Late-appended `[dictation_smart]` section (appended strictly after `[widgets_layout]` so
+/// earlier describe indices `0..191` never shift) controlling zero-touch technical recognition,
+/// context harvesting, AI cleanup, background Turbo model download, and custom replacements.
+pub const DICTATION_SMART_SCHEMA: Schema = Schema {
+    section: "dictation_smart",
+    settings: &[
+        SettingDescriptor {
+            key: "phonetic_correction",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Apply built-in technical vocabulary, Turkish/English phonetic fixes, and N-best recovery.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "auto_context",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Harvest transient in-memory app/context hints to bias dictation recognition (never logged).",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "ai_cleanup",
+            kind: SettingKind::String,
+            default: "\"auto\"",
+            doc: "Post-transcription AI cleanup mode: \"auto\", \"off\", \"on_device\", or \"flash_ai\".",
+            check: Some(check_ai_cleanup),
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "auto_download_turbo",
+            kind: SettingKind::Bool,
+            default: "true",
+            doc: "Automatically download ggml-large-v3-turbo-q5_0.bin in the background when hybrid mode is active.",
+            check: None,
+            sync: SyncRule::PLAIN,
+        },
+        SettingDescriptor {
+            key: "replacements",
+            kind: SettingKind::StringMap,
+            default: "{}",
+            doc: "Custom heard-to-replacement phrase corrections (e.g. \"enciniks\" = \"nginx\").",
+            check: Some(check_replacements),
+            sync: SyncRule::PLAIN,
+        },
+    ],
     check: None,
 };
 
@@ -227,8 +285,42 @@ fn check_snooze_policy(value: &Value) -> Result<(), &'static str> {
 fn check_engine(value: &Value) -> Result<(), &'static str> {
     match value.as_str() {
         Some(s) if ALLOWED_DICTATION_ENGINES.contains(&s) => Ok(()),
-        _ => Err("must be \"apple_speech\", \"apple_on_device\", or \"whisper_local\""),
+        _ => Err(
+            "must be \"apple_speech\", \"apple_on_device\", \"whisper_local\", or \"hybrid_whisper\"",
+        ),
     }
+}
+
+fn check_ai_cleanup(value: &Value) -> Result<(), &'static str> {
+    match value.as_str() {
+        Some(s) if ALLOWED_AI_CLEANUP_MODES.contains(&s) => Ok(()),
+        _ => Err("must be \"auto\", \"off\", \"on_device\", or \"flash_ai\""),
+    }
+}
+
+fn check_replacements(value: &Value) -> Result<(), &'static str> {
+    let Value::Table(map) = value else {
+        return Err("expected a table of heard phrase to replacement");
+    };
+    if map.len() > MAX_REPLACEMENT_RULES {
+        return Err("at most 256 custom replacement rules");
+    }
+    for (heard, raw) in map {
+        let key = heard.trim();
+        if key.is_empty() || key.len() > MAX_REPLACEMENT_BYTES || key.chars().any(char::is_control)
+        {
+            return Err("a replacement key is empty, too long, or contains a control character");
+        }
+        let Some(target) = raw.as_str() else {
+            return Err("replacement value must be a string");
+        };
+        let val = target.trim();
+        if val.is_empty() || val.len() > MAX_REPLACEMENT_BYTES || val.chars().any(char::is_control)
+        {
+            return Err("a replacement value is empty, too long, or contains a control character");
+        }
+    }
+    Ok(())
 }
 
 fn check_dictation_language(value: &Value) -> Result<(), &'static str> {
@@ -250,7 +342,7 @@ fn check_dictation_language(value: &Value) -> Result<(), &'static str> {
 fn check_whisper_model(value: &Value) -> Result<(), &'static str> {
     match value.as_str() {
         Some(s) if ALLOWED_WHISPER_MODELS.contains(&s) => Ok(()),
-        _ => Err("must be \"tiny\", \"base\", or \"small\""),
+        _ => Err("must be \"tiny\", \"base\", \"small\", or \"turbo\""),
     }
 }
 
@@ -341,7 +433,14 @@ mod tests {
         assert!(check_snooze_policy(&Value::String("99m".into())).is_err());
         assert!(check_engine(&Value::String("whisper_local".into())).is_ok());
         assert!(check_engine(&Value::String("apple_on_device".into())).is_ok());
+        assert!(check_engine(&Value::String("hybrid_whisper".into())).is_ok());
         assert!(check_engine(&Value::String("cloud".into())).is_err());
+        assert!(check_whisper_model(&Value::String("turbo".into())).is_ok());
+        assert!(check_ai_cleanup(&Value::String("auto".into())).is_ok());
+        assert!(check_ai_cleanup(&Value::String("on_device".into())).is_ok());
+        assert!(check_ai_cleanup(&Value::String("flash_ai".into())).is_ok());
+        assert!(check_ai_cleanup(&Value::String("off".into())).is_ok());
+        assert!(check_ai_cleanup(&Value::String("cloud".into())).is_err());
         assert!(check_dictation_language(&Value::String("auto".into())).is_ok());
         assert!(check_dictation_language(&Value::String("tr-TR".into())).is_ok());
         assert!(check_dictation_language(&Value::String("en_US".into())).is_ok());

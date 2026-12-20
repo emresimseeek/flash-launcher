@@ -140,10 +140,28 @@ public protocol DictationEngine: AnyObject {
     var onFailure: (@MainActor (DictationEngineError) -> Void)? { get set }
     /// Asks for permissions where needed, then starts listening.
     func start(vocabulary: [String], completion: @escaping @MainActor (DictationEngineError?) -> Void)
+    /// Optional N-best segment alternatives from the last recognition result (never logged).
+    var latestSegmentAlternatives: [[String]] { get }
+    /// Starts listening with optional Whisper prompt string for bilingual biasing.
+    func start(
+        vocabulary: [String], whisperPrompt: String?,
+        completion: @escaping @MainActor (DictationEngineError?) -> Void)
     /// Stops listening and hands over the final transcript.
     func finish(completion: @escaping @MainActor (Result<String, DictationEngineError>) -> Void)
     /// Stops listening and drops what was heard.
     func cancel()
+}
+
+extension DictationEngine {
+    public var latestSegmentAlternatives: [[String]] { [] }
+
+    public func start(
+        vocabulary: [String], whisperPrompt: String?,
+        completion: @escaping @MainActor (DictationEngineError?) -> Void
+    ) {
+        _ = whisperPrompt
+        start(vocabulary: vocabulary, completion: completion)
+    }
 }
 
 /// Maps a tap buffer's RMS to the pill's `0...1` level.
@@ -230,6 +248,7 @@ public final class AppleSpeechDictationEngine: DictationEngine {
     private var task: SFSpeechRecognitionTask?
     private var routeObserver: (any NSObjectProtocol)?
     private var latest = ""
+    public private(set) var latestSegmentAlternatives: [[String]] = []
     private var lastVocabulary: [String] = []
     private var didRetryOnlineFallback = false
     private var finishing: (@MainActor (Result<String, DictationEngineError>) -> Void)?
@@ -319,8 +338,10 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         }
         task = Self.recognize(
             recognizer: recognizer, request: request,
-            onText: { [weak self] text, isFinal in
-                Task { @MainActor [weak self] in self?.heard(text, isFinal: isFinal, token: current) }
+            onText: { [weak self] text, alternatives, isFinal in
+                Task { @MainActor [weak self] in
+                    self?.heard(text, alternatives: alternatives, isFinal: isFinal, token: current)
+                }
             },
             onError: { [weak self] message in
                 Task { @MainActor [weak self] in self?.recognizerEnded(errorMessage: message, token: current) }
@@ -328,6 +349,7 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         self.request = request
         audioEngine = engine
         latest = ""
+        latestSegmentAlternatives = []
         return nil
     }
 
@@ -346,12 +368,15 @@ public final class AppleSpeechDictationEngine: DictationEngine {
 
     private nonisolated static func recognize(
         recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest,
-        onText: @escaping @Sendable (String, Bool) -> Void,
+        onText: @escaping @Sendable (String, [[String]], Bool) -> Void,
         onError: @escaping @Sendable (String?) -> Void
     ) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, error in
             if let result {
-                onText(result.bestTranscription.formattedString, result.isFinal)
+                let alts = result.bestTranscription.segments.map { segment in
+                    [segment.substring] + Array(segment.alternativeSubstrings.prefix(4))
+                }
+                onText(result.bestTranscription.formattedString, alts, result.isFinal)
             } else if let error {
                 onError(error.localizedDescription)
             }
@@ -363,9 +388,10 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         onLevel?(value)
     }
 
-    private func heard(_ text: String, isFinal: Bool, token: UInt64) {
+    private func heard(_ text: String, alternatives: [[String]], isFinal: Bool, token: UInt64) {
         guard token == self.token else { return }
         latest = text
+        latestSegmentAlternatives = alternatives
         if isFinal {
             deliverFinal()
         } else {

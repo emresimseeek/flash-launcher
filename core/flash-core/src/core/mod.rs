@@ -703,7 +703,9 @@ impl Core {
     /// Executes one JSON-encoded offline Dictation command and returns its JSON result.
     pub fn dictation_command_json(&self, raw: &str) -> Result<String, Error> {
         self.refuse_when_closing()?;
-        self.dictation.handle_command_json(raw)
+        self.dictation.sync_snapshot(&self.settings.snapshot());
+        self.dictation
+            .handle_command_json_with_ai(raw, &|local_only| self.ai.dictation_ai_target(local_only))
     }
 
     /// Returns the Flash AI state snapshot (providers, models, active stream, counts) as JSON.

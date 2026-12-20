@@ -104,6 +104,7 @@ public final class WhisperLocalDictationEngine: DictationEngine {
     private var accumulator: WhisperPCMAccumulator?
     private var routeObserver: (any NSObjectProtocol)?
     private var vocabulary: [String] = []
+    private var whisperPrompt: String?
     private var token: UInt64 = 0
     private var currentRun: WhisperRun?
 
@@ -134,8 +135,16 @@ public final class WhisperLocalDictationEngine: DictationEngine {
     }
 
     public func start(vocabulary: [String], completion: @escaping @MainActor (DictationEngineError?) -> Void) {
+        start(vocabulary: vocabulary, whisperPrompt: nil, completion: completion)
+    }
+
+    public func start(
+        vocabulary: [String], whisperPrompt: String?,
+        completion: @escaping @MainActor (DictationEngineError?) -> Void
+    ) {
         if let missing = readiness() { return completion(missing) }
         self.vocabulary = vocabulary
+        self.whisperPrompt = whisperPrompt
         // A cancel while the permission prompt is up moves the token on, so the late answer
         // never opens the microphone.
         token &+= 1
@@ -199,7 +208,7 @@ public final class WhisperLocalDictationEngine: DictationEngine {
         let whisperLanguage = size == .tiny ? "en" : requestedLanguage
         let arguments = Self.arguments(
             model: models.modelURL(size), wav: base.appendingPathExtension("wav"), outputBase: base,
-            language: whisperLanguage, vocabulary: vocabulary)
+            language: whisperLanguage, vocabulary: vocabulary, promptOverride: whisperPrompt)
         let current = token
         let run = WhisperRun()
         currentRun = run
@@ -213,19 +222,30 @@ public final class WhisperLocalDictationEngine: DictationEngine {
     }
 
     /// The `whisper-cli` arguments: text only (`-nt`, `-np`), written to `<base>.txt` (`-otxt -of`),
-    /// with the custom vocabulary as the initial prompt so rare words are spelt right.
+    /// with the Core bilingual prompt (or custom vocabulary) as initial prompt so rare terms spell right.
     public nonisolated static func arguments(
-        model: URL, wav: URL, outputBase: URL, language: String, vocabulary: [String]
+        model: URL, wav: URL, outputBase: URL, language: String, vocabulary: [String],
+        promptOverride: String? = nil
     ) -> [String] {
         var args = [
             "-m", model.path(percentEncoded: false), "-f", wav.path(percentEncoded: false), "-l", language, "-nt",
             "-np", "-otxt", "-of", outputBase.path(percentEncoded: false),
         ]
-        let prompt = vocabulary.prefix(DictationMetrics.promptTermLimit).joined(separator: ", ")
+        let trimmedOverride = promptOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let prompt =
+            !trimmedOverride.isEmpty
+            ? trimmedOverride
+            : vocabulary.prefix(DictationMetrics.promptTermLimit).joined(separator: ", ")
         if !prompt.isEmpty {
             args += ["--prompt", prompt]
         }
         return args
+    }
+
+    nonisolated static func transcribePCM(
+        pcm: Data, binary: URL, base: URL, arguments: [String], run: WhisperRun
+    ) -> Result<String, DictationEngineError> {
+        transcribe(pcm: pcm, binary: binary, base: base, arguments: arguments, run: run)
     }
 
     private nonisolated static func transcribe(

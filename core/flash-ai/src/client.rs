@@ -418,6 +418,46 @@ pub fn stream_chat_with_callbacks<F, R>(
     req: &AiRequest,
     cfg: &AiProviderConfig,
     cancel: &AtomicBool,
+    on_text: F,
+    on_reasoning: R,
+) -> Result<StreamTurnResult, AiError>
+where
+    F: FnMut(&str) -> bool,
+    R: FnMut(&str) -> bool,
+{
+    stream_chat_with_callbacks_and_timeouts(
+        req,
+        cfg,
+        HttpTimeouts {
+            connect: STREAM_CONNECT_TIMEOUT,
+            total: STREAM_TOTAL_TIMEOUT,
+        },
+        cancel,
+        on_text,
+        on_reasoning,
+    )
+}
+
+/// Streams a chat completion using explicit connect/total timeouts (used by latency-bounded tasks
+/// such as dictation cleanup).
+pub fn stream_chat_with_timeouts<F>(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+    timeouts: HttpTimeouts,
+    cancel: &AtomicBool,
+    on_text: F,
+) -> Result<StreamTurnResult, AiError>
+where
+    F: FnMut(&str) -> bool,
+{
+    stream_chat_with_callbacks_and_timeouts(req, cfg, timeouts, cancel, on_text, |_| true)
+}
+
+fn stream_chat_with_callbacks_and_timeouts<F, R>(
+    req: &AiRequest,
+    cfg: &AiProviderConfig,
+    timeouts: HttpTimeouts,
+    cancel: &AtomicBool,
     mut on_text: F,
     mut on_reasoning: R,
 ) -> Result<StreamTurnResult, AiError>
@@ -429,10 +469,6 @@ where
         return crate::cli::stream_cli_chat(req, cancel, on_text);
     }
     let (http_req, target) = build_chat_request(req, cfg)?;
-    let timeouts = HttpTimeouts {
-        connect: STREAM_CONNECT_TIMEOUT,
-        total: STREAM_TOTAL_TIMEOUT,
-    };
     let mut stream_err: Option<String> = None;
     let mut got_done = false;
     let mut callback_stopped = false;

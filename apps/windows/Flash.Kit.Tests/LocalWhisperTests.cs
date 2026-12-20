@@ -90,6 +90,10 @@ public sealed class LocalWhisperTests : IDisposable
         Assert.Equal("auto", WhisperBinary.WhisperLanguage(null));
         Assert.Equal("en", WhisperBinary.WhisperLanguage("en_US"));
         Assert.Equal("1", WhisperBinary.Arguments("m", "w", "auto", 0)[7]);
+        var prompted = WhisperBinary.Arguments("m", "w", "tr-TR", 4, "Türkçe ve İngilizce: Nginx, cache");
+        var promptIdx = prompted.ToList().IndexOf("--prompt");
+        Assert.True(promptIdx >= 0);
+        Assert.Equal("Türkçe ve İngilizce: Nginx, cache", prompted[promptIdx + 1]);
     }
 
     [Fact]
@@ -253,6 +257,27 @@ public sealed class LocalWhisperTests : IDisposable
         Assert.Equal("Local Whisper", DictationValues.Label(DictationValues.WhisperLocal, DictationValues.Engines));
         Assert.Equal("apple_speech", DictationValues.SystemSpeech);
         Assert.Equal("whisper_local", DictationValues.WhisperLocal);
+        Assert.Equal("hybrid_whisper", DictationValues.HybridWhisper);
+    }
+
+    [Fact]
+    public async Task Hybrid_engine_and_router_prefer_whisper_when_ready_and_fallback_cleanly()
+    {
+        var system = new FakeEngine { Transcript = "from system" };
+        var local = new FakeEngine { Transcript = "from turbo" };
+        var ready = false;
+        var autoTriggered = 0;
+        var hybrid = new HybridDictationEngine(system, local, () => ready, () => autoTriggered++);
+        var router = new DictationEngineRouter(system, () => local, () => DictationValues.HybridWhisper, () => hybrid);
+
+        Assert.True(await router.StartAsync(_ => { }, TestContext.Current.CancellationToken));
+        Assert.Equal(1, autoTriggered);
+        Assert.Equal("from system", await router.StopAsync());
+
+        ready = true;
+        Assert.True(await router.StartAsync(_ => { }, TestContext.Current.CancellationToken));
+        Assert.Equal(1, autoTriggered);
+        Assert.Equal("from turbo", await router.StopAsync());
     }
 
     private sealed class FakeRecorder : IWavRecorder
