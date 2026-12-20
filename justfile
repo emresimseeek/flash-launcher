@@ -1358,7 +1358,7 @@ win-app: _win-lock-held win-ffi
     manifest="$layout/AppxManifest.xml"
     version="$(sed -n 's/^version = "\(.*\)"/\1/p' core/Cargo.toml | head -1).0"
     has() { grep -qF -- "$1" "$manifest" || fail "AppxManifest.xml: $2"; }
-    has 'Identity Name="FlashLauncher.Flash"' "Identity Name is not FlashLauncher.Flash"
+    has 'Identity Name="FlashLauncher.FlashLauncher"' "Identity Name is not FlashLauncher.FlashLauncher"
     has "Version=\"$version\"" "Identity Version is not $version"
     has '<DisplayName>Flash</DisplayName>' "DisplayName is not Flash"
     has 'DisplayName="Flash"' "VisualElements DisplayName is not Flash"
@@ -1369,15 +1369,12 @@ win-app: _win-lock-held win-ffi
     # Launch at login is the user's choice: the package carries one startup task and it starts off.
     [ "$(grep -c 'Category="windows.startupTask"' "$manifest")" = 1 ] || fail "AppxManifest.xml: not exactly one windows.startupTask extension"
     has 'TaskId="FlashStartup" Enabled="false"' "the startup task is not FlashStartup with Enabled=\"false\""
-    # The packaged flash CLI registers one console App Execution Alias (`flash.exe`).
-    [ "$(grep -c 'Category="windows.appExecutionAlias"' "$manifest")" = 1 ] || fail "AppxManifest.xml: not exactly one windows.appExecutionAlias extension"
-    has 'Alias="flash.exe"' "the app execution alias is not flash.exe"
     # flash:// search and item links open through one protocol handler.
     [ "$(grep -c 'Category="windows.protocol"' "$manifest")" = 1 ] || fail "AppxManifest.xml: not exactly one windows.protocol extension"
     has '<uap:Protocol Name="flash">' "the protocol handler is not flash"
-    # Nothing else is declared: startupTask, protocol and appExecutionAlias are the three extensions, runFullTrust the one capability.
+    # Nothing else is declared: startupTask and protocol are the two extensions, runFullTrust the one capability.
     # Counted over the manifest as one line, so an element name followed by a line break counts too.
-    [ "$(tr '\r\n' '  ' <"$manifest" | grep -oE '<([A-Za-z0-9]+:)?Extension\b' | wc -l)" = 3 ] || fail "AppxManifest.xml: unexpected Extensions entries"
+    [ "$(tr '\r\n' '  ' <"$manifest" | grep -oE '<([A-Za-z0-9]+:)?Extension\b' | wc -l)" = 2 ] || fail "AppxManifest.xml: unexpected Extensions entries"
     [ "$(tr '\r\n' '  ' <"$manifest" | grep -oE '<([A-Za-z0-9]+:)?(Device)?Capability\b' | wc -l)" = 1 ] || fail "AppxManifest.xml: a capability other than runFullTrust"
     has 'TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0"' "TargetDeviceFamily is not Windows.Desktop 10.0.22000.0"
     # Every logo the manifest names exists, at least as one of its scale or size variants.
