@@ -1,6 +1,5 @@
 //! Late-registered settings sections in stable merge order so earlier describe indices never shift.
 
-use super::agents_schema::AGENTS_SCHEMA;
 use super::ergonomics_schema::{
     AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
 };
@@ -70,7 +69,6 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "dictation_locale",
     "ai_routing",
     "widgets_layout",
-    "agents",
     "dictation_smart",
 ];
 
@@ -144,8 +142,6 @@ pub(super) fn late_section_entry(
         Some((&AI_ROUTING_SCHEMA, None))
     } else if section == WIDGETS_LAYOUT_SCHEMA.section {
         Some((&WIDGETS_LAYOUT_SCHEMA, None))
-    } else if section == AGENTS_SCHEMA.section {
-        Some((&AGENTS_SCHEMA, None))
     } else if section == DICTATION_SMART_SCHEMA.section {
         Some((&DICTATION_SMART_SCHEMA, None))
     } else {

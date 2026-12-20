@@ -492,7 +492,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startFocusAndDictation(core: core, paths: paths)
             wireAI(core: core, paths: paths)
             wireMcp(core: core)
-            wireSparks(core: core)
             wireStudio(core: core)
         }
         refreshStatus()
@@ -723,7 +722,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         case .studioChanged:
             studioCoreChanged()
         case .agentsChanged:
-            sparksCoreChanged()
+            break
         case .pluginHostCall(let req):
             pluginHostCallCoordinator?.handle(req)
         case .pluginToast(let toast):
@@ -833,7 +832,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         shutdownFocus()
         shutdownAI()
         shutdownMcp()
-        shutdownSparks()
         shutdownStudio()
         notifier = nil
         settingsModel?.detach()

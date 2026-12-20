@@ -110,7 +110,6 @@ extension AppDelegate {
                 denyMessage: "Allow Accessibility so Flash can paste the reply")
         }
         chat.onOpenSettings = { [weak self] in self?.openSettings(.ai) }
-        chat.onPromoteToSparks = { [weak self] chatID in self?.promoteAiChatToSparks(chatID: chatID) }
 
         controller?.onQuickAiTab = { [weak self] query in self?.quickAiFromTab(query) ?? false }
         controller?.onInlineQuickAiPrefix = { [weak self] prompt, submit in

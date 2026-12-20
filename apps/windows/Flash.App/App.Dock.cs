@@ -219,9 +219,6 @@ public partial class App
             case ShellHelperMessageKind.Action when message.Code is "open_ai" or "timer_start" or "timer_add" or "open_timer" or "weather_refresh" or "open_task_manager":
                 _ = OnShellChipAction(message.Code, message.Payload);
                 break;
-            case ShellHelperMessageKind.Action when message.Code is "sparks_open" or "sparks_approve" or "sparks_deny":
-                OnShellSparksAction(message.Code, message.Payload);
-                break;
             case ShellHelperMessageKind.Action when message.Code == "hide_top_bar":
                 _desktopShell?.SetTopBar(false);
                 break;

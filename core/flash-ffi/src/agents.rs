@@ -5,7 +5,7 @@ use flash_core::Error;
 
 use crate::boundary::{boundary_with_reset, check_len, str_arg};
 use crate::core::core_ref;
-use crate::string::{EMPTY_STR, into_owned_str};
+use crate::string::EMPTY_STR;
 use crate::types::{FlashCore, FlashError, FlashStatus, FlashStr};
 
 const MAX_AGENTS_COMMAND_BYTES: usize = 8 * 1024 * 1024;
@@ -31,14 +31,13 @@ pub unsafe extern "C" fn flash_agents_state_json(
     };
     let body = || {
         // SAFETY: caller guarantees NULL or live handle.
-        let core = unsafe { core_ref(core) }?;
+        let _core = unsafe { core_ref(core) }?;
         if out_json.is_null() {
             return Err(Error::InvalidArgument { what: "out_json" });
         }
-        let json = core.agents_state_json()?;
-        // SAFETY: non-NULL `out_json` checked above.
-        unsafe { out_json.write(into_owned_str(json)) };
-        Ok(())
+        Err(Error::NotFound {
+            what: "Flash Agents",
+        })
     };
     // SAFETY: `out_err` is NULL or valid for writing one pointer per contract.
     unsafe { boundary_with_reset(out_err, reset, body) }
@@ -65,17 +64,16 @@ pub unsafe extern "C" fn flash_agents_command_json(
     };
     let body = || {
         // SAFETY: caller guarantees NULL or live handle.
-        let core = unsafe { core_ref(core) }?;
+        let _core = unsafe { core_ref(core) }?;
         if out_json.is_null() {
             return Err(Error::InvalidArgument { what: "out_json" });
         }
         check_len(cmd_json.len, MAX_AGENTS_COMMAND_BYTES, "agents command")?;
         // SAFETY: `check_len` bounds `cmd_json.len`, caller guarantees readability.
-        let cmd = unsafe { str_arg(cmd_json.ptr, cmd_json.len, "agents command") }?;
-        let json = core.agents_command_json(cmd)?;
-        // SAFETY: non-NULL `out_json` checked above.
-        unsafe { out_json.write(into_owned_str(json)) };
-        Ok(())
+        let _cmd = unsafe { str_arg(cmd_json.ptr, cmd_json.len, "agents command") }?;
+        Err(Error::NotFound {
+            what: "Flash Agents",
+        })
     };
     // SAFETY: `out_err` is NULL or valid for writing one pointer per contract.
     unsafe { boundary_with_reset(out_err, reset, body) }

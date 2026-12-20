@@ -5,13 +5,6 @@ use std::time::{Duration, Instant};
 
 use rusqlite::TransactionBehavior;
 
-use crate::agents::{
-    AgentApprovalRow, AgentAutomationRow, AgentEventRow, AgentProjectRow, AgentRunRow,
-    AgentThreadRow,
-};
-use crate::agents_mcp::{AgentProjectMcpOverrideRow, AgentProjectMcpTrustRow};
-use crate::agents_remote::AgentRemoteWriteOp;
-use crate::agents_write::apply_agent_op;
 use crate::ai::{
     AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
     clear_ai_memories, clear_ai_quick_history, delete_ai_chat, delete_ai_command, delete_ai_memory,
@@ -408,72 +401,6 @@ pub enum WriteOp {
     AiQuickHistoryPut(AiQuickHistoryRow),
     /// Deletes all Quick AI history entries.
     AiQuickHistoryClear,
-    /// Upserts one Flash Agents project workspace.
-    AgentProjectPut(AgentProjectRow),
-    /// Deletes one Flash Agents project and cascades its threads, runs, events, approvals, and automations.
-    AgentProjectDelete {
-        /// Project identifier.
-        id: String,
-    },
-    /// Upserts one Flash Agents thread.
-    AgentThreadPut(Box<AgentThreadRow>),
-    /// Deletes one Flash Agents thread and cascades its runs, events, and approvals.
-    AgentThreadDelete {
-        /// Thread identifier.
-        id: String,
-    },
-    /// Upserts one Flash Agents run.
-    AgentRunPut(AgentRunRow),
-    /// Deletes one Flash Agents run and cascades its events and approvals.
-    AgentRunDelete {
-        /// Run identifier.
-        id: String,
-    },
-    /// Appends or updates one Flash Agents run event row.
-    AgentEventPut(AgentEventRow),
-    /// Prunes archived thread events created strictly before `cutoff_ms`.
-    AgentEventsPruneArchived {
-        /// Exclusive retention cutoff (Unix ms).
-        cutoff_ms: i64,
-    },
-    /// Upserts one Flash Agents approval request.
-    AgentApprovalPut(AgentApprovalRow),
-    /// Records the user's decision on a pending approval request.
-    AgentApprovalResolve {
-        /// Approval identifier.
-        id: String,
-        /// Decision string (`"allow_once"`, `"allow_thread"`, `"deny"`, `"cancelled"`).
-        decision: String,
-        /// Resolution timestamp (Unix ms).
-        resolved_at: i64,
-    },
-    /// Upserts one Flash Agents automation.
-    AgentAutomationPut(AgentAutomationRow),
-    /// Deletes one Flash Agents automation.
-    AgentAutomationDelete {
-        /// Automation identifier.
-        id: String,
-    },
-    /// Upserts one per-project MCP server enable/disable override.
-    AgentProjectMcpOverridePut(AgentProjectMcpOverrideRow),
-    /// Deletes one per-project MCP server override.
-    AgentProjectMcpOverrideDelete {
-        /// Project identifier.
-        project_id: String,
-        /// MCP server name.
-        server_name: String,
-    },
-    /// Records SHA-256 trust approval for a repository `.mcp.json` file.
-    AgentProjectMcpTrustPut(AgentProjectMcpTrustRow),
-    /// Revokes SHA-256 trust approval for a repository `.mcp.json` file.
-    AgentProjectMcpTrustDelete {
-        /// Project identifier.
-        project_id: String,
-        /// Project-relative config path (`".mcp.json"`).
-        config_rel_path: String,
-    },
-    /// Applies one Phase 2 Flash Sparks remote environment write op.
-    AgentRemote(AgentRemoteWriteOp),
 }
 
 impl WriteOp {
@@ -772,23 +699,6 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
         | WriteOp::AiMemoryClear
         | WriteOp::AiQuickHistoryPut(_)
         | WriteOp::AiQuickHistoryClear => apply_ai_op(tx, op),
-        WriteOp::AgentProjectPut(_)
-        | WriteOp::AgentProjectDelete { .. }
-        | WriteOp::AgentThreadPut(_)
-        | WriteOp::AgentThreadDelete { .. }
-        | WriteOp::AgentRunPut(_)
-        | WriteOp::AgentRunDelete { .. }
-        | WriteOp::AgentEventPut(_)
-        | WriteOp::AgentEventsPruneArchived { .. }
-        | WriteOp::AgentApprovalPut(_)
-        | WriteOp::AgentApprovalResolve { .. }
-        | WriteOp::AgentAutomationPut(_)
-        | WriteOp::AgentAutomationDelete { .. }
-        | WriteOp::AgentProjectMcpOverridePut(_)
-        | WriteOp::AgentProjectMcpOverrideDelete { .. }
-        | WriteOp::AgentProjectMcpTrustPut(_)
-        | WriteOp::AgentProjectMcpTrustDelete { .. }
-        | WriteOp::AgentRemote(_) => apply_agent_op(tx, op),
         WriteOp::Frecency { .. }
         | WriteOp::Pick { .. }
         | WriteOp::FrecencyDelete { .. }

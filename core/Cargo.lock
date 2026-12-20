@@ -602,28 +602,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
-name = "flash-agents"
-version = "0.3.3"
-dependencies = [
- "flash-ai",
- "flash-http",
- "flash-plugin-host",
- "flash-testkit",
- "flash-types",
- "getrandom 0.4.3",
- "jiff",
- "percent-encoding",
- "pulldown-cmark",
- "ring",
- "same-file",
- "serde",
- "serde_json",
- "thiserror",
- "tracing",
- "ureq",
-]
-
-[[package]]
 name = "flash-ai"
 version = "0.3.3"
 dependencies = [
@@ -673,7 +651,6 @@ dependencies = [
  "blake3",
  "bytemuck",
  "criterion",
- "flash-agents",
  "flash-ai",
  "flash-http",
  "flash-index",
@@ -846,20 +823,6 @@ dependencies = [
  "windows-core",
  "windows-numerics",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "flash-sparks-host"
-version = "0.3.3"
-dependencies = [
- "blake3",
- "flash-agents",
- "flash-core",
- "flash-plugin-host",
- "flash-store",
- "flash-testkit",
- "getrandom 0.4.3",
- "serde_json",
 ]
 
 [[package]]

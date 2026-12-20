@@ -174,8 +174,6 @@ extension AppDelegate {
         case "mcp_hub", "mcp_toggle_gateway", "mcp_sync_clients", "mcp_watch", "mcp_acl", "mcp_doctor",
             "mcp_add_server", "mcp_settings":
             runMcpCommand(name)
-        case "sparks_open", "sparks_new", "sparks_automations", "sparks_mcp":
-            runSparksCommand(name)
         case "studio_themes", "studio_widgets", "studio_e2ee_settings":
             runStudioCommand(name)
         case "migrator_open":

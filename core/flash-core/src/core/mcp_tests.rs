@@ -72,7 +72,6 @@ fn build_hermetic_mcp(label: &str, write_enabled: bool) -> (std::path::PathBuf, 
             snippets: None,
             files: None,
             windows: None,
-            agents: None,
         },
     ));
     let mcp = Arc::new(McpService::new("0.1.8".into()));

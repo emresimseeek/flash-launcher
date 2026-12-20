@@ -144,35 +144,3 @@ fn a_weather_reading_carries_its_city_and_range_and_null_clears_it() {
     a.merge(&serde_json::json!({"weather": null}));
     assert_eq!(a.weather, None);
 }
-
-#[test]
-fn sparks_activity_beats_timer_and_null_or_idle_clears_it() {
-    let mut a = Activity::default();
-    a.merge(&serde_json::json!({"timer": {"running": true, "shown_ms": 60_000, "mode": "focus"}}));
-    assert_eq!(a.live(), Live::Timer);
-    a.merge(&serde_json::json!({
-        "sparks": {
-            "attention": "needs_approval",
-            "label": "WinRig · Approve run_shell",
-            "approval_id": "apr_1",
-            "tool_name": "run_shell",
-            "remote_label": "WinRig",
-            "thread_id": "thr_1"
-        }
-    }));
-    assert_eq!(a.live(), Live::Sparks);
-    assert!(
-        a.sparks
-            .as_ref()
-            .is_some_and(SparksActivity::needs_approval)
-    );
-    // Idle attention clears sparks cleanly.
-    a.merge(&serde_json::json!({"sparks": {"attention": "idle", "label": "Idle"}}));
-    assert_eq!(a.sparks, None);
-    assert_eq!(a.live(), Live::Timer);
-    // Null also clears sparks.
-    a.merge(&serde_json::json!({"sparks": {"attention": "running", "label": "1 running"}}));
-    assert_eq!(a.live(), Live::Sparks);
-    a.merge(&serde_json::json!({"sparks": null}));
-    assert_eq!(a.sparks, None);
-}

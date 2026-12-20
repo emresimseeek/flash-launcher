@@ -10,7 +10,6 @@
 //! the line and column of every value, and effective values live in the own [`Value`] type, which
 //! compares and clones where `toml_edit::Value` carries formatting.
 
-mod agents_schema;
 mod edit;
 mod ergonomics_schema;
 mod late;
@@ -25,12 +24,6 @@ mod schema;
 mod service;
 mod value;
 
-pub use crate::abi::SettingKind;
-
-pub use self::agents_schema::{
-    AGENTS_SCHEMA, ALLOWED_AGENT_APPROVAL_POLICIES, ALLOWED_AGENT_DRIVERS,
-    ALLOWED_AGENT_WORKTREE_MODES, AgentsSettings,
-};
 pub use self::ergonomics_schema::{
     AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
 };
@@ -65,6 +58,7 @@ pub use self::schema::{
     SectionCheck, SettingCheck, SettingDescriptor, SyncRule, UI_SCHEMA,
 };
 pub use self::value::{Table, Value, fragment, read_document, typed};
+pub use crate::abi::SettingKind;
 
 #[cfg(test)]
 pub(crate) use self::late::LATE_SECTIONS;

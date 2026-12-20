@@ -115,77 +115,8 @@ DROP TABLE IF EXISTS agent_runs;
 DROP TABLE IF EXISTS agent_threads;
 DROP TABLE IF EXISTS agent_projects;";
 
-/// Reverts Step 35 (`schema_meta`).
-pub(crate) const DOWN_STEP_35: &str = "DROP TABLE IF EXISTS schema_meta;";
-
-/// Reverts Step 34 (`agent_environments.share_local_sessions`).
-pub(crate) const DOWN_STEP_34: &str =
-    "ALTER TABLE agent_environments DROP COLUMN share_local_sessions;";
-
-/// Reverts Step 33 (remote environments, links, outbox, pending ops, and remote columns).
-pub(crate) const DOWN_STEP_33: &str = "\
-DROP TABLE IF EXISTS agent_remote_pending_ops;
-DROP TABLE IF EXISTS agent_remote_outbox;
-DROP TABLE IF EXISTS agent_project_links;
-DROP TABLE IF EXISTS agent_environments;
-ALTER TABLE agent_threads DROP COLUMN wake_parent;
-ALTER TABLE agent_threads DROP COLUMN remote_run_id;
-ALTER TABLE agent_threads DROP COLUMN remote_thread_id;
-ALTER TABLE agent_projects DROP COLUMN remote_exposed;
-ALTER TABLE agent_projects DROP COLUMN git_remote_norm;";
-
-/// Reverts Step 32 by rebuilding `agent_threads` without the FK-constrained `parent_thread_id`
-/// column and dropping the MCP override/trust tables and added columns.
-pub(crate) const DOWN_STEP_32: &str = "\
-DROP TABLE IF EXISTS agent_project_mcp_trust;
-DROP TABLE IF EXISTS agent_project_mcp_overrides;
-DROP INDEX IF EXISTS idx_agent_threads_parent;
-DROP INDEX IF EXISTS idx_agent_threads_pr_watch;
-ALTER TABLE agent_runs DROP COLUMN reasoning_effort;
-ALTER TABLE agent_runs DROP COLUMN interaction_mode;
-CREATE TABLE agent_threads_v31 (
-    id                   TEXT    PRIMARY KEY,
-    project_id           TEXT    NOT NULL REFERENCES agent_projects(id) ON DELETE CASCADE,
-    title                TEXT    NOT NULL,
-    status               TEXT    NOT NULL DEFAULT 'idle',
-    driver               TEXT    NOT NULL DEFAULT 'native',
-    model                TEXT    NOT NULL DEFAULT '',
-    worktree_mode        TEXT    NOT NULL DEFAULT 'isolated',
-    approval_policy      TEXT    NOT NULL DEFAULT 'workspace_auto',
-    worktree_path        TEXT    NOT NULL DEFAULT '',
-    branch_name          TEXT    NOT NULL DEFAULT '',
-    base_commit          TEXT    NOT NULL DEFAULT '',
-    driver_sessions_json TEXT    NOT NULL DEFAULT '{}',
-    unread               INTEGER NOT NULL DEFAULT 0,
-    pinned               INTEGER NOT NULL DEFAULT 0,
-    archived             INTEGER NOT NULL DEFAULT 0,
-    created_at           INTEGER NOT NULL,
-    updated_at           INTEGER NOT NULL
-) STRICT, WITHOUT ROWID;
-INSERT INTO agent_threads_v31 (
-    id, project_id, title, status, driver, model, worktree_mode, approval_policy,
-    worktree_path, branch_name, base_commit, driver_sessions_json,
-    unread, pinned, archived, created_at, updated_at
-)
-SELECT
-    id, project_id, title, status, driver, model, worktree_mode, approval_policy,
-    worktree_path, branch_name, base_commit, driver_sessions_json,
-    unread, pinned, archived, created_at, updated_at
-FROM agent_threads;
-DROP TABLE agent_threads;
-ALTER TABLE agent_threads_v31 RENAME TO agent_threads;
-CREATE INDEX idx_agent_threads_project ON agent_threads(project_id, updated_at DESC);
-CREATE INDEX idx_agent_threads_inbox ON agent_threads(archived, pinned DESC, unread DESC, updated_at DESC);
-ALTER TABLE agent_projects DROP COLUMN environment_id;";
-
-/// Reverts Step 31 (base Flash Agents tables).
-pub(crate) const DOWN_STEP_31: &str = "\
-DROP TABLE IF EXISTS agent_automations;
-DROP TABLE IF EXISTS agent_approvals;
-DROP TABLE IF EXISTS agent_events;
-DROP TABLE IF EXISTS agent_runs;
-DROP TABLE IF EXISTS agent_threads;
-DROP TABLE IF EXISTS agent_projects;";
+/// Reverts Step 31 (`schema_meta`).
+pub(crate) const DOWN_STEP_31: &str = "DROP TABLE IF EXISTS schema_meta;";
 
 const BACKUPS_DIR: &str = "backups";
 pub(crate) const MAX_BACKUP_KEEP: usize = 2;

@@ -10,7 +10,6 @@ mod common;
 mod abi;
 mod account;
 mod actions;
-mod agents;
 mod app_notes;
 mod apps;
 mod browsers;

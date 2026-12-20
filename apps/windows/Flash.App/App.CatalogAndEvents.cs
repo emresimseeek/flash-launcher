@@ -614,9 +614,6 @@ public partial class App
             case StudioChangedEvent:
                 OnStudioChangedEvent();
                 break;
-            case AgentsChangedEvent:
-                OnAgentsChangedEvent();
-                break;
             case OAuthChangedEvent oauth:
                 _settings?.OnSettingsChanged("plugins");
                 OnConnectOAuthChanged(oauth.Plugin);

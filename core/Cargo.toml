@@ -16,11 +16,9 @@ members = [
     "flash-pages",
     "flash-http",
     "flash-ai",
-    "flash-agents",
     "flash-mcp",
     "flash-box",
     "flash-cli",
-    "flash-sparks-host",
     "flash-shell",
     "xtask",
 ]
@@ -47,7 +45,6 @@ flash-plugin-scaffold = { path = "flash-plugin-scaffold" }
 flash-pages = { path = "flash-pages" }
 flash-http = { path = "flash-http" }
 flash-ai = { path = "flash-ai" }
-flash-agents = { path = "flash-agents" }
 flash-mcp = { path = "flash-mcp" }
 flash-types = { path = "flash-types" }
 frizbee = "=0.13.0"
