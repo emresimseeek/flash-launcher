@@ -220,7 +220,8 @@ public final class WhisperServerManager {
     }
 
     private func finishStart(port: UInt16, process: Process) async {
-        let ok = await waitUntilReady(port: port, process: process, timeout: .seconds(8))
+        let ok = await waitUntilReady(
+            port: port, process: process, timeout: DictationMetrics.whisperServerStartupTimeout)
         guard self.process === process else { return }
         if ok, process.isRunning {
             ready = true

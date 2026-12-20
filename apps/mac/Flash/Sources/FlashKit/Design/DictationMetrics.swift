@@ -65,8 +65,8 @@ public enum DictationMetrics {
     public static let liveDebounceInterval: Duration = .milliseconds(75)
     /// Speech pause that finishes a Smart Hybrid utterance and refines it with warm Whisper Base.
     public static let hybridPauseDelay: Duration = .milliseconds(550)
-    /// Normalized input level above which audio counts as speech for pause detection.
-    public static let hybridSpeechLevel: Double = 0.08
+    /// Startup budget for `whisper-server` including cold Metal shader compilation (~12 s on M4).
+    public static let whisperServerStartupTimeout: Duration = .seconds(25)
 
     /// Wall-clock milliseconds, the unit of the core's timestamps.
     public static let msPerSecond: Double = 1000
