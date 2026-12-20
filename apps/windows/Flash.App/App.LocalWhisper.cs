@@ -48,19 +48,19 @@ public partial class App
 
     private static string? ResolveHybridModel(WhisperModelManager models, string configured)
     {
-        if (models.IsInstalled(DictationValues.TurboModel))
-        {
-            return DictationValues.TurboModel;
-        }
         if (models.IsInstalled(configured))
         {
             return configured;
+        }
+        if (models.IsInstalled("base"))
+        {
+            return "base";
         }
         if (models.IsInstalled("small"))
         {
             return "small";
         }
-        return models.IsInstalled("base") ? "base" : null;
+        return models.IsInstalled("tiny") ? "tiny" : null;
     }
 
     private bool IsHybridWhisperReady()
@@ -72,13 +72,13 @@ public partial class App
         return ResolveHybridModel(WhisperModels(), CurrentDictationSettings().WhisperModel) is not null;
     }
 
-    private void TriggerTurboAutoDownload()
+    private void TriggerBaseAutoDownload()
     {
         if (!CurrentDictationSettings().AutoDownloadTurbo || LocalWhisperBinaryPath() is null)
         {
             return;
         }
-        WhisperModels().EnsureAutoDownload(DictationValues.TurboModel);
+        WhisperModels().EnsureAutoDownload("base");
     }
 
     // Checked before anything is recorded, so a missing program or model is explained instead of a silent failure.

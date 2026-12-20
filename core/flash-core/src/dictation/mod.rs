@@ -44,7 +44,7 @@ pub struct DictationSmartSettings {
     pub auto_context: bool,
     /// Post-transcription AI cleanup mode (`"auto"`, `"off"`, `"on_device"`, `"flash_ai"`).
     pub ai_cleanup: String,
-    /// Automatically download `ggml-large-v3-turbo-q5_0.bin` in hybrid mode.
+    /// Automatically download the Base model (`ggml-base.bin`, 142 MB) in hybrid mode.
     pub auto_download_turbo: bool,
     /// Custom `heard -> replacement` phrase corrections.
     pub replacements: BTreeMap<String, String>,
@@ -101,7 +101,7 @@ pub struct DictationSettings {
     pub enabled: bool,
     /// Transcription engine (`"apple_speech"`, `"apple_on_device"`, `"whisper_local"`, `"hybrid_whisper"`).
     pub engine: String,
-    /// Local whisper model size (`"tiny"`, `"base"`, `"small"`, `"turbo"`).
+    /// Local whisper model size (`"tiny"`, `"base"`, `"small"`).
     pub whisper_model: String,
     /// Hotkey trigger mode (`"toggle"`, `"hold"`, `"double_tap"`).
     pub hotkey_mode: String,
@@ -166,7 +166,12 @@ impl DictationSettings {
             v.clone_into(&mut out.engine);
         }
         if let Some(v) = table.get("whisper_model").and_then(Value::as_str) {
-            v.clone_into(&mut out.whisper_model);
+            // Legacy Turbo (547 MB) config values fall back to Base (142 MB) without failing load.
+            if v.eq_ignore_ascii_case("turbo") {
+                "base".clone_into(&mut out.whisper_model);
+            } else {
+                v.clone_into(&mut out.whisper_model);
+            }
         }
         if let Some(v) = table.get("hotkey_mode").and_then(Value::as_str) {
             v.clone_into(&mut out.hotkey_mode);
@@ -705,6 +710,19 @@ fn to_json<T: Serialize>(value: &T) -> Result<String, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_turbo_whisper_model_setting_normalizes_to_base() {
+        let (snap, warnings) = crate::settings::parse(
+            "[dictation]\nwhisper_model = \"turbo\"\n",
+            &[&crate::settings::DICTATION_SCHEMA],
+        )
+        .expect("legacy config must still load");
+        assert_eq!(warnings.len(), 0);
+        let settings = DictationSettings::from_snapshot(&snap);
+        assert_eq!(settings.whisper_model, "base");
+        assert_eq!(DictationSettings::default().whisper_model, "base");
+    }
 
     #[test]
     fn format_text_and_history_round_trip() {

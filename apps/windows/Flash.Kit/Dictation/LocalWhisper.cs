@@ -183,9 +183,19 @@ public static class WhisperBinary
         return null;
     }
 
+    /// <summary>Clips at or above this duration use the full audio context; shorter clips get a reduced safe one.</summary>
+    public const double ReducedAudioContextMaxDuration = 25.0;
+
+    /// <summary>whisper.cpp audio frames are 20 ms each (50 frames per second).</summary>
+    public const double AudioFramesPerSecond = 50.0;
+
+    /// <summary>Full whisper encoder audio context (30 s).</summary>
+    public const int FullAudioContextFrames = 1500;
+
     /// <summary>The arguments for one transcription: the model, the file, language, optional prompt, with
-    /// timestamps and progress lines off so standard output is the transcript alone.</summary>
-    public static IReadOnlyList<string> Arguments(string model, string wav, string language, int threads, string? prompt = null)
+    /// timestamps and progress lines off, greedy decoding (<c>-bs 1 -bo 1</c>), Flash Attention (<c>-fa</c>),
+    /// and a safe dynamic <c>-ac</c> for clips shorter than 25 s so speech is never truncated.</summary>
+    public static IReadOnlyList<string> Arguments(string model, string wav, string language, int threads, string? prompt = null, double durationSeconds = 0)
     {
         var args = new List<string>
         {
@@ -195,7 +205,15 @@ public static class WhisperBinary
             "-t", Math.Clamp(threads, 1, 16).ToString(CultureInfo.InvariantCulture),
             "-nt",
             "-np",
+            "-bs", "1",
+            "-bo", "1",
+            "-fa",
         };
+        if (AudioContextFrames(durationSeconds) is { } frames)
+        {
+            args.Add("-ac");
+            args.Add(frames.ToString(CultureInfo.InvariantCulture));
+        }
         if (!string.IsNullOrWhiteSpace(prompt))
         {
             args.Add("--prompt");
@@ -203,6 +221,38 @@ public static class WhisperBinary
         }
         return args;
     }
+
+    /// <summary>Safe dynamic audio context: 64-frame rounded window with +1.5 s margin; null (full 1500) for clips >= 25 s.</summary>
+    public static int? AudioContextFrames(double durationSeconds)
+    {
+        if (!double.IsFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds >= ReducedAudioContextMaxDuration)
+        {
+            return null;
+        }
+        var raw = Math.Ceiling(((durationSeconds + 1.5) * AudioFramesPerSecond) / 64.0) * 64.0;
+        return (int)Math.Min(FullAudioContextFrames, Math.Max(128.0, raw));
+    }
+
+    /// <summary>Duration in seconds of a recorded 16 kHz mono 16-bit WAV file; 0 when unavailable.</summary>
+    public static double AudioDurationSeconds(string wavPath)
+    {
+        try
+        {
+            var info = new FileInfo(wavPath);
+            if (!info.Exists)
+            {
+                return 0;
+            }
+            var dataBytes = Math.Max(0, info.Length - WavFile.HeaderBytes);
+            return dataBytes / 2.0 / SampleRateForDuration;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    private const double SampleRateForDuration = 16000.0;
 
     /// <summary>whisper.cpp takes a two-letter code or <c>auto</c>, not a BCP-47 tag.</summary>
     public static string WhisperLanguage(string? language)
@@ -321,9 +371,10 @@ public sealed class LocalWhisperEngine(
         try
         {
             await recorder.StopAsync().ConfigureAwait(true);
+            var durationSeconds = WhisperBinary.AudioDurationSeconds(wav);
             var outcome = await runner.RunAsync(
                 now.Binary!,
-                WhisperBinary.Arguments(now.Model!, wav, now.Language, Environment.ProcessorCount / 2, now.Prompt),
+                WhisperBinary.Arguments(now.Model!, wav, now.Language, Environment.ProcessorCount / 2, now.Prompt, durationSeconds),
                 _timeout).ConfigureAwait(true);
             if (outcome.TimedOut)
             {

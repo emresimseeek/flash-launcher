@@ -85,13 +85,21 @@ public sealed class LocalWhisperTests : IDisposable
     public void Arguments_are_a_plain_list_with_timestamps_and_progress_off()
     {
         var args = WhisperBinary.Arguments(@"C:\m\ggml-base.bin", @"C:\t\a b.wav", "tr-TR", 64);
-        Assert.Equal(["-m", @"C:\m\ggml-base.bin", "-f", @"C:\t\a b.wav", "-l", "tr", "-t", "16", "-nt", "-np"], args);
+        Assert.Equal(
+            ["-m", @"C:\m\ggml-base.bin", "-f", @"C:\t\a b.wav", "-l", "tr", "-t", "16", "-nt", "-np", "-bs", "1", "-bo", "1", "-fa"],
+            args);
         Assert.Equal("auto", WhisperBinary.WhisperLanguage("auto"));
         Assert.Equal("auto", WhisperBinary.WhisperLanguage(null));
         Assert.Equal("en", WhisperBinary.WhisperLanguage("en_US"));
         Assert.Equal("1", WhisperBinary.Arguments("m", "w", "auto", 0)[7]);
-        var prompted = WhisperBinary.Arguments("m", "w", "tr-TR", 4, "Türkçe ve İngilizce: Nginx, cache");
-        var promptIdx = prompted.ToList().IndexOf("--prompt");
+        var prompted = WhisperBinary.Arguments("m", "w", "tr-TR", 4, "Türkçe ve İngilizce: Nginx, cache", 9.78);
+        var list = prompted.ToList();
+        Assert.Equal(576, int.Parse(list[list.IndexOf("-ac") + 1]));
+        Assert.Null(WhisperBinary.AudioContextFrames(25.0));
+        Assert.Equal(576, WhisperBinary.AudioContextFrames(9.78));
+        Assert.Equal(128, WhisperBinary.AudioContextFrames(0.5));
+        Assert.DoesNotContain("-ac", WhisperBinary.Arguments("m", "w", "tr-TR", 4, null, 25.0));
+        var promptIdx = list.IndexOf("--prompt");
         Assert.True(promptIdx >= 0);
         Assert.Equal("Türkçe ve İngilizce: Nginx, cache", prompted[promptIdx + 1]);
     }

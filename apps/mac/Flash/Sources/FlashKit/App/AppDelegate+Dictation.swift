@@ -18,6 +18,8 @@ extension AppDelegate {
     func wireDictation(core: CoreClient, paths: DataPaths) {
         let record = paths.switches.recordsSystemCommands
         let models = WhisperModelManager(root: Self.whisperModelsRoot(dataFolder: paths.dataFolder))
+        let server = WhisperServerManager(models: models)
+        models.onModelDeleted = { [weak server] size in server?.modelDeleted(size) }
         let scheduler = services.scheduler
         let engineFor: @MainActor (DictationEngineKind) -> DictationEngine
         if record {
@@ -39,20 +41,22 @@ extension AppDelegate {
                     return HybridWhisperDictationEngine(
                         models: models,
                         modelSize: {
-                            WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .turbo
+                            WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
                         },
                         scheduler: scheduler,
                         languageProvider: langProvider,
                         autoDownloadTurbo: {
                             core.boolSetting("dictation_smart.auto_download_turbo") ?? true
-                        })
+                        },
+                        server: server)
                 case .whisperLocal:
                     return WhisperLocalDictationEngine(
                         models: models,
                         modelSize: {
                             WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
                         },
-                        languageProvider: langProvider)
+                        languageProvider: langProvider,
+                        server: server)
                 }
             }
         }
@@ -91,16 +95,23 @@ extension AppDelegate {
             }
         }
         model.whisperModels = models
+        model.whisperServer = server
         self.dictation = dictation
+    }
+
+    /// The configured hotkey combo's virtual key code for `itemKey`, if bound.
+    func dictationHotkeyKeyCode(itemKey: String) -> UInt32? {
+        guard let core, paths?.switches.recordsSystemCommands != true,
+            let combo = ((try? core.hotkeys()) ?? []).first(where: { $0.itemKey == itemKey })?.combo,
+            let parsed = try? Combo(parsing: combo), case .key(let code) = parsed.key
+        else { return nil }
+        return UInt32(code)
     }
 
     /// Hold mode needs the key-up, and the hotkey center only reports presses, so the pressed
     /// command's own key is looked up once here and then read from the event system while held.
     func dictationKeyProbe(itemKey: String) -> (@MainActor () -> Bool)? {
-        guard let core, paths?.switches.recordsSystemCommands != true,
-            let combo = ((try? core.hotkeys()) ?? []).first(where: { $0.itemKey == itemKey })?.combo,
-            let parsed = try? Combo(parsing: combo), case .key(let code) = parsed.key
-        else { return nil }
+        guard let code = dictationHotkeyKeyCode(itemKey: itemKey) else { return nil }
         let key = CGKeyCode(code)
         return { CGEventSource.keyState(.combinedSessionState, key: key) }
     }
@@ -110,15 +121,18 @@ extension AppDelegate {
     public func runDictation(toNote: Bool) {
         let fromHotkey = executor?.lastFlashCommandOrigin == .hotkey
         let target: DictationTarget = toNote ? .note : .cursor(bundleID: pasteTargetBundleID())
+        let itemKey = toNote ? "commands:dictation.to_note" : "commands:dictation.dictate"
         if fromHotkey, dictation?.isActive == false {
-            dictation?.isTriggerHeld = dictationKeyProbe(
-                itemKey: toNote ? "commands:dictation.to_note" : "commands:dictation.dictate")
+            dictation?.isTriggerHeld = dictationKeyProbe(itemKey: itemKey)
         }
         controller?.hide(.action)
-        dictation?.commandInvoked(target, fromHotkey: fromHotkey)
+        dictation?.commandInvoked(
+            target, fromHotkey: fromHotkey, hotkeyKeyCode: dictationHotkeyKeyCode(itemKey: itemKey))
     }
 
     func shutdownDictation() {
+        model.whisperServer?.stop()
+        model.whisperServer = nil
         dictation?.shutdown()
         dictation = nil
         model.isDictating = false

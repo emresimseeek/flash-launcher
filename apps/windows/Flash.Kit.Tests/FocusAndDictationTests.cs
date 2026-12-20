@@ -732,18 +732,21 @@ public sealed class FocusAndDictationTests
     }
 
     [Fact]
-    public async Task TurboMetadataChecksumRejectionAndSmartCoreRoundTrip()
+    public async Task BaseMetadataChecksumRejectionAndSmartCoreRoundTrip()
     {
-        Assert.Equal("ggml-large-v3-turbo-q5_0.bin", WhisperModelManager.FileName("turbo"));
-        Assert.Equal(547, WhisperModelManager.SizeMb("turbo"));
-        Assert.Equal("e050f7970618a659205450ad97eb95a18d69c9ee", WhisperModelManager.ExpectedSha1("turbo"));
+        Assert.Equal("ggml-base.bin", WhisperModelManager.FileName("base"));
+        Assert.Equal(142, WhisperModelManager.SizeMb("base"));
+        Assert.Equal("465707469ff3a37a2b9b8d8f89f2f99de7299dac", WhisperModelManager.ExpectedSha1("base"));
         Assert.Equal("bd577a113a864445d4c299885e0cb97d4ba92b5f", WhisperModelManager.ExpectedSha1("tiny"));
+        Assert.DoesNotContain(DictationValues.Models, m => m.Value == "turbo");
+        Assert.Equal("base", DictationValues.Pick("turbo", DictationValues.Models, "base"));
+        Assert.Equal("base", DictationSettings.Read(key => key == "dictation.whisper_model" ? "\"turbo\"" : null).WhisperModel);
 
-        using var badScratch = new Scratch("whisper-turbo-bad-sha");
+        using var badScratch = new Scratch("whisper-base-bad-sha");
         using var badHttp = new HttpClient(new FixedHandler(HttpStatusCode.OK, Encoding.UTF8.GetBytes("corrupt")));
         var badModels = new WhisperModelManager(Path.Combine(badScratch.Path, "whisper"), badHttp, verifyChecksum: true);
-        Assert.False(await badModels.DownloadAsync("turbo", TestContext.Current.CancellationToken));
-        Assert.False(badModels.IsInstalled("turbo"));
+        Assert.False(await badModels.DownloadAsync("base", TestContext.Current.CancellationToken));
+        Assert.False(badModels.IsInstalled("base"));
         Assert.Empty(Directory.GetFiles(badModels.Folder));
 
         using var scratch = new Scratch("dictation-smart-core");

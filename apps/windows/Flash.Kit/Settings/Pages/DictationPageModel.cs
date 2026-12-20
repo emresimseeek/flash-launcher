@@ -74,10 +74,10 @@ public sealed class DictationPageModel : PageModel
     {
         DictationValues.WhisperLocal => LocalWhisperNote(LocalWhisperBinary, Models is { } m && m.IsInstalled(Settings.WhisperModel)),
         DictationValues.HybridWhisper => LocalWhisperBinary is null
-            ? "Uses Windows Speech now; place whisper-cli.exe beside Flash or in the model folder to enable Whisper Turbo refinement."
-            : Models is { } hm && hm.IsInstalled(DictationValues.TurboModel)
-                ? "Ready: Windows Speech answers instantly and Whisper Large v3 Turbo refines locally."
-                : "Windows Speech runs immediately; Large v3 Turbo downloads automatically when enabled.",
+            ? "Uses Windows Speech now; place whisper-cli.exe beside Flash or in the model folder to enable Whisper Base refinement."
+            : Models is { } hm && hm.IsInstalled("base")
+                ? "Ready: Windows Speech answers instantly and Whisper Base (142 MB) refines locally."
+                : "Windows Speech runs immediately; Base (142 MB) downloads automatically when enabled.",
         DictationValues.AppleOnDevice => "Strictly on-device speech recognition: refuses online fallback when an offline language pack is unavailable.",
         _ => "Uses the Windows speech recognizer (allows online fallback if an offline pack is unavailable in Settings › Privacy & security › Speech).",
     };
@@ -169,7 +169,7 @@ public sealed class DictationPageModel : PageModel
     /// <summary>Picks the Tier 2 AI cleanup mode.</summary>
     public void SetAiCleanup(string mode) => WriteChoice("smart", "dictation_smart.ai_cleanup", mode, DictationValues.AiCleanupModes);
 
-    /// <summary>Turns background Turbo model download in hybrid mode on or off.</summary>
+    /// <summary>Turns background Base (142 MB) model download in hybrid mode on or off.</summary>
     public void SetAutoDownloadTurbo(bool on) => WriteBool("smart", "dictation_smart.auto_download_turbo", on);
 
     /// <summary>Adds or updates a custom <c>heard -&gt; replacement</c> correction rule.</summary>

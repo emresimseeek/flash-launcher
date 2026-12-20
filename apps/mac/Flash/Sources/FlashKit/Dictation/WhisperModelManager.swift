@@ -149,6 +149,8 @@ public final class WhisperModelManager {
     private var downloadTokens: [WhisperModelSize: UUID] = [:]
     private var autoDownloadAttempted: Set<WhisperModelSize> = []
     public var onStateChange: (@MainActor () -> Void)?
+    /// Notified when a model file is deleted so the warm whisper-server releases it.
+    public var onModelDeleted: (@MainActor (WhisperModelSize) -> Void)?
 
     public init(
         root: URL, downloader: WhisperDownloading = URLSessionWhisperDownloader(), binaryCandidates: [URL]? = nil
@@ -196,6 +198,7 @@ public final class WhisperModelManager {
         guard isInstalled(size) else { return }
         try FileManager.default.removeItem(at: modelURL(size))
         autoDownloadAttempted.remove(size)
+        onModelDeleted?(size)
         onStateChange?()
     }
 
@@ -289,7 +292,7 @@ public final class WhisperModelManager {
         return nil
     }
 
-    /// Streams the file through SHA-1 in chunks, so a 547 MB model never sits in memory.
+    /// Streams the file through SHA-1 in chunks, so a large model file never sits in memory.
     public nonisolated static func sha1Hex(of url: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }

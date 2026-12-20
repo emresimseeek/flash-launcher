@@ -94,9 +94,11 @@ private final class OneShotSource: @unchecked Sendable {
 public final class WhisperLocalDictationEngine: DictationEngine {
     public var onLevel: (@MainActor (Double) -> Void)?
     public var onPartial: (@MainActor (String) -> Void)?
+    public var onRefinedPartial: (@MainActor (String) -> Void)?
     public var onFailure: (@MainActor (DictationEngineError) -> Void)?
 
     private let models: WhisperModelManager
+    private let server: WhisperServerManager?
     private let modelSize: @MainActor () -> WhisperModelSize
     private let languageProvider: @MainActor () -> String
     private let scratch: URL
@@ -111,9 +113,11 @@ public final class WhisperLocalDictationEngine: DictationEngine {
     public init(
         models: WhisperModelManager, modelSize: @escaping @MainActor () -> WhisperModelSize,
         languageProvider: @escaping @MainActor () -> String = { "auto" },
-        scratch: URL = FileManager.default.temporaryDirectory
+        scratch: URL = FileManager.default.temporaryDirectory,
+        server: WhisperServerManager? = nil
     ) {
         self.models = models
+        self.server = server
         self.modelSize = modelSize
         self.languageProvider = languageProvider
         self.scratch = scratch
@@ -165,6 +169,8 @@ public final class WhisperLocalDictationEngine: DictationEngine {
         let format = input.outputFormat(forBus: DictationMetrics.inputBus)
         guard format.channelCount > 0, format.sampleRate > 0, let accumulator = WhisperPCMAccumulator(input: format)
         else { return .noInput }
+        // Lazy warm start: load the model into whisper-server while the user speaks.
+        server?.warmUp(model: modelSize())
         token &+= 1
         let current = token
         DictationPermissions.installTap(
@@ -206,14 +212,27 @@ public final class WhisperLocalDictationEngine: DictationEngine {
         let base = scratch.appending(path: "flash-dictation-\(UUID().uuidString)")
         let requestedLanguage = DictationLocaleCapabilities.whisperLanguageCode(for: languageProvider())
         let whisperLanguage = size == .tiny ? "en" : requestedLanguage
+        let prompt = Self.resolvedPrompt(vocabulary: vocabulary, promptOverride: whisperPrompt)
         let arguments = Self.arguments(
             model: models.modelURL(size), wav: base.appendingPathExtension("wav"), outputBase: base,
-            language: whisperLanguage, vocabulary: vocabulary, promptOverride: whisperPrompt)
+            language: whisperLanguage, vocabulary: vocabulary, promptOverride: whisperPrompt,
+            durationSeconds: Self.durationSeconds(pcm: pcm))
         let current = token
         let run = WhisperRun()
         currentRun = run
-        Task.detached {
-            let result = Self.transcribe(pcm: pcm, binary: binary, base: base, arguments: arguments, run: run)
+        let server = self.server
+        Task { @MainActor [weak self] in
+            if let server,
+                let text = await server.transcribe(
+                    pcm: pcm, model: size, language: whisperLanguage, prompt: prompt)
+            {
+                guard let self, self.token == current else { return }
+                completion(.success(text))
+                return
+            }
+            let result = await Task.detached {
+                Self.transcribe(pcm: pcm, binary: binary, base: base, arguments: arguments, run: run)
+            }.value
             await MainActor.run { [weak self] in
                 guard let self, self.token == current else { return }
                 completion(result)
@@ -221,22 +240,36 @@ public final class WhisperLocalDictationEngine: DictationEngine {
         }
     }
 
-    /// The `whisper-cli` arguments: text only (`-nt`, `-np`), written to `<base>.txt` (`-otxt -of`),
-    /// with the Core bilingual prompt (or custom vocabulary) as initial prompt so rare terms spell right.
+    /// The prompt text handed to whisper-server (`--prompt` in `whisper-cli`): a core bilingual
+    /// prompt override wins, else the vocabulary terms joined.
+    public nonisolated static func resolvedPrompt(vocabulary: [String], promptOverride: String? = nil) -> String? {
+        let trimmedOverride = promptOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedOverride.isEmpty { return trimmedOverride }
+        let terms = vocabulary.prefix(DictationMetrics.promptTermLimit).joined(separator: ", ")
+        return terms.isEmpty ? nil : terms
+    }
+
+    public nonisolated static func durationSeconds(pcm: Data) -> Double {
+        Double(pcm.count / 2) / DictationMetrics.whisperSampleRate
+    }
+
+    /// The `whisper-cli` arguments: text only (`-nt`, `-np`), greedy decoding (`-bs 1 -bo 1`),
+    /// Flash Attention (`-fa`), safe dynamic `-ac` for short clips, written to `<base>.txt`
+    /// (`-otxt -of`), with the Core bilingual prompt (or custom vocabulary) as initial prompt so
+    /// rare terms spell right.
     public nonisolated static func arguments(
         model: URL, wav: URL, outputBase: URL, language: String, vocabulary: [String],
-        promptOverride: String? = nil
+        promptOverride: String? = nil, durationSeconds: Double = 0
     ) -> [String] {
         var args = [
             "-m", model.path(percentEncoded: false), "-f", wav.path(percentEncoded: false), "-l", language, "-nt",
-            "-np", "-otxt", "-of", outputBase.path(percentEncoded: false),
+            "-np", "-bs", "1", "-bo", "1", "-fa",
         ]
-        let trimmedOverride = promptOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let prompt =
-            !trimmedOverride.isEmpty
-            ? trimmedOverride
-            : vocabulary.prefix(DictationMetrics.promptTermLimit).joined(separator: ", ")
-        if !prompt.isEmpty {
+        if let frames = WhisperServerManager.audioContextFrames(durationSeconds: durationSeconds) {
+            args += ["-ac", String(frames)]
+        }
+        args += ["-otxt", "-of", outputBase.path(percentEncoded: false)]
+        if let prompt = resolvedPrompt(vocabulary: vocabulary, promptOverride: promptOverride) {
             args += ["--prompt", prompt]
         }
         return args
@@ -300,6 +333,8 @@ public final class WhisperLocalDictationEngine: DictationEngine {
         currentRun = nil
         token &+= 1
     }
+
+    public func resetUtterance() {}
 
     private func stopAudio() {
         if let routeObserver {

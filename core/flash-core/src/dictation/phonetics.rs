@@ -171,6 +171,19 @@ const TECH_CONTEXT_RULES: &[(&str, &str, bool)] = &[
     ("stek", "stack", true),
 ];
 
+/// Context-gated TR+EN technical collocations observed in real dictation sessions; applied only
+/// when speaking Turkish in a technical context so everyday Turkish stays untouched.
+const TECH_COLLOCATION_RULES: &[(&str, &str)] = &[
+    ("post chris quel", "PostgreSQL"),
+    ("pos quel", "PostgreSQL"),
+    ("ler want", "Layer 1"),
+    ("ehir van", "Layer 1"),
+    ("ler iki", "Layer 2"),
+    ("check atmanı", "cache katmanı"),
+    ("cacıye katmanı", "cache katmanı"),
+    ("beklen sistem", "backend sistem"),
+];
+
 /// Keywords signalling the sentence is about software or infrastructure.
 const TECH_SIGNALS: &[&str] = &[
     "nginx",
@@ -369,6 +382,9 @@ pub fn apply_phonetics_and_replacements(
         style == DictationStyle::Code || contains_tech_signal(&out, context_terms, is_tr);
     if is_tr && has_tech {
         out = normalize_layer_aliases(&out, is_tr);
+        for &(heard, target) in TECH_COLLOCATION_RULES {
+            out = replace_term_span_ci(&out, heard, target, is_tr);
+        }
         for &(heard, target, with_suffix) in TECH_CONTEXT_RULES {
             out = if with_suffix {
                 replace_with_turkish_suffix(&out, heard, target, is_tr)
@@ -682,6 +698,67 @@ mod tests {
             &BTreeMap::new(),
         );
         assert_eq!(swiftui, "swiftui cache");
+    }
+
+    #[test]
+    fn fixes_real_tr_en_tech_misrecognitions_in_context() {
+        let cases = [
+            (
+                "post Chris quel sunucu bağlantısı",
+                "PostgreSQL sunucu bağlantısı",
+            ),
+            ("pos quel veritabanı yedeği", "PostgreSQL veritabanı yedeği"),
+            (
+                "ler want tarafında nginx çalışıyor",
+                "Layer 1 tarafında nginx çalışıyor",
+            ),
+            ("ehir van cache katmanı", "Layer 1 cache katmanı"),
+            ("ler iki cache katmanı", "Layer 2 cache katmanı"),
+            ("check atmanı temizle", "cache katmanı temizle"),
+            ("cacıye katmanı temizle", "cache katmanı temizle"),
+            (
+                "beklen sistem sunucu hatası",
+                "backend sistem sunucu hatası",
+            ),
+        ];
+        for (input, expected) in cases {
+            let out = apply_phonetics_and_replacements(
+                input,
+                DictationStyle::Raw,
+                "tr-TR",
+                &[],
+                &BTreeMap::new(),
+            );
+            assert_eq!(out, expected, "input: {input}");
+        }
+    }
+
+    #[test]
+    fn tech_collocations_are_context_gated() {
+        for input in [
+            "pos quel",
+            "ler iki",
+            "check atmanı",
+            "cacıye katmanı",
+            "beklen sistem",
+        ] {
+            let out = apply_phonetics_and_replacements(
+                input,
+                DictationStyle::Casual,
+                "tr-TR",
+                &[],
+                &BTreeMap::new(),
+            );
+            assert_eq!(out, input, "non-tech context must stay untouched");
+        }
+        let english = apply_phonetics_and_replacements(
+            "pos quel",
+            DictationStyle::Code,
+            "en-US",
+            &[],
+            &BTreeMap::new(),
+        );
+        assert_eq!(english, "pos quel");
     }
 
     #[test]

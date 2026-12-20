@@ -10,8 +10,32 @@ public enum DictationMetrics {
 
     /// Audio: whisper.cpp reads 16 kHz mono 16-bit WAV; the tap hands over this many frames.
     public static let whisperSampleRate: Double = 16_000
+    /// whisper.cpp audio context frames represent 20 ms each (50 frames per second).
+    public static let whisperAudioFramesPerSecond = 50.0
+    /// Full whisper encoder audio context (30 seconds).
+    public static let whisperFullAudioContextFrames = 1500
+    /// Clips at or above 25 seconds use the full audio context instead of a reduced `-ac`.
+    public static let whisperReducedAudioContextMaxDuration = 25.0
+    /// Safety margin added to clip duration so dynamic `-ac` never truncates speech.
+    public static let whisperAudioContextSafetyMargin = 1.5
+    /// Reduced audio context frames round up to this step.
+    public static let whisperAudioContextFrameRounding = 64
+    /// Floor for reduced audio context frames.
+    public static let whisperAudioContextMinimumFrames = 128
     /// Hybrid PCM capture buffer cap: 5 minutes of 16 kHz mono 16-bit PCM (9.6 MB).
     public static let hybridMaxPCMBytes = 16_000 * 2 * 60 * 5
+    /// Safe dynamic whisper audio context: `nil` for clips >= 25 s (omit `-ac`, full context).
+    public static func whisperAudioContextFrames(durationSeconds: Double) -> Int? {
+        guard durationSeconds.isFinite,
+            durationSeconds > 0,
+            durationSeconds < whisperReducedAudioContextMaxDuration
+        else { return nil }
+        let step = Double(whisperAudioContextFrameRounding)
+        let raw =
+            ((durationSeconds + whisperAudioContextSafetyMargin) * whisperAudioFramesPerSecond / step)
+            .rounded(.up) * step
+        return min(whisperFullAudioContextFrames, max(whisperAudioContextMinimumFrames, Int(raw)))
+    }
     /// Fractional-to-whole-percent multiplier for model download progress throttling.
     public static let percentScale: Double = 100
     public static let tapBufferFrames: UInt32 = 1024
@@ -39,6 +63,10 @@ public enum DictationMetrics {
     public static let inPlacePasteDelay: Duration = .milliseconds(30)
     /// Debounce window for coalescing rapid mid-word live dictation partials before typing.
     public static let liveDebounceInterval: Duration = .milliseconds(75)
+    /// Speech pause that finishes a Smart Hybrid utterance and refines it with warm Whisper Base.
+    public static let hybridPauseDelay: Duration = .milliseconds(550)
+    /// Normalized input level above which audio counts as speech for pause detection.
+    public static let hybridSpeechLevel: Double = 0.08
 
     /// Wall-clock milliseconds, the unit of the core's timestamps.
     public static let msPerSecond: Double = 1000
