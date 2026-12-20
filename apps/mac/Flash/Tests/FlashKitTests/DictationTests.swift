@@ -289,7 +289,7 @@ private struct DictationFixture {
         #expect(f.inserter.inserted.isEmpty)
         #expect(f.output.level == 0.8)
         #expect(!f.pill.isShown)
-        #expect(f.statuses.all.last == "Dictation cancelled")
+        #expect(f.statuses.all.isEmpty)
     }
 
     @Test func aRefusedStartNeverDucksAndSaysWhy() {

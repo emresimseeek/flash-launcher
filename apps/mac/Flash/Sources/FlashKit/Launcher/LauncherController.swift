@@ -501,6 +501,7 @@ public final class LauncherController: NSObject {
         let wasKeepingRootSearch = isKeepingRootSearch
         let needsStaleRerun = staleWhileHidden
         cancelPopToRoot()
+        transientMessage = nil
         isShown = true
         previewCloseWork?.cancel()
         previewCloseWork = nil

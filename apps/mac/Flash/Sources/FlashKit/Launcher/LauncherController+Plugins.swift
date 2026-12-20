@@ -165,8 +165,15 @@ extension LauncherController {
         refreshContent()
     }
 
-    /// Shows a short transient message in the launcher footer / content area.
+    /// Shows a short transient message in the launcher when open, or routes it to a brief
+    /// non-activating floating HUD pill when the launcher is hidden so stale tool statuses
+    /// never pollute a later `Cmd+Space` open.
     public func showTransientMessage(_ message: String) {
+        guard !message.isEmpty else { return }
+        guard isShown else {
+            showHUD(message)
+            return
+        }
         transientMessage = message
         refreshContent()
     }

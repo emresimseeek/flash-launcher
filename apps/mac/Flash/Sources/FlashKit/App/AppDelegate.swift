@@ -432,6 +432,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 presenter: services.presenter(), decorations: icons, announcer: services.announcer, probe: probe,
                 log: log, scheduler: services.scheduler, notificationCenter: services.workspaceCenter))
         controller.isCoreUnavailable = core == nil
+        controller.richUI.headlessHUD = paths.switches.recordsSystemCommands
         controller.frames = services.makeFrames?()
         if let makeInputAPI = services.makeInputSourceAPI {
             let switcher = InputSourceSwitch(
