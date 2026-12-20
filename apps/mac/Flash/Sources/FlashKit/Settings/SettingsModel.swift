@@ -132,7 +132,6 @@ public final class SettingsModel {
     @ObservationIgnored public let web: WebSettingsModel
     @ObservationIgnored public let ergonomics: ErgonomicsSettingsModel
     @ObservationIgnored public let dictationSettings: DictationSettingsModel
-    @ObservationIgnored public let aiSettings: AiSettingsModel
     @ObservationIgnored public let mcpSettings: McpSettingsModel
     @ObservationIgnored public let themeStudio: ThemeStudioModel
     @ObservationIgnored public let backupSync: BackupSyncSettingsModel
@@ -159,8 +158,6 @@ public final class SettingsModel {
 
     private func ensurePageLoaded(_ target: SettingsPage) {
         switch target {
-        case .ai:
-            aiSettings.ensureLoaded()
         case .themeStudio, .widgets:
             themeStudio.ensureLoaded()
         case .importExport:
@@ -280,7 +277,6 @@ public final class SettingsModel {
         web = WebSettingsModel(core: core)
         ergonomics = ErgonomicsSettingsModel(core: core)
         dictationSettings = DictationSettingsModel(core: core)
-        aiSettings = AiSettingsModel(core: core, deferLoad: true)
         mcpSettings = McpSettingsModel(core: core)
         themeStudio = ThemeStudioModel(core: core, deferLoad: true)
         backupSync = BackupSyncSettingsModel(core: core, deferLoad: true)
@@ -425,8 +421,6 @@ public final class SettingsModel {
             ergonomics.reload(section: section)
         case "dictation", "dictation_locale":
             dictationSettings.reload()
-        case "ai":
-            aiSettings.reload()
         case "mcp":
             mcpSettings.reload()
         case "theme_studio", "widgets", "backup", "byo_sync", "sync_e2ee":
@@ -712,7 +706,6 @@ public final class SettingsModel {
         appActions?.onDisappear()
         ergonomics.detach()
         dictationSettings.detach()
-        aiSettings.detach()
         mcpSettings.detach()
         detachStudio()
         web.detach()

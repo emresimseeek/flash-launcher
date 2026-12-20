@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Dictation: Zero-touch Tier 1/2/3 Smart Recognition controls and custom
+/// Settings > Dictation: Zero-touch Tier 1/2 Smart Recognition controls and custom
 /// `heard -> replacement` rules.
 struct DictationSmartSettingsSection: View {
     @Bindable var model: DictationSettingsModel
@@ -17,7 +17,7 @@ struct DictationSmartSettingsSection: View {
         StitchSectionCard(
             "Smart Recognition",
             footer:
-                "All smart tiers work automatically without manual setup. Spoken text, context hints, and AI prompts are never logged."
+                "All smart tiers work automatically without manual setup. Spoken text and context hints are never logged."
         ) {
             StitchToggleRow(
                 "Smart Tech & Phonetic Correction",
@@ -34,29 +34,6 @@ struct DictationSmartSettingsSection: View {
                     get: { model.autoContext },
                     set: { model.setAutoContext($0) }),
                 identifier: "flash.settings.dictation.smart.autoContext")
-
-            StitchSettingRow(
-                "AI Cleanup",
-                subtitle: cleanupSubtitle,
-                compact: true
-            ) {
-                HStack(spacing: DictationMetrics.statusPillGap) {
-                    smartStatusPill(cleanupBadgeTitle, color: cleanupBadgeColor)
-                        .accessibilityIdentifier("flash.settings.dictation.smart.aiStatus")
-                    Menu {
-                        ForEach(DictationAICleanupMode.allCases, id: \.self) { mode in
-                            Button(mode.title) {
-                                model.setAICleanupMode(mode)
-                            }
-                        }
-                    } label: {
-                        StitchMenuPillLabel(title: model.aiCleanupMode.title, isDark: isDark)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .accessibilityIdentifier("flash.settings.dictation.smart.aiCleanup")
-                }
-            }
 
             StitchToggleRow(
                 "Auto-download Base model (142 MB)",
@@ -103,67 +80,5 @@ struct DictationSmartSettingsSection: View {
                 }
             }
         }
-    }
-
-    private var cleanupSubtitle: String {
-        guard let avail = model.cleanupAvailability else {
-            return "Fixes misheard technical words after speaking"
-        }
-        switch model.aiCleanupMode {
-        case .off:
-            return "Only deterministic Tier 1 rules run"
-        case .auto:
-            return avail.onDeviceFoundationReady
-                ? avail.onDeviceFoundationReason
-                : avail.localAiAvailable
-                    ? "Uses already-running local AI (Ollama / LM Studio / MLX)"
-                    : "\(avail.onDeviceFoundationReason); falls back smoothly to Tier 1"
-        case .onDevice:
-            return avail.onDeviceFoundationReady || avail.localAiAvailable
-                ? "Runs strictly on this Mac with zero cloud calls"
-                : avail.onDeviceFoundationReason
-        case .flashAI:
-            return avail.flashAiAvailable
-                ? "Uses your configured Flash AI quick provider"
-                : "Configure a provider in Settings > AI to enable Flash AI cleanup"
-        }
-    }
-
-    private var cleanupBadgeTitle: String {
-        model.cleanupAvailability?.badgeText(for: model.aiCleanupMode) ?? model.aiCleanupMode.title
-    }
-
-    private var cleanupBadgeColor: Color {
-        guard let avail = model.cleanupAvailability else { return FlashStyle.textSecondary }
-        switch model.aiCleanupMode {
-        case .off:
-            return FlashStyle.textSecondary
-        case .auto:
-            return (avail.onDeviceFoundationReady || avail.localAiAvailable)
-                ? FlashStyle.statusSuccess
-                : FlashStyle.accentText
-        case .onDevice:
-            return (avail.onDeviceFoundationReady || avail.localAiAvailable)
-                ? FlashStyle.statusSuccess
-                : FlashStyle.statusWarning
-        case .flashAI:
-            return avail.flashAiAvailable ? FlashStyle.statusSuccess : FlashStyle.statusWarning
-        }
-    }
-
-    private func smartStatusPill(_ title: String, color: Color) -> some View {
-        let shape = RoundedRectangle(cornerRadius: StudioMetrics.badgeRadius, style: .continuous)
-        return Text(title)
-            .font(FlashTextStyle.onboardingBadge)
-            .foregroundStyle(color)
-            .padding(.horizontal, StudioMetrics.badgePadH)
-            .padding(.vertical, StudioMetrics.badgePadV)
-            .background(
-                shape.fill(StudioColorCodec.statusPillFill(color))
-                    .overlay(
-                        shape.strokeBorder(
-                            StudioColorCodec.statusPillBorder(color),
-                            lineWidth: PageMetrics.dividerWidth))
-            )
     }
 }

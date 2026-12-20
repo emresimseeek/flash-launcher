@@ -246,7 +246,6 @@ impl Core {
             .clipboard
             .as_ref()
             .map_or_default(|cb| cb.widget_recent_clips(8));
-        let (ai_count, ai_latest) = self.ai.recent_chats_summary();
         let plugin_summaries = self.collect_plugin_widget_summaries();
         let inputs = WidgetInputs {
             now_s,
@@ -258,12 +257,7 @@ impl Core {
             recent_clips: &recent_clips,
             weather: None,
             system: None,
-            ai_chats: (
-                ai_count,
-                ai_latest
-                    .as_ref()
-                    .map(|(id, title, model)| (id.as_str(), title.as_str(), model.as_str())),
-            ),
+            ai_chats: (0, None),
             plugin_summaries: &plugin_summaries,
         };
         build_widgets_snapshot(cfg, &inputs)

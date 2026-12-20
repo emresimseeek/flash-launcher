@@ -138,7 +138,6 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
         StartErgonomics();
         StartGameModeGuard();
         StartSpaceQuickLook();
-        StartAi();
         StartMcp();
         StartStudio();
         ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();

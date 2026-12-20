@@ -102,8 +102,7 @@ fn memory_and_uptime_read_short() {
 }
 
 #[test]
-fn the_ai_and_timer_chips_are_opt_in_and_have_their_keys() {
-    assert_eq!(Chip::Ai.key(), "ai");
+fn the_timer_chip_is_opt_in_and_has_its_key() {
     assert_eq!(Chip::Timer.key(), "timer");
-    assert!(!Chip::Ai.on_by_default() && !Chip::Timer.on_by_default());
+    assert!(!Chip::Timer.on_by_default());
 }

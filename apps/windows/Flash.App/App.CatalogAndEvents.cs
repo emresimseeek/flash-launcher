@@ -521,10 +521,6 @@ public partial class App
                 OnDictationSettingsChanged();
                 _settings?.OnSettingsChanged("dictation");
                 break;
-            case SettingsChangedEvent { Section: "ai" or "ai_routing" } aiSection:
-                OnAiSettingsChanged();
-                _settings?.OnSettingsChanged(aiSection.Section);
-                break;
             case SettingsChangedEvent { Section: "mcp" }:
                 OnMcpSettingsChanged();
                 _settings?.OnSettingsChanged("mcp");
@@ -604,9 +600,6 @@ public partial class App
                 break;
             case DictationChangedEvent:
                 _settings?.OnSettingsChanged("dictation");
-                break;
-            case AiChangedEvent:
-                OnAiChangedEvent();
                 break;
             case McpChangedEvent:
                 OnMcpChangedEvent();

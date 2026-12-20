@@ -31,15 +31,6 @@ public static class DictationValues
         (WhisperLocal, "Local Whisper"),
     ];
 
-    /// <summary>AI post-processing modes for <c>[dictation_smart].ai_cleanup</c>.</summary>
-    public static IReadOnlyList<(string Value, string Label)> AiCleanupModes { get; } =
-    [
-        ("auto", "Auto (Local AI)"),
-        ("on_device", "Local Only"),
-        ("flash_ai", "Flash AI"),
-        ("off", "Off"),
-    ];
-
     /// <summary>Common BCP-47 dictation language choices (<c>[dictation_locale].language</c>).</summary>
     public static IReadOnlyList<(string Value, string Label)> Languages { get; } =
     [
@@ -173,9 +164,6 @@ public sealed record DictationSettings
     /// <summary>Harvest transient in-memory app context hints (never logged).</summary>
     public bool AutoContext { get; init; } = true;
 
-    /// <summary>Tier 2 post-transcription AI cleanup mode.</summary>
-    public string AiCleanup { get; init; } = "auto";
-
     /// <summary>Automatically download Base (142 MB) in the background when hybrid mode is active.</summary>
     public bool AutoDownloadTurbo { get; init; } = true;
 
@@ -197,7 +185,6 @@ public sealed record DictationSettings
             Language = DictationValues.NormalizeLanguage(Str("dictation_locale.language")),
             PhoneticCorrection = Bool("dictation_smart.phonetic_correction", true),
             AutoContext = Bool("dictation_smart.auto_context", true),
-            AiCleanup = DictationValues.Pick(Str("dictation_smart.ai_cleanup"), DictationValues.AiCleanupModes, "auto"),
             AutoDownloadTurbo = Bool("dictation_smart.auto_download_turbo", true),
         };
     }
@@ -270,33 +257,16 @@ public sealed record DictationHintsAnswer(
     [property: JsonPropertyName("whisperPrompt")] string WhisperPrompt,
     [property: JsonPropertyName("effectiveTerms")] IReadOnlyList<string> EffectiveTerms);
 
-/// <summary>The answer of <c>ai_cleanup_run</c>.</summary>
-/// <param name="UsedAi">Whether a model refined the text.</param>
-/// <param name="Provider">Provider identifier when used.</param>
-/// <param name="Text">Final formatted text.</param>
-/// <param name="Style">Applied style.</param>
-public sealed record DictationAiCleanupAnswer(
-    [property: JsonPropertyName("usedAi")] bool UsedAi,
-    [property: JsonPropertyName("provider")] string Provider,
-    [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("style")] string Style);
-
 /// <summary>The answer of <c>smart_status</c>.</summary>
 /// <param name="PhoneticCorrection">Tier 1 enabled.</param>
 /// <param name="AutoContext">Context harvesting enabled.</param>
-/// <param name="AiCleanup">Configured cleanup mode.</param>
 /// <param name="AutoDownloadTurbo">Auto-download Base in hybrid mode.</param>
 /// <param name="ReplacementCount">Number of custom replacement rules.</param>
-/// <param name="LocalAiAvailable">Whether a local AI engine is already ready.</param>
-/// <param name="FlashAiAvailable">Whether Flash AI has a usable provider.</param>
 public sealed record DictationSmartStatusAnswer(
     [property: JsonPropertyName("phoneticCorrection")] bool PhoneticCorrection,
     [property: JsonPropertyName("autoContext")] bool AutoContext,
-    [property: JsonPropertyName("aiCleanup")] string AiCleanup,
     [property: JsonPropertyName("autoDownloadTurbo")] bool AutoDownloadTurbo,
-    [property: JsonPropertyName("replacementCount")] int ReplacementCount,
-    [property: JsonPropertyName("localAiAvailable")] bool LocalAiAvailable,
-    [property: JsonPropertyName("flashAiAvailable")] bool FlashAiAvailable);
+    [property: JsonPropertyName("replacementCount")] int ReplacementCount);
 
 /// <summary>Reads the core's Dictation answers and writes its commands, with no reflection (NativeAOT).</summary>
 public static class DictationJson
@@ -330,22 +300,6 @@ public static class DictationJson
     {
         w.WriteString("app_id", appId);
         w.WriteString("language", language);
-        w.WriteStartArray("context_terms");
-        foreach (var term in contextTerms)
-        {
-            w.WriteStringValue(term);
-        }
-        w.WriteEndArray();
-    });
-
-    /// <summary><c>ai_cleanup_run</c>.</summary>
-    public static string AiCleanupRun(string text, string appId, string language, string style, IReadOnlyList<string> contextTerms, bool localOnly) => FocusJson.Command("ai_cleanup_run", w =>
-    {
-        w.WriteString("text", text);
-        w.WriteString("app_id", appId);
-        w.WriteString("language", language);
-        w.WriteString("style", style);
-        w.WriteBoolean("local_only", localOnly);
         w.WriteStartArray("context_terms");
         foreach (var term in contextTerms)
         {
@@ -398,20 +352,15 @@ public static class DictationJson
     public static DictationHintsAnswer Hints(string json) =>
         JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationHintsAnswer) ?? new DictationHintsAnswer([], "", []);
 
-    /// <summary>An <c>ai_cleanup_run</c> answer.</summary>
-    public static DictationAiCleanupAnswer AiCleanup(string json) =>
-        JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationAiCleanupAnswer) ?? new DictationAiCleanupAnswer(false, "", "", "raw");
-
     /// <summary>A <c>smart_status</c> answer.</summary>
     public static DictationSmartStatusAnswer SmartStatus(string json) =>
-        JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationSmartStatusAnswer) ?? new DictationSmartStatusAnswer(true, true, "auto", true, 0, false, false);
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationSmartStatusAnswer) ?? new DictationSmartStatusAnswer(true, true, true, 0);
 }
 
 /// <summary>The source-generated serializer for the Dictation payloads.</summary>
 [JsonSerializable(typeof(FormattedDictation))]
 [JsonSerializable(typeof(DictationSaveAnswer))]
 [JsonSerializable(typeof(DictationHintsAnswer))]
-[JsonSerializable(typeof(DictationAiCleanupAnswer))]
 [JsonSerializable(typeof(DictationSmartStatusAnswer))]
 [JsonSerializable(typeof(List<DictationHistoryItem>))]
 [JsonSerializable(typeof(List<string>))]

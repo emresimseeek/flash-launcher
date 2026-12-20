@@ -166,9 +166,6 @@ public sealed class DictationPageModel : PageModel
     /// <summary>Turns transient RAM-only app context hints on or off.</summary>
     public void SetAutoContext(bool on) => WriteBool("smart", "dictation_smart.auto_context", on);
 
-    /// <summary>Picks the Tier 2 AI cleanup mode.</summary>
-    public void SetAiCleanup(string mode) => WriteChoice("smart", "dictation_smart.ai_cleanup", mode, DictationValues.AiCleanupModes);
-
     /// <summary>Turns background Base (142 MB) model download in hybrid mode on or off.</summary>
     public void SetAutoDownloadTurbo(bool on) => WriteBool("smart", "dictation_smart.auto_download_turbo", on);
 

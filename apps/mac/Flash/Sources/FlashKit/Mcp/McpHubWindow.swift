@@ -519,7 +519,7 @@ struct McpHubView: View {
                     NSPasteboard.general.setString(value, forType: .string)
                     copiedEndpoint = true
                     Task { @MainActor in
-                        try? await Task.sleep(for: AiMetrics.copyResetDelay)
+                        try? await Task.sleep(for: McpMetrics.copyResetDelay)
                         copiedEndpoint = false
                     }
                 } label: {

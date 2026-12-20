@@ -123,7 +123,6 @@ public partial class App
             CurrentDictationSettings,
             line => ((IActionHost)this).SetActionStatus(line),
             localRuntimeAvailable: true,
-            aiSink: text => _ai?.DictationArrived(text),
             engineCheck: LocalWhisperRefusal,
             gameModeActive: () => IsGameModeActive);
         _dictation.Changed += () =>

@@ -89,8 +89,6 @@ extension SettingsModel {
             themeStudio.reload()
         case .dictation:
             page = .dictation
-        case .ai:
-            page = .ai
         case .mcpHub:
             page = .mcpHub
         case .themeStudio:

@@ -63,9 +63,6 @@ public sealed record TopBarView
     /// <summary>The media chip's text.</summary>
     public string MediaText { get; init; } = "";
 
-    /// <summary>Whether the AI button shows.</summary>
-    public bool ShowAi { get; init; }
-
     /// <summary>Whether the audio chip shows.</summary>
     public bool ShowAudio { get; init; }
 
@@ -142,7 +139,6 @@ public static class TopBarModel
             ShowMenuItems = app.Length > 0,
             ShowMedia = media,
             MediaText = media ? MediaText(inputs.Media) : "",
-            ShowAi = s.ShowAiChip,
             ShowAudio = s.ShowAudioChip,
             Audio = inputs.Audio,
             ShowTimer = s.ShowTimerChip && inputs.Timer.IsActive && inputs.Island.Activity != IslandActivity.Timer,

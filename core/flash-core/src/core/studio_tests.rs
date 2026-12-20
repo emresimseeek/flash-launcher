@@ -211,13 +211,10 @@ fn start_widgets_core(name: &str) -> Core {
 fn widgets_layout_size_config_and_plugin_summaries_end_to_end() {
     let core = start_widgets_core("studio_widgets_layout");
 
-    // Zero index shift: ai_routing stays at 178, widgets_layout appends cleanly at 188.
+    // mcp follows dictation; widgets_layout follows the remaining late sections.
+    assert_eq!(core.setting_descriptor(126).unwrap().0, "mcp.enabled");
     assert_eq!(
-        core.setting_descriptor(178).unwrap().0,
-        "ai_routing.quick_provider"
-    );
-    assert_eq!(
-        core.setting_descriptor(188).unwrap().0,
+        core.setting_descriptor(166).unwrap().0,
         "widgets_layout.layout"
     );
 

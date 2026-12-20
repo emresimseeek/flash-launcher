@@ -104,7 +104,6 @@ pub fn face(chip: Chip, r: &Readings, a: &Activity, now_ms: i64) -> Option<Face>
             Some(t) => f(Some(Glyph::Timer), model::countdown(t.shown_ms)),
             None => f(Some(Glyph::Timer), String::new()),
         },
-        Chip::Ai => f(Some(Glyph::Sparkle), "AI".to_owned()),
         Chip::Tray => f(Some(Glyph::Tray), String::new()),
         Chip::Audio => {
             let v = r.volume?;

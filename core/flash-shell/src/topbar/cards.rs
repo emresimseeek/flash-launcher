@@ -36,8 +36,6 @@ pub const TASK_MANAGER: u32 = 40;
 pub const OPEN_SETTINGS: u32 = 41;
 /// Refresh the weather now.
 pub const WEATHER_REFRESH: u32 = 42;
-/// Open Flash AI.
-pub const AI_OPEN: u32 = 44;
 /// Open the Windows notification center.
 pub const NOTIFICATION_CENTER: u32 = 43;
 
@@ -61,10 +59,6 @@ pub fn rows(
     match chip {
         Chip::Clock | Chip::Calendar => clock_rows(r, a, (now_ms, pop)),
         Chip::Timer => timer_rows(a),
-        Chip::Ai => vec![
-            Row::Title("Flash AI".to_owned()),
-            Row::Buttons(vec![(AI_OPEN, "Open Flash AI".to_owned(), true)]),
-        ],
         Chip::Tray => vec![Row::Title("System tray".to_owned())],
         Chip::Audio => {
             let v = r.volume.unwrap_or(crate::chips::sources::Volume {

@@ -105,8 +105,6 @@ public enum DictationTarget
     Cursor,
     /// <summary>In a new note.</summary>
     Note,
-    /// <summary>As a prompt for Flash AI (Dictate to AI).</summary>
-    Ai,
 }
 
 /// <summary>The recorder's phase.</summary>
@@ -137,7 +135,6 @@ public sealed class DictationController(
     Action<string> status,
     Func<long>? clockMs = null,
     bool localRuntimeAvailable = false,
-    Action<string>? aiSink = null,
     Func<string?>? engineCheck = null,
     Func<bool>? gameModeActive = null)
 {
@@ -230,7 +227,6 @@ public sealed class DictationController(
         status(target switch
         {
             DictationTarget.Note => "Dictating to a note…",
-            DictationTarget.Ai => "Dictating to AI…",
             _ => "Dictating…",
         });
         return true;
@@ -335,50 +331,12 @@ public sealed class DictationController(
             AppLog.Warn($"dictation format failed kind={e.Kind}");
             formatted = new FormattedDictation(transcript.Trim(), "raw");
         }
-        if (now.AiCleanup != "off" && !string.IsNullOrWhiteSpace(formatted.Text))
-        {
-            try
-            {
-                var localOnly = now.AiCleanup != "flash_ai";
-                var cmd = DictationJson.AiCleanupRun(formatted.Text, _targetApp, now.Language, formatted.Style, contextTerms, localOnly);
-                var reply = await Task.Run(() => dictationCommand(cmd)).ConfigureAwait(true);
-                if (_sessionId != session)
-                {
-                    return;
-                }
-                var cleanup = DictationJson.AiCleanup(reply);
-                if (cleanup.UsedAi && !string.IsNullOrWhiteSpace(cleanup.Text))
-                {
-                    formatted = new FormattedDictation(cleanup.Text, cleanup.Style);
-                }
-            }
-            catch (FlashException e)
-            {
-                if (_sessionId != session)
-                {
-                    return;
-                }
-                AppLog.Warn($"dictation cleanup skipped kind={e.Kind}");
-            }
-        }
         if (_sessionId != session)
         {
             return;
         }
         Style = formatted.Style;
-        if (_target == DictationTarget.Ai)
-        {
-            if (aiSink is null)
-            {
-                status("Flash AI is not available");
-            }
-            else
-            {
-                aiSink(formatted.Text);
-                status("Dictation sent to AI");
-            }
-        }
-        else if (_target == DictationTarget.Note)
+        if (_target == DictationTarget.Note)
         {
             try
             {

@@ -65,8 +65,6 @@ internal static class SettingsPages
             Keywords = new[] { "bento", "strip", "cards", "weather", "system monitor", "now playing", "focus timer" },
         });
         registry.Register(new("ai", "AI", "Comment",
-            core => new AiPageModel(core, services, new Flash.App.Platform.UiTimers(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread())), AiPageModel.Sections,
-            (host, model) => new AiPage(host, (AiPageModel)model, recorder(), services.OpenMcpHub))
         {
             Group = SettingsGroups.Intelligence,
             Description = "Providers, models and chat defaults.",

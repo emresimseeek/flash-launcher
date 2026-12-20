@@ -75,17 +75,13 @@ extension AppDelegate {
             inserter = RecordingDictationInserter()
             liveStreamer = nil
         }
-        let cleanupService: DictationCleanupService =
-            record
-            ? NoOpDictationCleanupService()
-            : SmartDictationCleanupService { [weak self] in self?.core }
         let pill = DictationOverlayPanel(model: DictationPillModel(), ordersOnScreen: !record)
         let ducker = DictationAudioDucker(volume: AudioVolumeController(output: CoreAudioOutput()))
         let log: LogSink = services.log
         let repeating: RepeatingTimers = timers
         let dictation = DictationController(
             core: core, engineFor: engineFor, ducker: ducker, pill: pill, inserter: inserter, timers: repeating,
-            log: log, liveStreamer: liveStreamer, cleanupService: cleanupService)
+            log: log, liveStreamer: liveStreamer)
         dictation.onStatus = { [weak self] text in self?.showToolStatus(text) }
         dictation.onActiveChange = { [weak self] active in self?.model.isDictating = active }
         if !record {

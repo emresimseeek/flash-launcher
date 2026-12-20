@@ -237,7 +237,7 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
   MV3 WebExtensions in `extensions/browser/` talk to `flash browser-host` over Native Messaging
   stdio, feeding a RAM-only active-tab and open-tab cache (`<= 16 KiB` sanitized Markdown, incognito
   and sensitive domains excluded) for direct Root Search tab switching (`plugins/browsers/tabs.rs`,
-  `focus_tab` RPC), `{browser-tab}` placeholders, `@browser` Flash AI context, and
+  `focus_tab` RPC), `{browser-tab}` placeholders, and
   `Prefer Existing Tab` quicklinks. The C bridge exposes redacted state and
   commands via `flash_browser_state_json` and `flash_browser_command_json` and pushes updates via
   `FLASH_EVENT_KIND_BROWSER_BRIDGE_CHANGED` (30).
@@ -685,21 +685,13 @@ when nothing changed), so a changed folder stops until it is installed again.
   `Code`, `Raw`), local SQLite dictation history, and `FLASH_EVENT_KIND_DICTATION_CHANGED`
   notifications, paired with native Apple Speech (smart on-device + automatic fallback), Apple
   Offline Only, local `whisper.cpp` engines, and the non-activating Liquid Glass waveform pill.
-- **Flash AI (`core/flash-core/src/ai`, `core/flash-ai`, `[ai]`).** Pure-Rust local agent CLIs
-  (`claude`, `codex`, `agy` with zero API keys, argv-only invocation, and stdin-only prompts and
-  system instructions), local HTTP engines (Ollama, LM Studio, Apple MLX), and BYOK cloud (OpenAI,
-  Anthropic, Google Gemini, OpenRouter) streaming AI workspace with API keys stored exclusively in
-  OS Keychain / Credential Manager, persistent SQLite chats, floating Liquid Glass AI Chat and
-  Quick AI windows, built-in and custom commands (`{selection}`, `{clipboard}`, `{argument}`),
-  local AI profile and opt-in memories, `@context`/`@screen` resolution, and
-  `FLASH_EVENT_KIND_AI_CHANGED` stream events.
 - **Flash MCP Hub (`core/flash-mcp`, `core/flash-core/src/core/mcp*.rs`, `[mcp]`).** Hybrid
   Embedded / Attached `mcpgw`-compatible loopback Streamable HTTP gateway with compact status bar,
   5-tab segmented switcher, master-detail server inspector, constant-time Bearer
   auth, non-loopback `Origin` 403 guard, argv-only stdio/HTTP upstreams, stacked server/client
   ACLs, BLAKE3 tool pinning, one-click client sync (9 AI clients with dry-run, `0600` backups, and
   eject), on-demand Live Watch tailer, Doctor diagnostics, a built-in read/write-gated Flash Local
-  MCP Server, and approval-gated `@mcp` tool calling in Flash AI over `FLASH_EVENT_KIND_MCP_CHANGED`.
+  MCP Server over `FLASH_EVENT_KIND_MCP_CHANGED`.
 - **Native Hyper Key & Auto-Quit (`[hyperkey]`, `[auto_quit]`).** Core settings and validation for
   Caps Lock Hyper modifier mapping (quick-tap Escape / Caps Lock / Nothing, optional Shift) and
   opt-in idle background app closing with per-app timeouts and exclusion lists, executed natively

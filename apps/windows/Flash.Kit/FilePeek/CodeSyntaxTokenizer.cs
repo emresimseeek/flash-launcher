@@ -1,4 +1,4 @@
-namespace Flash.Kit.AI;
+namespace Flash.Kit.FilePeek;
 
 /// <summary>What a piece of a fenced code block is, for its colour.</summary>
 public enum CodeTokenKind

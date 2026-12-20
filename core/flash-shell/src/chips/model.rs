@@ -20,8 +20,6 @@ pub enum Chip {
     KeepAwake,
     /// The floating timer: its countdown while one runs, quick presets otherwise.
     Timer,
-    /// Opens Flash AI.
-    Ai,
     /// System tray icons popover.
     Tray,
     /// Master volume and mute.
@@ -38,7 +36,7 @@ pub enum Chip {
 
 impl Chip {
     /// Every chip in bar order, left to right.
-    pub const ORDER: [Self; 15] = [
+    pub const ORDER: [Self; 14] = [
         Self::Weather,
         Self::Calendar,
         Self::Telemetry,
@@ -47,7 +45,6 @@ impl Chip {
         Self::Wireless,
         Self::KeepAwake,
         Self::Timer,
-        Self::Ai,
         Self::Tray,
         Self::Audio,
         Self::Battery,
@@ -68,7 +65,6 @@ impl Chip {
             Self::Wireless => "wireless_battery",
             Self::KeepAwake => "keep_awake",
             Self::Timer => "timer",
-            Self::Ai => "ai",
             Self::Tray => "tray",
             Self::Audio => "audio",
             Self::Battery => "battery",
@@ -96,7 +92,6 @@ impl Chip {
     pub fn keep(self) -> u8 {
         match self {
             Self::Weather => 0,
-            Self::Ai => 1,
             Self::Notifications => 2,
             Self::Telemetry => 3,
             Self::Network => 4,
@@ -125,7 +120,6 @@ impl Chip {
             Self::Wireless => "Wireless devices",
             Self::KeepAwake => "Keep awake",
             Self::Timer => "Timer",
-            Self::Ai => "Flash AI",
             Self::Tray => "System tray",
             Self::Audio => "Volume",
             Self::Battery => "Battery",

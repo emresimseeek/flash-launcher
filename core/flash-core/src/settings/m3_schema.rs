@@ -24,8 +24,6 @@ pub const ALLOWED_DICTATION_ENGINES: &[&str] = &[
 /// Allowed whisper model sizes for `[dictation].whisper_model`. Legacy `"turbo"` stays accepted so
 /// existing config files load cleanly and is normalized to `"base"` by [`DictationSettings`].
 pub const ALLOWED_WHISPER_MODELS: &[&str] = &["tiny", "base", "small", "turbo"];
-/// Allowed AI post-processing modes for `[dictation_smart].ai_cleanup`.
-pub const ALLOWED_AI_CLEANUP_MODES: &[&str] = &["auto", "off", "on_device", "flash_ai"];
 /// Allowed hotkey trigger modes for `[dictation].hotkey_mode`.
 pub const ALLOWED_HOTKEY_MODES: &[&str] = &["toggle", "hold", "double_tap"];
 /// Allowed audio ducking modes while recording for `[dictation].duck_audio`.
@@ -214,7 +212,7 @@ pub const DICTATION_LOCALE_SCHEMA: Schema = Schema {
 
 /// Late-appended `[dictation_smart]` section (appended strictly after `[widgets_layout]` so
 /// earlier describe indices `0..191` never shift) controlling zero-touch technical recognition,
-/// context harvesting, AI cleanup, background Turbo model download, and custom replacements.
+/// context harvesting, background Base model download, and custom replacements.
 pub const DICTATION_SMART_SCHEMA: Schema = Schema {
     section: "dictation_smart",
     settings: &[
@@ -232,14 +230,6 @@ pub const DICTATION_SMART_SCHEMA: Schema = Schema {
             default: "true",
             doc: "Harvest transient in-memory app/context hints to bias dictation recognition (never logged).",
             check: None,
-            sync: SyncRule::PLAIN,
-        },
-        SettingDescriptor {
-            key: "ai_cleanup",
-            kind: SettingKind::String,
-            default: "\"auto\"",
-            doc: "Post-transcription AI cleanup mode: \"auto\", \"off\", \"on_device\", or \"flash_ai\".",
-            check: Some(check_ai_cleanup),
             sync: SyncRule::PLAIN,
         },
         SettingDescriptor {
@@ -289,13 +279,6 @@ fn check_engine(value: &Value) -> Result<(), &'static str> {
         _ => Err(
             "must be \"apple_speech\", \"apple_on_device\", \"whisper_local\", or \"hybrid_whisper\"",
         ),
-    }
-}
-
-fn check_ai_cleanup(value: &Value) -> Result<(), &'static str> {
-    match value.as_str() {
-        Some(s) if ALLOWED_AI_CLEANUP_MODES.contains(&s) => Ok(()),
-        _ => Err("must be \"auto\", \"off\", \"on_device\", or \"flash_ai\""),
     }
 }
 
@@ -443,11 +426,6 @@ mod tests {
             "legacy turbo stays accepted on load and normalizes to base"
         );
         assert!(check_whisper_model(&Value::String("huge".into())).is_err());
-        assert!(check_ai_cleanup(&Value::String("auto".into())).is_ok());
-        assert!(check_ai_cleanup(&Value::String("on_device".into())).is_ok());
-        assert!(check_ai_cleanup(&Value::String("flash_ai".into())).is_ok());
-        assert!(check_ai_cleanup(&Value::String("off".into())).is_ok());
-        assert!(check_ai_cleanup(&Value::String("cloud".into())).is_err());
         assert!(check_dictation_language(&Value::String("auto".into())).is_ok());
         assert!(check_dictation_language(&Value::String("tr-TR".into())).is_ok());
         assert!(check_dictation_language(&Value::String("en_US".into())).is_ok());

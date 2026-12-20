@@ -114,7 +114,6 @@ public static class RowSubtitle
         var prefix = dot > 0 ? iconKey[..dot] : iconKey;
         var label = prefix switch
         {
-            "ai" => "Flash AI",
             "clipboard" => "Clipboard",
             "calendar" => "Calendar",
             "capture" or "screenshots" => "Screen Capture",

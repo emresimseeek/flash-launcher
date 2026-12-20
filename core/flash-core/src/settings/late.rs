@@ -7,7 +7,6 @@ use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
 use super::m3_schema::{
     DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, DICTATION_SMART_SCHEMA, FOCUS_SCHEMA,
 };
-use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
@@ -58,7 +57,6 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "clipboard_history",
     "focus",
     "dictation",
-    "ai",
     "mcp",
     "browser",
     "theme_studio",
@@ -67,7 +65,6 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "byo_sync",
     "sync_e2ee",
     "dictation_locale",
-    "ai_routing",
     "widgets_layout",
     "dictation_smart",
 ];
@@ -120,8 +117,6 @@ pub(super) fn late_section_entry(
             .find(|(s, _)| s.section == "focus")
             .map(|&(_, index)| index);
         Some((&DICTATION_SCHEMA, owner))
-    } else if section == AI_SCHEMA.section {
-        Some((&AI_SCHEMA, None))
     } else if section == MCP_SCHEMA.section {
         Some((&MCP_SCHEMA, None))
     } else if section == BROWSER_EXTENSION_SCHEMA.section {
@@ -138,8 +133,6 @@ pub(super) fn late_section_entry(
         Some((&SYNC_E2EE_SCHEMA, None))
     } else if section == DICTATION_LOCALE_SCHEMA.section {
         Some((&DICTATION_LOCALE_SCHEMA, None))
-    } else if section == AI_ROUTING_SCHEMA.section {
-        Some((&AI_ROUTING_SCHEMA, None))
     } else if section == WIDGETS_LAYOUT_SCHEMA.section {
         Some((&WIDGETS_LAYOUT_SCHEMA, None))
     } else if section == DICTATION_SMART_SCHEMA.section {

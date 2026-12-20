@@ -9,7 +9,6 @@ use tracing::warn;
 
 use super::edit::{Written, put_keeping_decor, section_table};
 use super::late::{LATE_SECTIONS, late_section_entry};
-use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
@@ -51,8 +50,6 @@ pub(crate) type SyncSettingsHook =
     Arc<dyn Fn(&SettingsSnapshot, &SettingsSnapshot, SettingsOrigin) + Send + Sync>;
 /// Callback invoked when `[text_in_images] enabled` changes.
 pub(crate) type TextInImagesHook = Arc<dyn Fn(bool) + Send + Sync>;
-/// Callback invoked when `[ai]` settings change.
-pub(crate) type AiSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 /// Callback invoked when `[mcp]` settings change.
 pub(crate) type McpSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 /// Callback invoked when `[browser]` settings change.
@@ -173,8 +170,6 @@ pub(crate) struct SettingsService {
     sync_hook: Mutex<Option<SyncSettingsHook>>,
     // Notified when `[text_in_images] enabled` changes.
     text_in_images_hook: Mutex<Option<TextInImagesHook>>,
-    // Notified when `[ai]` changes.
-    ai_hook: Mutex<Option<AiSettingsHook>>,
     // Notified when `[mcp]` changes.
     mcp_hook: Mutex<Option<McpSettingsHook>>,
     // Notified when `[browser]` changes.
@@ -269,7 +264,6 @@ impl SettingsService {
             rates: Mutex::new(None),
             sync_hook: Mutex::new(None),
             text_in_images_hook: Mutex::new(None),
-            ai_hook: Mutex::new(None),
             mcp_hook: Mutex::new(None),
             browser_hook: Mutex::new(None),
             studio_hook: Mutex::new(None),
@@ -285,11 +279,6 @@ impl SettingsService {
     /// Registers a callback invoked when `[text_in_images] enabled` changes.
     pub(crate) fn set_text_in_images_hook(&self, hook: TextInImagesHook) {
         *crate::sync::lock(&self.text_in_images_hook) = Some(hook);
-    }
-
-    /// Registers a callback invoked when `[ai]` settings change.
-    pub(crate) fn set_ai_hook(&self, hook: AiSettingsHook) {
-        *crate::sync::lock(&self.ai_hook) = Some(hook);
     }
 
     /// Registers a callback invoked when `[mcp]` settings change.
@@ -741,13 +730,6 @@ impl SettingsService {
             .any(|&i| self.schemas[i].section == TEXT_IN_IMAGES_SCHEMA.section)
         {
             self.notify_text_in_images(&current);
-        }
-        if changed.iter().any(|&i| {
-            let s = self.schemas[i].section;
-            s == AI_SCHEMA.section || s == AI_ROUTING_SCHEMA.section
-        }) && let Some(hook) = crate::sync::lock(&self.ai_hook).clone()
-        {
-            hook(&current);
         }
         if changed
             .iter()

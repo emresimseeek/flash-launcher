@@ -239,21 +239,21 @@ fn setting_describe_rejects_bad_arguments_and_fills_the_info() {
         // [store] two, [browsers] one, [web] one, [screenshots] one, [text_in_images] one,
         // [contacts] one, [calendar] two, [reminders] one, [app_notes] one, [emoji] one,
         // [hyperkey] three, [auto_quit] four, [notes] three, [quicklinks] two, [paste] one,
-        // [clipboard_history] three, [focus] eight, [dictation] nine, [ai] twelve, [mcp] ten,
+        // [clipboard_history] three, [focus] eight, [dictation] nine, [mcp] ten,
         // [browser] six, [theme_studio] two, [widgets] five, [backup] five, [byo_sync] nine,
-        // [sync_e2ee] two, [dictation_locale] one, [ai_routing] ten, [widgets_layout] four,
-        // and [dictation_smart] five, so index 197 is past the end.
-        let s = flash_ffi::flash_setting_describe(core.0, 197, &raw mut info, size, &raw mut err);
+        // [sync_e2ee] two, [dictation_locale] one, [widgets_layout] four, and
+        // [dictation_smart] four, so index 174 is past the end.
+        let s = flash_ffi::flash_setting_describe(core.0, 174, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::NotFound, 2));
-        let s = flash_ffi::flash_setting_describe(core.0, 192, &raw mut info, size, &raw mut err);
+        let s = flash_ffi::flash_setting_describe(core.0, 170, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));
         assert_eq!(flash_str(info.key), "dictation_smart.phonetic_correction");
-        let s = flash_ffi::flash_setting_describe(core.0, 188, &raw mut info, size, &raw mut err);
+        let s = flash_ffi::flash_setting_describe(core.0, 166, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));
         assert_eq!(flash_str(info.key), "widgets_layout.layout");
-        let s = flash_ffi::flash_setting_describe(core.0, 178, &raw mut info, size, &raw mut err);
+        let s = flash_ffi::flash_setting_describe(core.0, 126, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));
-        assert_eq!(flash_str(info.key), "ai_routing.quick_provider");
+        assert_eq!(flash_str(info.key), "mcp.enabled");
         let s = flash_ffi::flash_setting_describe(core.0, 48, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));
         assert_eq!(flash_str(info.key), "text.copy_fallback");

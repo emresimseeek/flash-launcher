@@ -15,9 +15,6 @@ extension LauncherController: NSTextFieldDelegate {
         transientMessage = nil
         textTimeNanoseconds = uptimeNanoseconds()
         let currentText = content.field.stringValue
-        if handleInlineQuickAiTextChange(currentText) {
-            return
-        }
         if session.scope == .root, !isPresentingWebPanel, currentText.lowercased() == "mc " {
             enter(.nowPlaying)
             instantEntryKeyword = "mc"
@@ -71,9 +68,6 @@ extension LauncherController: NSTextFieldDelegate {
             return true
         }
         if handleMediaControllerCommand(commandSelector) {
-            return true
-        }
-        if handleInlineQuickAiCommand(commandSelector) {
             return true
         }
         if !actionsAreOpen,
@@ -135,9 +129,6 @@ extension LauncherController: NSTextFieldDelegate {
                 !actionsAreOpen
             {
                 let typed = content.field.stringValue
-                if !typed.isEmpty, onQuickAiTab?(typed) == true {
-                    return true
-                }
                 enter(.clipboard, carrying: typed)
             }
             return true
