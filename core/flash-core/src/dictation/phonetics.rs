@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use super::styling::DictationStyle;
 use super::vocabulary::{
-    DEFAULT_VOCABULARY, fold_with_spans, is_turkish_locale, is_unicode_word_char,
-    replace_term_span_ci, turkish_fold,
+    DEFAULT_VOCABULARY, fold_with_spans, folded_byte_for_orig, is_turkish_locale,
+    is_unicode_word_char, replace_term_span_ci, turkish_fold,
 };
 
 /// Turkish inflectional suffixes preserved cleanly with an apostrophe after foreign/tech stems.
@@ -258,6 +258,10 @@ const NUMBER_WORDS: &[(&str, &str)] = &[
     ("yedi", "7"),
 ];
 
+fn fold_term(s: &str, is_turkish: bool) -> String {
+    turkish_fold(s, is_turkish && !s.is_ascii())
+}
+
 /// Recovers technical terms from speech recognizer N-best segment alternatives when the top
 /// hypothesis missed a known vocabulary term.
 #[must_use]
@@ -275,7 +279,7 @@ pub fn recover_from_alternatives(
         let trimmed = term.trim();
         if !trimmed.is_empty() {
             lookup
-                .entry(turkish_fold(trimmed, is_turkish))
+                .entry(fold_term(trimmed, is_turkish))
                 .or_insert(trimmed);
         }
     }
@@ -288,12 +292,12 @@ pub fn recover_from_alternatives(
         if top.chars().count() < 2 {
             continue;
         }
-        let top_folded = turkish_fold(top, is_turkish);
+        let top_folded = fold_term(top, is_turkish);
         if lookup.contains_key(&top_folded) {
             continue;
         }
         for alt_raw in group.iter().skip(1) {
-            let alt_folded = turkish_fold(alt_raw.trim(), is_turkish);
+            let alt_folded = fold_term(alt_raw.trim(), is_turkish);
             if let Some(&canonical) = lookup.get(&alt_folded) {
                 out = replace_term_span_ci(&out, top, canonical, is_turkish);
                 break;
@@ -358,10 +362,12 @@ pub fn apply_phonetics_and_replacements(
         out = replace_term_span_ci(&out, heard, target, is_tr);
     }
 
-    // 5. Normalize "layer bir" / "lazer bir" / "leyla bir" safely.
+    // 5. Normalize Turkish-locale "layer bir" / "lazer bir" / "leyla bir" and tech-context rules
+    // only when speaking Turkish (or mixed TR/EN containing Turkish letters) so pure English
+    // phrases like "bag of words" or "in my bag before deploy" are never rewritten.
     let has_tech =
         style == DictationStyle::Code || contains_tech_signal(&out, context_terms, is_tr);
-    if has_tech {
+    if is_tr && has_tech {
         out = normalize_layer_aliases(&out, is_tr);
         for &(heard, target, with_suffix) in TECH_CONTEXT_RULES {
             out = if with_suffix {
@@ -388,24 +394,42 @@ fn has_turkish_letters(text: &str) -> bool {
 }
 
 fn contains_tech_signal(text: &str, context_terms: &[String], is_tr: bool) -> bool {
-    let folded = turkish_fold(text, is_tr);
-    let tokens: Vec<&str> = folded
+    let folded_tr = turkish_fold(text, is_tr);
+    let folded_ascii = turkish_fold(text, false);
+    let tokens_tr: Vec<&str> = folded_tr
         .split(|c: char| !is_unicode_word_char(c))
         .filter(|s| !s.is_empty())
         .collect();
-    if tokens.iter().any(|tok| TECH_SIGNALS.contains(tok)) {
+    let tokens_ascii: Vec<&str> = folded_ascii
+        .split(|c: char| !is_unicode_word_char(c))
+        .filter(|s| !s.is_empty())
+        .collect();
+    if tokens_tr.iter().any(|tok| TECH_SIGNALS.contains(tok))
+        || tokens_ascii.iter().any(|tok| TECH_SIGNALS.contains(tok))
+    {
         return true;
     }
     for term in context_terms {
-        let key = turkish_fold(term.trim(), is_tr);
-        if key.chars().count() >= 3 && tokens.iter().any(|tok| *tok == key) {
+        let trimmed = term.trim();
+        let key = fold_term(trimmed, is_tr);
+        let pool = if trimmed.is_ascii() {
+            &tokens_ascii
+        } else {
+            &tokens_tr
+        };
+        if key.chars().count() >= 3 && pool.iter().any(|tok| *tok == key) {
             return true;
         }
     }
     for &builtin in DEFAULT_VOCABULARY {
         if builtin.chars().count() >= 4 {
-            let key = turkish_fold(builtin, is_tr);
-            if tokens.iter().any(|tok| *tok == key) {
+            let key = fold_term(builtin, is_tr);
+            let pool = if builtin.is_ascii() {
+                &tokens_ascii
+            } else {
+                &tokens_tr
+            };
+            if pool.iter().any(|tok| *tok == key) {
                 return true;
             }
         }
@@ -430,11 +454,17 @@ fn replace_with_turkish_suffix(input: &str, heard: &str, target: &str, is_turkis
     let mut search_from = 0_usize;
     while let Some(rel) = folded[search_from..].find(&folded_heard) {
         let f_start = search_from + rel;
-        let f_end = f_start + folded_heard.len();
         let c_start = folded[..f_start].chars().count();
         let c_end = c_start + heard_chars;
         if c_end > spans.len() || c_end == 0 {
             break;
+        }
+        let splits_expansion = (c_start > 0 && spans[c_start].0 == spans[c_start - 1].0)
+            || (c_end < spans.len() && spans[c_end].0 == spans[c_end - 1].0);
+        if splits_expansion {
+            let step = folded[f_start..].chars().next().map_or(1, char::len_utf8);
+            search_from = f_start + step;
+            continue;
         }
         let orig_start = spans[c_start].0;
         let orig_end = spans[c_end - 1].1;
@@ -452,17 +482,17 @@ fn replace_with_turkish_suffix(input: &str, heard: &str, target: &str, is_turkis
                 out.push_str(&input[orig_cursor..orig_start]);
                 out.push_str(target);
                 orig_cursor = orig_end;
-                search_from = f_end;
+                search_from = folded_byte_for_orig(&folded, &spans, orig_cursor);
                 continue;
             }
-            if let Some(word_tail) = word_tail_if_turkish_suffix(after, is_turkish) {
+            if is_turkish && let Some(word_tail) = word_tail_if_turkish_suffix(after, is_turkish) {
                 let tail_bytes = word_tail.len();
                 out.push_str(&input[orig_cursor..orig_start]);
                 out.push_str(target);
                 out.push('\'');
                 out.push_str(word_tail);
                 orig_cursor = orig_end + tail_bytes;
-                search_from = (f_end + turkish_fold(word_tail, fold_tr).len()).min(folded.len());
+                search_from = folded_byte_for_orig(&folded, &spans, orig_cursor);
                 continue;
             }
         }
@@ -609,5 +639,60 @@ mod tests {
             out,
             "redis cache'i temizle ve cache'lenmiyor hatasını düzelt"
         );
+    }
+
+    #[test]
+    fn dotted_capital_i_suffix_never_panics_and_ascii_folding_matches_in_tr() {
+        let mut map = BTreeMap::new();
+        map.insert("api".to_owned(), "API".to_owned());
+        for lang in ["tr-TR", "en-US"] {
+            let _ = apply_phonetics_and_replacements(
+                "PROKSİi PROKSİa PROKSİe APİi",
+                DictationStyle::Code,
+                lang,
+                &[],
+                &map,
+            );
+        }
+        let recovered = recover_from_alternatives(
+            "servis apı ve sqlıte hatası",
+            &[
+                vec!["apı".to_owned(), "api".to_owned()],
+                vec!["sqlıte".to_owned(), "sqlite".to_owned()],
+            ],
+            &["API".to_owned(), "SQLite".to_owned()],
+            true,
+        );
+        assert_eq!(recovered, "servis API ve SQLite hatası");
+
+        let fastapi = apply_phonetics_and_replacements(
+            "fastapi keş temizlenmiyor",
+            DictationStyle::Raw,
+            "tr-TR",
+            &[],
+            &BTreeMap::new(),
+        );
+        assert_eq!(fastapi, "fastapi cache temizlenmiyor");
+
+        let swiftui = apply_phonetics_and_replacements(
+            "swiftui keş",
+            DictationStyle::Raw,
+            "tr-TR",
+            &[],
+            &BTreeMap::new(),
+        );
+        assert_eq!(swiftui, "swiftui cache");
+    }
+
+    #[test]
+    fn english_dictation_does_not_apply_turkish_bag_to_bug_rule() {
+        let out = apply_phonetics_and_replacements(
+            "bag of words and put laptop in my bag before deploy",
+            DictationStyle::Code,
+            "en-US",
+            &[],
+            &BTreeMap::new(),
+        );
+        assert_eq!(out, "bag of words and put laptop in my bag before deploy");
     }
 }

@@ -192,16 +192,17 @@ impl AiService {
         local_only: bool,
     ) -> Option<crate::dictation::cleanup::DictationAiTarget> {
         let mut g = lock(&self.inner);
+        let is_local_ready = |inner: &AiInner, p: AiProviderKind| {
+            inner.discovered_models.iter().any(|m| m.provider == p)
+                || inner.provider_probes.get(&p).is_some_and(|pr| pr.ok)
+        };
         let local_ready = [
             AiProviderKind::Ollama,
             AiProviderKind::LmStudio,
             AiProviderKind::Mlx,
         ]
         .into_iter()
-        .find(|&p| {
-            g.discovered_models.iter().any(|m| m.provider == p)
-                || g.provider_probes.get(&p).is_some_and(|pr| pr.ok)
-        });
+        .find(|&p| is_local_ready(&g, p));
         let (provider, model) = if local_only {
             let p = local_ready?;
             let m = self::types::first_model_for_provider(&g, p);
@@ -224,7 +225,7 @@ impl AiService {
                     self::types::first_model_for_provider(&g, fallback_p),
                 )
             } else if p.is_local() {
-                if local_ready == Some(p) {
+                if is_local_ready(&g, p) {
                     (p, m)
                 } else {
                     return None;

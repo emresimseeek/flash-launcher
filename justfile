@@ -847,7 +847,6 @@ mac-app: xcframework
     cp "$cli_bin" "$app/Contents/Helpers/flash"
     cp "$box_bin" "$app/Contents/Helpers/flash-box"
     whisper_helper="${FLASH_WHISPER_HELPER:-{{cargo_target}}/whisper-cpp/v1.9.6/whisper-cli}"
-    has_whisper_helper=0
     if [ -x "$whisper_helper" ]; then
         whisper_newer="$(otool -l "$whisper_helper" | awk -v t="$target" '$1 == "minos" { split($2, v, "."); split(t, w, "."); if (v[1] + 0 > w[1] + 0 || (v[1] + 0 == w[1] + 0 && v[2] + 0 > w[2] + 0)) print $2 }' | sort -u)"
         if [ -n "$whisper_newer" ]; then
@@ -856,7 +855,6 @@ mac-app: xcframework
         fi
         cp "$whisper_helper" "$app/Contents/Helpers/whisper-cli"
         chmod 755 "$app/Contents/Helpers/whisper-cli"
-        has_whisper_helper=1
     elif [ "${FLASH_REQUIRE_WHISPER_HELPER:-0}" = "1" ]; then
         echo "mac-app: required whisper-cli helper not found at $whisper_helper (run 'just mac-whisper-helper')" >&2
         exit 1
@@ -1072,7 +1070,7 @@ _mac-sign app:
     codesign --force "$ts_flag" --sign "$identity" --options runtime -i "${bundle_id}.cli" "$app/Contents/Helpers/flash" >/dev/null 2>&1 || { echo "mac-app: codesign failed for flash helper" >&2; exit 1; }
     codesign --verify --strict "$app/Contents/Helpers/flash"
     check_runtime "$app/Contents/Helpers/flash" || { echo "mac-app: flash helper is missing the hardened runtime flag" >&2; exit 1; }
-    if [ "$has_whisper_helper" = "1" ]; then
+    if [ -x "$app/Contents/Helpers/whisper-cli" ]; then
         codesign --force "$ts_flag" --sign "$identity" --options runtime -i "${bundle_id}.whisper" "$app/Contents/Helpers/whisper-cli" >/dev/null 2>&1 || { echo "mac-app: codesign failed for whisper-cli helper" >&2; exit 1; }
         codesign --verify --strict "$app/Contents/Helpers/whisper-cli"
         check_runtime "$app/Contents/Helpers/whisper-cli" || { echo "mac-app: whisper-cli helper is missing the hardened runtime flag" >&2; exit 1; }

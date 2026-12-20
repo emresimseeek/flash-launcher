@@ -319,9 +319,9 @@ public final class HybridWhisperDictationEngine: DictationEngine {
         finalWait = scheduler.schedule(after: DictationMetrics.finalResultTimeout) { [weak self] in
             self?.completeWithWhisperOrApple()
         }
-        // Wait briefly for Apple's final segment only when Whisper isn't ready; when Whisper IS ready,
-        // start Whisper right away so the user doesn't pay Apple's final timeout on top of Whisper.
-        if models.binaryURL() != nil, resolvedReadyModel() != nil {
+        // Wait briefly for Apple's final segment only when Whisper isn't ready; when Apple is
+        // already final or Whisper IS ready, proceed right away instead of waiting for timeout.
+        if appleDone || (models.binaryURL() != nil && resolvedReadyModel() != nil) {
             completeWithWhisperOrApple()
         }
     }
@@ -360,7 +360,7 @@ public final class HybridWhisperDictationEngine: DictationEngine {
             promptOverride: lastWhisperPrompt)
         let run = WhisperRun()
         currentRun = run
-        Task.detached {
+        Task.detached { [weak self] in
             let result = WhisperLocalDictationEngine.transcribePCM(
                 pcm: pcmData, binary: binary, base: base, arguments: args, run: run)
             await MainActor.run { [weak self] in

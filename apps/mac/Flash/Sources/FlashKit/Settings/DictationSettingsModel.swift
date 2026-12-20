@@ -396,7 +396,6 @@ public final class DictationSettingsModel {
             let failure = await models.download(size)
             guard let self else { return }
             self.refreshModels()
-            self.downloadingModels.remove(size)
             self.errorText = failure?.message
             self.noticeText = failure == nil ? "The \(size.rawValue) model is ready" : nil
         }

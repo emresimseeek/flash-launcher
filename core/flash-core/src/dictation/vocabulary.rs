@@ -303,6 +303,23 @@ fn byte_to_char_idx(folded: &str, byte_idx: usize) -> usize {
     folded[..byte_idx].chars().count()
 }
 
+/// Returns the byte offset in `folded` of the first folded char originating at or after `orig_byte`.
+#[must_use]
+pub(crate) fn folded_byte_for_orig(
+    folded: &str,
+    spans: &[(usize, usize)],
+    orig_byte: usize,
+) -> usize {
+    let mut byte_off = 0_usize;
+    for (ch, &(orig_start, _)) in folded.chars().zip(spans.iter()) {
+        if orig_start >= orig_byte {
+            return byte_off;
+        }
+        byte_off += ch.len_utf8();
+    }
+    folded.len()
+}
+
 /// Replaces every Unicode word-bounded case-insensitive occurrence of `needle` with `replacement`.
 #[must_use]
 pub fn replace_term_span_ci(
@@ -334,6 +351,13 @@ pub fn replace_term_span_ci(
         if c_end > spans.len() || c_end == 0 {
             break;
         }
+        let splits_expansion = (c_start > 0 && spans[c_start].0 == spans[c_start - 1].0)
+            || (c_end < spans.len() && spans[c_end].0 == spans[c_end - 1].0);
+        if splits_expansion {
+            let next_step = folded[f_start..].chars().next().map_or(1, char::len_utf8);
+            search_from = f_start + next_step;
+            continue;
+        }
         let orig_start = spans[c_start].0;
         let orig_end = spans[c_end - 1].1;
         let left_ok = input[..orig_start]
@@ -349,6 +373,9 @@ pub fn replace_term_span_ci(
             out.push_str(replacement);
             orig_cursor = orig_end;
             search_from = f_end;
+            if !folded.is_char_boundary(search_from) {
+                search_from = folded_byte_for_orig(&folded, &spans, orig_cursor);
+            }
         } else {
             let next_step = folded[f_start..].chars().next().map_or(1, char::len_utf8);
             search_from = f_start + next_step;

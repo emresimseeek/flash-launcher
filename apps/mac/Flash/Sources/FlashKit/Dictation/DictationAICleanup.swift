@@ -173,23 +173,34 @@ public final class SmartDictationCleanupService: DictationCleanupService {
         systemPrompt: String, userPrompt: String
     ) async -> String? {
         #if canImport(FoundationModels)
-            let resultBox = CleanupTextBox()
+            let gate = OneShotCleanupGate()
             let worker = Task.detached {
-                let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: systemPrompt)
-                let response = try await session.respond(to: userPrompt)
-                resultBox.store(response.content)
+                defer { gate.finish(with: nil) }
+                do {
+                    let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: systemPrompt)
+                    let response = try await session.respond(to: userPrompt)
+                    let text = response.content
+                    gate.finish(with: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text)
+                } catch {
+                    gate.finish(with: nil)
+                }
             }
             let timeoutTask = Task.detached {
                 try? await Task.sleep(for: foundationTimeout)
                 worker.cancel()
+                gate.finish(with: nil)
             }
-            _ = await worker.result
+            let result = await withTaskCancellationHandler {
+                await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
+                    gate.attach(cont)
+                }
+            } onCancel: {
+                worker.cancel()
+                timeoutTask.cancel()
+                gate.finish(with: nil)
+            }
             timeoutTask.cancel()
-            let text = resultBox.load()
-            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return nil
-            }
-            return text
+            return result
         #else
             _ = systemPrompt
             _ = userPrompt
@@ -198,16 +209,35 @@ public final class SmartDictationCleanupService: DictationCleanupService {
     }
 }
 
-private final class CleanupTextBox: @unchecked Sendable {
+private final class OneShotCleanupGate: @unchecked Sendable {
     private let lock = NSLock()
-    private var value: String?
+    private var resolved = false
+    private var result: String?
+    private var continuation: CheckedContinuation<String?, Never>?
 
-    func store(_ text: String) {
-        lock.withLock { value = text }
+    func attach(_ cont: CheckedContinuation<String?, Never>) {
+        let ready: (Bool, String?) = lock.withLock {
+            if resolved {
+                return (true, result)
+            }
+            continuation = cont
+            return (false, nil)
+        }
+        if ready.0 {
+            cont.resume(returning: ready.1)
+        }
     }
 
-    func load() -> String? {
-        lock.withLock { value }
+    func finish(with value: String?) {
+        let cont: CheckedContinuation<String?, Never>? = lock.withLock {
+            guard !resolved else { return nil }
+            resolved = true
+            result = value
+            let pending = continuation
+            continuation = nil
+            return pending
+        }
+        cont?.resume(returning: value)
     }
 }
 

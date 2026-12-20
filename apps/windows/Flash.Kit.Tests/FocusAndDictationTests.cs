@@ -776,4 +776,48 @@ public sealed class FocusAndDictationTests
             Assert.Empty(page.Replacements);
         }
     }
+
+    [Fact]
+    public async Task CancelDuringPendingAiCleanupDiscardsLateDelivery()
+    {
+        var enteredCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var surface = new FakeSurface();
+        var engine = new FakeEngine { Transcript = "stale words" };
+        var historyAdded = 0;
+        var controller = new DictationController(
+            engine,
+            new MediaOutputDucker(new FakeOutput()),
+            surface,
+            json =>
+            {
+                if (json.Contains("\"ai_cleanup_run\"", StringComparison.Ordinal))
+                {
+                    enteredCleanup.TrySetResult();
+                    _ = releaseCleanup.Task.Wait(TimeSpan.FromSeconds(5));
+                    return """{"usedAi":true,"provider":"ollama","text":"STALE CLEANED","style":"code"}""";
+                }
+                if (json.Contains("\"history_add\"", StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref historyAdded);
+                }
+                return """{"text":"stale words","style":"code"}""";
+            },
+            (_, _) => "",
+            () => "code.exe",
+            () => new DictationSettings { AiCleanup = "auto" },
+            _ => { });
+
+        Assert.True(await controller.StartAsync(DictationTarget.Cursor));
+        var stopTask = controller.StopAsync();
+        await enteredCleanup.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await controller.CancelAsync();
+        Assert.Equal(DictationPhase.Idle, controller.Phase);
+        releaseCleanup.TrySetResult();
+        await stopTask;
+
+        Assert.Equal(DictationPhase.Idle, controller.Phase);
+        Assert.Empty(surface.Inserted);
+        Assert.Equal(0, historyAdded);
+    }
 }

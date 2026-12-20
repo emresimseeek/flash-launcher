@@ -142,7 +142,7 @@ pub fn validate_cleanup_output(original: &str, candidate: &str) -> Option<String
     if stripped.is_empty() {
         return None;
     }
-    let lower = stripped.to_ascii_lowercase();
+    let lower = turkish_fold(stripped, true);
     if REJECTED_PREFIXES.iter().any(|p| lower.starts_with(p)) {
         return None;
     }
@@ -340,6 +340,10 @@ mod tests {
                 "düzeltilmiş halini kontrol et",
                 "Düzeltilmiş metin: kontrol et"
             ),
+            None
+        );
+        assert_eq!(
+            validate_cleanup_output("lazer bir enciniks keş", "Çıktı: Layer 1 Nginx cache"),
             None
         );
         assert_eq!(

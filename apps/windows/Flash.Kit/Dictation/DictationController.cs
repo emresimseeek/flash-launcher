@@ -155,6 +155,7 @@ public sealed class DictationController(
     private string _targetApp = "";
     private DictationTarget _target;
     private long _startedAt;
+    private long _sessionId;
 
     /// <summary>The phase.</summary>
     public DictationPhase Phase { get; private set; }
@@ -194,6 +195,8 @@ public sealed class DictationController(
         _target = target;
         _targetApp = frontAppId() ?? "";
         Style = StyleFor(_targetApp);
+        _sessionId++;
+        var session = _sessionId;
         Phase = DictationPhase.Recording;
         _startedAt = _clock();
         Changed?.Invoke();
@@ -209,6 +212,14 @@ public sealed class DictationController(
         {
             AppLog.Warn($"dictation start failed type={e.GetType().Name}");
             started = false;
+        }
+        if (_sessionId != session)
+        {
+            if (started)
+            {
+                _ = engine.CancelAsync();
+            }
+            return false;
         }
         if (!started)
         {
@@ -232,6 +243,7 @@ public sealed class DictationController(
         {
             return;
         }
+        var session = _sessionId;
         Phase = DictationPhase.Finishing;
         Changed?.Invoke();
         string transcript;
@@ -246,19 +258,29 @@ public sealed class DictationController(
         }
         finally
         {
-            // The audio comes back before anything is pasted, so the target app is heard as it was.
-            RestoreAudio();
-            surface.HidePill();
+            if (_sessionId == session)
+            {
+                // The audio comes back before anything is pasted, so the target app is heard as it was.
+                RestoreAudio();
+                surface.HidePill();
+            }
+        }
+        if (_sessionId != session)
+        {
+            return;
         }
         var duration = Math.Max(0, _clock() - _startedAt);
         try
         {
-            await DeliverAsync(transcript, duration, settings()).ConfigureAwait(true);
+            await DeliverAsync(transcript, duration, settings(), session).ConfigureAwait(true);
         }
         finally
         {
-            Phase = DictationPhase.Idle;
-            Changed?.Invoke();
+            if (_sessionId == session)
+            {
+                Phase = DictationPhase.Idle;
+                Changed?.Invoke();
+            }
         }
     }
 
@@ -269,6 +291,7 @@ public sealed class DictationController(
         {
             return;
         }
+        _sessionId++;
         try
         {
             await engine.CancelAsync().ConfigureAwait(true);
@@ -289,12 +312,13 @@ public sealed class DictationController(
     {
         if (Phase != DictationPhase.Idle)
         {
+            _sessionId++;
             _ = engine.CancelAsync();
             End();
         }
     }
 
-    private async Task DeliverAsync(string transcript, long durationMs, DictationSettings now)
+    private async Task DeliverAsync(string transcript, long durationMs, DictationSettings now, long session)
     {
         if (string.IsNullOrWhiteSpace(transcript))
         {
@@ -319,6 +343,10 @@ public sealed class DictationController(
                 var localOnly = now.AiCleanup != "flash_ai";
                 var cmd = DictationJson.AiCleanupRun(formatted.Text, _targetApp, now.Language, formatted.Style, contextTerms, localOnly);
                 var reply = await Task.Run(() => dictationCommand(cmd)).ConfigureAwait(true);
+                if (_sessionId != session)
+                {
+                    return;
+                }
                 var cleanup = DictationJson.AiCleanup(reply);
                 if (cleanup.UsedAi && !string.IsNullOrWhiteSpace(cleanup.Text))
                 {
@@ -327,8 +355,16 @@ public sealed class DictationController(
             }
             catch (FlashException e)
             {
+                if (_sessionId != session)
+                {
+                    return;
+                }
                 AppLog.Warn($"dictation cleanup skipped kind={e.Kind}");
             }
+        }
+        if (_sessionId != session)
+        {
+            return;
         }
         Style = formatted.Style;
         if (_target == DictationTarget.Ai)

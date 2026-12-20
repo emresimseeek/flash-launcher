@@ -19,6 +19,7 @@ extension WhisperDownloading {
 private final class WhisperProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let onProgress: @Sendable (Double) -> Void
     private var continuation: CheckedContinuation<(URL, URLResponse?), Error>?
+    private var completedResult: Result<(URL, URLResponse?), Error>?
     private var movedURL: URL?
     private let lock = NSLock()
     private var lastWholePercent = -1
@@ -27,10 +28,42 @@ private final class WhisperProgressDelegate: NSObject, URLSessionDownloadDelegat
         self.onProgress = onProgress
     }
 
-    func waitForResult() async throws -> (URL, URLResponse?) {
-        try await withCheckedThrowingContinuation { cont in
-            lock.withLock { self.continuation = cont }
+    deinit {
+        if let movedURL {
+            try? FileManager.default.removeItem(at: movedURL)
         }
+    }
+
+    func waitForResult(starting task: URLSessionDownloadTask) async throws -> (URL, URLResponse?) {
+        try await withCheckedThrowingContinuation { cont in
+            let early: Result<(URL, URLResponse?), Error>? = lock.withLock {
+                if let completedResult {
+                    self.completedResult = nil
+                    self.movedURL = nil
+                    return completedResult
+                }
+                self.continuation = cont
+                return nil
+            }
+            if let early {
+                cont.resume(with: early)
+            } else {
+                task.resume()
+            }
+        }
+    }
+
+    private func resolve(_ result: Result<(URL, URLResponse?), Error>) {
+        let cont: CheckedContinuation<(URL, URLResponse?), Error>? = lock.withLock {
+            if let pending = continuation {
+                continuation = nil
+                movedURL = nil
+                return pending
+            }
+            completedResult = result
+            return nil
+        }
+        cont?.resume(with: result)
     }
 
     func urlSession(
@@ -58,34 +91,20 @@ private final class WhisperProgressDelegate: NSObject, URLSessionDownloadDelegat
             try FileManager.default.moveItem(at: location, to: kept)
             lock.withLock { movedURL = kept }
         } catch {
-            let cont = lock.withLock {
-                let c = continuation
-                continuation = nil
-                return c
-            }
-            cont?.resume(throwing: error)
+            resolve(.failure(error))
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let (cont, url) = lock.withLock { () -> (CheckedContinuation<(URL, URLResponse?), Error>?, URL?) in
-            let c = continuation
-            continuation = nil
-            let u = movedURL
-            movedURL = nil
-            return (c, u)
-        }
-        guard let cont else {
-            if let url { try? FileManager.default.removeItem(at: url) }
-            return
-        }
+        let url: URL? = lock.withLock { movedURL }
         if let error {
             if let url { try? FileManager.default.removeItem(at: url) }
-            cont.resume(throwing: error)
+            lock.withLock { movedURL = nil }
+            resolve(.failure(error))
         } else if let url {
-            cont.resume(returning: (url, task.response))
+            resolve(.success((url, task.response)))
         } else {
-            cont.resume(throwing: DictationEngineError("The model download finished without a file"))
+            resolve(.failure(DictationEngineError("The model download finished without a file")))
         }
     }
 }
@@ -104,8 +123,7 @@ public struct URLSessionWhisperDownloader: WhisperDownloading {
         defer { session.finishTasksAndInvalidate() }
         let task = session.downloadTask(with: url)
         return try await withTaskCancellationHandler {
-            task.resume()
-            let (kept, response) = try await delegate.waitForResult()
+            let (kept, response) = try await delegate.waitForResult(starting: task)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 try? FileManager.default.removeItem(at: kept)
                 throw DictationEngineError("The model server answered \(http.statusCode)")
@@ -128,6 +146,7 @@ public final class WhisperModelManager {
     public private(set) var downloading: Set<WhisperModelSize> = []
     public private(set) var downloadProgress: [WhisperModelSize: Double] = [:]
     private var downloadTasks: [WhisperModelSize: Task<DictationEngineError?, Never>] = [:]
+    private var downloadTokens: [WhisperModelSize: UUID] = [:]
     private var autoDownloadAttempted: Set<WhisperModelSize> = []
     public var onStateChange: (@MainActor () -> Void)?
 
@@ -190,6 +209,7 @@ public final class WhisperModelManager {
     }
 
     public func cancelDownload(_ size: WhisperModelSize) {
+        downloadTokens.removeValue(forKey: size)
         guard let task = downloadTasks.removeValue(forKey: size) else { return }
         task.cancel()
         downloading.remove(size)
@@ -205,23 +225,28 @@ public final class WhisperModelManager {
             return await existing.value
         }
         guard !downloading.contains(size) else { return nil }
+        let token = UUID()
+        downloadTokens[size] = token
         downloading.insert(size)
         downloadProgress[size] = 0
         onStateChange?()
         let task = Task { @MainActor [weak self] () -> DictationEngineError? in
             guard let self else { return nil }
-            return await self.performDownload(size)
+            return await self.performDownload(size, token: token)
         }
         downloadTasks[size] = task
         return await task.value
     }
 
-    private func performDownload(_ size: WhisperModelSize) async -> DictationEngineError? {
+    private func performDownload(_ size: WhisperModelSize, token: UUID) async -> DictationEngineError? {
         defer {
-            downloading.remove(size)
-            downloadProgress.removeValue(forKey: size)
-            downloadTasks.removeValue(forKey: size)
-            onStateChange?()
+            if downloadTokens[size] == token {
+                downloadTokens.removeValue(forKey: size)
+                downloading.remove(size)
+                downloadProgress.removeValue(forKey: size)
+                downloadTasks.removeValue(forKey: size)
+                onStateChange?()
+            }
         }
         guard !Task.isCancelled else {
             return DictationEngineError("The \(size.rawValue) model download was cancelled")
@@ -230,7 +255,7 @@ public final class WhisperModelManager {
         do {
             temp = try await downloader.download(size.downloadURL) { [weak self] fraction in
                 Task { @MainActor [weak self] in
-                    guard let self, self.downloading.contains(size) else { return }
+                    guard let self, self.downloadTokens[size] == token else { return }
                     self.downloadProgress[size] = fraction
                     self.onStateChange?()
                 }
