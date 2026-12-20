@@ -211,10 +211,10 @@ fn start_widgets_core(name: &str) -> Core {
 fn widgets_layout_size_config_and_plugin_summaries_end_to_end() {
     let core = start_widgets_core("studio_widgets_layout");
 
-    // mcp follows dictation; widgets_layout follows the remaining late sections.
-    assert_eq!(core.setting_descriptor(126).unwrap().0, "mcp.enabled");
+    // browser follows dictation; widgets_layout follows the remaining late sections.
+    assert_eq!(core.setting_descriptor(126).unwrap().0, "browser.enabled");
     assert_eq!(
-        core.setting_descriptor(166).unwrap().0,
+        core.setting_descriptor(156).unwrap().0,
         "widgets_layout.layout"
     );
 

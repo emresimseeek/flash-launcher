@@ -111,7 +111,6 @@ fn late_sections_keep_their_merge_order() {
             "clipboard_history",
             "focus",
             "dictation",
-            "mcp",
             "browser",
             "theme_studio",
             "widgets",

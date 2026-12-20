@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use flash_mcp::token::constant_time_eq;
+use crate::oauth::pkce::constant_time_eq;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::Deserialize;
 

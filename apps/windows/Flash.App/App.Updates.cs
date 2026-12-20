@@ -136,7 +136,6 @@ public partial class App
         StopWidgets();
         DisposeStudio();
         DisposeAi();
-        DisposeMcp();
         DisposeWebPanel();
         _watchers?.Stop();
         _scheduler?.Stop();

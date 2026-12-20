@@ -5,7 +5,7 @@
 <h1 align="center">Flash</h1>
 
 <p align="center">
-  A fast, local-first launcher for macOS and Windows. Search apps and files, pin live Bento widgets, manage encrypted clipboard history, run local agent CLIs or BYOK AI, dictate offline in real time, expand snippets, and automate your workflow from one shortcut.
+  A fast, local-first launcher for macOS and Windows. Search apps and files, pin live Bento widgets, manage encrypted clipboard history, dictate offline in real time, expand snippets, and automate your workflow from one shortcut.
 </p>
 
 <p align="center">
@@ -56,8 +56,7 @@ shasum -a 256 -c SHA256SUMS.txt
 | Area | Highlights |
 | --- | --- |
 | **Apps, Files & Navigation** | Sub-millisecond fuzzy search across apps, files, folders, recent/large files, Quick Look previews, Switch Windows, and Search Menu Items. |
-| **Opt-In Root Search Bento Widgets** | Disabled by default (`0 px` overhead and `0` background CPU when off) and configured from the **Widgets** Settings tab with a Visual Widget Gallery and Live Launcher Canvas Preview. Choose a responsive 12-column **Compact Strip** or **Bento Grid** with `S`/`M`/`W` sizing, `Hold ⌥⌘` (macOS) / `Alt` (Windows) shortcut overlays, **9 built-in live widgets** (Now Playing, Up Next + 1-click Join, opt-in Weather, zero-idle System Monitor, Focus Timer, World Clock, Quick Notes & checkable Tasks, Recent Clipboard, Flash AI), and wired Plugin slots. |
-| **Flash MCP Hub** | Embedded `mcpgw`-compatible loopback MCP gateway with hybrid daemon coexistence, compact status bar, 5-tab segmented switcher, master-detail server inspector, one-click Client Sync for Claude Code, Cursor, VS Code, Codex, Windsurf, Claude Desktop, Gemini, Zed, and Antigravity, per-client/per-tool ACLs, BLAKE3 tool pinning, Live Watch, Doctor diagnostics, and a built-in Flash Local MCP Server. |
+| **Opt-In Root Search Bento Widgets** | Disabled by default (`0 px` overhead and `0` background CPU when off) and configured from the **Widgets** Settings tab with a Visual Widget Gallery and Live Launcher Canvas Preview. Choose a responsive 12-column **Compact Strip** or **Bento Grid** with `S`/`M`/`W` sizing, `Hold ⌥⌘` (macOS) / `Alt` (Windows) shortcut overlays, **9 built-in live widgets** (Now Playing, Up Next + 1-click Join, opt-in Weather, zero-idle System Monitor, Focus Timer, World Clock, Quick Notes & checkable Tasks, Recent Clipboard), and wired Plugin slots. |
 | **Offline Live-Streaming Dictation** | Cursor-anywhere live real-time grapheme-streaming typing into the active cursor alongside `Dictate to Note`, with a non-activating Liquid Glass waveform pill, Apple Speech (on-device with automatic fallback), Apple Offline Only, and local `whisper.cpp` GGML models, Toggle/Hold/Double-Tap triggers, automatic audio ducking, technical vocabulary canonicalization, app-aware styling, and local history. |
 | **Encrypted Clipboard History** | Search copied text, links, and images with opt-in **ChaCha20-Poly1305** at-rest encryption (OS Keychain key), configurable auto-retention (`1 Day` to `Unlimited`), per-app auto-tags with `#tag` filtering, automatic `#json` detection with `Copy Formatted JSON`, and automatic password exclusion. |
 | **Snippets & Quicklinks** | Expand text shortcuts system-wide with dynamic placeholders, or jump into custom web searches with opt-in privacy-first favicons and selected-text argument prefill. |

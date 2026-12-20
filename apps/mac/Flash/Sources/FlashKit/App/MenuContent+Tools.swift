@@ -27,14 +27,6 @@ extension MainMenuBarController {
                 appendUtilityTools(to: sub, actions: actions)
             })
         menu.addItem(.separator())
-        menu.addItem(
-            submenuItem("MCP Hub", symbol: "server.rack") { sub in
-                sub.addItem(infoItem(model.mcpGatewaySummary))
-                sub.addItem(.separator())
-                sub.addItem(actionItem("Open MCP Hub", action: actions.openMcpHub))
-                sub.addItem(
-                    toggleItem("MCP Gateway", isOn: model.isMcpGatewayRunning, action: actions.toggleMcpGateway))
-            })
         if let plugins = localPlugins {
             menu.addItem(.separator())
             menu.addItem(

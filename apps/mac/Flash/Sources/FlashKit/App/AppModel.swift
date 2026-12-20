@@ -192,13 +192,6 @@ public final class AppModel {
     @ObservationIgnored public let nativeCalendarRouter = NativeCalendarRouter()
     /// On-demand floating Markdown Notes & Tasks window controller; nil until wired and idle until opened.
     @ObservationIgnored public var notesWindow: NotesWindowController?
-    /// Flash MCP Hub controller and floating window; holds zero idle timers when closed.
-    @ObservationIgnored public var mcp: McpController?
-    @ObservationIgnored public var mcpHub: McpHubWindowController?
-    /// Whether the Flash MCP Gateway is currently running (embedded or attached).
-    public var isMcpGatewayRunning = false
-    /// Concise MCP Gateway status shown in the menu bar Tools submenu.
-    public var mcpGatewaySummary = "MCP Gateway \u{00B7} Stopped"
     /// On-demand floating pinned image overlay controller; nil until wired and idle until pinned.
     @ObservationIgnored public var pinOverlay: PinOverlayController?
     /// On-demand floating drag-and-drop File Shelf controller; nil until wired and idle until opened.

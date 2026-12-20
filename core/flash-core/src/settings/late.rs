@@ -7,7 +7,6 @@ use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
 use super::m3_schema::{
     DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, DICTATION_SMART_SCHEMA, FOCUS_SCHEMA,
 };
-use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
     BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_LAYOUT_SCHEMA,
@@ -57,7 +56,6 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "clipboard_history",
     "focus",
     "dictation",
-    "mcp",
     "browser",
     "theme_studio",
     "widgets",
@@ -117,8 +115,6 @@ pub(super) fn late_section_entry(
             .find(|(s, _)| s.section == "focus")
             .map(|&(_, index)| index);
         Some((&DICTATION_SCHEMA, owner))
-    } else if section == MCP_SCHEMA.section {
-        Some((&MCP_SCHEMA, None))
     } else if section == BROWSER_EXTENSION_SCHEMA.section {
         Some((&BROWSER_EXTENSION_SCHEMA, None))
     } else if section == THEME_STUDIO_SCHEMA.section {

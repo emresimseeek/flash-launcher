@@ -108,9 +108,6 @@ public struct MenuActions {
     public var installUpdate: @MainActor () -> Void
     public var openUpdateNotes: @MainActor () -> Void
     public var openWhatsNew: @MainActor () -> Void
-    /// Flash MCP Hub; set after `init`.
-    public var openMcpHub: @MainActor () -> Void = {}
-    public var toggleMcpGateway: @MainActor () -> Void = {}
     /// Switches to Nightly from recovery mode when `flash.db` is too new for Stable; set after `init`.
     public var switchToNightlyRecovery: @MainActor () -> Void = {}
 

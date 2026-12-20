@@ -240,8 +240,6 @@ public partial class App : IAnnouncerHost, IRowActionHost
         CopyText = text => ((IActionPerformers)this).CopyText(text, line => ((IActionHost)this).SetActionStatus(line)),
         CopyConcealed = text => ((IActionPerformers)this).CopyConcealed(text, line => ((IActionHost)this).SetActionStatus(line)),
         PasteText = text => ((IActionPerformers)this).PasteText(text, line => ((IActionHost)this).SetActionStatus(line)),
-        Mcp = _mcp,
-        OpenMcpHub = () => OpenMcpHub(Flash.Kit.Mcp.McpHubTab.Servers),
         OpenCalendarWindow = () => OpenCalendarWindow(""),
         OpenPluginStore = () =>
         {

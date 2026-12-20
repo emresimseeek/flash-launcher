@@ -145,8 +145,6 @@ extension AppDelegate {
             installUpdate: { [weak self] in self?.installReadyUpdate() },
             openUpdateNotes: { [weak self] in self?.openUpdateNotes() },
             openWhatsNew: { [weak self] in self?.openWhatsNew() })
-        actions.openMcpHub = { [weak self] in self?.openMcpHub() }
-        actions.toggleMcpGateway = { [weak self] in self?.toggleMcpGateway() }
         actions.switchToNightlyRecovery = { [weak self] in self?.switchToNightlyToRecover() }
         return actions
     }
@@ -218,7 +216,6 @@ extension AppDelegate {
             }
             model.onHomeChanged = { [weak self] in self?.controller?.homeInputsChanged() }
             model.calendar.onOpenCalendarWindow = { [weak self] in self?.openCalendarWindow() }
-            model.mcpSettings.onOpenMcpHub = { [weak self] in self?.openMcpHub() }
             model.announcer = services.announcer
             model.web.log = services.log
             model.onAppearance = { [weak self] _ in self?.applyUISettings() }

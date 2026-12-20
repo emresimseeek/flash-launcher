@@ -64,19 +64,6 @@ internal static class SettingsPages
             Description = "Live cards above the empty Root Search.",
             Keywords = new[] { "bento", "strip", "cards", "weather", "system monitor", "now playing", "focus timer" },
         });
-        registry.Register(new("ai", "AI", "Comment",
-        {
-            Group = SettingsGroups.Intelligence,
-            Description = "Providers, models and chat defaults.",
-            Keywords = new[] { "providers", "models", "chat", "quick ai", "ollama", "claude", "codex", "openai", "anthropic", "gemini", "presets", "temperature", "reasoning", "api key" },
-        });
-        registry.Register(new("mcp", "MCP Hub", "AllApps", core => new McpPageModel(core, services), McpPageModel.Sections,
-            (host, model) => new McpPage(host, (McpPageModel)model, services.OpenMcpHub))
-        {
-            Group = SettingsGroups.Intelligence,
-            Description = "The MCP servers Flash hosts and connects to.",
-            Keywords = new[] { "servers", "tools", "model context protocol" },
-        });
         registry.Register(new("dictation", "Dictation", "Microphone", core => new DictationPageModel(core, services), DictationPageModel.Sections,
             (host, model) => new DictationPage(host, (DictationPageModel)model))
         {

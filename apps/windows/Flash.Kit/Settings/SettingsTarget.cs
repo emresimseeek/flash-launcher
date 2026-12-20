@@ -40,8 +40,6 @@ public sealed record SettingsTarget(string PageId, string ItemKey, SettingsFocus
     /// <summary>The plugins page.</summary>
     public const string PluginsPage = "plugins";
 
-    /// <summary>The MCP Hub settings page.</summary>
-    public const string McpPage = "mcp";
 
     /// <summary>The dedicated Root Search Widgets settings page.</summary>
     public const string WidgetsPage = "widgets";

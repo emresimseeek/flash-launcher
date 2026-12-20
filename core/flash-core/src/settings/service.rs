@@ -9,7 +9,6 @@ use tracing::warn;
 
 use super::edit::{Written, put_keeping_decor, section_table};
 use super::late::{LATE_SECTIONS, late_section_entry};
-use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
 use super::m7_schema::{
     BACKUP_SCHEMA, BYO_SYNC_SCHEMA, SYNC_E2EE_SCHEMA, THEME_STUDIO_SCHEMA, WIDGETS_LAYOUT_SCHEMA,
@@ -50,8 +49,6 @@ pub(crate) type SyncSettingsHook =
     Arc<dyn Fn(&SettingsSnapshot, &SettingsSnapshot, SettingsOrigin) + Send + Sync>;
 /// Callback invoked when `[text_in_images] enabled` changes.
 pub(crate) type TextInImagesHook = Arc<dyn Fn(bool) + Send + Sync>;
-/// Callback invoked when `[mcp]` settings change.
-pub(crate) type McpSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 /// Callback invoked when `[browser]` settings change.
 pub(crate) type BrowserSettingsHook = Arc<dyn Fn(&SettingsSnapshot) + Send + Sync>;
 /// Callback invoked when any M7 studio section (`[theme_studio]`, `[widgets]`, `[backup]`,
@@ -170,8 +167,6 @@ pub(crate) struct SettingsService {
     sync_hook: Mutex<Option<SyncSettingsHook>>,
     // Notified when `[text_in_images] enabled` changes.
     text_in_images_hook: Mutex<Option<TextInImagesHook>>,
-    // Notified when `[mcp]` changes.
-    mcp_hook: Mutex<Option<McpSettingsHook>>,
     // Notified when `[browser]` changes.
     browser_hook: Mutex<Option<BrowserSettingsHook>>,
     // Notified when any M7 studio section changes.
@@ -264,7 +259,6 @@ impl SettingsService {
             rates: Mutex::new(None),
             sync_hook: Mutex::new(None),
             text_in_images_hook: Mutex::new(None),
-            mcp_hook: Mutex::new(None),
             browser_hook: Mutex::new(None),
             studio_hook: Mutex::new(None),
             core_id,
@@ -279,11 +273,6 @@ impl SettingsService {
     /// Registers a callback invoked when `[text_in_images] enabled` changes.
     pub(crate) fn set_text_in_images_hook(&self, hook: TextInImagesHook) {
         *crate::sync::lock(&self.text_in_images_hook) = Some(hook);
-    }
-
-    /// Registers a callback invoked when `[mcp]` settings change.
-    pub(crate) fn set_mcp_hook(&self, hook: McpSettingsHook) {
-        *crate::sync::lock(&self.mcp_hook) = Some(hook);
     }
 
     /// Registers a callback invoked when `[browser]` settings change.
@@ -679,10 +668,6 @@ impl SettingsService {
     /// Swaps in `next` and tells everyone whose section changed: the developer-mode hook, the
     /// owning plugin, then the app through one notice per section in descriptor order.
     /// Called with the file lock held, so two changes never interleave.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "dispatches settings updates across core services, plugins, and feature hooks"
-    )]
     fn apply(&self, next: SettingsSnapshot, origin: SettingsOrigin) {
         let previous = self.current.swap(Arc::new(next));
         let current = self.current.load_full();
@@ -730,13 +715,6 @@ impl SettingsService {
             .any(|&i| self.schemas[i].section == TEXT_IN_IMAGES_SCHEMA.section)
         {
             self.notify_text_in_images(&current);
-        }
-        if changed
-            .iter()
-            .any(|&i| self.schemas[i].section == MCP_SCHEMA.section)
-            && let Some(hook) = crate::sync::lock(&self.mcp_hook).clone()
-        {
-            hook(&current);
         }
         if changed
             .iter()

@@ -103,7 +103,7 @@ public sealed class WelcomeWizardTests
 
     [Fact]
     public void FirstPageOffersThreeHighlights() =>
-        Assert.Equal(["Instant Search", "Local AI & MCP", "Zero Telemetry"], WelcomeModel.Highlights);
+        Assert.Equal(["Instant Search", "Local First", "Zero Telemetry"], WelcomeModel.Highlights);
 
     [Fact]
     public void ConfettiFallsAndEnds()

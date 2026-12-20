@@ -386,7 +386,7 @@ struct StitchExtensionsTab: View {
 
     private static let builtInOrder: [SettingsPage] = [
         .search, .clipboard, .snippets, .quicklinks, .files, .windowManagement,
-        .timers, .calendar, .widgets, .dictation, .mcpHub, .themeStudio, .fallbacks,
+        .timers, .calendar, .widgets, .dictation, .themeStudio, .fallbacks,
         .integrations, .appActions,
     ]
 
@@ -520,7 +520,6 @@ struct StitchExtensionsTab: View {
         case .calendar: CalendarPage(model: model.calendar)
         case .widgets: WidgetsSettingsPage(model: model.themeStudio)
         case .dictation: DictationSettingsPage(model: model.dictationSettings)
-        case .mcpHub: McpSettingsPage(model: model.mcpSettings)
         case .themeStudio: ThemeStudioPage(model: model.themeStudio)
         case .fallbacks: FallbacksPage(model: model)
         case .integrations: IntegrationsPage(model: model)
@@ -545,7 +544,6 @@ struct StitchExtensionsTab: View {
         case .calendar: "Calendar accounts and upcoming meeting reminders"
         case .widgets: "Opt-in Liquid Glass mini-cards above empty Root Search"
         case .dictation: "Offline dictation into any app, vocabulary, and history"
-        case .mcpHub: "Local MCP gateway, client sync, access control, and Flash AI tools"
         case .themeStudio: "Custom .flashtheme editor and live WCAG 2.1 AA contrast"
         case .fallbacks: "Web searches when nothing on your Mac matches"
         case .integrations: "Editor projects, Obsidian vaults, and browsers"

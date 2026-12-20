@@ -1,18 +1,16 @@
-//! C exports for Flash MCP Hub (canonical `mcpgw` gateway, client sync, ACL, watch, doctor, and
-//! Flash Local MCP Server).
+//! C exports for the retired Flash MCP Hub entry points (Bridge v1 no-op stubs).
 
 use flash_core::Error;
 
 use crate::boundary::{boundary_with_reset, check_len, str_arg};
 use crate::core::core_ref;
-use crate::string::{EMPTY_STR, into_owned_str};
+use crate::string::EMPTY_STR;
 use crate::types::{FlashCore, FlashError, FlashStatus, FlashStr};
 
+/// Largest accepted MCP command payload in bytes.
 const MAX_MCP_COMMAND_BYTES: usize = 1024 * 1024;
 
-/// Writes the current Flash MCP Hub state snapshot as a UTF-8 JSON string to `*out_json`
-/// (free with `flash_string_free`). Never contains bearer tokens, env values, headers, or OAuth
-/// secrets.
+/// Reports that Flash MCP Hub is no longer available, clearing `*out_json`.
 ///
 /// # Safety
 /// `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
@@ -31,21 +29,19 @@ pub unsafe extern "C" fn flash_mcp_state_json(
     };
     let body = || {
         // SAFETY: caller guarantees NULL or live handle.
-        let core = unsafe { core_ref(core) }?;
+        let _core = unsafe { core_ref(core) }?;
         if out_json.is_null() {
             return Err(Error::InvalidArgument { what: "out_json" });
         }
-        let json = core.mcp_state_json()?;
-        // SAFETY: non-NULL `out_json` checked above.
-        unsafe { out_json.write(into_owned_str(json)) };
-        Ok(())
+        Err(Error::NotFound {
+            what: "Flash MCP Hub",
+        })
     };
     // SAFETY: `out_err` is NULL or valid for writing one pointer per contract.
     unsafe { boundary_with_reset(out_err, reset, body) }
 }
 
-/// Executes one JSON-encoded Flash MCP Hub command (`cmd_json`) and writes the JSON response to
-/// `*out_json` (free with `flash_string_free`).
+/// Reports that Flash MCP Hub is no longer available, clearing `*out_json`.
 ///
 /// # Safety
 /// `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
@@ -65,17 +61,16 @@ pub unsafe extern "C" fn flash_mcp_command_json(
     };
     let body = || {
         // SAFETY: caller guarantees NULL or live handle.
-        let core = unsafe { core_ref(core) }?;
+        let _core = unsafe { core_ref(core) }?;
         if out_json.is_null() {
             return Err(Error::InvalidArgument { what: "out_json" });
         }
         check_len(cmd_json.len, MAX_MCP_COMMAND_BYTES, "mcp command")?;
         // SAFETY: `check_len` bounds `cmd_json.len`, caller guarantees readability.
-        let cmd = unsafe { str_arg(cmd_json.ptr, cmd_json.len, "mcp command") }?;
-        let json = core.mcp_command_json(cmd)?;
-        // SAFETY: non-NULL `out_json` checked above.
-        unsafe { out_json.write(into_owned_str(json)) };
-        Ok(())
+        let _cmd = unsafe { str_arg(cmd_json.ptr, cmd_json.len, "mcp command") }?;
+        Err(Error::NotFound {
+            what: "Flash MCP Hub",
+        })
     };
     // SAFETY: `out_err` is NULL or valid for writing one pointer per contract.
     unsafe { boundary_with_reset(out_err, reset, body) }

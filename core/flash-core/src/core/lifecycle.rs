@@ -96,7 +96,6 @@ impl Core {
             cloud.shutdown();
         }
         self.calendar.shutdown();
-        self.mcp.shutdown();
         self.browser_bridge.shutdown();
         self.studio.shutdown();
         self.oauth.close();

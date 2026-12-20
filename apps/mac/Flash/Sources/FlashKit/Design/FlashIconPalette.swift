@@ -117,7 +117,6 @@ public enum FlashIconTone: CaseIterable, Hashable, Sendable {
         case .calendar: return .coral
         case .widgets: return .violet
         case .dictation: return .teal
-        case .mcpHub: return .teal
         case .themeStudio: return .violet
         case .windowManagement: return .violet
         case .quicklinks: return .sky
@@ -208,8 +207,6 @@ public enum FlashIconTone: CaseIterable, Hashable, Sendable {
         if key.hasPrefix("contacts.") { return .azure }
         if key.hasPrefix("focus.") { return .violet }
         if key.hasPrefix("dictation.") { return .teal }
-        if key.hasPrefix("ai.") { return .magenta }
-        if key.hasPrefix("mcp.") { return .teal }
         if key.hasPrefix("studio.") { return .violet }
         if key.hasPrefix("migrator.") { return .emerald }
         if key.hasPrefix("text.") { return .teal }
