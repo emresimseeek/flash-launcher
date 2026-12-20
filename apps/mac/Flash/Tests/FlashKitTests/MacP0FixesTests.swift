@@ -158,6 +158,28 @@ struct MacP0FixesTests {
         #expect(scrolls[1].frame.width == 320)
     }
 
+    @Test func hiddenToolStatusRoutesToHudAndNeverPollutesLauncher() {
+        let fix = MacP0Fixture()
+        fix.controller.richUI.headlessHUD = true
+        fix.controller.hide(.escape)
+        #expect(!fix.controller.isShown)
+
+        fix.controller.showTransientMessage("Saved to Flash Notes")
+        #expect(fix.controller.transientMessage == nil)
+        #expect(fix.controller.richUI.lastHUD?.title == "Saved to Flash Notes")
+        #expect(fix.controller.richUI.lastHUD?.isHud == true)
+
+        fix.controller.show()
+        #expect(fix.controller.isShown)
+        #expect(fix.controller.transientMessage == nil)
+
+        fix.controller.showTransientMessage("No QR code found")
+        #expect(fix.controller.transientMessage == "No QR code found")
+        fix.controller.hide(.escape)
+        fix.controller.show()
+        #expect(fix.controller.transientMessage == nil)
+    }
+
     private func collectTextFields(in view: NSView) -> [NSTextField] {
         var out: [NSTextField] = []
         if let tf = view as? NSTextField {

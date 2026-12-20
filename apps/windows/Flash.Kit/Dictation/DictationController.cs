@@ -303,7 +303,6 @@ public sealed class DictationController(
         finally
         {
             End();
-            status("Dictation cancelled");
         }
     }
 

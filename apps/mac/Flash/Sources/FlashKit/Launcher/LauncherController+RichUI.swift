@@ -24,6 +24,15 @@ public final class RichUIControllerState {
 }
 
 extension LauncherController {
+    /// Shows a brief floating Space Black Matte HUD pill (non-activating, auto-dismissing)
+    /// without touching or polluting the main launcher window.
+    public func showHUD(_ title: String, icon: String = "") {
+        guard !title.isEmpty else { return }
+        handlePluginToast(
+            PluginToastEvent(plugin: "flash.tool", style: .success, isHud: true, title: title, icon: icon)
+        )
+    }
+
     /// Routes a `FLASH_EVENT_KIND_PLUGIN_TOAST` event to either the floating Space Black Matte
     /// HUD (works even when the launcher is hidden) or the in-launcher non-blocking toast banner.
     public func handlePluginToast(_ event: PluginToastEvent) {

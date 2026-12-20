@@ -292,7 +292,6 @@ public final class DictationController {
         guard isActive else { return }
         engine?.cancel()
         finishSession()
-        onStatus?("Dictation cancelled")
     }
 
     private func fail(_ error: DictationEngineError) {

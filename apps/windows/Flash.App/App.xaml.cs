@@ -510,6 +510,10 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
 
     void IActionHost.SetActionStatus(string? line)
     {
+        if (!string.IsNullOrEmpty(line) && _launcher?.IsVisible != true)
+        {
+            return;
+        }
         _model.ActionError = line;
         _window?.StatusChanged();
     }

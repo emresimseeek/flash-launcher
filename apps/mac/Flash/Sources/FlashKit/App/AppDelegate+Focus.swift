@@ -7,16 +7,11 @@ extension AppDelegate {
         wireDictation(core: core, paths: paths)
     }
 
-    /// A Dictation or tool status line: shown in the launcher when open, else as a quiet
-    /// notification (only if Flash already may post one).
+    /// A Dictation or tool status line: shown inside the launcher when open, or as a brief
+    /// non-activating floating HUD pill when hidden so it never lingers on the launcher.
     func showToolStatus(_ text: String) {
-        if controller?.isShown == true {
-            controller?.showTransientMessage(text)
-            return
-        }
-        notifier?.postIfAuthorized(title: "Flash", body: text) { [weak self] in
-            self?.controller?.showTransientMessage(text)
-        }
+        guard !text.isEmpty else { return }
+        controller?.showTransientMessage(text)
     }
 
     func shutdownFocus() {}
