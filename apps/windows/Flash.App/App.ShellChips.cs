@@ -1,6 +1,5 @@
 using System.Globalization;
 using Flash.Kit.DesktopShell;
-using Flash.Kit.Settings;
 using Flash.Kit.Support;
 
 namespace Flash.App;

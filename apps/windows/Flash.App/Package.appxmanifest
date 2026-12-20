@@ -8,8 +8,8 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap5 uap10 desktop4 rescap">
 
-  <!-- A development identity; the Store's reserved name and publisher replace it at release. -->
-  <Identity Name="FlashLauncher.Flash" Publisher="CN=Flash Launcher" Version="0.3.3.0" ProcessorArchitecture="x64" />
+  <!-- Official Microsoft Store identity from Partner Center (Store ID: 9N1V2F95D4RM). -->
+  <Identity Name="FlashLauncher.FlashLauncher" Publisher="CN=680E8380-1518-4D8A-A9C5-96532E9E6766" Version="0.4.0.0" ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>Flash</DisplayName>

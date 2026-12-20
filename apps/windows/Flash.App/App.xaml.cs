@@ -507,7 +507,7 @@ public partial class App : Application, IOwnerEvents, IQuitSteps, IActionHost, I
 
     void IActionHost.SetActionStatus(string? line)
     {
-        if (!string.IsNullOrEmpty(line) && _launcher?.IsVisible != true)
+        if (!string.IsNullOrEmpty(line) && _controller?.IsVisible != true)
         {
             return;
         }
