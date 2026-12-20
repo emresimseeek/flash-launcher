@@ -135,7 +135,6 @@ public partial class App
         StopErgonomics();
         StopWidgets();
         DisposeStudio();
-        DisposeAi();
         DisposeWebPanel();
         _watchers?.Stop();
         _scheduler?.Stop();

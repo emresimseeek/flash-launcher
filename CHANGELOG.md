@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — 2026-12-20
+
+### Highlights
+
+- **Windows 11 Microsoft Store Release & Native Polish:** Official Microsoft Store MSIX identity (`FlashLauncher.FlashLauncher`, Store ID `9N1V2F95D4RM`), NativeAOT Clipboard inspector & File preview, native glass System Tray popover, crisp tray icons & top-bar audio controls, and polished Settings/Launcher chrome.
+- **Lean, Local-First Focus:** Streamlined Flash by removing redundant AI Chat, Sparks Agents, and MCP Hub subsystems for a lighter, faster, lower-footprint native launcher while keeping Bridge v1 ABI stability intact.
+- **Fast Offline Dictation (Whisper Base + Smart Tech Correction):** Warm local `whisper-server` (Base 142 MB) with ~137 ms warm inference, dynamic audio context, 25s cold Metal compile timeout + background pre-warm, 220+ deterministic tech & Turkish/English phonetic corrections, and pause-driven live typing.
+- **Seamless Channel Switching & Clean Background Feedback:** Forward-compatible SQLite `schema_meta` (v31) with automatic pre-migration backups and Recovery Mode, plus non-activating floating HUD pills for background tool statuses so closed launchers stay clean on `Cmd+Space`.
+
 ## 0.3.3 — 2026-12-16
 
 ### Highlights
