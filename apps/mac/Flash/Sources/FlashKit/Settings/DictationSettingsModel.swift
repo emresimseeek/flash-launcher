@@ -10,6 +10,13 @@ public struct DictationStyleRule: Equatable, Identifiable, Sendable {
     public var id: String { bundleID }
 }
 
+/// One custom `heard -> replacement` correction rule.
+public struct DictationReplacementRule: Equatable, Identifiable, Sendable {
+    public var heard: String
+    public var replacement: String
+    public var id: String { heard }
+}
+
 /// Settings > Dictation: `[dictation]`, `[dictation_locale]`, live locale/permission readiness,
 /// the whisper.cpp models, vocabulary, per-app styles and history.
 @MainActor
@@ -28,8 +35,13 @@ public final class DictationSettingsModel {
     @ObservationIgnored public var openURL: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// The whisper.cpp models; nil until the app hands them over (tests use a scratch folder).
     @ObservationIgnored public var models: WhisperModelManager? {
-        didSet { refreshModels() }
+        didSet {
+            models?.onStateChange = { [weak self] in self?.refreshModels() }
+            refreshModels()
+        }
     }
+    /// The warm local whisper-server, stopped on model changes, deletes and app shutdown.
+    @ObservationIgnored public var whisperServer: WhisperServerManager?
     /// Pastes a history entry into the front app; the app wires it to the dictation inserter.
     @ObservationIgnored public var onPaste: (@MainActor (String) -> Void)?
 
@@ -47,16 +59,29 @@ public final class DictationSettingsModel {
     public var keepHistory = true
     public var autoStyling = true
     public var liveTyping = true
+    public var phoneticCorrection = true
+    public var autoContext = true
+    public var aiCleanupMode: DictationAICleanupMode = .auto
+    public var autoDownloadTurbo = true
+    public var cleanupAvailability: DictationCleanupAvailability?
     public var vocabulary: [String] = []
     public var defaultVocabulary: [String] = []
     public var vocabularyInput = ""
+    public var replacements: [DictationReplacementRule] = []
+    public var replacementHeardInput = ""
+    public var replacementTargetInput = ""
     public var styleRules: [DictationStyleRule] = []
     public var styleBundleInput = ""
     public var styleInput: DictationStyle = .formal
     public var history: [DictationHistoryItem] = []
+    public var editingHistoryID: String?
+    public var editingHistoryHeard = ""
+    public var editingHistoryReplacement = ""
     public var installedModels: Set<WhisperModelSize> = []
     public var downloadingModels: Set<WhisperModelSize> = []
+    public var modelProgress: [WhisperModelSize: Double] = [:]
     public var hasWhisperBinary = false
+    public var isWhisperBundled = false
     public var errorText: String?
     public var noticeText: String?
 
@@ -66,6 +91,7 @@ public final class DictationSettingsModel {
     }
 
     public func detach() {
+        models?.onStateChange = nil
         core = UnavailableCore()
         onPaste = nil
     }
@@ -92,7 +118,15 @@ public final class DictationSettingsModel {
         keepHistory = core.boolSetting("dictation.keep_history") ?? true
         autoStyling = core.boolSetting("dictation.auto_styling") ?? true
         liveTyping = core.boolSetting("dictation.live_typing") ?? true
+        phoneticCorrection = core.boolSetting("dictation_smart.phonetic_correction") ?? true
+        autoContext = core.boolSetting("dictation_smart.auto_context") ?? true
+        aiCleanupMode =
+            DictationAICleanupMode(rawValue: core.stringSetting("dictation_smart.ai_cleanup") ?? "") ?? .auto
+        autoDownloadTurbo = core.boolSetting("dictation_smart.auto_download_turbo") ?? true
         vocabulary = core.stringListSetting("dictation.vocabulary")
+        replacements = core.stringMapSetting("dictation_smart.replacements")
+            .map { DictationReplacementRule(heard: $0.key, replacement: $0.value) }
+            .sorted { $0.heard.localizedCaseInsensitiveCompare($1.heard) == .orderedAscending }
         styleRules = core.stringMapSetting("dictation.app_styles")
             .map { DictationStyleRule(bundleID: $0.key, style: DictationStyle(rawValue: $0.value) ?? .raw) }
             .sorted { $0.bundleID < $1.bundleID }
@@ -113,6 +147,8 @@ public final class DictationSettingsModel {
         microphoneAuthorized = DictationPermissions.isMicrophoneAuthorized
         speechAuthorized = DictationPermissions.isSpeechAuthorized
         accessibilityAuthorized = CGPreflightPostEventAccess()
+        cleanupAvailability = SmartDictationCleanupService { [core] in core }.availability(
+            core: core, language: language)
     }
 
     public func reloadHistory() {
@@ -138,11 +174,16 @@ public final class DictationSettingsModel {
         if write("dictation_locale.language", TomlList.encodeString(normalized)) {
             language = normalized
             localeStatus = DictationLocaleCapabilities.probe(setting: normalized)
+            cleanupAvailability = SmartDictationCleanupService { [core] in core }.availability(
+                core: core, language: normalized)
         }
     }
 
     public func setWhisperModel(_ size: WhisperModelSize) {
-        if write("dictation.whisper_model", TomlList.encodeString(size.rawValue)) { whisperModel = size }
+        if write("dictation.whisper_model", TomlList.encodeString(size.rawValue)) {
+            whisperModel = size
+            whisperServer?.modelChanged(to: size)
+        }
     }
 
     public func switchToWhisperMultilingual() {
@@ -186,6 +227,82 @@ public final class DictationSettingsModel {
 
     public func setLiveTyping(_ on: Bool) {
         if write("dictation.live_typing", TomlList.encodeBool(on)) { liveTyping = on }
+    }
+
+    public func setPhoneticCorrection(_ on: Bool) {
+        if write("dictation_smart.phonetic_correction", TomlList.encodeBool(on)) {
+            phoneticCorrection = on
+        }
+    }
+
+    public func setAutoContext(_ on: Bool) {
+        if write("dictation_smart.auto_context", TomlList.encodeBool(on)) {
+            autoContext = on
+        }
+    }
+
+    public func setAICleanupMode(_ mode: DictationAICleanupMode) {
+        if write("dictation_smart.ai_cleanup", TomlList.encodeString(mode.rawValue)) {
+            aiCleanupMode = mode
+        }
+    }
+
+    public func setAutoDownloadTurbo(_ on: Bool) {
+        if write("dictation_smart.auto_download_turbo", TomlList.encodeBool(on)) {
+            autoDownloadTurbo = on
+        }
+    }
+
+    // MARK: Custom Replacements
+
+    public func addReplacement() {
+        let heard = replacementHeardInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = replacementTargetInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty, !target.isEmpty else { return }
+        if addReplacementRule(heard: heard, replacement: target) {
+            replacementHeardInput = ""
+            replacementTargetInput = ""
+        }
+    }
+
+    @discardableResult
+    public func addReplacementRule(heard: String, replacement: String) -> Bool {
+        let h = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        let r = replacement.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !h.isEmpty, !r.isEmpty else { return false }
+        var map = Dictionary(uniqueKeysWithValues: replacements.map { ($0.heard, $0.replacement) })
+        map[h] = r
+        guard write("dictation_smart.replacements", TomlMap.encode(map)) else { return false }
+        replacements = map.map { DictationReplacementRule(heard: $0.key, replacement: $0.value) }
+            .sorted { $0.heard.localizedCaseInsensitiveCompare($1.heard) == .orderedAscending }
+        noticeText = "Learned replacement: \(h) \u{2192} \(r)"
+        return true
+    }
+
+    public func removeReplacement(_ heard: String) {
+        var map = Dictionary(uniqueKeysWithValues: replacements.map { ($0.heard, $0.replacement) })
+        map[heard] = nil
+        guard write("dictation_smart.replacements", TomlMap.encode(map)) else { return }
+        replacements = map.map { DictationReplacementRule(heard: $0.key, replacement: $0.value) }
+            .sorted { $0.heard.localizedCaseInsensitiveCompare($1.heard) == .orderedAscending }
+    }
+
+    public func beginFixAndLearn(_ item: DictationHistoryItem) {
+        editingHistoryID = item.id
+        editingHistoryHeard = ""
+        editingHistoryReplacement = ""
+    }
+
+    public func cancelFixAndLearn() {
+        editingHistoryID = nil
+        editingHistoryHeard = ""
+        editingHistoryReplacement = ""
+    }
+
+    public func saveFixAndLearn() {
+        if addReplacementRule(heard: editingHistoryHeard, replacement: editingHistoryReplacement) {
+            cancelFixAndLearn()
+        }
     }
 
     // MARK: Vocabulary
@@ -259,11 +376,20 @@ public final class DictationSettingsModel {
         guard let models else {
             installedModels = []
             hasWhisperBinary = false
+            isWhisperBundled = false
+            modelProgress = [:]
             return
         }
         installedModels = Set(models.installed)
         hasWhisperBinary = models.binaryURL() != nil
+        isWhisperBundled = models.isBundledBinary
         downloadingModels = models.downloading
+        modelProgress = models.downloadProgress
+    }
+
+    public func cancelDownload(_ size: WhisperModelSize) {
+        models?.cancelDownload(size)
+        refreshModels()
     }
 
     /// Started only by the user's Download button; dictation never fetches anything.
@@ -275,7 +401,7 @@ public final class DictationSettingsModel {
             let failure = await models.download(size)
             guard let self else { return }
             self.refreshModels()
-            self.downloadingModels.remove(size)
+            guard !self.downloadingModels.contains(size) else { return }
             self.errorText = failure?.message
             self.noticeText = failure == nil ? "The \(size.rawValue) model is ready" : nil
         }
@@ -284,6 +410,7 @@ public final class DictationSettingsModel {
     public func deleteModel(_ size: WhisperModelSize) {
         do {
             try models?.delete(size)
+            whisperServer?.modelDeleted(size)
             errorText = nil
         } catch {
             errorText = "The \(size.rawValue) model could not be deleted"

@@ -136,14 +136,55 @@ public protocol DictationEngine: AnyObject {
     var onLevel: (@MainActor (Double) -> Void)? { get set }
     /// Words heard so far, for the pill's live preview (engines that cannot stream never call it).
     var onPartial: (@MainActor (String) -> Void)? { get set }
+    /// Clean refined cumulative transcript for live typing (Smart Hybrid pause segments).
+    var onRefinedPartial: (@MainActor (String) -> Void)? { get set }
     /// The engine stopped by itself (route change, recognizer failure).
     var onFailure: (@MainActor (DictationEngineError) -> Void)? { get set }
     /// Asks for permissions where needed, then starts listening.
     func start(vocabulary: [String], completion: @escaping @MainActor (DictationEngineError?) -> Void)
+    /// Optional N-best segment alternatives from the last recognition result (never logged).
+    var latestSegmentAlternatives: [[String]] { get }
+    /// Starts listening with optional Whisper prompt string for bilingual biasing.
+    func start(
+        vocabulary: [String], whisperPrompt: String?,
+        completion: @escaping @MainActor (DictationEngineError?) -> Void)
     /// Stops listening and hands over the final transcript.
     func finish(completion: @escaping @MainActor (Result<String, DictationEngineError>) -> Void)
     /// Stops listening and drops what was heard.
     func cancel()
+    /// Starts a fresh utterance after Return/Enter sends the current message mid-dictation.
+    func resetUtterance()
+}
+
+extension DictationEngine {
+    public var latestSegmentAlternatives: [[String]] { [] }
+
+    public func start(
+        vocabulary: [String], whisperPrompt: String?,
+        completion: @escaping @MainActor (DictationEngineError?) -> Void
+    ) {
+        _ = whisperPrompt
+        start(vocabulary: vocabulary, completion: completion)
+    }
+
+    public func resetUtterance() {}
+}
+
+/// Strips text already sent by a mid-session Return so Apple Speech's cumulative partials start
+/// fresh for the next utterance.
+enum DictationUtteranceText {
+    static func visible(_ raw: String, baseline: String) -> String {
+        guard !baseline.isEmpty else { return raw }
+        if raw.hasPrefix(baseline) {
+            return String(raw.dropFirst(baseline.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let range = raw.range(of: baseline) {
+            return String(raw[range.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return raw
+    }
 }
 
 /// Maps a tap buffer's RMS to the pill's `0...1` level.
@@ -223,6 +264,7 @@ enum DictationPermissions {
 public final class AppleSpeechDictationEngine: DictationEngine {
     public var onLevel: (@MainActor (Double) -> Void)?
     public var onPartial: (@MainActor (String) -> Void)?
+    public var onRefinedPartial: (@MainActor (String) -> Void)?
     public var onFailure: (@MainActor (DictationEngineError) -> Void)?
 
     private var audioEngine: AVAudioEngine?
@@ -230,6 +272,9 @@ public final class AppleSpeechDictationEngine: DictationEngine {
     private var task: SFSpeechRecognitionTask?
     private var routeObserver: (any NSObjectProtocol)?
     private var latest = ""
+    private var rawLatest = ""
+    private var utteranceBaseline = ""
+    public private(set) var latestSegmentAlternatives: [[String]] = []
     private var lastVocabulary: [String] = []
     private var didRetryOnlineFallback = false
     private var finishing: (@MainActor (Result<String, DictationEngineError>) -> Void)?
@@ -319,8 +364,10 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         }
         task = Self.recognize(
             recognizer: recognizer, request: request,
-            onText: { [weak self] text, isFinal in
-                Task { @MainActor [weak self] in self?.heard(text, isFinal: isFinal, token: current) }
+            onText: { [weak self] text, alternatives, isFinal in
+                Task { @MainActor [weak self] in
+                    self?.heard(text, alternatives: alternatives, isFinal: isFinal, token: current)
+                }
             },
             onError: { [weak self] message in
                 Task { @MainActor [weak self] in self?.recognizerEnded(errorMessage: message, token: current) }
@@ -328,6 +375,9 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         self.request = request
         audioEngine = engine
         latest = ""
+        rawLatest = ""
+        utteranceBaseline = ""
+        latestSegmentAlternatives = []
         return nil
     }
 
@@ -346,12 +396,15 @@ public final class AppleSpeechDictationEngine: DictationEngine {
 
     private nonisolated static func recognize(
         recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest,
-        onText: @escaping @Sendable (String, Bool) -> Void,
+        onText: @escaping @Sendable (String, [[String]], Bool) -> Void,
         onError: @escaping @Sendable (String?) -> Void
     ) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, error in
             if let result {
-                onText(result.bestTranscription.formattedString, result.isFinal)
+                let alts = result.bestTranscription.segments.map { segment in
+                    [segment.substring] + Array(segment.alternativeSubstrings.prefix(4))
+                }
+                onText(result.bestTranscription.formattedString, alts, result.isFinal)
             } else if let error {
                 onError(error.localizedDescription)
             }
@@ -363,14 +416,24 @@ public final class AppleSpeechDictationEngine: DictationEngine {
         onLevel?(value)
     }
 
-    private func heard(_ text: String, isFinal: Bool, token: UInt64) {
+    private func heard(_ text: String, alternatives: [[String]], isFinal: Bool, token: UInt64) {
         guard token == self.token else { return }
-        latest = text
+        rawLatest = text
+        let visible = DictationUtteranceText.visible(text, baseline: utteranceBaseline)
+        latest = visible
+        latestSegmentAlternatives = alternatives
         if isFinal {
             deliverFinal()
         } else {
-            onPartial?(text)
+            onPartial?(visible)
         }
+    }
+
+    /// Starts typing a fresh utterance after Return/Enter (Apple's partials are cumulative).
+    public func resetUtterance() {
+        utteranceBaseline = rawLatest
+        latest = ""
+        latestSegmentAlternatives = []
     }
 
     private func recognizerEnded(errorMessage: String?, token: UInt64) {
@@ -461,12 +524,14 @@ public final class AppleSpeechDictationEngine: DictationEngine {
 public final class RecordingDictationEngine: DictationEngine {
     public var onLevel: (@MainActor (Double) -> Void)?
     public var onPartial: (@MainActor (String) -> Void)?
+    public var onRefinedPartial: (@MainActor (String) -> Void)?
     public var onFailure: (@MainActor (DictationEngineError) -> Void)?
     public var startError: DictationEngineError?
     public var transcript: Result<String, DictationEngineError> = .success("")
     public private(set) var starts = 0
     public private(set) var finishes = 0
     public private(set) var cancels = 0
+    public private(set) var utteranceResets = 0
     public private(set) var lastVocabulary: [String] = []
     public private(set) var isListening = false
     /// Holds the start answer back, as a permission prompt would, until `completePendingStart()`.
@@ -504,9 +569,18 @@ public final class RecordingDictationEngine: DictationEngine {
         isListening = false
     }
 
+    public func resetUtterance() {
+        utteranceResets += 1
+    }
+
     /// Plays a level and a partial as the live engine would.
     public func emit(level: Double, partial: String? = nil) {
         onLevel?(level)
         if let partial { onPartial?(partial) }
+    }
+
+    /// Plays a clean pause-refined partial as Smart Hybrid would.
+    public func emitRefined(_ text: String) {
+        onRefinedPartial?(text)
     }
 }

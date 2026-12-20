@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Flash.Core;
 using Flash.Kit.Actions;
 using Flash.Kit.App;
@@ -665,7 +666,7 @@ public sealed class FocusAndDictationTests
         var body = new byte[4096];
         var handler = new FixedHandler(HttpStatusCode.OK, body);
         using var http = new HttpClient(handler);
-        var models = new WhisperModelManager(Path.Combine(scratch.Path, "whisper"), http);
+        var models = new WhisperModelManager(Path.Combine(scratch.Path, "whisper"), http, verifyChecksum: false);
         Assert.False(models.IsInstalled("tiny"));
         Assert.StartsWith("Not downloaded", models.StatusLine("tiny"), StringComparison.Ordinal);
         Assert.Equal("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin", WhisperModelManager.SourceOf("tiny").ToString());
@@ -726,5 +727,107 @@ public sealed class FocusAndDictationTests
         var odd = DictationSettings.Read(key => key == "dictation.whisper_model" ? "\"huge\"" : key == "dictation.hotkey_mode" ? "\"hold\"" : null);
         Assert.Equal("base", odd.WhisperModel);
         Assert.Equal(DictationHotkeyMode.Hold, odd.HotkeyMode);
+        Assert.True(read.PhoneticCorrection && read.AutoContext && read.AutoDownloadTurbo);
+        Assert.Equal("auto", read.AiCleanup);
+    }
+
+    [Fact]
+    public async Task BaseMetadataChecksumRejectionAndSmartCoreRoundTrip()
+    {
+        Assert.Equal("ggml-base.bin", WhisperModelManager.FileName("base"));
+        Assert.Equal(142, WhisperModelManager.SizeMb("base"));
+        Assert.Equal("465707469ff3a37a2b9b8d8f89f2f99de7299dac", WhisperModelManager.ExpectedSha1("base"));
+        Assert.Equal("bd577a113a864445d4c299885e0cb97d4ba92b5f", WhisperModelManager.ExpectedSha1("tiny"));
+        Assert.DoesNotContain(DictationValues.Models, m => m.Value == "turbo");
+        Assert.Equal("base", DictationValues.Pick("turbo", DictationValues.Models, "base"));
+        Assert.Equal("base", DictationSettings.Read(key => key == "dictation.whisper_model" ? "\"turbo\"" : null).WhisperModel);
+
+        using var badScratch = new Scratch("whisper-base-bad-sha");
+        using var badHttp = new HttpClient(new FixedHandler(HttpStatusCode.OK, Encoding.UTF8.GetBytes("corrupt")));
+        var badModels = new WhisperModelManager(Path.Combine(badScratch.Path, "whisper"), badHttp, verifyChecksum: true);
+        Assert.False(await badModels.DownloadAsync("base", TestContext.Current.CancellationToken));
+        Assert.False(badModels.IsInstalled("base"));
+        Assert.Empty(Directory.GetFiles(badModels.Folder));
+
+        using var scratch = new Scratch("dictation-smart-core");
+        var (core, client) = RealCore(scratch);
+        using (core)
+        {
+            var smart = DictationJson.Formatted(client.DictationCommandJson(
+                DictationJson.Format("lazer bir tarafında enciniks keşi temizlenmiyor", "code.exe", language: "tr-TR")));
+            Assert.Equal("Layer 1 tarafında Nginx cache'i temizlenmiyor", smart.Text);
+
+            var page = new DictationPageModel(client, new SettingsServices());
+            page.Reload();
+            Assert.True(page.Settings.PhoneticCorrection);
+            Assert.True(page.Settings.AutoContext);
+            Assert.Equal("auto", page.Settings.AiCleanup);
+            Assert.True(page.Settings.AutoDownloadTurbo);
+            page.SetPhoneticCorrection(false);
+            page.SetAutoContext(false);
+            page.SetAiCleanup("flash_ai");
+            page.SetAutoDownloadTurbo(false);
+            Assert.True(page.SetReplacement("kaneo", "Kaneo"));
+            page.Reload();
+            Assert.False(page.Settings.PhoneticCorrection);
+            Assert.False(page.Settings.AutoContext);
+            Assert.Equal("flash_ai", page.Settings.AiCleanup);
+            Assert.False(page.Settings.AutoDownloadTurbo);
+            Assert.Equal("Kaneo", Assert.Single(page.Replacements).Value);
+            Assert.True(page.RemoveReplacement("kaneo"));
+            page.Reload();
+            Assert.Empty(page.Replacements);
+        }
+    }
+
+    [Fact]
+    public async Task CancelDuringPendingAiCleanupDiscardsLateDelivery()
+    {
+        var enteredCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseCleanup = new ManualResetEventSlim();
+        var surface = new FakeSurface();
+        var engine = new FakeEngine { Transcript = "stale words" };
+        var historyAdded = 0;
+        var controller = new DictationController(
+            engine,
+            new MediaOutputDucker(new FakeOutput()),
+            surface,
+            json =>
+            {
+                if (json.Contains("\"ai_cleanup_run\"", StringComparison.Ordinal))
+                {
+                    enteredCleanup.TrySetResult();
+                    _ = releaseCleanup.Wait(TimeSpan.FromSeconds(5));
+                    return """{"usedAi":true,"provider":"ollama","text":"STALE CLEANED","style":"code"}""";
+                }
+                if (json.Contains("\"history_add\"", StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref historyAdded);
+                }
+                return """{"text":"stale words","style":"code"}""";
+            },
+            (_, _) => "",
+            () => "code.exe",
+            () => new DictationSettings { AiCleanup = "auto" },
+            _ => { });
+
+        try
+        {
+            Assert.True(await controller.StartAsync(DictationTarget.Cursor));
+            var stopTask = controller.StopAsync();
+            await enteredCleanup.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await controller.CancelAsync();
+            Assert.Equal(DictationPhase.Idle, controller.Phase);
+            releaseCleanup.Set();
+            await stopTask;
+
+            Assert.Equal(DictationPhase.Idle, controller.Phase);
+            Assert.Empty(surface.Inserted);
+            Assert.Equal(0, historyAdded);
+        }
+        finally
+        {
+            releaseCleanup.Set();
+        }
     }
 }

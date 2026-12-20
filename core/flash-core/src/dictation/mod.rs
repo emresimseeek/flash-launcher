@@ -1,8 +1,11 @@
 //! Offline System-Wide Dictation core service: custom vocabulary canonicalization,
+//! Tier 1 phonetic/N-best correction, Tier 2 AI cleanup prompt/validation/runner,
 //! app-aware auto-styling, and on-device Dictation History persistence.
 //!
-//! Spoken text is never written to logs.
+//! Spoken text, context hints, prompts, and model replies are never written to logs.
 
+pub mod cleanup;
+pub mod phonetics;
 pub mod styling;
 pub mod vocabulary;
 
@@ -21,17 +24,82 @@ use crate::settings::{SettingsSnapshot, Table, Value};
 use crate::sync::lock;
 use crate::writer::WriterHandle;
 
+use self::cleanup::{
+    AI_CLEANUP_TOTAL_TIMEOUT, DictationAiTarget, build_cleanup_prompts, build_whisper_prompt,
+    effective_terms, run_ai_cleanup_blocking, validate_cleanup_output,
+};
+use self::phonetics::{apply_phonetics_and_replacements, recover_from_alternatives};
 use self::styling::{DictationStyle, apply_style, resolve_style};
-use self::vocabulary::{DEFAULT_VOCABULARY, apply_vocabulary};
+use self::vocabulary::{DEFAULT_VOCABULARY, apply_vocabulary_with_locale, is_turkish_locale};
 
 static NEXT_HISTORY_SEQ: AtomicU64 = AtomicU64::new(1);
+const APPLE_CONTEXTUAL_LIMIT: usize = 100;
 
-/// Live `[dictation]` settings snapshot.
+/// Live `[dictation_smart]` settings snapshot.
+#[derive(Debug, Clone)]
+pub struct DictationSmartSettings {
+    /// Apply built-in technical vocabulary, TR/EN phonetic fixes, and N-best recovery.
+    pub phonetic_correction: bool,
+    /// Harvest transient in-memory app/context hints to bias recognition.
+    pub auto_context: bool,
+    /// Post-transcription AI cleanup mode (`"auto"`, `"off"`, `"on_device"`, `"flash_ai"`).
+    pub ai_cleanup: String,
+    /// Automatically download the Base model (`ggml-base.bin`, 142 MB) in hybrid mode.
+    pub auto_download_turbo: bool,
+    /// Custom `heard -> replacement` phrase corrections.
+    pub replacements: BTreeMap<String, String>,
+}
+
+impl Default for DictationSmartSettings {
+    fn default() -> Self {
+        Self {
+            phonetic_correction: true,
+            auto_context: true,
+            ai_cleanup: "auto".to_owned(),
+            auto_download_turbo: true,
+            replacements: BTreeMap::new(),
+        }
+    }
+}
+
+impl DictationSmartSettings {
+    /// Extracts typed `[dictation_smart]` settings from a TOML table.
+    #[must_use]
+    pub fn from_table(table: &Table) -> Self {
+        let mut out = Self::default();
+        if let Some(v) = table.get("phonetic_correction").and_then(Value::as_bool) {
+            out.phonetic_correction = v;
+        }
+        if let Some(v) = table.get("auto_context").and_then(Value::as_bool) {
+            out.auto_context = v;
+        }
+        if let Some(v) = table.get("ai_cleanup").and_then(Value::as_str) {
+            v.clone_into(&mut out.ai_cleanup);
+        }
+        if let Some(v) = table.get("auto_download_turbo").and_then(Value::as_bool) {
+            out.auto_download_turbo = v;
+        }
+        if let Some(Value::Table(map)) = table.get("replacements") {
+            for (k, v) in map {
+                if let Some(target) = v.as_str() {
+                    let kt = k.trim();
+                    let vt = target.trim();
+                    if !kt.is_empty() && !vt.is_empty() {
+                        out.replacements.insert(kt.to_owned(), vt.to_owned());
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Live `[dictation]`, `[dictation_locale]`, and `[dictation_smart]` settings snapshot.
 #[derive(Debug, Clone)]
 pub struct DictationSettings {
     /// Whether Dictate commands are enabled.
     pub enabled: bool,
-    /// Transcription engine (`"apple_speech"` or `"whisper_local"`).
+    /// Transcription engine (`"apple_speech"`, `"apple_on_device"`, `"whisper_local"`, `"hybrid_whisper"`).
     pub engine: String,
     /// Local whisper model size (`"tiny"`, `"base"`, `"small"`).
     pub whisper_model: String,
@@ -47,6 +115,10 @@ pub struct DictationSettings {
     pub vocabulary: Vec<String>,
     /// Per-app auto-styling overrides (`app_id -> style`).
     pub app_styles: BTreeMap<String, String>,
+    /// Preferred dictation language (`"auto"` or BCP-47 tag).
+    pub language: String,
+    /// Zero-touch smart dictation options.
+    pub smart: DictationSmartSettings,
 }
 
 impl Default for DictationSettings {
@@ -61,15 +133,26 @@ impl Default for DictationSettings {
             auto_styling: true,
             vocabulary: Vec::new(),
             app_styles: BTreeMap::new(),
+            language: "auto".to_owned(),
+            smart: DictationSmartSettings::default(),
         }
     }
 }
 
 impl DictationSettings {
-    /// Extracts typed `[dictation]` settings from a settings snapshot.
+    /// Extracts typed `[dictation]`, `[dictation_locale]`, and `[dictation_smart]` settings.
     #[must_use]
     pub fn from_snapshot(snap: &SettingsSnapshot) -> Self {
-        snap.section("dictation").map_or_default(Self::from_table)
+        let mut out = snap.section("dictation").map_or_default(Self::from_table);
+        if let Some(locale) = snap.section("dictation_locale")
+            && let Some(lang) = locale.get("language").and_then(Value::as_str)
+        {
+            lang.clone_into(&mut out.language);
+        }
+        if let Some(smart) = snap.section("dictation_smart") {
+            out.smart = DictationSmartSettings::from_table(smart);
+        }
+        out
     }
 
     /// Extracts typed `[dictation]` settings from a `[dictation]` table.
@@ -83,7 +166,12 @@ impl DictationSettings {
             v.clone_into(&mut out.engine);
         }
         if let Some(v) = table.get("whisper_model").and_then(Value::as_str) {
-            v.clone_into(&mut out.whisper_model);
+            // Legacy Turbo (547 MB) config values fall back to Base (142 MB) without failing load.
+            if v.eq_ignore_ascii_case("turbo") {
+                "base".clone_into(&mut out.whisper_model);
+            } else {
+                v.clone_into(&mut out.whisper_model);
+            }
         }
         if let Some(v) = table.get("hotkey_mode").and_then(Value::as_str) {
             v.clone_into(&mut out.hotkey_mode);
@@ -156,7 +244,60 @@ enum DictationCommand {
         app_id: String,
         #[serde(default)]
         style_override: Option<String>,
+        #[serde(default)]
+        language: String,
+        #[serde(default)]
+        context_terms: Vec<String>,
+        #[serde(default)]
+        alternatives: Vec<Vec<String>>,
     },
+    ResolveHints {
+        #[serde(default)]
+        #[expect(
+            dead_code,
+            reason = "accepted for wire parity with client format calls"
+        )]
+        app_id: String,
+        #[serde(default)]
+        language: String,
+        #[serde(default)]
+        context_terms: Vec<String>,
+    },
+    AiCleanupPrompt {
+        text: String,
+        #[serde(default)]
+        app_id: String,
+        #[serde(default)]
+        language: String,
+        #[serde(default)]
+        style: Option<String>,
+        #[serde(default)]
+        context_terms: Vec<String>,
+    },
+    AiCleanupValidate {
+        original: String,
+        candidate: String,
+        #[serde(default)]
+        app_id: String,
+        #[serde(default)]
+        language: String,
+        #[serde(default)]
+        context_terms: Vec<String>,
+    },
+    AiCleanupRun {
+        text: String,
+        #[serde(default)]
+        app_id: String,
+        #[serde(default)]
+        language: String,
+        #[serde(default)]
+        style: Option<String>,
+        #[serde(default)]
+        context_terms: Vec<String>,
+        #[serde(default)]
+        local_only: bool,
+    },
+    SmartStatus,
     HistoryAdd {
         text: String,
         #[serde(default)]
@@ -205,7 +346,7 @@ impl DictationService {
         }
     }
 
-    /// Attaches persisted history, `[dictation]` settings, writer, and search notifier.
+    /// Attaches persisted history, settings, writer, and search notifier.
     pub(crate) fn attach(
         &self,
         history: Vec<DictationHistoryRow>,
@@ -226,15 +367,35 @@ impl DictationService {
     /// Updates cached `[dictation]` settings when config changes.
     pub(crate) fn update_settings(&self, table: &Table) {
         let mut inner = lock(&self.inner);
-        inner.settings = DictationSettings::from_table(table);
+        let prev_lang = inner.settings.language.clone();
+        let prev_smart = inner.settings.smart.clone();
+        let mut next = DictationSettings::from_table(table);
+        next.language = prev_lang;
+        next.smart = prev_smart;
+        inner.settings = next;
     }
 
-    /// Executes one JSON-encoded Dictation command and returns a JSON response.
+    /// Refreshes `[dictation]`, `[dictation_locale]`, and `[dictation_smart]` from a full snapshot.
+    pub(crate) fn sync_snapshot(&self, snap: &SettingsSnapshot) {
+        let mut inner = lock(&self.inner);
+        inner.settings = DictationSettings::from_snapshot(snap);
+    }
+
+    /// Executes one JSON-encoded Dictation command without external AI resolution.
+    pub fn handle_command_json(&self, raw: &str) -> Result<String, Error> {
+        self.handle_command_json_with_ai(raw, &|_| None)
+    }
+
+    /// Executes one JSON-encoded Dictation command using `ai_resolver` for optional Tier 2 AI runs.
     #[expect(
         clippy::too_many_lines,
         reason = "single JSON command dispatcher across dictation operations"
     )]
-    pub fn handle_command_json(&self, raw: &str) -> Result<String, Error> {
+    pub(crate) fn handle_command_json_with_ai(
+        &self,
+        raw: &str,
+        ai_resolver: &dyn Fn(bool) -> Option<DictationAiTarget>,
+    ) -> Result<String, Error> {
         let cmd: DictationCommand =
             serde_json::from_str(raw).map_err(|_| Error::InvalidArgument {
                 what: "dictation command json",
@@ -244,23 +405,165 @@ impl DictationService {
                 text,
                 app_id,
                 style_override,
+                language,
+                context_terms,
+                alternatives,
             } => {
-                let inner = lock(&self.inner);
+                let settings = lock(&self.inner).settings.clone();
                 let style = style_override
                     .as_deref()
                     .and_then(DictationStyle::parse)
                     .unwrap_or_else(|| {
-                        resolve_style(
-                            &app_id,
-                            inner.settings.auto_styling,
-                            &inner.settings.app_styles,
-                        )
+                        resolve_style(&app_id, settings.auto_styling, &settings.app_styles)
                     });
-                let vocab_applied = apply_vocabulary(&text, &inner.settings.vocabulary);
-                let formatted = apply_style(&vocab_applied, style);
+                let lang = pick_language(&language, &settings.language);
+                let formatted =
+                    format_pipeline(&text, style, lang, &settings, &context_terms, &alternatives);
                 to_json(&serde_json::json!({
                     "text": formatted,
                     "style": style.as_str(),
+                }))
+            }
+            DictationCommand::ResolveHints {
+                app_id: _,
+                language,
+                context_terms,
+            } => {
+                let settings = lock(&self.inner).settings.clone();
+                let lang = pick_language(&language, &settings.language);
+                let ctx = if settings.smart.auto_context {
+                    context_terms.as_slice()
+                } else {
+                    &[]
+                };
+                let terms = effective_terms(&settings.vocabulary, ctx, lang, 256);
+                let contextual_strings: Vec<String> =
+                    terms.iter().take(APPLE_CONTEXTUAL_LIMIT).cloned().collect();
+                let whisper_prompt = build_whisper_prompt(lang, &terms);
+                to_json(&serde_json::json!({
+                    "contextualStrings": contextual_strings,
+                    "whisperPrompt": whisper_prompt,
+                    "effectiveTerms": terms,
+                }))
+            }
+            DictationCommand::AiCleanupPrompt {
+                text,
+                app_id,
+                language,
+                style,
+                context_terms,
+            } => {
+                let settings = lock(&self.inner).settings.clone();
+                let resolved_style = style
+                    .as_deref()
+                    .and_then(DictationStyle::parse)
+                    .unwrap_or_else(|| {
+                        resolve_style(&app_id, settings.auto_styling, &settings.app_styles)
+                    });
+                let lang = pick_language(&language, &settings.language);
+                let ctx = if settings.smart.auto_context {
+                    context_terms.as_slice()
+                } else {
+                    &[]
+                };
+                let (system_prompt, user_prompt) =
+                    build_cleanup_prompts(&text, resolved_style, lang, &settings.vocabulary, ctx);
+                to_json(&serde_json::json!({
+                    "systemPrompt": system_prompt,
+                    "userPrompt": user_prompt,
+                }))
+            }
+            DictationCommand::AiCleanupValidate {
+                original,
+                candidate,
+                app_id,
+                language,
+                context_terms,
+            } => {
+                let settings = lock(&self.inner).settings.clone();
+                let style = resolve_style(&app_id, settings.auto_styling, &settings.app_styles);
+                let lang = pick_language(&language, &settings.language);
+                if let Some(accepted) = validate_cleanup_output(&original, &candidate) {
+                    let styled =
+                        format_pipeline(&accepted, style, lang, &settings, &context_terms, &[]);
+                    to_json(&serde_json::json!({
+                        "accepted": true,
+                        "text": styled,
+                        "style": style.as_str(),
+                    }))
+                } else {
+                    let fallback =
+                        format_pipeline(&original, style, lang, &settings, &context_terms, &[]);
+                    to_json(&serde_json::json!({
+                        "accepted": false,
+                        "text": fallback,
+                        "style": style.as_str(),
+                    }))
+                }
+            }
+            DictationCommand::AiCleanupRun {
+                text,
+                app_id,
+                language,
+                style,
+                context_terms,
+                local_only,
+            } => {
+                let settings = lock(&self.inner).settings.clone();
+                let resolved_style = style
+                    .as_deref()
+                    .and_then(DictationStyle::parse)
+                    .unwrap_or_else(|| {
+                        resolve_style(&app_id, settings.auto_styling, &settings.app_styles)
+                    });
+                let lang = pick_language(&language, &settings.language);
+                let ctx = if settings.smart.auto_context {
+                    context_terms.as_slice()
+                } else {
+                    &[]
+                };
+                if let Some(target) = ai_resolver(local_only) {
+                    let (sys, usr) = build_cleanup_prompts(
+                        &text,
+                        resolved_style,
+                        lang,
+                        &settings.vocabulary,
+                        ctx,
+                    );
+                    if let Some(raw_reply) =
+                        run_ai_cleanup_blocking(&target, &sys, &usr, AI_CLEANUP_TOTAL_TIMEOUT)
+                        && let Some(clean) = validate_cleanup_output(&text, &raw_reply)
+                    {
+                        let styled =
+                            format_pipeline(&clean, resolved_style, lang, &settings, ctx, &[]);
+                        return to_json(&serde_json::json!({
+                            "usedAi": true,
+                            "provider": target.provider.id(),
+                            "text": styled,
+                            "style": resolved_style.as_str(),
+                        }));
+                    }
+                }
+                let fallback = apply_style(&text, resolved_style);
+                to_json(&serde_json::json!({
+                    "usedAi": false,
+                    "provider": "",
+                    "text": fallback,
+                    "style": resolved_style.as_str(),
+                }))
+            }
+            DictationCommand::SmartStatus => {
+                let settings = lock(&self.inner).settings.clone();
+                let local_ai = ai_resolver(true).is_some();
+                let flash_ai = ai_resolver(false).is_some();
+                to_json(&serde_json::json!({
+                    "phoneticCorrection": settings.smart.phonetic_correction,
+                    "autoContext": settings.smart.auto_context,
+                    "aiCleanup": settings.smart.ai_cleanup,
+                    "autoDownloadTurbo": settings.smart.auto_download_turbo,
+                    "replacementCount": settings.smart.replacements.len(),
+                    "localAiAvailable": local_ai,
+                    "flashAiAvailable": flash_ai,
                 }))
             }
             DictationCommand::HistoryAdd {
@@ -352,6 +655,46 @@ impl DictationService {
     }
 }
 
+fn pick_language<'a>(override_lang: &'a str, settings_lang: &'a str) -> &'a str {
+    let trimmed = override_lang.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+        settings_lang.trim()
+    } else {
+        trimmed
+    }
+}
+
+fn format_pipeline(
+    text: &str,
+    style: DictationStyle,
+    language: &str,
+    settings: &DictationSettings,
+    context_terms: &[String],
+    alternatives: &[Vec<String>],
+) -> String {
+    let effective_ctx = if settings.smart.auto_context {
+        context_terms
+    } else {
+        &[]
+    };
+    let step_text = if settings.smart.phonetic_correction {
+        let known = effective_terms(&settings.vocabulary, effective_ctx, language, 512);
+        let recovered =
+            recover_from_alternatives(text, alternatives, &known, is_turkish_locale(language));
+        apply_phonetics_and_replacements(
+            &recovered,
+            style,
+            language,
+            effective_ctx,
+            &settings.smart.replacements,
+        )
+    } else {
+        text.to_owned()
+    };
+    let vocab_applied = apply_vocabulary_with_locale(&step_text, &settings.vocabulary, language);
+    apply_style(&vocab_applied, style)
+}
+
 fn notify_changed(inner: &DictationInner) {
     if let Some(shared) = &inner.shared {
         shared.post(Notice::DictationChanged);
@@ -367,6 +710,19 @@ fn to_json<T: Serialize>(value: &T) -> Result<String, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_turbo_whisper_model_setting_normalizes_to_base() {
+        let (snap, warnings) = crate::settings::parse(
+            "[dictation]\nwhisper_model = \"turbo\"\n",
+            &[&crate::settings::DICTATION_SCHEMA],
+        )
+        .expect("legacy config must still load");
+        assert_eq!(warnings.len(), 0);
+        let settings = DictationSettings::from_snapshot(&snap);
+        assert_eq!(settings.whisper_model, "base");
+        assert_eq!(DictationSettings::default().whisper_model, "base");
+    }
 
     #[test]
     fn format_text_and_history_round_trip() {
@@ -392,6 +748,43 @@ mod tests {
         .unwrap();
         assert_eq!(casual["style"], "casual");
         assert_eq!(casual["text"], "shipping macOS build now");
+
+        let smart: serde_json::Value = serde_json::from_str(
+            &svc.handle_command_json(
+                r#"{"op":"format_text","text":"lazer bir tarafında enciniks keşi temizlenmiyor","app_id":"com.microsoft.vscode","language":"tr-TR"}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            smart["text"],
+            "Layer 1 tarafında Nginx cache'i temizlenmiyor"
+        );
+
+        let hints: serde_json::Value = serde_json::from_str(
+            &svc.handle_command_json(
+                r#"{"op":"resolve_hints","app_id":"com.microsoft.vscode","language":"tr-TR","context_terms":["Valkey"]}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(hints["contextualStrings"].as_array().unwrap().len() <= APPLE_CONTEXTUAL_LIMIT);
+        assert!(
+            hints["whisperPrompt"]
+                .as_str()
+                .unwrap()
+                .starts_with("Türkçe ve İngilizce yazılım terimleri: Valkey")
+        );
+
+        let validated: serde_json::Value = serde_json::from_str(
+            &svc.handle_command_json(
+                r#"{"op":"ai_cleanup_validate","original":"lazer bir enciniks keş","candidate":"Here is: Layer 1 Nginx cache","app_id":"com.microsoft.vscode","language":"tr-TR"}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(validated["accepted"], false);
+        assert_eq!(validated["text"], "Layer 1 Nginx cache");
 
         let added: serde_json::Value = serde_json::from_str(
             &svc.handle_command_json(

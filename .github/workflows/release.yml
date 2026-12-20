@@ -279,6 +279,11 @@ jobs:
           echo "keychain=$KEYCHAIN_PATH" >> "$GITHUB_OUTPUT"
           rm -f "$CERT_PATH"
 
+      - name: Ensure cmake is available for bundled whisper-cli
+        run: |
+          set -euo pipefail
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+
       - name: Build and sign macOS arm64 DMG
         env:
           FLASH_CLOUD_ORIGIN: ${{ vars.FLASH_CLOUD_ORIGIN }}

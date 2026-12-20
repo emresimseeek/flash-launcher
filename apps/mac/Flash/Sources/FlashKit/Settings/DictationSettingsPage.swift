@@ -12,9 +12,10 @@ struct DictationSettingsPage: View {
         SettingsPageLayout(title: SettingsPage.dictation.rawValue) {
             readinessAndLanguageCard
             engineCard
-            if model.engine == .whisperLocal {
+            if model.engine == .whisperLocal || model.engine == .hybridWhisper {
                 whisperCard
             }
+            DictationSmartSettingsSection(model: model, isDark: isDark)
             permissionsCard
             behaviourCard
             stylesCard
@@ -145,8 +146,12 @@ struct DictationSettingsPage: View {
         switch model.engine {
         case .whisperLocal:
             return model.whisperModel == .tiny
-                ? "Tiny model is English-only; select Base or Small for multilingual transcription"
+                ? "Tiny model is English-only; select Base (recommended) or Small for multilingual transcription"
                 : "Passed to local whisper.cpp (\(DictationLocaleCapabilities.whisperLanguageCode(for: model.language)))"
+        case .hybridWhisper:
+            return model.installedModels.contains(.base)
+                ? "Apple Speech live feedback + pause-refined Whisper Base (\(DictationLocaleCapabilities.whisperLanguageCode(for: model.language)))"
+                : "Apple Speech live feedback now; Whisper Base refines automatically once downloaded"
         case .appleSpeech:
             return model.localeStatus == .installedOnDevice
                 ? "On-device Apple Speech pack installed"
@@ -162,12 +167,18 @@ struct DictationSettingsPage: View {
         if model.engine == .whisperLocal {
             return "Offline"
         }
+        if model.engine == .hybridWhisper {
+            return model.installedModels.contains(.base) ? "Base Ready" : "Live + Auto"
+        }
         return model.localeStatus.badgeTitle
     }
 
     private var localeBadgeColor: Color {
         if model.engine == .whisperLocal {
             return FlashStyle.statusSuccess
+        }
+        if model.engine == .hybridWhisper {
+            return model.installedModels.contains(.base) ? FlashStyle.statusSuccess : FlashStyle.accentText
         }
         switch model.localeStatus {
         case .installedOnDevice: return FlashStyle.statusSuccess
@@ -235,6 +246,7 @@ struct DictationSettingsPage: View {
         switch kind {
         case .appleSpeech: "Recommended"
         case .appleOnDevice: "Strictly Offline"
+        case .hybridWhisper: "Best TR+EN Tech"
         case .whisperLocal: "Multilingual Offline"
         }
     }
@@ -243,6 +255,7 @@ struct DictationSettingsPage: View {
         switch kind {
         case .appleSpeech: FlashStyle.accentText
         case .appleOnDevice: FlashStyle.statusSuccess
+        case .hybridWhisper: FlashStyle.statusSuccess
         case .whisperLocal: FlashStyle.statusSuccess
         }
     }
@@ -253,14 +266,21 @@ struct DictationSettingsPage: View {
         StitchSectionCard(
             "whisper.cpp Models",
             footer: model.hasWhisperBinary
-                ? "whisper-cli found; Apple silicon builds run on the GPU with Metal."
-                : "whisper-cli not found: install whisper.cpp (brew install whisper-cpp)."
+                ? (model.isWhisperBundled
+                    ? "Bundled \u{00B7} Metal Ready (zero setup required)."
+                    : "whisper-cli found; Apple silicon builds run on the GPU with Metal (warm loopback whisper-server used automatically).")
+                : "whisper-cli not found: use a bundled Flash release or install whisper.cpp (brew install whisper-cpp)."
         ) {
             ForEach(WhisperModelSize.allCases, id: \.self) { size in
                 let installed = model.installedModels.contains(size)
                 let inUse = model.whisperModel == size
-                StitchSettingRow(size.title, subtitle: subtitle(for: size), compact: true) {
+                let isDownloading = model.downloadingModels.contains(size)
+                let progress = model.modelProgress[size]
+                StitchSettingRow(size.title, subtitle: subtitle(for: size, progress: progress), compact: true) {
                     HStack(spacing: SettingsMetrics.rowSpacing) {
+                        if size == .base {
+                            statusPill("Recommended", color: FlashStyle.accentText)
+                        }
                         if inUse {
                             statusPill("In Use", color: FlashStyle.accentText)
                         } else if installed {
@@ -273,10 +293,14 @@ struct DictationSettingsPage: View {
                             StitchPillButton(
                                 title: "Delete", isDark: isDark, identifier: "flash.settings.dictation.delete.\(size)"
                             ) { model.deleteModel(size) }
+                        } else if isDownloading {
+                            StitchPillButton(
+                                title: "Cancel", isDark: isDark,
+                                identifier: "flash.settings.dictation.cancel.\(size)"
+                            ) { model.cancelDownload(size) }
                         } else {
                             StitchPillButton(
-                                title: model.downloadingModels.contains(size) ? "Downloading\u{2026}" : "Download",
-                                isDark: isDark, isDisabled: model.downloadingModels.contains(size),
+                                title: "Download", isDark: isDark,
                                 identifier: "flash.settings.dictation.download.\(size)"
                             ) { model.download(size) }
                         }
@@ -286,7 +310,10 @@ struct DictationSettingsPage: View {
         }
     }
 
-    private func subtitle(for size: WhisperModelSize) -> String {
+    private func subtitle(for size: WhisperModelSize, progress: Double?) -> String {
+        if let progress {
+            return "Downloading\u{2026} \(Int((progress * 100.0).rounded()))%"
+        }
         let state = model.installedModels.contains(size) ? "Installed locally" : "Not downloaded"
         return model.whisperModel == size ? "\(state) \u{00B7} Active" : state
     }
@@ -455,14 +482,37 @@ struct DictationSettingsPage: View {
                     .foregroundStyle(FlashStyle.textSecondary)
             }
             ForEach(model.history) { item in
-                StitchSettingRow(
-                    item.text, subtitle: "\(item.style.capitalized) \u{00B7} \(item.createdAt.formatted())",
-                    compact: true
-                ) {
-                    HStack(spacing: SettingsMetrics.rowSpacing) {
-                        StitchPillButton(title: "Copy", isDark: isDark) { model.copy(item) }
-                        StitchPillButton(title: "Paste", isDark: isDark) { model.paste(item) }
-                        StitchPillButton(title: "Delete", isDark: isDark) { model.delete(item) }
+                VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
+                    StitchSettingRow(
+                        item.text, subtitle: "\(item.style.capitalized) \u{00B7} \(item.createdAt.formatted())",
+                        compact: true
+                    ) {
+                        HStack(spacing: SettingsMetrics.rowSpacing) {
+                            StitchPillButton(title: "Fix & Learn", isDark: isDark) {
+                                model.beginFixAndLearn(item)
+                            }
+                            StitchPillButton(title: "Copy", isDark: isDark) { model.copy(item) }
+                            StitchPillButton(title: "Paste", isDark: isDark) { model.paste(item) }
+                            StitchPillButton(title: "Delete", isDark: isDark) { model.delete(item) }
+                        }
+                    }
+                    if model.editingHistoryID == item.id {
+                        HStack(spacing: SettingsMetrics.rowSpacing) {
+                            TextField("Misheard word", text: $model.editingHistoryHeard)
+                                .textFieldStyle(StitchInputFieldStyle(isDark: isDark))
+                            Text("\u{2192}")
+                                .font(FlashTextStyle.settingsCaption)
+                                .foregroundStyle(FlashStyle.textTertiary)
+                            TextField("Correct term", text: $model.editingHistoryReplacement)
+                                .textFieldStyle(StitchInputFieldStyle(isDark: isDark))
+                                .onSubmit { model.saveFixAndLearn() }
+                            StitchPillButton(title: "Learn", isDark: isDark) {
+                                model.saveFixAndLearn()
+                            }
+                            StitchPillButton(title: "Cancel", isDark: isDark) {
+                                model.cancelFixAndLearn()
+                            }
+                        }
                     }
                 }
             }

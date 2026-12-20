@@ -1,19 +1,21 @@
+using System.Security.Cryptography;
 using Flash.Kit.Support;
 
 namespace Flash.Kit.Dictation;
 
 /// <summary>
-/// The local whisper.cpp GGML models under <c>%LOCALAPPDATA%\Flash\models\whisper</c>. A model is fetched only
-/// when the user presses Download and removed only when they press Delete; dictation itself never opens the
-/// network. A download lands in a ".part" file and is moved into place only when complete, so a cut-off
-/// transfer never looks installed.
+/// The local whisper.cpp GGML models under <c>%LOCALAPPDATA%\Flash\models\whisper</c>. Downloads land in a
+/// ".part" file, verify SHA-1 checksums against the upstream whisper.cpp manifest, and move into place only
+/// when complete so a cut-off or corrupted transfer never looks installed.
 /// </summary>
-public sealed class WhisperModelManager(string folder, HttpClient? http = null)
+public sealed class WhisperModelManager(string folder, HttpClient? http = null, bool verifyChecksum = true)
 {
     /// <summary>Where the models come from (the whisper.cpp project's published GGML files).</summary>
     public const string SourceBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
 
     private readonly Dictionary<string, CancellationTokenSource> _downloads = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _autoAttempted = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, double> _progress = new(StringComparer.Ordinal);
 
     /// <summary>The default folder: <c>%LOCALAPPDATA%\Flash\models\whisper</c>.</summary>
     public static string DefaultFolder() =>
@@ -36,6 +38,15 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null)
     /// <summary>The file name of a model.</summary>
     public static string FileName(string model) => $"ggml-{model}.bin";
 
+    /// <summary>The upstream SHA-1 checksum for a published whisper.cpp model, if known.</summary>
+    public static string? ExpectedSha1(string model) => model switch
+    {
+        "tiny" => "bd577a113a864445d4c299885e0cb97d4ba92b5f",
+        "base" => "465707469ff3a37a2b9b8d8f89f2f99de7299dac",
+        "small" => "55356645c2b361a969dfd0ef2c5a50d530afd8d5",
+        _ => null,
+    };
+
     /// <summary>The download address of a model.</summary>
     public static Uri SourceOf(string model) => new(SourceBase + FileName(model));
 
@@ -50,8 +61,6 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null)
 
     /// <summary>The fraction downloaded (0 to 1) while downloading, else null.</summary>
     public double? Progress(string model) => _progress.TryGetValue(model, out var p) ? p : null;
-
-    private readonly Dictionary<string, double> _progress = new(StringComparer.Ordinal);
 
     /// <summary>The line the settings page shows for a model.</summary>
     public string StatusLine(string model)
@@ -68,7 +77,17 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null)
         return $"Not downloaded (about {SizeMb(model)} MB)";
     }
 
-    /// <summary>Downloads a model; false when the transfer failed or was cancelled (nothing is left behind).</summary>
+    /// <summary>Starts a single-flight background download when missing (used by zero-touch Hybrid mode).</summary>
+    public void EnsureAutoDownload(string model)
+    {
+        if (http is null || IsInstalled(model) || IsDownloading(model) || !_autoAttempted.Add(model))
+        {
+            return;
+        }
+        _ = DownloadAsync(model);
+    }
+
+    /// <summary>Downloads a model; false when the transfer failed, checksum mismatched, or was cancelled.</summary>
     public async Task<bool> DownloadAsync(string model, CancellationToken ct = default)
     {
         if (http is null || IsDownloading(model) || IsInstalled(model))
@@ -102,7 +121,6 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null)
                     written += read;
                     if (total is > 0)
                     {
-                        // One change per whole percent: a redraw per buffer would be thousands of page rebuilds.
                         var before = Math.Floor(_progress[model] * 100);
                         _progress[model] = Math.Min(1.0, (double)written / total.Value);
                         if (Math.Floor(_progress[model] * 100) > before)
@@ -114,6 +132,15 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null)
                 if (written == 0 || (total is > 0 && written != total.Value))
                 {
                     AppLog.Warn("whisper model download incomplete");
+                    return false;
+                }
+            }
+            if (verifyChecksum && ExpectedSha1(model) is { } expected)
+            {
+                var actual = await Task.Run(() => Sha1Hex(part), cts.Token).ConfigureAwait(true);
+                if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                {
+                    AppLog.Warn("whisper model checksum mismatch");
                     return false;
                 }
             }
@@ -153,8 +180,18 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null)
             return false;
         }
         var removed = TryDelete(path);
+        _ = _autoAttempted.Remove(model);
         Changed?.Invoke();
         return removed;
+    }
+
+    private static string Sha1Hex(string path)
+    {
+        using var stream = File.OpenRead(path);
+#pragma warning disable CA5350 // Upstream whisper.cpp model manifests publish SHA-1 checksums.
+        var hash = SHA1.HashData(stream);
+#pragma warning restore CA5350
+        return Convert.ToHexStringLower(hash);
     }
 
     private static bool TryDelete(string path)

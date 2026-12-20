@@ -7,6 +7,8 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
     case appleSpeech = "apple_speech"
     /// Strictly offline Apple Speech (`requiresOnDeviceRecognition = true` always).
     case appleOnDevice = "apple_on_device"
+    /// Live OS speech partials refined on stop by local whisper.cpp (best bilingual accuracy).
+    case hybridWhisper = "hybrid_whisper"
     /// Offline multilingual `whisper.cpp` running locally on CPU / Metal.
     case whisperLocal = "whisper_local"
 
@@ -14,6 +16,7 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
         switch self {
         case .appleSpeech: "Apple Speech"
         case .appleOnDevice: "Apple Offline Only"
+        case .hybridWhisper: "Smart Hybrid (Apple + Whisper Base)"
         case .whisperLocal: "Local whisper.cpp"
         }
     }
@@ -22,6 +25,7 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
         switch self {
         case .appleSpeech: "On-device when installed; automatic Apple Speech fallback if language pack is missing"
         case .appleOnDevice: "Strictly offline on this Mac; requires a downloaded macOS Dictation language pack"
+        case .hybridWhisper: "Pause-refined Whisper Base (Metal) with Apple Speech live pill feedback"
         case .whisperLocal: "100% offline multilingual transcription powered by local whisper.cpp (Metal)"
         }
     }
@@ -29,8 +33,25 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
     /// Whether this engine streams live partial hypotheses while speaking.
     public var supportsLivePartials: Bool {
         switch self {
-        case .appleSpeech, .appleOnDevice: true
+        case .appleSpeech, .appleOnDevice, .hybridWhisper: true
         case .whisperLocal: false
+        }
+    }
+}
+
+/// Post-transcription AI cleanup mode (`[dictation_smart] ai_cleanup`).
+public enum DictationAICleanupMode: String, Sendable, Equatable, CaseIterable {
+    case auto
+    case onDevice = "on_device"
+    case flashAI = "flash_ai"
+    case off
+
+    public var title: String {
+        switch self {
+        case .auto: "Auto (On-Device)"
+        case .onDevice: "On-Device Only"
+        case .flashAI: "Flash AI"
+        case .off: "Off"
         }
     }
 }
@@ -116,7 +137,8 @@ public enum DictationTarget: Equatable, Sendable {
 }
 
 /// The whisper.cpp model sizes Flash offers, each a file from the whisper.cpp project's model
-/// repository with the SHA-1 its `models/README.md` lists.
+/// repository with the SHA-1 its `models/README.md` lists. Base is the recommended default; the
+/// legacy 547 MB Turbo model is no longer offered and old config values fall back to Base.
 public enum WhisperModelSize: String, Sendable, Equatable, CaseIterable {
     case tiny, base, small
 
@@ -179,6 +201,49 @@ public struct DictationFormatted: Codable, Sendable, Equatable {
     public var parsedStyle: DictationStyle { DictationStyle(rawValue: style) ?? .raw }
 }
 
+/// The core's `resolve_hints` reply.
+public struct DictationResolvedHints: Codable, Sendable, Equatable {
+    public var contextualStrings: [String]
+    public var whisperPrompt: String
+    public var effectiveTerms: [String]
+}
+
+/// The core's `ai_cleanup_prompt` reply.
+public struct DictationCleanupPrompts: Codable, Sendable, Equatable {
+    public var systemPrompt: String
+    public var userPrompt: String
+}
+
+/// The core's `ai_cleanup_validate` reply.
+public struct DictationCleanupValidation: Codable, Sendable, Equatable {
+    public var accepted: Bool
+    public var text: String
+    public var style: String
+
+    public var parsedStyle: DictationStyle { DictationStyle(rawValue: style) ?? .raw }
+}
+
+/// The core's `ai_cleanup_run` reply.
+public struct DictationAICleanupResult: Codable, Sendable, Equatable {
+    public var usedAi: Bool
+    public var provider: String
+    public var text: String
+    public var style: String
+
+    public var parsedStyle: DictationStyle { DictationStyle(rawValue: style) ?? .raw }
+}
+
+/// The core's `smart_status` reply.
+public struct DictationSmartStatus: Codable, Sendable, Equatable {
+    public var phoneticCorrection: Bool
+    public var autoContext: Bool
+    public var aiCleanup: String
+    public var autoDownloadTurbo: Bool
+    public var replacementCount: Int
+    public var localAiAvailable: Bool
+    public var flashAiAvailable: Bool
+}
+
 /// What the waveform pill shows.
 public struct DictationPillState: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
@@ -207,10 +272,58 @@ public struct DictationPillState: Equatable, Sendable {
 
 /// Builds dictation command JSON for the core.
 public enum DictationJSON {
-    public static func formatText(_ text: String, appID: String, style: DictationStyle? = nil) -> String {
+    public static func formatText(
+        _ text: String, appID: String, style: DictationStyle? = nil,
+        language: String? = nil, contextTerms: [String] = [], alternatives: [[String]] = []
+    ) -> String {
         var fields: [String: Any] = ["text": text, "app_id": appID]
         if let style { fields["style_override"] = style.rawValue }
+        if let language, !language.isEmpty { fields["language"] = language }
+        if !contextTerms.isEmpty { fields["context_terms"] = contextTerms }
+        if !alternatives.isEmpty { fields["alternatives"] = alternatives }
         return FocusJSON.command("format_text", fields)
+    }
+
+    public static func resolveHints(appID: String, language: String, contextTerms: [String]) -> String {
+        FocusJSON.command(
+            "resolve_hints", ["app_id": appID, "language": language, "context_terms": contextTerms])
+    }
+
+    public static func aiCleanupPrompt(
+        text: String, appID: String, language: String, style: DictationStyle? = nil, contextTerms: [String] = []
+    ) -> String {
+        var fields: [String: Any] = [
+            "text": text, "app_id": appID, "language": language, "context_terms": contextTerms,
+        ]
+        if let style { fields["style"] = style.rawValue }
+        return FocusJSON.command("ai_cleanup_prompt", fields)
+    }
+
+    public static func aiCleanupValidate(
+        original: String, candidate: String, appID: String, language: String, contextTerms: [String] = []
+    ) -> String {
+        FocusJSON.command(
+            "ai_cleanup_validate",
+            [
+                "original": original, "candidate": candidate, "app_id": appID,
+                "language": language, "context_terms": contextTerms,
+            ])
+    }
+
+    public static func aiCleanupRun(
+        text: String, appID: String, language: String, style: DictationStyle? = nil,
+        contextTerms: [String] = [], localOnly: Bool
+    ) -> String {
+        var fields: [String: Any] = [
+            "text": text, "app_id": appID, "language": language,
+            "context_terms": contextTerms, "local_only": localOnly,
+        ]
+        if let style { fields["style"] = style.rawValue }
+        return FocusJSON.command("ai_cleanup_run", fields)
+    }
+
+    public static func smartStatus() -> String {
+        FocusJSON.command("smart_status")
     }
 
     public static func historyAdd(text: String, appID: String, style: DictationStyle, durationMs: Int64) -> String {

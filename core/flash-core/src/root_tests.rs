@@ -123,6 +123,7 @@ fn late_sections_keep_their_merge_order() {
             "ai_routing",
             "widgets_layout",
             "agents",
+            "dictation_smart",
         ]
     );
     let after_home: Vec<&str> = sections

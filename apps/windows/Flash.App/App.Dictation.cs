@@ -110,10 +110,11 @@ public partial class App
             new SystemProcessRunner(),
             LocalWhisperSetup,
             () => Path.Combine(Path.GetTempPath(), "Flash"));
+        var hybrid = new HybridDictationEngine(_speech, local, IsHybridWhisperReady, TriggerBaseAutoDownload);
         IMediaOutput output = Program.Switches.IsTestLaunch ? new SilentOutput() : new Win32MediaOutput();
         ICoreClient client = (ICoreClient?)_coreClient ?? new NoCoreClient();
         _dictation = new DictationController(
-            new DictationEngineRouter(_speech, () => local, () => CurrentDictationSettings().Engine),
+            new DictationEngineRouter(_speech, () => local, () => CurrentDictationSettings().Engine, () => hybrid),
             new MediaOutputDucker(output),
             new PillSurface(this),
             client.DictationCommandJson,

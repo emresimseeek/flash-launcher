@@ -155,6 +155,7 @@ public sealed class DictationController(
     private string _targetApp = "";
     private DictationTarget _target;
     private long _startedAt;
+    private long _sessionId;
 
     /// <summary>The phase.</summary>
     public DictationPhase Phase { get; private set; }
@@ -194,6 +195,8 @@ public sealed class DictationController(
         _target = target;
         _targetApp = frontAppId() ?? "";
         Style = StyleFor(_targetApp);
+        _sessionId++;
+        var session = _sessionId;
         Phase = DictationPhase.Recording;
         _startedAt = _clock();
         Changed?.Invoke();
@@ -209,6 +212,14 @@ public sealed class DictationController(
         {
             AppLog.Warn($"dictation start failed type={e.GetType().Name}");
             started = false;
+        }
+        if (_sessionId != session)
+        {
+            if (started)
+            {
+                _ = engine.CancelAsync();
+            }
+            return false;
         }
         if (!started)
         {
@@ -232,6 +243,7 @@ public sealed class DictationController(
         {
             return;
         }
+        var session = _sessionId;
         Phase = DictationPhase.Finishing;
         Changed?.Invoke();
         string transcript;
@@ -246,19 +258,29 @@ public sealed class DictationController(
         }
         finally
         {
-            // The audio comes back before anything is pasted, so the target app is heard as it was.
-            RestoreAudio();
-            surface.HidePill();
+            if (_sessionId == session)
+            {
+                // The audio comes back before anything is pasted, so the target app is heard as it was.
+                RestoreAudio();
+                surface.HidePill();
+            }
+        }
+        if (_sessionId != session)
+        {
+            return;
         }
         var duration = Math.Max(0, _clock() - _startedAt);
         try
         {
-            Deliver(transcript, duration);
+            await DeliverAsync(transcript, duration, settings(), session).ConfigureAwait(true);
         }
         finally
         {
-            Phase = DictationPhase.Idle;
-            Changed?.Invoke();
+            if (_sessionId == session)
+            {
+                Phase = DictationPhase.Idle;
+                Changed?.Invoke();
+            }
         }
     }
 
@@ -269,6 +291,7 @@ public sealed class DictationController(
         {
             return;
         }
+        _sessionId++;
         try
         {
             await engine.CancelAsync().ConfigureAwait(true);
@@ -289,27 +312,59 @@ public sealed class DictationController(
     {
         if (Phase != DictationPhase.Idle)
         {
+            _sessionId++;
             _ = engine.CancelAsync();
             End();
         }
     }
 
-    private void Deliver(string transcript, long durationMs)
+    private async Task DeliverAsync(string transcript, long durationMs, DictationSettings now, long session)
     {
         if (string.IsNullOrWhiteSpace(transcript))
         {
             status("Nothing was heard");
             return;
         }
+        var contextTerms = now.AutoContext ? HarvestAppTerms(_targetApp) : [];
         FormattedDictation formatted;
         try
         {
-            formatted = DictationJson.Formatted(dictationCommand(DictationJson.Format(transcript, _targetApp)));
+            formatted = DictationJson.Formatted(dictationCommand(DictationJson.Format(transcript, _targetApp, language: now.Language, contextTerms: contextTerms)));
         }
         catch (FlashException e)
         {
             AppLog.Warn($"dictation format failed kind={e.Kind}");
             formatted = new FormattedDictation(transcript.Trim(), "raw");
+        }
+        if (now.AiCleanup != "off" && !string.IsNullOrWhiteSpace(formatted.Text))
+        {
+            try
+            {
+                var localOnly = now.AiCleanup != "flash_ai";
+                var cmd = DictationJson.AiCleanupRun(formatted.Text, _targetApp, now.Language, formatted.Style, contextTerms, localOnly);
+                var reply = await Task.Run(() => dictationCommand(cmd)).ConfigureAwait(true);
+                if (_sessionId != session)
+                {
+                    return;
+                }
+                var cleanup = DictationJson.AiCleanup(reply);
+                if (cleanup.UsedAi && !string.IsNullOrWhiteSpace(cleanup.Text))
+                {
+                    formatted = new FormattedDictation(cleanup.Text, cleanup.Style);
+                }
+            }
+            catch (FlashException e)
+            {
+                if (_sessionId != session)
+                {
+                    return;
+                }
+                AppLog.Warn($"dictation cleanup skipped kind={e.Kind}");
+            }
+        }
+        if (_sessionId != session)
+        {
+            return;
         }
         Style = formatted.Style;
         if (_target == DictationTarget.Ai)
@@ -375,6 +430,16 @@ public sealed class DictationController(
         }
         var cut = line.LastIndexOf(' ', Max);
         return (cut > 0 ? line[..cut] : line[..Max]).TrimEnd(',', '.', ';', ':') + "…";
+    }
+
+    private static IReadOnlyList<string> HarvestAppTerms(string appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId))
+        {
+            return [];
+        }
+        var stem = Path.GetFileNameWithoutExtension(appId).Trim();
+        return stem.Length is >= 3 and <= 40 ? [stem] : [];
     }
 
     private string StyleFor(string appId)

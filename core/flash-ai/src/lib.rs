@@ -21,7 +21,8 @@ pub use cli::{
     CliProviderInfo, detect_cli_provider, detect_cli_providers, resolve_cli_binary, stream_cli_chat,
 };
 pub use client::{
-    discover_local_models, stream_chat, stream_chat_with_callbacks, stream_chat_with_tools,
+    discover_local_models, stream_chat, stream_chat_with_callbacks, stream_chat_with_timeouts,
+    stream_chat_with_tools,
 };
 pub use discover::{
     custom_openai_endpoint, discover_cloud_models, parse_custom_openai_base,

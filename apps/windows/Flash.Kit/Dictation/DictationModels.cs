@@ -16,6 +16,9 @@ public static class DictationValues
     /// <summary>Strictly on-device OS speech recognition (never falls back to online servers).</summary>
     public const string AppleOnDevice = "apple_on_device";
 
+    /// <summary>Live OS speech refined locally by whisper.cpp (Base by default).</summary>
+    public const string HybridWhisper = "hybrid_whisper";
+
     /// <summary>The local whisper.cpp engine.</summary>
     public const string WhisperLocal = "whisper_local";
 
@@ -24,7 +27,17 @@ public static class DictationValues
     [
         (SystemSpeech, "Windows Speech"),
         (AppleOnDevice, "On-Device Speech"),
+        (HybridWhisper, "Smart Hybrid (Windows + Whisper Base)"),
         (WhisperLocal, "Local Whisper"),
+    ];
+
+    /// <summary>AI post-processing modes for <c>[dictation_smart].ai_cleanup</c>.</summary>
+    public static IReadOnlyList<(string Value, string Label)> AiCleanupModes { get; } =
+    [
+        ("auto", "Auto (Local AI)"),
+        ("on_device", "Local Only"),
+        ("flash_ai", "Flash AI"),
+        ("off", "Off"),
     ];
 
     /// <summary>Common BCP-47 dictation language choices (<c>[dictation_locale].language</c>).</summary>
@@ -45,8 +58,13 @@ public static class DictationValues
         ("nl-NL", "Dutch (nl-NL)"),
     ];
 
-    /// <summary>The local models in picker order.</summary>
-    public static IReadOnlyList<(string Value, string Label)> Models { get; } = [("tiny", "Tiny"), ("base", "Base"), ("small", "Small")];
+    /// <summary>The local models in picker order (Base is the recommended 142 MB default).</summary>
+    public static IReadOnlyList<(string Value, string Label)> Models { get; } =
+    [
+        ("tiny", "Tiny"),
+        ("base", "Base (Recommended)"),
+        ("small", "Small"),
+    ];
 
     /// <summary>The hotkey modes in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> HotkeyModes { get; } = [("toggle", "Toggle"), ("hold", "Hold"), ("double_tap", "Double-Tap")];
@@ -149,6 +167,18 @@ public sealed record DictationSettings
     /// <summary>Dictation language from <c>[dictation_locale].language</c> (<c>"auto"</c> or a BCP-47 tag).</summary>
     public string Language { get; init; } = "auto";
 
+    /// <summary>Tier 1 built-in developer vocabulary and TR/EN phonetic correction.</summary>
+    public bool PhoneticCorrection { get; init; } = true;
+
+    /// <summary>Harvest transient in-memory app context hints (never logged).</summary>
+    public bool AutoContext { get; init; } = true;
+
+    /// <summary>Tier 2 post-transcription AI cleanup mode.</summary>
+    public string AiCleanup { get; init; } = "auto";
+
+    /// <summary>Automatically download Base (142 MB) in the background when hybrid mode is active.</summary>
+    public bool AutoDownloadTurbo { get; init; } = true;
+
     /// <summary>Reads the settings through <paramref name="read"/> (a key to its TOML fragment, or null).</summary>
     public static DictationSettings Read(Func<string, string?> read)
     {
@@ -165,6 +195,10 @@ public sealed record DictationSettings
             KeepHistory = Bool("dictation.keep_history", true),
             AutoStyling = Bool("dictation.auto_styling", true),
             Language = DictationValues.NormalizeLanguage(Str("dictation_locale.language")),
+            PhoneticCorrection = Bool("dictation_smart.phonetic_correction", true),
+            AutoContext = Bool("dictation_smart.auto_context", true),
+            AiCleanup = DictationValues.Pick(Str("dictation_smart.ai_cleanup"), DictationValues.AiCleanupModes, "auto"),
+            AutoDownloadTurbo = Bool("dictation_smart.auto_download_turbo", true),
         };
     }
 
@@ -227,11 +261,48 @@ public sealed record DictationSaveAnswer(
     [property: JsonPropertyName("saved")] bool Saved,
     [property: JsonPropertyName("item")] DictationHistoryItem? Item);
 
+/// <summary>The answer of <c>resolve_hints</c>.</summary>
+/// <param name="ContextualStrings">Top hints capped for OS speech recognizers.</param>
+/// <param name="WhisperPrompt">Bilingual prompt string for whisper.cpp.</param>
+/// <param name="EffectiveTerms">Full prioritized term list.</param>
+public sealed record DictationHintsAnswer(
+    [property: JsonPropertyName("contextualStrings")] IReadOnlyList<string> ContextualStrings,
+    [property: JsonPropertyName("whisperPrompt")] string WhisperPrompt,
+    [property: JsonPropertyName("effectiveTerms")] IReadOnlyList<string> EffectiveTerms);
+
+/// <summary>The answer of <c>ai_cleanup_run</c>.</summary>
+/// <param name="UsedAi">Whether a model refined the text.</param>
+/// <param name="Provider">Provider identifier when used.</param>
+/// <param name="Text">Final formatted text.</param>
+/// <param name="Style">Applied style.</param>
+public sealed record DictationAiCleanupAnswer(
+    [property: JsonPropertyName("usedAi")] bool UsedAi,
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("style")] string Style);
+
+/// <summary>The answer of <c>smart_status</c>.</summary>
+/// <param name="PhoneticCorrection">Tier 1 enabled.</param>
+/// <param name="AutoContext">Context harvesting enabled.</param>
+/// <param name="AiCleanup">Configured cleanup mode.</param>
+/// <param name="AutoDownloadTurbo">Auto-download Base in hybrid mode.</param>
+/// <param name="ReplacementCount">Number of custom replacement rules.</param>
+/// <param name="LocalAiAvailable">Whether a local AI engine is already ready.</param>
+/// <param name="FlashAiAvailable">Whether Flash AI has a usable provider.</param>
+public sealed record DictationSmartStatusAnswer(
+    [property: JsonPropertyName("phoneticCorrection")] bool PhoneticCorrection,
+    [property: JsonPropertyName("autoContext")] bool AutoContext,
+    [property: JsonPropertyName("aiCleanup")] string AiCleanup,
+    [property: JsonPropertyName("autoDownloadTurbo")] bool AutoDownloadTurbo,
+    [property: JsonPropertyName("replacementCount")] int ReplacementCount,
+    [property: JsonPropertyName("localAiAvailable")] bool LocalAiAvailable,
+    [property: JsonPropertyName("flashAiAvailable")] bool FlashAiAvailable);
+
 /// <summary>Reads the core's Dictation answers and writes its commands, with no reflection (NativeAOT).</summary>
 public static class DictationJson
 {
     /// <summary><c>format_text</c> for a transcript and its target app.</summary>
-    public static string Format(string text, string appId, string? styleOverride = null) => FocusJson.Command("format_text", w =>
+    public static string Format(string text, string appId, string? styleOverride = null, string? language = null, IReadOnlyList<string>? contextTerms = null) => FocusJson.Command("format_text", w =>
     {
         w.WriteString("text", text);
         w.WriteString("app_id", appId);
@@ -239,6 +310,48 @@ public static class DictationJson
         {
             w.WriteString("style_override", styleOverride);
         }
+        if (!string.IsNullOrWhiteSpace(language))
+        {
+            w.WriteString("language", language);
+        }
+        if (contextTerms is { Count: > 0 })
+        {
+            w.WriteStartArray("context_terms");
+            foreach (var term in contextTerms)
+            {
+                w.WriteStringValue(term);
+            }
+            w.WriteEndArray();
+        }
+    });
+
+    /// <summary><c>resolve_hints</c>.</summary>
+    public static string ResolveHints(string appId, string language, IReadOnlyList<string> contextTerms) => FocusJson.Command("resolve_hints", w =>
+    {
+        w.WriteString("app_id", appId);
+        w.WriteString("language", language);
+        w.WriteStartArray("context_terms");
+        foreach (var term in contextTerms)
+        {
+            w.WriteStringValue(term);
+        }
+        w.WriteEndArray();
+    });
+
+    /// <summary><c>ai_cleanup_run</c>.</summary>
+    public static string AiCleanupRun(string text, string appId, string language, string style, IReadOnlyList<string> contextTerms, bool localOnly) => FocusJson.Command("ai_cleanup_run", w =>
+    {
+        w.WriteString("text", text);
+        w.WriteString("app_id", appId);
+        w.WriteString("language", language);
+        w.WriteString("style", style);
+        w.WriteBoolean("local_only", localOnly);
+        w.WriteStartArray("context_terms");
+        foreach (var term in contextTerms)
+        {
+            w.WriteStringValue(term);
+        }
+        w.WriteEndArray();
     });
 
     /// <summary><c>history_add</c>.</summary>
@@ -280,11 +393,26 @@ public static class DictationJson
     /// <summary>A <c>default_vocabulary</c> answer.</summary>
     public static IReadOnlyList<string> Vocabulary(string json) =>
         JsonSerializer.Deserialize(json, DictationJsonContext.Default.ListString) ?? [];
+
+    /// <summary>A <c>resolve_hints</c> answer.</summary>
+    public static DictationHintsAnswer Hints(string json) =>
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationHintsAnswer) ?? new DictationHintsAnswer([], "", []);
+
+    /// <summary>An <c>ai_cleanup_run</c> answer.</summary>
+    public static DictationAiCleanupAnswer AiCleanup(string json) =>
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationAiCleanupAnswer) ?? new DictationAiCleanupAnswer(false, "", "", "raw");
+
+    /// <summary>A <c>smart_status</c> answer.</summary>
+    public static DictationSmartStatusAnswer SmartStatus(string json) =>
+        JsonSerializer.Deserialize(json, DictationJsonContext.Default.DictationSmartStatusAnswer) ?? new DictationSmartStatusAnswer(true, true, "auto", true, 0, false, false);
 }
 
 /// <summary>The source-generated serializer for the Dictation payloads.</summary>
 [JsonSerializable(typeof(FormattedDictation))]
 [JsonSerializable(typeof(DictationSaveAnswer))]
+[JsonSerializable(typeof(DictationHintsAnswer))]
+[JsonSerializable(typeof(DictationAiCleanupAnswer))]
+[JsonSerializable(typeof(DictationSmartStatusAnswer))]
 [JsonSerializable(typeof(List<DictationHistoryItem>))]
 [JsonSerializable(typeof(List<string>))]
 internal sealed partial class DictationJsonContext : JsonSerializerContext;

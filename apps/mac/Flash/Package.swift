@@ -24,6 +24,7 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
                 .linkedFramework("Translation"),
                 .linkedFramework("NaturalLanguage"),
+                .linkedFramework("FoundationModels"),
                 .linkedFramework("SystemConfiguration"),
                 .linkedFramework("IOBluetooth"),
                 .linkedFramework("CoreBluetooth"),

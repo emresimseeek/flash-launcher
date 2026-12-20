@@ -19,11 +19,11 @@ use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowSc
 use crate::settings::{
     AGENTS_SCHEMA, AI_ROUTING_SCHEMA, AI_SCHEMA, AUTO_QUIT_SCHEMA, BACKUP_SCHEMA,
     BROWSER_EXTENSION_SCHEMA, BYO_SYNC_SCHEMA, CLIPBOARD_HISTORY_SCHEMA, CLOUD_SCHEMA,
-    COMMANDS_SCHEMA, CORE_SCHEMA, DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA,
-    HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA, MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA,
-    PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA, SYNC_E2EE_SCHEMA, SYNC_SCHEMA, Schema,
-    SettingDescriptor, SyncRule, THEME_STUDIO_SCHEMA, UI_SCHEMA, Value, WIDGETS_LAYOUT_SCHEMA,
-    WIDGETS_SCHEMA, Warning, default_file, parse,
+    COMMANDS_SCHEMA, CORE_SCHEMA, DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA,
+    DICTATION_SMART_SCHEMA, FOCUS_SCHEMA, HOME_SCHEMA, HYPERKEY_SCHEMA, LAUNCHER_SCHEMA,
+    MCP_SCHEMA, NETWORK_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA, ROOT_SCHEMA,
+    SYNC_E2EE_SCHEMA, SYNC_SCHEMA, Schema, SettingDescriptor, SyncRule, THEME_STUDIO_SCHEMA,
+    UI_SCHEMA, Value, WIDGETS_LAYOUT_SCHEMA, WIDGETS_SCHEMA, Warning, default_file, parse,
 };
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::start::{T0, temp_dir};
@@ -173,6 +173,7 @@ const SCHEMAS: &[&Schema] = &[
     &AI_ROUTING_SCHEMA,
     &WIDGETS_LAYOUT_SCHEMA,
     &AGENTS_SCHEMA,
+    &DICTATION_SMART_SCHEMA,
 ];
 
 struct Fixture {
@@ -511,6 +512,11 @@ fn descriptors_come_core_first_then_plugins_in_declared_order() {
             "agents.remote_tailscale_port",
             "agents.remote_policy_ceiling",
             "agents.remote_auto_wake_parent",
+            "dictation_smart.phonetic_correction",
+            "dictation_smart.auto_context",
+            "dictation_smart.ai_cleanup",
+            "dictation_smart.auto_download_turbo",
+            "dictation_smart.replacements",
         ]
     );
     let (key, desc) = f.core.setting_descriptor(0).unwrap();
@@ -1047,6 +1053,11 @@ fn describe_order_keeps_existing_indexes() {
             "agents.remote_tailscale_port",
             "agents.remote_policy_ceiling",
             "agents.remote_auto_wake_parent",
+            "dictation_smart.phonetic_correction",
+            "dictation_smart.auto_context",
+            "dictation_smart.ai_cleanup",
+            "dictation_smart.auto_download_turbo",
+            "dictation_smart.replacements",
         ]
     );
     // Everything before them is the list the apps knew before, in the same order.

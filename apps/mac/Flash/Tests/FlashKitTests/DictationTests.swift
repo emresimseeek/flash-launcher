@@ -99,7 +99,7 @@ private final class RecordingLiveTyper: LiveDictationTyping {
     private(set) var edits: [Edit] = []
     private(set) var buffer = ""
     private(set) var monitorActive = false
-    private var onForeignKeyDown: (@MainActor () -> Void)?
+    private var onForeignKeyDown: (@MainActor (UInt32) -> Void)?
 
     func probeSecureTextField(pid: pid_t, done: @escaping @MainActor (Bool) -> Void) {
         done(isSecureTextFieldFocused)
@@ -125,7 +125,7 @@ private final class RecordingLiveTyper: LiveDictationTyping {
         buffer.append(insertText)
     }
 
-    func startForeignKeyMonitor(_ onForeignKeyDown: @escaping @MainActor () -> Void) -> AnyObject? {
+    func startForeignKeyMonitor(_ onForeignKeyDown: @escaping @MainActor (UInt32) -> Void) -> AnyObject? {
         monitorActive = true
         self.onForeignKeyDown = onForeignKeyDown
         return NSObject()
@@ -136,8 +136,8 @@ private final class RecordingLiveTyper: LiveDictationTyping {
         onForeignKeyDown = nil
     }
 
-    func simulateForeignKeyDown() {
-        onForeignKeyDown?()
+    func simulateForeignKeyDown(keyCode: UInt32 = 0) {
+        onForeignKeyDown?(keyCode)
     }
 }
 
@@ -651,8 +651,18 @@ private struct DictationFixture {
 
     @Test func liveStreamingTypesIncrementallyAndAppliesOnlyMinimalFinalDiffWithZeroDuplication() {
         let core = FakeCore()
+        let counter = FormatCallCounter()
         core.state.withLock {
-            $0.dictationReplies["format_text"] = "{\"text\":\"Hello world.\",\"style\":\"formal\"}"
+            $0.dictationFormatHandler = { command in
+                let text = FixCommand.text(of: command)
+                let out: String
+                if text.isEmpty {
+                    out = text
+                } else {
+                    out = counter.next() == 4 ? "Hello world." : text
+                }
+                return FixCommand.formatReply(out)
+            }
         }
         let f = DictationFixture(core: core, withLiveStreamer: true)
         f.engine.transcript = .success("Hello world")
@@ -726,7 +736,11 @@ private struct DictationFixture {
     @Test func focusPIDChangeMidSessionDetachesWithoutBackspacingNewApp() {
         let core = FakeCore()
         core.state.withLock {
-            $0.dictationReplies["format_text"] = "{\"text\":\"Merhaba d\u{00FC}nya.\",\"style\":\"formal\"}"
+            $0.dictationFormatHandler = { command in
+                let text = FixCommand.text(of: command)
+                let out = text == "merhaba dunya" ? "Merhaba d\u{00FC}nya." : text
+                return FixCommand.formatReply(out)
+            }
         }
         let f = DictationFixture(core: core, withLiveStreamer: true)
         var copied: [String] = []
@@ -857,5 +871,262 @@ private struct DictationFixture {
         model.setLiveTyping(true)
         model.reload()
         #expect(model.liveTyping == true)
+    }
+
+    @Test func smartSettingsAndReplacementsRoundTripThroughRealCore() throws {
+        let scratch = Scratch("dictation-smart-settings")
+        let core = try Core(
+            dataDirectory: scratch.url.appending(path: "data"), features: [],
+            randomKey: Array(repeating: 0x36, count: 32)
+        ) { _ in }
+        let model = DictationSettingsModel(core: core)
+        defer { model.detach() }
+        #expect(model.phoneticCorrection == true)
+        #expect(model.autoContext == true)
+        #expect(model.aiCleanupMode == .auto)
+        #expect(model.autoDownloadTurbo == true)
+        #expect(model.replacements.isEmpty)
+
+        model.setPhoneticCorrection(false)
+        model.setAutoContext(false)
+        model.setAICleanupMode(.flashAI)
+        model.setAutoDownloadTurbo(false)
+        model.setEngine(.hybridWhisper)
+        model.setWhisperModel(.small)
+        model.addReplacementRule(heard: "kaneo", replacement: "Kaneo")
+        model.reload()
+
+        #expect(model.phoneticCorrection == false)
+        #expect(model.autoContext == false)
+        #expect(model.aiCleanupMode == .flashAI)
+        #expect(model.autoDownloadTurbo == false)
+        #expect(model.engine == .hybridWhisper)
+        #expect(model.whisperModel == .small)
+        #expect(model.replacements == [DictationReplacementRule(heard: "kaneo", replacement: "Kaneo")])
+
+        model.removeReplacement("kaneo")
+        model.reload()
+        #expect(model.replacements.isEmpty)
+    }
+
+    @Test func legacyTurboModelSettingFallsBackToBase() {
+        let core = FakeCore()
+        core.state.withLock { $0.settings["dictation.whisper_model"] = "\"turbo\"" }
+        let model = DictationSettingsModel(core: core)
+        model.reload()
+        #expect(model.whisperModel == .base)
+        #expect(WhisperModelSize(rawValue: "turbo") == nil)
+        #expect(WhisperModelSize.allCases == [.tiny, .base, .small])
+    }
+
+    @Test func whisperPromptOverrideAndBaseFastFlags() {
+        #expect(WhisperModelSize.base.fileName == "ggml-base.bin")
+        #expect(WhisperModelSize.base.sha1 == "465707469ff3a37a2b9b8d8f89f2f99de7299dac")
+        let args = WhisperLocalDictationEngine.arguments(
+            model: URL(fileURLWithPath: "/tmp/model.bin"),
+            wav: URL(fileURLWithPath: "/tmp/audio.wav"),
+            outputBase: URL(fileURLWithPath: "/tmp/out"),
+            language: "tr",
+            vocabulary: ["Fallback"],
+            promptOverride: "Türkçe ve İngilizce yazılım terimleri: Nginx, cache",
+            durationSeconds: 9.78)
+        guard let promptIdx = args.firstIndex(of: "--prompt") else {
+            Issue.record("missing --prompt argument")
+            return
+        }
+        #expect(args[promptIdx + 1] == "Türkçe ve İngilizce yazılım terimleri: Nginx, cache")
+        #expect(args.contains("-bs") && args.contains("-bo") && args.contains("-fa"))
+        #expect(args[args.firstIndex(of: "-l")! + 1] == "tr")
+        #expect(args[args.firstIndex(of: "-ac")! + 1] == "576")
+        let long = WhisperLocalDictationEngine.arguments(
+            model: URL(fileURLWithPath: "/tmp/model.bin"), wav: URL(fileURLWithPath: "/tmp/a.wav"),
+            outputBase: URL(fileURLWithPath: "/tmp/o"), language: "en", vocabulary: [],
+            durationSeconds: 25.0)
+        #expect(!long.contains("-ac"), "clips >= 25 s use the full audio context")
+    }
+
+    @Test func cleanupServiceRefinesFinalTextAndCancelDiscardsLateDelivery() async throws {
+        let scratch = Scratch("dictation-cleanup-race")
+        let core = try Core(
+            dataDirectory: scratch.url.appending(path: "data"), features: [],
+            randomKey: Array(repeating: 0x37, count: 32)
+        ) { _ in }
+        let fakeCleanup = ScriptedCleanupService()
+        let engine = RecordingDictationEngine()
+        engine.transcript = .success("lazer bir tarafında enciniks keşi temizlenmiyor")
+        let ducker = DictationAudioDucker(volume: AudioVolumeController(output: DuckAudioOutput()))
+        let pill = FakePill()
+        let inserter = RecordingDictationInserter()
+        let controller = DictationController(
+            core: core, engineFor: { _ in engine }, ducker: ducker, pill: pill, inserter: inserter,
+            timers: ManualTimers(), log: RecordingLogSink(), cleanupService: fakeCleanup)
+        controller.contextHarvester = { _, _ in ["Valkey"] }
+
+        // 1) Normal Tier 2 refinement delivers cleaned text.
+        fakeCleanup.nextResult = DictationFormatted(
+            text: "Layer 1 tarafında Nginx cache'i temizlenmiyor", style: "code")
+        controller.commandInvoked(.cursor(bundleID: "com.microsoft.vscode"), fromHotkey: false)
+        controller.stop()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(inserter.inserted.count == 1)
+        #expect(inserter.inserted[0].text == "Layer 1 tarafında Nginx cache'i temizlenmiyor")
+
+        // 2) Cancel during pending cleanup discards late result cleanly.
+        fakeCleanup.holdContinuation = true
+        controller.commandInvoked(.cursor(bundleID: "com.microsoft.vscode"), fromHotkey: false)
+        controller.stop()
+        try await Task.sleep(for: .milliseconds(20))
+        controller.cancel()
+        fakeCleanup.releaseHeld(DictationFormatted(text: "STALE RESULT", style: "code"))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(inserter.inserted.count == 1)
+        #expect(!controller.isActive)
+    }
+
+    @Test func hybridModelResolutionPrefersConfiguredThenBase() throws {
+        let scratch = Scratch("dictation-hybrid-model")
+        try FileManager.default.createDirectory(at: scratch.url, withIntermediateDirectories: true)
+        let manager = WhisperModelManager(root: scratch.url, binaryCandidates: [])
+        let engine = HybridWhisperDictationEngine(
+            models: manager, modelSize: { .small }, scheduler: ManualScheduler())
+        #expect(engine.resolvedReadyModel() == nil)
+        try Data("b".utf8).write(to: manager.modelURL(.base))
+        #expect(engine.resolvedReadyModel() == .base, "Base is the recommended default")
+        try Data("s".utf8).write(to: manager.modelURL(.small))
+        #expect(engine.resolvedReadyModel() == .small, "configured installed model wins")
+    }
+
+    @Test func whisperServerUsesLoopbackAndSafeDynamicAudioContext() {
+        #expect(WhisperServerManager.audioContextFrames(durationSeconds: 9.78) == 576)
+        #expect(WhisperServerManager.audioContextFrames(durationSeconds: 0.5) == 128)
+        #expect(WhisperServerManager.audioContextFrames(durationSeconds: 24.99) == 1344)
+        #expect(WhisperServerManager.audioContextFrames(durationSeconds: 25.0) == nil)
+        let args = WhisperServerManager.serverArguments(
+            modelURL: URL(fileURLWithPath: "/m/ggml-base.bin"), port: 50555, threads: 4)
+        #expect(args[args.firstIndex(of: "--host")! + 1] == "127.0.0.1")
+        #expect(!args.contains("0.0.0.0"))
+        #expect(args[args.firstIndex(of: "--port")! + 1] == "50555")
+        #expect(args.contains("-bs") && args.contains("-bo") && args.contains("-fa"))
+        #expect(WhisperServerManager.idleTimeout == .seconds(300))
+        let candidates = WhisperServerManager.defaultBinaryCandidates(
+            root: URL(fileURLWithPath: "/tmp/models/whisper"))
+        #expect(candidates[0].path.hasSuffix("Contents/Helpers/whisper-server"))
+        #expect(candidates.contains(URL(fileURLWithPath: "/tmp/models/whisper/whisper-server")))
+        #expect(WhisperServerManager.loopbackPort() != nil)
+    }
+
+    @Test func liveTypingRunsTier1OnApplePartialsAndIgnoresHybridRawPartials() {
+        let core = FakeCore()
+        core.state.withLock {
+            $0.dictationReplies["format_text"] = "{\"text\":\"Layer 1 cache\",\"style\":\"raw\"}"
+        }
+        let apple = DictationFixture(core: core, withLiveStreamer: true)
+        apple.engine.transcript = .success("lazer bir")
+        apple.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        apple.engine.emit(level: 0.5, partial: "lazer bir ")
+        #expect(apple.typer.buffer == "Layer 1 cache", "Tier 1 runs before live typing")
+        #expect(apple.pill.model.state.partial == "lazer bir ")
+        apple.dictation.stop()
+
+        core.state.withLock { $0.settings["dictation.engine"] = "\"hybrid_whisper\"" }
+        let hybrid = DictationFixture(core: core, withLiveStreamer: true)
+        hybrid.engine.transcript = .success("lazer bir")
+        hybrid.dictation.commandInvoked(.cursor(bundleID: "com.apple.TextEdit"), fromHotkey: false)
+        hybrid.engine.emit(level: 0.5, partial: "apple garbage ")
+        #expect(hybrid.typer.edits.isEmpty, "raw Apple partials never type in Smart Hybrid")
+        #expect(hybrid.pill.model.state.partial == "apple garbage ", "pill still shows live feedback")
+        hybrid.engine.emitRefined("lazer bir")
+        #expect(hybrid.typer.buffer == "Layer 1 cache", "pause-refined Whisper text streams live")
+        #expect(hybrid.pill.model.state.partial == "Layer 1 cache")
+        hybrid.dictation.stop()
+    }
+
+    @Test func hotkeyKeyCodeAndReturnResetPreserveLiveSession() {
+        let f = DictationFixture(withLiveStreamer: true)
+        f.engine.transcript = .success("hello world")
+        f.dictation.commandInvoked(
+            .cursor(bundleID: "com.apple.TextEdit"), fromHotkey: true, hotkeyKeyCode: 111)
+        #expect(f.typer.monitorActive)
+        f.engine.emit(level: 0.5, partial: "hello ")
+        #expect(f.typer.buffer == "hello ")
+
+        // F12 (111) is the dictation trigger key: never detach live streaming.
+        f.typer.simulateForeignKeyDown(keyCode: 111)
+        #expect(f.liveStreamer?.isDetached == false)
+        #expect(f.typer.monitorActive)
+
+        // Enter sends immediately without detaching and starts a fresh utterance buffer.
+        f.typer.simulateForeignKeyDown(keyCode: 36)
+        #expect(f.liveStreamer?.isDetached == false)
+        #expect(f.engine.utteranceResets == 1)
+        f.engine.emit(level: 0.5, partial: "next ")
+        #expect(f.typer.edits.last == .init(eraseCount: 0, insertText: "next "))
+
+        // Another ordinary foreign key still detaches as before.
+        f.typer.simulateForeignKeyDown(keyCode: 0)
+        #expect(f.liveStreamer?.isDetached == true)
+        f.dictation.stop()
+    }
+}
+
+private final class FormatCallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func next() -> Int {
+        lock.withLock {
+            count += 1
+            return count
+        }
+    }
+}
+
+private enum FixCommand {
+    static func text(of json: String) -> String {
+        guard let data = json.data(using: .utf8),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return "" }
+        return object["text"] as? String ?? ""
+    }
+
+    static func formatReply(_ text: String, style: String = "raw") -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["text": text, "style": style]),
+            let json = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return json
+    }
+}
+
+@MainActor
+private final class ScriptedCleanupService: DictationCleanupService {
+    var nextResult: DictationFormatted?
+    var holdContinuation = false
+    private var pending: CheckedContinuation<DictationFormatted, Never>?
+
+    func cleanup(
+        tier1: DictationFormatted, rawText: String, appID: String,
+        language: String, contextTerms: [String], mode: DictationAICleanupMode
+    ) async -> DictationFormatted {
+        _ = (rawText, appID, language, contextTerms, mode)
+        if holdContinuation {
+            holdContinuation = false
+            return await withCheckedContinuation { cont in
+                pending = cont
+            }
+        }
+        return nextResult ?? tier1
+    }
+
+    func releaseHeld(_ formatted: DictationFormatted) {
+        let cont = pending
+        pending = nil
+        cont?.resume(returning: formatted)
+    }
+
+    func availability(core: CoreClient, language: String) -> DictationCleanupAvailability {
+        _ = (core, language)
+        return DictationCleanupAvailability(
+            onDeviceFoundationReady: true, onDeviceFoundationReason: "Ready",
+            localAiAvailable: false, flashAiAvailable: false)
     }
 }

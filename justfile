@@ -763,6 +763,10 @@ mac_ui_os_steps := "shortcut_to_window_within_budget hotkey_opens_panel_with_foc
 mac-test: xcframework
     swift test --package-path {{mac_pkg}} --skip FlashUITests
 
+# Builds the static Metal-embedded whisper-cli and whisper-server helpers (arm64, zero external dylibs).
+mac-whisper-helper:
+    bash scripts/build-whisper-helper.sh
+
 # Builds Flash.app: release binary, Info.plist from the template, icon, release notes and the
 # Apple Development signature.
 mac-app: xcframework
@@ -842,6 +846,30 @@ mac-app: xcframework
     cp "$bin/Flash" "$app/Contents/MacOS/Flash"
     cp "$cli_bin" "$app/Contents/Helpers/flash"
     cp "$box_bin" "$app/Contents/Helpers/flash-box"
+    whisper_helper="${FLASH_WHISPER_HELPER:-{{cargo_target}}/whisper-cpp/v1.9.6/whisper-cli}"
+    whisper_server_helper="${FLASH_WHISPER_SERVER_HELPER:-{{cargo_target}}/whisper-cpp/v1.9.6/whisper-server}"
+    copy_whisper_helper() {
+        local src="$1" name="$2"
+        [ -x "$src" ] || return 1
+        local newer
+        newer="$(otool -l "$src" | awk -v t="$target" '$1 == "minos" { split($2, v, "."); split(t, w, "."); if (v[1] + 0 > w[1] + 0 || (v[1] + 0 == w[1] + 0 && v[2] + 0 > w[2] + 0)) print $2 }' | sort -u)"
+        if [ -n "$newer" ]; then
+            echo "mac-app: $name built for macOS $newer, newer than the deployment target $target" >&2
+            exit 1
+        fi
+        cp "$src" "$app/Contents/Helpers/$name"
+        chmod 755 "$app/Contents/Helpers/$name"
+    }
+    for pair in "whisper-cli:$whisper_helper" "whisper-server:$whisper_server_helper"; do
+        helper_name="${pair%%:*}"
+        helper_src="${pair#*:}"
+        if ! copy_whisper_helper "$helper_src" "$helper_name"; then
+            if [ "${FLASH_REQUIRE_WHISPER_HELPER:-0}" = "1" ]; then
+                echo "mac-app: required $helper_name helper not found at $helper_src (run 'just mac-whisper-helper')" >&2
+                exit 1
+            fi
+        fi
+    done
     # macOS 26 and later draw the layered Liquid Glass icon (default, dark, clear, tinted) from
     # Assets.car, named by CFBundleIconName; older readers of the bundle fall back to the .icns of
     # the classic iconset. actool writes its own AppIcon.icns too, so only its Assets.car is kept.
@@ -1053,6 +1081,15 @@ _mac-sign app:
     codesign --force "$ts_flag" --sign "$identity" --options runtime -i "${bundle_id}.cli" "$app/Contents/Helpers/flash" >/dev/null 2>&1 || { echo "mac-app: codesign failed for flash helper" >&2; exit 1; }
     codesign --verify --strict "$app/Contents/Helpers/flash"
     check_runtime "$app/Contents/Helpers/flash" || { echo "mac-app: flash helper is missing the hardened runtime flag" >&2; exit 1; }
+    sign_whisper_helper() {
+        local path="$1" label="$2" ident="$3"
+        [ -x "$path" ] || return 0
+        codesign --force "$ts_flag" --sign "$identity" --options runtime -i "$ident" "$path" >/dev/null 2>&1 || { echo "mac-app: codesign failed for $label helper" >&2; exit 1; }
+        codesign --verify --strict "$path"
+        check_runtime "$path" || { echo "mac-app: $label helper is missing the hardened runtime flag" >&2; exit 1; }
+    }
+    sign_whisper_helper "$app/Contents/Helpers/whisper-cli" whisper-cli "${bundle_id}.whisper"
+    sign_whisper_helper "$app/Contents/Helpers/whisper-server" whisper-server "${bundle_id}.whisper-server"
     # The hardened runtime protects the process that holds the user's grants and clipboard history
     # and is required for notarization; entitlements cover Apple events, Contacts, Reminders, and Location.
     codesign --force "$ts_flag" --sign "$identity" --options runtime --entitlements "$ent" "$app" >/dev/null 2>&1 || { echo "mac-app: codesign failed" >&2; exit 1; }
@@ -1103,6 +1140,8 @@ mac-dmg:
     #!/usr/bin/env bash
     set -euo pipefail
     export FLASH_SIGN_TIMESTAMP=1
+    just mac-whisper-helper
+    export FLASH_REQUIRE_WHISPER_HELPER=1
     just mac-app
     channel="${FLASH_RELEASE_CHANNEL:-stable}"
     app="{{mac_app}}"
