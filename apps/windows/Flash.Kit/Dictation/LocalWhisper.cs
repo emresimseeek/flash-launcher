@@ -148,12 +148,13 @@ public static class WhisperBinary
     /// <summary>The program names whisper.cpp builds have used, newest first (<c>main.exe</c> is the old name).</summary>
     public static IReadOnlyList<string> Names { get; } = ["whisper-cli.exe", "main.exe"];
 
-    /// <summary>The first program found in the model folder, its <c>bin</c> folder, or on <paramref name="pathVariable"/>
-    /// (only <c>whisper-cli.exe</c> there: a <c>main.exe</c> on PATH could be anything).</summary>
+    /// <summary>The first program found in bundled app helpers, the model folder, its <c>bin</c> folder, or on
+    /// <paramref name="pathVariable"/> (only <c>whisper-cli.exe</c> on PATH: a <c>main.exe</c> there could be anything).</summary>
     public static string? Find(string modelFolder, Func<string, bool> exists, string? pathVariable)
     {
         ArgumentNullException.ThrowIfNull(exists);
-        foreach (var folder in new[] { modelFolder, Path.Combine(modelFolder, "bin") })
+        var baseDir = AppContext.BaseDirectory;
+        foreach (var folder in new[] { Path.Combine(baseDir, "helpers"), baseDir, modelFolder, Path.Combine(modelFolder, "bin") })
         {
             foreach (var name in Names)
             {
@@ -182,17 +183,26 @@ public static class WhisperBinary
         return null;
     }
 
-    /// <summary>The arguments for one transcription: the model, the file and the language, with timestamps and
-    /// progress lines off so standard output is the transcript alone.</summary>
-    public static IReadOnlyList<string> Arguments(string model, string wav, string language, int threads) =>
-    [
-        "-m", model,
-        "-f", wav,
-        "-l", WhisperLanguage(language),
-        "-t", Math.Clamp(threads, 1, 16).ToString(CultureInfo.InvariantCulture),
-        "-nt",
-        "-np",
-    ];
+    /// <summary>The arguments for one transcription: the model, the file, language, optional prompt, with
+    /// timestamps and progress lines off so standard output is the transcript alone.</summary>
+    public static IReadOnlyList<string> Arguments(string model, string wav, string language, int threads, string? prompt = null)
+    {
+        var args = new List<string>
+        {
+            "-m", model,
+            "-f", wav,
+            "-l", WhisperLanguage(language),
+            "-t", Math.Clamp(threads, 1, 16).ToString(CultureInfo.InvariantCulture),
+            "-nt",
+            "-np",
+        };
+        if (!string.IsNullOrWhiteSpace(prompt))
+        {
+            args.Add("--prompt");
+            args.Add(prompt.Trim());
+        }
+        return args;
+    }
 
     /// <summary>whisper.cpp takes a two-letter code or <c>auto</c>, not a BCP-47 tag.</summary>
     public static string WhisperLanguage(string? language)
@@ -231,7 +241,8 @@ public static class WhisperBinary
 /// <param name="Binary">The whisper.cpp program, or null.</param>
 /// <param name="Model">The model file, or null when it is not downloaded.</param>
 /// <param name="Language">The dictation language setting.</param>
-public sealed record WhisperSetup(string? Binary, string? Model, string Language);
+/// <param name="Prompt">Optional bilingual prompt string from the core.</param>
+public sealed record WhisperSetup(string? Binary, string? Model, string Language, string? Prompt = null);
 
 /// <summary>
 /// Local Whisper dictation: the microphone is recorded into a temporary WAV file, whisper.cpp transcribes it as a
@@ -312,7 +323,7 @@ public sealed class LocalWhisperEngine(
             await recorder.StopAsync().ConfigureAwait(true);
             var outcome = await runner.RunAsync(
                 now.Binary!,
-                WhisperBinary.Arguments(now.Model!, wav, now.Language, Environment.ProcessorCount / 2),
+                WhisperBinary.Arguments(now.Model!, wav, now.Language, Environment.ProcessorCount / 2, now.Prompt),
                 _timeout).ConfigureAwait(true);
             if (outcome.TimedOut)
             {
@@ -379,10 +390,14 @@ public sealed class LocalWhisperEngine(
 }
 
 /// <summary>
-/// Picks the engine the settings name at every start (Windows Speech or Local Whisper) and keeps stop and cancel
-/// with the engine that started, so a settings change mid-recording cannot strand a recording.
+/// Picks the engine the settings name at every start (Windows Speech, Smart Hybrid, or Local Whisper) and keeps stop
+/// and cancel with the engine that started, so a settings change mid-recording cannot strand a recording.
 /// </summary>
-public sealed class DictationEngineRouter(IDictationEngine systemSpeech, Func<IDictationEngine> localWhisper, Func<string> engineSetting)
+public sealed class DictationEngineRouter(
+    IDictationEngine systemSpeech,
+    Func<IDictationEngine> localWhisper,
+    Func<string> engineSetting,
+    Func<IDictationEngine>? hybridWhisper = null)
     : IDictationEngine
 {
     private IDictationEngine? _active;
@@ -393,7 +408,12 @@ public sealed class DictationEngineRouter(IDictationEngine systemSpeech, Func<ID
     /// <inheritdoc />
     public async Task<bool> StartAsync(Action<double> level, CancellationToken ct = default)
     {
-        var engine = engineSetting() == DictationValues.WhisperLocal ? localWhisper() : systemSpeech;
+        var chosen = engineSetting();
+        var engine = chosen == DictationValues.WhisperLocal
+            ? localWhisper()
+            : chosen == DictationValues.HybridWhisper && hybridWhisper is not null
+                ? hybridWhisper()
+                : systemSpeech;
         _active = engine;
         var started = await engine.StartAsync(level, ct).ConfigureAwait(true);
         if (!started)

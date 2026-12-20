@@ -185,6 +185,72 @@ impl AiService {
         emit_ai_changed(shared.as_ref());
     }
 
+    /// Resolves a fast non-CLI HTTP AI target for dictation cleanup without writing state or logs.
+    #[must_use]
+    pub(crate) fn dictation_ai_target(
+        &self,
+        local_only: bool,
+    ) -> Option<crate::dictation::cleanup::DictationAiTarget> {
+        let mut g = lock(&self.inner);
+        let local_ready = [
+            AiProviderKind::Ollama,
+            AiProviderKind::LmStudio,
+            AiProviderKind::Mlx,
+        ]
+        .into_iter()
+        .find(|&p| {
+            g.discovered_models.iter().any(|m| m.provider == p)
+                || g.provider_probes.get(&p).is_some_and(|pr| pr.ok)
+        });
+        let (provider, model) = if local_only {
+            let p = local_ready?;
+            let m = self::types::first_model_for_provider(&g, p);
+            (p, m)
+        } else {
+            let (p, m) = resolve_effective_provider_model(&mut g, true);
+            if p.is_cli() {
+                let fallback_p = local_ready.or_else(|| {
+                    [
+                        AiProviderKind::OpenAi,
+                        AiProviderKind::Anthropic,
+                        AiProviderKind::Gemini,
+                        AiProviderKind::OpenRouter,
+                    ]
+                    .into_iter()
+                    .find(|&cand| self::types::provider_has_key(&mut g, cand))
+                })?;
+                (
+                    fallback_p,
+                    self::types::first_model_for_provider(&g, fallback_p),
+                )
+            } else if p.is_local() {
+                if local_ready == Some(p) {
+                    (p, m)
+                } else {
+                    return None;
+                }
+            } else if self::types::provider_has_key(&mut g, p)
+                || (p == AiProviderKind::CustomOpenAi
+                    && !g.settings.routing.custom_openai_url.trim().is_empty())
+            {
+                (p, m)
+            } else {
+                return None;
+            }
+        };
+        let cfg = flash_ai::AiProviderConfig {
+            base_url: g.settings.base_url_for(provider),
+            api_key: self::types::read_provider_key(g.host.as_ref(), provider),
+            flash_version: g.flash_version.clone(),
+            proxy_choice: flash_http::ProxyChoice::default(),
+        };
+        Some(crate::dictation::cleanup::DictationAiTarget {
+            provider,
+            model,
+            cfg,
+        })
+    }
+
     /// Cancels all active streams during shutdown.
     pub fn shutdown(&self) {
         let to_cancel: Vec<_> = {

@@ -858,4 +858,142 @@ private struct DictationFixture {
         model.reload()
         #expect(model.liveTyping == true)
     }
+
+    @Test func smartSettingsAndReplacementsRoundTripThroughRealCore() throws {
+        let scratch = Scratch("dictation-smart-settings")
+        let core = try Core(
+            dataDirectory: scratch.url.appending(path: "data"), features: [],
+            randomKey: Array(repeating: 0x36, count: 32)
+        ) { _ in }
+        let model = DictationSettingsModel(core: core)
+        defer { model.detach() }
+        #expect(model.phoneticCorrection == true)
+        #expect(model.autoContext == true)
+        #expect(model.aiCleanupMode == .auto)
+        #expect(model.autoDownloadTurbo == true)
+        #expect(model.replacements.isEmpty)
+
+        model.setPhoneticCorrection(false)
+        model.setAutoContext(false)
+        model.setAICleanupMode(.flashAI)
+        model.setAutoDownloadTurbo(false)
+        model.setEngine(.hybridWhisper)
+        model.setWhisperModel(.turbo)
+        model.addReplacementRule(heard: "kaneo", replacement: "Kaneo")
+        model.reload()
+
+        #expect(model.phoneticCorrection == false)
+        #expect(model.autoContext == false)
+        #expect(model.aiCleanupMode == .flashAI)
+        #expect(model.autoDownloadTurbo == false)
+        #expect(model.engine == .hybridWhisper)
+        #expect(model.whisperModel == .turbo)
+        #expect(model.replacements == [DictationReplacementRule(heard: "kaneo", replacement: "Kaneo")])
+
+        model.removeReplacement("kaneo")
+        model.reload()
+        #expect(model.replacements.isEmpty)
+    }
+
+    @Test func whisperPromptOverrideAndTurboMetadata() {
+        #expect(WhisperModelSize.turbo.fileName == "ggml-large-v3-turbo-q5_0.bin")
+        #expect(WhisperModelSize.turbo.sha1 == "e050f7970618a659205450ad97eb95a18d69c9ee")
+        let args = WhisperLocalDictationEngine.arguments(
+            model: URL(fileURLWithPath: "/tmp/model.bin"),
+            wav: URL(fileURLWithPath: "/tmp/audio.wav"),
+            outputBase: URL(fileURLWithPath: "/tmp/out"),
+            language: "tr",
+            vocabulary: ["Fallback"],
+            promptOverride: "Türkçe ve İngilizce yazılım terimleri: Nginx, cache")
+        guard let idx = args.firstIndex(of: "--prompt") else {
+            Issue.record("missing --prompt argument")
+            return
+        }
+        #expect(args[idx + 1] == "Türkçe ve İngilizce yazılım terimleri: Nginx, cache")
+    }
+
+    @Test func cleanupServiceRefinesFinalTextAndCancelDiscardsLateDelivery() async throws {
+        let scratch = Scratch("dictation-cleanup-race")
+        let core = try Core(
+            dataDirectory: scratch.url.appending(path: "data"), features: [],
+            randomKey: Array(repeating: 0x37, count: 32)
+        ) { _ in }
+        let fakeCleanup = ScriptedCleanupService()
+        let engine = RecordingDictationEngine()
+        engine.transcript = .success("lazer bir tarafında enciniks keşi temizlenmiyor")
+        let ducker = DictationAudioDucker(volume: AudioVolumeController(output: DuckAudioOutput()))
+        let pill = FakePill()
+        let inserter = RecordingDictationInserter()
+        let controller = DictationController(
+            core: core, engineFor: { _ in engine }, ducker: ducker, pill: pill, inserter: inserter,
+            timers: ManualTimers(), log: RecordingLogSink(), cleanupService: fakeCleanup)
+        controller.contextHarvester = { _, _ in ["Valkey"] }
+
+        // 1) Normal Tier 2 refinement delivers cleaned text.
+        fakeCleanup.nextResult = DictationFormatted(
+            text: "Layer 1 tarafında Nginx cache'i temizlenmiyor", style: "code")
+        controller.commandInvoked(.cursor(bundleID: "com.microsoft.vscode"), fromHotkey: false)
+        controller.stop()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(inserter.inserted.count == 1)
+        #expect(inserter.inserted[0].text == "Layer 1 tarafında Nginx cache'i temizlenmiyor")
+
+        // 2) Cancel during pending cleanup discards late result cleanly.
+        fakeCleanup.holdContinuation = true
+        controller.commandInvoked(.cursor(bundleID: "com.microsoft.vscode"), fromHotkey: false)
+        controller.stop()
+        try await Task.sleep(for: .milliseconds(20))
+        controller.cancel()
+        fakeCleanup.releaseHeld(DictationFormatted(text: "STALE RESULT", style: "code"))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(inserter.inserted.count == 1)
+        #expect(!controller.isActive)
+    }
+
+    @Test func hybridModelResolutionPrefersTurboWhenInstalled() throws {
+        let scratch = Scratch("dictation-hybrid-model")
+        try FileManager.default.createDirectory(at: scratch.url, withIntermediateDirectories: true)
+        let manager = WhisperModelManager(root: scratch.url, binaryCandidates: [])
+        let engine = HybridWhisperDictationEngine(
+            models: manager, modelSize: { .base }, scheduler: ManualScheduler())
+        #expect(engine.resolvedReadyModel() == nil)
+        try Data("b".utf8).write(to: manager.modelURL(.base))
+        #expect(engine.resolvedReadyModel() == .base)
+        try Data("t".utf8).write(to: manager.modelURL(.turbo))
+        #expect(engine.resolvedReadyModel() == .turbo)
+    }
+}
+
+@MainActor
+private final class ScriptedCleanupService: DictationCleanupService {
+    var nextResult: DictationFormatted?
+    var holdContinuation = false
+    private var pending: CheckedContinuation<DictationFormatted, Never>?
+
+    func cleanup(
+        tier1: DictationFormatted, rawText: String, appID: String,
+        language: String, contextTerms: [String], mode: DictationAICleanupMode
+    ) async -> DictationFormatted {
+        _ = (rawText, appID, language, contextTerms, mode)
+        if holdContinuation {
+            holdContinuation = false
+            return await withCheckedContinuation { cont in
+                pending = cont
+            }
+        }
+        return nextResult ?? tier1
+    }
+
+    func releaseHeld(_ formatted: DictationFormatted) {
+        let cont = pending
+        pending = nil
+        cont?.resume(returning: formatted)
+    }
+
+    func availability(core: CoreClient, language: String) -> DictationCleanupAvailability {
+        _ = (core, language)
+        return DictationCleanupAvailability(
+            onDeviceFoundationReady: true, onDeviceFoundationReason: "Ready",
+            localAiAvailable: false, flashAiAvailable: false)
+    }
 }

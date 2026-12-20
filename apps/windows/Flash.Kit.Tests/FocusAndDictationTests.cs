@@ -665,7 +665,7 @@ public sealed class FocusAndDictationTests
         var body = new byte[4096];
         var handler = new FixedHandler(HttpStatusCode.OK, body);
         using var http = new HttpClient(handler);
-        var models = new WhisperModelManager(Path.Combine(scratch.Path, "whisper"), http);
+        var models = new WhisperModelManager(Path.Combine(scratch.Path, "whisper"), http, verifyChecksum: false);
         Assert.False(models.IsInstalled("tiny"));
         Assert.StartsWith("Not downloaded", models.StatusLine("tiny"), StringComparison.Ordinal);
         Assert.Equal("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin", WhisperModelManager.SourceOf("tiny").ToString());
@@ -726,5 +726,54 @@ public sealed class FocusAndDictationTests
         var odd = DictationSettings.Read(key => key == "dictation.whisper_model" ? "\"huge\"" : key == "dictation.hotkey_mode" ? "\"hold\"" : null);
         Assert.Equal("base", odd.WhisperModel);
         Assert.Equal(DictationHotkeyMode.Hold, odd.HotkeyMode);
+        Assert.True(read.PhoneticCorrection && read.AutoContext && read.AutoDownloadTurbo);
+        Assert.Equal("auto", read.AiCleanup);
+    }
+
+    [Fact]
+    public async Task TurboMetadataChecksumRejectionAndSmartCoreRoundTrip()
+    {
+        Assert.Equal("ggml-large-v3-turbo-q5_0.bin", WhisperModelManager.FileName("turbo"));
+        Assert.Equal(547, WhisperModelManager.SizeMb("turbo"));
+        Assert.Equal("e050f7970618a659205450ad97eb95a18d69c9ee", WhisperModelManager.ExpectedSha1("turbo"));
+        Assert.Equal("bd577a113a864445d4c299885e0cb97d4ba92b5f", WhisperModelManager.ExpectedSha1("tiny"));
+
+        using var badScratch = new Scratch("whisper-turbo-bad-sha");
+        using var badHttp = new HttpClient(new FixedHandler(HttpStatusCode.OK, Encoding.UTF8.GetBytes("corrupt")));
+        var badModels = new WhisperModelManager(Path.Combine(badScratch.Path, "whisper"), badHttp, verifyChecksum: true);
+        Assert.False(await badModels.DownloadAsync("turbo", TestContext.Current.CancellationToken));
+        Assert.False(badModels.IsInstalled("turbo"));
+        Assert.Empty(Directory.GetFiles(badModels.Folder));
+
+        using var scratch = new Scratch("dictation-smart-core");
+        var core = StartCore(scratch.Path);
+        using var client = new CoreClient(core);
+        using (core)
+        {
+            var smart = DictationJson.Formatted(client.DictationCommandJson(
+                DictationJson.Format("lazer bir tarafında enciniks keşi temizlenmiyor", "code.exe", language: "tr-TR")));
+            Assert.Equal("Layer 1 tarafında Nginx cache'i temizlenmiyor", smart.Text);
+
+            var page = new DictationPageModel(client, new SettingsServices());
+            page.Reload();
+            Assert.True(page.Settings.PhoneticCorrection);
+            Assert.True(page.Settings.AutoContext);
+            Assert.Equal("auto", page.Settings.AiCleanup);
+            Assert.True(page.Settings.AutoDownloadTurbo);
+            page.SetPhoneticCorrection(false);
+            page.SetAutoContext(false);
+            page.SetAiCleanup("flash_ai");
+            page.SetAutoDownloadTurbo(false);
+            Assert.True(page.SetReplacement("kaneo", "Kaneo"));
+            page.Reload();
+            Assert.False(page.Settings.PhoneticCorrection);
+            Assert.False(page.Settings.AutoContext);
+            Assert.Equal("flash_ai", page.Settings.AiCleanup);
+            Assert.False(page.Settings.AutoDownloadTurbo);
+            Assert.Equal("Kaneo", Assert.Single(page.Replacements).Value);
+            Assert.True(page.RemoveReplacement("kaneo"));
+            page.Reload();
+            Assert.Empty(page.Replacements);
+        }
     }
 }

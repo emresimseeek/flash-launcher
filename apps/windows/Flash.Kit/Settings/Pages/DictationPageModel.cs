@@ -12,7 +12,7 @@ namespace Flash.Kit.Settings.Pages;
 public sealed class DictationPageModel : PageModel
 {
     /// <summary>The sections whose change reloads this model (a DictationChanged event reloads "dictation" too).</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["dictation", "dictation_locale"];
+    public static IReadOnlyList<string> Sections { get; } = ["dictation", "dictation_locale", "dictation_smart"];
 
     /// <summary>How many history items the page lists.</summary>
     public const int HistoryLimit = 100;
@@ -57,6 +57,9 @@ public sealed class DictationPageModel : PageModel
     /// <summary>Per-app style rules, sorted by app id.</summary>
     public IReadOnlyList<AppRule> AppStyles { get; private set; } = [];
 
+    /// <summary>Custom heard-to-replacement rules, sorted by heard phrase.</summary>
+    public IReadOnlyList<AppRule> Replacements { get; private set; } = [];
+
     /// <summary>The newest dictations first.</summary>
     public IReadOnlyList<DictationHistoryItem> History { get; private set; } = [];
 
@@ -70,6 +73,11 @@ public sealed class DictationPageModel : PageModel
     public string EngineNote => Settings.Engine switch
     {
         DictationValues.WhisperLocal => LocalWhisperNote(LocalWhisperBinary, Models is { } m && m.IsInstalled(Settings.WhisperModel)),
+        DictationValues.HybridWhisper => LocalWhisperBinary is null
+            ? "Uses Windows Speech now; place whisper-cli.exe beside Flash or in the model folder to enable Whisper Turbo refinement."
+            : Models is { } hm && hm.IsInstalled(DictationValues.TurboModel)
+                ? "Ready: Windows Speech answers instantly and Whisper Large v3 Turbo refines locally."
+                : "Windows Speech runs immediately; Large v3 Turbo downloads automatically when enabled.",
         DictationValues.AppleOnDevice => "Strictly on-device speech recognition: refuses online fallback when an offline language pack is unavailable.",
         _ => "Uses the Windows speech recognizer (allows online fallback if an offline pack is unavailable in Settings › Privacy & security › Speech).",
     };
@@ -102,6 +110,10 @@ public sealed class DictationPageModel : PageModel
         Settings = DictationSettings.Read(Read);
         Vocabulary = Read("dictation.vocabulary") is { } v && Toml.StringArray(v) is { } list ? list : [];
         AppStyles = (Read("dictation.app_styles") is { } s ? Toml.StringMap(s) : null)?
+            .Select(p => new AppRule(p.Key, p.Value))
+            .OrderBy(r => r.AppId, StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? [];
+        Replacements = (Read("dictation_smart.replacements") is { } rep ? Toml.StringMap(rep) : null)?
             .Select(p => new AppRule(p.Key, p.Value))
             .OrderBy(r => r.AppId, StringComparer.OrdinalIgnoreCase)
             .ToList() ?? [];
@@ -147,6 +159,39 @@ public sealed class DictationPageModel : PageModel
 
     /// <summary>Styles by target app or not.</summary>
     public void SetAutoStyling(bool on) => WriteBool("styling", "dictation.auto_styling", on);
+
+    /// <summary>Turns Tier 1 phonetic/technical correction on or off.</summary>
+    public void SetPhoneticCorrection(bool on) => WriteBool("smart", "dictation_smart.phonetic_correction", on);
+
+    /// <summary>Turns transient RAM-only app context hints on or off.</summary>
+    public void SetAutoContext(bool on) => WriteBool("smart", "dictation_smart.auto_context", on);
+
+    /// <summary>Picks the Tier 2 AI cleanup mode.</summary>
+    public void SetAiCleanup(string mode) => WriteChoice("smart", "dictation_smart.ai_cleanup", mode, DictationValues.AiCleanupModes);
+
+    /// <summary>Turns background Turbo model download in hybrid mode on or off.</summary>
+    public void SetAutoDownloadTurbo(bool on) => WriteBool("smart", "dictation_smart.auto_download_turbo", on);
+
+    /// <summary>Adds or updates a custom <c>heard -&gt; replacement</c> correction rule.</summary>
+    public bool SetReplacement(string heard, string replacement)
+    {
+        var key = heard.Trim();
+        var val = replacement.Trim();
+        if (key.Length == 0 || val.Length == 0)
+        {
+            return false;
+        }
+        var map = Replacements.ToDictionary(r => r.AppId, r => r.Value, StringComparer.Ordinal);
+        map[key] = val;
+        return Write("replacements", () => Core.SetSetting("dictation_smart.replacements", Toml.Map(map)));
+    }
+
+    /// <summary>Removes a custom replacement rule.</summary>
+    public bool RemoveReplacement(string heard)
+    {
+        var map = Replacements.Where(r => r.AppId != heard).ToDictionary(r => r.AppId, r => r.Value, StringComparer.Ordinal);
+        return Write("replacements", () => Core.SetSetting("dictation_smart.replacements", Toml.Map(map)));
+    }
 
     /// <summary>Adds a custom term; blank, repeated or built-in terms are not added twice.</summary>
     public bool AddTerm(string term)

@@ -10,6 +10,10 @@ public enum DictationMetrics {
 
     /// Audio: whisper.cpp reads 16 kHz mono 16-bit WAV; the tap hands over this many frames.
     public static let whisperSampleRate: Double = 16_000
+    /// Hybrid PCM capture buffer cap: 5 minutes of 16 kHz mono 16-bit PCM (9.6 MB).
+    public static let hybridMaxPCMBytes = 16_000 * 2 * 60 * 5
+    /// Fractional-to-whole-percent multiplier for model download progress throttling.
+    public static let percentScale: Double = 100
     public static let tapBufferFrames: UInt32 = 1024
     public static let inputBus = 0
     /// RMS of loud speech maps to a full bar; the square root lifts quiet speech so the bars move.

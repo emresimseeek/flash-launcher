@@ -279,6 +279,11 @@ jobs:
           echo "keychain=$KEYCHAIN_PATH" >> "$GITHUB_OUTPUT"
           rm -f "$CERT_PATH"
 
+      - name: Ensure cmake is available for bundled whisper-cli
+        run: |
+          set -euo pipefail
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+
       - name: Build and sign macOS arm64 DMG
         env:
           FLASH_CLOUD_ORIGIN: ${{ vars.FLASH_CLOUD_ORIGIN }}
@@ -319,6 +324,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_TITLE: ${{ steps.meta.outputs.title }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
@@ -328,6 +334,8 @@ jobs:
           set -euo pipefail
           DMG="core/target/dist/Flash-${RELEASE_TAG}-macos-arm64.dmg"
           SUMS="core/target/dist/SHA256SUMS.txt"
+          HEADER_FILE="$RUNNER_TEMP/release-header.md"
+          GEN_FILE="$RUNNER_TEMP/generated-notes.md"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
 
           PREV_TAG="$(python3 - "$FULL_SHA" "$RELEASE_TAG" "$CHANNEL" <<'PY'
@@ -385,7 +393,7 @@ jobs:
             RELEASE_FLAGS=(--prerelease=false --latest)
           fi
 
-          cat > "$NOTES_FILE" <<EOF
+          cat > "$HEADER_FILE" <<EOF
           ${INTRO}
 
           ### Download & Verify
@@ -399,10 +407,52 @@ jobs:
           **Web Changelog:** ${WEB_CHANGELOG_URL}
           EOF
 
-          NOTES_ARGS=(--generate-notes --notes "$(cat "$NOTES_FILE")")
+          GEN_ARGS=(-f "tag_name=${RELEASE_TAG}" -f "target_commitish=${FULL_SHA}")
           if [ -n "$PREV_TAG" ]; then
-            NOTES_ARGS+=(--notes-start-tag "$PREV_TAG")
+            GEN_ARGS+=(-f "previous_tag_name=${PREV_TAG}")
           fi
+          if ! gh api -X POST "repos/${REPO}/releases/generate-notes" "${GEN_ARGS[@]}" -q .body > "$GEN_FILE"; then
+            : > "$GEN_FILE"
+          fi
+
+          python3 - "$HEADER_FILE" "$GEN_FILE" "$NOTES_FILE" "$REPO" "$RELEASE_TAG" "$FULL_SHA" "$PREV_TAG" <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          header_path, gen_path, notes_path, repo, release_tag, full_sha, prev_tag = sys.argv[1:8]
+          header = Path(header_path).read_text(encoding="utf-8").rstrip()
+          generated = Path(gen_path).read_text(encoding="utf-8").strip()
+
+          if "## What's Changed" in generated:
+              content = f"{header}\n\n{generated}\n"
+          else:
+              cmd = ["git", "log", "--no-merges", "--reverse", "--format=%H%x1f%s"]
+              if prev_tag:
+                  cmd.append(f"{prev_tag}..{full_sha}")
+              else:
+                  cmd.extend(["-n", "50", full_sha])
+              log_out = subprocess.check_output(cmd, text=True)
+              bullets = []
+              for raw in log_out.splitlines():
+                  if "\x1f" not in raw:
+                      continue
+                  sha, subject = raw.split("\x1f", 1)
+                  sha = sha.strip()
+                  subject = subject.strip()
+                  if sha and subject:
+                      bullets.append(f"* {subject} in https://github.com/{repo}/commit/{sha}")
+              parts = [header]
+              if bullets:
+                  parts.append("## What's Changed\n" + "\n".join(bullets))
+              if prev_tag:
+                  parts.append(
+                      f"**Full Changelog**: https://github.com/{repo}/compare/{prev_tag}...{release_tag}"
+                  )
+              content = "\n\n".join(parts) + "\n"
+
+          Path(notes_path).write_text(content, encoding="utf-8")
+          PY
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" \
@@ -413,7 +463,7 @@ jobs:
             gh release create "$RELEASE_TAG" "$DMG" "$SUMS" \
               --target "$FULL_SHA" \
               --title "$RELEASE_TITLE" \
-              "${NOTES_ARGS[@]}" \
+              --notes-file "$NOTES_FILE" \
               "${RELEASE_FLAGS[@]}"
           fi
 

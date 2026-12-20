@@ -4,7 +4,9 @@ use super::ergonomics_schema::{
     AUTO_QUIT_SCHEMA, HYPERKEY_SCHEMA, NOTES_SCHEMA, PASTE_SCHEMA, QUICKLINKS_SCHEMA,
 };
 use super::m2_schema::CLIPBOARD_HISTORY_SCHEMA;
-use super::m3_schema::{DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, FOCUS_SCHEMA};
+use super::m3_schema::{
+    DICTATION_LOCALE_SCHEMA, DICTATION_SCHEMA, DICTATION_SMART_SCHEMA, FOCUS_SCHEMA,
+};
 use super::m4_schema::{AI_ROUTING_SCHEMA, AI_SCHEMA};
 use super::m5_schema::MCP_SCHEMA;
 use super::m6_schema::BROWSER_EXTENSION_SCHEMA;
@@ -67,6 +69,7 @@ pub(crate) const LATE_SECTIONS: &[&str] = &[
     "dictation_locale",
     "ai_routing",
     "widgets_layout",
+    "dictation_smart",
 ];
 
 pub(super) fn late_section_entry(
@@ -139,6 +142,8 @@ pub(super) fn late_section_entry(
         Some((&AI_ROUTING_SCHEMA, None))
     } else if section == WIDGETS_LAYOUT_SCHEMA.section {
         Some((&WIDGETS_LAYOUT_SCHEMA, None))
+    } else if section == DICTATION_SMART_SCHEMA.section {
+        Some((&DICTATION_SMART_SCHEMA, None))
     } else {
         plugin_schemas
             .iter()

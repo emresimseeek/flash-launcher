@@ -40,6 +40,9 @@ internal sealed partial class DictationPage : UserControl
         _body.Children.Add(Heading("Engine"));
         _body.Children.Add(EngineCard());
 
+        _body.Children.Add(Heading("Smart recognition"));
+        _body.Children.Add(SmartCard());
+
         _body.Children.Add(Heading("Hotkey and audio"));
         _body.Children.Add(Card(
             Row("Hotkey mode", Choices("dictationHotkey", DictationValues.HotkeyModes, _model.HotkeyModeValue, _model.SetHotkeyMode, "flash.settings.dictation.hotkey"),
@@ -52,6 +55,9 @@ internal sealed partial class DictationPage : UserControl
 
         _body.Children.Add(Heading("Vocabulary"));
         _body.Children.Add(VocabularyCard());
+
+        _body.Children.Add(Heading("Custom replacements"));
+        _body.Children.Add(ReplacementsCard());
 
         _body.Children.Add(Heading("History"));
         _body.Children.Add(HistoryCard());
@@ -204,5 +210,42 @@ internal sealed partial class DictationPage : UserControl
         var app = item.AppId.Length > 0 ? item.AppId : "Note";
         var seconds = Math.Max(1, item.DurationMs / 1000);
         return $"{app} · {DictationValues.Label(item.Style, DictationValues.Styles)} · {seconds} s";
+    }
+
+    private UIElement SmartCard()
+    {
+        var s = _model.Settings;
+        return Card(
+            Row("Smart tech & phonetic fixes", Switch(s.PhoneticCorrection, "Smart tech & phonetic fixes", _model.SetPhoneticCorrection, "flash.settings.dictation.smart-phonetic"),
+                Note("220+ built-in dev terms plus Turkish/English phonetic corrections (Nginx, cache, Layer 1).")),
+            Row("Auto context hints", Switch(s.AutoContext, "Auto context hints", _model.SetAutoContext, "flash.settings.dictation.smart-context"),
+                Note("Uses the active app name in memory to bias technical recognition (never logged).")),
+            Row("AI cleanup", Choices("dictationAiCleanup", DictationValues.AiCleanupModes, s.AiCleanup, _model.SetAiCleanup, "flash.settings.dictation.smart-ai"),
+                _model.ErrorOf("smart") is { } err ? Error(err) : Note("Auto uses an already-running local AI engine and falls back cleanly to Tier 1.")),
+            Row("Auto-download Turbo model", Switch(s.AutoDownloadTurbo, "Auto-download Turbo model", _model.SetAutoDownloadTurbo, "flash.settings.dictation.smart-turbo"),
+                Note("Silently downloads Large v3 Turbo (547 MB) when Smart Hybrid is selected.")));
+    }
+
+    private UIElement ReplacementsCard()
+    {
+        var rules = _model.Replacements;
+        var list = List(rules.Count, i => (rules[i].AppId, $"→ {rules[i].Value}", false), "flash.settings.dictation.replacements");
+        var heard = Field("", "Heard (enciniks)", "flash.settings.dictation.replacement-heard");
+        var target = Field("", "Replacement (Nginx)", "flash.settings.dictation.replacement-target");
+        var stack = new StackPanel { Spacing = SettingsLayout.ControlGap, Padding = new Thickness(SettingsLayout.RowPadding) };
+        stack.Children.Add(rules.Count == 0 ? Note("No custom replacements.") : list);
+        stack.Children.Add(heard);
+        stack.Children.Add(target);
+        stack.Children.Add(Buttons(
+            Button("Add Rule", () => _model.SetReplacement(heard.Text, target.Text), automationId: "flash.settings.dictation.replacement-add"),
+            Button("Remove", () =>
+            {
+                if (list.SelectedIndex >= 0 && list.SelectedIndex < rules.Count)
+                {
+                    _model.RemoveReplacement(rules[list.SelectedIndex].AppId);
+                }
+            }, automationId: "flash.settings.dictation.replacement-remove")));
+        stack.Children.Add(Error(_model.ErrorOf("replacements")));
+        return Card(stack);
     }
 }

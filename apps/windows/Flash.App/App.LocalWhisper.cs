@@ -16,10 +16,69 @@ public partial class App
     {
         var settings = CurrentDictationSettings();
         var models = WhisperModels();
+        var modelId = settings.Engine == DictationValues.HybridWhisper
+            ? ResolveHybridModel(models, settings.WhisperModel)
+            : settings.WhisperModel;
+        string? prompt = null;
+        if (_coreClient is { } client)
+        {
+            try
+            {
+                var appId = DictationTargetApp() ?? "";
+                var contextTerms = settings.AutoContext && appId.Length > 0
+                    ? new[] { Path.GetFileNameWithoutExtension(appId) }.Where(s => s.Length >= 3).ToArray()
+                    : [];
+                var hints = DictationJson.Hints(client.DictationCommandJson(DictationJson.ResolveHints(appId, settings.Language, contextTerms)));
+                if (!string.IsNullOrWhiteSpace(hints.WhisperPrompt))
+                {
+                    prompt = hints.WhisperPrompt;
+                }
+            }
+            catch (Flash.Core.FlashException)
+            {
+                // Fall back to unprompted Whisper if core hints are unavailable.
+            }
+        }
         return new WhisperSetup(
             LocalWhisperBinaryPath(),
-            models.IsInstalled(settings.WhisperModel) ? models.PathOf(settings.WhisperModel) : null,
-            settings.Language);
+            modelId is not null && models.IsInstalled(modelId) ? models.PathOf(modelId) : null,
+            settings.Language,
+            prompt);
+    }
+
+    private static string? ResolveHybridModel(WhisperModelManager models, string configured)
+    {
+        if (models.IsInstalled(DictationValues.TurboModel))
+        {
+            return DictationValues.TurboModel;
+        }
+        if (models.IsInstalled(configured))
+        {
+            return configured;
+        }
+        if (models.IsInstalled("small"))
+        {
+            return "small";
+        }
+        return models.IsInstalled("base") ? "base" : null;
+    }
+
+    private bool IsHybridWhisperReady()
+    {
+        if (LocalWhisperBinaryPath() is null)
+        {
+            return false;
+        }
+        return ResolveHybridModel(WhisperModels(), CurrentDictationSettings().WhisperModel) is not null;
+    }
+
+    private void TriggerTurboAutoDownload()
+    {
+        if (!CurrentDictationSettings().AutoDownloadTurbo || LocalWhisperBinaryPath() is null)
+        {
+            return;
+        }
+        WhisperModels().EnsureAutoDownload(DictationValues.TurboModel);
     }
 
     // Checked before anything is recorded, so a missing program or model is explained instead of a silent failure.

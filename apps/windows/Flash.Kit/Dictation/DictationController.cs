@@ -253,7 +253,7 @@ public sealed class DictationController(
         var duration = Math.Max(0, _clock() - _startedAt);
         try
         {
-            Deliver(transcript, duration);
+            await DeliverAsync(transcript, duration, settings()).ConfigureAwait(true);
         }
         finally
         {
@@ -294,22 +294,41 @@ public sealed class DictationController(
         }
     }
 
-    private void Deliver(string transcript, long durationMs)
+    private async Task DeliverAsync(string transcript, long durationMs, DictationSettings now)
     {
         if (string.IsNullOrWhiteSpace(transcript))
         {
             status("Nothing was heard");
             return;
         }
+        var contextTerms = now.AutoContext ? HarvestAppTerms(_targetApp) : [];
         FormattedDictation formatted;
         try
         {
-            formatted = DictationJson.Formatted(dictationCommand(DictationJson.Format(transcript, _targetApp)));
+            formatted = DictationJson.Formatted(dictationCommand(DictationJson.Format(transcript, _targetApp, language: now.Language, contextTerms: contextTerms)));
         }
         catch (FlashException e)
         {
             AppLog.Warn($"dictation format failed kind={e.Kind}");
             formatted = new FormattedDictation(transcript.Trim(), "raw");
+        }
+        if (now.AiCleanup != "off" && !string.IsNullOrWhiteSpace(formatted.Text))
+        {
+            try
+            {
+                var localOnly = now.AiCleanup != "flash_ai";
+                var cmd = DictationJson.AiCleanupRun(formatted.Text, _targetApp, now.Language, formatted.Style, contextTerms, localOnly);
+                var reply = await Task.Run(() => dictationCommand(cmd)).ConfigureAwait(true);
+                var cleanup = DictationJson.AiCleanup(reply);
+                if (cleanup.UsedAi && !string.IsNullOrWhiteSpace(cleanup.Text))
+                {
+                    formatted = new FormattedDictation(cleanup.Text, cleanup.Style);
+                }
+            }
+            catch (FlashException e)
+            {
+                AppLog.Warn($"dictation cleanup skipped kind={e.Kind}");
+            }
         }
         Style = formatted.Style;
         if (_target == DictationTarget.Ai)
@@ -375,6 +394,16 @@ public sealed class DictationController(
         }
         var cut = line.LastIndexOf(' ', Max);
         return (cut > 0 ? line[..cut] : line[..Max]).TrimEnd(',', '.', ';', ':') + "…";
+    }
+
+    private static IReadOnlyList<string> HarvestAppTerms(string appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId))
+        {
+            return [];
+        }
+        var stem = Path.GetFileNameWithoutExtension(appId).Trim();
+        return stem.Length is >= 3 and <= 40 ? [stem] : [];
     }
 
     private string StyleFor(string appId)

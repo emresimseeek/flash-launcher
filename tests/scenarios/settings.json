@@ -195,7 +195,12 @@
     {"op": "setting_describe", "index": 189, "expect": {"key": "widgets_layout.shortcut_display", "kind": "string", "default": "\"on_modifier\""}},
     {"op": "setting_describe", "index": 190, "expect": {"key": "widgets_layout.sizes", "kind": "string", "default": "\"{}\""}},
     {"op": "setting_describe", "index": 191, "expect": {"key": "widgets_layout.config", "kind": "string", "default": "\"{}\""}},
-    {"op": "setting_describe", "index": 192, "expect": {"status": "not_found"}}
+    {"op": "setting_describe", "index": 192, "expect": {"key": "dictation_smart.phonetic_correction", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 193, "expect": {"key": "dictation_smart.auto_context", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 194, "expect": {"key": "dictation_smart.ai_cleanup", "kind": "string", "default": "\"auto\""}},
+    {"op": "setting_describe", "index": 195, "expect": {"key": "dictation_smart.auto_download_turbo", "kind": "bool", "default": "true"}},
+    {"op": "setting_describe", "index": 196, "expect": {"key": "dictation_smart.replacements", "kind": "string_map", "default": "{}"}},
+    {"op": "setting_describe", "index": 197, "expect": {"status": "not_found"}}
   ]},
   {"name": "settings.set_get_roundtrip", "review": true,
    "doc": "A set applies at once, notifies its section, and get returns the new value.",
