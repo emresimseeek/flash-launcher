@@ -1067,6 +1067,11 @@ private struct DictationFixture {
         #expect(f.liveStreamer?.isDetached == true)
         f.dictation.stop()
     }
+
+    @Test @MainActor func whisperServerStartupTimeoutCoversColdMetalCompile() {
+        #expect(DictationMetrics.whisperServerStartupTimeout >= .seconds(20))
+        #expect(DictationMetrics.hybridPauseDelay == .milliseconds(550))
+    }
 }
 
 private final class FormatCallCounter: @unchecked Sendable {

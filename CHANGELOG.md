@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.7 — 2026-12-20
+
+### Highlights
+
+- **Smart Hybrid Pause Trigger Reliability:** Drives the ~0.55 s pause timer in Smart Hybrid mode from Apple Speech word updates instead of raw microphone RMS, so ambient room noise on MacBook microphones no longer cancels pause flushes before Whisper Base writes to the focused input.
+- **Warm `whisper-server` Startup & Pre-Warm:** Extends cold-start Metal shader compilation budget for `whisper-server` to 25 s (preventing premature termination during first-run shader compile) and pre-warms `whisper-server` quietly on app launch when Smart Hybrid or Local whisper.cpp is enabled with an installed model.
+
 ## 0.3.6 — 2026-12-20
 
 ### Highlights
