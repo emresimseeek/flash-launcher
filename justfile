@@ -1360,8 +1360,8 @@ win-app: _win-lock-held win-ffi
     has() { grep -qF -- "$1" "$manifest" || fail "AppxManifest.xml: $2"; }
     has 'Identity Name="FlashLauncher.FlashLauncher"' "Identity Name is not FlashLauncher.FlashLauncher"
     has "Version=\"$version\"" "Identity Version is not $version"
-    has '<DisplayName>Flash</DisplayName>' "DisplayName is not Flash"
-    has 'DisplayName="Flash"' "VisualElements DisplayName is not Flash"
+    has '<DisplayName>Flash Launcher</DisplayName>' "DisplayName is not Flash Launcher"
+    has 'DisplayName="Flash Launcher"' "VisualElements DisplayName is not Flash Launcher"
     has 'Application Id="Flash"' "Application Id is not Flash"
     has 'uap10:RuntimeBehavior="packagedClassicApp"' "the full-trust form is missing"
     has 'uap10:TrustLevel="mediumIL"' "the full-trust form is missing"
