@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Flash.Core;
 using Flash.Kit.Actions;
 using Flash.Kit.App;
@@ -746,8 +747,7 @@ public sealed class FocusAndDictationTests
         Assert.Empty(Directory.GetFiles(badModels.Folder));
 
         using var scratch = new Scratch("dictation-smart-core");
-        var core = StartCore(scratch.Path);
-        using var client = new CoreClient(core);
+        var (core, client) = RealCore(scratch);
         using (core)
         {
             var smart = DictationJson.Formatted(client.DictationCommandJson(
@@ -781,7 +781,7 @@ public sealed class FocusAndDictationTests
     public async Task CancelDuringPendingAiCleanupDiscardsLateDelivery()
     {
         var enteredCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseCleanup = new ManualResetEventSlim();
         var surface = new FakeSurface();
         var engine = new FakeEngine { Transcript = "stale words" };
         var historyAdded = 0;
@@ -794,7 +794,7 @@ public sealed class FocusAndDictationTests
                 if (json.Contains("\"ai_cleanup_run\"", StringComparison.Ordinal))
                 {
                     enteredCleanup.TrySetResult();
-                    _ = releaseCleanup.Task.Wait(TimeSpan.FromSeconds(5));
+                    _ = releaseCleanup.Wait(TimeSpan.FromSeconds(5));
                     return """{"usedAi":true,"provider":"ollama","text":"STALE CLEANED","style":"code"}""";
                 }
                 if (json.Contains("\"history_add\"", StringComparison.Ordinal))
@@ -808,16 +808,23 @@ public sealed class FocusAndDictationTests
             () => new DictationSettings { AiCleanup = "auto" },
             _ => { });
 
-        Assert.True(await controller.StartAsync(DictationTarget.Cursor));
-        var stopTask = controller.StopAsync();
-        await enteredCleanup.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        await controller.CancelAsync();
-        Assert.Equal(DictationPhase.Idle, controller.Phase);
-        releaseCleanup.TrySetResult();
-        await stopTask;
+        try
+        {
+            Assert.True(await controller.StartAsync(DictationTarget.Cursor));
+            var stopTask = controller.StopAsync();
+            await enteredCleanup.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await controller.CancelAsync();
+            Assert.Equal(DictationPhase.Idle, controller.Phase);
+            releaseCleanup.Set();
+            await stopTask;
 
-        Assert.Equal(DictationPhase.Idle, controller.Phase);
-        Assert.Empty(surface.Inserted);
-        Assert.Equal(0, historyAdded);
+            Assert.Equal(DictationPhase.Idle, controller.Phase);
+            Assert.Empty(surface.Inserted);
+            Assert.Equal(0, historyAdded);
+        }
+        finally
+        {
+            releaseCleanup.Set();
+        }
     }
 }
