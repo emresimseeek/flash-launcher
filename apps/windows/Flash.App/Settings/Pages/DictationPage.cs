@@ -222,8 +222,8 @@ internal sealed partial class DictationPage : UserControl
                 Note("Uses the active app name in memory to bias technical recognition (never logged).")),
             Row("AI cleanup", Choices("dictationAiCleanup", DictationValues.AiCleanupModes, s.AiCleanup, _model.SetAiCleanup, "flash.settings.dictation.smart-ai"),
                 _model.ErrorOf("smart") is { } err ? Error(err) : Note("Auto uses an already-running local AI engine and falls back cleanly to Tier 1.")),
-            Row("Auto-download Turbo model", Switch(s.AutoDownloadTurbo, "Auto-download Turbo model", _model.SetAutoDownloadTurbo, "flash.settings.dictation.smart-turbo"),
-                Note("Silently downloads Large v3 Turbo (547 MB) when Smart Hybrid is selected.")));
+            Row("Auto-download Base model (142 MB)", Switch(s.AutoDownloadTurbo, "Auto-download Base model (142 MB)", _model.SetAutoDownloadTurbo, "flash.settings.dictation.smart-turbo"),
+                Note("Silently downloads Base (142 MB) when Smart Hybrid is selected.")));
     }
 
     private UIElement ReplacementsCard()

@@ -2,8 +2,8 @@ namespace Flash.Kit.Dictation;
 
 /// <summary>
 /// Zero-touch hybrid engine on Windows: when bundled/installed <c>whisper-cli.exe</c> and a multilingual model
-/// (preferring <c>turbo</c>) are ready, runs local Whisper with the core's bilingual prompt; otherwise immediately
-/// uses Windows Speech (and triggers a silent single-flight Turbo download when enabled) so dictation never blocks.
+/// (preferring <c>base</c>) are ready, runs local Whisper with the core's bilingual prompt; otherwise immediately
+/// uses Windows Speech (and triggers a silent single-flight Base download when enabled) so dictation never blocks.
 /// </summary>
 public sealed class HybridDictationEngine(
     IDictationEngine systemSpeech,

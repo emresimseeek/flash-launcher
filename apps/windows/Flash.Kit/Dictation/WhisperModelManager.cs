@@ -32,16 +32,11 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null, 
     {
         "tiny" => 75,
         "small" => 466,
-        DictationValues.TurboModel => 547,
         _ => 142,
     };
 
     /// <summary>The file name of a model.</summary>
-    public static string FileName(string model) => model switch
-    {
-        DictationValues.TurboModel => "ggml-large-v3-turbo-q5_0.bin",
-        _ => $"ggml-{model}.bin",
-    };
+    public static string FileName(string model) => $"ggml-{model}.bin";
 
     /// <summary>The upstream SHA-1 checksum for a published whisper.cpp model, if known.</summary>
     public static string? ExpectedSha1(string model) => model switch
@@ -49,7 +44,6 @@ public sealed class WhisperModelManager(string folder, HttpClient? http = null, 
         "tiny" => "bd577a113a864445d4c299885e0cb97d4ba92b5f",
         "base" => "465707469ff3a37a2b9b8d8f89f2f99de7299dac",
         "small" => "55356645c2b361a969dfd0ef2c5a50d530afd8d5",
-        DictationValues.TurboModel => "e050f7970618a659205450ad97eb95a18d69c9ee",
         _ => null,
     };
 

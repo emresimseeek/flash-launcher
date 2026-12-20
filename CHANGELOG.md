@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.6 — 2026-12-20
+
+### Highlights
+
+- **Fast, Lightweight Local Dictation (Base, 142 MB):** Defaults to the multilingual `Base` model (`ggml-base.bin`, 142 MB, SHA-1 verified) and removes the heavy 547 MB `Large v3 Turbo` download; legacy `whisper_model = "turbo"` configs fall back cleanly to `base`. Background auto-download now targets `Base (142 MB)`.
+- **Warm Loopback `whisper-server` + Greedy Metal Decoding:** Bundles a static Metal-embedded `whisper-server` alongside `whisper-cli` (bound strictly to `127.0.0.1` on an ephemeral port, warm in RAM, idle shutdown after 5 minutes, clean `whisper-cli` fallback), applies `-bs 1 -bo 1 -fa` and safe dynamic `-ac` for clips under 25 s, and passes explicit configured languages to avoid the `-l auto` second encoder pass.
+- **Clean Live Dictation Workflow:** Smart Hybrid uses ~0.55 s pause-triggered warm Whisper Base refinement (Whisper → Tier 1 → clean phrase at cursor) and keeps raw Apple Speech partials out of the text field while still showing pill feedback; Apple Speech live typing applies Tier 1 before typing; F12 stop no longer detaches live typing and Enter sends immediately while resetting the utterance cleanly. Expands TR/EN phonetic fixes (`PostgreSQL`, `Layer 1`/`2`, `cache katmanı`, `backend sistem`).
+
 ## 0.3.5 — 2026-12-20
 
 ### Highlights

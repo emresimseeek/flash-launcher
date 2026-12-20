@@ -62,8 +62,9 @@ public protocol LiveDictationTyping: AnyObject {
     /// all tagged `OwnEventTag.userData` without touching the clipboard.
     func applyEdit(eraseCount: Int, insertText: String)
     /// Watches for non-Flash `keyDown` events (filtering out `OwnEventTag.userData` / own PID) and
-    /// invokes `onForeignKeyDown` on the main actor. Returns an opaque token for removal.
-    func startForeignKeyMonitor(_ onForeignKeyDown: @escaping @MainActor () -> Void) -> AnyObject?
+    /// invokes `onForeignKeyDown` with the virtual key code on the main actor. Returns an opaque
+    /// token for removal. The observer never consumes or blocks the key event.
+    func startForeignKeyMonitor(_ onForeignKeyDown: @escaping @MainActor (UInt32) -> Void) -> AnyObject?
     /// Stops a monitor previously returned by `startForeignKeyMonitor(_:)`.
     func stopForeignKeyMonitor(_ token: AnyObject)
 }
@@ -138,7 +139,7 @@ public final class SystemLiveDictationTyper: LiveDictationTyping {
         }
     }
 
-    public func startForeignKeyMonitor(_ onForeignKeyDown: @escaping @MainActor () -> Void) -> AnyObject? {
+    public func startForeignKeyMonitor(_ onForeignKeyDown: @escaping @MainActor (UInt32) -> Void) -> AnyObject? {
         let ownPID = Int64(ProcessInfo.processInfo.processIdentifier)
         let isOwnEvent: (NSEvent) -> Bool = { event in
             guard let cg = event.cgEvent else { return false }
@@ -149,12 +150,15 @@ public final class SystemLiveDictationTyper: LiveDictationTyping {
         let token = MonitorToken()
         token.global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
             guard !isOwnEvent(event) else { return }
-            MainActor.assumeIsolated { onForeignKeyDown() }
+            let keyCode = UInt32(event.keyCode)
+            MainActor.assumeIsolated { onForeignKeyDown(keyCode) }
         }
         token.local = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if !isOwnEvent(event) {
-                MainActor.assumeIsolated { onForeignKeyDown() }
+                let keyCode = UInt32(event.keyCode)
+                MainActor.assumeIsolated { onForeignKeyDown(keyCode) }
             }
+            // Always return the event: Enter/F12 stop shortcuts must reach the focused app.
             return event
         }
         return token
@@ -194,9 +198,14 @@ public final class LiveDictationStreamer {
     private var debounceWork: (any ScheduledWork)?
     private var activationWork: (any ScheduledWork)?
     private var foreignKeyToken: AnyObject?
+    private var triggerKeyCode: UInt32?
     private var sessionGeneration: UInt64 = 0
 
     public var hasEmitted: Bool { !emittedText.isEmpty }
+
+    /// Called when Return/Enter sends the current message mid-dictation so the engine can start a
+    /// fresh utterance buffer while live typing stays attached.
+    public var onReturnReset: (@MainActor () -> Void)?
 
     public init(
         typer: LiveDictationTyping,
@@ -217,7 +226,10 @@ public final class LiveDictationStreamer {
     /// Starts a live streaming session if all safety and configuration guards allow it.
     /// Returns `true` when live streaming is armed for this session.
     @discardableResult
-    public func begin(target: DictationTarget, engineKind: DictationEngineKind, liveTypingEnabled: Bool) -> Bool {
+    public func begin(
+        target: DictationTarget, engineKind: DictationEngineKind, liveTypingEnabled: Bool,
+        triggerKeyCode: UInt32? = nil
+    ) -> Bool {
         cancel()
         guard liveTypingEnabled, engineKind.supportsLivePartials else { return false }
         guard case .cursor(let bundleID) = target else { return false }
@@ -232,9 +244,10 @@ public final class LiveDictationStreamer {
         isReadyToEmit = false
         secureFieldDetected = false
         pendingText = nil
+        self.triggerKeyCode = triggerKeyCode
 
-        foreignKeyToken = typer.startForeignKeyMonitor { [weak self] in
-            self?.detach()
+        foreignKeyToken = typer.startForeignKeyMonitor { [weak self] keyCode in
+            self?.handleForeignKeyDown(keyCode)
         }
 
         let own = typer.ownProcess
@@ -349,10 +362,33 @@ public final class LiveDictationStreamer {
         isReadyToEmit = false
         secureFieldDetected = false
         pendingText = nil
+        triggerKeyCode = nil
         sessionGeneration &+= 1
     }
 
     // MARK: Internals
+
+    private func handleForeignKeyDown(_ keyCode: UInt32) {
+        guard isActive, !isDetached else { return }
+        if let triggerKeyCode, keyCode == triggerKeyCode {
+            // The dictation hotkey itself (e.g. F12) stops/resets through the controller; it must
+            // never count as manual user typing or detach live streaming first.
+            return
+        }
+        if keyCode == UInt32(kVK_Return) || keyCode == UInt32(kVK_ANSI_KeypadEnter) {
+            // Never block Enter: let the message send, then forget the sent text so the next
+            // utterance streams cleanly into the fresh input field.
+            debounceWork?.cancel()
+            debounceWork = nil
+            activationWork?.cancel()
+            activationWork = nil
+            pendingText = nil
+            emittedText = ""
+            onReturnReset?()
+            return
+        }
+        detach()
+    }
 
     private func completeActivation(generation: UInt64) {
         activationWork = nil

@@ -21,7 +21,8 @@ pub const ALLOWED_DICTATION_ENGINES: &[&str] = &[
     "whisper_local",
     "hybrid_whisper",
 ];
-/// Allowed whisper model sizes for `[dictation].whisper_model`.
+/// Allowed whisper model sizes for `[dictation].whisper_model`. Legacy `"turbo"` stays accepted so
+/// existing config files load cleanly and is normalized to `"base"` by [`DictationSettings`].
 pub const ALLOWED_WHISPER_MODELS: &[&str] = &["tiny", "base", "small", "turbo"];
 /// Allowed AI post-processing modes for `[dictation_smart].ai_cleanup`.
 pub const ALLOWED_AI_CLEANUP_MODES: &[&str] = &["auto", "off", "on_device", "flash_ai"];
@@ -128,7 +129,7 @@ pub const DICTATION_SCHEMA: Schema = Schema {
             key: "whisper_model",
             kind: SettingKind::String,
             default: "\"base\"",
-            doc: "Local whisper.cpp GGML model size: \"tiny\", \"base\", \"small\", or \"turbo\" (large-v3-turbo-q5_0).",
+            doc: "Local whisper.cpp GGML model size: \"tiny\", \"base\" (recommended, 142 MB), or \"small\"; legacy \"turbo\" falls back to \"base\".",
             check: Some(check_whisper_model),
             sync: SyncRule::PLAIN,
         },
@@ -245,7 +246,7 @@ pub const DICTATION_SMART_SCHEMA: Schema = Schema {
             key: "auto_download_turbo",
             kind: SettingKind::Bool,
             default: "true",
-            doc: "Automatically download ggml-large-v3-turbo-q5_0.bin in the background when hybrid mode is active.",
+            doc: "Automatically download the Base model (ggml-base.bin, 142 MB) in the background when hybrid mode is active (legacy key name preserved).",
             check: None,
             sync: SyncRule::PLAIN,
         },
@@ -341,8 +342,9 @@ fn check_dictation_language(value: &Value) -> Result<(), &'static str> {
 
 fn check_whisper_model(value: &Value) -> Result<(), &'static str> {
     match value.as_str() {
+        // Legacy "turbo" config values are accepted and normalized to "base" on read.
         Some(s) if ALLOWED_WHISPER_MODELS.contains(&s) => Ok(()),
-        _ => Err("must be \"tiny\", \"base\", \"small\", or \"turbo\""),
+        _ => Err("must be \"tiny\", \"base\", \"small\", or legacy \"turbo\""),
     }
 }
 
@@ -435,7 +437,12 @@ mod tests {
         assert!(check_engine(&Value::String("apple_on_device".into())).is_ok());
         assert!(check_engine(&Value::String("hybrid_whisper".into())).is_ok());
         assert!(check_engine(&Value::String("cloud".into())).is_err());
-        assert!(check_whisper_model(&Value::String("turbo".into())).is_ok());
+        assert!(check_whisper_model(&Value::String("base".into())).is_ok());
+        assert!(
+            check_whisper_model(&Value::String("turbo".into())).is_ok(),
+            "legacy turbo stays accepted on load and normalizes to base"
+        );
+        assert!(check_whisper_model(&Value::String("huge".into())).is_err());
         assert!(check_ai_cleanup(&Value::String("auto".into())).is_ok());
         assert!(check_ai_cleanup(&Value::String("on_device".into())).is_ok());
         assert!(check_ai_cleanup(&Value::String("flash_ai".into())).is_ok());

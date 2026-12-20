@@ -322,6 +322,8 @@ public final class AppModel {
     public var isDictating = false
     /// The optional whisper.cpp models, shared by the engine and Settings > Dictation.
     @ObservationIgnored public var whisperModels: WhisperModelManager?
+    /// The warm loopback-only whisper-server for fast local dictation; idle RAM is zero after 5 min.
+    @ObservationIgnored public var whisperServer: WhisperServerManager?
     @ObservationIgnored public var autoTheme: AutoThemeController?
     /// Whether the Auto Theme control HUD is currently visible.
     public var isAutoThemeVisible = false

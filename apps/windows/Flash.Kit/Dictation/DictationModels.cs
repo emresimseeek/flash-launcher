@@ -16,21 +16,18 @@ public static class DictationValues
     /// <summary>Strictly on-device OS speech recognition (never falls back to online servers).</summary>
     public const string AppleOnDevice = "apple_on_device";
 
-    /// <summary>Live OS speech refined locally by whisper.cpp Large v3 Turbo.</summary>
+    /// <summary>Live OS speech refined locally by whisper.cpp (Base by default).</summary>
     public const string HybridWhisper = "hybrid_whisper";
 
     /// <summary>The local whisper.cpp engine.</summary>
     public const string WhisperLocal = "whisper_local";
-
-    /// <summary>The Large v3 Turbo quantized model id.</summary>
-    public const string TurboModel = "turbo";
 
     /// <summary>The engines in picker order.</summary>
     public static IReadOnlyList<(string Value, string Label)> Engines { get; } =
     [
         (SystemSpeech, "Windows Speech"),
         (AppleOnDevice, "On-Device Speech"),
-        (HybridWhisper, "Smart Hybrid (Windows + Whisper Turbo)"),
+        (HybridWhisper, "Smart Hybrid (Windows + Whisper Base)"),
         (WhisperLocal, "Local Whisper"),
     ];
 
@@ -61,13 +58,12 @@ public static class DictationValues
         ("nl-NL", "Dutch (nl-NL)"),
     ];
 
-    /// <summary>The local models in picker order.</summary>
+    /// <summary>The local models in picker order (Base is the recommended 142 MB default).</summary>
     public static IReadOnlyList<(string Value, string Label)> Models { get; } =
     [
         ("tiny", "Tiny"),
-        ("base", "Base"),
+        ("base", "Base (Recommended)"),
         ("small", "Small"),
-        (TurboModel, "Large v3 Turbo"),
     ];
 
     /// <summary>The hotkey modes in picker order.</summary>
@@ -180,7 +176,7 @@ public sealed record DictationSettings
     /// <summary>Tier 2 post-transcription AI cleanup mode.</summary>
     public string AiCleanup { get; init; } = "auto";
 
-    /// <summary>Automatically download Large v3 Turbo in the background when hybrid mode is active.</summary>
+    /// <summary>Automatically download Base (142 MB) in the background when hybrid mode is active.</summary>
     public bool AutoDownloadTurbo { get; init; } = true;
 
     /// <summary>Reads the settings through <paramref name="read"/> (a key to its TOML fragment, or null).</summary>
@@ -289,7 +285,7 @@ public sealed record DictationAiCleanupAnswer(
 /// <param name="PhoneticCorrection">Tier 1 enabled.</param>
 /// <param name="AutoContext">Context harvesting enabled.</param>
 /// <param name="AiCleanup">Configured cleanup mode.</param>
-/// <param name="AutoDownloadTurbo">Auto-download Turbo in hybrid mode.</param>
+/// <param name="AutoDownloadTurbo">Auto-download Base in hybrid mode.</param>
 /// <param name="ReplacementCount">Number of custom replacement rules.</param>
 /// <param name="LocalAiAvailable">Whether a local AI engine is already ready.</param>
 /// <param name="FlashAiAvailable">Whether Flash AI has a usable provider.</param>

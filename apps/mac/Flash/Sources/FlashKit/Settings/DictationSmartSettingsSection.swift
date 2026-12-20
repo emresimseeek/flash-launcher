@@ -59,8 +59,8 @@ struct DictationSmartSettingsSection: View {
             }
 
             StitchToggleRow(
-                "Auto-Download Turbo Model in Hybrid Mode",
-                subtitle: "Silently fetches Large v3 Turbo (547 MB) in the background when Smart Hybrid is active",
+                "Auto-download Base model (142 MB)",
+                subtitle: "Silently fetches Base (142 MB) in the background when Smart Hybrid is active",
                 isOn: Binding(
                     get: { model.autoDownloadTurbo },
                     set: { model.setAutoDownloadTurbo($0) }),

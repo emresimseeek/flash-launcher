@@ -16,7 +16,7 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
         switch self {
         case .appleSpeech: "Apple Speech"
         case .appleOnDevice: "Apple Offline Only"
-        case .hybridWhisper: "Smart Hybrid (Apple + Whisper Turbo)"
+        case .hybridWhisper: "Smart Hybrid (Apple + Whisper Base)"
         case .whisperLocal: "Local whisper.cpp"
         }
     }
@@ -25,7 +25,7 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
         switch self {
         case .appleSpeech: "On-device when installed; automatic Apple Speech fallback if language pack is missing"
         case .appleOnDevice: "Strictly offline on this Mac; requires a downloaded macOS Dictation language pack"
-        case .hybridWhisper: "Live Apple Speech preview refined locally with whisper.cpp Large v3 Turbo (Metal)"
+        case .hybridWhisper: "Pause-refined Whisper Base (Metal) with Apple Speech live pill feedback"
         case .whisperLocal: "100% offline multilingual transcription powered by local whisper.cpp (Metal)"
         }
     }
@@ -137,16 +137,16 @@ public enum DictationTarget: Equatable, Sendable {
 }
 
 /// The whisper.cpp model sizes Flash offers, each a file from the whisper.cpp project's model
-/// repository with the SHA-1 its `models/README.md` lists.
+/// repository with the SHA-1 its `models/README.md` lists. Base is the recommended default; the
+/// legacy 547 MB Turbo model is no longer offered and old config values fall back to Base.
 public enum WhisperModelSize: String, Sendable, Equatable, CaseIterable {
-    case tiny, base, small, turbo
+    case tiny, base, small
 
     public var fileName: String {
         switch self {
         case .tiny: "ggml-tiny.en.bin"
         case .base: "ggml-base.bin"
         case .small: "ggml-small.bin"
-        case .turbo: "ggml-large-v3-turbo-q5_0.bin"
         }
     }
 
@@ -155,7 +155,6 @@ public enum WhisperModelSize: String, Sendable, Equatable, CaseIterable {
         case .tiny: "c78c86eb1a8faa21b369bcd33207cc90d64ae9df"
         case .base: "465707469ff3a37a2b9b8d8f89f2f99de7299dac"
         case .small: "55356645c2b361a969dfd0ef2c5a50d530afd8d5"
-        case .turbo: "e050f7970618a659205450ad97eb95a18d69c9ee"
         }
     }
 
@@ -169,7 +168,6 @@ public enum WhisperModelSize: String, Sendable, Equatable, CaseIterable {
         case .tiny: "Tiny (English, 75 MB)"
         case .base: "Base (Multilingual, 142 MB)"
         case .small: "Small (Multilingual, 466 MB)"
-        case .turbo: "Large v3 Turbo (Multilingual · Best Tech, 547 MB)"
         }
     }
 }

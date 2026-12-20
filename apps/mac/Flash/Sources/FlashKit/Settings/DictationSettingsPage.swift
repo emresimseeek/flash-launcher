@@ -146,12 +146,12 @@ struct DictationSettingsPage: View {
         switch model.engine {
         case .whisperLocal:
             return model.whisperModel == .tiny
-                ? "Tiny model is English-only; select Base, Small, or Large v3 Turbo for multilingual transcription"
+                ? "Tiny model is English-only; select Base (recommended) or Small for multilingual transcription"
                 : "Passed to local whisper.cpp (\(DictationLocaleCapabilities.whisperLanguageCode(for: model.language)))"
         case .hybridWhisper:
-            return model.installedModels.contains(.turbo)
-                ? "Live Apple Speech + local Whisper Large v3 Turbo (\(DictationLocaleCapabilities.whisperLanguageCode(for: model.language)))"
-                : "Live Apple Speech ready now; Large v3 Turbo refines automatically once downloaded"
+            return model.installedModels.contains(.base)
+                ? "Apple Speech live feedback + pause-refined Whisper Base (\(DictationLocaleCapabilities.whisperLanguageCode(for: model.language)))"
+                : "Apple Speech live feedback now; Whisper Base refines automatically once downloaded"
         case .appleSpeech:
             return model.localeStatus == .installedOnDevice
                 ? "On-device Apple Speech pack installed"
@@ -168,7 +168,7 @@ struct DictationSettingsPage: View {
             return "Offline"
         }
         if model.engine == .hybridWhisper {
-            return model.installedModels.contains(.turbo) ? "Turbo Ready" : "Live + Auto"
+            return model.installedModels.contains(.base) ? "Base Ready" : "Live + Auto"
         }
         return model.localeStatus.badgeTitle
     }
@@ -178,7 +178,7 @@ struct DictationSettingsPage: View {
             return FlashStyle.statusSuccess
         }
         if model.engine == .hybridWhisper {
-            return model.installedModels.contains(.turbo) ? FlashStyle.statusSuccess : FlashStyle.accentText
+            return model.installedModels.contains(.base) ? FlashStyle.statusSuccess : FlashStyle.accentText
         }
         switch model.localeStatus {
         case .installedOnDevice: return FlashStyle.statusSuccess
@@ -268,7 +268,7 @@ struct DictationSettingsPage: View {
             footer: model.hasWhisperBinary
                 ? (model.isWhisperBundled
                     ? "Bundled \u{00B7} Metal Ready (zero setup required)."
-                    : "whisper-cli found; Apple silicon builds run on the GPU with Metal.")
+                    : "whisper-cli found; Apple silicon builds run on the GPU with Metal (warm loopback whisper-server used automatically).")
                 : "whisper-cli not found: use a bundled Flash release or install whisper.cpp (brew install whisper-cpp)."
         ) {
             ForEach(WhisperModelSize.allCases, id: \.self) { size in
@@ -278,6 +278,9 @@ struct DictationSettingsPage: View {
                 let progress = model.modelProgress[size]
                 StitchSettingRow(size.title, subtitle: subtitle(for: size, progress: progress), compact: true) {
                     HStack(spacing: SettingsMetrics.rowSpacing) {
+                        if size == .base {
+                            statusPill("Recommended", color: FlashStyle.accentText)
+                        }
                         if inUse {
                             statusPill("In Use", color: FlashStyle.accentText)
                         } else if installed {

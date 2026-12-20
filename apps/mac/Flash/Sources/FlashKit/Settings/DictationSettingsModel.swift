@@ -40,6 +40,8 @@ public final class DictationSettingsModel {
             refreshModels()
         }
     }
+    /// The warm local whisper-server, stopped on model changes, deletes and app shutdown.
+    @ObservationIgnored public var whisperServer: WhisperServerManager?
     /// Pastes a history entry into the front app; the app wires it to the dictation inserter.
     @ObservationIgnored public var onPaste: (@MainActor (String) -> Void)?
 
@@ -178,7 +180,10 @@ public final class DictationSettingsModel {
     }
 
     public func setWhisperModel(_ size: WhisperModelSize) {
-        if write("dictation.whisper_model", TomlList.encodeString(size.rawValue)) { whisperModel = size }
+        if write("dictation.whisper_model", TomlList.encodeString(size.rawValue)) {
+            whisperModel = size
+            whisperServer?.modelChanged(to: size)
+        }
     }
 
     public func switchToWhisperMultilingual() {
@@ -405,6 +410,7 @@ public final class DictationSettingsModel {
     public func deleteModel(_ size: WhisperModelSize) {
         do {
             try models?.delete(size)
+            whisperServer?.modelDeleted(size)
             errorText = nil
         } catch {
             errorText = "The \(size.rawValue) model could not be deleted"

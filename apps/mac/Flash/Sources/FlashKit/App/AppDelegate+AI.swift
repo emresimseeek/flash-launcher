@@ -411,8 +411,9 @@ extension AppDelegate {
             return
         }
         let fromHotkey = executor?.lastFlashCommandOrigin == .hotkey && destination == .quickAi
+        let itemKey = "commands:ai.dictate"
         if fromHotkey {
-            dictation.isTriggerHeld = dictationKeyProbe(itemKey: "commands:ai.dictate")
+            dictation.isTriggerHeld = dictationKeyProbe(itemKey: itemKey)
         }
         dictation.onHandoff = { [weak self] text in
             guard let self else { return }
@@ -428,7 +429,8 @@ extension AppDelegate {
             }
         }
         if destination == .quickAi, aiQuick?.isOpen != true { controller?.hide(.action) }
-        dictation.commandInvoked(.handoff, fromHotkey: fromHotkey)
+        dictation.commandInvoked(
+            .handoff, fromHotkey: fromHotkey, hotkeyKeyCode: dictationHotkeyKeyCode(itemKey: itemKey))
     }
 
     func shutdownAI() {

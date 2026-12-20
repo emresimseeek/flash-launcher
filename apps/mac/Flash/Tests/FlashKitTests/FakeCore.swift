@@ -182,6 +182,7 @@ final class FakeCore: CoreClient {
         var focusReplies: [String: String] = [:]
         var focusFailures: [String: FlashError] = [:]
         var dictationReplies: [String: String] = [:]
+        var dictationFormatHandler: (@Sendable (String) -> String)?
         /// Every Flash AI command JSON, in order; replies are scripted per `op` like Focus.
         var aiCommands: [String] = []
         var aiState: String?
@@ -1124,6 +1125,9 @@ extension FakeCore {
         let op = Self.op(of: commandJSON)
         return state.withLock {
             $0.dictationCommands.append(commandJSON)
+            if op == "format_text", let handler = $0.dictationFormatHandler {
+                return handler(commandJSON)
+            }
             return $0.dictationReplies[op] ?? "{}"
         }
     }

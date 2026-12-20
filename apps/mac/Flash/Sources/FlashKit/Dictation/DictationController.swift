@@ -21,7 +21,7 @@ public protocol DictationPillHosting: AnyObject {
 extension DictationOverlayPanel: DictationPillHosting {}
 
 /// Offline dictation anywhere: hotkey rules, audio ducking, waveform pill, Tier 1 vocabulary/
-/// phonetic/N-best canonicalization, optional Tier 2 AI cleanup, Tier 3 hybrid Whisper Turbo,
+/// phonetic/N-best canonicalization, optional Tier 2 AI cleanup, Tier 3 hybrid Whisper Base,
 /// per-app styling, and finally paste (or Flash Note) + local history. Spoken text is never logged.
 @MainActor
 public final class DictationController {
@@ -53,6 +53,7 @@ public final class DictationController {
     private var activeContextTerms: [String] = []
     private var deliverGeneration: UInt64 = 0
     private var cleanupTask: Task<Void, Never>?
+    private var commandHotkeyKeyCode: UInt32?
 
     /// Whether the hotkey's key is still down; set by the app for `hold` mode, nil in tests that
     /// release by hand.
@@ -92,6 +93,10 @@ public final class DictationController {
         self.trigger = DictationTrigger(mode: .toggle, doubleTapWindowMs: DictationMetrics.doubleTapWindowMs)
         pill.model.onStop = { [weak self] in self?.stop() }
         pill.model.onCancel = { [weak self] in self?.cancel() }
+        liveStreamer?.onReturnReset = { [weak self] in
+            self?.engine?.resetUtterance()
+            self?.pill.model.state.partial = ""
+        }
     }
 
     public var isActive: Bool { phase != .idle }
@@ -147,11 +152,18 @@ public final class DictationController {
     // MARK: Triggers
 
     /// The Dictate command ran. A hotkey press follows the hotkey mode; the launcher and the menu
-    /// start or stop at once, since they have no key to hold or tap twice.
-    public func commandInvoked(_ target: DictationTarget, fromHotkey: Bool) {
+    /// start or stop at once, since they have no key to hold or tap twice. `hotkeyKeyCode` is the
+    /// configured dictation hotkey's virtual key code so pressing it to stop never detaches live
+    /// typing before delivery.
+    public func commandInvoked(
+        _ target: DictationTarget, fromHotkey: Bool, hotkeyKeyCode: UInt32? = nil
+    ) {
         guard isEnabled else {
             onStatus?("Dictation is off: Settings > Dictation")
             return
+        }
+        if let hotkeyKeyCode {
+            commandHotkeyKeyCode = hotkeyKeyCode
         }
         trigger.mode = triggerMode
         let effect: DictationTriggerEffect
@@ -196,13 +208,28 @@ public final class DictationController {
         let startVocab = hints?.contextualStrings ?? vocabulary()
         let whisperPrompt = hints?.whisperPrompt
 
+        let appID = Self.appID(of: target)
         let engine = engineFor(activeEngineKind)
         self.engine = engine
         engine.onLevel = { [weak self] level in self?.pill.model.push(level: level) }
         engine.onPartial = { [weak self] text in
             guard let self else { return }
             self.pill.model.state.partial = text
-            self.liveStreamer?.handlePartial(text)
+            // Raw Apple Speech partials never type in Hybrid mode; they only animate the pill.
+            guard activeEngineKind == .appleSpeech || activeEngineKind == .appleOnDevice,
+                let streamer = self.liveStreamer
+            else { return }
+            let formatted = self.format(
+                text, appID: appID, language: language, contextTerms: self.activeContextTerms,
+                alternatives: engine.latestSegmentAlternatives)
+            streamer.handlePartial(formatted.text)
+        }
+        engine.onRefinedPartial = { [weak self] text in
+            guard let self else { return }
+            let formatted = self.format(
+                text, appID: appID, language: language, contextTerms: self.activeContextTerms)
+            self.pill.model.state.partial = formatted.text
+            self.liveStreamer?.handlePartial(formatted.text)
         }
         engine.onFailure = { [weak self] error in self?.fail(error) }
         pill.model.resetLevels()
@@ -224,7 +251,8 @@ public final class DictationController {
             }
             self.phase = .listening
             self.liveStreamer?.begin(
-                target: target, engineKind: activeEngineKind, liveTypingEnabled: self.liveTyping)
+                target: target, engineKind: activeEngineKind, liveTypingEnabled: self.liveTyping,
+                triggerKeyCode: self.commandHotkeyKeyCode)
             self.ducker.begin(self.duckMode)
             if holdsKey { self.startHoldPoll() }
         }
@@ -286,6 +314,7 @@ public final class DictationController {
         trigger.reset()
         engine = nil
         activeContextTerms = []
+        commandHotkeyKeyCode = nil
         phase = .idle
         pill.dismiss()
         pill.model.state.partial = ""
