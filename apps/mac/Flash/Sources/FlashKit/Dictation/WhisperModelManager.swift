@@ -266,10 +266,13 @@ public final class WhisperModelManager {
             return DictationEngineError("The \(size.rawValue) model could not be downloaded")
         }
         defer { try? FileManager.default.removeItem(at: temp) }
-        guard !Task.isCancelled else {
+        guard !Task.isCancelled, downloadTokens[size] == token else {
             return DictationEngineError("The \(size.rawValue) model download was cancelled")
         }
         let digest = await Task.detached { Self.sha1Hex(of: temp) }.value
+        guard !Task.isCancelled, downloadTokens[size] == token else {
+            return DictationEngineError("The \(size.rawValue) model download was cancelled")
+        }
         guard digest == size.sha1 else {
             return DictationEngineError("The downloaded \(size.rawValue) model failed its checksum and was deleted")
         }
