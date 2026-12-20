@@ -97,6 +97,15 @@ extension AppDelegate {
         model.whisperModels = models
         model.whisperServer = server
         self.dictation = dictation
+        if !record, dictation.isEnabled,
+            dictation.engineKind == .hybridWhisper || dictation.engineKind == .whisperLocal
+        {
+            let configured = WhisperModelSize(rawValue: core.stringSetting("dictation.whisper_model") ?? "") ?? .base
+            let readyModel = models.isInstalled(configured) ? configured : (models.isInstalled(.base) ? .base : nil)
+            if let readyModel {
+                server.warmUp(model: readyModel)
+            }
+        }
     }
 
     /// The configured hotkey combo's virtual key code for `itemKey`, if bound.

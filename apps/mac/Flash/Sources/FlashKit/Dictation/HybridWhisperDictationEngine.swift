@@ -297,30 +297,37 @@ public final class HybridWhisperDictationEngine: DictationEngine {
     private func level(_ value: Double, token: UInt64) {
         guard token == self.token, audioEngine != nil else { return }
         onLevel?(value)
-        if value >= DictationMetrics.hybridSpeechLevel {
-            hadSpeechInSegment = true
-            pauseWork?.cancel()
-            pauseWork = scheduler.schedule(after: DictationMetrics.hybridPauseDelay) { [weak self] in
-                guard let self, self.token == token else { return }
-                self.pauseWork = nil
-                self.flushPauseSegment(token: token)
-            }
-        }
     }
 
     private func heard(_ text: String, alternatives: [[String]], isFinal: Bool, token: UInt64) {
         guard token == self.token else { return }
         rawAppleText = text
         let visible = DictationUtteranceText.visible(text, baseline: appleBaseline)
+        let trimmed = visible.trimmingCharacters(in: .whitespacesAndNewlines)
+        let changed = visible != latestAppleText && !trimmed.isEmpty
         latestAppleText = visible
         latestSegmentAlternatives = alternatives
         if isFinal {
             appleDone = true
             if finishing != nil {
                 completeWithWhisperOrApple()
+            } else if changed || hadSpeechInSegment {
+                hadSpeechInSegment = true
+                pauseWork?.cancel()
+                pauseWork = nil
+                flushPauseSegment(token: token)
             }
         } else {
             onPartial?(visible)
+            if changed {
+                hadSpeechInSegment = true
+                pauseWork?.cancel()
+                pauseWork = scheduler.schedule(after: DictationMetrics.hybridPauseDelay) { [weak self] in
+                    guard let self, self.token == token else { return }
+                    self.pauseWork = nil
+                    self.flushPauseSegment(token: token)
+                }
+            }
         }
     }
 
